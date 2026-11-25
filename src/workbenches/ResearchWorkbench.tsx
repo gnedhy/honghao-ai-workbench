@@ -8,7 +8,7 @@ import {useResearchData,useResearchPage,useResearchRead,type ResearchDashboardSu
 import {type Product, type Version, type RecordRow, type Formula, type Calculation, base, request, cost, numberText, yieldValue, yieldText, date, lineCount, errorText, recordDate} from "./researchModel";
 import {ProductLink, Money, CostSource, Movement, Status, Menu, Options, OwnerMenu, Drawer, HistoricalFormula} from "./ResearchProductView";
 import {ResearchProductDrawer} from "./ResearchProductDrawer";
-import {WorkbenchLoading} from "../components/WorkbenchLayout";
+import {EmptyState, WorkbenchLoading} from "../components/WorkbenchLayout";
 import {DecimalInput} from "../components/DecimalInput";
 import {LedgerFrame, LedgerToolbar, DashboardPanel} from "../components/WorkbenchLayout";
 import {Switch} from "../components/Switch";
@@ -19,7 +19,7 @@ import {useUnsavedChanges} from "../components/Interaction";
 import {LedgerPagination} from "../components/LedgerPagination";
 import {RecordFilters} from "../components/RecordFilters";
 import {ResearchMaterialPrices} from "./ResearchMaterialPrices";
-import {ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Columns3, Download, Plus, Search, SlidersHorizontal, TrendingUp, TrendingDown, X} from "lucide-react";
+import {History as HistoryIcon, ChartNoAxesCombined, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Columns3, Download, Plus, Search, SlidersHorizontal, TrendingUp, TrendingDown, X} from "lucide-react";
 import {useEffect, useMemo, useRef, useState} from "react";
 import {CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
 import {fetchJson} from "../api";

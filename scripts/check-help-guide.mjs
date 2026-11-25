@@ -16,13 +16,15 @@ const server=await createServer({configFile:false,cacheDir:'.scratch/help-guide-
     res.end(await server.transformIndexHtml(path,'<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>使用说明 · 隔离预览</title></head><body><div id="root"></div><script type="module" src="/help-guide-check.tsx"></script></body></html>'));
   });},
   resolveId(id){if(id==='/help-guide-check.tsx'||id===entry)return entry;},
-  load(id){if(id===entry)return `import {createElement as h,useState} from 'react';import {createRoot} from 'react-dom/client';import {HelpDialog} from '/src/components/HelpDialog';import '/src/styles.css';
+  load(id){if(id===entry)return `import {createElement as h,useState} from 'react';import {createRoot} from 'react-dom/client';import {createHelpDialog} from '/src/components/HelpDialog';import content from '/src/components/helpContent.json';const HelpDialog=createHelpDialog(content);import '/src/styles.css';
 function Preview(){const [open,setOpen]=useState(false);return h('main',{style:{padding:32}},h('h1',null,'使用说明预览'),h('p',null,'隔离界面，不连接业务数据。'),h('button',{className:'primary-button',onClick:()=>setOpen(true)},'打开使用说明'),open&&h(HelpDialog,{onClose:()=>setOpen(false)}));}createRoot(document.getElementById('root')).render(h(Preview));`;}
-}],server:{host:'127.0.0.1',port:0,hmr:false}});
+}],server:{watch:null,host:'127.0.0.1',port:0,hmr:false}});
 let browser,passed=false;
 async function scenario(name,check){await check();console.log("PASS "+name);}
 try {
   await server.listen();
+  await server.warmupRequest('/help-guide-check.tsx');
+  await server.waitForRequestsIdle();
   const url=server.resolvedUrls.local[0]+'help-guide';
   browser=await chromium.launch({headless:true});
   const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'no-preference'});

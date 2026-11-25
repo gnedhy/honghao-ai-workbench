@@ -23,6 +23,7 @@ def test_module_registry_defaults_to_workbench_only(tmp_path: Path) -> None:
         {"id": "automation", "mode": "off"},
         {"id": "workbench", "mode": "active"},
         {"id": "tasks", "mode": "off"},
+        *[{"id": key, "mode": "off"} for key in ("library", "plugins", "skills", "mcp")],
     ]
 
 
@@ -41,6 +42,7 @@ def test_admin_can_read_environment_and_pending_module_settings(tmp_path: Path) 
             {"id": "automation", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": False},
             {"id": "workbench", "current_mode": "active", "pending_mode": "active", "can_reactivate": False, "can_change": True},
             {"id": "tasks", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": False},
+            *[{"id": key, "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True} for key in ("library", "plugins", "skills", "mcp")],
         ],
         "workbenches": [
             {"id": "management", "current_mode": "prototype", "pending_mode": "prototype", "can_reactivate": False, "can_change": False},
@@ -60,10 +62,12 @@ def test_module_mode_change_is_pending_until_restart(tmp_path: Path) -> None:
         assert changed.status_code == 200
         assert changed.json() == {
             "id": "workbench", "current_mode": "active", "pending_mode": "off",
-            "can_reactivate": False, "can_change": False,
+            "can_reactivate": False, "can_change": True,
         }
         assert next(item for item in running.json() if item["id"] == "workbench")["mode"] == "active"
-        assert client.put("/api/admin/module-settings/workbench", json={"mode": "active"}).status_code == 403
+        assert client.put("/api/admin/module-settings/workbench", json={"mode": "active"}).status_code == 200
+
+        assert client.put("/api/admin/module-settings/workbench", json={"mode": "off"}).status_code == 200
 
     with authenticated_client(Settings.from_data_dir(data_dir, environment="test")) as client:
         restarted = client.get("/api/modules")
@@ -71,9 +75,9 @@ def test_module_mode_change_is_pending_until_restart(tmp_path: Path) -> None:
         assert next(item for item in restarted.json() if item["id"] == "workbench")["mode"] == "off"
         assert next(item for item in applied.json()["modules"] if item["id"] == "workbench") == {
             "id": "workbench", "current_mode": "off", "pending_mode": "off",
-            "can_reactivate": False, "can_change": False,
+            "can_reactivate": False, "can_change": True,
         }
-        assert client.put("/api/admin/module-settings/workbench", json={"mode": "active"}).status_code == 403
+        assert client.put("/api/admin/module-settings/workbench", json={"mode": "active"}).status_code == 200
 
 
 def test_active_module_review_renewal_requires_and_records_all_four_reviews(tmp_path: Path) -> None:
@@ -343,6 +347,7 @@ def test_module_registry_reads_environment_modes(tmp_path: Path, monkeypatch) ->
         {"id": "automation", "mode": "off"},
         {"id": "workbench", "mode": "off"},
         {"id": "tasks", "mode": "off"},
+        *[{"id": key, "mode": "off"} for key in ("library", "plugins", "skills", "mcp")],
     ]
 
 
@@ -376,7 +381,13 @@ def test_production_cannot_bypass_review_gate_with_module_environment_variables(
     [
         ("chat", "/api/projects"),
         ("knowledge", "/api/knowledge"),
-        ("automation", "/api/skills"),
+        ("chat", "/api/skills"),
+        ("chat", "/api/admin/mcp-connections"),
+        ("chat", "/api/feedback/answers"),
+        ("chat", "/api/feedback/answers/sample/evidence"),
+        ("chat", "/api/ai-files/limits"),
+        ("chat", "/api/personalization"),
+        ("automation", "/api/workflows"),
         ("workbench", "/api/workbenches"),
         ("tasks", "/api/tasks"),
     ],
@@ -458,3 +469,80 @@ def test_initial_work_submission_is_blocked_when_tasks_are_off(tmp_path: Path) -
     assert response.status_code == 404
     assert response.json() == {"detail": "Module not available"}
     assert conversations.json() == []
+
+
+def test_new_feature_requires_production_activation_and_can_restore_review(tmp_path: Path):
+    data_dir = tmp_path / "production"
+    settings = Settings.from_data_dir(data_dir, environment="production")
+    path = "/api/admin/module-settings/library"
+    with authenticated_client(settings) as client:
+        assert client.put(path, json={"mode": "prototype"}).status_code == 422
+        assert client.put(path, json={"mode": "active"}).status_code == 422
+        assert client.put(path, json={"mode": "active", "reviews": ["business", "code", "security", "rollback"]}).status_code == 200
+        assert client.put(path, json={"mode": "off"}).status_code == 200
+    with authenticated_client(Settings.from_data_dir(data_dir, environment="production")) as client:
+        restored = client.put(path, json={"mode": "active"})
+        assert restored.status_code == 200
+        assert restored.json()["can_reactivate"]
+
+
+def test_legacy_ai_feature_grants_do_not_grant_external_service_access(tmp_path: Path, pg_targets):
+    from api.identity import IdentityStore
+    from api.postgres import MIGRATIONS, transaction
+    settings = Settings.from_data_dir(tmp_path)
+    with authenticated_client(settings) as client:
+        store = IdentityStore(settings.database_url)
+        for name, ai in (("existing", True), ("other", False)):
+            store.create_user(username=name, display_name=name, password="Synthetic-Upgrade-2026", department=None, ai_enabled=ai)
+        with transaction(pg_targets[1], write=True) as db:
+            db.execute((MIGRATIONS / "0041_ai_feature_scopes.sql").read_text(encoding="utf-8"))
+        users = {user["username"]: user for user in client.get("/api/users").json()}
+        assert users["existing"]["scope_levels"] == {"tasks": 2, "skills": 2, "library": 2}
+        assert users["other"]["scope_levels"] == {}
+        created = client.post("/api/users", json={"username": "new-ai", "display_name": "新员工", "ai_enabled": True})
+        assert created.status_code == 201 and created.json()["scope_levels"] == {}
+
+
+def test_plugin_parent_restores_only_configured_children(tmp_path: Path):
+    data_dir = tmp_path / "data"
+    modes = dict(default_module_modes(), chat="active", plugins="active", skills="active", mcp="off")
+    for parent, next_mode in (("active", "off"), ("off", "active"), ("active", None)):
+        with authenticated_client(Settings.from_data_dir(data_dir, module_modes=modes)) as client:
+            effective = {row["id"]: row["mode"] for row in client.get("/api/modules").json()}
+            assert (effective["plugins"], effective["skills"], effective["mcp"]) == (parent, parent, "off")
+            assert client.get("/api/skills").status_code == (200 if parent == "active" else 404)
+            assert client.get("/api/mcp-connections").status_code == 404
+            if next_mode:
+                assert client.put("/api/admin/module-settings/plugins", json={"mode":next_mode}).status_code == 200
+
+
+def test_plugin_scope_upgrade_preserves_asymmetric_grants(tmp_path, pg_targets):
+    from api.identity import IdentityStore
+    from api.postgres import MIGRATIONS, transaction
+    settings = Settings.from_data_dir(tmp_path)
+    with authenticated_client(settings):
+        store = IdentityStore(settings.database_url)
+        for name, grants in (("one", {"skills":2}), ("two", {"crm":2}), ("three", {"library":2})):
+            store.create_user(username=name, display_name=name, password="Synthetic-Upgrade-2026",
+                              department=None, ai_enabled=True, scope_levels=grants)
+        with transaction(pg_targets[1], write=True) as db:
+            db.execute((MIGRATIONS / "0042_plugin_gates.sql").read_text(encoding="utf-8"))
+        scopes = {u["username"]:u["scope_levels"] for u in store.list_users()}
+        assert scopes["one"] == {"plugins":2, "skills":2}
+        assert scopes["two"] == {"plugins":2, "mcp":2, "crm":2}
+        assert scopes["three"] == {"library":2}
+
+
+def test_legacy_plugin_review_keeps_its_source_and_disabled_child(tmp_path):
+    from api.modules import load_persisted_module_modes, reusable_activation_review
+    review = create_activation_review_record(
+        ["business", "security", "code", "rollback"], reviewed_by="12345678-1234-4234-8234-123456789abc",
+        issue_url="", pull_request_url="")
+    path = tmp_path / "runtime-config.json"
+    path.write_text(json.dumps({"environment":"production", "module_modes":{"skills":"active","mcp":"off"},
+                                "activation_reviews":{"skills":review}}), encoding="utf-8")
+    modes = load_persisted_module_modes(tmp_path, "production", default_module_modes("production"))
+    assert modes["plugins"] == modes["skills"] == "active" and modes["mcp"] == "off"
+    assert reusable_activation_review(tmp_path, path.name, "plugins") == {**review, "inherited_from":"skills"}
+    save_persisted_module_modes(tmp_path, "production", {**modes, "plugins":"off"})
+    assert load_persisted_module_modes(tmp_path, "production", modes)["plugins"] == "off"

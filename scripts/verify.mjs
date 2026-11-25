@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { dirname, delimiter } from 'node:path';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { scopeFiles } from './check-workbench-contracts.mjs';
 import { acquireVerificationLock } from './verification-lock.mjs';
 
+const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
+assert.ok(nodeMajor === 24 && nodeMinor >= 16, 'Use Node.js 24.16+ (24.x); Node 24.15 has a Windows TCP stack corruption bug.');
 const { values } = parseArgs({ options: { scope: { type: 'string', default: 'all' }, 'base-ref': { type: 'string', default: 'origin/main' } } });
 const scope = values.scope;
 assert.ok(process.env.npm_execpath, 'Run via npm run verify');
@@ -16,7 +19,7 @@ process.once('exit', release);
 process.once('SIGINT', () => process.exit(130));
 process.once('SIGTERM', () => process.exit(143));
 const started = performance.now();
-const environment = { ...process.env, PYTHONUTF8: '1', UV_LOCKED: '1' };
+const environment = { ...process.env, PATH: dirname(process.execPath) + delimiter + process.env.PATH, PYTHONUTF8: '1', UV_LOCKED: '1' };
 delete environment.PYTEST_ADDOPTS; // Collection and execution must share the same unfiltered scope.
 delete environment.W4_QUOTE_ONLY; // A complete gate must include W2 recovery, regardless of local debug filters.
 delete environment.W8_RED; // W8 original-source reproduction is never a gate.
@@ -49,7 +52,8 @@ npm('security:check');
 if (scope !== 'frontend') {
   const junit = `.scratch/verify/${scope}/api-results.xml`;
   rmSync(junit, { force: true }); // An old successful report cannot satisfy this execution.
-  npm('test:api', ['-o', 'addopts=', '-q', ...apiFiles, '--junitxml', junit]);
+  // Snapshot copies add native context paths; keep their Windows prefix short.
+  npm('test:api', ['-o', 'addopts=', '-q', ...apiFiles, '--basetemp', '.scratch/t/v', '--junitxml', junit]);
   run('uv', ['--cache-dir', '.uv-cache', 'run', '--locked', 'python', 'scripts/check-api-execution.py', '--collection', '.scratch/verify/collection.json', '--junit', junit, '--files', ...apiFiles]);
   npm('check:performance:results');
 }

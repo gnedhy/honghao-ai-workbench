@@ -10,15 +10,19 @@ from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from api.authorization import AuthorizationStore
 from api.feedback import FeedbackStore, create_feedback_router
+from api.workspace_files import FileValidationError, create_files_router
+from api.mcp_connections import create_mcp_router
+from api.workspace_skills import create_skills_router
+from api.personalization import create_personalization_router
 from api.procurement_news import NewsStore
-from api.database import Database, SubmissionConflictError
+from api.database import Database, SubmissionConflictError, WorkspaceAccessError, WorkspaceNotFoundError, WorkspaceConflictError
 from api.identity import DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
 from api.knowledge import InvalidKnowledgeSourceError, KnowledgeStore
 from api.modules import (
@@ -31,9 +35,14 @@ from api.modules import (
     reusable_activation_review,
     load_persisted_module_modes,
     module_for_api_path,
+    CHAT_FEATURES,
+    effective_module_mode,
+    managed_module_ids,
     save_persisted_module_modes,
 )
 from api.settings import Settings
+from api.codex_runtime import CodexRuntime, RuntimeBlocked
+from api.ai_control import AIBudgetExceeded
 from api.workbenches import (
     WORKBENCH_IDS,
     WorkbenchId,
@@ -123,7 +132,7 @@ class LoginRequest(BaseModel):
 
 
 AccessLevel = Literal[2, 3, 4]
-AccessScope = Literal["management", "procurement", "research", "sales", "knowledge"]
+AccessScope = Literal["management", "procurement", "research", "sales", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
 
 
 class CurrentUserResponse(BaseModel):
@@ -135,6 +144,7 @@ class CurrentUserResponse(BaseModel):
     additional_department_ids: list[str] = Field(default_factory=list)
     departments: list[dict] = Field(default_factory=list)
     is_system_admin: bool
+    ai_enabled: bool = False
     scope_levels: dict[AccessScope, AccessLevel]
 
 
@@ -150,6 +160,7 @@ class UserCreate(BaseModel):
     department: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
     password: Annotated[str, StringConstraints(min_length=1, max_length=1_000)] = INITIAL_ACCOUNT_PASSWORD
     is_system_admin: bool = False
+    ai_enabled: bool = False
     scope_levels: dict[AccessScope, AccessLevel] = Field(default_factory=dict)
     primary_department_id: str | None = None
     additional_department_ids: list[str] = Field(default_factory=list)
@@ -167,6 +178,7 @@ class UserUpdate(BaseModel):
 
     is_active: bool | None = None
     is_system_admin: bool | None = None
+    ai_enabled: bool | None = None
     scope_levels: dict[AccessScope, AccessLevel] | None = None
 
 
@@ -212,63 +224,152 @@ class AuditEventResponse(BaseModel):
     actor_name: str | None
 
 
+ProjectIcon = Literal['folder','briefcase','flask','chart','code','book','lightbulb','palette']
+ProjectColor = Literal['blue','green','amber','violet','rose','slate']
+
+
 class ProjectCreate(BaseModel):
-    title: str
+    model_config = ConfigDict(extra="forbid")
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
 class ProjectResponse(BaseModel):
     id: str
     title: str
+    owner_id: str | None
+    revision: int
+    icon: ProjectIcon
+    color: ProjectColor
+    removed: bool = False
 
 
-class ProjectUpdate(BaseModel):
-    title: str
+class ProjectSubmission(ProjectCreate):
+    submission_key: UUID | None = None
+    icon: ProjectIcon = 'folder'
+    color: ProjectColor = 'blue'
 
 
-class ConversationCreate(BaseModel):
-    title: str
+class ProjectUpdate(ProjectCreate):
+    revision: int | None = Field(default=None, gt=0, strict=True)
+    icon: ProjectIcon | None = None
+    color: ProjectColor | None = None
+    removed: Literal[True] | None = None
+
+
+class ConversationCreate(ProjectCreate):
     project_id: str | None = None
 
 
 class ConversationResponse(BaseModel):
+    needs_input: bool = False
+    is_running: bool = False
+    pinned: bool = False
+    archived: bool = False
     id: str
     title: str
+    owner_id: str | None
+    revision: int
     project_id: str | None
+    mode: Literal["chat", "work"] | None = None
 
 
 class ConversationProjectUpdate(BaseModel):
-    project_id: str | None
+    model_config = ConfigDict(extra="forbid")
+    revision: int | None = Field(default=None, gt=0, strict=True)
+    project_id: str | None = None
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
+    pinned: bool | None = Field(default=None, strict=True)
+    archived: bool | None = Field(default=None, strict=True)
+
+
+class ConversationDelete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int | None = Field(default=None, gt=0, strict=True)
 
 
 class ConversationSubmission(BaseModel):
+    skill_ids: list[UUID] = Field(default_factory=list,max_length=20)
+    execution_mode: Literal["default","plan","goal"] = "default"
+    model_config = ConfigDict(extra="forbid")
+    task_id: str | None = None
     mode: Literal["chat", "work"]
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)]
     submission_key: UUID
+    file_ids: list[UUID] = Field(default_factory=list,max_length=50)
 
 
 class InitialConversationSubmission(ConversationSubmission):
+    task_id: None = None
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     project_id: str | None = None
 
 
+TaskStatus = Literal["created", "queued", "running", "waiting", "review", "completed", "stopped", "failed", "blocked"]
+
+
 class MessageResponse(BaseModel):
+    business_evidence: bool = False
+    answer_rating: dict | None = None
+    skill_ids: list[str] = Field(default_factory=list)
+    execution_mode: Literal["default","plan","goal"] = "default"
+    execution_run_id: str | None = None
+    file_ids: list[str] = Field(default_factory=list)
+    run_id: str | None = None
+    execution_status: Literal['queued','running','waiting','completed','stopped','failed','blocked'] | None = None
+    execution_started_at: str | None = None
+    execution_ended_at: str | None = None
+    owner_id: str | None
+    role: Literal["user", "assistant", "tool"]
     id: str
     conversation_id: str
     mode: Literal["chat", "work"]
     content: str
     created_at: str
     task_id: str | None
-    task_status: Literal["created"] | None
+    task_status: TaskStatus | None
 
 
 class TaskResponse(BaseModel):
+    owner_id: str | None
+    revision: int
     id: str
     conversation_id: str
     objective: str
+    title: str | None = None
     project_id: str | None
-    status: Literal["created"]
+    status: TaskStatus
     created_at: str
-    latest_run: None
+    latest_run: str | None
+
+
+class TaskRunResponse(BaseModel):
+    id: str
+    task_id: str
+    owner_id: str | None
+    input_message_id: str
+    status: Literal["queued", "running", "waiting", "completed", "stopped", "failed", "blocked"]
+    started_at: str | None
+    queued_at: str | None = None
+    ended_at: str | None
+    waiting_reason: str | None
+    stop_reason: str | None
+    runtime_version: str
+    model: str | None = None
+    effort: str | None = None
+    model_config_revision: int | None = None
+    phase: Literal['queued', 'starting', 'generating', 'ended']
+    output: str
+    model_requests: int
+    reported_model_tokens: int = Field(validation_alias='model_tokens')
+    model_network_ms: int
+    accepted_at: str | None = None
+    accepted_by: str | None = None
+
+
+class TaskAcceptance(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    revision: int = Field(gt=0, strict=True)
+    run_id: str = Field(min_length=1, max_length=100)
 
 
 class SubmissionResponse(BaseModel):
@@ -278,6 +379,41 @@ class SubmissionResponse(BaseModel):
 
 class InitialSubmissionResponse(SubmissionResponse):
     conversation: ConversationResponse
+
+
+class ExecutionAction(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+
+class ExecutionSteer(ExecutionAction):
+    request_id: UUID
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class ExecutionAnswer(ExecutionAction):
+    question_id: UUID
+    answers: Annotated[dict[Annotated[str, StringConstraints(min_length=1,max_length=4000)], Annotated[list[Annotated[str, StringConstraints(min_length=1,max_length=4000)]], Field(min_length=0,max_length=1)]], Field(min_length=1,max_length=3)]
+
+
+class ExecutionSelection(ExecutionAction):
+    model: Literal['deepseek-flash','deepseek-v4-pro'] | None = None
+    effort: Literal['low','high','max'] | None = None
+
+
+class AIConfigUpdate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    revision: int = Field(gt=0, strict=True)
+    value: dict
+
+
+class AICredentialUpdate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    key: str = Field(min_length=8,max_length=512)
+
+
+class AIConnectionTest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    model: Literal['deepseek-flash','deepseek-v4-pro'] = 'deepseek-flash'
 
 
 class KnowledgeSourceResponse(BaseModel):
@@ -317,6 +453,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     feedback = FeedbackStore(runtime_settings.database_url)
     research = ResearchStore(runtime_settings.database_url)
     sales = SalesStore(runtime_settings.database_url)
+    ai_runtime = CodexRuntime(runtime_settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -358,6 +495,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 app.state.database = database
                 app.state.identities = identities
                 app.state.authorization = authorization
+                app.state.ai_runtime = ai_runtime
+                ai_runtime.recover()
                 app.state.knowledge = knowledge
                 app.state.procurement = procurement
                 if runtime_settings.workbench_modes["procurement"] == "active":
@@ -380,6 +519,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             try:
                 yield
             finally:
+                if getattr(app.state, 'database', None) is not None:
+                    await asyncio.to_thread(ai_runtime.close)
                 if research_task is not None:
                     research_task.cancel()
                     with suppress(asyncio.CancelledError):
@@ -395,6 +536,16 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     app = FastAPI(title="Honghao AI API", version=API_VERSION, lifespan=lifespan)
 
+    @app.exception_handler(RuntimeBlocked)
+    async def ai_execution_error(request: Request, error: RuntimeBlocked):
+        if str(error)=='queue_full':
+            return JSONResponse(status_code=429,content={'detail':'等待队列已满，请取消已有等待或稍后再试。'})
+        return JSONResponse(status_code=503, content={'detail': 'AI 执行暂时不可用，请核对运行配置或稍后重试'})
+
+    @app.exception_handler(AIBudgetExceeded)
+    async def ai_budget_error(request: Request,error: AIBudgetExceeded):
+        return JSONResponse(status_code=402,content={'detail':'本月 AI 预算已用完，请联系管理员调整额度。'})
+
     @app.exception_handler(psycopg.Error)
     async def database_error(request: Request, error: psycopg.Error):
         return JSONResponse(status_code=503, content={"detail": "数据库暂时不可用，请稍后重试"})
@@ -409,7 +560,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             return JSONResponse(status_code=422, content={"detail": "请填写当前密码及两次新密码，新密码不可为空且不能超过 1000 个字符，且不能包含其他字段"})
         return await request_validation_exception_handler(request, error)
 
-    def current_user(request: Request) -> dict:
+    def current_user(request: Request, *, revalidate: bool = False) -> dict:
+        if request.method in {'GET','HEAD','OPTIONS'} and not revalidate and getattr(request.state,'current_user',None) is not None:
+            return request.state.current_user
         token = request.cookies.get(SESSION_COOKIE_NAME)
         user = identities.user_for_session(token) if token else None
         if user is None:
@@ -422,15 +575,17 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             raise HTTPException(status_code=403, detail="System administrator required")
         return user
 
-    def ensure_submission_modules_available(mode: Literal["chat", "work"], user: dict) -> None:
-        if mode != "work":
-            return
-        if runtime_settings.module_modes["tasks"] == "off":
+    def require_feature(module_id: ModuleId, user: dict) -> None:
+        if effective_module_mode(runtime_settings.module_modes, module_id) == "off":
             raise HTTPException(status_code=404, detail="Module not available")
         if not authorization.has_module_access(
-            user["is_system_admin"], user["scope_levels"], "tasks", "POST"
+            user["is_system_admin"], user["scope_levels"], module_id, "POST", ai_enabled=user["ai_enabled"]
         ):
             raise HTTPException(status_code=403, detail="Permission denied")
+
+    def ensure_submission_modules_available(mode: Literal["chat", "work"], user: dict) -> None:
+        if mode == "work":
+            require_feature("tasks", user)
 
     def can_read_source(source: dict, user: dict) -> bool:
         return user["is_system_admin"] or any(
@@ -449,16 +604,26 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.middleware("http")
     async def guard_disabled_modules(request: Request, call_next):
         module_id = module_for_api_path(request.url.path)
-        if module_id is not None and runtime_settings.module_modes[module_id] == "off":
+        expected_actor = request.headers.get('X-Workspace-Actor')
+        if (module_id in ('chat', 'tasks', *CHAT_FEATURES) or request.url.path=='/api/me/ai-usage') and expected_actor:
+            actor = getattr(request.state, 'current_user', None)
+            if actor is None or actor['id'] != expected_actor:
+                return JSONResponse(status_code=401, content={'detail':'Workspace identity changed; reload the session'})
+        if module_id is not None and effective_module_mode(runtime_settings.module_modes, module_id) == "off":
             return JSONResponse(status_code=404, content={"detail": "Module not available"})
         if module_id is not None:
             user = getattr(request.state, "current_user", None)
             # Evaluation accepts a JSON body but only reads costs; the sales router still checks its scope.
             access_method = "GET" if request.method == "POST" and request.url.path == "/api/workbenches/sales/calculator/evaluate" else request.method
             if user is None or not authorization.has_module_access(
-                user["is_system_admin"], user["scope_levels"], module_id, access_method
+                user["is_system_admin"], user["scope_levels"], module_id, access_method, ai_enabled=user["ai_enabled"]
             ):
                 return JSONResponse(status_code=403, content={"detail": "Permission denied"})
+        if request.url.path.startswith("/api/skills/from-file/"):
+            try:
+                require_feature("library", request.state.current_user)
+            except HTTPException as error:
+                return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
         return await call_next(request)
 
     @app.middleware("http")
@@ -553,6 +718,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         user = current_user(request)
         return ProfileResponse(**user, procurement_capabilities=capabilities(runtime_settings.database_url, user), research_capabilities=capabilities(runtime_settings.database_url, user, "research"))
 
+    @app.get('/api/me/ai-usage')
+    def me_ai_usage(request: Request, period: Literal['7','30','all']='30'):
+        return request.app.state.database.ai_usage(actor_id=current_user(request)['id'], days=None if period=='all' else int(period))
+
     @app.patch("/api/me/profile", response_model=UserResponse)
     def update_me_profile(update: ProfileUpdate, request: Request) -> UserResponse:
         current_user(request)
@@ -601,6 +770,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     department=user.department,
                     password=user.password,
                     is_system_admin=user.is_system_admin,
+                    ai_enabled=user.ai_enabled,
                     scope_levels=user.scope_levels,
                     primary_department_id=user.primary_department_id,
                     additional_department_ids=user.additional_department_ids,
@@ -680,7 +850,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     def update_user(user_id: str, update: UserUpdate, request: Request) -> UserResponse:
         with transaction(runtime_settings.database_url, write=True):
             actor = require_system_admin(request)
-            if update.is_active is None and update.is_system_admin is None and update.scope_levels is None:
+            if update.is_active is None and update.is_system_admin is None and update.scope_levels is None and update.ai_enabled is None:
                 raise HTTPException(status_code=422, detail="No account changes supplied")
             if user_id == actor["id"]:
                 raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
@@ -689,6 +859,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     user_id,
                     is_active=update.is_active,
                     is_system_admin=update.is_system_admin,
+                    ai_enabled=update.ai_enabled,
                     scope_levels=update.scope_levels,
                 )
             except ValueError as error:
@@ -721,12 +892,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             runtime_settings.environment,
             runtime_settings.workbench_modes,
         )
+        managed = managed_module_ids(runtime_settings.data_dir, runtime_settings.module_modes)
         return AdminModuleSettingsResponse(
             environment=runtime_settings.environment,
             modules=[
                 AdminModuleStatusResponse(
                     id=module_id,
-                    can_change=(runtime_settings.module_modes[module_id] == "active" and pending_modes[module_id] == "active"),
+                    can_change=module_id in managed,
                     current_mode=runtime_settings.module_modes[module_id],
                     pending_mode=pending_modes[module_id],
                     can_reactivate=reusable_activation_review(runtime_settings.data_dir, "runtime-config.json", module_id) is not None,
@@ -758,8 +930,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             actor = require_system_admin(request)
             if module_id not in MODULE_IDS:
                 raise HTTPException(status_code=404, detail="Module not found")
-            pending_modes = load_persisted_module_modes(runtime_settings.data_dir, runtime_settings.environment, runtime_settings.module_modes)
-            if (runtime_settings.module_modes[module_id] != "active" or pending_modes[module_id] != "active"):
+            if module_id in CHAT_FEATURES and update.mode == "prototype":
+                raise HTTPException(status_code=422, detail="此功能仅支持启用或停用")
+            if module_id not in managed_module_ids(runtime_settings.data_dir, runtime_settings.module_modes):
                 raise HTTPException(status_code=403, detail="未启用的功能模块已锁定，暂不开放操作")
             previous_review = reusable_activation_review(runtime_settings.data_dir, "runtime-config.json", module_id)
             if (
@@ -807,7 +980,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             )
             return AdminModuleStatusResponse(
                 id=typed_module_id,
-                can_change=(runtime_settings.module_modes[typed_module_id] == "active" and update.mode == "active"),
+                can_change=True,
                 current_mode=runtime_settings.module_modes[typed_module_id],
                 pending_mode=update.mode,
                 can_reactivate=previous_review is not None or (runtime_settings.environment == "production" and update.mode == "active"),
@@ -892,10 +1065,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     def list_modules(request: Request) -> list[ModuleStatusResponse]:
         user = current_user(request)
         return [
-            ModuleStatusResponse(id=module_id, mode=runtime_settings.module_modes[module_id])
+            ModuleStatusResponse(id=module_id, mode=effective_module_mode(runtime_settings.module_modes, module_id))
             for module_id in MODULE_IDS
             if authorization.has_module_access(
-                user["is_system_admin"], user["scope_levels"], module_id, "GET"
+                user["is_system_admin"], user["scope_levels"], module_id, "GET", ai_enabled=user["ai_enabled"]
             )
         ]
 
@@ -1002,27 +1175,45 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             filename=f"{Path(source['filename']).stem}.md",
         )
 
+    @app.exception_handler(FileValidationError)
+    async def invalid_workspace_file(request: Request,error: FileValidationError):
+        return JSONResponse(status_code=422,content={"detail":str(error)})
+
+    @app.exception_handler(WorkspaceAccessError)
+    async def workspace_access_error(request: Request, error: WorkspaceAccessError):
+        return JSONResponse(status_code=403, content={"detail": str(error)})
+
+    @app.exception_handler(WorkspaceNotFoundError)
+    async def workspace_not_found(request: Request, error: WorkspaceNotFoundError):
+        return JSONResponse(status_code=404, content={"detail": str(error)})
+
+    @app.exception_handler(WorkspaceConflictError)
+    async def workspace_conflict(request: Request, error: WorkspaceConflictError):
+        return JSONResponse(status_code=409, content={"detail": str(error)})
+
     @app.post("/api/projects", response_model=ProjectResponse, status_code=201)
-    def create_project(project: ProjectCreate, request: Request) -> ProjectResponse:
+    def create_project(project: ProjectSubmission, request: Request) -> ProjectResponse:
         with transaction(runtime_settings.database_url, write=True):
             actor = current_user(request)
             module_id = module_for_api_path(request.url.path)
-            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method):
+            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method, ai_enabled=actor["ai_enabled"]):
                 raise HTTPException(status_code=403, detail="Permission denied")
-            return ProjectResponse(**request.app.state.database.create_project(project.title))
+            return ProjectResponse(**request.app.state.database.create_project(project.title, actor_id=actor["id"], submission_key=str(project.submission_key) if project.submission_key else None, icon=project.icon, color=project.color))
 
     @app.get("/api/projects", response_model=list[ProjectResponse])
     def list_projects(request: Request) -> list[ProjectResponse]:
-        return [ProjectResponse(**project) for project in request.app.state.database.list_projects()]
+        return [ProjectResponse(**project) for project in request.app.state.database.list_projects(actor_id=current_user(request)["id"])]
 
     @app.patch("/api/projects/{project_id}", response_model=ProjectResponse)
     def rename_project(project_id: str, update: ProjectUpdate, request: Request) -> ProjectResponse:
         with transaction(runtime_settings.database_url, write=True):
             actor = current_user(request)
             module_id = module_for_api_path(request.url.path)
-            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method):
+            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method, ai_enabled=actor["ai_enabled"]):
                 raise HTTPException(status_code=403, detail="Permission denied")
-            project = request.app.state.database.rename_project(project_id, update.title)
+            if update.revision is None:
+                raise HTTPException(status_code=428, detail="Revision required; refresh the client")
+            project = request.app.state.database.rename_project(project_id, update.title, update.revision, actor_id=actor["id"], icon=update.icon, color=update.color, removed=update.removed)
             if project is None:
                 raise HTTPException(status_code=404, detail="Project not found")
             return ProjectResponse(**project)
@@ -1032,18 +1223,30 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         with transaction(runtime_settings.database_url, write=True):
             actor = current_user(request)
             module_id = module_for_api_path(request.url.path)
-            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method):
+            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method, ai_enabled=actor["ai_enabled"]):
                 raise HTTPException(status_code=403, detail="Permission denied")
-            created = request.app.state.database.create_conversation(conversation.title, conversation.project_id)
+            created = request.app.state.database.create_conversation(conversation.title, conversation.project_id, actor_id=actor["id"])
             if created is None:
                 raise HTTPException(status_code=404, detail="Project not found")
             return ConversationResponse(**created)
+
+    @app.get("/api/conversations/activity")
+    async def conversation_activity(request: Request, owner: str):
+        from api.conversation_activity import activity_stream
+        def authorize():
+            user = current_user(request, revalidate=True)
+            if user['id'] != owner:
+                raise HTTPException(status_code=403, detail="Account changed")
+            require_feature('chat', user)
+        await asyncio.to_thread(authorize)
+        return StreamingResponse(activity_stream(runtime_settings.database_url, owner, authorize),
+                                 media_type='text/event-stream', headers={'Cache-Control':'no-store','X-Accel-Buffering':'no'})
 
     @app.get("/api/conversations", response_model=list[ConversationResponse])
     def list_conversations(request: Request, project_id: str | None = None) -> list[ConversationResponse]:
         return [
             ConversationResponse(**conversation)
-            for conversation in request.app.state.database.list_conversations(project_id)
+            for conversation in request.app.state.database.list_conversations(project_id, actor_id=current_user(request)["id"])
         ]
 
     @app.patch("/api/conversations/{conversation_id}", response_model=ConversationResponse)
@@ -1055,15 +1258,141 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         with transaction(runtime_settings.database_url, write=True):
             actor = current_user(request)
             module_id = module_for_api_path(request.url.path)
-            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method):
+            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method, ai_enabled=actor["ai_enabled"]):
                 raise HTTPException(status_code=403, detail="Permission denied")
-            conversation = request.app.state.database.set_conversation_project(
-                conversation_id,
-                update.project_id,
+            if update.revision is None:
+                raise HTTPException(status_code=428, detail="Revision required; refresh the client")
+            changes = update.model_dump(exclude_unset=True, exclude={'revision'})
+            if not changes or any(value is None and name != 'project_id' for name,value in changes.items()):
+                raise HTTPException(status_code=422, detail="A valid conversation update is required")
+            conversation = request.app.state.database.update_conversation(
+                conversation_id, changes, update.revision, actor_id=actor["id"],
             )
             if conversation is None:
                 raise HTTPException(status_code=404, detail="Conversation or project not found")
             return ConversationResponse(**conversation)
+
+    @app.delete('/api/conversations/{conversation_id}', status_code=204)
+    def delete_conversation(conversation_id: str, action: ConversationDelete, request: Request):
+        actor = current_user(request)
+        if action.revision is None:
+            raise HTTPException(status_code=428, detail='Revision required; refresh the client')
+        ai_runtime.delete_conversation(request.app.state.database,conversation_id,action.revision,actor['id'])
+        return Response(status_code=204)
+
+    @app.get('/api/conversations/runtime-status')
+    def execution_runtime_status(request: Request):
+        current_user(request)
+        return ai_runtime.status()
+
+    @app.get('/api/me/ai-models')
+    def ai_model_choices(request: Request):
+        return ai_runtime.control.catalog(current_user(request)['id'])
+
+    @app.get('/api/admin/ai-config')
+    def ai_configuration(request: Request):
+        require_system_admin(request)
+        from api.ai_control import MODELS, EFFORTS
+        state = ai_runtime.control.config()
+        try:
+            config = ai_runtime._config()
+        except (RuntimeBlocked, OSError, ValueError):
+            config = {}
+        state.update(credential=ai_runtime.control.key_status(config.get('key_file')),runtime=ai_runtime.status(),model_capabilities=[
+            {'id':model,'name':'DeepSeek Flash' if model==MODELS[0] else 'DeepSeek Pro',
+             'validated':model in state['models']['value']['validated_models'], 'context_window':1048576,
+             'provider_max_output_tokens':393216,'output_tokens':config.get('output_tokens',4096),
+             'auto_compact_tokens':943718,'supports_images':model==MODELS[0],'efforts':list(EFFORTS)} for model in MODELS])
+        return state
+
+    @app.put('/api/admin/ai-config/{section}')
+    def save_ai_configuration(section: str, action: AIConfigUpdate, request: Request):
+        actor = require_system_admin(request)
+        saved = ai_runtime.control.save(section,action.revision,action.value,actor['id'])
+        authorization.audit('ai.config.saved',actor_user_id=actor['id'],target_type='ai_config',target_id=section)
+        ai_runtime.queue_wakeup.set()
+        return saved
+
+    @app.post('/api/admin/ai-config/credential')
+    def save_ai_credential(action: AICredentialUpdate, request: Request):
+        actor = require_system_admin(request)
+        ai_runtime.control.replace_key(action.key,actor['id'])
+        authorization.audit('ai.credential.changed',actor_user_id=actor['id'],target_type='ai_config',target_id='deepseek')
+        return ai_runtime.control.key_status()
+
+    @app.post('/api/admin/ai-config/test')
+    def test_ai_connection(action: AIConnectionTest, request: Request):
+        actor = require_system_admin(request)
+        result = ai_runtime.test_connection(actor['id'], action.model)
+        authorization.audit('ai.connection.tested',actor_user_id=actor['id'],target_type='ai_config',target_id=action.model)
+        return result
+
+    @app.get('/api/admin/ai-usage')
+    def admin_ai_usage(request: Request):
+        require_system_admin(request)
+        return ai_runtime.control.usage()
+
+    @app.get('/api/admin/ai-queue')
+    def admin_ai_queue(request: Request):
+        return ai_runtime.queue_status(require_system_admin(request)['id'])
+
+    @app.get('/api/conversations/{conversation_id}/active-execution')
+    def active_execution(conversation_id: str, request: Request):
+        return ai_runtime.active(conversation_id, current_user(request)['id'])
+
+    @app.post('/api/conversations/{conversation_id}/messages/{message_id}/execution')
+    def start_execution(conversation_id: str, message_id: str, action: ExecutionSelection, request: Request):
+        return ai_runtime.start(conversation_id, message_id, current_user(request)['id'], action.model, action.effort)
+
+    @app.get('/api/conversations/{conversation_id}/messages/{message_id}/execution')
+    def get_execution(conversation_id: str, message_id: str, request: Request):
+        return ai_runtime.get(conversation_id, message_id, current_user(request)['id'])
+
+    @app.post('/api/conversations/{conversation_id}/executions/{run_id}/stop')
+    def stop_execution(conversation_id: str, run_id: str, action: ExecutionAction, request: Request):
+        return ai_runtime.stop(conversation_id, run_id, current_user(request)['id'])
+
+    @app.get('/api/conversations/{conversation_id}/executions/{run_id}/events')
+    def execution_events(conversation_id: str, run_id: str, request: Request, after: Annotated[int, Field(ge=0, le=9223372036854775807)] = 0):
+        resumed = request.headers.get('Last-Event-ID')
+        if resumed is not None:
+            if not resumed.isascii() or not resumed.isdecimal() or len(resumed) > 19 or int(resumed) > 9223372036854775807:
+                raise HTTPException(status_code=400, detail='Invalid event position')
+            after = max(after, int(resumed))
+        ai_runtime.events(conversation_id, run_id, current_user(request)['id'], after)
+
+        async def stream():
+            import json
+            cursor = after
+            while not await request.is_disconnected():
+                try:
+                    def read():
+                        actor = current_user(request,revalidate=True)
+                        return ai_runtime.events(conversation_id, run_id, actor['id'], cursor)
+                    row, events = await asyncio.to_thread(read)
+                except (HTTPException, WorkspaceAccessError, WorkspaceNotFoundError, psycopg.Error):
+                    return
+                for event in events:
+                    cursor = event['seq']
+                    payload = {'runId': run_id, 'seq': cursor, **event['payload']}
+                    yield f'id: {cursor}\nevent: {event["kind"]}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n'
+                if row['status'] not in ('queued', 'running', 'waiting') and cursor >= row['event_seq']:
+                    return
+                yield ': keepalive\n\n'
+                await asyncio.sleep(0.1)
+
+        return StreamingResponse(stream(), media_type='text/event-stream', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+
+    @app.post("/api/conversations/{conversation_id}/executions/{run_id}/steer")
+    def steer_execution(conversation_id: str, run_id: str, instruction: ExecutionSteer, request: Request):
+        try:
+            return ai_runtime.steer(conversation_id, run_id, current_user(request)['id'], str(instruction.request_id), instruction.text)
+        except TimeoutError:
+            raise HTTPException(status_code=504, detail="补充指令尚未确认，可重试核对") from None
+
+    @app.post("/api/conversations/{conversation_id}/executions/{run_id}/answer")
+    def answer_execution(conversation_id: str, run_id: str, answer: ExecutionAnswer, request: Request):
+        return ai_runtime.answer(conversation_id, run_id, current_user(request)['id'], str(answer.question_id), answer.answers)
 
     @app.post(
         "/api/conversation-submissions",
@@ -1077,9 +1406,16 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         with transaction(runtime_settings.database_url, write=True):
             actor = current_user(request)
             module_id = module_for_api_path(request.url.path)
-            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method):
+            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method, ai_enabled=actor["ai_enabled"]):
                 raise HTTPException(status_code=403, detail="Permission denied")
-            ensure_submission_modules_available(submission.mode, current_user(request))
+            ensure_submission_modules_available(submission.mode, actor)
+            if submission.file_ids:
+                require_feature("library", actor)
+            if submission.skill_ids:
+                require_feature("skills", actor)
+            file_ids=[str(value) for value in submission.file_ids]
+            with transaction(runtime_settings.database_url) as db:
+                ai_runtime.files.selection(db,actor["id"],file_ids,submission.mode)
             try:
                 result = request.app.state.database.create_conversation_submission(
                     submission.title,
@@ -1087,6 +1423,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     submission.mode,
                     submission.content,
                     str(submission.submission_key),
+                    actor_id=actor["id"],file_ids=file_ids,execution_mode=submission.execution_mode,skill_ids=[str(value) for value in submission.skill_ids],
                 )
             except SubmissionConflictError as error:
                 raise HTTPException(status_code=409, detail="Submission key already used") from error
@@ -1107,15 +1444,24 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         with transaction(runtime_settings.database_url, write=True):
             actor = current_user(request)
             module_id = module_for_api_path(request.url.path)
-            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method):
+            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method, ai_enabled=actor["ai_enabled"]):
                 raise HTTPException(status_code=403, detail="Permission denied")
-            ensure_submission_modules_available(submission.mode, current_user(request))
+            ensure_submission_modules_available(submission.mode, actor)
+            if submission.file_ids:
+                require_feature("library", actor)
+            if submission.skill_ids:
+                require_feature("skills", actor)
+            file_ids=[str(value) for value in submission.file_ids]
+            with transaction(runtime_settings.database_url) as db:
+                ai_runtime.files.selection(db,actor["id"],file_ids,submission.mode)
             try:
                 result = request.app.state.database.submit_conversation(
                     conversation_id,
                     submission.mode,
                     submission.content,
                     str(submission.submission_key),
+                    submission.task_id,
+                    actor_id=actor["id"],file_ids=file_ids,execution_mode=submission.execution_mode,skill_ids=[str(value) for value in submission.skill_ids],
                 )
             except SubmissionConflictError as error:
                 raise HTTPException(status_code=409, detail="Submission key already used") from error
@@ -1128,28 +1474,44 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         response_model=list[MessageResponse],
     )
     def list_messages(conversation_id: str, request: Request) -> list[MessageResponse]:
-        if request.app.state.database.get_conversation(conversation_id) is None:
+        if request.app.state.database.get_conversation(conversation_id, actor_id=current_user(request)["id"]) is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
         return [
             MessageResponse(**message)
-            for message in request.app.state.database.list_messages(conversation_id)
+            for message in request.app.state.database.list_messages(conversation_id, actor_id=current_user(request)["id"])
         ]
 
     @app.get("/api/tasks", response_model=list[TaskResponse])
     def list_tasks(request: Request) -> list[TaskResponse]:
-        return [TaskResponse(**task) for task in request.app.state.database.list_tasks()]
+        return [TaskResponse(**task) for task in request.app.state.database.list_tasks(actor_id=current_user(request)["id"])]
 
     @app.get("/api/tasks/{task_id}", response_model=TaskResponse)
     def get_task(task_id: str, request: Request) -> TaskResponse:
-        task = request.app.state.database.get_task(task_id)
+        task = request.app.state.database.get_task(task_id, actor_id=current_user(request)["id"])
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         return TaskResponse(**task)
+
+    @app.get("/api/tasks/{task_id}/runs", response_model=list[TaskRunResponse])
+    def list_task_runs(task_id: str, request: Request):
+        return request.app.state.database.list_runs(task_id, actor_id=current_user(request)["id"])
+
+    @app.post('/api/tasks/{task_id}/acceptance', response_model=TaskResponse)
+    def accept_task(task_id: str, action: TaskAcceptance, request: Request):
+        with transaction(runtime_settings.database_url, write=True):
+            actor = current_user(request)
+            if runtime_settings.module_modes['tasks'] == 'off' or not authorization.has_module_access(actor['is_system_admin'], actor['scope_levels'], 'tasks', 'POST', ai_enabled=actor['ai_enabled']):
+                raise HTTPException(status_code=403, detail='Permission denied')
+            return TaskResponse(**request.app.state.database.accept_task(task_id, action.revision, action.run_id, actor_id=actor['id']))
 
     app.include_router(create_procurement_router(procurement, authorization, runtime_settings))
     app.include_router(create_research_router(research, runtime_settings))
     app.include_router(create_sales_router(sales, runtime_settings))
     app.include_router(create_feedback_router(feedback, current_user))
+    app.include_router(create_files_router(ai_runtime.files,current_user))
+    app.include_router(create_mcp_router(require_system_admin, current_user))
+    app.include_router(create_skills_router(ai_runtime.skills,current_user,ai_runtime.files))
+    app.include_router(create_personalization_router(ai_runtime.personalization, current_user, ai_runtime.reset_memory))
 
     if static_root is not None:
         _mount_static_frontend(app, static_root)

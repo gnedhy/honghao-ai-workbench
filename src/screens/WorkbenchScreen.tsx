@@ -1,5 +1,6 @@
-import { WorkbenchLoading } from "../components/WorkbenchLayout";
-import { CheckCircle2, ChevronRight, Database, FlaskConical, ShieldCheck,  } from "lucide-react";
+import {useStaticJson} from '../useStaticJson';
+import { EmptyState, PageState, WorkbenchLoading } from "../components/WorkbenchLayout";
+import { ArrowLeft, CheckCircle2, ChevronRight, Database, FlaskConical, ShieldCheck,  } from "lucide-react";
 import { useEffect } from "react";
 import { TopBar, type ScreenChromeProps } from "../components/TopBar";
 import { WorkbenchModuleSlot } from "../workbenches/WorkbenchModuleSlot";
@@ -49,7 +50,7 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
 
   return (
     <main className="app-main">
-      <TopBar {...chrome} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : subtitle} tabs={null} contextEnabled={false} />
+      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" title="返回工作台首页" onClick={() => onOpenedWorkbenchIdChange(null)}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : subtitle} tabs={null} contextEnabled={false} />
       <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
         {!opened && <aside className="workspace-list-panel workbench-index">
           <div className="workspace-panel-title">
@@ -61,7 +62,7 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
           <div className="workbench-list" role="list" aria-label="职能工作台">
             {dataState === "loading" && <WorkbenchState title="正在载入工作台" detail="正在确认各职能模块的运行状态。" />}
             {dataState === "error" && <div><WorkbenchState title="模块状态不可用" detail="未能读取工作台状态，请重新加载页面后重试。" /><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></div>}
-            {dataState === "ready" && visibleWorkbenches.length === 0 && <WorkbenchState title="暂无已启用模块" detail="可在服务端配置中恢复需要的职能工作台。" />}
+            {dataState === "ready" && visibleWorkbenches.length === 0 && <EmptyState icon={ShieldCheck} className="workspace-empty" title="暂无可用工作台">请联系管理员确认启用状态与访问范围。</EmptyState>}
             {dataState === "ready" && visibleWorkbenches.map((item) => {
               const Icon = item.icon;
               return (
@@ -111,6 +112,10 @@ function WorkbenchState({ title, detail }: { title: string; detail: string }) {
 }
 
 function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition }) {
+  const [content,error,retry]=useStaticJson<typeof import('./prototypeContent.json')>(new URL('./prototypeContent.json?no-inline',import.meta.url).href);
+  if(error)return <PageState error onRetry={retry}>示例内容读取失败，请重试。</PageState>;
+  if(!content)return <WorkbenchLoading local title="正在读取示例…"/>;
+  const example=content[selected.id];
   return (
     <article className="workbench-detail">
       <header className="workbench-detail__header">
@@ -124,7 +129,7 @@ function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition 
       </header>
 
       <div className="workbench-metrics">
-        {selected.metrics.map(([label, value, note]) => (
+        {example.metrics.map(([label, value, note]) => (
           <div key={label}><small>{label}</small><strong>{value}</strong><span>{note}</span></div>
         ))}
       </div>
@@ -136,8 +141,8 @@ function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition 
         </div>
         <div className="workbench-table-wrap">
           <table className="workbench-table">
-            <thead><tr>{selected.columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
-            <tbody>{selected.rows.map((row) => <tr key={row[0]}>{row.map((cell, index) => <td key={`${row[0]}-${selected.columns[index]}`}>{cell}</td>)}</tr>)}</tbody>
+            <thead><tr>{example.columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
+            <tbody>{example.rows.map((row) => <tr key={row[0]}>{row.map((cell, index) => <td key={`${row[0]}-${example.columns[index]}`}>{cell}</td>)}</tr>)}</tbody>
           </table>
         </div>
       </section>
@@ -154,7 +159,7 @@ function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition 
           <dl>
             <div><Database size={15} /><dt>数据来源</dt><dd>{selected.source}</dd></div>
             <div><ShieldCheck size={15} /><dt>形成结果</dt><dd>{selected.output}</dd></div>
-            <div><CheckCircle2 size={15} /><dt>最终确认</dt><dd>{selected.owner}</dd></div>
+            <div><CheckCircle2 size={15} /><dt>最终确认</dt><dd>{example.owner}</dd></div>
           </dl>
         </section>
       </div>

@@ -24,6 +24,10 @@ FIELD_CATALOG: tuple[tuple[str, str, str, str], ...] = (
     ("management.operating_summary", "总经办", "经营汇总", "跨部门确认数据形成的经营汇总"),
 )
 
+def can_use_mcp_service(scope_levels: dict[str, int], service: str) -> bool:
+    return all(scope_levels.get(scope, 0) >= 2 for scope in ("plugins", "mcp", service))
+
+
 class AuthorizationStore:
     def __init__(self, url: str) -> None:
         self.url = url
@@ -35,9 +39,18 @@ class AuthorizationStore:
         scope_levels: dict[str, int],
         module_id: ModuleId,
         method: str,
+        *, ai_enabled: bool = False,
     ) -> bool:
         if is_system_admin:
             return True
+        if module_id == "chat":
+            return ai_enabled
+        if module_id == "skills" and scope_levels.get("plugins", 0) < 2:
+            return False
+        if module_id in ("tasks", "library", "plugins", "skills"):
+            return ai_enabled and scope_levels.get(module_id, 0) >= 2
+        if module_id == "mcp":
+            return ai_enabled and any(can_use_mcp_service(scope_levels, service) for service in ("crm", "mes"))
         if module_id == "knowledge":
             return scope_levels.get("knowledge", 0) >= (2 if method == "GET" else 3)
         if module_id == "workbench":

@@ -2,7 +2,6 @@
 import base64
 import binascii
 from datetime import UTC, datetime
-from io import BytesIO
 from typing import Annotated, Literal
 from uuid import uuid4
 import warnings
@@ -11,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from psycopg.rows import dict_row
 
+from api.raster_images import inspect_raster
 from api.postgres import transaction
 
 
@@ -47,12 +47,7 @@ def decode_image(value):
             raise ValueError()
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(BytesIO(data)) as image:
-                if image.format != allowed[header] or image.width * image.height > 20_000_000:
-                    raise ValueError()
-                image.verify()
-            with Image.open(BytesIO(data)) as image:
-                image.load()
+            inspect_raster(data, allowed[header])
         return data, header[5:-7]
     except (ValueError, OSError, binascii.Error, UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise HTTPException(422, "截图须为有效的 PNG、JPEG 或 WEBP，且不超过 5 MB / 2000 万像素") from None
@@ -103,6 +98,9 @@ def create_feedback_router(store, current_user):
         if request.headers.get('sec-fetch-site') == 'cross-site' or (origin and origin != str(request.base_url).rstrip('/')):
             raise HTTPException(403, "不允许跨站操作")
         return current_user(request)
+
+    from api.answer_feedback import register_answer_feedback
+    register_answer_feedback(router, store, current_user, writer)
 
     @router.get("")
     def listing(request: Request):

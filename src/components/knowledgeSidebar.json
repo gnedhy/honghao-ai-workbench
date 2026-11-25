@@ -1,0 +1,48 @@
+{
+  "公共知识": {
+    "actions": [
+      {
+        "icon": "FileText",
+        "title": "复制到个人库",
+        "subtitle": "基于发布版本创建个人副本",
+        "feedback": "已创建个人知识副本，公共版本保持不变。"
+      },
+      {
+        "icon": "History",
+        "title": "查看版本记录",
+        "subtitle": "审查发布人与变更说明",
+        "feedback": "已打开公共知识版本记录。"
+      },
+      {
+        "icon": "Download",
+        "title": "导出 Markdown",
+        "subtitle": "保留正文与来源信息",
+        "feedback": "Markdown 导出已准备。"
+      }
+    ],
+    "note": "公共知识不能在阅读页直接修改。更新必须创建候选版本，并重新经过内容与权限审查。"
+  },
+  "个人知识": {
+    "actions": [
+      {
+        "icon": "Download",
+        "title": "导出 Markdown",
+        "subtitle": "保留正文与来源信息",
+        "feedback": "Markdown 导出已准备。原型阶段不会写入本地文件。"
+      },
+      {
+        "icon": "Rocket",
+        "title": "提交公共知识候选",
+        "subtitle": "进入独立审查，不会直接发布",
+        "feedback": "已生成公共知识候选，等待独立发布确认。"
+      },
+      {
+        "icon": "History",
+        "title": "查看编辑记录",
+        "subtitle": "回看个人沉淀过程",
+        "feedback": "已打开个人知识编辑记录。"
+      }
+    ],
+    "note": "个人知识只对本人可见。提交公共候选后仍需来源、内容和权限审查，原文不会被自动覆盖。"
+  }
+}

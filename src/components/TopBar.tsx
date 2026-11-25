@@ -1,4 +1,4 @@
-import { Menu, PanelRightOpen } from "lucide-react";
+import { Menu, PanelRightOpen, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ModuleMode, RuntimeEnvironment } from "../types";
 
@@ -15,6 +15,7 @@ type TopBarProps = ScreenChromeProps & {
   subtitle?: string;
   tabs: ReactNode;
   action?: ReactNode;
+  leading?: ReactNode;
   minimal?: boolean;
   contextEnabled?: boolean;
 };
@@ -24,6 +25,7 @@ export function TopBar({
   subtitle,
   tabs,
   action,
+  leading,
   minimal = false,
   contextEnabled = true,
   contextOpen,
@@ -33,11 +35,12 @@ export function TopBar({
   environment,
 }: TopBarProps) {
   return (
-    <header className={minimal ? "screen-header screen-header--minimal" : "screen-header"}>
+    <header className={minimal ? "screen-header screen-header--minimal" : "screen-header"} style={leading && !tabs ? { gridTemplateColumns: "1fr auto auto" } : undefined}>
       <div className="screen-header__identity">
         <button className="icon-button mobile-nav-trigger" type="button" onClick={onOpenNavigation} aria-label="打开导航">
           <Menu size={19} />
         </button>
+        {leading}
         <div className="screen-header__title">
           <strong>{title}{environment === "test" && <span className="mobile-environment-badge">测试</span>}</strong>
           {(subtitle || moduleMode === "prototype") && <span>{moduleMode === "prototype" ? `功能原型 · 演示数据${subtitle ? ` · ${subtitle}` : ""}` : subtitle}</span>}
@@ -62,4 +65,8 @@ export function TopBar({
       </div>
     </header>
   );
+}
+
+export function HeaderCreate({label,onClick,disabled,title=label}:{label:string;onClick:()=>void;disabled?:boolean;title?:string}) {
+  return <button type="button" className="secondary-button header-create" aria-label={label} title={title} disabled={disabled} onClick={onClick}><Plus size={15}/><span>{label}</span></button>;
 }

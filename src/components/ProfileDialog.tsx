@@ -1,10 +1,14 @@
-import { Check, ChevronRight, Eye, EyeOff, Info, KeyRound, X } from "lucide-react";
+import {aiScopes} from '../moduleAccess';
+import {WorkbenchLoading} from './WorkbenchLayout';
+import { Check, ChevronRight, Eye, EyeOff, Info, KeyRound, LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
-import { changeMyPassword, fetchPersonalProfile } from "../api";
-import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition } from "./Interaction";
-import type { CurrentUser, PersonalProfile } from "../types";
+import { changeMyPassword, fetchPersonalProfile, fetchAIUsage } from "../api";
+import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition, useUnloadGuard } from "./Interaction";
+import type { AIUsage, CurrentUser, PersonalProfile } from "../types";
+import {AIUsageView} from './AIUsageView';
+import {WorkbenchOptionMenu} from './WorkbenchMenus';
 
-const SCOPE_NAMES: Record<string, string> = { procurement: "采购工作台", research: "研发工作台", sales: "销售工作台", management: "总经办工作台", knowledge: "知识库" };
+const SCOPE_NAMES: Record<string, string> = { ...aiScopes, procurement: "采购工作台", research: "研发工作台", sales: "销售工作台", management: "总经办工作台", knowledge: "知识库" };
 const LEVEL_NAMES: Record<number, string> = { 2: "查看", 3: "编辑", 4: "管理" };
 
 function PasswordInput({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
@@ -27,6 +31,11 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
   const [profile, setProfile] = useState<PersonalProfile | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
+  const [usage,setUsage]=useState<{actor:string;data:AIUsage}|null>(null);
+  const [usageLoading,setUsageLoading]=useState(false);
+  const [usageError,setUsageError]=useState(false);
+  const [usageReload,setUsageReload]=useState(0);
+  const [usagePeriod,setUsagePeriod]=useState<'7'|'30'|'all'>('30');
   useEffect(() => { const refresh = () => setReload(n => n + 1); window.addEventListener("activation-grants-changed", refresh); return () => window.removeEventListener("activation-grants-changed", refresh); }, []);
   const [expanded, setExpanded] = useState(false);
   const [instant, setInstant] = useState(false);
@@ -54,11 +63,16 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     return () => controller.abort();
   }, [reload, onUserChanged]);
 
-  useEffect(() => {
-    const protect = (event: BeforeUnloadEvent) => { if (dirty || busy.current) event.preventDefault(); };
-    window.addEventListener("beforeunload", protect);
-    return () => window.removeEventListener("beforeunload", protect);
-  }, [dirty]);
+  const actor=profile?.id;
+  const currentUsage=usage&&usage.actor===actor?usage.data:null;
+  useEffect(()=>{
+    if(!actor)return;
+    const controller=new AbortController();setUsageLoading(true);setUsageError(false);
+    void fetchAIUsage(usagePeriod,actor,controller.signal).then(data=>{if(!controller.signal.aborted)setUsage({actor,data});}).catch(()=>{if(!controller.signal.aborted)setUsageError(true);}).finally(()=>{if(!controller.signal.aborted)setUsageLoading(false);});
+    return()=>controller.abort();
+  },[actor,usagePeriod,usageReload]);
+
+  useUnloadGuard(dirty, busy);
 
 
   const close = () => {
@@ -84,7 +98,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     finally { busy.current = false; setSubmitting(false); }
   };
 
-  return <dialog inert={exit.closing} ref={dialog} className="settings-dialog personal-profile" data-closing={exit.closing || undefined} aria-labelledby="personal-profile-title"
+  return <dialog inert={exit.closing} ref={dialog} className="settings-dialog personal-profile personal-profile--account" data-closing={exit.closing || undefined} aria-labelledby="personal-profile-title"
     onCancel={(event) => { event.preventDefault(); if (discardOpen) { setDiscardOpen(false); dialog.current?.querySelector<HTMLButtonElement>("header button")?.focus(); } else close(); }}
     onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}
     onMouseDown={(event) => {
@@ -96,16 +110,22 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     <header><h1 id="personal-profile-title">我的账号</h1><button className="icon-button" type="button" aria-label="关闭我的账号" autoFocus disabled={submitting} onClick={close}><X size={18} /></button></header>
     {discardOpen && <DiscardChangesDialog description="关闭后，未保存的密码输入将不会保留。" confirmLabel="放弃并关闭" onCancel={() => setDiscardOpen(false)} onDiscard={() => { setDiscardOpen(false); exit.close(); }} />}
     <div className="personal-profile__body">
-      {loadError ? <div role="alert"><p>{loadError}</p><button className="secondary-button" onClick={() => setReload((value) => value + 1)}>重新读取</button></div> : !profile ? <p role="status">正在读取我的账号…</p> : <>
+      {loadError ? <div role="alert"><p>{loadError}</p><button className="secondary-button" onClick={() => setReload((value) => value + 1)}>重新读取</button></div> : !profile ? <WorkbenchLoading local title="正在读取我的账号…"/> : <>
         <div className="personal-profile__identity"><span className="avatar" aria-hidden="true">{Array.from(profile.display_name)[0]}</span><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div></div>
         {!!profile.departments?.some(d => !d.is_primary) && <p className="personal-profile__hint">兼属：{profile.departments.filter(d => !d.is_primary).map(d => d.name).join('、')}</p>}
-        <div className="personal-profile__scroll" tabIndex={0} role="region" aria-label="我的权限与密码设置">
-        <section className="personal-profile__access personal-account-permissions" aria-label="我的权限">
-          <SettingsGroup id="my-permissions" title="我的权限" description="查看功能模块与职能工作台的授权范围。" summary={profile.is_system_admin ? "系统管理员" : `${Object.keys(profile.scope_levels).length} 项已授权`}>
+        <div className="personal-profile__scroll" tabIndex={0} role="region" aria-label="AI使用情况、我的权限范围与密码设置">
+        <section className="personal-profile__usage" aria-labelledby="my-ai-usage-title" aria-busy={usageLoading}>
+            <div className="ai-usage-heading"><h2 id="my-ai-usage-title">AI使用情况{usageLoading&&<LoaderCircle size={14} className="run-activity__spinner" role="status" aria-label="正在更新使用情况"/>}</h2><WorkbenchOptionMenu label="统计范围" value={usagePeriod} className="ai-usage-range" options={[{value:'7',label:'近 7 天'},{value:'30',label:'近 30 天'},{value:'all',label:'全部记录'}]} onSelect={value=>setUsagePeriod(value as typeof usagePeriod)}/></div>
+            {currentUsage?<AIUsageView usage={currentUsage}/>:!usageError&&<WorkbenchLoading compact title="正在读取使用情况…"/>}
+            {usageError&&<p className="ai-usage-note" role="alert">AI使用情况读取失败。{currentUsage&&'当前仍显示上次结果。'}<button className="secondary-button" type="button" onClick={()=>setUsageReload(n=>n+1)}>重试</button></p>}
+        </section>
+        <section className="personal-profile__access personal-account-permissions" aria-label="我的权限范围">
+          <SettingsGroup id="my-permissions" title="我的权限范围" description="查看功能模块与职能工作台的授权范围。" summary={profile.is_system_admin ? "系统管理员" : `${Object.keys(profile.scope_levels).length + Number(!!profile.ai_enabled)} 项已授权`}>
+            <div className="personal-account-scope-heading"><span>聊天</span><span>{profile.is_system_admin || profile.ai_enabled ? "已授权" : "未授权"}</span></div>
             {profile.is_system_admin && <p className="personal-profile__hint">拥有全部业务范围和系统管理权限。</p>}
-            {[{ id: "modules", title: "功能模块", scopes: ["knowledge"] }, { id: "workbenches", title: "职能工作台", scopes: ["procurement", "research", "sales", "management"] }].map(group => ({ ...group, scopes: group.scopes.filter(scope => profile.is_system_admin || (profile.scope_levels[scope as keyof typeof profile.scope_levels] ?? 0) >= 2) })).filter(group => group.scopes.length > 0).map(group => <SettingsGroup key={group.id} id={"my-permissions-" + group.id} title={group.title} description={group.id === "modules" ? "查看各功能模块的访问权限。" : "查看各工作台的业务操作权限。"} summary={`${group.scopes.length} 项已授权`}>
+            {[{ id: "modules", title: "功能模块", scopes: ["tasks","library","knowledge"] }, {id:"plugins",title:"插件",scopes:["plugins","skills","mcp","crm","mes"]}, { id: "workbenches", title: "职能工作台", scopes: ["procurement", "research", "sales", "management"] }].map(group => ({ ...group, scopes: group.scopes.filter(scope => profile.is_system_admin || (profile.scope_levels[scope as keyof typeof profile.scope_levels] ?? 0) >= 2) })).filter(group => group.scopes.length > 0).map(group => <SettingsGroup key={group.id} id={"my-permissions-" + group.id} title={group.title} description={group.id === "workbenches" ? "查看各工作台的业务操作权限。" : "查看当前账号的授权范围。"} summary={`${group.scopes.length} 项已授权`}>
               {group.scopes.map(scope => <div className="personal-account-scope" key={scope}>
-                <div className="personal-account-scope-heading"><span>{SCOPE_NAMES[scope]}</span><span>{profile.is_system_admin ? "管理" : LEVEL_NAMES[profile.scope_levels[scope as keyof typeof profile.scope_levels]!] || "未授权"}</span></div>
+                <div className="personal-account-scope-heading"><span>{scope === 'plugins' ? '插件使用权' : scope === 'crm' || scope === 'mes' ? 'MCP · '+SCOPE_NAMES[scope] : SCOPE_NAMES[scope]}</span><span>{scope in aiScopes ? "已授权" : profile.is_system_admin ? "管理" : LEVEL_NAMES[profile.scope_levels[scope as keyof typeof profile.scope_levels]!] || "未授权"}</span></div>
                 {(scope === "procurement" || scope === "research") && <div className="personal-capabilities">
                   {[{ id: "activate", label: scope === "research" ? "成本启用" : "价格启用", allowed: profile[scope === "research" ? "research_capabilities" : "procurement_capabilities"].can_activate, help: scope === "research" ? "核对并启用研发成本和配方，可启用本人或他人保存的草稿。不包含停用配方权限。" : "将已确认的采购价格启用为当前价格。录入、修改价格以工作台授权等级为准。" }, { id: "grants", label: "启用权分配", allowed: profile[scope === "research" ? "research_capabilities" : "procurement_capabilities"].can_manage_grants, help: "授予或撤销其他人在本工作台的启用权，不包含账号管理或其他业务授权。" }].map(item => <div className="personal-capability" key={item.id}>
                     <div className="personal-capability-row"><span>{item.label}<button type="button" className="personal-capability-help" aria-label={item.label + "说明：" + item.help} title={item.help}><Info size={13} /></button></span><span>{item.allowed ? "已授权" : "未授权"}</span></div>
@@ -113,7 +133,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
                 </div>}
               </div>)}
             </SettingsGroup>)}
-            <p className="personal-profile__hint">{!profile.is_system_admin && !Object.values(profile.scope_levels).some(level => level >= 2) ? "暂无已授权的功能模块或工作台。" : "业务功能仍受模块启用状态限制。"}</p>
+            <p className="personal-profile__hint">{!profile.is_system_admin && !profile.ai_enabled && !Object.values(profile.scope_levels).some(level => level >= 2) ? "暂无已授权的功能模块或工作台。" : "业务功能仍受模块启用状态限制。"}</p>
           </SettingsGroup>
         </section>
         <section className="personal-profile__security" aria-label="账号安全">

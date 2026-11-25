@@ -1,7 +1,8 @@
 """Real PostgreSQL tests. Only the explicit local test database may be reset."""
 import os
+import re
 from contextlib import ExitStack
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 from uuid import uuid4
 
 import psycopg
@@ -12,6 +13,38 @@ from psycopg.conninfo import conninfo_to_dict
 from api import postgres
 
 
+@pytest.fixture
+def tmp_path(tmp_path_factory):
+    # Keep nested native contexts and snapshot copies below Windows MAX_PATH inside the project.
+    return tmp_path_factory.mktemp('t')
+
+
+def redact_test_credentials(text):
+    for variable in ('HONGHAO_TEST_DATABASE_URL', 'HONGHAO_TEST_MIGRATION_URL', 'HONGHAO_TEST_CLUSTER_URL'):
+        try:
+            password = conninfo_to_dict(os.environ.get(variable, '')).get('password')
+        except psycopg.Error:
+            continue
+        if password:
+            text = text.replace(password, '[redacted]').replace(quote(password, safe=''), '[redacted]')
+    return re.sub(r"(?i)(honghao_session=)[^\s'\";]+", r'\1[redacted]', text)
+
+
+class TestDatabaseURL(str):
+    def __repr__(self):
+        # Redact before pytest truncates long fixture representations mid-password.
+        return repr(redact_test_credentials(str(self)))
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    if report.longrepr:
+        report.longrepr = redact_test_credentials(str(report.longrepr))
+    report.sections = [(name, redact_test_credentials(text)) for name, text in report.sections]
+
+
 def _test_target(variable, user):
     value = os.environ.get(variable, "")
     try:
@@ -20,7 +53,7 @@ def _test_target(variable, user):
         assert parts.get("user") == user
     except (AssertionError, ValueError, psycopg.Error):
         raise pytest.UsageError(f"{variable} must explicitly select the dedicated local test account") from None
-    return value
+    return TestDatabaseURL(value)
 
 
 def _grant_app(connection):
@@ -86,9 +119,12 @@ def second_pg(pg_targets):
     name = "honghao_test_restore_" + uuid4().hex
     def target(url):
         parts = urlsplit(url)
-        return urlunsplit(parts._replace(path="/" + name))
+        return TestDatabaseURL(urlunsplit(parts._replace(path="/" + name)))
     app, migration = map(target, pg_targets)
-    with postgres.connect(admin) as connection:
+    # Administrative CREATE/DROP can wait for a checkpoint. Keep the business
+    # connection's 30-second deadline on runtime queries, not test maintenance.
+    with psycopg.connect(admin, autocommit=True, connect_timeout=5,
+                         options="-c statement_timeout=0 -c lock_timeout=10000") as connection:
         connection.execute(sql.SQL("CREATE DATABASE {} OWNER honghao_test_migration TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'").format(sql.Identifier(name)))
         connection.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name)))
         connection.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO honghao_test_app").format(sql.Identifier(name)))
@@ -99,6 +135,8 @@ def second_pg(pg_targets):
         yield {"url": app, "migration_url": migration, "environment": "test"}
     finally:
         # name is generated here; no user-controlled or pre-existing database can reach DROP.
-        with postgres.connect(admin) as connection:
-            # Pool disconnects may still be retiring; ordinary DROP waits without extra role privileges.
+        with psycopg.connect(admin, autocommit=True, connect_timeout=5,
+                             options="-c statement_timeout=0 -c lock_timeout=10000") as connection:
+            # Native DROP waits for closed test connections and stops autovacuum;
+            # FORCE adds unnecessary cross-role signal checks and hides leaked clients.
             connection.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(name)))

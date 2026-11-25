@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {"node": ">=24.16.0 <25"},
   "scripts": {
     "dev": "concurrently --kill-others --names API,WEB --prefix-colors blue,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "uv --cache-dir .uv-cache run uvicorn api.main:app --reload --host 127.0.0.1 --port 8000",
@@ -13,6 +14,7 @@
     "security:check": "uv --cache-dir .uv-cache run python -m api.security_gate",
     "test:count": "uv --cache-dir .uv-cache run python -m api.test_count_gate",
     "test:api": "uv --cache-dir .uv-cache run python -m pytest",
+    "test:api:prepare-native": "npm install --prefix .scratch/test-native --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @openai/codex@0.171.0",
     "test:frontend": "node --test tests_ui/*.test.ts",
     "verify": "node scripts/verify.mjs",
     "check:frontend": "node scripts/check-frontend-quality.mjs",
@@ -25,18 +27,28 @@
   },
   "dependencies": {
     "lucide-react": "1.31.0",
+    "mdast-util-gfm": "3.1.0",
+    "micromark-extension-gfm": "3.0.0",
     "playwright": "1.63.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "react-markdown": "10.1.0",
     "recharts": "3.10.1"
   },
   "devDependencies": {
+    "@types/node": "24.10.0",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.4",
     "@vitejs/plugin-react": "6.0.5",
     "concurrently": "^10.0.5",
     "oxlint": "1.86.0",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "terser": "5.51.2",
     "typescript": "7.0.2",
     "vite": "8.2.4"
+  },
+  "overrides": {
+    "shell-quote": "1.12.0"
   }
 }

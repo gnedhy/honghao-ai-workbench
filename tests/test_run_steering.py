@@ -1,0 +1,58 @@
+"""Bind supplemental input to the active native turn and its original owner."""
+from uuid import uuid4
+
+from api.postgres import transaction
+from tests.test_ai_queue import wait_for
+from tests.test_ai_runtime import controlled, endpoint, ended
+from tests.test_ai_workspace import login, submit
+
+
+def test_steer_native_receipt_and_sidebar_state(controlled):
+    settings, client, users, _ = controlled
+    receipt = submit(client, mode='chat', content='LONG')
+    run = client.post(endpoint(receipt), json={}).json()
+    base = f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}'
+    wait_for(lambda: client.get(endpoint(receipt)).json()['output'])
+    body = {'text':'请补充库存口径', 'request_id':str(uuid4())}
+    login(client, 'bob')
+    assert client.post(base+'/steer', json=body).status_code == 404
+    assert client.get('/api/conversations/activity', params={'owner':users[0]['id']}).status_code == 403
+    login(client, 'alice')
+    assert client.post(base+'/steer', json={**body,'text':'  '}).status_code == 422
+    assert client.post(base+'/steer', json={'text':'STUB_REJECT','request_id':str(uuid4())}).status_code == 409
+    assert client.post(base+'/steer', json=body).json() == {'accepted':True}
+    assert client.post(base+'/steer', json=body).json() == {'accepted':True}
+    assert client.post(base+'/steer', json={**body,'text':'变更'}).status_code == 409
+    assert client.get(endpoint(receipt)).json()['status'] == 'running'
+    assert client.post(base+'/stop', json={}).is_success
+    assert ended(client, endpoint(receipt))['status'] == 'stopped'
+    assert client.post(base+'/steer', json={'text':'迟到的要求','request_id':str(uuid4())}).status_code == 409
+    assert client.post(base+'/steer', json=body).is_success
+    with transaction(settings.database_url) as db:
+        assert db.execute("SELECT content FROM conversation_messages WHERE role='user' AND run_id=%s",(run['id'],)).fetchall() == [(body['text'],)]
+        assert db.execute("SELECT count(*) FROM ai_run_events WHERE run_id=%s AND payload->>'native_status'='active'",(run['id'],)).fetchone()[0] == 1
+
+
+def test_sidebar_receives_only_its_owners_committed_transition(controlled):
+    import asyncio
+    from contextlib import aclosing
+    from api.conversation_activity import activity_stream
+
+    settings, client, users, _ = controlled
+    receipt = submit(client, mode='chat', content='LONG')
+    run = client.post(endpoint(receipt), json={}).json()
+    wait_for(lambda: client.get(endpoint(receipt)).json()['output'])
+
+    async def observe():
+        async with aclosing(activity_stream(settings.database_url, users[0]['id'], lambda: None)) as events:
+            assert await anext(events) == 'data: refresh\n\n'
+            change = asyncio.create_task(anext(events))
+            with transaction(settings.database_url, write=True) as db:
+                db.execute("SELECT pg_notify(%s,'')",('ai_activity_' + users[1]['id'],))
+            await asyncio.sleep(.1)
+            assert not change.done()
+            path = f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/stop'
+            assert (await asyncio.to_thread(client.post, path, json={})).is_success
+            assert await asyncio.wait_for(change, timeout=6) == 'data: refresh\n\n'
+
+    asyncio.run(observe())

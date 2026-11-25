@@ -43,7 +43,7 @@ def test_browser_app_static_entry_and_feedback(ready, request):
             stderr = re.sub(r'(?i)(honghao_session=)[^\s\x27\x22;]+', r'\1[redacted]', result.stderr)
             assert result.returncode == 0, stderr
             evidence = json.loads(result.stdout); print(result.stdout)
-            assert len({row['name'] for row in evidence}) == len(evidence) == 40
+            assert len({row['name'] for row in evidence}) == len(evidence) == 49
             assert all(row['status'] == 'passed' for row in evidence)
             with transaction(settings.database_url) as db:
                 after = _table_evidence(db)

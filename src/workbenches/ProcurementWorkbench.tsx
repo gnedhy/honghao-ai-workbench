@@ -8,7 +8,7 @@ import { useUnsavedChanges } from "../components/Interaction";
 import { ProcurementMaterialDrawer } from "./ProcurementMaterialDrawer";
 import { ReadOnlyMaterialDrawer, ChartEmpty, ChangePrices, Price, price, formatDate, formatShanghaiDateTime, formatPriceDate, shortDate, focusWithoutScroll, recordDialogKeys, updateEventLabel} from "./ProcurementMaterialView";
 import { ReasonSelect } from "./procurementPriceEditing";
-import { DashboardPanel, WorkbenchLoading } from "../components/WorkbenchLayout";
+import {EmptyState,  DashboardPanel, WorkbenchLoading } from "../components/WorkbenchLayout";
 import { DecimalInput } from "../components/DecimalInput";
 import { PriceMovement as Movement } from "../components/PriceMovement";
 import { Drawer } from "../components/Drawer";
@@ -16,9 +16,9 @@ import { TrendMaterialMenu, PriceDateRangeMenu } from "../components/WorkbenchMe
 import { useMoverPaging } from "../components/useMoverPaging";
 import { RecordFilters } from "../components/RecordFilters";
 import { createPortal } from "react-dom";
-import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Clock3, FileUp, PackageCheck, RefreshCw, TrendingDown, TrendingUp, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Clock3, FileUp, History, PackageCheck, RefreshCw, TrendingDown, TrendingUp, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fetchJson, createProcurementMaterial, cancelProcurementSchedule, confirmProcurementImport, fetchProcurementBatch, previewProcurementImport, publishProcurementUpdate} from "../api";
 import type { ProcurementBatchDetail, ProcurementImportPreview, ProcurementOverview, ProcurementPage, ProcurementUpdate} from "../types";
 import { type PriceSeries, buildRangeDistribution, buildPublishedPriceMovement, buildVersionMovers, focusedTrendAxis, moverDateRange, sortBatchPrices } from "./procurementAnalytics";
@@ -127,6 +127,23 @@ export function ProcurementWorkbench({ userId, accessLevel, view, page, onPageCh
   );
 }
 
+export function PriceDistributionRing({data,comparable}:{data:{name:string;value:number;color:string}[];comparable:number}) {
+  const [active,setActive]=useState<string|null>(null);
+  const total=data.reduce((sum,item)=>sum+item.value,0),gap=data.length>1?2:0;
+  const selected=data.find(item=>item.name===active);
+  let offset=0;
+  return <div className={styles.pieChart}>
+    <svg width="100%" height="100%" viewBox="0 0 190 190" role="group" aria-label="价格变动分布图">
+      <g transform="translate(95 95) scale(1 -1)">{total>0&&data.map(item=>{
+        const length=(360-gap*data.length)*item.value/total,start=offset;
+        offset+=length+gap;
+        return <circle key={item.name} r={60} fill="none" stroke={item.color} strokeWidth={24} pathLength={360} strokeDasharray={`${length} 360`} strokeDashoffset={-start} tabIndex={0} role="img" aria-label={`${item.name}：${item.value}`} onMouseEnter={()=>setActive(item.name)} onMouseLeave={()=>setActive(null)} onFocus={()=>setActive(item.name)} onBlur={()=>setActive(null)}><title>{item.name}：{item.value}</title></circle>;
+      })}</g>
+    </svg><strong>{comparable}</strong><span>项可比较</span>
+    {selected&&<div className={`${styles.chartTooltip} ${styles.ringTooltip}`} role="tooltip">{selected.name}：{selected.value}</div>}
+  </div>;
+}
+
 function ModuleState({ title, retry }: { title: string; retry?: () => void }) {
   return <article className="workbench-detail workspace-detail-empty"><RefreshCw size={22} /><strong>{title}</strong>{retry && <button className="secondary-button" type="button" onClick={retry}>重新加载</button>}</article>;
 }
@@ -182,7 +199,7 @@ function PriceTrendPanel({ userId, data, className = "" }: { userId:string; data
 
   return <DashboardPanel className={`${styles.dashboardPanel} ${styles.trendPanel}${className ? ` ${className}` : ""}`}>
     <div className={styles.panelHeading}><div><span>历史价格记录</span><h2>原料价格走势</h2></div><div className={styles.chartActions}><PriceDateRangeMenu label="走势日期范围" period={period} range={range} onChange={setPeriod} /><TrendMaterialMenu materials={candidates} selected={selectedMaterial} onSelect={setSelectedMaterial} onSearch={setSearch} loading={!options&&!optionError} error={optionError} onRetry={()=>setRetryOptions(value=>value+1)} /></div></div>
-    {options!==null&&!candidates.length ? <ChartEmpty title="当前没有可查看的原料" detail="新增原料或调整可见范围后可再查看。" /> : failed||optionError ? <ChartEmpty title="价格历史暂时不可用" detail="稍后重新进入该页面。" /> : waiting || history === null ? <WorkbenchLoading local title="正在读取采购价格趋势" /> : trend.length < 2 ? <ChartEmpty title="暂无可比较周期" detail="至少需要两期单值价格才会生成趋势线。" /> : <div className={styles.lineChart} aria-label={`${selectedMaterial}价格趋势`}><ResponsiveContainer width="100%" height="100%"><LineChart data={trend} accessibilityLayer margin={{ top: 8, right: 12,bottom:4,left:0 }}><CartesianGrid stroke="#edf0f1" vertical={false} /><XAxis dataKey="recordedAt" tickFormatter={shortDate} tick={{ fill: "#858d94", fontSize: 10 }} axisLine={false} tickLine={false} /><YAxis domain={axis.domain} ticks={axis.ticks} interval="preserveStartEnd" minTickGap={6} tickFormatter={value => Number(value).toFixed(2)} tick={{ fill: "#858d94", fontSize: 10 }} axisLine={false} tickLine={false} width={52} /><Tooltip labelFormatter={(value) => formatPriceDate(String(value))} formatter={(value) => [price(String(value)), "行情价格"]} /><Line type="monotone" dataKey="value" stroke="#2f3337" strokeWidth={2} dot={{ r: 3, fill: "#fff", strokeWidth: 2 }} activeDot={{ r: 4 }} /></LineChart></ResponsiveContainer></div>}
+    {options!==null&&!candidates.length ? <ChartEmpty title="当前没有可查看的原料" detail="新增原料或调整可见范围后可再查看。" /> : failed||optionError ? <ChartEmpty error title="价格历史暂时不可用" detail="稍后重新进入该页面。" /> : waiting || history === null ? <WorkbenchLoading local title="正在读取采购价格趋势" /> : trend.length < 2 ? <ChartEmpty title="暂无可比较周期" detail="至少需要两期单值价格才会生成趋势线。" /> : <div className={styles.lineChart} aria-label={`${selectedMaterial}价格趋势`}><ResponsiveContainer width="100%" height="100%"><LineChart data={trend} accessibilityLayer margin={{ top: 8, right: 12,bottom:4,left:0 }}><CartesianGrid stroke="#edf0f1" vertical={false} /><XAxis dataKey="recordedAt" tickFormatter={shortDate} tick={{ fill: "#858d94", fontSize: 10 }} axisLine={false} tickLine={false} /><YAxis domain={axis.domain} ticks={axis.ticks} interval="preserveStartEnd" minTickGap={6} tickFormatter={value => Number(value).toFixed(2)} tick={{ fill: "#858d94", fontSize: 10 }} axisLine={false} tickLine={false} width={52} /><Tooltip labelFormatter={(value) => formatPriceDate(String(value))} formatter={(value) => [price(String(value)), "行情价格"]} /><Line type="monotone" dataKey="value" stroke="#2f3337" strokeWidth={2} dot={{ r: 3, fill: "#fff", strokeWidth: 2 }} activeDot={{ r: 4 }} /></LineChart></ResponsiveContainer></div>}
   </DashboardPanel>;
 }
 
@@ -228,7 +245,7 @@ function PriceDistributionPanel({ data }: { data: ProcurementOverview }) {
   ].filter(item => item.value > 0);
   return <DashboardPanel className={styles.dashboardPanel}>
         <div className={styles.panelHeading}><div><span>原料数量占比</span><h2>价格变动分布</h2></div><PriceDateRangeMenu label="分布日期范围" period={period} range={range} onChange={setPeriod} /></div>
-        {failed ? <ChartEmpty title="价格分布读取失败" detail="请重新加载页面。" /> : loading ? <WorkbenchLoading local title="正在读取采购价格分布" /> : !movement ? <ChartEmpty title="暂无价格版本统计" detail="所选截止日期之前没有价格版本。" /> : <><div className={styles.pieChart}><ResponsiveContainer width="100%" height="100%"><PieChart accessibilityLayer><Pie data={pieData} dataKey="value" nameKey="name" innerRadius={48} outerRadius={72} paddingAngle={2}>{pieData.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer><strong>{movement.comparable}</strong><span>项可比较</span></div><div className={styles.chartLegend}>{pieData.map((item) => <span key={item.name} className={item.name === "持平" ? styles.stableText : undefined}><i style={{ background: item.color }} />{item.name}<strong>{item.value}</strong></span>)}</div></>}
+        {failed ? <ChartEmpty error title="价格分布读取失败" detail="请重新加载页面。" /> : loading ? <WorkbenchLoading local title="正在读取采购价格分布" /> : !movement ? <ChartEmpty title="暂无价格版本统计" detail="所选截止日期之前没有价格版本。" /> : <><PriceDistributionRing data={pieData} comparable={movement.comparable}/><div className={styles.chartLegend}>{pieData.map((item) => <span key={item.name} className={item.name === "持平" ? styles.stableText : undefined}><i style={{ background: item.color }} />{item.name}<strong>{item.value}</strong></span>)}</div></>}
       </DashboardPanel>;
 }
 
@@ -467,7 +484,7 @@ function PublishedBatchDrawer({ batchId, onClose }: { batchId: string; onClose: 
       <div className={styles.changePrices}><table className={styles.table}><thead><tr>{header("code", "原料编号 / 来源")}{header("previous", "上版价格")}{header("current", "本版价格")}{header("change", "涨跌变化")}</tr></thead><tbody>{priceItems.map(item => { const comparison = detail.comparison?.items[item.material_id]; const source=detail.snapshot_sources?.[item.material_id]; return <tr key={item.material_id}><td><strong>{item.code} · {item.unit}</strong><span>{source?.price_date ?? "未定价"}{source?.sheet ? ` · ${source.sheet}!${source.cell ?? "—"}` : ""}</span></td><td>{<Price value={comparison?.previous_raw ?? comparison?.previous}/>}</td><td><strong>{<Price value={source?.raw_price ?? item.latest_price}/>}</strong>{source && source.price_kind!=="number" && source.price_kind!=="missing" && <small>原文异常，不参与精确涨跌</small>}</td><td><Movement value={comparison?.change == null ? null : comparison.change * 100} /></td></tr>; })}</tbody></table></div>
       </div>
       <div className={styles.versionPane} id="version-panel-changes" role="tabpanel" aria-labelledby="version-tab-changes" tabIndex={0} hidden={tab !== "changes"}>
-        {!detail.changes?.length ? <p className={styles.batchMeta}>此版本没有可关联的逐次修改记录。</p> : <ol className={styles.changeTimeline}>{detail.changes.map(change => <li key={change.id}><div><strong>{updateEventLabel(change.event)}</strong><time>{formatShanghaiDateTime(change.created_at)}</time></div><p>{change.actor}</p>{change.reason && <p>{change.reason}</p>}<ChangePrices items={change.items ?? []} /></li>)}</ol>}
+        {!detail.changes?.length ? <EmptyState compact icon={History} title="暂无关联修改记录"/> : <ol className={styles.changeTimeline}>{detail.changes.map(change => <li key={change.id}><div><strong>{updateEventLabel(change.event)}</strong><time>{formatShanghaiDateTime(change.created_at)}</time></div><p>{change.actor}</p>{change.reason && <p>{change.reason}</p>}<ChangePrices items={change.items ?? []} /></li>)}</ol>}
       </div>
     </>}
   </PriceRecordDrawer>;
@@ -589,7 +606,7 @@ function PublishConfirm({ update, publishing, onClose, onConfirm }: { update: Pr
 }
 
 function Empty({ title, detail }: { title: string; detail: string }) {
-  return <div className={styles.empty}><PackageCheck size={21} /><strong>{title}</strong><p>{detail}</p></div>;
+  return <EmptyState icon={PackageCheck} className={styles.empty} title={title}>{detail}</EmptyState>;
 }
 
 async function publish(update: ProcurementUpdate, baseline_id: string | null, mode: "immediate" | "scheduled", activateAt: string | undefined, onUpdated: (data: ProcurementOverview) => void, onNotice: (message: string) => void) {

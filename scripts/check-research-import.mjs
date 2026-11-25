@@ -11,7 +11,7 @@ const server=await createServer({configFile:false,logLevel:'silent',cacheDir:out
   if(req.url.startsWith('/api/')){res.statusCode=503;res.end('Isolated interception required');return;}
   if(req.url!=='/research-import-qa')return next();res.setHeader('Content-Type','text/html');res.end(await instance.transformIndexHtml(req.url,'<html><head><title>研发导入候选检查</title></head><body><div id="root"></div><script type="module" src="/research-import-qa.tsx"></script></body></html>'));
  });},resolveId(id){if(id==='/research-import-qa.tsx'||id===entry)return entry;},load(id){if(id===entry)return `import {createElement as h,useState} from 'react';import {createRoot} from 'react-dom/client';import {ResearchWorkbench} from '/src/workbenches/ResearchWorkbench';import {FormulaDetails} from '/src/workbenches/ResearchProductView';import '/src/styles.css';function Host(){const [page,setPage]=useState('products');const [policy,setPolicy]=useState('latest');return h('main',null,h('button',{onClick:()=>setPage('formulas')},'查看配方管理'),h('button',{onClick:()=>setPage('mean')},'均价引用检查'),page==='mean'?h(FormulaDetails,{formula:${JSON.stringify(meanFormula)},latest:${JSON.stringify(meanResults.latest)},inventory:${JSON.stringify(meanResults.inventory)},policy,onPolicyChange:setPolicy,onRef:()=>{}}):h(ResearchWorkbench,{accessLevel:2,userId:'synthetic-import-qa',view:'full',page,onPageChange:setPage,onEnter:()=>{}}))}createRoot(document.getElementById('root')).render(h(Host));`;}
-}],server:{host:'127.0.0.1',port:0,hmr:false}});
+}],server:{watch:null,host:'127.0.0.1',port:0,hmr:false}});
 const departments=['研发一部','研发二部','研发三部','研发四部','研发五部','研发六组','浙江实验室'];
 const products=Array.from({length:2380},(_,i)=>({id:'recipe:'+i,name:'SYN-'+String(i).padStart(4,'0'),owner:'合成负责人',department:departments[i%7],source_kind:'erp_bom',yield:'1',lines:[],revision:1,has_draft:false,status:'ready',lifecycle:'active',latest_cost:'4',inventory_cost:'3',change:{percent:null,reason:'首次'},recorded_at:'2026-10-06T00:00:00Z',missing_materials:[]}));
 delete products[4].department; // Existing legacy formula: backend scope remains 研发五部.
@@ -24,7 +24,8 @@ const meanMaterialDetails=Object.fromEntries(referenceCodes.map((code,i)=>[code,
 let browser;const evidence=[];
 async function run(id,check){await check();evidence.push({id,status:'passed'});}
 try{
- await server.listen();browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(12000);
+ await server.listen();await server.warmupRequest('/research-import-qa.tsx');await server.waitForRequestsIdle();
+ browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(12000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(['error','warning'].includes(m.type()))errors.push(m.text());});
  await page.route('**/api/**',route=>{
   const request=route.request();assert.equal(request.method(),'GET');const url=new URL(request.url());

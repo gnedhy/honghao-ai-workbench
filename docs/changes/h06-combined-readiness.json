@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "清理已无实际CSS Module消费者的旧样式，使用稳定文件命名空间和原生模块按需加载，修复H06组合包体超限；固定预算及负载不变。 2026-10-19接续main1874ebd时保留统一图标空状态、菜单边界及错误／加载语义，包体须按新组合重新核对。 标准双阶段压缩及更新日志按需加载降低实际包体；16期67条日志正文与日期保持，加载失败可重新加载页面。 接续 PR98 时保留 H06 独立空状态与图标，菜单焦点恢复继续使用 preventScroll，更新日志保留按需读取及完整新增正文。 最新组合接续 main324f3f2（PR98）；固定分类环形计数使用原生SVG，保留分组计数、尺寸、颜色、悬停与键盘提示，不改变计算。使用说明按需加载，错误保留可访问提示；更新日志保留10月20日完整正文且无重复。 2026-10-22接续main44e4d315：17期72项旧日志正文转为带内容指纹的静态JSON，仍只在关于页读取；JS预算不变，另记录JSON传输6.918 KiB，整体下载量基本不变，不宣称等量压缩。",
+  "modules": [
+    "procurement",
+    "research",
+    "sales",
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "src/components/WorkbenchSurface.module.css",
+    "src/workbenches/ResearchWorkbench.module.css",
+    "src/workbenches/SalesWorkbench.module.css",
+    "src/workbenches/SalesCalculator.module.css",
+    "src/components/HistoryBrowser.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/Changelog.tsx",
+    "src/workbenches/ProcurementMaterialDrawer.tsx",
+    "src/workbenches/ProcurementWorkbench.tsx",
+    "src/components/Sidebar.tsx",
+    "src/workbenches/ProcurementPriceDisplay.tsx"
+  ],
+  "consumers": [
+    "src/components/Drawer.tsx",
+    "src/components/WorkbenchLayout.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/FeedbackDialog.tsx",
+    "src/workbenches/ProcurementWorkbench.tsx",
+    "src/workbenches/ResearchWorkbench.tsx",
+    "src/workbenches/SalesWorkbench.tsx",
+    "src/workbenches/SalesCalculator.tsx",
+    "src/components/HistoryBrowser.tsx",
+    "src/workbenches/ProcurementMaterialHistory.tsx"
+  ],
+  "permissions": "展示与构建调整；保留后端权限、请求与数据范围，不开放任何模块。",
+  "data": "删除类名已逐项核对CSS Module导入别名与属性访问，保留动态status样式和global选择器；数据库及持久数据不变。 更新日志源为src/components/changelog.json，仅静态展示数据，JSON按内容生成指纹文件名，原正文逐项比对。",
+  "lifecycle": "类名仅取项目相对文件路径及local名称，不随内容行号变化；样式调整不增加缓存；日志加载状态仅在关于页维护。 更新日志仅关于页挂载时读取，退出后忽略迟到结果；固定列表外框防止加载跳动。 使用说明成功加载后才打开原弹窗，迟到加载结果在退出后忽略。环形图随真实统计重绘，失效分类不保留悬停提示。 组件加载和数据读取任一步失败都显示原错误与重新加载入口，退出后忽略迟到结果，17期72项正文、日期和已正式更新标识保持。",
+  "exits": "现有忙碌、草稿、抽屉返回及未保存保护保持。",
+  "compatibility": "Vite原生modulePreload:false保留动态import及关联CSS装载，取消可选预加载。固定负载浏览器预算与首次模块加载必须验证；未证明广域网时延不变。新增依赖仅用于构建，无新增浏览器运行依赖。 Terser锁定为构建依赖，沿用Vite内置流程先Oxc再Terser，不增加浏览器运行依赖。",
+  "recovery": "仅隔离候选，现役服务不变；优化前文件、构建及合并元数据已逐项备份。",
+  "verification": {
+    "api": [
+      "tests/test_procurement_ui.py::test_browser_procurement_and_research",
+      "tests/test_research_ui.py::test_browser_research_edit_and_read_lifecycle",
+      "tests/test_sales_calculator_ui.py::test_browser_sales_calculator",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/cssModules.test.ts",
+        "id": "CSS module namespaces stay stable and separate across component files"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-workbench-loading.mjs",
+        "id": "research-history-periods-and-material-price-arrows",
+        "apiTest": "tests/test_research_ui.py::test_browser_dashboard_history_and_price_movements"
+      },
+      {
+        "file": "scripts/check-workbench-loading.mjs",
+        "id": "price distribution ring preserves counts geometry and keyboard tooltip",
+        "apiTest": "tests/test_research_ui.py::test_browser_dashboard_history_and_price_movements"
+      },
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-data-lazy-stable-1440",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      },
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-data-lazy-stable-390",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      },
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-data-load-failure-reload-recovers",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

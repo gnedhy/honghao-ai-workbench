@@ -33,11 +33,12 @@ const server = await createServer({ configFile: false, cacheDir: '.scratch/w1-20
   },
   resolveId(id) { if (id === '/w1-baseline.tsx' || id === entry) return entry; },
   load(id) { if (id === entry) return source; },
-}], server: { host: '127.0.0.1', port: 0, hmr: false } });
+}], server: { watch: null, host: '127.0.0.1', port: 0, hmr: false } });
 let browser;
 const results = [];
 try {
   await server.listen();
+  await server.warmupRequest('/w1-baseline.tsx'); await server.waitForRequestsIdle();
   browser = await chromium.launch({ headless: true });
   const origin = server.resolvedUrls.local[0];
   async function run(name, check, fault = '', pageName = 'calculate') {

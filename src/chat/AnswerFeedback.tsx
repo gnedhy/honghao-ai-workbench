@@ -1,0 +1,13 @@
+import {useEffect,useRef,useState} from 'react';
+import {ThumbsUp,ThumbsDown} from 'lucide-react';
+import {Drawer} from '../components/Drawer';
+import {feedbackRequest,type Rating} from './answerFeedbackApi';
+export default function AnswerFeedback({messageId,initial}:{messageId:string;initial?:Rating|null}){
+ const [rating,setRating]=useState<Rating>(initial??{vote:null,reason:'',note:''}),[draft,setDraft]=useState({reason:'',note:''}),[busy,setBusy]=useState(false),[open,setOpen]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const lifetime=useRef<AbortController|null>(null),saving=useRef(false);
+ useEffect(()=>{const c=new AbortController();lifetime.current=c;return()=>c.abort()},[messageId]);
+ async function save(value:Rating){if(saving.current)return;const c=lifetime.current;if(!c)return;saving.current=true;setBusy(true);setError('');try{const r=await feedbackRequest<Rating>('/'+messageId,c.signal,value);if(!c.signal.aborted){setRating(r);setOpen(false);setNotice(r.vote?'感谢反馈':'已撤销评价')}}catch(e){if(!c.signal.aborted)setError((e as Error).message)}finally{saving.current=false;if(!c.signal.aborted)setBusy(false)}}
+ return <>{(['up','down'] as const).map(v=><button key={v} type="button" className="icon-button message-body__copy answer-feedback-action" disabled={busy} aria-pressed={rating.vote===v} aria-label={v==='up'?'回答有帮助':'回答需改进'} title={v==='up'?'有帮助':'需改进'} onClick={()=>{if(v==='down'&&rating.vote!=='down'){setDraft({reason:'',note:''});setError('');setOpen(true)}else void save({vote:rating.vote===v?null:v,reason:'',note:''})}}>{v==='up'?<ThumbsUp size={14}/>:<ThumbsDown size={14}/>}</button>)}<span className="sr-only" role="status">{notice}</span>
+ {error&&<span role="alert" className="feedback-error">{error}</span>}
+ {open&&<Drawer title="提交反馈" closeLabel="关闭反馈" className="workspace-file-dialog feedback-dialog" busy={busy} onClose={()=>setOpen(false)}><form className="answer-feedback-form" onSubmit={e=>{e.preventDefault();void save({vote:'down',...draft})}}><fieldset disabled={busy}><div className="answer-feedback-reasons">{['内容不准确','没有完成要求','文件或排版问题','其他'].map(r=><button className="secondary-button" type="button" key={r} aria-pressed={draft.reason===r} onClick={()=>setDraft({...draft,reason:draft.reason===r?'':r})}>{r}</button>)}</div><textarea value={draft.note} maxLength={1000} aria-label="补充反馈说明" placeholder="补充说明，帮助我们定位问题（选填）" onChange={e=>setDraft({...draft,note:e.target.value})}/><footer className="feedback-actions"><small>仅管理员可见，自动关联当前回答</small><button className="primary-button" type="submit" disabled={!draft.reason&&!draft.note.trim()}>{busy?'正在提交…':'提交反馈'}</button></footer>{error&&<p role="alert" className="feedback-error">{error}</p>}</fieldset></form></Drawer>}</>;
+}

@@ -77,14 +77,10 @@
 .detailTable { width: 100%; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin-block: 12px; }
 .detailTable table { min-width: 620px; }
 .explanation { color: var(--muted); font-size: calc(12px + var(--ui-font-offset)); line-height: 1.7; }
-.source { margin-top: 18px; color: var(--muted); font-size: calc(12px + var(--ui-font-offset)); line-height: 1.8; }
-.source summary { cursor: pointer; color: #566675; }
 .historySection { margin-top: 22px; }
-.historyRow, .version { width: 100%; display: flex; gap: 16px; align-items: center; border-top: 1px solid var(--border); background: transparent; color: var(--text); text-align: left; padding: 18px 5px; cursor: pointer; }
-.historyRow > span:first-child, .version > span:nth-child(2) { flex: 1; }
-.historyRow small, .version small { display: block; color: var(--muted); margin-top: 6px; font-size: calc(11px + var(--ui-font-offset)); }
-.version { padding: 24px 12px; }
-.versionNumber { color: var(--muted); font-size: calc(13px + var(--ui-font-offset)); min-width: 35px; }
+.historyRow { width: 100%; display: flex; gap: 16px; align-items: center; border-top: 1px solid var(--border); background: transparent; color: var(--text); text-align: left; padding: 18px 5px; cursor: pointer; }
+.historyRow > span:first-child { flex: 1; }
+.historyRow small { display: block; color: var(--muted); margin-top: 6px; font-size: calc(11px + var(--ui-font-offset)); }
 .editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .yieldInput { display: flex; align-items: center; gap: 8px; font-size: calc(13px + var(--ui-font-offset)); }
 .editTable select { width: 230px; }
@@ -100,7 +96,7 @@
 .confirmation { border: 1px solid #dce7e2; background: #f8fbfa; padding: 16px; margin-top: 20px; border-radius: 8px; font-size: calc(12px + var(--ui-font-offset)); line-height: 1.7; }
 .confirmDiff { display: flex; gap: 24px; margin: 12px 0; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-@media (max-width: 600px) { .root > header { gap: 12px; } .root > header h1 { font-size: 24px; } .toolbar > label:first-child { min-width: 100%; } .dualCosts { grid-template-columns: 1fr; } .dualCosts > div { border-right: 0; } .dualCosts > div + div { border-top: 1px solid var(--border); } .historyRow { gap: 8px; flex-wrap: wrap; } .historyRow > span:first-child { min-width: 100%; } .version { flex-wrap: wrap; gap: 10px; } .editorFooter button { flex: 1 0 auto; } }
+@media (max-width: 600px) { .root > header { gap: 12px; } .root > header h1 { font-size: 24px; } .toolbar > label:first-child { min-width: 100%; } .dualCosts { grid-template-columns: 1fr; } .dualCosts > div { border-right: 0; } .dualCosts > div + div { border-top: 1px solid var(--border); } .historyRow { gap: 8px; flex-wrap: wrap; } .historyRow > span:first-child { min-width: 100%; } .editorFooter button { flex: 1 0 auto; } }
 
 .dialog > header { flex-wrap: nowrap; align-items: flex-start; }
 .dialog[open] > header > div:first-child { flex: 1 1 auto; min-width: 0; }
@@ -122,7 +118,6 @@
 .table { min-width: 1048px; table-layout: fixed; }
 .table th:first-child { min-width: 0; }
 .table td { overflow-wrap: anywhere; }
-.table .code { max-width: 100%; }
 .filterMenu > div { width: 240px; max-width: calc(100vw - 32px); padding: 12px; overflow: visible; }
 .formulaTable { min-width: 760px; table-layout: fixed; }
 .formulaTable th:first-child { width: 25%; }
@@ -154,10 +149,6 @@
 .dialog h3 { font-size: calc(14px + var(--ui-font-offset)); font-weight: 620; }
 .dialog .historyRow { font-size: calc(13px + var(--ui-font-offset)); }
 @media (max-width: 760px) { .comparisonGrid > .gapCard { margin-top: 20px; } }
-
-.costValue { display: flex; align-items: baseline; gap: 6px; }
-.costValue strong { font-size: calc(16px + var(--ui-font-offset)); }
-.costValue small { font-size: calc(13px + var(--ui-font-offset)); }
 
 .dialog.wideDialog { width: min(800px,100vw); }
 .ownerField { display: grid; gap: 8px; width: 100%; font-size: calc(13px + var(--ui-font-offset)); }
@@ -215,9 +206,7 @@
 .inputGroupLabel { display: block; padding: 8px; color: var(--muted); font-size: 12px; }
 .editor .detailTable:has(details[open]) { overflow: visible; }
 .footerStatus { flex-basis: 100%; color: var(--muted); font-size: calc(12px + var(--ui-font-offset)); }
-.footerButtons { display: flex; align-items: center; gap: 16px; width: 100%; }
 .savedState { display: inline-flex; align-items: center; gap: 6px; color: #16804a; font-size: calc(12px + var(--ui-font-offset)); white-space: nowrap; }
-.footerButtons > .footerStatus, .footerButtons > .savedState { flex: 1; min-width: 0; white-space: normal; line-height: 1.5; }
 .savedState > svg { flex: none; }
 .impactScope { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; font-size: calc(12px + var(--ui-font-offset)); color: var(--muted); }
 .impactScope strong { color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
@@ -229,9 +218,6 @@
 .impactScope ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .impactScope li { display: flex; align-items: baseline; gap: 8px; }
 .editorFooter > .savedState { flex-basis: 100%; }
-.footerNext { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-@media (max-width: 600px) { .footerButtons { flex-wrap: wrap; } .footerNext { flex: 1 0 100%; } }
-.drawerTitle { display: flex; align-items: center; gap: 8px; }
 .ownerSetting { display: flex; flex: none; align-items: center; gap: 12px; font-size: calc(13px + var(--ui-font-offset)); }
 .ownerSetting summary { min-width: 120px; justify-content: space-between; }
 .lockedFields :is(input, summary, button) { color: var(--muted); background-color: #f3f4f5; opacity: .6; cursor: default; }

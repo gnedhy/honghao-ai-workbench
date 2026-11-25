@@ -1,6 +1,8 @@
+import {ChartNoAxesCombined} from "lucide-react";
+import {EmptyState,PageState} from "../components/WorkbenchLayout";
 import styles from "../components/WorkbenchSurface.module.css";
-export function ChartEmpty({ title, detail }: { title: string; detail: string }) {
-  return <div className={`${styles.chartEmpty} ${styles.compactEmpty}`}><strong>{title}</strong><span>{detail}</span></div>;
+export function ChartEmpty({ title, detail, error = false }: { title: string; detail: string; error?: boolean }) {
+  return error ? <PageState error className={styles.chartEmpty}><strong>{title}</strong><span>{detail}</span></PageState> : <EmptyState icon={ChartNoAxesCombined} className={styles.chartEmpty} title={title}>{detail}</EmptyState>;
 }
 export function price(value?: string | null) { return value == null ? "—" : `¥${value}`; }
 

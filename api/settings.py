@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from api.postgres import database_url as validate_database_url, ENVIRONMENTS
 from api.modules import (
+    MODULE_IDS,
     ModuleId,
     ModuleMode,
     RuntimeEnvironment,
@@ -89,7 +90,7 @@ class Settings:
             raise ValueError("HONGHAO_ENVIRONMENT must be test or production")
         if environment == "production" and any(
             f"HONGHAO_MODULE_{module_id.upper()}_MODE" in os.environ
-            for module_id in ("chat", "knowledge", "automation", "workbench", "tasks")
+            for module_id in MODULE_IDS
         ):
             raise ValueError("Production module modes must be changed through admin settings")
         if environment == "production" and any(

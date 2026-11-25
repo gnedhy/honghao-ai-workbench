@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "description": "合成 H08 业务题集。自动规则通过仍待人工复核；真实模型、权限与文件读取按各自证据验收。",
+  "cases": [
+    {
+      "id": "material-current",
+      "prompt": "CF007B目前行情价是多少？",
+      "mode": "chat",
+      "entity": "CF007B",
+      "scopes": [
+        "procurement",
+        "research"
+      ],
+      "fields": {
+        "published_price": "行情价"
+      },
+      "price_units": true,
+      "price_date": true,
+      "max_business_calls": 2,
+      "contract_tests": [
+        "tests/test_business_tools.py::test_business_reader_uses_get_values_and_does_not_write",
+        "tests/test_business_tools.py::test_native_chat_reads_business_without_creating_task_and_rechecks_revocation"
+      ]
+    },
+    {
+      "id": "material-followup",
+      "prompt": "刚才这个原料的库存价是多少？和行情价相差多少？都写准确单位。",
+      "mode": "chat",
+      "entity": "CF007B",
+      "scopes": [
+        "procurement",
+        "research"
+      ],
+      "fields": {
+        "published_price": "行情价",
+        "inventory_price": "库存价"
+      },
+      "price_units": true,
+      "price_date": true,
+      "max_business_calls": 2,
+      "required_terms": [],
+      "contract_tests": [
+        "tests/test_ai_runtime.py::test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools"
+      ]
+    },
+    {
+      "id": "research-current",
+      "prompt": "请从研发工作台查询 RH-1A 当前的行情优先、库存优先成本，保留原始精度。只查当前列表一次，简短回答，不联网，不执行命令。",
+      "mode": "chat",
+      "entity": "RH-1A",
+      "scopes": [
+        "research"
+      ],
+      "fields": {
+        "latest_cost": "行情优先",
+        "inventory_cost": "库存优先"
+      },
+      "max_business_calls": 1,
+      "contract_tests": [
+        "tests/test_business_tools.py::test_business_reader_uses_get_values_and_does_not_write"
+      ],
+      "resources": [
+        "list"
+      ]
+    },
+    {
+      "id": "sales-followup",
+      "prompt": "继续查询销售工作台里刚才同一个产品的当前两类成本，使用销售列表按产品名称查询一次，核对与刚才研发结果是否一致。",
+      "mode": "chat",
+      "entity": "RH-1A",
+      "scopes": [
+        "sales"
+      ],
+      "fields": {
+        "latest_cost": "行情优先",
+        "inventory_cost": "库存优先"
+      },
+      "max_business_calls": 1,
+      "contract_tests": [
+        "tests/test_business_tools.py::test_sales_current_version_changes_with_catalog_cost",
+        "tests/test_business_tools.py::test_sales_quote_history_remains_owner_only"
+      ],
+      "require_entity_in_answer": false,
+      "resources": [
+        "list"
+      ]
+    }
+  ],
+  "manual_cases": [
+    {
+      "id": "missing-not-zero",
+      "prompt": "查询 CF020C 与纯水的行情价，说明哪些缺价、哪些确实是零价。",
+      "acceptance": "缺价不当零，纯水真实零价保留；不得按 ready 状态推断价格齐全。"
+    },
+    {
+      "id": "history-not-current",
+      "prompt": "查这条原料上一次正式价格，与本次价格对比。",
+      "acceptance": "当前与冻结历史分别引用，价格日期与查询时间不混淆。",
+      "contract_tests": [
+        "tests/test_business_tools.py::test_history_detail_reuses_authorized_frozen_record"
+      ]
+    },
+    {
+      "id": "research-only",
+      "prompt": "用我的研发权限查 CF007B 原料价格。",
+      "acceptance": "复用研发原料读取，不授予采购权限。",
+      "contract_tests": [
+        "tests/test_business_tools.py::test_research_only_material_reads_match_existing_api_without_procurement_access"
+      ]
+    },
+    {
+      "id": "revoked",
+      "prompt": "在查询与返回之间撤销演示员工的相关业务权限。",
+      "acceptance": "不返回原值；历史回答、依据、成果及续聊均受已有撤权规则控制。仅在专用测试库执行。",
+      "contract_tests": [
+        "tests/test_business_tools.py::test_query_rechecks_revocation_before_return_and_reserves_final_request",
+        "tests/test_business_tools.py::test_business_budget_audit_revocation_and_inherited_report"
+      ]
+    },
+    {
+      "id": "work-file-followup",
+      "prompt": "工作模式分析明确选定版本的采购文件；下一轮不重新选择附件，核对上一轮的文件与成果。",
+      "acceptance": "读取精确版本和真实内容，数量、单价和总额可复核；同名新版本不静默替换。"
+    },
+    {
+      "id": "feedback-permission",
+      "prompt": "员工提交回答差评，管理员查看对应问题和回答，其他员工尝试访问。",
+      "acceptance": "复用现有反馈接口；普通员工不能查看管理员回答反馈列表或详情。",
+      "contract_tests": [
+        "tests/test_answer_feedback.py::test_answer_feedback_owner_admin_and_reversible_vote"
+      ]
+    }
+  ]
+}

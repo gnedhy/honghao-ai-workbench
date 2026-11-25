@@ -17,7 +17,7 @@ function App(){const [view,setView]=useState('preview'),[user,setUser]=useState(
 const server=await createServer({configFile:false,logLevel:'silent',cacheDir:output+'/vite',plugins:[react(),{
  name:'trend-selection-qa',resolveId(id){if(id==='/trend-selection-check.tsx'||id===entry)return entry;},load(id){if(id===entry)return source;},
  configureServer(s){s.middlewares.use(async(req,res,next)=>{if(req.url.startsWith('/api/')){res.statusCode=503;return res.end('Mock interception required');}if(req.url.split('?')[0]!=='/trend-selection-check')return next();res.setHeader('Content-Type','text/html; charset=utf-8');res.end(await s.transformIndexHtml(req.url,'<html><head><title>隔离走势默认选择验证</title></head><body><div id="root"></div><script type="module" src="/trend-selection-check.tsx"></script></body></html>'));});}
-}],server:{host:'127.0.0.1',port:0,hmr:false}});
+}],server:{watch:null,host:'127.0.0.1',port:0,hmr:false}});
 const ids=['A-1','A-10','A-2','Z-1'];
 const row=id=>({id,name:id,code:id,kind:'recipe',department:'研发一部',owner:'测试',revision:1,has_draft:false,yield:'1',lines:1,status:'ready',latest_cost:'0',inventory_cost:'1',missing_materials:[],change:{percent:0},recorded_at:'2026-10-15T00:00:00Z',source:'research',special_allocation:false,source_version:'fixed'});
 const dates={'A-1':[],'A-10':['2026-10-08','2026-10-15'],'A-2':['2026-09-01','2026-10-15'],'Z-1':['2026-07-01','2026-07-02'],'invisible':['2026-09-01','2026-10-15']};
@@ -28,7 +28,9 @@ async function waitForCurves(page){
  await expect.poll(()=>page.locator('.recharts-line-curve').evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>!node.hasAttribute('stroke-dasharray')))).toBe(true);
 }
 try{
- await server.listen();browser=await chromium.launch({headless:true});const origin=server.resolvedUrls.local[0];const receipts=[];
+ await server.listen();
+ await server.warmupRequest('/trend-selection-check.tsx');await server.waitForRequestsIdle();
+ browser=await chromium.launch({headless:true});const origin=server.resolvedUrls.local[0];const receipts=[];
  async function run(name,kind,check){
   const context=await browser.newContext({viewport:{width:1440,height:1100}}),page=await context.newPage();page.setDefaultTimeout(10000);
   await page.clock.setFixedTime(new Date('2026-10-20T12:00:00Z')); // Fixture periods must not drift with the runner date.
