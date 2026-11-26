@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { dirname, delimiter } from 'node:path';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { scopeFiles } from './check-workbench-contracts.mjs';
 import { acquireVerificationLock } from './verification-lock.mjs';
 
@@ -52,6 +52,7 @@ npm('security:check');
 if (scope !== 'frontend') {
   const junit = `.scratch/verify/${scope}/api-results.xml`;
   rmSync(junit, { force: true }); // An old successful report cannot satisfy this execution.
+  mkdirSync('.scratch/t', { recursive: true });
   // Snapshot copies add native context paths; keep their Windows prefix short.
   npm('test:api', ['-o', 'addopts=', '-q', ...apiFiles, '--basetemp', '.scratch/t/v', '--junitxml', junit]);
   run('uv', ['--cache-dir', '.uv-cache', 'run', '--locked', 'python', 'scripts/check-api-execution.py', '--collection', '.scratch/verify/collection.json', '--junit', junit, '--files', ...apiFiles]);

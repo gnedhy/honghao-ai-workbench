@@ -1,4 +1,4 @@
-import type { AccessLevel, AccessScope, ActivationReview, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditEvent, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, ProcurementBatch, ProcurementBatchDetail, ProcurementHistoryBatch, ProcurementHistoryBatchDetail, ProcurementImportPreview, ProcurementIssue, ProcurementMaterialDetail, ProcurementOverview, ProcurementPreferences, ProcurementPriceHistory, ProcurementUpdate, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
+import type { AccessLevel, AccessScope, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditEvent, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, ProcurementBatch, ProcurementBatchDetail, ProcurementHistoryBatch, ProcurementHistoryBatchDetail, ProcurementImportPreview, ProcurementIssue, ProcurementMaterialDetail, ProcurementOverview, ProcurementPreferences, ProcurementPriceHistory, ProcurementUpdate, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 
 export type ServiceHealth = {
   status: "ok";
@@ -162,7 +162,7 @@ export function saveActivationGrant(id: string, enabled: boolean, manager?: bool
 export function saveDepartmentMaterials(id: string, material_ids: string[]): Promise<ProcurementOverview> {
   return fetchJson(`/api/workbenches/procurement/departments/${id}/materials`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({material_ids}) });
 }
-export type ExcelPreview = { default_sheet: string; sheets: Array<{ name: string; dates: string[]; rows: number }>; selection?: { content: string; valid: number; blocked: number; unreported: number; rows: Array<{ row: number; code: string; raw_price: string; state: string }> } };
+export type ExcelPreview = { default_sheet: string; sheets: Array<{ name: string; dates: string[]; rows: number }>; selection?: { content: string; valid: number; blocked: number; unreported: number; rows: Array<{ purchaser: string; row: number; code: string; name: string; unit: string; raw_price: string; state: string; raw_inventory_quantity?: string; raw_inventory_price?: string; inventory_quantity?: string | null; inventory_price?: string | null }> } };
 export function previewProcurementExcel(file: File, sheet?: string, price_date?: string): Promise<ExcelPreview> {
   const body = new FormData(); body.append("file", file); if (sheet) body.append("sheet", sheet); if (price_date) body.append("price_date", price_date);
   return fetchJson("/api/workbenches/procurement/excel-preview", { method: "POST", body });
@@ -231,11 +231,12 @@ export function saveProcurementPreferences(input: ProcurementPreferences): Promi
   });
 }
 
-export function previewProcurementImport(sourceName: string, effectiveDate: string, content: string): Promise<ProcurementImportPreview> {
+export function previewProcurementImport(sourceName: string, effectiveDate: string, content: string, signal?: AbortSignal): Promise<ProcurementImportPreview> {
   return fetchJson<ProcurementImportPreview>("/api/workbenches/procurement/import-preview", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ source_name: sourceName, effective_date: effectiveDate, content }),
+    signal,
   });
 }
 
@@ -294,21 +295,17 @@ export function fetchAdminModuleSettings(): Promise<AdminModuleSettings> {
 export function updateAdminModuleSetting(
   moduleId: ModuleId,
   mode: ModuleMode,
-  reviews: ActivationReview[] = [],
-  issueUrl?: string,
-  pullRequestUrl?: string,
+  confirmed = false,
 ): Promise<AdminModuleSetting> {
-  return fetchJson<AdminModuleSetting>(`/api/admin/module-settings/${moduleId}`, workspaceJson('PUT', { mode, reviews, issue_url: issueUrl, pull_request_url: pullRequestUrl }));
+  return fetchJson<AdminModuleSetting>(`/api/admin/module-settings/${moduleId}`, workspaceJson('PUT', { mode, confirmed }));
 }
 
 export function updateAdminWorkbenchSetting(
   workbenchId: WorkbenchId,
   mode: ModuleMode,
-  reviews: ActivationReview[] = [],
-  issueUrl?: string,
-  pullRequestUrl?: string,
+  confirmed = false,
 ): Promise<AdminWorkbenchSetting> {
-  return fetchJson<AdminWorkbenchSetting>(`/api/admin/workbench-settings/${workbenchId}`, workspaceJson('PUT', { mode, reviews, issue_url: issueUrl, pull_request_url: pullRequestUrl }));
+  return fetchJson<AdminWorkbenchSetting>(`/api/admin/workbench-settings/${workbenchId}`, workspaceJson('PUT', { mode, confirmed }));
 }
 
 export function fetchUsers(): Promise<ManagedUser[]> {
@@ -338,7 +335,7 @@ export function deleteDepartment(id: string): Promise<void> {
   return fetchJson(`/api/departments/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export function updateUser(userId: string, input: { is_active?: boolean; is_system_admin?: boolean; ai_enabled?: boolean; scope_levels?: Partial<Record<AccessScope, AccessLevel>> }): Promise<ManagedUser> {
+export function updateUser(userId: string, input: { is_active?: boolean; is_system_admin?: boolean; ai_enabled?: boolean; disabled_workbenches?: WorkbenchId[]; scope_levels?: Partial<Record<AccessScope, AccessLevel>> }): Promise<ManagedUser> {
   return fetchJson<ManagedUser>(`/api/users/${userId}`, workspaceJson('PATCH', input));
 }
 

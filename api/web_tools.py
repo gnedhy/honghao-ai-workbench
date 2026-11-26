@@ -103,25 +103,13 @@ def execute(controller, run, config, name, arguments, deadline):
     try: body=validate(name,arguments)
     except ValueError as error: return False, str(error)
     price=Decimal(0) if name=='web_image_search' else PRICE
-    usage_id=str(uuid4())
     with transaction(controller.url,write=True) as db:
         _actor(db,run['owner_id'])
         # Serialize with other requests on this run; search spends the existing request cap.
         current=_one(db,'SELECT * FROM task_runs WHERE id=%s FOR UPDATE',(run['id'],))
         if current['stop_requested'] or current['status']!='running' or current['model_requests']>=config['requests']-1 or time.monotonic()>=deadline:
             return False,'Run stopped or request budget exhausted; use existing evidence only.'
-        controller.control.admit(db,run['owner_id'])
-        db.execute("SELECT revision FROM ai_control_settings WHERE section='budget' FOR UPDATE")
-        budget=controller.control.config(db)['budget']['value']
-        for owner,limit in ((None,budget['company_monthly_cny']),(run['owner_id'],budget['user_overrides'].get(run['owner_id'],budget['user_monthly_cny']))):
-            if limit is not None:
-                since,until=controller.control._month()[1:]
-                spent=db.execute("SELECT COALESCE(sum(cost_cny),0) FROM ai_request_usage WHERE created_at>=%s AND created_at<%s AND status!='void' AND (%s::text IS NULL OR owner_id=%s)",(since,until,owner,owner)).fetchone()[0]
-                if spent+price>Decimal(limit): raise AIBudgetExceeded()
-        identity=_one(db,'SELECT display_name,department FROM identity_users WHERE id=%s',(run['owner_id'],))
-        db.execute('UPDATE task_runs SET model_requests=model_requests+1 WHERE id=%s',(run['id'],))
-        db.execute('''INSERT INTO ai_request_usage(id,owner_id,display_name,department,run_id,model,purpose,prices,input_upper,output_upper,cost_cny)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s)''',(usage_id,run['owner_id'],identity['display_name'],identity['department'] or '未分配部门',run['id'],config['model'],name,Jsonb({'per_request_cny':str(price)}),price))
+        usage_id=reserve_charge(controller,db,run,config,name,price,{'per_request_cny':str(price)})
     try:
         key=controller.control.read_key(version=(run.get('model_config_snapshot') or {}).get('key_version'),fallback=config['key_file'])
         ok,result,billable=request(name,body,key,deadline)
@@ -131,3 +119,20 @@ def execute(controller, run, config, name, arguments, deadline):
     except Exception:
         controller.control.mark_unknown(usage_id)
         return False,'Web request did not complete. No verified result is available; do not retry automatically.'
+
+
+def reserve_charge(controller, db, run, config, name, price, rates):
+    usage_id=str(uuid4())
+    controller.control.admit(db,run['owner_id'])
+    db.execute("SELECT revision FROM ai_control_settings WHERE section='budget' FOR UPDATE")
+    budget=controller.control.config(db)['budget']['value']
+    for owner,limit in ((None,budget['company_monthly_cny']),(run['owner_id'],budget['user_overrides'].get(run['owner_id'],budget['user_monthly_cny']))):
+        if limit is not None:
+            since,until=controller.control._month()[1:]
+            spent=db.execute("SELECT COALESCE(sum(cost_cny),0) FROM ai_request_usage WHERE created_at>=%s AND created_at<%s AND status!='void' AND (%s::text IS NULL OR owner_id=%s)",(since,until,owner,owner)).fetchone()[0]
+            if spent+price>Decimal(limit): raise AIBudgetExceeded()
+    identity=_one(db,'SELECT display_name,department FROM identity_users WHERE id=%s',(run['owner_id'],))
+    db.execute('UPDATE task_runs SET model_requests=model_requests+1 WHERE id=%s',(run['id'],))
+    db.execute('''INSERT INTO ai_request_usage(id,owner_id,display_name,department,run_id,model,purpose,prices,input_upper,output_upper,cost_cny)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s)''',(usage_id,run['owner_id'],identity['display_name'],identity['department'] or '未分配部门',run['id'],config['model'],name,Jsonb(rates),price))
+    return usage_id

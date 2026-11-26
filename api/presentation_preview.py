@@ -46,7 +46,7 @@ def _figure(page, index, total):
             + b64encode(page.read_bytes()) + f'"><figcaption>{label}</figcaption></figure>'.encode())
 
 
-def _render_slides(path, first):
+def _render_slides(path, first, pdf):
     with TemporaryDirectory() as output:
         command = [_sandbox(), '--unshare-all', '--die-with-parent', '--new-session',
                    '--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib',
@@ -55,11 +55,15 @@ def _render_slides(path, first):
         for directory in ('/etc/fonts', '/etc/libreoffice', '/var/cache/fontconfig'):
             command.extend(['--ro-bind-try', directory, directory])
         converter = Path(__file__).parent / 'adapted_skills/convert.py'
-        command.extend(['--ro-bind', str(converter.resolve()), '/convert.py',
-                        '--ro-bind', str(path.resolve()), '/input.pptx', '--bind', output, '/out',
+        if pdf:
+            command.extend(['--ro-bind', str(path.resolve()), '/tmp/slides.pdf'])
+        else:
+            command.extend(['--ro-bind', str(converter.resolve()), '/convert.py',
+                            '--ro-bind', str(path.resolve()), '/input.pptx'])
+        command.extend(['--bind', output, '/out',
                         '--chdir', '/tmp', '--', '/usr/bin/prlimit', '--as=2147483648',
                         '--fsize=33554432', '--cpu=25', '--', '/bin/sh', '-ec',
-                        'python3 /convert.py /input.pptx /tmp/slides.pdf /tmp/profile\n'
+                        ('' if pdf else 'python3 /convert.py /input.pptx /tmp/slides.pdf /tmp/profile\n') +
                         'pages=$(pdfinfo /tmp/slides.pdf | sed -n \'s/^Pages:[[:space:]]*//p\')\n'
                         'test "$pages" -ge 1 && test "$pages" -le 200 || exit 1\n'
                         'pdftocairo -f 1 -l 1 -scale-to 1440 -jpeg -jpegopt quality=88 /tmp/slides.pdf /tmp/page\n'
@@ -96,12 +100,13 @@ def _render_slides(path, first):
         return b''.join([first.result(), *(_figure(page, i, total) for i,page in enumerate(pages[1:],2))])
 
 
-def _produce(path, first, complete):
+def _produce(key, first, complete):
     try:
-        slides = _render_slides(path, first)
+        path, pdf = key
+        slides = _render_slides(path, first, pdf)
         if sys.getsizeof(slides) <= _CACHE_BYTES:
             with _lock:
-                _cache[path] = slides
+                _cache[key] = slides
                 while sum(map(sys.getsizeof, _cache.values())) > _CACHE_BYTES:
                     _cache.popitem(last=False)
         complete.set_result(slides)
@@ -111,13 +116,16 @@ def _produce(path, first, complete):
         complete.set_exception(exc)
     finally:
         with _lock:
-            _pending.pop(path, None)
+            _pending.pop(key, None)
         _slots.release()
 
 
-def presentation_preview(path, name, headers):
+def presentation_preview(path, name, headers, *, pdf=False):
+    key = (path, pdf)
     nonce = token_urlsafe(18)
     template = Path(__file__).with_name('presentation_reader.html').read_text(encoding='utf-8')
+    if pdf:
+        template = template.replace('幻灯片', 'PDF 页面')
     start, end = template.split('@slides@')
     start = start.replace('@nonce@', nonce).replace('@name@', escape(name)).encode()
     end = end.replace('@nonce@', nonce).encode()
@@ -125,36 +133,36 @@ def presentation_preview(path, name, headers):
     headers = {**headers, 'Content-Security-Policy': policy}
     # Each request has already authorized and verified this immutable version.
     with _lock:
-        cached = _cache.get(path)
+        cached = _cache.get(key)
         if cached is not None:
-            _cache.move_to_end(path)
-        job = _pending.get(path)
+            _cache.move_to_end(key)
+        job = _pending.get(key)
         leader = cached is None and job is None
         if leader:
-            job = _pending[path] = Future(), Future()
+            job = _pending[key] = Future(), Future()
     if cached is not None:
         return HTMLResponse(start + cached + end, headers=headers)
     first, complete = job
     if leader:
         if not _slots.acquire(timeout=3):
             with _lock:
-                del _pending[path]
+                del _pending[key]
             first.set_exception(PreviewBusy())
         else:
-            Thread(target=_produce, args=(path, first, complete), daemon=True).start()
+            Thread(target=_produce, args=(key, first, complete), daemon=True).start()
     try:
         page = first.result(timeout=40)
     except PreviewBusy:
-        return HTMLResponse('演示文稿预览繁忙，请稍后重新打开。', status_code=503, headers=headers)
+        return HTMLResponse('文件预览繁忙，请稍后重新打开。', status_code=503, headers=headers)
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
-        return HTMLResponse('暂时无法生成幻灯片预览。请重新打开，或下载原始 PowerPoint 文件。', status_code=503, headers=headers)
+        return HTMLResponse('暂时无法生成页面预览。请重新打开，或下载原文件。', status_code=503, headers=headers)
 
     def contents():
         yield start + page
         try:
             slides = complete.result(timeout=40)
         except (OSError, KeyError, ValueError, subprocess.SubprocessError):
-            yield '<p role="alert">其余幻灯片加载失败，请重新打开或下载原文件。</p></main></div></html>'.encode()
+            yield '<p role="alert">其余页面加载失败，请重新打开或下载原文件。</p></main></div></html>'.encode()
             return
         yield memoryview(slides)[len(page):]
         yield end

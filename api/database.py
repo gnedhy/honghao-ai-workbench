@@ -43,8 +43,8 @@ def _rows(db, query, args=()):
 
 
 def _actor(db, actor_id):
-    row = db.execute('SELECT is_active,access_level,ai_enabled FROM identity_users WHERE id=%s', (actor_id,)).fetchone()
-    if row is None or not row[0] or not (row[1] == 5 or row[2]):
+    row = db.execute('SELECT is_active,access_level,(ai_enabled=1 OR (access_level=5 AND NOT admin_ai_customized)) FROM identity_users WHERE id=%s', (actor_id,)).fetchone()
+    if row is None or not row[0] or not row[2]:
         raise WorkspaceAccessError('AI access required')
     return row[1] == 5
 
@@ -329,7 +329,7 @@ class Database:
     def list_messages(self, conversation_id, *, actor_id):
         with transaction(self.url) as db:
             _resource(db, 'conversations', conversation_id, actor_id)
-            return _rows(db, "SELECT m.id,m.conversation_id,m.owner_id,m.role,m.mode,m.content,m.created_at,m.task_id,m.run_id,r.id AS execution_run_id,m.file_ids,EXISTS(SELECT 1 FROM ai_business_sources s WHERE s.run_id=m.run_id) AS business_evidence,(SELECT jsonb_build_object('vote',f.vote,'reason',f.reason,'note',f.note) FROM answer_feedback f WHERE f.message_id=m.id AND f.owner_id=m.owner_id) AS answer_rating,COALESCE(m.submission_request->'skill_ids','[]'::jsonb) AS skill_ids,COALESCE(m.submission_request->>'execution_mode','default') AS execution_mode,t.status AS task_status,r.status AS execution_status,r.started_at AS execution_started_at,r.ended_at AS execution_ended_at FROM conversation_messages m LEFT JOIN tasks t ON t.id=m.task_id LEFT JOIN task_runs r ON r.input_message_id=m.id AND r.context_id IS NOT NULL WHERE m.conversation_id=%s ORDER BY m._order", (conversation_id,))
+            return _rows(db, "SELECT m.id,m.conversation_id,m.owner_id,m.role,m.mode,m.content,m.created_at,m.task_id,m.run_id,r.id AS execution_run_id,m.file_ids,(EXISTS(SELECT 1 FROM ai_business_sources s WHERE s.run_id=m.run_id) OR EXISTS(SELECT 1 FROM task_runs nr WHERE nr.id=m.run_id AND (COALESCE(jsonb_array_length(nr.native_sources->'web'),0)>0 OR nr.native_sources ? 'files'))) AS business_evidence,(SELECT jsonb_build_object('vote',f.vote,'reason',f.reason,'note',f.note) FROM answer_feedback f WHERE f.message_id=m.id AND f.owner_id=m.owner_id) AS answer_rating,COALESCE(m.submission_request->'skill_ids','[]'::jsonb) AS skill_ids,COALESCE(m.submission_request->>'execution_mode','default') AS execution_mode,t.status AS task_status,r.status AS execution_status,r.started_at AS execution_started_at,r.ended_at AS execution_ended_at FROM conversation_messages m LEFT JOIN tasks t ON t.id=m.task_id LEFT JOIN task_runs r ON r.input_message_id=m.id AND r.context_id IS NOT NULL WHERE m.conversation_id=%s ORDER BY m._order", (conversation_id,))
 
     def list_tasks(self, *, actor_id):
         with transaction(self.url) as db:

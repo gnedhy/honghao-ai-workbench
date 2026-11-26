@@ -14,14 +14,14 @@
     "api/database.py",
     "api/main.py",
     "api/identity.py",
-    "api/migrations/postgresql/0020_ai_runtime.sql",
+    "api/migrations/postgresql/0024_ai_runtime.sql",
     "src/App.tsx",
     "src/api.ts",
     "src/types.ts",
     "src/chat/useConversationExecution.ts",
     "src/screens/ConversationScreen.tsx",
     "src/components/Composer.tsx",
-    "api/migrations/postgresql/0021_ai_runtime_restore.sql"
+    "api/migrations/postgresql/0025_ai_runtime_restore.sql"
   ],
   "consumers": [
     "src/App.tsx",

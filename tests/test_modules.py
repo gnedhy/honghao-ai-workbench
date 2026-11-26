@@ -37,11 +37,11 @@ def test_admin_can_read_environment_and_pending_module_settings(tmp_path: Path) 
     assert response.json() == {
         "environment": "test",
         "modules": [
-            {"id": "chat", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": False},
+            {"id": "chat", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},
             {"id": "knowledge", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": False},
             {"id": "automation", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": False},
             {"id": "workbench", "current_mode": "active", "pending_mode": "active", "can_reactivate": False, "can_change": True},
-            {"id": "tasks", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": False},
+            {"id": "tasks", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},
             *[{"id": key, "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True} for key in ("library", "plugins", "skills", "mcp")],
         ],
         "workbenches": [
@@ -495,7 +495,7 @@ def test_legacy_ai_feature_grants_do_not_grant_external_service_access(tmp_path:
         for name, ai in (("existing", True), ("other", False)):
             store.create_user(username=name, display_name=name, password="Synthetic-Upgrade-2026", department=None, ai_enabled=ai)
         with transaction(pg_targets[1], write=True) as db:
-            db.execute((MIGRATIONS / "0041_ai_feature_scopes.sql").read_text(encoding="utf-8"))
+            db.execute((MIGRATIONS / "0045_ai_feature_scopes.sql").read_text(encoding="utf-8"))
         users = {user["username"]: user for user in client.get("/api/users").json()}
         assert users["existing"]["scope_levels"] == {"tasks": 2, "skills": 2, "library": 2}
         assert users["other"]["scope_levels"] == {}
@@ -526,7 +526,7 @@ def test_plugin_scope_upgrade_preserves_asymmetric_grants(tmp_path, pg_targets):
             store.create_user(username=name, display_name=name, password="Synthetic-Upgrade-2026",
                               department=None, ai_enabled=True, scope_levels=grants)
         with transaction(pg_targets[1], write=True) as db:
-            db.execute((MIGRATIONS / "0042_plugin_gates.sql").read_text(encoding="utf-8"))
+            db.execute((MIGRATIONS / "0046_plugin_gates.sql").read_text(encoding="utf-8"))
         scopes = {u["username"]:u["scope_levels"] for u in store.list_users()}
         assert scopes["one"] == {"plugins":2, "skills":2}
         assert scopes["two"] == {"plugins":2, "mcp":2, "crm":2}
@@ -546,3 +546,39 @@ def test_legacy_plugin_review_keeps_its_source_and_disabled_child(tmp_path):
     assert reusable_activation_review(tmp_path, path.name, "plugins") == {**review, "inherited_from":"skills"}
     save_persisted_module_modes(tmp_path, "production", {**modes, "plugins":"off"})
     assert load_persisted_module_modes(tmp_path, "production", modes)["plugins"] == "off"
+
+def test_admin_can_first_enable_pilot_modes_only_after_review(tmp_path):
+    settings = Settings.from_data_dir(tmp_path, environment="production")
+    with authenticated_client(settings) as client:
+        for module in ("chat", "tasks"):
+            path = f"/api/admin/module-settings/{module}"
+            assert client.put(path, json={"mode": "prototype"}).status_code == 422
+            assert client.put(path, json={"mode": "active", "reviews": ["code"]}).status_code == 422
+            res = client.put(path, json={"mode": "active", "reviews": ["business", "security", "code", "rollback"]})
+            assert res.status_code == 200
+            assert res.json()["current_mode"] == "off" and res.json()["pending_mode"] == "active"
+    restarted = Settings.from_data_dir(tmp_path, environment="production")
+    assert all(restarted.module_modes[key] == "active" for key in ("chat", "tasks"))
+
+
+def test_admin_confirmation_records_only_the_action_and_survives_restart(tmp_path: Path) -> None:
+    settings = Settings.from_data_dir(tmp_path, environment="production")
+    with authenticated_client(settings) as client:
+        actor = client.get("/api/me").json()["id"]
+        for kind, target, filename in (
+            ("module", "chat", "runtime-config.json"),
+            ("workbench", "procurement", "workbench-runtime-config.json"),
+        ):
+            path = f"/api/admin/{kind}-settings/{target}"
+            assert client.put(path, json={"mode": "active", "confirmed": False}).status_code == 422
+            response = client.put(path, json={"mode": "active", "confirmed": True})
+            assert response.status_code == 200
+            assert response.json()["pending_mode"] == "active"
+            config = json.loads((tmp_path / filename).read_text(encoding="utf-8"))
+            record = config["activation_reviews"][target]
+            assert record["method"] == "administrator_confirmation"
+            assert record["reviewed_by"] == actor and record["reviewed_at"]
+            assert "checks" not in record
+            assert config["activation_history"][-1]["activation_review"] == record
+    restarted = Settings.from_data_dir(tmp_path, environment="production")
+    assert restarted.module_modes["chat"] == restarted.workbench_modes["procurement"] == "active"

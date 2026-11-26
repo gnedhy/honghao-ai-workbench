@@ -13,7 +13,7 @@
     "api/main.py",
     "api/modules.py",
     "api/operations.py",
-    "api/migrations/postgresql/0032_workspace_files.sql",
+    "api/migrations/postgresql/0036_workspace_files.sql",
     "src/api.ts",
     "src/types.ts",
     "src/chat/WorkspaceFiles.tsx",

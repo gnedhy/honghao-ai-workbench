@@ -41,8 +41,6 @@ class AuthorizationStore:
         method: str,
         *, ai_enabled: bool = False,
     ) -> bool:
-        if is_system_admin:
-            return True
         if module_id == "chat":
             return ai_enabled
         if module_id == "skills" and scope_levels.get("plugins", 0) < 2:
@@ -51,6 +49,8 @@ class AuthorizationStore:
             return ai_enabled and scope_levels.get(module_id, 0) >= 2
         if module_id == "mcp":
             return ai_enabled and any(can_use_mcp_service(scope_levels, service) for service in ("crm", "mes"))
+        if is_system_admin:
+            return True
         if module_id == "knowledge":
             return scope_levels.get("knowledge", 0) >= (2 if method == "GET" else 3)
         if module_id == "workbench":
@@ -59,8 +59,8 @@ class AuthorizationStore:
         return False
 
     @staticmethod
-    def can_access_workbench(is_system_admin: bool, scope_levels: dict[str, int], workbench_id: str) -> bool:
-        return is_system_admin or scope_levels.get(workbench_id, 0) >= 2
+    def can_access_workbench(is_system_admin: bool, scope_levels: dict[str, int], workbench_id: str, disabled_workbenches=()) -> bool:
+        return workbench_id not in disabled_workbenches and (is_system_admin or scope_levels.get(workbench_id, 0) >= 2)
 
     def list_field_policies(self) -> list[dict[str, Any]]:
         with transaction(self.url) as connection:

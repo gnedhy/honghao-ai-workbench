@@ -23,7 +23,7 @@ from api.workspace_skills import create_skills_router
 from api.personalization import create_personalization_router
 from api.procurement_news import NewsStore
 from api.database import Database, SubmissionConflictError, WorkspaceAccessError, WorkspaceNotFoundError, WorkspaceConflictError
-from api.identity import DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
+from api.identity import AI_SCOPES, DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
 from api.knowledge import InvalidKnowledgeSourceError, KnowledgeStore
 from api.modules import (
     MODULE_IDS,
@@ -31,11 +31,12 @@ from api.modules import (
     ModuleMode,
     RuntimeEnvironment,
     REQUIRED_ACTIVATION_REVIEWS,
+    create_activation_confirmation,
     create_activation_review_record,
     reusable_activation_review,
     load_persisted_module_modes,
     module_for_api_path,
-    CHAT_FEATURES,
+    AI_MODULES,
     effective_module_mode,
     managed_module_ids,
     save_persisted_module_modes,
@@ -121,9 +122,25 @@ class ModuleSettingUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mode: ModuleMode
+    confirmed: bool = Field(default=False, strict=True)
     reviews: list[Literal["business", "security", "code", "rollback"]] = Field(default_factory=list)
     issue_url: Annotated[str, StringConstraints(pattern=r"^https://github\.com/[^/]+/[^/]+/issues/\d+$", max_length=500)] | None = None
     pull_request_url: Annotated[str, StringConstraints(pattern=r"^https://github\.com/[^/]+/[^/]+/pull/\d+$", max_length=500)] | None = None
+
+
+def activation_record(update: ModuleSettingUpdate, actor_id: str, previous: dict[str, object] | None) -> dict[str, object]:
+    if update.reviews:
+        if set(update.reviews) != REQUIRED_ACTIVATION_REVIEWS:
+            raise HTTPException(status_code=422, detail="Production activation requires business, security, code, and rollback reviews")
+        return create_activation_review_record(
+            update.reviews, reviewed_by=actor_id, issue_url=update.issue_url or "",
+            pull_request_url=update.pull_request_url or "",
+        )
+    if update.confirmed:
+        return create_activation_confirmation(actor_id)
+    if previous is not None:
+        return previous
+    raise HTTPException(status_code=422, detail="请确认启用此功能")
 
 
 class LoginRequest(BaseModel):
@@ -136,6 +153,7 @@ AccessScope = Literal["management", "procurement", "research", "sales", "knowled
 
 
 class CurrentUserResponse(BaseModel):
+    disabled_workbenches: list[WorkbenchId] = Field(default_factory=list)
     id: str
     username: str
     display_name: str
@@ -153,6 +171,7 @@ class UserResponse(CurrentUserResponse):
 
 
 class UserCreate(BaseModel):
+    disabled_workbenches: list[WorkbenchId] = Field(default_factory=list)
     model_config = ConfigDict(extra="forbid")
 
     username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._-]+$")]
@@ -174,6 +193,7 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
+    disabled_workbenches: list[WorkbenchId] | None = None
     model_config = ConfigDict(extra="forbid")
 
     is_active: bool | None = None
@@ -605,14 +625,18 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     async def guard_disabled_modules(request: Request, call_next):
         module_id = module_for_api_path(request.url.path)
         expected_actor = request.headers.get('X-Workspace-Actor')
-        if (module_id in ('chat', 'tasks', *CHAT_FEATURES) or request.url.path=='/api/me/ai-usage') and expected_actor:
+        if (module_id in AI_MODULES or request.url.path=='/api/me/ai-usage') and expected_actor:
             actor = getattr(request.state, 'current_user', None)
             if actor is None or actor['id'] != expected_actor:
                 return JSONResponse(status_code=401, content={'detail':'Workspace identity changed; reload the session'})
         if module_id is not None and effective_module_mode(runtime_settings.module_modes, module_id) == "off":
             return JSONResponse(status_code=404, content={"detail": "Module not available"})
-        if module_id is not None:
+        if module_id is not None and request.url.path != "/api/admin/mcp-connections":
             user = getattr(request.state, "current_user", None)
+            if module_id == "workbench" and user:
+                scope = request.url.path.removeprefix("/api/workbenches/").split("/", 1)[0]
+                if scope in user["disabled_workbenches"]:
+                    return JSONResponse(status_code=403, content={"detail": "当前账号未获此工作台使用权"})
             # Evaluation accepts a JSON body but only reads costs; the sales router still checks its scope.
             access_method = "GET" if request.method == "POST" and request.url.path == "/api/workbenches/sales/calculator/evaluate" else request.method
             if user is None or not authorization.has_module_access(
@@ -716,7 +740,11 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.get("/api/me/profile", response_model=ProfileResponse)
     def me_profile(request: Request) -> ProfileResponse:
         user = current_user(request)
-        return ProfileResponse(**user, procurement_capabilities=capabilities(runtime_settings.database_url, user), research_capabilities=capabilities(runtime_settings.database_url, user, "research"))
+        def profile_capabilities(scope):
+            values = capabilities(runtime_settings.database_url, user, scope)
+            return dict.fromkeys(values, False) if scope in user["disabled_workbenches"] else values
+        return ProfileResponse(**user, procurement_capabilities=profile_capabilities("procurement"),
+                               research_capabilities=profile_capabilities("research"))
 
     @app.get('/api/me/ai-usage')
     def me_ai_usage(request: Request, period: Literal['7','30','all']='30'):
@@ -770,8 +798,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     department=user.department,
                     password=user.password,
                     is_system_admin=user.is_system_admin,
-                    ai_enabled=user.ai_enabled,
-                    scope_levels=user.scope_levels,
+                    ai_enabled=user.ai_enabled if "ai_enabled" in user.model_fields_set else None,
+                    scope_levels=user.scope_levels if "scope_levels" in user.model_fields_set else None,
+                    disabled_workbenches=user.disabled_workbenches,
                     primary_department_id=user.primary_department_id,
                     additional_department_ids=user.additional_department_ids,
                 )
@@ -850,17 +879,21 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     def update_user(user_id: str, update: UserUpdate, request: Request) -> UserResponse:
         with transaction(runtime_settings.database_url, write=True):
             actor = require_system_admin(request)
-            if update.is_active is None and update.is_system_admin is None and update.scope_levels is None and update.ai_enabled is None:
+            if all(value is None for value in update.model_dump().values()):
                 raise HTTPException(status_code=422, detail="No account changes supplied")
-            if user_id == actor["id"]:
+            editing_self = user_id == actor["id"]
+            if editing_self and (update.is_active is not None or update.is_system_admin is not None
+                                 or (update.scope_levels is not None and set(update.scope_levels) - set(AI_SCOPES))):
                 raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
             try:
                 user = identities.update_user(
                     user_id,
                     is_active=update.is_active,
                     is_system_admin=update.is_system_admin,
+                    disabled_workbenches=update.disabled_workbenches,
                     ai_enabled=update.ai_enabled,
                     scope_levels=update.scope_levels,
+                    keep_session=request.cookies.get(SESSION_COOKIE_NAME) if editing_self else None,
                 )
             except ValueError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from error
@@ -930,22 +963,14 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             actor = require_system_admin(request)
             if module_id not in MODULE_IDS:
                 raise HTTPException(status_code=404, detail="Module not found")
-            if module_id in CHAT_FEATURES and update.mode == "prototype":
+            if module_id in AI_MODULES and update.mode == "prototype":
                 raise HTTPException(status_code=422, detail="此功能仅支持启用或停用")
             if module_id not in managed_module_ids(runtime_settings.data_dir, runtime_settings.module_modes):
                 raise HTTPException(status_code=403, detail="未启用的功能模块已锁定，暂不开放操作")
             previous_review = reusable_activation_review(runtime_settings.data_dir, "runtime-config.json", module_id)
-            if (
-                runtime_settings.environment == "production"
-                and update.mode == "active"
-                and (
-                    set(update.reviews) != REQUIRED_ACTIVATION_REVIEWS and (bool(update.reviews) or previous_review is None)
-                )
-            ):
-                raise HTTPException(
-                    status_code=422,
-                    detail="Production activation requires business, security, code, and rollback reviews",
-                )
+            record = None
+            if runtime_settings.environment == "production" and update.mode == "active":
+                record = activation_record(update, actor["id"], previous_review)
             typed_module_id = cast(ModuleId, module_id)
             pending_modes = load_persisted_module_modes(
                 runtime_settings.data_dir,
@@ -957,17 +982,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 runtime_settings.data_dir,
                 runtime_settings.environment,
                 pending_modes,
-                approved_module=typed_module_id
-                if runtime_settings.environment == "production" and update.mode == "active"
-                else None,
-                approved_review_record=(previous_review if not update.reviews and previous_review else create_activation_review_record(
-                    update.reviews,
-                    reviewed_by=actor["id"],
-                    issue_url=update.issue_url or "",
-                    pull_request_url=update.pull_request_url or "",
-                ))
-                if runtime_settings.environment == "production" and update.mode == "active"
-                else None,
+                approved_module=typed_module_id if record is not None else None,
+                approved_review_record=record,
                 changed_module=typed_module_id,
                 changed_mode=update.mode,
                 changed_by=actor["id"],
@@ -983,7 +999,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 can_change=True,
                 current_mode=runtime_settings.module_modes[typed_module_id],
                 pending_mode=update.mode,
-                can_reactivate=previous_review is not None or (runtime_settings.environment == "production" and update.mode == "active"),
+                can_reactivate=previous_review is not None or record is not None,
             )
 
     @app.put(
@@ -1002,17 +1018,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             if workbench_id == "management":
                 raise HTTPException(status_code=403, detail="总经办工作台已锁定，暂不开放操作")
             previous_review = reusable_activation_review(runtime_settings.data_dir, "workbench-runtime-config.json", workbench_id)
-            if (
-                runtime_settings.environment == "production"
-                and update.mode == "active"
-                and (
-                    set(update.reviews) != REQUIRED_ACTIVATION_REVIEWS and (bool(update.reviews) or previous_review is None)
-                )
-            ):
-                raise HTTPException(
-                    status_code=422,
-                    detail="Production activation requires business, security, code, and rollback reviews",
-                )
+            record = None
+            if runtime_settings.environment == "production" and update.mode == "active":
+                record = activation_record(update, actor["id"], previous_review)
             typed_workbench_id = cast(WorkbenchId, workbench_id)
             pending_modes = load_persisted_workbench_modes(
                 runtime_settings.data_dir,
@@ -1020,18 +1028,12 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 runtime_settings.workbench_modes,
             )
             pending_modes[typed_workbench_id] = update.mode
-            is_production_activation = runtime_settings.environment == "production" and update.mode == "active"
             save_persisted_workbench_modes(
                 runtime_settings.data_dir,
                 runtime_settings.environment,
                 pending_modes,
-                approved_workbench=typed_workbench_id if is_production_activation else None,
-                approved_review_record=(previous_review if not update.reviews and previous_review else create_activation_review_record(
-                    update.reviews,
-                    reviewed_by=actor["id"],
-                    issue_url=update.issue_url or "",
-                    pull_request_url=update.pull_request_url or "",
-                )) if is_production_activation else None,
+                approved_workbench=typed_workbench_id if record is not None else None,
+                approved_review_record=record,
                 changed_workbench=typed_workbench_id,
                 changed_mode=update.mode,
                 changed_by=actor["id"],
@@ -1047,7 +1049,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 can_change=typed_workbench_id != "management",
                 current_mode=runtime_settings.workbench_modes[typed_workbench_id],
                 pending_mode=update.mode,
-                can_reactivate=previous_review is not None or (runtime_settings.environment == "production" and update.mode == "active"),
+                can_reactivate=previous_review is not None or record is not None,
             )
 
     @app.get("/api/workbenches", response_model=list[WorkbenchStatusResponse])
@@ -1057,7 +1059,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             WorkbenchStatusResponse(id=workbench_id, mode=runtime_settings.workbench_modes[workbench_id])
             for workbench_id in WORKBENCH_IDS
             if authorization.can_access_workbench(
-                user["is_system_admin"], user["scope_levels"], workbench_id
+                user["is_system_admin"], user["scope_levels"], workbench_id, user["disabled_workbenches"]
             )
         ]
 
@@ -1067,7 +1069,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         return [
             ModuleStatusResponse(id=module_id, mode=effective_module_mode(runtime_settings.module_modes, module_id))
             for module_id in MODULE_IDS
-            if authorization.has_module_access(
+            if user["is_system_admin"] or authorization.has_module_access(
                 user["is_system_admin"], user["scope_levels"], module_id, "GET", ai_enabled=user["ai_enabled"]
             )
         ]

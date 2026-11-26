@@ -183,6 +183,8 @@ def inspect_content(name, raw, *, preview=None):
             text='\n'.join(page.extract_text() or '' for page in document.pages)
             if preview is not None: preview('text',text)
             details={'format':'pdf','pages':len(document.pages)}
+        if suffix=='.pdf' and not text.strip() and any(len(page.images) for page in document.pages):
+            text='本文件没有可提取的正文文字。'
         if not text.strip() or len(text.encode('utf-8'))>LIMITS['extracted_bytes']:
             raise FileValidationError('文件没有可读取的文字，或提取内容超过256KiB')
         return text,details
@@ -569,12 +571,16 @@ def create_files_router(store,current_user):
                 return [{key:value for key,value in row.items() if key not in ('owner_id','storage_path','extracted_text')} for row in rows]
         return store.list_files(current_user(request)['id'],str(project_id) if project_id else None,str(run_id) if run_id else None,str(before) if before else None,limit,q,kind,unassigned,str(history_of) if history_of else None)
     @router.get('/{file_id}/preview')
-    def preview_file(request:Request,file_id:UUID,actor:UUID):
+    def preview_file(request:Request,file_id:UUID,actor:UUID,reader:Literal['native','pages']|None=None):
         from api.file_preview import render_preview
         user=current_user(request)['id']
         if str(actor)!=str(user): raise WorkspaceAccessError('账号已切换，请重新打开预览')
         row,path=store.download(user,str(file_id))
-        return render_preview(row,path,embedded=request.headers.get('sec-fetch-dest')=='iframe')
+        destination = request.headers.get('sec-fetch-dest')
+        if (reader is None and destination in ('iframe', 'document')
+                and 'Chromium' in request.headers.get('sec-ch-ua', '')):
+            reader = 'auto'
+        return render_preview(row,path,embedded=destination=='iframe',reader=reader)
 
     @router.get('/{file_id}/download')
     def download(request:Request,file_id:UUID):

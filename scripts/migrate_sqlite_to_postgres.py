@@ -21,12 +21,14 @@ from api.postgres import database_lease, transaction
 from api.settings import Settings
 
 # The frozen SQLite baseline predates sales. New PostgreSQL tables stay empty.
-POST_SQLITE_TABLES = {'ai_business_queries', 'ai_business_sources', 'ai_business_file_sources', 'answer_feedback', 'workspace_skills', 'sales_records', 'sales_calculator_saved', 'research_backfill_frozen', 'research_event_revisions', 'memory_suppressions', 'memory_extractions', 'workspace_uploads', 'research_history_versions', 'procurement_price_read_points', 'task_runs', 'ai_request_usage', 'sales_batches', 'research_history_reads', 'procurement_batch_revisions', 'personal_memories', 'ai_credentials', 'ai_control_settings', 'sales_trials', 'workspace_files', 'sales_activity', 'ai_run_events', 'personalizations', 'sales_events', 'project_instructions', 'ai_contexts'}
+POST_SQLITE_TABLES = {'ai_business_file_sources', 'ai_business_queries', 'ai_business_sources', 'ai_contexts', 'ai_control_settings', 'ai_credentials', 'ai_request_usage', 'ai_run_events', 'answer_feedback', 'memory_extractions', 'memory_suppressions', 'personal_memories', 'personalizations', 'procurement_batch_revisions', 'procurement_price_corrections', 'procurement_price_read_points', 'procurement_reconciliations', 'project_instructions', 'research_backfill_corrections', 'research_backfill_frozen', 'research_cost_corrections', 'research_event_revisions', 'research_history_reads', 'research_history_versions', 'sales_activity', 'sales_batches', 'sales_calculator_saved', 'sales_events', 'sales_records', 'sales_trials', 'task_runs', 'workspace_files', 'workspace_skills', 'workspace_uploads'}
 POST_SQLITE_VERSION = 'workbench_sales_schema_version'
-
 POST_SQLITE_COLUMNS = {
     'research_backfill_records': {'frozen_id'},
-    'identity_users': {'ai_enabled'},
+    'procurement_saved_changes': {'source_purchaser'},
+    'procurement_imports': {'inventory_payload'},
+    'procurement_price_batches': {'inventory_snapshot'},
+    'identity_users': {'ai_enabled', 'admin_ai_customized', 'disabled_workbenches'},
     'projects': {'owner_id','revision','creation_key','creation_title','icon','color','creation_icon','creation_color','removed'},
     'conversations': {'owner_id','revision','pinned','archived'},
     'conversation_messages': {'owner_id','role','task_id','submission_request','submission_receipt','run_id','file_ids'},
@@ -142,7 +144,7 @@ def _legacy_evidence(db, mappings=None):
         count += 1
     evidence['research_backfill_records'] = {'count': count, 'sha256': digest.hexdigest(), 'columns': [c.name for c in cursor.description]}
     for table in (*POST_SQLITE_COLUMNS, 'schema_metadata'):
-        columns = [name for name in evidence[table]['columns'] if name not in POST_SQLITE_COLUMNS.get(table, set())]
+        columns = [name for name in evidence[table]['columns'] if name != '_order' and name not in POST_SQLITE_COLUMNS.get(table, set())] + ['_order']
         cursor = db.execute(sql.SQL('SELECT {} FROM public.{} ORDER BY _order').format(sql.SQL(',').join(map(sql.Identifier, columns)), sql.Identifier(table)))
         digest, count = hashlib.sha256(), 0
         for row in cursor:

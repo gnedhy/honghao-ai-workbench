@@ -12,18 +12,25 @@ const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 // Static controls share one cacheable SVG sheet. Keep the original Lucide component,
 // including its accessibility, size, color and stroke-width props.
 const chromeIcons = new Set([
-  "boxes", "pencil-ruler", "file-text", "file-up", "wand-sparkles", "badge-dollar-sign",
-  "database", "flask-conical", "clipboard-check", "sliders-horizontal",
-  "archive", "arrow-up-down", "book-open", "circle-alert", "circle-dot", "circle-pause",
-  "circle-x", "eye", "file-input", "file-output", "git-branch", "lightbulb", "menu",
-  "panel-right-open", "play", "square", "tags", "undo-2", "workflow",
-  "clipboard-list", "library-big", "folder-kanban", "message-circle", "shield-check",
-  "circle-question-mark", "folder-open", "rotate-ccw-clock", "notebook-pen", "package-check",
-  "banknote", "bot", "chevron-up", "circle-check", "circle-user-round", "compass",
-  "eye-off", "file-pen-line", "files", "funnel-x", "gauge", "image-plus", "key-round",
-  "list-filter", "lock-keyhole", "log-out", "ellipsis", "mouse-pointer-2", "panel-right-close",
-  "pin", "pin-off", "puzzle", "rocket", "rotate-cw", "server", "settings", "square-pen",
-  "target", "terminal", "thumbs-down", "thumbs-up", "upload", "user-round", "users",
+  "coins", "columns-2", "layout-dashboard", "sigma", "archive", "arrow-down", "arrow-left", "arrow-right", "arrow-up", "arrow-up-down",
+  "arrow-up-right", "badge-dollar-sign", "banknote", "book-open", "bot", "boxes",
+  "calculator", "calendar-days", "chart-no-axes-combined", "check", "chevron-down", "chevron-left",
+  "chevron-right", "chevron-up", "circle", "circle-alert", "circle-check", "circle-dot",
+  "circle-pause", "circle-question-mark", "circle-user-round", "circle-x", "clipboard-check", "clipboard-list",
+  "clock-3", "columns-3", "compass", "copy", "database", "download",
+  "ellipsis", "eye", "eye-off", "file-input", "file-output", "file-pen-line",
+  "file-text", "file-up", "files", "flask-conical", "folder-closed", "folder-kanban",
+  "folder-open", "funnel-x", "gauge", "git-branch", "grip-vertical", "image-plus",
+  "info", "key-round", "library-big", "lightbulb", "list", "list-filter",
+  "loader-circle", "lock-keyhole", "log-out", "menu", "message-circle", "minus", "mouse-pointer-2",
+  "newspaper", "notebook-pen", "package", "package-check", "panel-right-close", "panel-right-open",
+  "panels-top-left", "pen-line", "pencil", "pencil-ruler", "pin", "pin-off",
+  "play", "plus", "puzzle", "refresh-cw", "rocket", "rotate-ccw",
+  "rotate-ccw-clock", "rotate-cw", "search", "server", "settings", "shield-check",
+  "sliders-horizontal", "square", "square-pen", "tags", "target", "terminal",
+  "thumbs-down", "thumbs-up", "trash-2", "trending-down", "trending-up", "triangle-alert",
+  "undo-2", "upload", "user-round", "users", "wand-sparkles", "workflow",
+  "x",
 ]);
 const require = createRequire(import.meta.url);
 let chromeSprite: string;
@@ -44,12 +51,22 @@ export default defineConfig({
       chromeSprite = this.emitFile({type:"asset", name:"ui-controls.svg", source:
         '<svg xmlns="http://www.w3.org/2000/svg">' + symbols.join("") + '</svg>'});
     },
+    resolveId(id) {
+      if (id === "virtual:ui-icon-node") return "\0ui-icon-node";
+    },
+    load(id) {
+      if (id === "\0ui-icon-node") return `import make from "lucide-react/dist/esm/createLucideIcon.mjs";
+        const sheet = import.meta.ROLLUP_FILE_URL_${chromeSprite};
+        export const iconNode = name => [["use", { href: sheet + "#" + name, key: "0" }]];
+        export const spriteIcon = name => make(name, iconNode(name));`;
+    },
     transform(code, id) {
       if (!id.includes("/lucide-react/dist/esm/icons/") || !id.endsWith(".mjs")) return;
       const name = id.slice(id.lastIndexOf("/") + 1, -4);
       if (chromeIcons.has(name)) {
-        return code.replace(/const __iconNode = \[[\s\S]*?\n\];/, () =>
-          'const __iconNode = [["use",{href:import.meta.ROLLUP_FILE_URL_' + chromeSprite + '+"#' + name + '",key:"0"}]];');
+        return 'import { iconNode, spriteIcon } from "virtual:ui-icon-node";\n' +
+          code.replace(/const __iconNode = \[[\s\S]*?\];/, () => `const __iconNode = /* @__PURE__ */ iconNode("${name}");`)
+            .replace(/createLucideIcon\(("[-\w]+"), __iconNode\)/, "spriteIcon($1)");
       }
       // Each icon has a fixed child order. React keys need only be unique within that icon.
       let child = 0;
@@ -87,11 +104,13 @@ export default defineConfig({
     // Merge only modules already in the initial static dependency chain.
     // Lazy feature entries stay separate; shared runtime helpers compress together.
     rolldownOptions: { output: { minify: true, codeSplitting: { groups: [
+      // Load the specialist workbench styles together on entry to their lazy views.
+      { name: "business-view-styles", test: /[\\/](?:ResearchWorkbench|SalesWorkbench|SalesCalculator|SalesProductPicker|HistoryBrowser|PriceCards|RecordFilters|HelpHint)\.module\.css$/, priority: 25, includeDependenciesRecursively: false },
       // The workbenches share the same lazy chart library.
       { name: "charts-vendor", test: /node_modules[\\/](?:recharts|recharts-scale)[\\/]/, priority: 20, includeDependenciesRecursively: false },
       { name: "initial", tags: ["$initial"] },
       // Keep tiny shared controls together instead of separate sub-kilobyte chunks.
-      { name: "shared-controls", test: /(?:src[\\/]components[\\/](?:FilterSummary|Changelog)\.tsx|lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?:copy|grip-vertical)\.mjs)$/, includeDependenciesRecursively: false },
+      { name: "shared-controls", test: /(?:src[\\/]screens[\\/]AIRunList\.tsx|src[\\/]components[\\/](?:FilterSummary|Changelog|DecimalInput|LedgerPagination|RecordFilters)\.tsx|lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?:copy|grip-vertical)\.mjs)$/, includeDependenciesRecursively: false },
     ] } } },
   },
   server: {

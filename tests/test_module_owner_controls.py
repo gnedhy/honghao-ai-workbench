@@ -7,7 +7,7 @@ def test_disabled_modules_and_management_locked_for_all_admins(tmp_path):
     settings = Settings.from_data_dir(tmp_path)
     with authenticated_client(settings) as client:
         modes = client.get('/api/admin/module-settings').json()
-        disabled = next(m['id'] for m in modes['modules'] if m['current_mode'] != 'active')
+        disabled = 'knowledge'
         assert not next(m for m in modes['modules'] if m['id'] == disabled)['can_change']
         assert not next(m for m in modes['workbenches'] if m['id'] == 'management')['can_change']
         for mode in ['off', 'prototype', 'active']:

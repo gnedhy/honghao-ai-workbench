@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.database import Database
-from api.identity import DuplicateIdentityError, IdentityStore, _hash_password
+from api.identity import AI_SCOPES, DuplicateIdentityError, IdentityStore, _hash_password
 from api.main import create_app
 from api.postgres import transaction
 from api.settings import Settings
@@ -51,8 +51,9 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path,monkeypatch) -
         "additional_department_ids": [],
         "departments": [{"id": login.json()["primary_department_id"], "name": "总经办", "is_primary": True}],
         "is_system_admin": True,
-        "ai_enabled": False,
-        "scope_levels": {},
+        "disabled_workbenches": [],
+        "ai_enabled": True,
+        "scope_levels": dict.fromkeys(AI_SCOPES, 2),
     }
     assert current.status_code == 200
     assert current.json() == login.json()
@@ -316,3 +317,39 @@ def test_postgresql_password_bytes_survive_store_restart_and_login(tmp_path: Pat
     assert IdentityStore(settings.database_url).login('binary-password', 'Binary-Password-2026', 300)
     with transaction(settings.database_url) as connection:
         assert connection.execute('SELECT password_salt,password_hash FROM identity_users WHERE id=%s', (user['id'],)).fetchone() == saved
+
+
+def test_personal_ai_grants_leave_other_accounts_and_admin_controls_intact(tmp_path):
+    from tests.helpers import authenticated_client
+    from api.modules import default_module_modes
+    modes = dict(default_module_modes(), chat="active", tasks="active", library="active",
+                 plugins="active", skills="active", mcp="active")
+    settings = Settings.from_data_dir(tmp_path, module_modes=modes)
+    with authenticated_client(settings) as client:
+        admin = client.get("/api/me").json()
+        other = client.post("/api/users", json={"username": "second", "display_name": "Second",
+                                                "is_system_admin": True}).json()
+        target = "/api/users/" + admin["id"]
+        baseline = client.get("/api/admin/module-settings").json()
+        grants = admin["scope_levels"].copy()
+        del grants["mes"]
+        assert client.patch(target, json={"scope_levels": grants}).status_code == 200
+        assert [x["name"] for x in client.get("/api/mcp-connections").json()] == ["CRM"]
+        assert client.get("/api/mcp-connections/MES/tables").status_code == 403
+        assert client.patch(target, json={"ai_enabled": False}).status_code == 200
+        for endpoint in ("/api/personalization", "/api/ai-files/limits", "/api/tasks", "/api/mcp-connections"):
+            assert client.get(endpoint).status_code == 403, endpoint
+        assert client.get("/api/me").json()["is_system_admin"]
+        assert client.patch(target, json={"is_system_admin": False}).status_code == 422
+        assert client.patch(target, json={"is_active": False}).status_code == 422
+        assert client.patch(target, json={"ai_enabled": True}).status_code == 200
+        assert client.get("/api/personalization").status_code == 200
+        assert client.get("/api/me").json()["scope_levels"] == grants
+        assert client.patch(target, json={"scope_levels": admin["scope_levels"]}).status_code == 200
+        assert client.get("/api/me").json() == admin
+        assert client.get("/api/admin/module-settings").json() == baseline
+        assert next(user for user in client.get("/api/users").json() if user["id"] == other["id"]) == other
+        login = client.post("/api/login", json={"username": "second", "password": "123456"})
+        assert login.status_code == 200
+        assert login.json() == {k: v for k, v in other.items() if k != "is_active"}
+        assert {x["name"] for x in client.get("/api/mcp-connections").json()} == {"CRM","MES"}

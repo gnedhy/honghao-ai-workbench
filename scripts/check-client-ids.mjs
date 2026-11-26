@@ -31,7 +31,7 @@ function DraftComposer(){
     if(window.submissions.length===1)throw new Error('synthetic lost acknowledgement');
     return {};
   },()=>false);
-  return h(Composer,{compact:true,mode:'聊天',value:draft.value,onChange:draft.setValue,onSubmit:draft.submit,busy:draft.busy});
+  return h(Composer,{projects:[],projectSaving:false,compact:true,mode:'聊天',value:draft.value,onChange:draft.setValue,onSubmit:draft.submit,busy:draft.busy});
 }
 createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).get('kind')==='composer'
   ? h(DraftComposer)

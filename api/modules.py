@@ -32,6 +32,7 @@ MODULE_IDS: tuple[ModuleId, ...] = (
 
 PLUGIN_CHILDREN = ("skills", "mcp")
 CHAT_FEATURES = ("library", "plugins", *PLUGIN_CHILDREN)
+AI_MODULES = ("chat", "tasks", *CHAT_FEATURES)
 
 _DEFAULT_MODULE_MODES: dict[ModuleId, ModuleMode] = {
     "chat": "off",
@@ -83,18 +84,19 @@ def create_activation_review_record(
     }
 
 
+def create_activation_confirmation(reviewed_by: str) -> dict[str, object]:
+    return {
+        "confirmation_version": 2,
+        "method": "administrator_confirmation",
+        "activation_revision": ACTIVATION_REVIEW_REVISION,
+        "reviewed_by": reviewed_by,
+        "reviewed_at": datetime.now(UTC).isoformat(),
+    }
+
+
 def activation_review_is_complete(record: object) -> bool:
-    if not isinstance(record, dict):
-        return False
-    checks = record.get("checks")
-    if not (
-        isinstance(checks, list)
-        and all(isinstance(check, str) for check in checks)
-        and set(checks) == REQUIRED_ACTIVATION_REVIEWS
-        and all(
-            isinstance(record.get(key), str) and bool(record[key])
-            for key in ("reviewed_by", "reviewed_at")
-        )
+    if not isinstance(record, dict) or not all(
+        isinstance(record.get(key), str) for key in ("reviewed_by", "reviewed_at")
     ):
         return False
     try:
@@ -102,8 +104,15 @@ def activation_review_is_complete(record: object) -> bool:
         reviewed_at = datetime.fromisoformat(record["reviewed_at"])
     except (TypeError, ValueError):
         return False
+    if reviewed_at.tzinfo is None:
+        return False
+    if record.get("confirmation_version") == 2:
+        return record.get("method") == "administrator_confirmation" and "checks" not in record
+    checks = record.get("checks")
     return (
-        reviewed_at.tzinfo is not None
+        isinstance(checks, list)
+        and all(isinstance(check, str) for check in checks)
+        and set(checks) == REQUIRED_ACTIVATION_REVIEWS
         and (record.get("confirmation_version") == 1 or (
             isinstance(record.get("issue_url"), str)
             and isinstance(record.get("pull_request_url"), str)
@@ -197,7 +206,7 @@ def effective_module_mode(modes: Mapping[ModuleId, ModuleMode], module_id: Modul
 
 def managed_module_ids(data_dir: Path, modes: Mapping[ModuleId, ModuleMode]) -> set[str]:
     # Previously active modules stay manageable after an operator disables them.
-    managed = {key for key, mode in modes.items() if mode == "active"} | set(CHAT_FEATURES)
+    managed = {key for key, mode in modes.items() if mode == "active"} | set(AI_MODULES)
     path = data_dir / "runtime-config.json"
     if path.exists():
         config = json.loads(path.read_text(encoding="utf-8"))

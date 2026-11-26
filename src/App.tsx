@@ -1,5 +1,5 @@
 import {useStaticJson} from './useStaticJson';
-import {ModuleAccess,moduleAccess} from './moduleAccess';
+import {ModuleAccess,moduleAccess,workbenchAllowed} from './moduleAccess';
 import {pollVisible} from './pollVisible';
 import {useMeasuredContent} from './components/Interaction';
 import "./components/FeedbackDialog.css";
@@ -102,6 +102,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [uiFontSize, setUiFontSize] = useState<UiFontSize>(loadUiFontSize);
   const [conversationView, setConversationView] = useState<ConversationView>("new");
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [projectSelectionId, setProjectSelectionId] = useState<string | null>(null);
   const [conversationMode, setConversationMode] = useState<"聊天" | "工作">("聊天");
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
   const [workbenchStatuses, setWorkbenchStatuses] = useState<WorkbenchStatus[]>([]);
@@ -119,7 +120,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [taskDetailsContainer, setTaskDetailsContainer] = useState<HTMLDivElement | null>(null);
   const [projectDialog, setProjectDialog] = useState<string | null | undefined>(undefined);
   const [serviceConnection, setServiceConnection] = useState<ServiceConnection>({ state: "checking" });
-  const permissions = JSON.stringify([currentUser.is_system_admin, currentUser.ai_enabled, currentUser.scope_levels]);
+  const permissions = JSON.stringify([currentUser.is_system_admin, currentUser.ai_enabled, currentUser.scope_levels,currentUser.disabled_workbenches]);
   const workspace = useChatWorkspace(currentUser.id,permissions+JSON.stringify(enabledModules),enabledModules.chat,enabledModules.tasks,serviceConnection.state==='online',conversationView,selectedConversationId,value=>{
     if(value.conversation && conversationViewRef.current==='new' && selectedConversationIdRef.current===null){setSelectedConversationId(value.conversation.id);setConversationView('existing');}
     if(value.task)setSelectedTaskId(value.task.id);
@@ -131,7 +132,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     if (!enabledModules.skills) setCreationSkill(null);
     if (!enabledModules.skills && !enabledModules.mcp) setSkillsOpen(false);
   }, [enabledModules.library,enabledModules.skills,enabledModules.mcp]);
-  const visibleWorkbenchStatuses = workbenchStatuses.filter(item => currentUser.is_system_admin || (currentUser.scope_levels[item.id] ?? 0) >= 2);
+  const visibleWorkbenchStatuses = workbenchStatuses.filter(item => workbenchAllowed(currentUser,item.id));
   const workbenchViewState = workbenchRegistryState === "error" && visibleWorkbenchStatuses.length ? "ready" : workbenchRegistryState;
   const {feedbackOpen,feedbackDraft,feedbackUnread,openFeedback,closeFeedback,setFeedbackDraft,refreshUnread}=useAppFeedback(currentUser.id);
 
@@ -300,7 +301,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     environment: runtimeEnvironment,
   };
 
-  const openConversation=(id:string,taskId?:string)=>{showSection('chat');setConversationView('existing');setSelectedConversationId(id);setSelectedTaskId(taskId??null);setConversationMode(taskId||conversations.find(row=>row.id===id)?.mode==='work'?'工作':'聊天');};
+  const openConversation=(id:string,taskId?:string,fromProject=false)=>{showSection('chat');setConversationView('existing');setSelectedConversationId(id);setProjectSelectionId(fromProject?id:null);setSelectedTaskId(taskId??null);setConversationMode(taskId||conversations.find(row=>row.id===id)?.mode==='work'?'工作':'聊天');};
   const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode(projectId?'工作':'聊天');};
   const openTask=(task:TaskItem)=>openConversation(task.conversation_id,task.id);
   const changeConversation=async(row:Conversation,changes:ConversationUpdate)=>{
@@ -337,6 +338,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         fileLibraryOpen={fileLibraryOpen&&enabledModules.library}
         onFileLibraryOpen={async()=>{if(fileLibraryOpen||section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setFileLibraryOpen(true);}}
         selectedConversationId={conversationView === "existing" ? selectedConversationId : null}
+        selectedInProject={projectSelectionId!==null && projectSelectionId===selectedConversationId}
         currentProjectId={currentProjectId}
         projects={projects.filter(project=>!project.removed)}
         conversations={conversations}
@@ -353,7 +355,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onProcurementPageChange={afterLeave(setProcurementPage)}
         onSectionChange={afterLeave(showSection)}
         onNewConversation={afterLeave(()=>newConversation())}
-        onConversationOpen={afterLeave(id=>openConversation(id))}
+        onConversationOpen={afterLeave((id,fromProject)=>openConversation(id,undefined,fromProject))}
         onConversationUpdate={changeConversation}
         onProjectCreate={()=>openProject(null)}
         onProjectOpen={openProject}

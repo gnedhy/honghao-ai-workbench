@@ -5,6 +5,7 @@ description = "Local API for the Honghao AI workbench"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "httpx>=0.28,<1",
+  "httpx2>=2.10,<3",
   "jsonschema>=4.20,<5",
   "pillow>=13.0.0,<14",
   "openpyxl>=3.1.5,<4",
@@ -13,7 +14,7 @@ dependencies = [
   "python-multipart==0.0.32",
   "uvicorn[standard]>=0.35,<1",
   "psycopg[binary,pool]>=3.3,<4",
-  "mcp>=1.25,<2",
+  "mcp==2.3.0",
 ]
 
 [dependency-groups]

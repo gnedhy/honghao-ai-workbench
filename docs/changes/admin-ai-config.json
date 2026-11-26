@@ -8,8 +8,8 @@
   ],
   "files": [
     "api/ai_control.py",
-    "api/migrations/postgresql/0030_ai_control.sql",
-    "api/migrations/postgresql/0031_ai_queue.sql",
+    "api/migrations/postgresql/0034_ai_control.sql",
+    "api/migrations/postgresql/0035_ai_queue.sql",
     "api/identity.py",
     "src/chat/ModelSelection.tsx",
     "src/components/AIConfigSettings.tsx",

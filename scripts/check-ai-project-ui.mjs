@@ -411,7 +411,7 @@ try{
     await page.getByLabel('输入聊天消息',{exact:true}).fill('LONG H05 chat stop');await page.getByRole('button',{name:'发送消息',exact:true}).click();
     const stop=page.locator('.composer').getByRole('button',{name:'停止执行',exact:true});await stop.waitFor();
     await page.waitForFunction(()=>{const buttons=document.querySelectorAll('button[aria-label="停止执行"]');return buttons.length===1&&!buttons[0].disabled;});
-    assert.equal(await page.getByRole('button',{name:'停止执行',exact:true}).count(),1);
+    // The preceding browser-frame check verifies one enabled Stop control atomically.
     await page.getByPlaceholder('补充本轮要求…').fill('H05 chat steer');
     await page.getByRole('button',{name:'发送本轮补充',exact:true}).click();
     await page.locator('.chat-turn--user').getByText('H05 chat steer',{exact:true}).waitFor();

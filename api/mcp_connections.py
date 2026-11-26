@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 
-import httpx
+import httpx2
+from mcp_types import PaginatedRequestParams
 from api.authorization import can_use_mcp_service
 from fastapi import APIRouter, HTTPException, Request, Response
 from jsonschema import Draft202012Validator, SchemaError
@@ -35,10 +36,10 @@ async def service_session(config):
     if config["type"] != "http" or not url.startswith(("http://", "https://")):
         raise ValueError("Unsupported MCP transport")
     headers = {"Authorization": config["headers"]["Authorization"]}
-    async with asyncio.timeout(12), httpx.AsyncClient(
+    async with asyncio.timeout(12), httpx2.AsyncClient(
         headers=headers, follow_redirects=False, trust_env=False, timeout=8
     ) as client:
-        async with streamable_http_client(url, http_client=client) as (reader, writer, _):
+        async with streamable_http_client(url, http_client=client) as (reader, writer):
             async with ClientSession(reader, writer) as session:
                 yield session
 
@@ -50,7 +51,7 @@ def pending_steps():
 def check_definition(tool) -> dict:
     check = {"name": tool.name, "status": "定义通过"}
     try:
-        Draft202012Validator.check_schema(tool.inputSchema)
+        Draft202012Validator.check_schema(tool.input_schema)
     except SchemaError as error:
         location = ".".join(str(item) for item in error.path) or "根节点"
         check.update(status="定义异常", reason=f"参数定义的 {location} 不符合 JSON Schema，未执行调用。")
@@ -76,7 +77,7 @@ async def check_service(config: dict, probe_name: str) -> dict:
     try:
         async with service_session(config) as session:
             hello = await session.initialize()
-            passed(hello.protocolVersion)
+            passed(hello.protocol_version)
             message = "服务未通过 MCP 心跳检测。"
             await session.send_ping()
             passed()
@@ -86,9 +87,10 @@ async def check_service(config: dict, probe_name: str) -> dict:
             cursor = None
             seen = set()
             while True:
-                page = await session.list_tools(cursor=cursor)
+                params = PaginatedRequestParams(cursor=cursor) if cursor else None
+                page = await session.list_tools(params=params)
                 checks.extend(check_definition(tool) for tool in page.tools)
-                cursor = page.nextCursor
+                cursor = page.next_cursor
                 if not cursor:
                     break
                 if cursor in seen:
@@ -109,19 +111,19 @@ async def check_service(config: dict, probe_name: str) -> dict:
                 message = "只读表目录工具的参数定义异常。"
                 raise ValueError(message)
             result = await session.call_tool(probe_name, {})
-            if result.isError:
+            if result.is_error:
                 probe["reason"] = "工具已响应，但返回执行错误。请检查服务端日志和数据源权限。"
                 raise ValueError(message)
-            if not (result.content or result.structuredContent is not None):
+            if not (result.content or result.structured_content is not None):
                 probe["reason"] = "调用成功返回，但响应中缺少表目录内容。"
                 raise ValueError(message)
             probe["status"] = "调用通过"
             passed(probe_name)
             if invalid:
                 return {"state": "degraded", "message": "部分工具参数定义异常。", "steps": steps,
-                        "version": hello.protocolVersion, "tools": names, "tool_checks": checks}
+                        "version": hello.protocol_version, "tools": names, "tool_checks": checks}
             return {"steps": steps, "state": "connected", "message": "心跳、工具清单和只读表目录查询均正常。",
-                    "version": hello.protocolVersion, "tools": names, "tool_checks": checks}
+                    "version": hello.protocol_version, "tools": names, "tool_checks": checks}
     except Exception:
         # Return the failing stage only. Transport exceptions may contain private details.
         if index < len(steps):
@@ -156,9 +158,7 @@ def create_mcp_router(require_system_admin, current_user):
         return await asyncio.gather(*(connection_status(*item, servers) for item in targets))
 
     def authorized(user, name):
-        return user["is_system_admin"] or (
-            user["ai_enabled"] and can_use_mcp_service(user["scope_levels"], name.lower())
-        )
+        return user["ai_enabled"] and can_use_mcp_service(user["scope_levels"], name.lower())
 
     @router.get("/api/mcp-connections")
     def available(request: Request, response: Response):
@@ -181,11 +181,11 @@ def create_mcp_router(require_system_admin, current_user):
             async with service_session(config) as session:
                 await session.initialize()
                 result = await session.call_tool(name.lower() + "_list_tables", {})
-                if result.isError:
+                if result.is_error:
                     raise ValueError("Directory read failed")
                 content = "\n".join(block.text for block in result.content if block.type == "text")
-                if not content and result.structuredContent is not None:
-                    content = json.dumps(result.structuredContent, ensure_ascii=False, indent=2)
+                if not content and result.structured_content is not None:
+                    content = json.dumps(result.structured_content, ensure_ascii=False, indent=2)
                 if not content or len(content.encode()) > 256 * 1024:
                     raise ValueError("Invalid directory response")
         except Exception:

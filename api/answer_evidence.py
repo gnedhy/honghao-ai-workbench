@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit
 """Project stored business reads through the existing source authorization boundary."""
 import json
 
@@ -38,7 +39,8 @@ def require_access(connection, owner, conversation, viewer):
         rows = db.execute('''SELECT DISTINCT q.scope,q.access FROM ai_business_sources s
             JOIN ai_business_queries q ON q.id=s.query_id JOIN task_runs r ON r.id=s.run_id
             WHERE r.conversation_id=%s AND r.owner_id=%s''', (conversation, owner)).fetchall()
-        if not business_sources.allowed(db, viewer, rows):
+        layout = db.execute("SELECT 1 FROM task_runs WHERE conversation_id=%s AND native_sources ? 'files' LIMIT 1",(conversation,)).fetchone()
+        if (layout and owner!=viewer) or not business_sources.allowed(db, viewer, rows):
             from api.database import WorkspaceAccessError
             raise WorkspaceAccessError('业务来源权限已失效，相关历史回答与报告暂不可访问')
 
@@ -72,5 +74,15 @@ def for_run(connection, run):
             'price_dates':dates,'units':units,'complete':bool(source),'inherited':original_run!=run,
             'basis':'历史记录原值' if parameters['resource'].endswith('history') or parameters['resource'].endswith('history_detail') else
                 '行情价与库存价分别引用' if parameters['scope']=='procurement' or parameters['resource'].startswith('material_') else '行情优先与库存优先成本分别引用'})
-    return {'sources':sources,'state':'none' if not sources else 'complete' if all(s['complete'] for s in sources) else 'incomplete'}
+    native=connection.execute('SELECT native_sources,owner_id FROM task_runs WHERE id=%s',(run,)).fetchone()
+    references={}
+    if native:
+        data,actor=native
+        for ref in data.get('web',[]):
+            references.setdefault(ref['url'],{'url':ref['url'],'title':ref['title'],'site':urlsplit(ref['url']).hostname})
+        if data.get('files'):
+            for fid,name,version in connection.execute('SELECT id,path,version FROM workspace_files WHERE owner_id=%s AND id=ANY(%s)',(actor,data['files'])):
+                href=f'/api/ai-files/{fid}/preview?actor={actor}'
+                references[href]={'url':href,'title':f'{name} · v{version}'}
+    return {'references':list(references.values()),'sources':sources,'state':'none' if not sources else 'complete' if all(s['complete'] for s in sources) else 'incomplete'}
 

@@ -362,3 +362,46 @@ def test_native_chat_reads_business_without_creating_task_and_rechecks_revocatio
     client.post('/api/login',json={'username':'alice','password':TEST_ADMIN_PASSWORD}).raise_for_status()
     assert client.get('/api/conversations/'+run['conversation_id']+'/messages').status_code==403
     assert client.post(endpoint(first),json={}).status_code==403
+
+def test_report_publication_reaches_authorized_business_readers(business):
+    from tests.test_procurement_report import upload
+    from tests.test_procurement_isolation import confirm_risks, publish
+    from api.research import ResearchStore
+
+    settings, client, _, reader = business
+    prefix = '/api/workbenches/procurement'
+
+    def lookup(scope, resource, **parameters):
+        query = business_tools.Query(scope=scope, resource=resource, **parameters)
+        encoded, _, _ = business_tools.read(settings, reader['id'], query)
+        return json.loads(encoded)['untrusted_business_data']['data']
+
+    def material():
+        rows = lookup('procurement', 'list', search='A')['materials']
+        return next(row for row in rows if row['code'] == 'A')
+
+    before = material()
+    upload(client, [('A', 17, 33, 21)])
+    assert material() == before
+    current = client.get(prefix + '/updates/current').json()['current']
+    confirm_risks(client, current)
+    response = publish(client, current)
+    assert response.status_code == 200, response.text
+
+    published = material()
+    assert (published['published_price'], published['inventory_price'], published['inventory_quantity']) == ('33', '21', '17')
+    research = lookup('research', 'material_detail', id=published['id'])
+    assert research['material']['inventory_price'] == published['inventory_price']
+    assert research['material']['unit'] == published['unit']
+    period = next(row for row in research['official_history'] if row['id'] == response.json()['id'])
+    assert period['latest_price'] == published['published_price']
+    assert period['version_date'] == published['published_price_date']
+    history = lookup('procurement', 'history_detail', id=published['id'], record_id=response.json()['id'])
+    assert history['latest_price'] == published['published_price']
+    assert history['version_date'] == published['published_price_date']
+
+    store = ResearchStore(settings.database_url)
+    store.process_events()
+    expected = store.detail(K)['product']
+    product = lookup('sales', 'detail', id='research:' + K)['products'][0]
+    assert (product['latest_cost'], product['inventory_cost']) == (expected['latest_cost'], expected['inventory_cost'])

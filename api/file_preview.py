@@ -1,6 +1,8 @@
 """Read-only local previews of the exact file version selected by the employee."""
 from html import escape
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+from secrets import token_urlsafe
+import sys
 
 from openpyxl import load_workbook
 
@@ -70,7 +72,7 @@ def workbook_chunks(path, prefix):
         workbook.close()
 
 
-def render_preview(row, path, *, embedded=False):
+def render_preview(row, path, *, embedded=False, reader=None):
     name = PurePosixPath(row['path']).name
     suffix = PurePosixPath(name).suffix.lower()
     if suffix not in EXTENSIONS:
@@ -83,6 +85,15 @@ def render_preview(row, path, *, embedded=False):
         return FileResponse(path, media_type='text/html; charset=utf-8',
                             headers={**HEADERS, 'Content-Security-Policy': policy})
     if suffix == '.pdf':
+        if reader == 'auto' and sys.platform == 'linux':
+            nonce = token_urlsafe(18)
+            template = Path(__file__).with_name('pdf_reader.html').read_text(encoding='utf-8')
+            policy = HEADERS['Content-Security-Policy'] + f"; object-src 'self'; frame-src 'self'; script-src 'nonce-{nonce}'"
+            return HTMLResponse(template.replace('@nonce@', nonce).replace('@title@', escape(name)),
+                                headers={**HEADERS, 'Content-Security-Policy': policy})
+        if reader == 'pages':
+            from api.presentation_preview import presentation_preview
+            return presentation_preview(path, name, HEADERS, pdf=True)
         return FileResponse(path, media_type='application/pdf', filename=name,
                             content_disposition_type='inline', headers=HEADERS)
     if suffix == '.pptx':

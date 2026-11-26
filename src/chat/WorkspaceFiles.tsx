@@ -1,6 +1,6 @@
 import {ModuleAccess} from '../moduleAccess';
 import {useContext,useCallback,useEffect,useRef,useState} from 'react';
-import {BookOpen,Check,Download,ArrowUpRight,Eye,FileText,Lightbulb,LoaderCircle,MoreHorizontal,Plus,Target,X} from 'lucide-react';
+import {BookOpen,Check,Download,ArrowUpRight,Eye,FileText,Lightbulb,LoaderCircle,MoreHorizontal,Plus,Target,Upload,X} from 'lucide-react';
 import {createClientId} from '../clientId';
 import {fetchJson,responseJson,workspaceHeaders,workspaceRead,workspaceJson} from '../api';
 import {WorkbenchLoading} from '../components/WorkbenchLayout';
@@ -15,6 +15,17 @@ type Entry={id:string;path:string;local?:File;version?:FileVersion;error?:string
 type Batch={id:string;manifest:{files:{id:string;path:string;status:'pending'|'saved'|'failed';file:FileVersion|null;error:string|null}[]}};
 const size=(bytes:number)=>bytes<1000?`${bytes} B`:bytes<1000**2?`${Math.ceil(bytes/1000)} KB`:`${Number((bytes/1000**2).toFixed(1))} MB`;
 const fileName=(path:string)=>path.split('/').pop()!;
+function uploadFormats(extensions:string[]) {
+  const groups:Record<string,string[]>={};
+  for(const ext of extensions){
+    const format=ext.slice(1);
+    const glyph=fileGlyph(format);
+    const group=({txt:'文档',md:'文档',docx:'文档',pdf:'文档',xlsx:'表格',csv:'表格',pptx:'演示',html:'网页',image:'图片'} as Record<string,string>)[glyph]??'其他';
+    (groups[group]??=[]).push(format.toUpperCase());
+  }
+  return <dl className="upload-formats">{Object.entries(groups).map(([label,formats])=>
+    <div key={label}><dt><LibraryIcon name={fileGlyph(formats[0])} size={30}/>{label}</dt><dd>{formats.join(' · ')}</dd></div>)}</dl>;
+}
 const versionLabel=(file:FileVersion)=>`v${file.version} · ${size(file.size_bytes)}`;
 export const fileError=(error:unknown)=>error instanceof Error?error.message:'操作失败，请重试';
 
@@ -131,11 +142,12 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
         onDragLeave={()=>{dragDepth.current=Math.max(0,dragDepth.current-1);if(!dragDepth.current)setDragging(false);}}
         onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect=uploading||!limits||!e.dataTransfer.types.includes('Files')?'none':'copy';}}
         onDrop={e=>{e.preventDefault();dragDepth.current=0;setDragging(false);if(!uploading)void drop(e.dataTransfer.items);}}>
-        <FileText size={28} aria-hidden="true"/><strong>{reading?'正在读取文件…':dragging?'松开以添加文件':'点击选择或拖入文件'}</strong>
+        <Upload size={24} aria-hidden="true"/><strong>{reading?'正在读取文件…':dragging?'松开以添加文件':'点击选择或拖入文件'}</strong>
+        <small className="workspace-file-limits">{limits?<>单文件最多 {size(limits.file_bytes)} · 每次最多 {limits.batch_files} 个</>:error?'上传要求暂不可用':'正在读取上传要求…'}</small>
       </button>
-      <p className="workspace-file-help workspace-file-limits" aria-busy={!limits&&!error}>{limits?<>支持 {limits.extensions.map(x=>x.slice(1).toUpperCase()).join('、')}<br/>单文件最多 {size(limits.file_bytes)} · 每次最多 {limits.batch_files} 个</>:error?'上传要求暂不可用':'正在读取上传要求…'}</p>
+      <details inert={!limits} key={entries.length>0?1:0} className="upload-guide"><summary>支持的文件格式</summary>{limits&&uploadFormats(limits.extensions)}</details>
 
-      {entries.length>0&&<section aria-label="本次选取"><h3>已选文件</h3><ul className="workspace-file-list">{entries.map(row=><li key={row.id}><FileText size={17}/><div><span title={row.path}>{row.path}</span><small>{row.version?`v${row.version.version} · 已保存`:`${size(row.local?.size??0)} · ${row.error?'上传失败':'待上传'}`}</small>{row.error&&<p role="alert">{row.error}</p>}</div>{removeButton(row,15)}</li>)}</ul></section>}
+      {entries.length>0&&<section aria-label="本次选取"><h3>已选文件</h3><ul className="workspace-file-list">{entries.map(row=><li key={row.id}><LibraryIcon name={fileGlyph(fileName(row.path).split('.').pop()??'')} size={32}/><div><span title={row.path}>{row.path}</span><small>{row.version?`v${row.version.version} · 已保存`:`${size(row.local?.size??0)} · ${row.error?'上传失败':'待上传'}`}</small>{row.error&&<p role="alert">{row.error}</p>}</div>{removeButton(row,15)}</li>)}</ul></section>}
       {pending.length>0&&<label className="workspace-file-check"><input type="checkbox" checked={append} disabled={busy} onChange={e=>{setAppend(e.target.checked);batch.current=null;}}/>同名文件有改动时追加新版本，保留原版本</label>}
       {error&&<p role="alert" className="workspace-file-error">{error}</p>}
 

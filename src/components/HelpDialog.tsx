@@ -77,23 +77,23 @@ return function HelpDialog({ onClose }: { onClose: () => void }) {
   }}>
     <header><h1 id="help-title">使用说明</h1><button type="button" className="icon-button" aria-label="关闭使用说明" autoFocus onClick={close}><X size={18} /></button></header>
     <div ref={body} className="personal-profile__body">
-      {page === "home" ? <p className="help-intro">按主题查找操作指引。实际入口和操作以你的账号权限为准。</p> : <nav className={styles.navigation} aria-label="说明位置"><button type="button" className="secondary-button" onClick={() => navigate("home", true)}><ArrowLeft size={16} aria-hidden="true"/>返回</button><span>工作台 / {helpPages[page].title}</span></nav>}
+      {page === "home" ? <p className="help-intro">{content.intro}</p> : <nav className={styles.navigation} aria-label="说明位置"><button type="button" className="secondary-button" onClick={() => navigate("home", true)}><ArrowLeft size={16} aria-hidden="true"/>返回</button><span>工作台 / {helpPages[page].title}</span></nav>}
       <div ref={scroll} className="personal-profile__scroll help-content" role="region" aria-label="使用说明内容" tabIndex={0}>
         <div hidden={page !== "home"} className={styles.page}>
-          <SettingsGroup id="help-start" icon={<Compass size={16}/>} title="开始使用" description={helpPages.start.description} summary="">
+          <SettingsGroup id="help-start" icon={<Compass size={16}/>} {...helpPages.start} summary="">
           <HelpFlow {...content.flows.start} icons={[Compass,Search,MousePointer2]}/>
           <ol><HelpItems items={content.items.start}/></ol>
           </SettingsGroup>
-          <SettingsGroup id="help-workbenches" icon={<PanelsTopLeft size={16}/>} title="工作台" description={helpPages.workbenches.description} summary="">
+          <SettingsGroup id="help-workbenches" icon={<PanelsTopLeft size={16}/>} {...helpPages.workbenches} summary="">
             <div className={styles.directory}>{(["procurement", "research", "sales"] as const).map(key => {
               const { title, description } = helpPages[key]; const Icon=helpIcons[key];
               return <button type="button" className={styles.entry} data-help-page={key} key={key} onClick={() => navigate(key)}><Icon size={20} aria-hidden="true"/><span><strong>{title}</strong><span>{description}</span></span><ChevronRight size={16} aria-hidden="true"/></button>;
             })}</div>
           </SettingsGroup>
-          <SettingsGroup id="help-account" icon={<UserRound size={16}/>} title="我的账号" description={helpPages.account.description} summary="">
+          <SettingsGroup id="help-account" icon={<UserRound size={16}/>} {...helpPages.account} summary="">
           <ul>{content.notes.account.map(note=><li key={note}>{note}</li>)}</ul>
           </SettingsGroup>
-          <SettingsGroup id="help-feedback" icon={<MessageCircle size={16}/>} title="意见反馈" description={helpPages.feedback.description} summary="">
+          <SettingsGroup id="help-feedback" icon={<MessageCircle size={16}/>} {...helpPages.feedback} summary="">
           <ul>{content.notes.feedback.map(note=><li key={note}>{note}</li>)}</ul>
           </SettingsGroup>
         </div>

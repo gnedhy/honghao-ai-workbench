@@ -2,10 +2,11 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import pytest
 
+from mcp_types import PaginatedRequestParams
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -52,17 +53,22 @@ def test_discovery_is_independent_and_returns_only_public_metadata(tmp_path, mon
 def test_health_requires_a_live_session_and_read_only_tool(monkeypatch, failure, state):
     tool = "crm_list_tables"
     session = AsyncMock()
-    session.initialize.return_value = SimpleNamespace(protocolVersion="2025-11-25")
+    session.initialize.return_value = SimpleNamespace(protocol_version="2025-11-25")
     session.list_tools.return_value = SimpleNamespace(
-        tools=[] if failure == "missing" else [SimpleNamespace(name=tool, inputSchema={"type":"object"})], nextCursor=None,
+        tools=[] if failure == "missing" else [SimpleNamespace(name=tool, input_schema={"type":"object"})], next_cursor=None,
     )
-    session.call_tool.return_value = SimpleNamespace(isError=failure == "tool_error", content=["ok"])
+    if not failure:
+        session.list_tools.side_effect = [
+            SimpleNamespace(tools=[], next_cursor="page-two"),
+            session.list_tools.return_value,
+        ]
+    session.call_tool.return_value = SimpleNamespace(is_error=failure == "tool_error", content=["ok"])
     if failure in {"initialize", "send_ping", "list_tools", "call_tool"}:
         getattr(session, failure).side_effect = TimeoutError("private transport details")
 
     @asynccontextmanager
     async def transport(*args, **kwargs):
-        yield None, None, None
+        yield None, None
 
     @asynccontextmanager
     async def client(*args):
@@ -78,6 +84,9 @@ def test_health_requires_a_live_session_and_read_only_tool(monkeypatch, failure,
     if state == "connected":
         assert labels == ["通过"] * 4
         assert status["tool_checks"][0]["status"] == "调用通过"
+        assert session.list_tools.await_args_list == [
+            call(params=None), call(params=PaginatedRequestParams(cursor="page-two")),
+        ]
         session.call_tool.assert_awaited_once_with(tool, {})
     else:
         assert labels.count("失败") == 1
@@ -87,7 +96,7 @@ def test_health_requires_a_live_session_and_read_only_tool(monkeypatch, failure,
 
 
 def test_invalid_tool_definition_is_identified_without_returning_private_values():
-    tool = SimpleNamespace(name="sample", inputSchema={"properties": {"source": {"type": "private-value"}}})
+    tool = SimpleNamespace(name="sample", input_schema={"properties": {"source": {"type": "private-value"}}})
     check = mcp_connections.check_definition(tool)
     assert check["status"] == "定义异常"
     assert "properties.source.type" in check["reason"] and "private-value" not in check["reason"]
@@ -106,7 +115,7 @@ def test_employee_directories_respect_each_service_and_recheck_after_the_call(mo
             calls.append(name)
             if revoke:
                 user["scope_levels"].pop("plugins", None)
-            return SimpleNamespace(isError=False, content=[SimpleNamespace(type="text", text="table A")])
+            return SimpleNamespace(is_error=False, content=[SimpleNamespace(type="text", text="table A")])
 
     @asynccontextmanager
     async def session(config):

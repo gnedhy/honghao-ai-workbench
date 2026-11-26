@@ -9,9 +9,9 @@ def access(db, actor, scope):
 
 def _accesses(db,actor,scopes):
     from api.database import WorkspaceAccessError
-    row=db.execute('SELECT is_active,access_level,ai_enabled FROM identity_users WHERE id=%s',(actor,)).fetchone()
+    row=db.execute('SELECT is_active,access_level,(ai_enabled=1 OR (access_level=5 AND NOT admin_ai_customized)),disabled_workbenches FROM identity_users WHERE id=%s',(actor,)).fetchone()
     levels=dict(db.execute('SELECT scope_id,access_level FROM identity_user_scopes WHERE user_id=%s',(actor,)))
-    if not row or not row[0] or not (row[1]==5 or row[2]) or any(not AuthorizationStore.can_access_workbench(row[1]==5,levels,scope) for scope in scopes):
+    if not row or not row[0] or not row[2] or any(not AuthorizationStore.can_access_workbench(row[1]==5,levels,scope,row[3]) for scope in scopes):
         raise WorkspaceAccessError('业务来源权限已失效，相关历史回答与报告暂不可访问')
     research=ResearchAccess(db,actor) if 'research' in scopes else None
     return {scope:{'admin':row[1]==5,'departments':sorted(research.departments) if scope=='research' and research and not research.admin else []} for scope in scopes}
@@ -37,7 +37,18 @@ def visible_conversations(db,actor,ids):
         WHERE r.conversation_id=ANY(%s) AND r.owner_id=%s''',(list(ids),actor)).fetchall()
     grouped={}
     for conversation,scope,required in rows: grouped.setdefault(conversation,[]).append((scope,required))
-    return {key for key in ids if allowed(db,actor,grouped.get(key,[]))}
+    hidden = set()
+    layout = db.execute("SELECT DISTINCT conversation_id FROM task_runs WHERE owner_id=%s AND conversation_id=ANY(%s) AND native_sources ? 'files'",(actor,list(ids))).fetchall()
+    if layout and not library_authorized(db,actor):
+        hidden.update(row[0] for row in layout)
+    return {key for key in ids if key not in hidden and allowed(db,actor,grouped.get(key,[]))}
+
+
+def library_authorized(db,actor):
+    row=db.execute("""SELECT u.is_active=1 AND (u.access_level=5 AND NOT u.admin_ai_customized OR
+        u.ai_enabled=1 AND EXISTS(SELECT 1 FROM identity_user_scopes s WHERE s.user_id=u.id AND s.scope_id='library' AND s.access_level>=2))
+        FROM identity_users u WHERE u.id=%s""",(actor,)).fetchone()
+    return bool(row and row[0])
 
 
 def require_conversation(db,actor,conversation):

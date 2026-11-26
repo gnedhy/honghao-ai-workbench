@@ -82,6 +82,7 @@ def test_complete_import_preserves_order_bytes_precision_paths_sequences_and_con
         assert db.execute("SELECT value FROM schema_metadata WHERE key='workbench_sales_schema_version'").fetchone() == (2,)
         counts={table:db.execute(f'SELECT COUNT(*) FROM {migration._quote(table)}').fetchone()[0] for table in migration.POST_SQLITE_TABLES - {"research_history_reads","research_history_versions","procurement_price_read_points","sales_activity"}}
         assert not any(counts.values()), counts
+        assert db.execute('SELECT admin_ai_customized,disabled_workbenches FROM identity_users').fetchone() == (False, [])
         assert db.execute('SELECT password_salt,password_hash,_order FROM identity_users').fetchone() == (b'\x00\x01\xff', b'\x00secret-hash\xfe', 19)
         assert db.execute('SELECT latest_price,inventory_price FROM procurement_materials').fetchone() == ('0.00000000000000100','0')
         assert db.execute('SELECT payload,frozen_id FROM research_backfill_records').fetchone() == ('{"latest_cost":"0.00000000000000100","graph":[]}', None)

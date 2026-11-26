@@ -122,12 +122,12 @@ def set_grant(url: str, actor: dict, target_id: str, enabled: bool, manager: boo
         admin_event(db, actor["id"], "grant.enabled" if enabled else "grant.revoked", target_id, {"name": target["display_name"], "manager": manager}, scope)
 
 
-def record_changes(db, event_id, update_id, actor_id, price_date, items):
+def record_changes(db, event_id, update_id, actor_id, price_date, items, purchasers=None):
     actor = db.execute("SELECT display_name FROM identity_users WHERE id=%s", (actor_id,)).fetchone()
     now = datetime.now(UTC).isoformat()
     for material_id, before, after in items:
-        db.execute("INSERT INTO procurement_saved_changes (event_id, update_id, material_id, actor_id, actor_name, before_price, after_price, price_date, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                   (event_id, update_id, material_id, actor_id, actor[0] if actor else actor_id, before, after, price_date, now))
+        db.execute("INSERT INTO procurement_saved_changes (event_id, update_id, material_id, actor_id, actor_name, before_price, after_price, price_date, created_at, source_purchaser) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                   (event_id, update_id, material_id, actor_id, actor[0] if actor else actor_id, before, after, price_date, now, (purchasers or {}).get(material_id, "")))
 
 
 def participants(url: str, update_id: str | None = None) -> dict:
@@ -148,7 +148,7 @@ def price_authorship(url: str, material_id: str | None = None) -> dict:
         batches = db.execute("SELECT id,update_id FROM procurement_price_batches ORDER BY version").fetchall()
         sources = db.execute("SELECT batch_id,material_id,sheet,sha256 FROM procurement_snapshot_sources WHERE (%s::text IS NULL OR material_id=%s)", (material_id, material_id)).fetchall()
         originals = db.execute("SELECT material_id,sheet,sha256,raw_json FROM procurement_material_sources WHERE (%s::text IS NULL OR material_id=%s)", (material_id, material_id)).fetchall()
-        changes = db.execute("""SELECT c.update_id,c.material_id,c.actor_id,c.actor_name,u.status
+        changes = db.execute("""SELECT c.update_id,c.material_id,c.actor_id,c.actor_name,u.status,c.source_purchaser
             FROM procurement_saved_changes c JOIN procurement_updates u ON u.id=c.update_id
             WHERE (%s::text IS NULL OR c.material_id=%s) ORDER BY c.created_at,c._order""", (material_id, material_id)).fetchall()
         touched = db.execute("""SELECT DISTINCT i.update_id,h.material_id FROM procurement_price_history h
@@ -162,9 +162,11 @@ def price_authorship(url: str, material_id: str | None = None) -> dict:
             source_names.setdefault((material, sheet, digest), set()).add(name)
             purchasers.setdefault(material, set()).add(name)
     by_update, by_source, touched_by_update = {}, {}, {}
-    for update, material, actor, name, status in changes:
+    for update, material, actor, name, status, purchaser in changes:
         if status != "cancelled":
-            by_update.setdefault(update, {})[material] = {"kind": "system", "name": name, "id": actor}
+            by_update.setdefault(update, {})[material] = {"kind": "source" if purchaser else "system", "name": purchaser or name, "id": None if purchaser else actor}
+            if purchaser:
+                purchasers.setdefault(material, set()).add(purchaser)
     for update, material in touched:
         touched_by_update.setdefault(update, set()).add(material)
     for batch, material, sheet, digest in sources:
@@ -203,7 +205,7 @@ def saved_events(url: str, *, update_id: str | None = None, material_id: str | N
 
 def snapshot_sources(url: str, batch_id: str | None) -> dict:
     with transaction(url) as db:
-        rows = db.execute("SELECT material_id,price_date,raw_price,price_kind,sheet,cell,sha256 FROM procurement_snapshot_sources WHERE batch_id=%s", (batch_id,)).fetchall()
+        rows = db.execute("SELECT material_id,price_date,raw_price,price_kind,sheet,cell,sha256 FROM procurement_effective_sources WHERE batch_id=%s", (batch_id,)).fetchall()
     return {r[0]: {"price_date": r[1], "raw_price": r[2], "price_kind": r[3], "sheet": r[4], "cell": r[5], "sha256": r[6]} for r in rows}
 
 
@@ -215,10 +217,12 @@ def provenance(url: str, batch_id: str) -> dict | None:
 
 def freeze_sources(db, batch_id, update_id, previous_id):
     # Snapshot keys include frozen work-batch IDs, so revalidation retains price provenance.
+    source_table = 'procurement_effective_sources'
     if db.execute("SELECT 1 FROM procurement_snapshot_sources WHERE batch_id=%s", (update_id,)).fetchone():
         previous_id = update_id
+        source_table = 'procurement_snapshot_sources'
     if batch_id != previous_id:
-        db.execute("INSERT INTO procurement_snapshot_sources (batch_id, material_id, price_date, raw_price, price_kind, sheet, cell, sha256) SELECT %s,material_id,price_date,raw_price,price_kind,sheet,cell,sha256 FROM procurement_snapshot_sources WHERE batch_id=%s", (batch_id, previous_id))
+        db.execute(f"INSERT INTO procurement_snapshot_sources (batch_id, material_id, price_date, raw_price, price_kind, sheet, cell, sha256) SELECT %s,material_id,price_date,raw_price,price_kind,sheet,cell,sha256 FROM {source_table} WHERE batch_id=%s", (batch_id, previous_id))
     rows = db.execute("SELECT material_id,price_date,after_price FROM procurement_saved_changes WHERE update_id=%s ORDER BY created_at,_order", (update_id,)).fetchall()
     for material, day, value in rows:
         db.execute("INSERT INTO procurement_snapshot_sources (batch_id, material_id, price_date, raw_price, price_kind, sheet, cell, sha256) VALUES (%s,%s,%s,%s,%s,NULL,NULL,NULL) ON CONFLICT(batch_id,material_id) DO UPDATE SET price_date=excluded.price_date,raw_price=excluded.raw_price,price_kind=excluded.price_kind,sheet=NULL,cell=NULL,sha256=NULL",

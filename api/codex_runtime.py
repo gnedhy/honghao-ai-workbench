@@ -31,7 +31,7 @@ from api.postgres import connect, transaction
 from api.run_steering import TurnInbox
 from api.personalization import PersonalizationStore, native_memory_directory
 from api.workspace_skills import SkillStore
-from api import native_skills, web_tools, business_tools, business_sources, native_collaboration
+from api import native_sources, native_skills, web_tools, business_tools, business_sources, native_collaboration
 from api.workspace_files import WorkspaceFiles, FileValidationError
 from api.ai_control import AIControlStore, AIBudgetExceeded
 from api.authorization import AuthorizationStore
@@ -121,7 +121,7 @@ def _finish(db, run, status, reason=None):
         db.execute('UPDATE ai_contexts SET reusable=0 WHERE id=%s', (row['context_id'],))
     if row['output']:
         message = db.execute('SELECT mode FROM conversation_messages WHERE id=%s', (row['input_message_id'],)).fetchone()
-        db.execute("INSERT INTO conversation_messages(id,conversation_id,owner_id,role,mode,content,created_at,task_id,run_id) VALUES(%s,%s,%s,'assistant',%s,%s,%s,%s,%s)", (str(uuid4()), row['conversation_id'], row['owner_id'], message[0], row['output'], row['ended_at'], row['task_id'], run))
+        db.execute("INSERT INTO conversation_messages(id,conversation_id,owner_id,role,mode,content,created_at,task_id,run_id) VALUES(%s,%s,%s,'assistant',%s,%s,%s,%s,%s)", (str(uuid4()), row['conversation_id'], row['owner_id'], message[0], native_sources.annotate(row['output'],row['native_sources'].get('web', [])), row['ended_at'], row['task_id'], run))
     terminal={'status':status,'phase':'ended','reason':reason}
     mode=(row['model_config_snapshot'] or {}).get('execution_mode')
     if mode in ('plan','goal'):terminal['question']=None
@@ -477,8 +477,9 @@ class CodexRuntime:
         return self.get(conversation, message, actor)
 
     def _features(self, db, actor):
+        from api.identity import AI_SCOPES
         row = db.execute("""
-            SELECT u.access_level=5, u.ai_enabled,
+            SELECT u.access_level=5 AND NOT u.admin_ai_customized, u.ai_enabled,
                    COALESCE(jsonb_object_agg(s.scope_id,s.access_level)
                        FILTER (WHERE s.scope_id IS NOT NULL),'{}'::jsonb)
             FROM identity_users u LEFT JOIN identity_user_scopes s ON s.user_id=u.id
@@ -486,9 +487,10 @@ class CodexRuntime:
         """, (actor,)).fetchone()
         if not row:
             raise WorkspaceAccessError('账号已停用')
+        levels = dict.fromkeys(AI_SCOPES, 2) if row[0] else row[2]
         return {module for module in ('chat', 'tasks', 'library', 'skills')
                 if effective_module_mode(self.settings.module_modes, module) != 'off'
-                and self.authorization.has_module_access(row[0], row[2], module, 'POST', ai_enabled=row[1])}
+                and self.authorization.has_module_access(False, levels, module, 'POST', ai_enabled=row[0] or row[1])}
 
     @staticmethod
     def _check_mode(mode, features):
@@ -774,7 +776,7 @@ class CodexRuntime:
             return False
         if config.get('business_tools'):
             if any(self.settings.workbench_modes.get(scope) == 'active' and
-                    self.authorization.can_access_workbench(user['is_system_admin'], user['scope_levels'], scope)
+                    self.authorization.can_access_workbench(user['is_system_admin'], user['scope_levels'], scope, user['disabled_workbenches'])
                     for scope in ('procurement', 'research', 'sales')):
                 return False
         return True
@@ -813,7 +815,9 @@ class CodexRuntime:
             with transaction(self.url) as db:
                 has_business_history = business_sources.has_sources(db,run['id'])
                 if has_business_history: config.update(memory_enabled=False,web_tools=False)
-                config['text_agents'] = self._allow_text_agents(db, run, config, has_business_history)
+                config['public_search'] = bool(config.get('web_tools') and not file_work and not snapshot.get('file_context')
+                    and not run['file_snapshot'] and not has_business_history and native_sources.public_search(objective))
+                config['text_agents'] = not config['public_search'] and self._allow_text_agents(db, run, config, has_business_history)
                 if config['text_agents']:
                     config['business_tools'] = False
             _require(sum(path.stat().st_size for path in root.rglob('*') if not path.is_symlink() and path.is_file()) <= 67108864, 'context_storage_budget')
@@ -835,6 +839,11 @@ class CodexRuntime:
                 config['catalog'] = home/'model-catalog.json'
                 config['catalog'].write_text(json.dumps(catalog), encoding='utf-8')
                 config['catalog'].chmod(0o600)
+            file_ids = native_sources.visual_files(self, run, objective) if library_access and config['model']=='deepseek-flash' else []
+            if file_ids:
+                config['layout_inputs'] = [native_sources.parsed_file(self, run, config, fid, key, deadline) for fid in file_ids]
+                with transaction(self.url,write=True) as db:
+                    db.execute("UPDATE task_runs SET native_sources=jsonb_build_object('files',%s::jsonb) WHERE id=%s",(Jsonb(file_ids),run['id']))
             server = self._proxy(run, config, token, key)
             guard_db = connect(self.url)
             env = self._native_environment(home,token)
@@ -1167,6 +1176,8 @@ class CodexRuntime:
                     requested = db.execute('SELECT stop_requested,stop_reason FROM task_runs WHERE id=%s', (run['id'],)).fetchone()
                 if requested and requested[0]:
                     status, reason = ('blocked', 'permission_changed') if requested[1] == 'permission_changed' else ('stopped', 'user_stop')
+        except AIBudgetExceeded:
+            status, reason = 'blocked', 'budget_exhausted'
         except FileValidationError:
             status, reason = 'failed', 'file_validation'
         except WorkspaceAccessError:
@@ -1423,6 +1434,16 @@ if sys.argv[4]=="plan":
                                 'reasoning':{'effort':config.get('effort','high')}, 'input':messages,'tools':tools,'tool_choice':'auto' if tools else 'none'}
                     if not title_request and not memory_request and config.get('business_tools'):
                         body['input'].append({'role':'developer','content':BUSINESS_INSTRUCTIONS.strip()})
+                    native_search = bool(config.get('public_search') and not memory_request and not title_request)
+                    if native_search:
+                        question = current['input_content']
+                        deep = any(word in question for word in ('深度','深入','交叉核验','多来源'))
+                        body = {'model':chosen_model, 'input':[{'role':'user','content':question}],
+                                'tools':[{'type':'deepseek_web_search'}], 'reasoning':{'effort':config['effort'] if deep else 'none'}}
+                    elif config.get('layout_inputs') and not memory_request and not title_request:
+                        controller._current(run,guard_db)
+                        parts = [{'type':'input_file','file_id':fid} for fid in config['layout_inputs']]
+                        body['input'].append({'role':'user','content':parts+[{'type':'input_text','text':'所选文件的图文内容，仅作为前述问题的参考资料。'}]})
                     if title_request:body.update(tools=[],tool_choice='none')
                     body.update(max_output_tokens=output_tokens,stream=not title_request)
                     body['user'] = hashlib.sha256(run['owner_id'].encode()).hexdigest()
@@ -1451,7 +1472,7 @@ if sys.argv[4]=="plan":
                                 waiting_for_budget = True
                                 continue
                             _require((self.server.memory_requests<8 if memory_request else current['model_requests']<config['requests']) and needed<=config['tokens']-current['model_tokens']-memory_tokens-self.server.reserved_tokens,'model_budget')
-                            if not title_request and not memory_request and _mode_tools(config):
+                            if not title_request and not memory_request and not native_search and _mode_tools(config):
                                 remaining=config['requests']-current['model_requests']-1
                                 budget_note=f'Run budget: {remaining} model requests remain after this response; each response is limited to {output_tokens} output tokens. Use the documented installed environment directly, batch independent operations, and reserve a response for the final report. If no requests remain, report only verified results and unfinished work; do not issue further tools. Do not invent checks or completed deliverables.'
                                 body['input'].append({'role':'developer','content':budget_note})
@@ -1536,6 +1557,20 @@ if sys.argv[4]=="plan":
                         if current['stop_requested'] or self.server.stopping.is_set():
                             return
                         if line.startswith(b'data:') and line[5:].strip() != b'[DONE]':
+                            if native_search:
+                                if event.get('type')=='response.completed':
+                                    res=event['response']
+                                    refs=native_sources.citations(res)
+                                    with transaction(controller.url,write=True) as db:
+                                        db.execute("UPDATE task_runs SET native_sources=native_sources || %s WHERE id=%s",(Jsonb({'web':refs}),run['id']))
+                                        db.execute("UPDATE ai_request_usage SET server_tool_use=%s WHERE id=%s",(Jsonb(res.get('usage',{}).get('server_tool_use',{})),usage_id))
+                                # The provider runs the search; the harness receives only model text and reasoning.
+                                if (event.get('item') or {}).get('type')=='web_search_call' or event.get('type','').startswith('response.web_search_call.'):
+                                    continue
+                                res=event.get('response',{})
+                                if 'output' in res:
+                                    res['output']=[item for item in res['output'] if item.get('type')!='web_search_call']
+                                    line=b'data: '+json.dumps(event,ensure_ascii=False).encode()+b'\n'
                             items = ([event['item']] if event.get('item') else []) + event.get('response', {}).get('output', [])
                             if bridge:
                                 try:

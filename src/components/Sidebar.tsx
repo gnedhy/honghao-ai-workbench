@@ -17,6 +17,7 @@ type SidebarProps = {
   fileLibraryOpen:boolean;
   onFileLibraryOpen:()=>void;
   selectedConversationId: string | null;
+  selectedInProject: boolean;
   currentProjectId: string | null;
   projects: Project[];
   projectSummaries: Record<string,{conversationCount:number|null;taskCount:number|null;runningCount:number|null}>;
@@ -33,7 +34,7 @@ type SidebarProps = {
   onProcurementPageChange: (page: ProcurementPage) => void;
   onSectionChange: (section: Section) => void;
   onNewConversation: () => void;
-  onConversationOpen: (conversationId: string) => void;
+  onConversationOpen: (conversationId: string, fromProject: boolean) => void;
   onConversationUpdate:(row:Conversation,changes:ConversationUpdate)=>Promise<boolean>;
   onProjectCreate: () => void;
   onProjectOpen: (id:string) => void;
@@ -61,6 +62,7 @@ export function Sidebar({loadHelpContent,
   fileLibraryOpen,skillsOpen,onSkillsOpen,
   onFileLibraryOpen,
   selectedConversationId,
+  selectedInProject,
   currentProjectId,
   projects,
   projectSummaries,
@@ -157,8 +159,8 @@ export function Sidebar({loadHelpContent,
     onMobileClose();
   };
 
-  const openConversation = (conversationId: string) => {
-    onConversationOpen(conversationId);
+  const openConversation = (conversationId: string, fromProject: boolean) => {
+    onConversationOpen(conversationId,fromProject);
     onMobileClose();
   };
 
@@ -176,8 +178,10 @@ export function Sidebar({loadHelpContent,
   const filteredRecent = recentConversations.filter(row=>!row.pinned&&(recentFilter==='all'||row.mode===recentFilter));
   const filterMenu=<WorkbenchOptionMenu side="right" label="会话筛选" value={recentFilter} display={<ListFilter size={15}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'all',label:'全部'},{value:'chat',label:'聊天'},{value:'work',label:'工作'}]} onSelect={setRecentFilter}/>;
 
-  const conversationRow=(row:Conversation,project=false)=><div className="sidebar-conversation" key={row.id}>
-    <button className={`${project?'project-thread':'conversation-row'}${!skillsOpen&&!fileLibraryOpen&&activeSection==='chat'&&selectedConversationId===row.id?' is-active':''}`} type="button" onClick={()=>openConversation(row.id)}>
+  const conversationRow=(row:Conversation,project=false)=>{
+    const active=!skillsOpen&&!fileLibraryOpen&&activeSection==='chat'&&selectedConversationId===row.id&&selectedInProject===project;
+    return <div className="sidebar-conversation" key={row.id}>
+    <button className={`${project?'project-thread':'conversation-row'}${active?' is-active':''}`} aria-current={active?'page':undefined} type="button" onClick={()=>openConversation(row.id,project)}>
       <ScrollingTitle>{row.title}</ScrollingTitle>{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
     </button>
     {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu side="right" label={`${row.title}会话操作`} value="" display={<MoreHorizontal size={15}/>} className="ai-project-menu sidebar-conversation-menu"
@@ -186,6 +190,7 @@ export function Sidebar({loadHelpContent,
       <button className="sidebar-conversation-pin" type="button" aria-label={`${row.pinned?'取消置顶':'置顶'}会话：${row.title}`} title={row.pinned?'取消置顶':'置顶'} aria-pressed={Boolean(row.pinned)} disabled={busy!==null} onClick={()=>void update(row,{pinned:!row.pinned})}>{row.pinned?<PinOff size={14}/>:<Pin size={14}/>}</button>
     </div>}
   </div>;
+  };
 
   return (
     <>

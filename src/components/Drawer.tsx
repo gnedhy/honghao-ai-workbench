@@ -4,10 +4,10 @@ import { LibraryIcon } from './FileIcons';
 import { useExitTransition } from "./Interaction";
 import styles from "./WorkbenchSurface.module.css";
 
-export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeLabel = "关闭详情" }: {
+export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情" }: {
   expandable?: boolean; title: string; label?: string; titleAction?: ReactNode; children: ReactNode | ((requestClose: () => void) => ReactNode);
   onClose: () => void; onBack?: () => void; restoreFocus?: () => HTMLElement | null; backLabel?: string; beforeClose?: () => boolean | Promise<boolean>; busy?: boolean;
-  className?: string; bodyClassName?: string; closeLabel?: string;
+  className?: string; bodyClassName?: string; closeLabel?: string; closeIcon?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previousFocus = useRef(document.activeElement as HTMLElement | null);
@@ -46,7 +46,7 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   };
   const heading = <div>{label && <span>{label}</span>}<div className={styles.drawerTitle}><h2>{title}</h2>{expandable && <button type="button" className="icon-button preview-expand" title={expanded ? "退出全屏" : "全屏预览"} aria-pressed={expanded} onClick={toggleFullscreen}><LibraryIcon name={expanded?'minimize':'maximize'} size={16}/></button>}{titleAction}</div></div>;
   const content = <>
-    <header inert={closing} className={styles.drawerHeader}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" aria-label={backLabel} title={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={17}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} disabled={busy || closing} onClick={() => void close()}><X size={17}/></button></header>
+    <header inert={closing} className={styles.drawerHeader}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" aria-label={backLabel} title={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={17}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} title={closeLabel} disabled={busy || closing} onClick={() => void close()}>{closeIcon ? <LibraryIcon name={closeIcon} size={17}/> : <X size={17}/>}</button></header>
     <div inert={closing} className={`${styles.drawerBody} ${bodyClassName}`}>{typeof children === "function" ? children(() => void close()) : children}</div>
   </>;
   return <dialog ref={dialog} className={`${styles.drawer} ${styles.drawerDialog} ${className} ${closing ? styles.closing : ""}`} aria-label={title}

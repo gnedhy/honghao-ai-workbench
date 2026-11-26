@@ -135,22 +135,26 @@ def _table_evidence(db, source_path_map: dict[str, str] | None = None, *, includ
     if not include_generated:
         for table,column in db.execute("SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='public' AND is_generated='NEVER' ORDER BY table_name,ordinal_position"):
             columns.setdefault(table,[]).append(column)
-    for table in _table_names(db):
-        selected = sql.SQL('*') if include_generated else sql.SQL(',').join(map(sql.Identifier,columns[table]))
-        cursor = db.execute(sql.SQL('SELECT {} FROM public.{} ORDER BY _order').format(selected,sql.Identifier(table)))
-        digest = hashlib.sha256()
-        count = 0
-        for row in cursor:
-            if table == "procurement_source_imports" and source_path_map:
-                values = list(row)
-                index = [c.name for c in cursor.description].index("stored_path")
-                values[index] = source_path_map.get(values[index], values[index])
-                row = values
-            encoded = json.dumps(row, ensure_ascii=False, separators=(',', ':'),
-                                 default=lambda value: str(value) if isinstance(value, (UUID, datetime, Decimal)) else {"bytes": bytes(value).hex()}).encode('utf-8')
-            digest.update(encoded + b'\n')
-            count += 1
-        result[table] = {"count": count, "sha256": digest.hexdigest(), "columns": [c.name for c in cursor.description]}
+    # A server cursor keeps large ledgers within the normal per-query timeout and memory budget.
+    with db.transaction():
+        for table in _table_names(db):
+            selected = sql.SQL('*') if include_generated else sql.SQL(',').join(map(sql.Identifier,columns[table]))
+            with db.cursor(name="snapshot_rows") as cursor:
+                cursor.itersize = 128
+                cursor.execute(sql.SQL('SELECT {} FROM public.{} ORDER BY _order').format(selected,sql.Identifier(table)))
+                digest = hashlib.sha256()
+                count = 0
+                for row in cursor:
+                    if table == "procurement_source_imports" and source_path_map:
+                        values = list(row)
+                        index = [c.name for c in cursor.description].index("stored_path")
+                        values[index] = source_path_map.get(values[index], values[index])
+                        row = values
+                    encoded = json.dumps(row, ensure_ascii=False, separators=(',', ':'),
+                                         default=lambda value: str(value) if isinstance(value, (UUID, datetime, Decimal)) else {"bytes": bytes(value).hex()}).encode('utf-8')
+                    digest.update(encoded + b'\n')
+                    count += 1
+                result[table] = {"count": count, "sha256": digest.hexdigest(), "columns": [c.name for c in cursor.description]}
     return result
 
 
@@ -327,7 +331,8 @@ def verify_snapshot(snapshot: Path, *, expected_environment: str | None = None,
 def _projection_triggers(db):
     # Restore saved projections without deriving duplicates; leave all constraints and version triggers active.
     functions=['research_history_insert_reads','research_history_delete_reads','research_history_update_reads','research_event_history_reads',
-               'procurement_price_read_changed','sales_update_activity']
+               'procurement_price_read_changed','sales_update_activity',
+               'reconciliation_refresh_prices','reconciliation_refresh_costs']
     return db.execute("SELECT c.relname,t.tgname,t.tgenabled FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid WHERE n.nspname='public' AND NOT t.tgisinternal AND p.proname=ANY(%s) AND t.tgenabled!='D' ORDER BY c.relname,t.tgname",(functions,)).fetchall()
 
 

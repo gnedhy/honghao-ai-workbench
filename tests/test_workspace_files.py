@@ -332,15 +332,30 @@ def test_file_backup_restores_versions_workcopies_and_cost_ledger(controlled,tmp
 def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(second_pg,tmp_path,monkeypatch):
     from api import postgres
     files=postgres._migration_files();url=second_pg['migration_url'];canonical=postgres.MIGRATIONS
-    assert len(files)==42 and files[5][1]=='0006_read_versions.sql' and files[17][1]=='0018_research_revision_groups.sql' and files[31][1]=='0032_workspace_files.sql' and [row[1] for row in files[32:]]==['0033_workspace_skills.sql','0034_answer_feedback.sql','0035_answer_feedback_order.sql','0036_web_tool_usage.sql','0037_image_tool_usage.sql','0038_business_queries.sql','0039_business_file_sources.sql','0040_answer_evaluation.sql','0041_ai_feature_scopes.sql','0042_plugin_gates.sql']
-    formal=tmp_path/'formal-eighteen';formal.mkdir()
-    for _,name,_,_ in files[:18]: (formal/name).write_bytes((canonical/name).read_bytes())
+    assert len(files) == 49
+    # Protect the names, order and bytes recorded in the deployed 22-entry ledger.
+    import hashlib
+    history_bytes = ''.join(f'{v}:{name}:{digest}\n' for v, name, digest, _ in files[:22]).encode()
+    assert hashlib.sha256(history_bytes).hexdigest() == '7b051963cfde73ed58aa14627c31f4cb46a1348eae8a5a85898c13e0ffe96095'
+    assert files[21][1] == '0022_cost_event_order.sql'
+    assert files[22][1] == '0023_ai_workspace.sql'
+    assert [row[1] for row in files[35:]] == [
+        '0036_workspace_files.sql', '0037_workspace_skills.sql', '0038_answer_feedback.sql',
+        '0039_answer_feedback_order.sql', '0040_web_tool_usage.sql', '0041_image_tool_usage.sql',
+        '0042_business_queries.sql', '0043_business_file_sources.sql', '0044_answer_evaluation.sql',
+        '0045_ai_feature_scopes.sql', '0046_plugin_gates.sql', '0047_admin_ai_grants.sql',
+        '0048_account_workbench_switches.sql', '0049_native_sources.sql',
+    ]
+    formal = tmp_path / 'formal-twenty-two'
+    formal.mkdir()
+    for _, name, _, _ in files[:22]:
+        (formal / name).write_bytes((canonical / name).read_bytes())
     with transaction(url,write=True) as db:
         db.execute('DROP SCHEMA public CASCADE');db.execute('CREATE SCHEMA public')
         db.execute('DROP SCHEMA honghao_meta CASCADE')
     with monkeypatch.context() as context:
         context.setattr(postgres,'MIGRATIONS',formal)
-        assert postgres.migrate(url,'test')==18
+        assert postgres.migrate(url,'test')==22
     with transaction(url,write=True) as db:
         payload=json.dumps({'cost':'12.345678901','graph':{'immutable':'source'},'formula':{'yield':'0.987654321'}})
         db.execute("INSERT INTO research_cost_records(event_id,product_id,signature,payload) VALUES('erp-event','erp-product','frozen-signature',%s)",(payload,))
@@ -358,14 +373,14 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
         assert db.execute("SELECT owner_id,status,objective FROM tasks WHERE id='formal-task'").fetchone()==(None,'created','keep legacy objective')
         assert db.execute("SELECT task_id,content FROM conversation_messages WHERE id='formal-input'").fetchone()==('formal-task','keep legacy objective')
         assert db.execute("SELECT value FROM schema_metadata WHERE key='schema_version'").fetchone()==(18,)
-        assert db.execute('SELECT * FROM honghao_meta.schema_migrations WHERE version<=18 ORDER BY version').fetchall()==history
+        assert db.execute('SELECT * FROM honghao_meta.schema_migrations WHERE version<=22 ORDER BY version').fetchall()==history
         assert db.execute('SELECT version,name,sha256 FROM honghao_meta.schema_migrations ORDER BY version').fetchall()==[row[:3] for row in files]
 
 
 def _reject_legacy_ai_history(second_pg,tmp_path,monkeypatch,*,with_read_version):
     from api import postgres
     files=postgres._migration_files();canonical=postgres.MIGRATIONS;legacy=tmp_path/'legacy-ai';legacy.mkdir()
-    selected=[row for row in files if row[0]<=6 or 19<=row[0]<=32]
+    selected=[row for row in files if row[0]<=6 or 23<=row[0]<=36]
     if not with_read_version: selected=[row for row in selected if row[0]!=6]
     for version,(_,name,_,_) in enumerate(selected,start=1):
         (legacy/(f'{version:04d}'+name[4:])).write_bytes((canonical/name).read_bytes())

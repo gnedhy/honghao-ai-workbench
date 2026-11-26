@@ -8,7 +8,7 @@
   ],
   "files": [
     "api/answer_evidence.py",
-    "api/migrations/postgresql/0040_answer_evaluation.sql",
+    "api/migrations/postgresql/0044_answer_evaluation.sql",
     "src/chat/AnswerEvidence.css",
     "src/chat/AnswerEvidence.tsx",
     "src/chat/WorkbenchChat.css",
@@ -21,8 +21,8 @@
     "api/codex_runtime.py",
     "api/database.py",
     "api/workspace_files.py",
-    "api/migrations/postgresql/0038_business_queries.sql",
-    "api/migrations/postgresql/0039_business_file_sources.sql"
+    "api/migrations/postgresql/0042_business_queries.sql",
+    "api/migrations/postgresql/0043_business_file_sources.sql"
   ],
   "consumers": [
     "api/codex_runtime.py",

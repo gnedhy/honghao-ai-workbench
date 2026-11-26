@@ -23,7 +23,7 @@
     "src/screens/ConversationScreen.tsx",
     "src/taskPresentation.ts",
     "src/types.ts",
-    "api/migrations/postgresql/0019_ai_workspace.sql",
+    "api/migrations/postgresql/0023_ai_workspace.sql",
     "src/chat/useConversationProject.ts"
   ],
   "consumers": [

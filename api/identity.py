@@ -21,7 +21,8 @@ SYSTEM_ADMIN_ROLE_ID = "system-admin"
 INITIAL_ACCOUNT_PASSWORD = "123456"
 
 SCOPE_ACCESS_LEVELS = (2, 3, 4)
-SCOPE_IDS = ("management", "procurement", "research", "sales", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes")
+AI_SCOPES = ("tasks", "library", "plugins", "skills", "mcp", "crm", "mes")
+SCOPE_IDS = ("management", "procurement", "research", "sales", "knowledge", *AI_SCOPES)
 
 SYSTEM_ROLES: tuple[tuple[str, str], ...] = (
     (SYSTEM_ADMIN_ROLE_ID, "系统管理员"),
@@ -55,12 +56,16 @@ class IdentityStore:
         department: str | None,
         password: str,
         is_system_admin: bool = False,
-        ai_enabled: bool = False,
+        ai_enabled: bool | None = None,
         scope_levels: dict[str, int] | None = None,
+        disabled_workbenches: list[str] | None = None,
         primary_department_id: str | None = None,
         additional_department_ids: list[str] | None = None,
     ) -> dict[str, Any]:
-        normalized_scopes = {} if is_system_admin else _validate_scope_levels(scope_levels or {})
+        normalized_scopes = _validate_scope_levels(scope_levels or {})
+        customized = is_system_admin and (ai_enabled is not None or scope_levels is not None)
+        if is_system_admin:
+            normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in AI_SCOPES}
         salt = os.urandom(16)
         password_hash = _hash_password(password, salt)
         user_id = str(uuid4())
@@ -69,8 +74,8 @@ class IdentityStore:
             with transaction(self.url, write=True) as connection:
 
                 connection.execute(
-                    "INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s)",
-                    (user_id, username, display_name, department, salt, password_hash, 5 if is_system_admin else 1, created_at, int(ai_enabled)),
+                    "INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s)",
+                    (user_id, username, display_name, department, salt, password_hash, 5 if is_system_admin else 1, created_at, int(bool(ai_enabled)), customized, sorted(set(disabled_workbenches or []))),
                 )
                 connection.cursor().executemany(
                     "INSERT INTO identity_user_scopes (user_id, scope_id, access_level) VALUES (%s, %s, %s)",
@@ -235,7 +240,7 @@ class IdentityStore:
     def get_user(self, user_id: str) -> dict[str, Any] | None:
         with transaction(self.url) as connection:
             row = connection.execute(
-                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled FROM identity_users WHERE id = %s",
+                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches FROM identity_users WHERE id = %s",
                 (user_id,),
             ).fetchone()
             if row is None:
@@ -245,6 +250,10 @@ class IdentityStore:
                 (user_id,),
             ).fetchall()
             memberships = connection.execute('SELECT m.department_id,d.name,m.is_primary FROM organization_memberships m JOIN organization_departments d ON d.id=m.department_id WHERE m.user_id=%s ORDER BY m.is_primary DESC,d._order', (user_id,)).fetchall()
+        inherited = int(row[5]) == 5 and not row[7]
+        levels = dict(scope_rows)
+        if inherited:
+            levels.update(dict.fromkeys(AI_SCOPES, 2))
         return {
             "id": str(row[0]),
             "username": str(row[1]),
@@ -255,12 +264,9 @@ class IdentityStore:
             "departments": [{"id": d, "name": name, "is_primary": bool(primary)} for d, name, primary in memberships],
             "is_active": bool(row[4]),
             "is_system_admin": int(row[5]) == 5,
-            "ai_enabled": bool(row[6]),
-            "scope_levels": {
-                scope_id: next(int(level) for stored_scope, level in scope_rows if stored_scope == scope_id)
-                for scope_id in SCOPE_IDS
-                if any(stored_scope == scope_id for stored_scope, _ in scope_rows)
-            },
+            "disabled_workbenches": row[8],
+            "ai_enabled": inherited or bool(row[6]),
+            "scope_levels": {scope: levels[scope] for scope in SCOPE_IDS if scope in levels},
         }
 
     def list_users(self) -> list[dict[str, Any]]:
@@ -280,12 +286,14 @@ class IdentityStore:
         is_system_admin: bool | None = None,
         ai_enabled: bool | None = None,
         scope_levels: dict[str, int] | None = None,
+        disabled_workbenches: list[str] | None = None,
+        keep_session: str | None = None,
     ) -> dict[str, Any] | None:
         normalized_scopes = _validate_scope_levels(scope_levels) if scope_levels is not None else None
         with transaction(self.url, write=True) as connection:
 
             existing = connection.execute(
-                "SELECT access_level, is_active FROM identity_users WHERE id = %s", (user_id,)
+                "SELECT access_level, is_active, admin_ai_customized FROM identity_users WHERE id = %s FOR UPDATE", (user_id,)
             ).fetchone()
             if existing is None:
                 return None
@@ -295,13 +303,30 @@ class IdentityStore:
                     "UPDATE identity_users SET access_level = %s WHERE id = %s",
                     (5 if is_system_admin else 1, user_id),
                 )
-            if normalized_scopes is not None or is_system_admin is True:
+            role_changed = target_is_admin != (int(existing[0]) == 5)
+            if target_is_admin and (normalized_scopes is not None or ai_enabled is not None):
+                # Persist the complete effective policy on the first personal edit.
+                if not existing[2]:
+                    if normalized_scopes is None:
+                        normalized_scopes = dict.fromkeys(AI_SCOPES, 2)
+                    if ai_enabled is None:
+                        ai_enabled = True
+                if normalized_scopes is not None:
+                    normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in AI_SCOPES}
+                connection.execute("UPDATE identity_users SET admin_ai_customized=true WHERE id=%s", (user_id,))
+            elif role_changed:
+                connection.execute("UPDATE identity_users SET admin_ai_customized=false WHERE id=%s", (user_id,))
+                if normalized_scopes is None:
+                    normalized_scopes = {}
+                if ai_enabled is None:
+                    ai_enabled = False
+            if normalized_scopes is not None:
                 connection.execute("DELETE FROM identity_user_scopes WHERE user_id = %s", (user_id,))
                 connection.cursor().executemany(
                     "INSERT INTO identity_user_scopes (user_id, scope_id, access_level) VALUES (%s, %s, %s)",
                     [
                         (user_id, scope_id, level)
-                        for scope_id, level in ({} if target_is_admin else normalized_scopes or {}).items()
+                        for scope_id, level in normalized_scopes.items()
                     ],
                 )
             if is_active is not None:
@@ -309,9 +334,13 @@ class IdentityStore:
                     "UPDATE identity_users SET is_active = %s WHERE id = %s",
                     (int(is_active), user_id),
                 )
+            if disabled_workbenches is not None:
+                connection.execute("UPDATE identity_users SET disabled_workbenches=%s WHERE id=%s",
+                                   (sorted(set(disabled_workbenches)), user_id))
             if ai_enabled is not None:
                 connection.execute("UPDATE identity_users SET ai_enabled=%s WHERE id=%s", (int(ai_enabled), user_id))
-            connection.execute("DELETE FROM identity_sessions WHERE user_id = %s", (user_id,))
+            connection.execute("DELETE FROM identity_sessions WHERE user_id=%s AND token_hash IS DISTINCT FROM %s",
+                               (user_id, _hash_session_token(keep_session) if keep_session else None))
             # A revoked then re-enabled account must not resume a cached native context.
             connection.execute('UPDATE ai_contexts SET reusable=0 WHERE owner_id=%s', (user_id,))
             connection.execute("UPDATE task_runs SET stop_requested=1,stop_reason='permission_changed' WHERE owner_id=%s AND status IN ('queued','running','waiting')", (user_id,))
@@ -321,7 +350,7 @@ class IdentityStore:
             ).fetchall())
             current = {"id": user_id, "is_system_admin": target_is_admin, "scope_levels": current_scopes,
                        "is_active": is_active if is_active is not None else bool(existing[1])}
-            if not capabilities(self.url, current)["can_activate"]:
+            if "procurement" in (disabled_workbenches or []) or not capabilities(self.url, current)["can_activate"]:
                 pause_schedules(connection, user_id)
         return self.get_user(user_id)
 
