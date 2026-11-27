@@ -2,7 +2,7 @@ import {sectionNavigation,workbenchPages,procurementNavigationPage} from "../wor
 import { LoaderCircle, Archive, Puzzle, Files, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, type ComponentType, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
-import {useUnsavedChanges} from './Interaction';
+import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
 import {Drawer} from './Drawer';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
@@ -121,6 +121,7 @@ export function Sidebar({loadHelpContent,
   const [actionError,setActionError]=useState('');
   const profileTrigger=useRef<HTMLButtonElement>(null);
   const navigation=useRef<HTMLElement>(null);
+  useFadingScrollbars(navigation);
   const navigationFocus=useRef<HTMLElement|null>(null);
   useEffect(()=>{
     const node=navigation.current;if(!node)return;
@@ -217,7 +218,7 @@ export function Sidebar({loadHelpContent,
           </Fragment>)}
         </nav>
 
-        <div className="sidebar__scroll">
+        <div className="sidebar__scroll fading-scrollbar">
           {activeSection==='workbench'&&<>
             {openedWorkbenchId==='procurement'&&workbenchGroup('采购工作台',procurementPages,procurementNavigationPage(procurementPage),PROCUREMENT_PAGE_LABELS,onProcurementPageChange)}
             {openedWorkbenchId==='research'&&workbenchGroup('研发工作台',workbenchPages.research,researchPage,RESEARCH_PAGE_LABELS,onResearchPageChange)}

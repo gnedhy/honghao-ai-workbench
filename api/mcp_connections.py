@@ -44,6 +44,21 @@ async def service_session(config):
                 yield session
 
 
+async def list_tools(session):
+    cursor = None
+    seen = set()
+    while True:
+        page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor) if cursor else None)
+        for tool in page.tools:
+            yield tool
+        cursor = page.next_cursor
+        if not cursor:
+            return
+        if cursor in seen:
+            raise ValueError("Repeated tool cursor")
+        seen.add(cursor)
+
+
 def pending_steps():
     return [{"label": label, "status": "未执行"} for label in ("建立连接", "服务心跳", "读取工具清单", "只读调用")]
 
@@ -84,18 +99,7 @@ async def check_service(config: dict, probe_name: str) -> dict:
             state = "degraded"
             message = "服务已响应，工具清单读取失败。"
 
-            cursor = None
-            seen = set()
-            while True:
-                params = PaginatedRequestParams(cursor=cursor) if cursor else None
-                page = await session.list_tools(params=params)
-                checks.extend(check_definition(tool) for tool in page.tools)
-                cursor = page.next_cursor
-                if not cursor:
-                    break
-                if cursor in seen:
-                    raise ValueError("Repeated tool cursor")
-                seen.add(cursor)
+            checks.extend([check_definition(tool) async for tool in list_tools(session)])
             names = [tool["name"] for tool in checks]
             passed(f"{len(names)} 个工具")
             invalid = sum("reason" in tool for tool in checks)

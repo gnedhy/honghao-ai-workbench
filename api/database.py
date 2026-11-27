@@ -232,6 +232,7 @@ class Database:
             db.execute('DELETE FROM conversations WHERE id=%s', (conversation_id,))
             db.execute('''DELETE FROM ai_business_queries q WHERE owner_id=%s AND run_id IS NULL
                 AND NOT EXISTS(SELECT 1 FROM ai_business_sources s WHERE s.query_id=q.id)
+                AND NOT EXISTS(SELECT 1 FROM ai_reply_work_sources s WHERE s.query_id=q.id)
                 AND NOT EXISTS(SELECT 1 FROM ai_business_file_sources s WHERE s.query_id=q.id)''',(actor_id,))
 
     def _replay(self, db, actor_id, submission_key, intent):
@@ -245,8 +246,11 @@ class Database:
             raise SubmissionConflictError
         return row['submission_receipt']
 
-    def create_conversation_submission(self, title, project_id, mode, content, submission_key, *, actor_id, file_ids=(), execution_mode="default", skill_ids=()):
+    def create_conversation_submission(self, title, project_id, mode, content, submission_key, *, actor_id, file_ids=(), execution_mode="default", skill_ids=(), source_answer_id=None):
         intent = dict(title=title, project_id=project_id, mode=mode, content=content)
+        if source_answer_id:
+            if mode != 'work': raise WorkspaceConflictError('Work mode required')
+            intent['source_answer_id'] = source_answer_id
         if file_ids: intent['file_ids']=list(file_ids)
         if skill_ids:
             if mode!='work': raise WorkspaceConflictError('Work mode required')
@@ -260,6 +264,12 @@ class Database:
             if result is not None:
                 return result
             conversation = self.create_conversation(title, project_id, actor_id=actor_id)
+            if source_answer_id:
+                from api.business_sources import copy_reply_sources
+                source = _resource(db, 'conversation_messages', source_answer_id, actor_id, write=True)
+                if source['role'] != 'assistant' or source['mode'] != 'chat':
+                    raise WorkspaceConflictError('请选择聊天回复')
+                copy_reply_sources(db, source, conversation['id'])
             return self._insert_submission(db, conversation, mode, content, submission_key, intent, None, initial=True)
 
     def submit_conversation(self, conversation_id, mode, content, submission_key, task_id=None, *, actor_id, file_ids=(), execution_mode="default", skill_ids=()):
@@ -325,6 +335,40 @@ class Database:
             result['conversation'] = {k: v for k, v in conversation.items() if k != '_order'}
         db.execute('UPDATE conversation_messages SET submission_request=%s,submission_receipt=%s WHERE id=%s', (Jsonb(intent), Jsonb(result), message['id']))
         return result
+
+    def reply_history(self, conversation_id, answer, *, actor_id, end=None, turn=None, excerpt=False):
+        """Number just the visible prefix. Join message bodies only for the requested window."""
+        with transaction(self.url) as db:
+            _resource(db, 'conversations', conversation_id, actor_id, write=True)
+            cutoff = db.execute("""SELECT _order FROM conversation_messages WHERE conversation_id=%s
+                AND id=%s AND role='assistant' AND mode='chat'""", (conversation_id, answer)).fetchone()
+            if not cutoff:
+                raise WorkspaceNotFoundError('Reply not found')
+            rows = _rows(db, """WITH prefix AS (
+                SELECT id,role,_order,lag(role) OVER (ORDER BY _order) AS previous
+                FROM conversation_messages WHERE conversation_id=%(conversation)s AND _order<=%(cutoff)s AND role IN ('user','assistant')
+            ), numbered AS (
+                SELECT id,_order,sum(CASE WHEN role='user' OR previous IS DISTINCT FROM 'user'
+                    THEN 1 ELSE 0 END) OVER (ORDER BY _order) AS n FROM prefix
+            ), bounds AS (
+                SELECT max(n) AS total FROM numbered
+            )
+            SELECT n.n,n.id,m.role,b.total,
+                CASE WHEN %(full)s THEN m.content WHEN n.n=b.total OR %(turn)s::bigint IS NOT NULL THEN left(m.content,2400)
+                    ELSE left(m.content,160) END AS content
+            FROM numbered n JOIN conversation_messages m ON m.id=n.id CROSS JOIN bounds b
+            WHERE CASE WHEN %(turn)s::bigint IS NOT NULL THEN n.n=%(turn)s
+                WHEN %(end)s::bigint IS NULL THEN n.n>=b.total-5
+                ELSE n.n BETWEEN least(%(end)s,b.total-1)-4 AND least(%(end)s,b.total-1) END
+            ORDER BY n._order""",
+                dict(conversation=conversation_id, cutoff=cutoff[0], full=turn is not None and not excerpt, turn=turn, end=end))
+            if not rows:
+                raise WorkspaceNotFoundError('Turn not found')
+            turns = {}
+            for row in rows:
+                item = turns.setdefault(row['n'], {'n': row['n']})
+                item[row['role']] = {'id': row['id'], 'text': row['content']}
+            return {'total': rows[0]['total'], 'turns': list(turns.values())}
 
     def list_messages(self, conversation_id, *, actor_id):
         with transaction(self.url) as db:

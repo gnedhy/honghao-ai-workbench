@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "H08 候选补齐资料空间预览、插件分级授权、CRM 与 MES 只读探测、运行中补充消息及管理员监控。共享控件同步调整搜索、筛选、键盘导航与手机账号页。",
+  "summary": "H08 候选补齐资料空间预览、插件分级授权、CRM 与 MES 连通检测及聊天、工作模式的只读业务查询、运行中补充消息及管理员监控。共享控件同步调整搜索、筛选、键盘导航与手机账号页。",
   "modules": [
     "chat",
     "tasks"
@@ -32,7 +32,9 @@
     "api/migrations/postgresql/0047_admin_ai_grants.sql",
     "api/migrations/postgresql/0048_account_workbench_switches.sql",
     "api/migrations/postgresql/0049_native_sources.sql",
-    "api/native_sources.py"
+    "api/native_sources.py",
+    "api/mcp_business.py",
+    "api/migrations/postgresql/0050_mcp_query_sources.sql"
   ],
   "consumers": [
     "src/components/AIConfigSettings.tsx",
@@ -43,7 +45,7 @@
     "src/components/SettingsDialog.tsx"
   ],
   "permissions": "资料空间按身份与文件版本核权。插件总开关控制技能和 MCP，CRM 与 MES 各自核权。运行补充与活动流按所有者隔离，后台运行监控仅管理员使用。",
-  "data": "0041 与 0042 扩展模块和账号范围，保留旧权限关系。预览只读所选版本，HTML 报告与位图先走格式校验。服务端保留 MCP 凭据，连接详情仅展示探测结果。 0047–0049 分别记录管理员自定义 AI 授权、账号停用的工作台、原生搜索引用和文件图文解析用量。 旧 SQLite 快照迁入时由数据库填充新增账号字段的默认值，保留原有授权。",
+  "data": "0041 与 0042 扩展模块和账号范围，保留旧权限关系。预览只读所选版本，HTML 报告与位图先走格式校验。服务端保留 MCP 凭据，连接详情仅展示探测结果。 0047–0049 分别记录管理员自定义 AI 授权、账号停用的工作台、原生搜索引用和文件图文解析用量。 旧 SQLite 快照迁入时由数据库填充新增账号字段的默认值，保留原有授权。 0050 允许在原业务查询记录中登记 CRM 和 MES 来源，回答与衍生文件沿用现有撤权检查。",
   "lifecycle": "运行中补充消息沿用当前轮次，跨会话独立运行和停止。子代理试点使用固定版本的原生协议与父运行的预算及权限。监控按当前运行及最近结束分别翻页，空闲页面随可见性轮询。",
   "exits": "关闭预览或详情回到来源。账号、模块或外部服务撤权后重新检查读取，停止与撤权均覆盖子代理运行。",
   "compatibility": "既有文件版本和历史会话沿用。插件父开关保存子项配置，旧授权不会自动开放外部服务。价格卡片复用分段控件的键盘导航，筛选颜色过渡遵循减少动态效果偏好。",

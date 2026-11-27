@@ -422,8 +422,9 @@ export function createConversationSubmission(
   fileIds?:string[],
   executionMode?:import("./types").ExecutionMode,
   skillIds?:string[],
+  sourceAnswer?:string,
 ): Promise<{ conversation: Conversation; message: ConversationMessage; task: TaskItem | null }> {
-  return fetchJson("/api/conversation-submissions", workspaceJson('POST', { title, project_id: projectId, mode, content, submission_key: submissionKey, file_ids: fileIds, execution_mode:executionMode, skill_ids:skillIds }, actor));
+  return fetchJson("/api/conversation-submissions", workspaceJson('POST', { title, project_id: projectId, mode, content, source_answer_id:sourceAnswer, submission_key: submissionKey, file_ids: fileIds, execution_mode:executionMode, skill_ids:skillIds }, actor));
 }
 
 export const fetchPersonalization = (signal?:AbortSignal,actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceRead(signal, actor));

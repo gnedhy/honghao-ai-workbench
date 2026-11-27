@@ -49,7 +49,14 @@ def test_business_reader_uses_get_values_and_does_not_write(business,scope,path,
         assert all(row['unit']==lookup[row['id']]['unit'] for row in actual[key])
         assert 'current_update' not in actual
         assert 'task_counts' not in actual['read_page']
-    else: assert actual[key]==expected[key]
+    else:
+        from api.research import comparison_price
+        assert actual[key]==expected[key]
+        for row in actual[key]:
+            for field in ('latest_cost', 'inventory_cost'):
+                if row.get(field) is not None:
+                    value = str(row[field])
+                    assert result['cost_display'][value] == format(comparison_price(value), 'f')
     assert result['queried_at'] and result['source'].startswith('/api/workbenches/') and version
     with transaction(settings.database_url) as db:assert _table_evidence(db)==before
 
@@ -358,9 +365,33 @@ def test_native_chat_reads_business_without_creating_task_and_rechecks_revocatio
     assert run['task_id'] is None and client.get('/api/tasks').json()==[]
     assert any(p['text']=='已查询业务数据' for p in run['progress'])
     with transaction(settings.database_url) as db:assert business_sources.has_sources(db,run['id'])
+    answers=client.get('/api/conversations/'+run['conversation_id']+'/messages').json()
+    source=next(row for row in answers if row['role']=='assistant')
+    # A newer exchange must never enter work created from an older reply.
+    client.post('/api/conversations/'+run['conversation_id']+'/submissions',json={
+        'content':'这条消息晚于所选回复','mode':'chat','submission_key':str(uuid4())}).raise_for_status()
+    history=f"/api/conversations/{run['conversation_id']}/messages/{source['id']}/work-context"
+    visible=client.get(history).json()
+    assert visible['total']==1 and visible['turns'][0]['assistant']['id']==source['id']
+    assert client.get(history,params={'turn':2}).status_code==404
+    assert client.get(history,params={'turn':1}).json()['turns'][0]['assistant']['text']==source['content']
+    payload={'source_answer_id':source['id'],'mode':'work','content':'根据这组问答生成简报','title':'核对草稿','submission_key':str(uuid4())}
+    created=client.post('/api/conversation-submissions',json=payload)
+    assert created.status_code==201,created.text
+    work=created.json()
+    assert work['conversation']['id']!=run['conversation_id'] and work['task']
+    with transaction(settings.database_url) as db:
+        transcript=db.execute("SELECT markdown FROM ai_reply_work_contexts WHERE conversation_id=%s",(work['conversation']['id'],)).fetchone()[0]
+        assert transcript=='## 用户\n\nH08_BUSINESS CF007B price\n\n## 助手\n\n'+source['content']
+    assert client.post('/api/conversation-submissions',json=payload).json()==work
     identity.update_user(actor,scope_levels={'tasks':2,'library':2})
     client.post('/api/login',json={'username':'alice','password':TEST_ADMIN_PASSWORD}).raise_for_status()
     assert client.get('/api/conversations/'+run['conversation_id']+'/messages').status_code==403
+    for params in ({}, {'end':1}, {'turn':1}, {'turn':1,'excerpt':True}):
+        assert client.get(history,params=params).status_code==403
+    assert client.get('/api/conversations/'+work['conversation']['id']+'/messages').status_code==403
+    assert client.get('/api/tasks').json()==[]
+    assert client.post('/api/conversation-submissions',json={**payload,'submission_key':str(uuid4())}).status_code==403
     assert client.post(endpoint(first),json={}).status_code==403
 
 def test_report_publication_reaches_authorized_business_readers(business):
@@ -405,3 +436,35 @@ def test_report_publication_reaches_authorized_business_readers(business):
     expected = store.detail(K)['product']
     product = lookup('sales', 'detail', id='research:' + K)['products'][0]
     assert (product['latest_cost'], product['inventory_cost']) == (expected['latest_cost'], expected['inventory_cost'])
+
+
+@pytest.mark.parametrize('scope,resource', [('crm','get_account_profile'),('mes','get_running_mos')])
+def test_mcp_grant_is_checked_before_read_and_again_before_publication(business, monkeypatch, scope, resource):
+    settings, client, _, user = business
+    settings.module_modes.update(plugins='active', mcp='active')
+    identity = IdentityStore(settings.database_url)
+    grants = {'plugins':2, 'mcp':2, 'tasks':2, 'library':2}
+    identity.update_user(user['id'], scope_levels=grants)
+    client.post('/api/login', json={'username':'business-reader','password':TEST_ADMIN_PASSWORD}).raise_for_status()
+    run = make_run(settings, client, user['id'])
+    controller = CodexRuntime(settings)
+    config = {'mcp_tools':True, 'requests':8, 'model':'deepseek-flash'}
+    calls = []
+    async def read_and_revoke(query):
+        calls.append(query.resource)
+        identity.update_user(user['id'], scope_levels=grants)
+        return 'private-result', 'version'
+    monkeypatch.setattr(business_tools.mcp_business, 'read', read_and_revoke)
+    def execute(resource):
+        return business_tools.execute(controller, run, config, 'business_query',
+                                      {'scope':scope, 'resource':resource}, time.monotonic()+30)
+    assert not execute(resource)[0] and not calls
+    identity.update_user(user['id'], scope_levels={**grants, scope:2})
+    client.post('/api/login', json={'username':'business-reader','password':TEST_ADMIN_PASSWORD}).raise_for_status()
+    run = make_run(settings, client, user['id'])
+    assert not execute('query_table')[0] and not calls
+    ok, message = execute(resource)
+    assert not ok and 'private-result' not in message and calls == [resource]
+    with transaction(settings.database_url) as db:
+        assert not business_sources.has_sources(db,run['id'])
+        assert db.execute('SELECT status FROM ai_request_usage WHERE run_id=%s',(run['id'],)).fetchone()==('void',)

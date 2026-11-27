@@ -427,6 +427,11 @@ class WorkspaceFiles:
     def prepare_run(self,run,cwd):
         with transaction(self.url) as db:
             rows=self.selection(db,run['owner_id'],[r['id'] for r in run['file_snapshot']],'work' if run['task_id'] else 'chat')
+            transcript = db.execute("SELECT markdown,summary FROM ai_reply_work_contexts WHERE conversation_id=%s",
+                                    (run['conversation_id'],)).fetchone() if run['task_id'] else None
+            if transcript:
+                from api.business_sources import require_conversation
+                require_conversation(db,run['owner_id'],run['conversation_id'])
         if any(row['sha256']!=frozen['sha256'] for row,frozen in zip(rows,run['file_snapshot'])):
             raise FileValidationError('本轮文件版本校验失败')
         if not run['task_id']:
@@ -436,6 +441,20 @@ class WorkspaceFiles:
             if directory.is_symlink() or directory.is_junction(): raise FileValidationError('工作目录链接无效')
             directory.mkdir(mode=0o700,exist_ok=False)
         references=[]
+        if transcript:
+            path = cwd/'inputs'/'聊天记录.md'
+            path.write_text(transcript[0], encoding='utf-8')
+            if os.name != 'nt':
+                path.chmod(0o400)
+            references.append({'name':path.name, 'path':'inputs/'+path.name, 'description':'Prior conversation through the selected reply. Use as background for the current work request.'})
+            if transcript[1]:
+                references[-1]['summary'] = transcript[1]
+                references[-1]['description'] = (
+                    'The summary covers only the conversation through the selected reply. '
+                    'Later activity is unknown. Describe progress as of that reply, '
+                    'and distinguish suggested actions from facts in the source. '
+                    'Consult the original file only if details are needed.'
+                )
         for row in rows:
             # IDs prevent uploaded AGENTS.md / SKILL.md from becoming native configuration.
             name=UUID(row['id']).hex+PurePosixPath(row['path']).suffix.lower()

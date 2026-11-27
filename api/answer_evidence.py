@@ -1,6 +1,7 @@
 from urllib.parse import urlsplit
 """Project stored business reads through the existing source authorization boundary."""
 import json
+from api.mcp_business import TITLES
 
 
 def business_evidence(run):
@@ -15,9 +16,12 @@ def business_evidence(run):
             arguments, end = decoder.raw_decode(event['detail'])
             result = json.loads(event['detail'][end:].strip())['untrusted_business_data']
             scope = arguments['scope']
-            if not key or scope not in ('procurement', 'research', 'sales'):
+            if not key or scope not in ('procurement', 'research', 'sales', *TITLES):
                 raise ValueError('invalid identity')
-            if not result['source'].startswith('/api/workbenches/' + scope + '/'):
+            if scope in TITLES:
+                if result['source'] != f"mcp://{scope}/{arguments['resource']}":
+                    raise ValueError('MCP source mismatch')
+            elif not result['source'].startswith('/api/workbenches/' + scope + '/'):
                 raise ValueError('source mismatch')
             if not result.get('queried_at') or not result.get('data_version') or 'data' not in result:
                 raise ValueError('missing provenance')
@@ -62,6 +66,13 @@ def for_run(connection, run):
                    all(parameters.get(k)==v for k,v in s['arguments'].items()) and
                    s['scope']==parameters['scope'] and s['resource']==parameters['resource']]
         source = matches[0] if len(matches)==1 else None
+        scope,resource = parameters['scope'],parameters['resource']
+        if scope in TITLES:
+            sources.append({'scope':scope, 'title':TITLES[scope], 'records':parameters.get('arguments',{}).get('customer',''),
+                'queried_at':source['queried_at'] if source else queried.isoformat(), 'price_dates':[], 'units':[],
+                'basis':f'{scope.upper()} MCP · {scope}_{resource}' if resource!='tools' else f'{scope.upper()} MCP 工具目录',
+                'complete':bool(matches), 'inherited':original_run!=run})
+            continue
         data = source['data'] if source else {}
         rows = next((data[k] for k in ('materials','products','items') if isinstance(data,dict) and isinstance(data.get(k),list)),[data])
         rows = [r for r in rows if isinstance(r,dict)]

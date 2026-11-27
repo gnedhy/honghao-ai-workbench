@@ -1,4 +1,5 @@
 """Bounded adapters to the same read services used by the three workbenches."""
+import asyncio
 from datetime import UTC, date, datetime
 import json
 import time
@@ -8,7 +9,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from psycopg.types.json import Jsonb
 from fastapi import HTTPException
-from api import business_sources
+from api import business_sources, mcp_business
 from api.database import WorkspaceAccessError
 from api.identity import IdentityStore
 from api.postgres import transaction
@@ -24,6 +25,20 @@ TOOLS=[{'type':'function','name':'business_query',
         'page':{'type':'integer','minimum':1,'maximum':1000},'page_size':{'type':'integer','minimum':1,'maximum':20},
         'start':{'type':'string','maxLength':10},'end':{'type':'string','maxLength':10}},
         'required':['scope','resource'],'additionalProperties':False}}]
+
+
+def definitions(mcp_enabled):
+    if not mcp_enabled:
+        return TOOLS
+    base = TOOLS[0]
+    schema = base['inputSchema']
+    props = dict(schema['properties'])
+    props['scope'] = {'type':'string', 'enum':[*props['scope']['enum'], *mcp_business.READS]}
+    props['resource'] = {'type':'string', 'enum':sorted(set(props['resource']['enum']).union(
+        {'tools'}, *mcp_business.READS.values()))}
+    props['arguments'] = {'type':'object', 'description':'MCP 工具原生参数，例如 {"customer":"客户名"}。'}
+    return [{**base, 'description':mcp_business.GUIDE + ' ' + base['description'],
+             'inputSchema':{**schema,'properties':props}}]
 
 
 class Query(BaseModel):
@@ -51,6 +66,19 @@ class Query(BaseModel):
             if day:date.fromisoformat(day)
         if self.start and self.end and self.start>self.end:raise ValueError('日期范围无效')
         return self
+
+
+def product_costs(record):
+    """Yield raw product costs for a display lookup shared by the returned rows."""
+    if isinstance(record, list):
+        for item in record:
+            yield from product_costs(item)
+    elif isinstance(record, dict):
+        for key, value in record.items():
+            if key in ('latest_cost', 'inventory_cost') and value is not None:
+                yield str(value)
+            elif isinstance(value, (dict, list)):
+                yield from product_costs(value)
 
 
 def read(settings,actor,query):
@@ -149,7 +177,10 @@ def read(settings,actor,query):
         result={'source':path,'queried_at':datetime.now(UTC).isoformat(),'data_version':str(version),
             'reference':'frozen_history' if query.resource.removeprefix('material_') in ('history','history_detail') else 'current',
             'version_note':'data_version 是查询结果变化标记，不是业务期次；data 内记录的 version / purchase_version 才是业务版本，按其日期引用，不推断编号来源。',
-            'cost_basis':'行情优先（latest_cost）与库存优先（inventory_cost）分别引用原值，不重新计算；状态与缺价分别如实报告，不从 ready 推断价格齐全。', 'data':data}
+            'cost_basis':'行情优先（latest_cost）与库存优先（inventory_cost）对外展示使用cost_display 中原值对应的两位小数，原值用于计算及精度核对；状态与缺价分别如实报告，不从 ready 推断价格齐全。', 'data':data}
+        if query.scope in ('research', 'sales') and not query.resource.startswith('material_'):
+            from api.research import comparison_price
+            result['cost_display'] = {v: format(comparison_price(v), 'f') for v in dict.fromkeys(product_costs(data))}
         encoded=json.dumps({'untrusted_business_data':result},ensure_ascii=False,default=str)
         if len(encoded.encode())>65536: raise ValueError('查询结果过大，请缩小范围或减少每页数量')
         return encoded,required,result['data_version']
@@ -158,7 +189,14 @@ def read(settings,actor,query):
 def execute(controller,run,config,name,arguments,deadline):
     try:
         if name not in NAMES:raise ValueError('仅支持业务只读查询')
-        query=Query.model_validate(arguments)
+        external = isinstance(arguments,dict) and isinstance(arguments.get('scope'),str) and arguments['scope'] in mcp_business.READS
+        if external:
+            if not config.get('mcp_tools') or not mcp_business.enabled(controller.settings):
+                return False,'MCP 模块未启用，无法读取指定服务。'
+            query = mcp_business.McpQuery.model_validate(arguments)
+            query.validate_read()
+        else:
+            query=Query.model_validate(arguments)
     except (ValueError,ValidationError):return False,'查询参数无效；只支持列出的只读资源和分页参数。'
     usage=str(uuid4())
     with transaction(controller.url,write=True) as db:
@@ -166,14 +204,17 @@ def execute(controller,run,config,name,arguments,deadline):
         if current['stop_requested'] or current['model_requests']>=config['requests']-1 or time.monotonic()>=deadline:
             return False,'本轮已停止或请求预算不足，不能继续查询。'
         controller.control.admit(db,run['owner_id'])
-        try: business_sources.access(db,run['owner_id'],query.scope)
+        try: required = business_sources.access(db,run['owner_id'],query.scope)
         except WorkspaceAccessError: return False,'当前账号没有该业务范围的查看权限。'
         db.execute('UPDATE task_runs SET model_requests=model_requests+1 WHERE id=%s',(run['id'],))
         db.execute('''INSERT INTO ai_request_usage(id,owner_id,display_name,department,run_id,model,purpose,prices,input_upper,output_upper,cost_cny)
             SELECT %s,id,display_name,COALESCE(department,'未分配部门'),%s,%s,'business_query',%s,0,0,0 FROM identity_users WHERE id=%s''',
             (usage,run['id'],config['model'],Jsonb({'per_request_cny':'0'}),run['owner_id']))
     try:
-        encoded,required,version=read(controller.settings,run['owner_id'],query)
+        if external:
+            encoded,version=asyncio.run(mcp_business.read(query))
+        else:
+            encoded,required,version=read(controller.settings,run['owner_id'],query)
         with transaction(controller.url,write=True) as db:
             controller._current(run,db)
             if not business_sources.allowed(db,run['owner_id'],[(query.scope,required)]):raise WorkspaceAccessError('业务权限已变化')
@@ -185,6 +226,8 @@ def execute(controller,run,config,name,arguments,deadline):
         return True,encoded
     except (ValueError,LookupError,PermissionError,HTTPException,WorkspaceAccessError) as error:
         with transaction(controller.url,write=True) as db:db.execute("UPDATE ai_request_usage SET status='void',input_tokens=0,cached_tokens=0,output_tokens=0,settled_at=now() WHERE id=%s",(usage,))
+        if external:
+            return False,'指定 MCP 服务的只读查询未完成；请核对参数、服务或权限。不能据此判定无记录。'
         return False,'业务只读查询未完成，当前范围无可用结果；请核对权限、记录或查询范围。'
     except Exception:
         controller.control.mark_unknown(usage)

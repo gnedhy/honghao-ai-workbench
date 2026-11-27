@@ -3,8 +3,8 @@ import {createClientId} from '../clientId';
 import {useUnsavedChanges} from '../components/Interaction';
 import type {Submission} from './useChatWorkspace';
 
-export function useMessageDraft(binding:string,request:Omit<Submission,'content'|'key'>,accept:(value:Submission)=>Promise<unknown>,onAccessLost:(error:unknown)=>boolean,files?:{dirty:boolean;busy:boolean;pending:boolean}) {
-  const [value,setValue]=useState('');
+export function useMessageDraft(binding:string,request:Omit<Submission,'content'|'key'>,accept:(value:Submission)=>Promise<unknown>,onAccessLost:(error:unknown)=>boolean,files?:{dirty:boolean;busy:boolean;pending:boolean},initialValue='') {
+  const [value,setValue]=useState(initialValue);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [unknown,setUnknown]=useState(false);
@@ -17,11 +17,11 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
     previous.current=binding;
     const acceptedNew=running.current&&pending.current?.conversationId===null&&request.conversationId!==null;
     const submitted=pending.current?.content;
-    setValue(current=>acceptedNew&&current.trim()!==submitted?current:'');
+    setValue(current=>acceptedNew&&current.trim()!==submitted?current:initialValue);
     setError('');setUnknown(false);pending.current=null;
-  }},[binding,request.conversationId]);
+  }},[binding,request.conversationId,initialValue]);
   useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
-  const leave=useUnsavedChanges(Boolean(value.trim())||unknown||Boolean(files?.dirty),busy||Boolean(files?.busy),'本次消息尚未确认提交。放弃后将离开当前草稿，服务器已接受的记录会保留。','workbench-before-leave');
+  const leave=useUnsavedChanges(Boolean(value.trim())&&value!==initialValue||unknown||Boolean(files?.dirty),busy||Boolean(files?.busy),'本次消息尚未确认提交。放弃后将离开当前草稿，服务器已接受的记录会保留。','workbench-before-leave');
   const submit=async()=>{
     if(running.current||files?.busy||files?.pending||(!pending.current&&!value.trim()))return false;
     running.current=true;setBusy(true);setError('');

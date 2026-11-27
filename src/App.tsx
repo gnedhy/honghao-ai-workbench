@@ -17,8 +17,8 @@ import { ProfileDialog } from "./components/ProfileDialog";
 import { knowledgeItems } from "./data";
 import {searchRecords,type SearchRecord} from './chat/searchRecords';
 import type {FileVersion} from './chat/WorkspaceFiles';
-import {ConversationScreen} from './screens/ConversationScreen';
-import WorkbenchChatLauncher from './chat/WorkbenchChat';
+import {ConversationScreen,type ReplyDraft} from './screens/ConversationScreen';
+import WorkbenchChatLauncher,{useAssistantWindow,type AssistantView} from './chat/WorkbenchChat';
 import { KnowledgeScreen } from "./screens/KnowledgeScreen";
 import { TaskBoardScreen } from "./screens/TaskBoardScreen";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
@@ -80,12 +80,14 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     // Revoke in-flight answer reads immediately; gaining access preserves ordinary feedback.
     setFeedbackAccess({chat:enabledModules.chat,revision:feedbackAccess.revision+Number(!enabledModules.chat)});
   }
-  const [assistant,setAssistant]=useState<null|'closed'|'floating'|'full'>(null);
-  const assistantLauncher=useRef<HTMLButtonElement>(null);
+  const {view:assistant,move:setAssistant,host:assistantHost,launcher:assistantLauncher}=useAssistantWindow();
+  const resumeAssistant=useRef<AssistantView>('floating');
   const [section, setSection] = useState<Section>("workbench");
   const [fileLibraryOpen,setFileLibraryOpen]=useState(false);
   const [skillsOpen,setSkillsOpen]=useState(false);
   const [creationSkill,setCreationSkill]=useState<import('./chat/Skills').Skill|null>(null);
+  const [replyDraft,setReplyDraft]=useState<ReplyDraft|null>(null);
+  const previousReply=useRef<ReplyDraft|null>(null);
   const [libraryFiles,setLibraryFiles]=useState<FileVersion[]|null>(null);
   const consumeLibraryFiles=useCallback(()=>setLibraryFiles(null),[]);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -121,31 +123,43 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [projectDialog, setProjectDialog] = useState<string | null | undefined>(undefined);
   const [serviceConnection, setServiceConnection] = useState<ServiceConnection>({ state: "checking" });
   const permissions = JSON.stringify([currentUser.is_system_admin, currentUser.ai_enabled, currentUser.scope_levels,currentUser.disabled_workbenches]);
+  const priorQuestions=useMemo(()=>new Map<string,{label:string;draft:string}>(),[currentUser.id,permissions,enabledModules.chat,enabledModules.tasks]);
   const workspace = useChatWorkspace(currentUser.id,permissions+JSON.stringify(enabledModules),enabledModules.chat,enabledModules.tasks,serviceConnection.state==='online',conversationView,selectedConversationId,value=>{
-    if(value.conversation && conversationViewRef.current==='new' && selectedConversationIdRef.current===null){setSelectedConversationId(value.conversation.id);setConversationView('existing');}
+    if(value.conversation)setReplyDraft(null);
+    if(value.conversation && conversationViewRef.current==='new' && selectedConversationIdRef.current===null){setSelectedConversationId(value.conversation.id);setConversationView('existing');if(assistantHost.current?.classList.contains('is-floating')&&!assistantHost.current.inert)setAssistant('modal');}
     if(value.task)setSelectedTaskId(value.task.id);
   },()=>onSessionInvalid?.());
   const {projects,conversations,tasks,messages,messagesState,projectAssociation,state:workbenchDataState}=workspace;
   useEffect(()=>{if(!enabledModules.chat){setProjectDialog(undefined);setSelectedConversationId(null);setConversationView('new');setCurrentProjectId(null);}if(!enabledModules.tasks)setSelectedTaskId(null);},[enabledModules.chat,enabledModules.tasks]);
   useEffect(() => {
+    if(!enabledModules.tasks||!enabledModules.chat||(replyDraft&&replyDraft.access!==permissions)){setReplyDraft(null);previousReply.current=null;}
+    if(previousReply.current?.access!==permissions)previousReply.current=null;
     if (!enabledModules.library) {setFileLibraryOpen(false);setLibraryFiles(null);}
     if (!enabledModules.skills) setCreationSkill(null);
     if (!enabledModules.skills && !enabledModules.mcp) setSkillsOpen(false);
-  }, [enabledModules.library,enabledModules.skills,enabledModules.mcp]);
+  }, [enabledModules.library,enabledModules.skills,enabledModules.mcp,enabledModules.tasks,enabledModules.chat,permissions]);
+  useEffect(()=>{
+    if(replyDraft&&workspace.state==='ready'&&!conversations.some(row=>row.id===replyDraft.conversation))setReplyDraft(null);
+  },[replyDraft,workspace.state,conversations]);
   const visibleWorkbenchStatuses = workbenchStatuses.filter(item => workbenchAllowed(currentUser,item.id));
   const workbenchViewState = workbenchRegistryState === "error" && visibleWorkbenchStatuses.length ? "ready" : workbenchRegistryState;
   const {feedbackOpen,feedbackDraft,feedbackUnread,openFeedback,closeFeedback,setFeedbackDraft,refreshUnread}=useAppFeedback(currentUser.id);
 
-  const activeWorkbenchId = section === "workbench" && openedWorkbenchId === selectedWorkbenchId && workbenchViewState === "ready" && visibleWorkbenchStatuses.some(item => item.id === openedWorkbenchId && item.mode === "active") ? openedWorkbenchId : null;
+  const activeWorkbenchId = (section === "workbench" || assistant==='session') && enabledModules.workbench && openedWorkbenchId === selectedWorkbenchId && workbenchViewState === "ready" && visibleWorkbenchStatuses.some(item => item.id === openedWorkbenchId && item.mode === "active") ? openedWorkbenchId : null;
 
   const assistantAllowed=Boolean(activeWorkbenchId&&enabledModules.chat&&!workspace.denied);
   const assistantContext=activeWorkbenchId?workbenchContext(activeWorkbenchId,{procurement:procurementPage,research:researchPage,sales:salesPage}):'';
   useEffect(()=>{if(!assistantAllowed)setAssistant(null);},[assistantAllowed]);
-  const closeAssistant=()=>{setAssistant('closed');requestAnimationFrame(()=>assistantLauncher.current?.focus({preventScroll:true}));};
+  const closeAssistant=()=>{resumeAssistant.current=assistant==='full'?'full':conversationView==='existing'?'modal':'floating';setAssistant('closed');requestAnimationFrame(()=>assistantLauncher.current?.focus({preventScroll:true}));};
   const openAssistant=async()=>{
     if(!assistantAllowed)return;
-    if(!assistant){if(!await confirmWorkbenchLeave())return;workspace.discardDraft();setSelectedConversationId(null);setConversationView('new');setSelectedTaskId(null);setCurrentProjectId(null);setConversationMode('聊天');}
-    setMobileOpen(false);void closeContext();setAssistant('floating');
+    if(!assistant){if(!await confirmWorkbenchLeave())return;setReplyDraft(null);workspace.discardDraft();setSelectedConversationId(null);setConversationView('new');setSelectedTaskId(null);setCurrentProjectId(null);setConversationMode('聊天');}
+    setMobileOpen(false);void closeContext();setAssistant(assistant==='closed'?(conversationView==='existing'&&resumeAssistant.current==='floating'?'modal':resumeAssistant.current):'floating');
+  };
+  const startAssistant=(draft:string)=>{
+    if(selectedConversationId)priorQuestions.set(selectedConversationId,{label:assistantContext,draft});
+    workspace.discardDraft();setSelectedConversationId(null);setConversationView('new');setSelectedTaskId(null);
+    setReplyDraft(null);setCurrentProjectId(null);setConversationMode('聊天');setSection('workbench');setAssistant('floating');void closeContext();
   };
   const selectedConversation = conversations.find((conversation) => conversation.id === selectedConversationId) ?? null;
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? (section==='tasks'&&tasks.length===1?tasks[0]:null);
@@ -318,6 +332,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   };
 
   const showSection = (next: Section) => {
+    setReplyDraft(null);
     setAssistant(null);
     setSection(next);
     setFileLibraryOpen(false);setSkillsOpen(false);
@@ -328,12 +343,15 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     closeContext();
   };
 
+  function changeWorkbenchPage<Page>(change:(page:Page)=>void) {
+    return afterLeave((page:Page)=>{setAssistant(null);change(page);});
+  }
   const openProject=afterLeave((id:string|null)=>{workspace.discardDraft();setProjectDialog(id);});
   return (
     <ModuleAccess.Provider value={enabledModules}><div className={contextLayoutOpen && !skillsOpen ? "app-shell has-context" : "app-shell"}>
-      <Sidebar loadHelpContent={fetchJson}
+      <div style={{display:"contents"}} inert={assistant==='modal'}><Sidebar loadHelpContent={fetchJson}
         currentUser={currentUser}
-        activeSection={assistant==='full'?'chat':section}
+        activeSection={section}
         skillsOpen={skillsOpen} onSkillsOpen={async()=>{if(section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setSkillsOpen(true);}}
         fileLibraryOpen={fileLibraryOpen&&enabledModules.library}
         onFileLibraryOpen={async()=>{if(fileLibraryOpen||section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setFileLibraryOpen(true);}}
@@ -346,13 +364,13 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         projectSummaries={workspace.projectSummaries}
         enabledModules={enabledModules}
         environment={runtimeEnvironment}
-        openedWorkbenchId={assistant==='full'?null:activeWorkbenchId}
+        openedWorkbenchId={section==='workbench'?activeWorkbenchId:null}
         salesPage={salesPage}
-        onSalesPageChange={afterLeave(setSalesPage)}
+        onSalesPageChange={changeWorkbenchPage(setSalesPage)}
         researchPage={researchPage}
-        onResearchPageChange={afterLeave(setResearchPage)}
+        onResearchPageChange={changeWorkbenchPage(setResearchPage)}
         procurementPage={procurementPage}
-        onProcurementPageChange={afterLeave(setProcurementPage)}
+        onProcurementPageChange={changeWorkbenchPage(setProcurementPage)}
         onSectionChange={afterLeave(showSection)}
         onNewConversation={afterLeave(()=>newConversation())}
         onConversationOpen={afterLeave((id,fromProject)=>openConversation(id,undefined,fromProject))}
@@ -372,26 +390,43 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onOpenArchived={() => { setProfileOpen(false); setMobileOpen(false); setSettingsOpen('conversations'); }}
         onOpenProfile={() => { setProfileOpen(false); setPersonalProfileOpen(true); }}
         onLogout={afterLeave(onLogout)}
-      />
+      /></div>
       <div style={{display:"contents"}} inert={mobileOpen}>
       {(moduleRegistryState === "loading" || moduleRegistryState === "error" && !moduleStatuses.length) && <main className="app-main">{moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取模块状态"/> : <PageState error className="workspace-detail-empty"><strong>模块状态不可用</strong><p>请重新加载页面后重试。</p><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></PageState>}</main>}
       {(moduleRegistryState === "error" && moduleStatuses.length > 0 || workbenchRegistryState === "error" && visibleWorkbenchStatuses.length > 0) && <PageState error className="app-registry-status" onRetry={() => setRegistryRetry(value => value + 1)}>状态刷新失败，当前保留上次确认的入口和未保存输入。</PageState>}
       {(moduleRegistryState === "ready" || moduleRegistryState === "error" && moduleStatuses.length > 0) && !MODULE_IDS.some(id => enabledModules[id]) && <main className="app-main"><EmptyState icon={ShieldCheck} className="workspace-detail-empty" title="暂无可用模块">请联系管理员确认访问范围。</EmptyState></main>}
-      {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div className={section==='workbench'?`workbench-chat-host is-${assistant}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} grantKey={permissions} admin={currentUser.is_system_admin}
+      {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div ref={assistantHost} onClick={event=>{if(assistant==='modal'&&event.target===event.currentTarget)closeAssistant();}} role={assistant==='modal'?'dialog':undefined} aria-modal={assistant==='modal'||undefined} aria-label={assistant==='modal'?'工作台问答':undefined} className={section==='workbench'?`workbench-chat-host is-${assistant}${assistant==='closed'?' is-'+resumeAssistant.current:''}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} grantKey={permissions} admin={currentUser.is_system_admin}
+        replyDraft={replyDraft?.access===permissions&&conversationView==='new'&&conversationMode==='工作'&&enabledModules.tasks?replyDraft:null}
+        onNewReplyWork={afterLeave(seed=>{
+          const saved=previousReply.current;
+          newConversation(conversationProjectId);setConversationMode('工作');
+          setReplyDraft(saved?.answer===seed.answer&&saved.access===permissions?{...seed,value:saved.value}:seed);
+          previousReply.current=null;
+        })}
+        onReturnToChat={async (value,otherChanges)=>{
+          if(otherChanges&&!await confirmWorkbenchLeave())return;
+          if(replyDraft){previousReply.current={...replyDraft,value};openConversation(replyDraft.conversation);}
+        }}
         onOpenSource={async scope=>{if(!await confirmWorkbenchLeave())return;showSection('workbench');setSelectedWorkbenchId(scope);setOpenedWorkbenchId(scope);setProcurementPage('materials');setResearchPage('products');setSalesPage('calculate');}}
-        workbenchChat={assistantAllowed&&assistant?{label:assistantContext,presentation:assistant,close:closeAssistant,expand:()=>setAssistant('full'),restore:()=>setAssistant('floating')}:undefined}
+        savedDraft={selectedConversationId?priorQuestions.get(selectedConversationId):undefined}
+        workbenchChat={assistantAllowed&&assistant?{label:assistantContext,presentation:assistant,close:closeAssistant,maximize:()=>setAssistant('full'),
+          restore:()=>{setSection('workbench');setAssistant('modal');void closeContext();},
+          openSession:()=>{setSection('chat');setAssistant('session');},
+          start:startAssistant,recent:conversations.filter(row=>!row.archived&&priorQuestions.get(row.id)?.label===assistantContext).reverse(),
+          reopen:afterLeave(id=>{setSelectedConversationId(id);setConversationView('existing');setSelectedTaskId(null);setConversationMode(conversations.find(row=>row.id===id)?.mode==='work'?'工作':'聊天');setAssistant('modal');})
+        }:undefined}
         skillsOpen={skillsOpen&&(enabledModules.skills||enabledModules.mcp)} creationSkill={creationSkill} onCreationConsumed={()=>setCreationSkill(null)} onCreateSkill={skill=>{newConversation();setConversationMode('工作');setCreationSkill(skill);}} fileLibraryOpen={fileLibraryOpen&&enabledModules.library}
         libraryFiles={libraryFiles} onLibraryFilesConsumed={consumeLibraryFiles}
         onLibraryNew={async(files,mode)=>{if(!await confirmWorkbenchLeave())return;newConversation();setConversationMode(mode);setLibraryFiles(files);}}
         ownerId={currentUser.id} view={conversationView} conversationId={selectedConversationId} conversationTitle={conversationTitle} mode={conversationMode}
-        onModeChange={async mode=>{if(conversationView==='new'&&(assistant||await confirmWorkbenchLeave())){if(!assistant)workspace.discardDraft();if(conversationView==='new'&&mode==='聊天')setCurrentProjectId(null);setConversationMode(mode);}}}
+        onModeChange={async mode=>{if(conversationView==='new'&&(assistant||await confirmWorkbenchLeave())){if(!assistant)workspace.discardDraft();setReplyDraft(null);if(conversationView==='new'&&mode==='聊天')setCurrentProjectId(null);setConversationMode(mode);}}}
         onEntryMode={setConversationMode}
         projects={projects} projectId={conversationProjectId} task={conversationTask} tasks={conversationTasks} tasksEnabled={enabledModules.tasks&&workspace.tasksAvailable}
         onTaskChange={afterLeave(id=>{workspace.discardDraft();setSelectedTaskId(id);})}
-        workspace={workspace} onProjectChange={async id=>{if(!await confirmWorkbenchLeave())return;workspace.discardDraft();if(conversationView==='existing'&&selectedConversation)projectAssociation.change(selectedConversation,id);else setCurrentProjectId(id);}}
+        workspace={workspace} onProjectChange={async id=>{if(replyDraft&&conversationView==='new'){setCurrentProjectId(id);return;}if(!await confirmWorkbenchLeave())return;workspace.discardDraft();if(conversationView==='existing'&&selectedConversation)projectAssociation.change(selectedConversation,id);else setCurrentProjectId(id);}}
         onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
-      {section === "workbench" && enabledModules.workbench && <div className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);setProcurementPage("dashboard");})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} salesPage={salesPage} onSalesPageChange={afterLeave(setSalesPage)} researchPage={researchPage} onResearchPageChange={afterLeave(setResearchPage)} procurementPage={procurementPage} onProcurementPageChange={setProcurementPage} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
+      {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);setProcurementPage("dashboard");})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} salesPage={salesPage} onSalesPageChange={afterLeave(setSalesPage)} researchPage={researchPage} onResearchPageChange={afterLeave(setResearchPage)} procurementPage={procurementPage} onProcurementPageChange={setProcurementPage} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
       {section === 'tasks' && enabledModules.tasks && !workspace.denied && <TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
         detailContainer={taskDetailsContainer} runId={selectedTaskRunId} onRunChange={afterLeave(setSelectedTaskRunId)} onTaskSaved={workspace.taskSaved}
         chatEnabled={enabledModules.chat} onNewTask={afterLeave(projectId=>{newConversation(projectId);setConversationMode('工作');})} onDataRetry={()=>void workspace.reload().catch(()=>{})} onSelectedTaskChange={afterLeave(task=>{setSelectedTaskId(task.id);setSelectedTaskRunId(null);})}

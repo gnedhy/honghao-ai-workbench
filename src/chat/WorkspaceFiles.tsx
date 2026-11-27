@@ -145,7 +145,7 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
         <Upload size={24} aria-hidden="true"/><strong>{reading?'正在读取文件…':dragging?'松开以添加文件':'点击选择或拖入文件'}</strong>
         <small className="workspace-file-limits">{limits?<>单文件最多 {size(limits.file_bytes)} · 每次最多 {limits.batch_files} 个</>:error?'上传要求暂不可用':'正在读取上传要求…'}</small>
       </button>
-      <details inert={!limits} key={entries.length>0?1:0} className="upload-guide"><summary>支持的文件格式</summary>{limits&&uploadFormats(limits.extensions)}</details>
+      <details inert={!limits} key={entries.length>0?1:0} className="upload-guide fold"><summary>支持的文件格式</summary>{limits&&uploadFormats(limits.extensions)}</details>
 
       {entries.length>0&&<section aria-label="本次选取"><h3>已选文件</h3><ul className="workspace-file-list">{entries.map(row=><li key={row.id}><LibraryIcon name={fileGlyph(fileName(row.path).split('.').pop()??'')} size={32}/><div><span title={row.path}>{row.path}</span><small>{row.version?`v${row.version.version} · 已保存`:`${size(row.local?.size??0)} · ${row.error?'上传失败':'待上传'}`}</small>{row.error&&<p role="alert">{row.error}</p>}</div>{removeButton(row,15)}</li>)}</ul></section>}
       {pending.length>0&&<label className="workspace-file-check"><input type="checkbox" checked={append} disabled={busy} onChange={e=>{setAppend(e.target.checked);batch.current=null;}}/>同名文件有改动时追加新版本，保留原版本</label>}

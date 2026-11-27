@@ -6,11 +6,7 @@ dialog.workspace-file-dialog[class][open] {inset:0;margin:auto;width:min(560px,c
 .upload-guide[open] summary::after {transform:rotate(225deg);}
 @media (prefers-reduced-motion:no-preference) {
   .upload-guide summary::after {transition:transform var(--motion-enter) var(--ease-out);}
-  @supports (interpolate-size:allow-keywords) and selector(::details-content) {
-    .upload-guide::details-content {interpolate-size:allow-keywords;display:flow-root;overflow:clip;block-size:0;opacity:0;
-      transition:block-size var(--motion-enter) var(--ease-out),opacity var(--motion-enter) var(--ease-out),content-visibility var(--motion-enter) allow-discrete;}
-    .upload-guide[open]::details-content {block-size:auto;opacity:1;}
-  }
+
 }
 .upload-formats {display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;margin:4px 0 2px;padding-top:14px;border-top:1px solid var(--border);}
 .upload-formats>div {display:grid;position:relative;align-content:start;padding-left:40px;}

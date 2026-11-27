@@ -21,7 +21,7 @@ const chromeIcons = new Set([
   "ellipsis", "eye", "eye-off", "file-input", "file-output", "file-pen-line",
   "file-text", "file-up", "files", "flask-conical", "folder-closed", "folder-kanban",
   "folder-open", "funnel-x", "gauge", "git-branch", "grip-vertical", "image-plus",
-  "info", "key-round", "library-big", "lightbulb", "list", "list-filter",
+  "info", "key-round", "library-big", "lightbulb", "list", "list-filter", "list-plus",
   "loader-circle", "lock-keyhole", "log-out", "menu", "message-circle", "minus", "mouse-pointer-2",
   "newspaper", "notebook-pen", "package", "package-check", "panel-right-close", "panel-right-open",
   "panels-top-left", "pen-line", "pencil", "pencil-ruler", "pin", "pin-off",
@@ -30,7 +30,7 @@ const chromeIcons = new Set([
   "sliders-horizontal", "square", "square-pen", "tags", "target", "terminal",
   "thumbs-down", "thumbs-up", "trash-2", "trending-down", "trending-up", "triangle-alert",
   "undo-2", "upload", "user-round", "users", "wand-sparkles", "workflow",
-  "x",
+  "chevron-first", "x",
 ]);
 const require = createRequire(import.meta.url);
 let chromeSprite: string;
@@ -38,6 +38,7 @@ let chromeSprite: string;
 export default defineConfig({
   plugins: [react(), {
     name: "compact-static-icon-keys",
+    enforce: "pre",
     apply: "build",
     buildStart() {
       const {icons} = require("lucide-react") as typeof import("lucide-react");
@@ -51,10 +52,21 @@ export default defineConfig({
       chromeSprite = this.emitFile({type:"asset", name:"ui-controls.svg", source:
         '<svg xmlns="http://www.w3.org/2000/svg">' + symbols.join("") + '</svg>'});
     },
-    resolveId(id) {
+    resolveId(id, importer) {
+      // Give production chunks direct ESM bindings to React's own JSX functions.
+      // Bind app hooks directly to the same React instance, just like the JSX helpers.
+      if (id === "react" && importer?.replaceAll("\\", "/").includes("/src/") && !importer.includes("node_modules")) return "\0react-bindings";
+      if (id === "react/jsx-runtime" && importer !== "\0jsx-runtime-bindings") return "\0jsx-runtime-bindings";
       if (id === "virtual:ui-icon-node") return "\0ui-icon-node";
     },
     load(id) {
+      if (id === "\0react-bindings") return `import React from "react";
+        export default React;
+        export const { Component, Fragment, StrictMode, Suspense, createContext, forwardRef, lazy, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, useReducer, createElement, startTransition } = React;`;
+      if (id === "\0jsx-runtime-bindings") return `import runtime from "react/jsx-runtime";
+        export const { Fragment, jsx } = runtime;
+        ${require("react/jsx-runtime").jsx === require("react/jsx-runtime").jsxs ? "export { jsx as jsxs };" : "export const jsxs = runtime.jsxs;"}
+        export default runtime;`;
       if (id === "\0ui-icon-node") return `import make from "lucide-react/dist/esm/createLucideIcon.mjs";
         const sheet = import.meta.ROLLUP_FILE_URL_${chromeSprite};
         export const iconNode = name => [["use", { href: sheet + "#" + name, key: "0" }]];

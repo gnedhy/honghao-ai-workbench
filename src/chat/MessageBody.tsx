@@ -1,5 +1,5 @@
 import {memo,useMemo,useRef,useState,type ReactNode} from 'react';
-import {Check,Copy} from 'lucide-react';
+import {Check,Copy,ListPlus} from 'lucide-react';
 import Markdown from 'react-markdown';
 import {markdownPlugins} from './markdownPlugins';
 
@@ -18,7 +18,7 @@ function ReplyImage({src,alt,onPreview}:{src?:string;alt?:string;onPreview:()=>v
   return <><button type="button" aria-label={`放大预览：${alt||'图片'}`} onClick={onPreview} className="reply-image"><img src={src} alt={alt||'搜索结果图片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/></button></>;
 }
 
-export default memo(function MessageBody({content,pending=false,children,messageId,rating,evidence,onAccessLost,onOpenSource}:{content:string;pending?:boolean;children?:ReactNode;messageId?:string;rating?:Rating|null;evidence?:boolean;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void}) {
+export default memo(function MessageBody({content,pending=false,children,messageId,rating,evidence,onAccessLost,onOpenSource,onNewWork}:{content:string;pending?:boolean;children?:ReactNode;messageId?:string;rating?:Rating|null;evidence?:boolean;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void;onNewWork?:()=>void}) {
   const [preview,setPreview]=useState<{src:string;alt:string}|null>(null);
   const components=useMemo<NonNullable<import('react-markdown').Options['components']>>(()=>({
       table:({children})=><div className="message-body__table" role="region" aria-label="回复表格" tabIndex={0}><table>{children}</table></div>,
@@ -37,6 +37,7 @@ export default memo(function MessageBody({content,pending=false,children,message
     {preview&&<ImagePreview {...preview} onClose={()=>setPreview(null)}/>}
     {children}
     {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
-    {!pending&&<div className="message-body__actions"><button className="icon-button message-body__copy" type="button" aria-label="复制回复" title={feedback||'复制回复'} onClick={()=>void copy()}>{feedback==='已复制'?<Check size={14}/>:<Copy size={14}/>}</button><span className="sr-only" role="status">{feedback}</span>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}</div>}
+    {!pending&&<div className="message-body__actions"><button className="icon-button message-body__copy" type="button" aria-label="复制回复" title={feedback||'复制回复'} onClick={()=>void copy()}>{feedback==='已复制'?<Check size={14}/>:<Copy size={14}/>}</button><span className="sr-only" role="status">{feedback}</span>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
+      {onNewWork&&<><span className="reply-action-divider" aria-hidden="true"/><button type="button" className="icon-button reply-new-work" title="用这段对话新建工作" onClick={onNewWork}><ListPlus size={16} aria-hidden="true"/>新建工作</button></>}</div>}
   </div>;
 });

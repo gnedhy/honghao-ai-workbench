@@ -141,7 +141,13 @@ def _table_evidence(db, source_path_map: dict[str, str] | None = None, *, includ
             selected = sql.SQL('*') if include_generated else sql.SQL(',').join(map(sql.Identifier,columns[table]))
             with db.cursor(name="snapshot_rows") as cursor:
                 cursor.itersize = 128
-                cursor.execute(sql.SQL('SELECT {} FROM public.{} ORDER BY _order').format(selected,sql.Identifier(table)))
+                # Handoff tables use their business keys instead of a generated row order.
+                order_columns = {
+                    'ai_reply_work_contexts': ('conversation_id',),
+                    'ai_reply_work_sources': ('conversation_id', 'query_id'),
+                }.get(table, ('_order',))
+                order = sql.SQL(',').join(map(sql.Identifier, order_columns))
+                cursor.execute(sql.SQL('SELECT {} FROM public.{} ORDER BY {}').format(selected,sql.Identifier(table),order))
                 digest = hashlib.sha256()
                 count = 0
                 for row in cursor:

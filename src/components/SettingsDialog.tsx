@@ -1,3 +1,4 @@
+import {useStaticJson} from '../useStaticJson';
 import {aiScopes,mcpScopes} from '../moduleAccess';
 import {PersonalizationSettingsPanel} from '../personalization/Personalization';
 import {AIConfigSettings} from './AIConfigSettings';
@@ -88,30 +89,6 @@ const ACCESS_LEVELS: { id: AccessLevel; label: string; summary: string }[] = [
   { id: 4, label: "管理", summary: "包含编辑权限，可执行授权范围内的管理操作。" },
 ];
 
-const AUDIT_LABELS: Record<string, string> = {
-  "login.succeeded": "登录成功",
-  "login.failed": "登录失败",
-  "field.policy.updated": "修改敏感字段策略",
-  "field.created": "新增敏感字段",
-  "user.created": "创建账号",
-  "user.updated": "修改账号",
-  "user.profile.updated": "修改用户资料",
-  "user.departments.updated": "调整人员部门归属",
-  "department.created": "新增部门",
-  "department.updated": "调整部门",
-  "department.deleted": "删除部门",
-  "password.reset": "管理员重置初始密码并退出账号会话",
-  "password.changed": "本人修改密码并退出全部会话",
-  "password.wrong": "修改密码：当前密码校验失败",
-  "password.limited": "修改密码：触发尝试限制",
-  "password.same": "修改密码：新旧密码相同",
-  "module.mode.off": "关闭功能模块",
-  "module.mode.prototype": "切换功能模块为原型",
-  "module.mode.active": "启用功能模块",
-  "workbench.mode.off": "关闭职能工作台",
-  "workbench.mode.prototype": "切换职能工作台为原型",
-  "workbench.mode.active": "启用职能工作台",
-};
 
 type SettingsDialogProps = {
   currentUser: CurrentUser;
@@ -392,10 +369,6 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   );
 }
 
-const AUDIT_TYPES = [
-  ["all", "全部类型"], ["security", "登录与安全"], ["accounts", "账号管理"],
-  ["permissions", "权限配置"], ["modules", "模块与工作台"], ["other", "其他"],
-] as const;
 function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; ownerId: string }) {
   const [changelog, setChangelog] = useState<ReactNode>(null);
   const [logError, setLogError] = useState(false);
@@ -439,6 +412,7 @@ function auditType(action: string) {
   return "other";
 }
 function AuditLog({ events }: { events: AuditEvent[] }) {
+  const [labels,error,retry]=useStaticJson<typeof import('./auditLabels.json')>(new URL('./auditLabels.json?no-inline',import.meta.url).href);
   const [category, setCategory] = useState("all");
   const [view, setView] = useState("paged");
   const [pageSize, setPageSize] = useState(25);
@@ -449,11 +423,13 @@ function AuditLog({ events }: { events: AuditEvent[] }) {
   const currentPage = Math.min(page, pages);
   const visible = view === "scroll" ? filtered : filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   useEffect(() => { root.current?.querySelector(".audit-list")?.scrollTo({ top: 0 }); }, [category, view, pageSize, currentPage]);
+  if(error)return <button type="button" onClick={retry}>重新读取日志说明</button>;
+  if(!labels)return <WorkbenchLoading local title="正在读取日志说明…"/>;
   const goToPage = (next: number) => setPage(next);
   return <section ref={root} className="admin-settings-section">
     <div className="admin-section-heading"><div><h2>审计日志</h2><p>仅记录操作主体、对象和时间，不保存正文及字段值。</p></div><span className="admin-count">最近 {events.length} 条</span></div>
     <div className="audit-toolbar">
-      <WorkbenchOptionMenu label="日志类型" value={category} options={AUDIT_TYPES.map(([value,label])=>({value,label}))} onSelect={value=>{setCategory(value);setPage(1);}}/>
+      <WorkbenchOptionMenu label="日志类型" value={category} options={labels.categories} onSelect={value=>{setCategory(value);setPage(1);}}/>
       <span className="audit-filter-count">{filtered.length} 条记录</span>
       <details className={`${procurementStyles.columnMenu} ${procurementStyles.displayMenu}`} onToggle={event=>positionWorkbenchDisplayMenu(event.currentTarget)}
         onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}
@@ -463,7 +439,7 @@ function AuditLog({ events }: { events: AuditEvent[] }) {
         {view === "paged" && <><span className={procurementStyles.menuLabel}>每页条数</span><div className={procurementStyles.ledgerMode} role="group" aria-label="日志每页条数">{[25, 50, 100].map(size => <button type="button" key={size} aria-pressed={pageSize === size} onClick={() => { setPageSize(size); setPage(1); }}>{size}</button>)}</div></>}
       </div></details>
     </div>
-    <div className="audit-list" tabIndex={0} role="region" aria-label="审计日志记录">{filtered.length === 0 ? <EmptyState icon={ClipboardList} className="settings-state" title="暂无该类型日志"/> : visible.map((event) => <div className="audit-row" key={event.id}><span className="audit-row__icon"><ClipboardList size={14} /></span><div><strong>{AUDIT_LABELS[event.action] ?? event.action}</strong><p>{event.actor_name ?? "未知账号"}</p><small className="audit-target">{({ user: "账号", account: "账号", field: "历史字段策略", session: "登录会话", module: "功能模块", workbench: "职能工作台" } as Record<string, string>)[event.target_type] ?? event.target_type} · {event.target_id}</small></div><time dateTime={event.created_at}><span>{formatDate(event.created_at)}</span><small>{new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit" }).format(new Date(event.created_at))}</small></time></div>)}</div>
+    <div className="audit-list" tabIndex={0} role="region" aria-label="审计日志记录">{filtered.length === 0 ? <EmptyState icon={ClipboardList} className="settings-state" title="暂无该类型日志"/> : visible.map((event) => <div className="audit-row" key={event.id}><span className="audit-row__icon"><ClipboardList size={14} /></span><div><strong>{(labels.actions as Record<string,string>)[event.action] ?? event.action}</strong><p>{event.actor_name ?? "未知账号"}</p><small className="audit-target">{(labels.targets as Record<string,string>)[event.target_type] ?? event.target_type} · {event.target_id}</small></div><time dateTime={event.created_at}><span>{formatDate(event.created_at)}</span><small>{new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit" }).format(new Date(event.created_at))}</small></time></div>)}</div>
     <footer className="audit-footer"><span>仅查看最近 200 条日志</span>{view === "paged" && filtered.length > 0 && <div className="audit-pagination" role="group" aria-label="日志分页"><button type="button" className="icon-button" aria-label="日志上一页" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}><ChevronLeft size={16} /></button><span aria-live="polite">{currentPage} / {pages}</span><button type="button" className="icon-button" aria-label="日志下一页" disabled={currentPage === pages} onClick={() => goToPage(currentPage + 1)}><ChevronRight size={16} /></button></div>}</footer>
   </section>;
 }

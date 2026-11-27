@@ -4,7 +4,7 @@ import type {Conversation,ConversationMessage,ConversationView,Project,TaskItem}
 import {useConversationProject} from './useConversationProject';
 
 type State='loading'|'ready'|'error';
-export type Submission = {steerRun?:string;sourceContext?:string;skillIds?:string[];executionMode?:import('../types').ExecutionMode;conversationId:string|null;projectId:string|null;mode:'chat'|'work';content:string;key:string;fileIds?:string[];selection?:{model:string;effort:string};taskId?:string};
+export type Submission = {sourceAnswer?:string;steerRun?:string;sourceContext?:string;skillIds?:string[];executionMode?:import('../types').ExecutionMode;conversationId:string|null;projectId:string|null;mode:'chat'|'work';content:string;key:string;fileIds?:string[];selection?:{model:string;effort:string};taskId?:string};
 export type Acceptance={message:ConversationMessage;task:TaskItem|null;conversation?:Conversation};
 const lost=(error:unknown)=>[401,403].includes((error as {status?:number}).status??0);
 function merge<T extends {id:string;revision?:number}>(current:T[],incoming:T[]) {
@@ -188,7 +188,7 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     const content=request.sourceContext?`当前工作台：${request.sourceContext}\n\n${request.content}`:request.content;
     const receipt:Acceptance=request.conversationId
       ? await submitConversation(request.conversationId,request.mode,content,request.key,request.taskId,owner,request.fileIds,request.executionMode,request.skillIds)
-      : await createConversationSubmission(request.content.length>28?request.content.slice(0,28)+'…':request.content,request.projectId,request.mode,content,request.key,owner,request.fileIds,request.executionMode,request.skillIds);
+      : await createConversationSubmission(request.content.length>28?request.content.slice(0,28)+'…':request.content,request.projectId,request.mode,content,request.key,owner,request.fileIds,request.executionMode,request.skillIds,request.sourceAnswer);
     if(!mounted.current||revoked.current||!binding.current.chat||request.mode==='work'&&!binding.current.tasksEnabled||binding.current.owner!==owner)return receipt;
     if(request.conversationId&&binding.current.conversationId!==request.conversationId)return receipt;
     if(receipt.conversation){listsRead.current?.abort();conversationSaved({...receipt.conversation,mode:receipt.message.mode});}

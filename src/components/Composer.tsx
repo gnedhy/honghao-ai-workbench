@@ -33,7 +33,7 @@ function GrowingDraft(props:ComponentProps<'textarea'> & {value:string;maxLength
   return <>{chat&&<div ref={probe.contentRef} className="draft-probe" aria-hidden="true">{props.value}</div>}
   <div className="draft-field" style={{height:Math.min(height,350)}}>
     <div ref={contentRef} aria-hidden="true">{props.value}</div>
-    <textarea {...props} ref={inline}/>
+    <textarea {...props} ref={inline} style={{overflowY:chat && probe.height < 2 ? 'hidden' : undefined}}/>
   </div>
   {(chat?probe.height>1:height>72)&&<button type="button" className="icon-button draft-expand" title="展开编辑" onClick={()=>setEditing(true)}><LibraryIcon name="expand" size={16}/></button>}
   {editing&&<Drawer title="编辑草稿" className="draft-editor" closeIcon="shrink" closeLabel="收起编辑" restoreFocus={()=>inline.current} onClose={finish}>
@@ -46,17 +46,18 @@ export function RemovableTag({label,action,icon,disabled,onRemove,busy,descripti
   label:string;action:string;icon:ReactNode;disabled:boolean;onRemove:()=>void;busy?:boolean;description?:string;
 }) {
   const glyph=<><span className="composer__project-icon-default">{icon}</span><span className="composer__project-icon-remove"><X size={10}/></span></>;
+  const text=<span>{label}</span>;
   const props={type:'button' as const,disabled,'aria-label':action,onClick:onRemove};
   if(description)return <span className="composer__project composer-plan-preview" title={description}>
-    <button {...props} className="composer__project-icon composer-plan-close">{glyph}</button><span>{label}</span>
+    <button {...props} className="composer__project-icon composer-plan-close">{glyph}</button>{text}
   </span>;
   return <button {...props} className="composer__project composer__project--selected" aria-busy={busy} title={action}>
-    <span className="composer__project-icon" aria-hidden="true">{glyph}</span><span>{label}</span>
+    <span className="composer__project-icon" aria-hidden="true">{glyph}</span>{text}
   </button>;
 }
 
 export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,steering,stopDisabled,projects,projectId,onProjectChange,busy,disabled,readOnly,projectSaving,contextInfo,modeControl,workActions,sourceContext,maxLength=10000,modelControl,fileControl,fileChips}: {
-  compact?:boolean;empty?:false|'new'|'workbench';mode:'聊天'|'工作';value:string;onChange:(value:string)=>void;onSubmit:()=>void;
+  compact?:boolean;empty?:boolean;mode:'聊天'|'工作';value:string;onChange:(value:string)=>void;onSubmit:()=>void;
   steering?:boolean;onStop?:()=>void;stopDisabled?:boolean;projects:Project[];projectId?:string|null;onProjectChange?:(id:string|null)=>void;busy?:boolean;disabled?:boolean;readOnly?:boolean;projectSaving:boolean;
   contextInfo?:ReactNode;modeControl?:ReactNode; workActions?:ReactNode;
   sourceContext?:ReactNode;
@@ -64,7 +65,6 @@ export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,stee
   modelControl?:ReactNode;fileControl?:ReactNode;fileChips?:ReactNode;
 }) {
   const work=mode==='工作';
-  const grow=empty==='new';
 
   const project=projects.find(project=>project.id===projectId);
   const availableProjects=projects.filter(project=>!project.removed);
@@ -76,23 +76,23 @@ export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,stee
   const text=value.trim();
   const canSubmit=text.length>0&&text.length<=maxLength&&!busy&&(steering||(!onStop&&!disabled&&!projectSaving));
   const sendLabel=steering?'发送本轮补充':work?'交给智能体执行':'发送消息';
-  const Input=grow?GrowingDraft:'textarea';
-  const input=<Input aria-label={work?'输入工作要求':'输入聊天消息'} placeholder={steering?'补充本轮要求…':work?empty?'描述任务目标和交付要求…':'补充信息，或输入下一步要求…':'向宏昊 AI 发送消息'} rows={compact?1:2}
+  const input=<GrowingDraft aria-label={work?'输入工作要求':'输入聊天消息'} placeholder={steering?'补充本轮要求…':work?empty?'描述任务目标和交付要求…':'补充信息，或输入下一步要求…':'向宏昊 AI 发送消息'} rows={compact?1:2}
       value={value} readOnly={readOnly} maxLength={maxLength} onChange={event=>onChange(event.target.value)} onKeyDown={event=>{
         if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();if(canSubmit)onSubmit();}
       }} />;
-  const submit=<>{steering&&text&&<button className="icon-button" type="button" disabled={!canSubmit} title={sendLabel} onClick={onSubmit}><ArrowUp size={16}/></button>}
+  const sendIcon=<ArrowUp size={16}/>;
+  const submit=<div className="draft-actions">{steering&&text&&<button className="icon-button" type="button" disabled={!canSubmit} title={sendLabel} onClick={onSubmit}>{sendIcon}</button>}
     <button className="round-action composer__submit" type="button" aria-busy={busy}
     aria-label={onStop?'停止执行':sendLabel} title={onStop?'停止回复':undefined}
     disabled={onStop?readOnly||stopDisabled:!canSubmit} onClick={onStop??onSubmit}>
-    {busy&&(!onStop||stopDisabled)?<LoaderCircle size={16} className="composer__busy"/>:onStop?<Square size={12} fill="currentColor"/>:<ArrowUp size={16}/>}
-  </button></>;
+    {busy&&(!onStop||stopDisabled)?<LoaderCircle size={16} className="composer__busy"/>:onStop?<Square size={12} fill="currentColor"/>:sendIcon}
+  </button></div>;
   return <div className="conversation-composer">
     {fileChips}
     <div className={`composer${compact?' composer--compact':''}`}>
       {sourceContext}{!empty&&work&&<div className="composer-tags">{contextInfo}</div>}
-      {!compact&&input}
-      <div className={compact?(grow?'chat-entry':'composer__compact-row'):'composer__toolbar'}>
+      {!compact&&<div className="draft-body">{input}</div>}
+      <div className={compact?'chat-entry':'composer__toolbar'}>
         {fileControl}{compact?input:!empty&&work&&projectControl}{!compact&&modeControl}{modelControl}{submit}
       </div>
     </div>

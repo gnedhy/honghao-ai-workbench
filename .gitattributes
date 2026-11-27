@@ -17,6 +17,9 @@ api/migrations/postgresql/0020_procurement_report_purchaser.sql -text whitespace
 # Migration 0021 was formally applied with CRLF; preserve its immutable checksum.
 api/migrations/postgresql/0021_price_reconciliation.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 
+# Preserve the byte hashes already recorded by the local integration upgrade.
+api/migrations/postgresql/005[124]_*.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
 # Check out the exact line endings in the bundled skill hash manifests.
 api/bundled_skills/** text=auto eol=lf
 api/bundled_skills/documents/** text=auto eol=crlf

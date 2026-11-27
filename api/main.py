@@ -319,6 +319,7 @@ class ConversationSubmission(BaseModel):
 
 
 class InitialConversationSubmission(ConversationSubmission):
+    source_answer_id: UUID | None = None
     task_id: None = None
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     project_id: str | None = None
@@ -1425,6 +1426,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     submission.mode,
                     submission.content,
                     str(submission.submission_key),
+                    source_answer_id=str(submission.source_answer_id) if submission.source_answer_id else None,
                     actor_id=actor["id"],file_ids=file_ids,execution_mode=submission.execution_mode,skill_ids=[str(value) for value in submission.skill_ids],
                 )
             except SubmissionConflictError as error:
@@ -1482,6 +1484,22 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             MessageResponse(**message)
             for message in request.app.state.database.list_messages(conversation_id, actor_id=current_user(request)["id"])
         ]
+
+    @app.post("/api/conversations/{conversation_id}/messages/{answer}/work-context/prepare")
+    def prepare_reply_context(conversation_id: str, answer: str, request: Request):
+        from api.reply_handoff import prepare
+        user = current_user(request)
+        require_feature("tasks", user)
+        return prepare(request.app.state.ai_runtime, user["id"], conversation_id, answer)
+
+    @app.get("/api/conversations/{conversation_id}/messages/{answer}/work-context")
+    def reply_work_context(conversation_id: str, answer: str, request: Request,
+                           end: int | None = None, turn: int | None = None, excerpt: bool = False):
+        user = current_user(request)
+        require_feature("tasks", user)
+        if any(value is not None and not 1 <= value <= 2147483647 for value in (end, turn)):
+            raise HTTPException(422, "Invalid turn")
+        return request.app.state.database.reply_history(conversation_id, answer, actor_id=user["id"], end=end, turn=turn, excerpt=excerpt)
 
     @app.get("/api/tasks", response_model=list[TaskResponse])
     def list_tasks(request: Request) -> list[TaskResponse]:
