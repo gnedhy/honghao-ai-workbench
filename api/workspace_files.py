@@ -25,6 +25,7 @@ from pypdf import PdfReader
 
 from api.database import _actor, _one, _resource, _rows, WorkspaceConflictError, WorkspaceNotFoundError, WorkspaceAccessError
 from api.postgres import transaction
+from api.file_delivery import fulfilled
 from api.raster_images import FORMATS as IMAGE_FORMATS, inspect_raster
 
 LIMITS = dict(file_bytes=20_000_000, batch_bytes=20_000_000*10, batch_files=10,
@@ -36,6 +37,10 @@ PUBLIC = 'id,project_id,kind,run_id,path,version,sha256,size_bytes,validation,cr
 
 
 class FileValidationError(ValueError):
+    pass
+
+
+class MissingDeliverable(FileValidationError):
     pass
 
 
@@ -470,7 +475,7 @@ class WorkspaceFiles:
                 'The platform already preserves every original and prior artifact version. Do not put backups, old versions or temporary files in outputs/. '
                 'Do not install packages or access network/business systems. Create valid nonempty DOCX/XLSX/PPTX when requested; '
                 'For an HTML report create a standalone UTF-8 .html document in outputs/ with readable labels, inline CSS and SVG or embedded images. Use native details for disclosure. Avoid scripts and external resources. '
-                'only validated files in outputs/ become downloadable artifacts. Use /opt/h07-artifacts/venv/bin/python for the installed document and PDF libraries; Python standard library is also available. '
+                'Only validated files in outputs/ become downloadable artifacts. For optional document libraries, check whether /opt/h07-artifacts/venv/bin/python exists before using it. '
                 'For Chinese PDFs, embed /usr/share/fonts/truetype/wqy/wqy-zenhei.ttc with reportlab TTFont; Noto CJK CFF outlines are unsupported. '
                 'Keep authoring commands short (under 2000 tokens each); split longer scripts across tool calls to stay within the reply budget. '
                 'For a skill, write outputs/<skill-name>/SKILL.md with its scripts/, assets/ and references/. '
@@ -519,8 +524,10 @@ class WorkspaceFiles:
             text,validation=inspect_content(name,raw);parsed.append((name,raw,text,validation))
         return parsed
 
-    def publish(self,run,cwd):
+    def publish(self,run,cwd,*,required=()):
         parsed=self.validate_outputs(cwd)
+        if not fulfilled(required, (name for name, _, _, _ in parsed)):
+            raise MissingDeliverable('本轮未生成要求交付的文件')
         with transaction(self.url,write=True) as db:
             _actor(db,run['owner_id'])
             current=_one(db,'SELECT status,stop_requested FROM task_runs WHERE id=%s AND owner_id=%s FOR UPDATE',(run['id'],run['owner_id']))
