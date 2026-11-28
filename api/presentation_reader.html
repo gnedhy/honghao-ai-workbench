@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@name@</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#edf0f2;color:#39454e;font:13px/1.5 system-ui,sans-serif}
+header{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px;background:#f9fafb;border-bottom:1px solid #d7dde1}
+button{font:inherit;color:inherit;background:transparent;border:0;border-radius:6px;cursor:pointer}
+header button{height:34px;min-width:34px}header button:hover,header button[aria-expanded=true]{background:#e5eaed}
+button:focus-visible,main:focus-visible{outline:2px solid #346b9e;outline-offset:-2px}button:disabled{opacity:.4;cursor:default}
+#toggle{display:grid;place-items:center}#counter,#scale{font-variant-numeric:tabular-nums;white-space:nowrap}
+.zoom{margin-left:auto;display:flex;align-items:center;gap:3px}.zoom button{font-size:18px}.zoom #scale{font-size:13px;min-width:54px}
+.layout{position:relative;display:flex;flex:1;min-height:0}
+nav{flex:0 0 clamp(116px,17vw,158px);overflow:auto;overscroll-behavior:contain;padding:9px;background:#f5f7f8;border-right:1px solid #d7dde1}
+nav:empty{visibility:hidden}
+nav button{display:grid;justify-items:center;gap:5px;padding:8px;width:100%;font-size:12px}
+nav img{display:block;width:100%;box-shadow:0 1px 4px #142d4126}nav button:hover{background:#e9edef}
+nav [aria-current=page]{color:#215985;background:#e0eaf2}nav [aria-current=page] img{outline:2px solid #507ba0;outline-offset:1px}
+main{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;padding:12px;scrollbar-gutter:stable;overflow-anchor:none}
+figure{margin:0 auto 18px;width:var(--slide-width,100%)}figure:last-child{min-height:100%;margin-bottom:0}
+figure img{display:block;width:100%;box-shadow:0 1px 5px #24344224}figcaption{text-align:center;margin-top:6px;color:#55636b;font-size:12px}
+@media(max-width:600px){header{padding:0 6px}header button{height:44px;min-width:44px}.zoom{gap:0}
+nav{position:absolute;z-index:1;inset:0 auto 0 0;width:min(160px,50%);box-shadow:4px 0 18px #263e511c}main{padding:8px}}
+</style>
+<header aria-label="幻灯片阅读工具">
+  <button id="toggle" type="button" aria-label="缩略图" title="缩略图" aria-controls="rail"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button>
+  <span id="counter"></span>
+  <div class="zoom">
+    <button id="minus" type="button" title="缩小" aria-label="缩小">−</button>
+    <button id="scale" type="button" title="适合宽度" aria-label="适合宽度">100%</button>
+    <button id="plus" type="button" title="放大" aria-label="放大">＋</button>
+  </div>
+</header>
+<div class="layout"><nav id="rail" aria-label="页面缩略图"></nav><main aria-label="幻灯片" tabindex="0">@slides@</main></div>
+<script nonce="@nonce@">
+const byId = id => document.getElementById(id);
+const viewer = document.querySelector('main'), slides = Array.from(viewer.children);
+const rail = byId('rail'), toggle = byId('toggle'), mobile = matchMedia('(max-width:600px)');
+const levels = [50,75,100,125,150,200];
+let current = 0, zoom = 2;
+function showRail(show) {
+  rail.hidden = !show;
+  toggle.setAttribute('aria-expanded', String(show));
+}
+function mark(index) {
+  rail.children[current]?.removeAttribute('aria-current');
+  current = index;
+  const thumbnail = rail.children[index];
+  thumbnail.setAttribute('aria-current','page');
+  byId('counter').textContent = (index + 1) + ' / ' + slides.length;
+  if (!rail.hidden) thumbnail.scrollIntoView({block:'nearest'});
+}
+function jump(index) {
+  const top = viewer.getBoundingClientRect().top + parseFloat(getComputedStyle(viewer).paddingTop);
+  viewer.scrollTop += slides[index].getBoundingClientRect().top - top;
+  mark(index);
+}
+slides.forEach((slide,index) => {
+  const button = document.createElement('button'), image = slide.firstElementChild.cloneNode(false);
+  image.alt = '';
+  button.setAttribute('aria-label','跳到第 ' + (index+1) + ' 页');
+  button.append(image,String(index+1));
+  button.onclick = () => {
+    if(mobile.matches){showRail(false); toggle.focus({preventScroll:true});}
+    jump(index);
+  };
+  rail.append(button);
+});
+function scaleTo(target) {
+  const index = current;
+  zoom = target;
+  viewer.style.setProperty('--slide-width', levels[zoom]+'%');
+  byId('scale').textContent = levels[zoom]+'%';
+  byId('minus').disabled = zoom===0;
+  byId('plus').disabled = zoom===levels.length-1;
+  viewer.scrollLeft = 0;
+  jump(index);
+}
+toggle.onclick = () => {showRail(rail.hidden); jump(current);};
+document.addEventListener('keydown', e => {
+  if(e.key==='Escape' && mobile.matches && !rail.hidden){e.preventDefault();showRail(false);toggle.focus();}
+});
+mobile.addEventListener('change', () => {showRail(!mobile.matches);jump(current);});
+byId('minus').onclick = () => scaleTo(zoom-1);
+byId('plus').onclick = () => scaleTo(zoom+1);
+byId('scale').onclick = () => scaleTo(2);
+let pending = false;
+viewer.addEventListener('scroll', () => {
+  if(pending)return;
+  pending=true;
+  requestAnimationFrame(() => {
+    pending=false;
+    const line = viewer.getBoundingClientRect().top + Math.min(80,viewer.clientHeight/4);
+    const next = slides.findIndex(slide=>slide.getBoundingClientRect().bottom>line);
+    if(next>=0 && next!==current)mark(next);
+  });
+});
+showRail(!mobile.matches);
+mark(0);
+</script>
+</html>

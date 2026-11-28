@@ -61,8 +61,8 @@
 .panelName input { width:min(195px,100%); min-width:0; }
 .renamePanel { display:grid; flex:none; width:28px; min-height:28px; place-items:center; border:0; border-radius:5px; background:transparent; color:#68747b; }
 .renamePanel:hover { background:#f1f3f4; color:var(--text); }
-.iconButton, .deleteStep, .tierRow button { display: grid; width: 30px; min-height: 30px; place-items: center; border: 0; border-radius: 5px; background: transparent; color: #68747b; }
-.iconButton:hover, .deleteStep:hover, .tierRow button:hover:not(:disabled) { background: #f1f3f4; color: var(--text); }
+.iconButton, .deleteStep { display: grid; width: 30px; min-height: 30px; place-items: center; border: 0; border-radius: 5px; background: transparent; color: #68747b; }
+.iconButton:hover, .deleteStep:hover { background: #f1f3f4; color: var(--text); }
 .panelOptions { display: grid; grid-template-columns: minmax(0, 200px) auto; align-items: end; justify-content: space-between; gap: 10px; margin-top: 13px; }
 .customerType, .target { display: grid; gap: 5px; color: #58646c; font-size: calc(11px + var(--ui-font-offset)); }
 .customerMenu { min-width: 0; }

@@ -27,7 +27,7 @@ def test_waiting_authentication_does_not_block_public_health(ready, monkeypatch)
     watchdog.start()
 
     async def requests():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies) as transport:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies.jar) as transport:
             waiting = asyncio.create_task(transport.get('/api/workbenches/research/overview'))
             try:
                 assert await asyncio.to_thread(entered.wait, 3)
@@ -60,7 +60,7 @@ def test_parallel_full_reads_share_one_exact_response_for_same_scope(ready, monk
     monkeypatch.setattr(type(store), 'overview', counted)
 
     async def requests():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies) as first, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver') as second:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies.jar) as first, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver') as second:
             login = await second.post('/api/login', json={'username':peer['username'], 'password':TEST_ADMIN_PASSWORD})
             assert login.status_code == 200
             responses = await asyncio.gather(*(c.get('/api/workbenches/research/overview') for c in [first,second]*4))
@@ -130,7 +130,7 @@ def test_reader_waiting_for_rebuild_rechecks_revoked_department(departments, mon
     monkeypatch.setattr(IdentityStore, 'user_for_session', auth)
 
     async def requests():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies) as victim, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver') as blocker:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies.jar) as victim, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver') as blocker:
             assert (await blocker.post('/api/login', json={'username':other['username'],'password':TEST_ADMIN_PASSWORD})).status_code == 200
             first = asyncio.create_task(blocker.get('/api/workbenches/research/overview'))
             second = None
@@ -163,7 +163,7 @@ def test_unchanged_scope_does_not_wait_for_another_scope_rebuild(departments, mo
         return original(self, actor)
     monkeypatch.setattr(type(store), 'overview', blocked)
     async def requests():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies) as first, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver') as second:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies.jar) as first, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver') as second:
             assert (await second.post('/api/login', json={'username':other['username'],'password':TEST_ADMIN_PASSWORD})).status_code == 200
             waiting = asyncio.create_task(second.get('/api/workbenches/research/overview'))
             watchdog = None
@@ -203,7 +203,7 @@ def test_queued_detail_uses_current_operation_permissions(departments, monkeypat
     monkeypatch.setattr(IdentityStore, 'user_for_session', auth)
 
     async def requests():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies) as victim, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver') as blocker:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver', cookies=client.cookies.jar) as victim, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://testserver') as blocker:
             name = IdentityStore(store.url).get_user(admin)['username']
             assert (await blocker.post('/api/login', json={'username':name,'password':TEST_ADMIN_PASSWORD})).status_code == 200
             path = '/api/workbenches/research/products/' + K
@@ -241,7 +241,7 @@ def test_parallel_details_build_once_and_return_identical_costs(ready, monkeypat
         return original(self,key,actor,include_history)
     monkeypatch.setattr(type(store),'detail',counted)
     async def requests():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app),base_url='http://testserver',cookies=client.cookies) as transport:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app),base_url='http://testserver',cookies=client.cookies.jar) as transport:
             responses=await asyncio.gather(*(transport.get('/api/workbenches/research/products/'+K) for _ in range(8)))
             assert all(r.status_code==200 and r.content==responses[0].content for r in responses)
             assert len(calls)==1

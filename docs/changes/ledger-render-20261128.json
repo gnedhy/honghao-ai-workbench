@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "精简台账翻页时每行需要渲染的价格、产品名称和详情箭头元素。",
+  "modules": ["procurement", "research", "sales"],
+  "files": [
+    "src/components/WorkbenchSurface.module.css",
+    "src/workbenches/ProcurementMaterials.tsx",
+    "src/workbenches/ProcurementMaterialView.tsx",
+    "src/workbenches/ProcurementPriceDisplay.tsx",
+    "src/workbenches/ProcurementWorkbench.tsx",
+    "src/workbenches/ResearchMaterialPrices.tsx",
+    "src/workbenches/ResearchProductView.tsx",
+    "src/workbenches/SalesWorkbench.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/ProcurementMaterials.tsx",
+    "src/workbenches/ProcurementWorkbench.tsx",
+    "src/workbenches/ResearchWorkbench.tsx",
+    "src/workbenches/ResearchMaterialPrices.tsx",
+    "src/workbenches/SalesWorkbench.tsx"
+  ],
+  "permissions": "各台账继续按员工授权提供可读行和操作。",
+  "data": "分页从已有接口取数，保留原始金额提示、单价格式和异常标记。",
+  "lifecycle": "分页沿用记录 ID、页大小和版本校验。原料选择与价格编辑继续使用现有控件。",
+  "exits": "打开详情和返回仍定位到原记录按钮。",
+  "compatibility": "行尾箭头通过现有链接样式绘制，键盘聚焦、鼠标悬停和触屏均有对应状态。",
+  "recovery": "可切回前一版前端资源，服务器数据库与授权独立保存。",
+  "verification": {
+    "api": [
+      "tests/test_procurement_ui.py::test_browser_procurement_and_research",
+      "tests/test_research_ui.py::test_browser_research_edit_and_read_lifecycle"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

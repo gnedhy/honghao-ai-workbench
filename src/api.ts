@@ -1,4 +1,4 @@
-import type { AccessLevel, AccessScope, ActivationReview, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditEvent, Conversation, ConversationMessage, CurrentUser, ManagedUser, ModuleMode, ModuleStatus, ProcurementBatch, ProcurementBatchDetail, ProcurementHistoryBatch, ProcurementHistoryBatchDetail, ProcurementImportPreview, ProcurementIssue, ProcurementMaterialDetail, ProcurementOverview, ProcurementPreferences, ProcurementPriceHistory, ProcurementUpdate, Project, RuntimeEnvironment, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
+import type { AIAdminUsage, AccessLevel, AccessScope, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditEvent, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, ProcurementBatch, ProcurementBatchDetail, ProcurementHistoryBatch, ProcurementHistoryBatchDetail, ProcurementImportPreview, ProcurementIssue, ProcurementMaterialDetail, ProcurementOverview, ProcurementPreferences, ProcurementPriceHistory, ProcurementUpdate, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 
 export type ServiceHealth = {
   status: "ok";
@@ -6,6 +6,29 @@ export type ServiceHealth = {
   api_version: string;
   environment: RuntimeEnvironment | null;
 };
+
+export type AIModelSettings = {
+  default_model: string; default_effort: string; enabled_models: string[]; allowed_efforts: string[];
+  validated_models?: string[];
+  prices: Record<string, {input: number | string; cache: number | string; output: number | string}>;
+};
+export type AIBudgetSettings = {company_monthly_cny: number | string | null; user_monthly_cny: number | string | null; user_overrides: Record<string, number | string | null>};
+export type AIConcurrencySettings = {queue_timeout_seconds: number};
+export type AIConfigValues = {models: AIModelSettings; budget: AIBudgetSettings; concurrency: AIConcurrencySettings};
+export type AIConfigSection = keyof AIConfigValues;
+export type AIConfig = {[K in AIConfigSection]: {revision: number; value: AIConfigValues[K]; updated_at?: string; pricing_source?: string}} & {
+  credential: {configured: boolean; last_four?: string | null}; runtime: {status: string; version: string};
+  model_capabilities: {id: string; name: string; validated: boolean; supports_images?: boolean; context_window: number; provider_max_output_tokens: number; output_tokens: number; auto_compact_tokens: number; efforts: string[]}[];
+};
+export type {AIAdminUsage, AIUsageTotals} from './types';
+type AIRunSummary = {id:string; owner_name:string; title:string|null; work:boolean; status:TaskItem['status']; phase:string; native_status:string|null; stop_requested:number; queued_at:string|null; started_at:string|null; ended_at:string|null};
+export type AIQueueState = {running:number; queued:number; waiting:number; items:AIRunSummary[]; recent:AIRunSummary[]};
+export const fetchAdminAIConfig = (signal?: AbortSignal) => fetchJson<AIConfig>("/api/admin/ai-config", {signal});
+export const saveAdminAIConfig = <K extends AIConfigSection>(section: K, revision: number, value: AIConfigValues[K]) => fetchJson<AIConfig[K]>(`/api/admin/ai-config/${section}`, workspaceJson('PUT', {revision, value}));
+export const saveAICredential = (key: string) => fetchJson<AIConfig['credential']>("/api/admin/ai-config/credential", workspaceJson('POST', {key}));
+export const testAIConnection = (model: string) => fetchJson<{ok: boolean; model: string}>("/api/admin/ai-config/test", workspaceJson('POST', {model}));
+export const fetchAdminAIUsage = (signal?: AbortSignal) => fetchJson<AIAdminUsage>("/api/admin/ai-usage", {signal});
+export const fetchAdminAIQueue = (signal?: AbortSignal) => fetchJson<AIQueueState>("/api/admin/ai-queue", {signal});
 
 export function createProcurementMaterial(payload: { code: string; name: string; department_ids: string[]; price: string | null; effective_date: string | null; reason: string; update_id: string | null; updated_at: string | null; baseline_id: string | null }): Promise<{ id: string }> {
   return fetchJson("/api/workbenches/procurement/materials", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)});
@@ -15,6 +38,41 @@ export type ServiceConnection =
   | { state: "checking" }
   | { state: "online"; health: ServiceHealth }
   | { state: "offline" };
+
+export type ConversationExecution = {
+  plan?:string|null;
+  execution_mode?:import("./types").ExecutionMode;
+  question?:{id:string;questions:{id:string;header:string;question:string;options?:{label:string;description:string}[]|null}[]}|null;
+  goal?:{objective:string;status:string}|null;
+  id: string; conversation_id: string; input_message_id: string; task_id: string | null;
+  status: "queued" | "running" | "waiting" | "completed" | "stopped" | "failed" | "blocked";
+  phase: "queued" | "starting" | "generating" | "ended"; output: string; event_seq: number;
+  stop_requested: number; stop_reason: string | null; runtime_version: string;
+  started_at:string|null; queued_at?:string|null; model?:string;effort?:string; ended_at:string|null;
+  conversation?:Conversation;
+  task_title?:string|null;
+  progress?:{seq:number;kind:'message'|'tool'|'status';id?:string;text:string;detail?:string;replace?:boolean}[];
+  thinking_summary?:string; thinking_started?:boolean;
+  context_usage?:{used_tokens:number;window_tokens:number;auto_compact_tokens:number}|null;
+  configured_auto_compact_tokens?:number;
+  context_compacting?:boolean|null;
+  activity?:{seq:number;at:string|null;status:ConversationExecution['status'];phase:ConversationExecution['phase'];thinking?:boolean;model_stream_started?:boolean}[];
+};
+export const workspaceHeaders=(actor?:string|null):Record<string,string> => actor?{'X-Workspace-Actor':actor}:{};
+export function workspaceRead(signal?: AbortSignal, actor?: string) {
+  return {signal, headers: workspaceHeaders(actor)};
+}
+export function workspaceJson(method: string, value: unknown, actor?: string | null): RequestInit {
+  return {method, headers: {'Content-Type':'application/json', ...workspaceHeaders(actor)}, body: JSON.stringify(value)};
+}
+export const fetchExecution = (conversation: string, message: string, signal?: AbortSignal, actor?:string) =>
+  fetchJson<ConversationExecution | null>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(message)}/execution`, workspaceRead(signal, actor));
+export const startExecution = (conversation: string, message: string, actor?:string, selection?:{model:string;effort:string}) =>
+  fetchJson<ConversationExecution>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(message)}/execution`, workspaceJson('POST', selection??{}, actor));
+export const steerExecution = (conversation: string, run: string, text: string, requestId: string, actor: string) =>
+  fetchJson<{accepted:true}>(`/api/conversations/${encodeURIComponent(conversation)}/executions/${encodeURIComponent(run)}/steer`, workspaceJson('POST',{text,request_id:requestId},actor));
+export const stopExecution = (conversation: string, run: string, actor?:string) =>
+  fetchJson<ConversationExecution>(`/api/conversations/${encodeURIComponent(conversation)}/executions/${encodeURIComponent(run)}/stop`, workspaceJson('POST', {}, actor));
 
 export async function fetchServiceHealth(signal?: AbortSignal): Promise<ServiceHealth> {
   const response = await fetch("/api/health", { signal });
@@ -50,11 +108,7 @@ export function fetchCurrentUser(signal?: AbortSignal): Promise<CurrentUser> {
 }
 
 export function login(username: string, password: string): Promise<CurrentUser> {
-  return fetchJson<CurrentUser>("/api/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
-  });
+  return fetchJson<CurrentUser>("/api/login", workspaceJson('POST', { username, password }));
 }
 
 export async function logout(): Promise<void> {
@@ -62,16 +116,16 @@ export async function logout(): Promise<void> {
   if (!response.ok) throw new Error(`Logout failed with ${response.status}`);
 }
 
-export function fetchProjects(signal?: AbortSignal): Promise<Project[]> {
-  return fetchJson<Project[]>("/api/projects", { signal });
+export function fetchProjects(signal?: AbortSignal, actor?:string): Promise<Project[]> {
+  return fetchJson<Project[]>("/api/projects", workspaceRead(signal, actor));
 }
 
-export function fetchConversations(signal?: AbortSignal): Promise<Conversation[]> {
-  return fetchJson<Conversation[]>("/api/conversations", { signal });
+export function fetchConversations(signal?: AbortSignal, actor?:string): Promise<Conversation[]> {
+  return fetchJson<Conversation[]>("/api/conversations", workspaceRead(signal, actor));
 }
 
-export function fetchTasks(signal?: AbortSignal): Promise<TaskItem[]> {
-  return fetchJson<TaskItem[]>("/api/tasks", { signal });
+export function fetchTasks(signal?: AbortSignal, actor?:string): Promise<TaskItem[]> {
+  return fetchJson<TaskItem[]>("/api/tasks", workspaceRead(signal, actor));
 }
 
 export function fetchWorkbenches(signal?: AbortSignal): Promise<WorkbenchStatus[]> {
@@ -88,11 +142,11 @@ export function fetchPersonalProfile(signal?: AbortSignal): Promise<import("./ty
 
 
 export function changeMyPassword(input: { current_password: string; new_password: string; confirm_password: string }): Promise<{ message: string }> {
-  return fetchJson("/api/me/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+  return fetchJson("/api/me/password", workspaceJson('POST', input));
 }
 
 export function updateUserProfile(id: string, input: { display_name: string; membership?: import('./types').DepartmentMembership }): Promise<ManagedUser> {
-  return fetchJson(`/api/users/${id}/profile`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+  return fetchJson(`/api/users/${id}/profile`, workspaceJson('PATCH', input));
 }
 
 export function fetchProcurementOverview(signal?: AbortSignal): Promise<ProcurementOverview> {
@@ -238,31 +292,19 @@ export function fetchAdminModuleSettings(): Promise<AdminModuleSettings> {
 }
 
 export function updateAdminModuleSetting(
-  moduleId: Section,
+  moduleId: ModuleId,
   mode: ModuleMode,
-  reviews: ActivationReview[] = [],
-  issueUrl?: string,
-  pullRequestUrl?: string,
+  confirmed = false,
 ): Promise<AdminModuleSetting> {
-  return fetchJson<AdminModuleSetting>(`/api/admin/module-settings/${moduleId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode, reviews, issue_url: issueUrl, pull_request_url: pullRequestUrl }),
-  });
+  return fetchJson<AdminModuleSetting>(`/api/admin/module-settings/${moduleId}`, workspaceJson('PUT', { mode, confirmed }));
 }
 
 export function updateAdminWorkbenchSetting(
   workbenchId: WorkbenchId,
   mode: ModuleMode,
-  reviews: ActivationReview[] = [],
-  issueUrl?: string,
-  pullRequestUrl?: string,
+  confirmed = false,
 ): Promise<AdminWorkbenchSetting> {
-  return fetchJson<AdminWorkbenchSetting>(`/api/admin/workbench-settings/${workbenchId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode, reviews, issue_url: issueUrl, pull_request_url: pullRequestUrl }),
-  });
+  return fetchJson<AdminWorkbenchSetting>(`/api/admin/workbench-settings/${workbenchId}`, workspaceJson('PUT', { mode, confirmed }));
 }
 
 export function fetchUsers(): Promise<ManagedUser[]> {
@@ -276,13 +318,10 @@ export function createUser(input: {
   additional_department_ids: string[];
   password?: string;
   is_system_admin: boolean;
+  ai_enabled?: boolean;
   scope_levels: Partial<Record<AccessScope, AccessLevel>>;
 }): Promise<ManagedUser> {
-  return fetchJson<ManagedUser>("/api/users", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
+  return fetchJson<ManagedUser>("/api/users", workspaceJson('POST', input));
 }
 
 export function fetchDepartments(): Promise<import('./types').OrganizationDepartment[]> {
@@ -295,50 +334,67 @@ export function deleteDepartment(id: string): Promise<void> {
   return fetchJson(`/api/departments/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export function updateUser(userId: string, input: { is_active?: boolean; is_system_admin?: boolean; scope_levels?: Partial<Record<AccessScope, AccessLevel>> }): Promise<ManagedUser> {
-  return fetchJson<ManagedUser>(`/api/users/${userId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
+export function updateUser(userId: string, input: { is_active?: boolean; is_system_admin?: boolean; ai_enabled?: boolean; disabled_workbenches?: WorkbenchId[]; scope_levels?: Partial<Record<AccessScope, AccessLevel>> }): Promise<ManagedUser> {
+  return fetchJson<ManagedUser>(`/api/users/${userId}`, workspaceJson('PATCH', input));
 }
 
 export function fetchAuditEvents(): Promise<AuditEvent[]> {
   return fetchJson<AuditEvent[]>("/api/admin/audit-events");
 }
 
-export function fetchMessages(conversationId: string, signal?: AbortSignal): Promise<ConversationMessage[]> {
-  return fetchJson<ConversationMessage[]>(`/api/conversations/${conversationId}/messages`, { signal });
+export function fetchMessages(conversationId: string, signal?: AbortSignal, actor?:string): Promise<ConversationMessage[]> {
+  return fetchJson<ConversationMessage[]>(`/api/conversations/${conversationId}/messages`, workspaceRead(signal, actor));
 }
 
-export function createProject(title: string): Promise<Project> {
-  return fetchJson<Project>("/api/projects", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title }),
-  });
+export function createProject(title: string, submissionKey?: string, actor?:string, appearance:Pick<Project,'icon'|'color'>={}): Promise<Project> {
+  return fetchJson<Project>("/api/projects", workspaceJson('POST', { title, submission_key: submissionKey, ...appearance }, actor));
 }
 
 export function createConversation(
   title: string,
   projectId: string | null,
 ): Promise<Conversation> {
-  return fetchJson<Conversation>("/api/conversations", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title, project_id: projectId }),
-  });
+  return fetchJson<Conversation>("/api/conversations", workspaceJson('POST', { title, project_id: projectId }));
+}
+
+export function renameProject(project: Project, title: string, appearance:Pick<Project,'icon'|'color'|'removed'>={}): Promise<Project> {
+  return fetchJson(`/api/projects/${project.id}`, workspaceJson('PATCH', {title,revision:project.revision,...appearance}, project.owner_id));
+}
+export function fetchAIUsage(period:'7'|'30'|'all',actor:string,signal?:AbortSignal):Promise<import('./types').AIUsage> {
+  return fetchJson(`/api/me/ai-usage?period=${period}`,workspaceRead(signal, actor));
+}
+export type TaskRun = {
+  id:string; task_id:string; owner_id:string|null; input_message_id:string;
+  status:Exclude<TaskItem['status'],'created'|'review'>; phase:'queued'|'starting'|'generating'|'ended';
+  started_at:string|null; queued_at?:string|null; model?:string;effort?:string; ended_at:string|null; stop_reason:string|null; waiting_reason:string|null;
+  runtime_version:string; output:string; model_requests:number; reported_model_tokens:number; model_network_ms:number;
+  accepted_at?:string|null;accepted_by?:string|null;
+};
+export function acceptTask(task:TaskItem,runId:string,actor:string):Promise<TaskItem> {
+  return fetchJson(`/api/tasks/${task.id}/acceptance`,workspaceJson('POST', {revision:task.revision,run_id:runId}, actor));
+}
+export function fetchTaskRuns(taskId:string, signal?:AbortSignal,actor?:string):Promise<TaskRun[]> {
+  return fetchJson(`/api/tasks/${taskId}/runs`, workspaceRead(signal, actor));
+}
+export function fetchActiveExecution(conversationId:string, signal?:AbortSignal,actor?:string):Promise<ConversationExecution|null> {
+  return fetchJson(`/api/conversations/${conversationId}/active-execution`, workspaceRead(signal, actor));
+}
+
+export type {ConversationUpdate} from './types';
+export function deleteConversation(conversation:Conversation,actor:string):Promise<void> {
+  return fetchJson(`/api/conversations/${conversation.id}`,workspaceJson('DELETE', {revision:conversation.revision}, actor));
+}
+export function updateConversation(conversation:Conversation,changes:ConversationUpdate,actor:string):Promise<Conversation> {
+  return fetchJson(`/api/conversations/${conversation.id}`,workspaceJson('PATCH', {...changes,revision:conversation.revision}, actor));
 }
 
 export function setConversationProject(
   conversationId: string,
   projectId: string | null,
+  revision: number,
+  actor?:string,
 ): Promise<Conversation> {
-  return fetchJson<Conversation>(`/api/conversations/${conversationId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_id: projectId }),
-  });
+  return fetchJson<Conversation>(`/api/conversations/${conversationId}`, workspaceJson('PATCH', { project_id: projectId, revision }, actor));
 }
 
 export function submitConversation(
@@ -346,12 +402,13 @@ export function submitConversation(
   mode: "chat" | "work",
   content: string,
   submissionKey: string,
+  taskId?: string,
+  actor?:string,
+  fileIds?:string[],
+  executionMode?:import("./types").ExecutionMode,
+  skillIds?:string[],
 ): Promise<{ message: ConversationMessage; task: TaskItem | null }> {
-  return fetchJson(`/api/conversations/${conversationId}/submissions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode, content, submission_key: submissionKey }),
-  });
+  return fetchJson(`/api/conversations/${conversationId}/submissions`, workspaceJson('POST', { mode, content, submission_key: submissionKey, task_id: taskId, file_ids: fileIds, execution_mode:executionMode, skill_ids:skillIds }, actor));
 }
 
 export function createConversationSubmission(
@@ -360,10 +417,18 @@ export function createConversationSubmission(
   mode: "chat" | "work",
   content: string,
   submissionKey: string,
+  actor?:string,
+  fileIds?:string[],
+  executionMode?:import("./types").ExecutionMode,
+  skillIds?:string[],
+  sourceAnswer?:string,
 ): Promise<{ conversation: Conversation; message: ConversationMessage; task: TaskItem | null }> {
-  return fetchJson("/api/conversation-submissions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title, project_id: projectId, mode, content, submission_key: submissionKey }),
-  });
+  return fetchJson("/api/conversation-submissions", workspaceJson('POST', { title, project_id: projectId, mode, content, source_answer_id:sourceAnswer, submission_key: submissionKey, file_ids: fileIds, execution_mode:executionMode, skill_ids:skillIds }, actor));
 }
+
+export const fetchPersonalization = (signal?:AbortSignal,actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceRead(signal, actor));
+export const updatePersonalization = (payload:{revision:number;memory_enabled?:boolean;instructions?:string},actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceJson('PATCH', payload, actor));
+export const fetchProjectInstructions = (id:string,signal?:AbortSignal,actor?:string) => fetchJson<import('./types').ProjectInstructions>(`/api/projects/${encodeURIComponent(id)}/instructions`,workspaceRead(signal, actor));
+export const updateProjectInstructions = (id:string,payload:{revision:number;content:string|null},actor?:string) => fetchJson<import('./types').ProjectInstructions>(`/api/projects/${encodeURIComponent(id)}/instructions`,workspaceJson('PUT', payload, actor));
+export const fetchPersonalMemories = (signal?:AbortSignal,actor?:string) => fetchJson<{items:import('./types').PersonalMemory[]}>('/api/personalization/memories',workspaceRead(signal, actor));
+export const clearPersonalMemories = (actor?:string) => fetchJson<void>('/api/personalization/memories',{method:'DELETE',headers:workspaceHeaders(actor)});

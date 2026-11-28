@@ -4,6 +4,12 @@
 
 ## 变更、消费者与测试
 
+H06文件验收复用 `tests/test_workspace_files.py` 和 `tests/test_workspace_files_ui.py`／`scripts/check-workspace-files.mjs`。2026-10-18页面包装直接构建并预览实际 `src/main.tsx`，使用根Vite配置和隔离随机API，不再仅使用开发服务；桌面与390px场景ID及断言保持。PDF正例读取200页文本，拒绝加密、无可提取文本及201页，不用伪造扩展名代替格式验证。原生、真实模型及备份证据仍见H06隔离记录与0.163升级记录，页面模型事件为合成。
+
+H05 现役入口为 `test_ai_project_ui.py`、`test_ai_project_ui_browser.py`／`check-ai-project-ui.mjs`、`test_conversation_delete.py` 和 `test_task_acceptance.py`，复用 H03/H04 的真实App/API/PG消费者。覆盖三种任务视图、逐轮验收、busy任务／轮次选择及来源归档、单任务自动选择、actor绑定、归档各入口、恢复／删除、更名并发和读取失权。新建／变更／首次提交回执的模式投影须与历史列表一致，原项目重入检查保留。自动注入模型／stdio／OS不能替代实际原生内核和DeepSeek；真实配置闭环见 [配置闭环实测](../history/records/项目AI工作区-H05配置修改闭环实测-2026-10-09.md)，2026-10-15 最新完整门禁及各历史版本的独立数字见 [H05收尾记录](../history/records/项目AI工作区-H05闭环收尾-2026-10-08.md#2026-10-15扩展候选完整门禁)；当前消费者同时校验996,147窗口、943,718默认阈值、精简提示进入／退出及项目单选完整命中区域。迁移校验同时保留采购／研发原偏好和源数据，不只检查新增任务表。
+
+H04 的 `tests/test_ai_runtime.py` 联通专用 PostgreSQL 与真实控制器，注入合成 stdio／模型／沙箱，覆盖私有幂等、事件、预算、停止、撤权、重启和数据恢复；`test_ai_runtime_ui.py` 启动实际 App 的 `scripts/check-ai-runtime.mjs`，覆盖 1440/390 较早待执行输入、读取失败恢复、SSE 断线去重、停止和失权清理。上述不替代 OS／真实模型验证；Ubuntu 实测另用 `scripts/check-codex-h04.py`，只接受明确的 honghao_test_app/honghao_test/test 身份，并独占测试锁。共享 `tests/test_postgres.py` 覆盖限定的 Windows 建连恢复边界；重启恢复测试创建的临时控制器必须在 finally 中关闭，避免跨用例调度。完整门禁仍保留原工作台、API／Node／浏览器／性能样本。
+
 表中 `tests/` 用例在真实专用 PostgreSQL 中执行；`tests_ui/` 是 Node 逻辑检查，不能证明实际组件、数据库或权限。`check-sales-baseline.mjs` 使用模拟 API；`test_sales_recovery.py` 启动的 `check-sales-recovery.mjs` 联通真实测试 API 和 PostgreSQL。
 
 W5 独立测算维护入口为 `salesCalculatorWorkspace.ts`（工作区／请求）、`salesCalculatorModel.ts`（默认和分档）、`SalesCalculatorPanel.tsx`（分档／命名提议及拖拽）和 `SalesCalculator.tsx`（组合）。`tests_ui/salesCalculatorModel.test.ts` 验证纯逻辑；`tests/test_sales_calculator_ui.py` 启动 `scripts/check-sales-calculator.mjs`，核对 8 个真实场景、HTTP 分级／本人隔离／PUT 冲突及业务表前后指纹。统一销售范围和完整门禁自动收集该文件，没有额外过滤模式；运行脚本必须由隔离 fixture 注入随机 API 与测试账号。
@@ -41,7 +47,7 @@ W8 的 `tests/test_app_ui.py` 通过 `scripts/check-app.mjs` 挂载实际 App �
 - 浏览器：运行 `node scripts/check-sales-baseline.mjs --scenario smoke|exits|interruptions|all`（一次选一个值）。由脚本创建随机本机端口、独立 Vite 缓存；不加载根代理配置。所有 API 请求拦截，服务器侧 API 另返回 503，意外 API／外部请求导致检查失败。浏览器结束即销毁模拟数据；不启动后端、不使用附件目录、不访问正式服务。失败返回非零，不跳过已知风险。
 - 实库浏览器：运行 `uv run python -m pytest tests/test_sales_recovery.py`，仍先完成下文测试库检查。复用 `sales` fixture 合成 `recipe:Q`（成本 4／12）及测试管理员，在同一测试进程的数据库锁和服务 lease 内启动随机 API 端口、临时附件目录及隔离 Vite。真实登录、API 和事务参与验证；前端代理未加载。脚本无默认后端地址，并校验健康接口环境为 `test`；不手工启动常驻测试库服务。输出只包含合成对象 ID、revision、请求阶段和计数。
 - 后端：由受保护环境配置注入 `HONGHAO_TEST_DATABASE_URL`、`HONGHAO_TEST_MIGRATION_URL`，Windows 设置 `PYTHONUTF8=1`。只允许 `127.0.0.1/honghao_test` 的 `honghao_test_app`／`honghao_test_migration`。先核对库内 `test` 身份、服务锁未占用、没有其他服务连接；`tests/conftest.py` 每例重建 public，整个测试进程持独占测试锁。该库不能存业务或交互验收数据，不并发运行两套后端测试。
-- 恢复：另注入 `HONGHAO_TEST_CLUSTER_URL`（本机维护库及现有 `honghao_cluster_admin`），并配置 PostgreSQL 18 原生工具。fixture 只创建生成名称的临时恢复库。没有权限时记录阻塞，不创建管理员或改权限。
+- 恢复：另注入 `HONGHAO_TEST_CLUSTER_URL`（本机维护库及 `honghao_cluster_admin`），并配置 PostgreSQL 18 原生工具。一次性隔离集群初始化时，创建账号继承 `honghao_test_migration` 的库所有者权限；CI 临时集群由 `scripts/ci/prepare-postgres.py` 配置。fixture 只创建生成名称的临时恢复库，使用普通 `DROP DATABASE` 等待已关闭的测试连接退出及清理 autovacuum，仍有真实客户端连接时明确失败；不强制终止应用会话，不增加信号角色权限。维护连接与业务查询期限分开。已有环境缺少权限时记录阻塞，不自行创建管理员或改权限；本次授权新建的隔离集群按明确的初始化范围配置。
 - 交互开发另用 `development` 库／独立附件目录；不拿自动重建的 `honghao_test` 启动交互服务。配置方法见运行维护。锁文件安装，不升级依赖。
 
 最小实库入口（先完成上面检查）：
@@ -49,6 +55,8 @@ W8 的 `tests/test_app_ui.py` 通过 `scripts/check-app.mjs` 挂载实际 App �
 ```powershell
 uv run python -m pytest tests/test_sales.py
 ```
+
+完整后端门禁会启动与平台版本相同的原生 Harness，验证委派完成、停止和撤权。首次运行先执行 `npm run test:api:prepare-native`，官方平台二进制安装到项目的 `.scratch/test-native`。已备好该版本时也可将 `HONGHAO_TEST_NATIVE_AGENT_BINARY` 指向专用可执行文件。
 
 统一入口选择一个范围：
 
@@ -96,3 +104,5 @@ G1 证据登记在 W1 任务记录及 #59 评论，不能仅以本文存在判�
 - #60 负责 `SalesWorkbench.tsx`、`Interaction.tsx`、`interactionNavigation.ts` 及保存／退出业务回归；接手本次 `check-sales-baseline.mjs` 的业务断言。API 改动若需要扩大契约或迁移，先另行审查。
 - #61 负责 `package.json`、现有加载脚本、检查命令及依赖边界；直接复用 #60 的销售回归。需要改同一浏览器脚本时先交接该文件，W2 主修改线完成后再接线，不并发编辑。
 - #59 完整关闭、#60/#61 启动、源码推送及生产发布是不同状态。G1 不自动开始后续任务，也不改变仓库设置、总经办状态或正式配置。
+
+H05旧会话阈值补验：test_old_context_usage_keeps_history_and_reads_current_compact_policy保留原始事件而投影现行政策；实际App重开旧回包检查943,718／94.7%。[补丁收据](../history/records/项目AI工作区-H05旧会话阈值提示修复-2026-10-09.md)与先前完整门禁版本分开。

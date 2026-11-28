@@ -36,7 +36,7 @@ const server = await createServer({ configFile: false, logLevel: 'silent', cache
   },
   resolveId(id) { if (id === '/w2-recovery.tsx' || id === entry) return entry; },
   load(id) { if (id === entry) return source; if (baselineSource && id.replaceAll('\\', '/').endsWith('/src/workbenches/SalesWorkbench.tsx')) return baselineSource; },
-}], server: { host: '127.0.0.1', port: 0, hmr: false } });
+}], server: { watch: null, host: '127.0.0.1', port: 0, hmr: false } });
 let browser;
 const results = [];
 try {
@@ -265,7 +265,7 @@ try {
     await page.evaluate(() => location.reload());
     await refreshed;
     assert.equal(await page.getByLabel('客户名称', { exact: true }).inputValue(), 'W2 合成客户');
-    for (const label of ['报价历史', '返回主页']) {
+    for (const label of ['报价历史', '返回工作台首页']) {
       await page.getByRole('button', { name: label, exact: true }).evaluate(button => button.click());
       await page.getByRole('button', { name: '继续编辑', exact: true }).click();
       assert.equal(await page.getByLabel('客户名称', { exact: true }).inputValue(), 'W2 合成客户');
@@ -296,7 +296,7 @@ try {
     await page.getByRole('heading', { name: '报价历史', exact: true }).waitFor();
     assert.equal(await page.evaluate(() => window.w2Leave()), true);
     assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), true);
-    await page.getByRole('button', { name: '返回主页', exact: true }).click();
+    await page.getByRole('button', { name: '返回工作台首页', exact: true }).click();
     await page.getByRole('heading', { name: '职能工作台', exact: true }).waitFor();
     await page.getByRole('button', { name: /采购部.*原料价格管理/ }).click();
     await page.getByRole('heading', { name: '原料价格管理', exact: true }).waitFor();
@@ -413,7 +413,7 @@ try {
     await page.getByRole('button').filter({ hasText: batch.customer_name }).first().click();
     await page.getByRole('button', { name: '调整有效报价', exact: true }).click();
     await page.getByLabel('调整原因', { exact: true }).fill('W4 客户重新议价');
-    await page.getByRole('button', { name: '确认', exact: true }).click();
+    await page.getByRole('button', { name: '建立调整草稿', exact: true }).click();
     await page.getByRole('dialog', { name: '报价明细', exact: true }).waitFor();
     assert.equal(await page.getByLabel('客户名称', { exact: true }).inputValue(), batch.customer_name);
     assert.equal(await page.getByLabel('客户名称', { exact: true }).isDisabled(), true);
@@ -427,7 +427,7 @@ try {
     await page.getByRole('button').filter({ hasText: batch.customer_name }).first().click();
     await page.getByRole('button', { name: '调整有效报价', exact: true }).click();
     await page.getByLabel('调整原因', { exact: true }).fill('W4 第三版议价');
-    await page.getByRole('button', { name: '确认', exact: true }).click();
+    await page.getByRole('button', { name: '建立调整草稿', exact: true }).click();
     await page.getByRole('dialog', { name: '报价明细', exact: true }).waitFor();
     await page.getByRole('button', { name: '报价调整', exact: true }).click();
     assert.equal(await page.getByLabel('最终报价（元/kg）', { exact: true }).isDisabled(), false);
@@ -451,7 +451,7 @@ try {
     await page.getByRole('button').filter({ hasText: batch.customer_name }).first().click();
     await page.getByRole('button', { name: '作废有效报价', exact: true }).click();
     await page.getByLabel('作废原因', { exact: true }).fill('W4 合成作废');
-    await page.getByRole('button', { name: '确认', exact: true }).click();
+    await page.getByRole('button', { name: '确认作废', exact: true }).click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     const final = (await get(base + '/records')).records.filter(row => row.batch_id === batch.id);
     assert.ok(final.every(row => row.status !== 'active'));

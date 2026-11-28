@@ -29,12 +29,15 @@ import {confirmWorkbenchLeave} from '/src/components/interactionNavigation';
 import '/src/styles.css';
 function Host({user}){const [page,setPage]=useState(new URL(location.href).searchParams.has('readonly')?'research':'materials');const change=async next=>{if(await confirmWorkbenchLeave())setPage(next)};return h('main',null,h('button',{onClick:()=>change('research')},'切换研发原料'),h('button',{onClick:()=>change('materials')},'切换采购台账'),h('button',{onClick:()=>change('updates')},'切换本轮更新'),h('button',{onClick:()=>change('distribution')},'切换部门分流'),h('button',{onClick:()=>change('dashboard')},'切换采购概览'),h('button',{onClick:()=>setPage('research')},'测试强制卸载'),page==='research'?h(ResearchMaterialPrices,{userId:user.id}):h(ProcurementWorkbench,{accessLevel:user.is_system_admin?4:user.scope_levels.procurement??0,page,onPageChange:change,view:'full',onEnter:()=>{}}))}
 fetch('/api/me').then(r=>r.json()).then(user=>createRoot(document.getElementById('root')).render(h(Host,{user})));`; },
-}], server: { host: '127.0.0.1', port: 0, hmr: false, proxy: { [base + '/excel-preview']: { target: api.origin } } } });
+}], server: { watch: null, host: '127.0.0.1', port: 0, hmr: false, proxy: { [base + '/excel-preview']: { target: api.origin } } } });
 const gate = () => { let release; const promise = new Promise(resolve => { release = resolve; }); return { promise, release }; };
 const evidence = [];
 let browser;
 try {
-  await server.listen(); browser = await chromium.launch({ headless: true });
+  await server.listen();
+  // Compile the dev harness before timing functional browser navigation.
+  await server.warmupRequest('/w6-procurement.tsx'); await server.waitForRequestsIdle();
+  browser = await chromium.launch({ headless: true });
   const origin = server.resolvedUrls.local[0];
   async function run(name, fault, check) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -73,7 +76,8 @@ try {
         // Deliver a fresh snapshot after the injected list failure to exercise dependent detail refresh.
         if (fault === 'readonly' && url.pathname === '/api/workbenches/research/material-prices' && [4,5].includes(readonlyReads)) delete headers['if-none-match'];
         const response = await route.fetch({ url: new URL(url.pathname + url.search, api).href, headers });
-        if (fault === 'preferences-slow' && url.pathname === base + '/preferences') { held.release(); await pending.promise; }
+        if (fault === 'preferences-slow' && url.pathname === base + '/preferences' && req.method() === 'PUT') await new Promise(resolve => setTimeout(resolve, 500));
+        if (fault === 'report-preferences-pending' && url.pathname === base + '/preferences') { held.release(); await pending.promise; }
         if (adjusting) adjusted = true;
         const delayedOverview = fault === 'overview-slow' && url.pathname === base + '/overview' && ++overviewReads === 2;
         const delayedDetail = fault === 'drawer-refresh-slow' && adjusted && req.method() === 'GET' && url.pathname.startsWith(base + '/materials/');
@@ -124,11 +128,12 @@ try {
     assert.equal(data.current_update.input_items.find(row => row.code === 'W6-000').draft_price, '11');
     assert.equal(data.materials.find(row => row.code === 'W6-000').published_price, '10');
   });
-  await run('cross-page-sort-filter-zero-and-save', '', async ({ page, get, writes }) => {
+  await run('cross-page-sort-filter-zero-and-save', 'preferences-slow', async ({ page, get, writes }) => {
     await page.getByRole('button', { name: '编辑价格', exact: true }).waitFor();
     await page.locator('summary').filter({ hasText: '显示' }).click();
     await page.getByRole('spinbutton', { name: '自定义每页条目数' }).fill('10');
     await page.getByRole('spinbutton', { name: '自定义每页条目数' }).press('Enter');
+    await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 10);
     await page.getByRole('button', { name: '编辑价格', exact: true }).click();
     const order = () => page.locator('tbody tr td[data-column="identity"]').allTextContents();
     const before = await order();
@@ -313,7 +318,7 @@ try {
     assert.equal(await ranking.getByRole('button', { name: 'A', exact: true }).first().evaluate(button => document.activeElement === button), true);
     assert.equal(writes.filter(row => !row.path.endsWith('/preferences')).length, 0);
   });
-  await run('report-import-stock-preview-and-activation', 'preferences-slow', async ({ page, get, held, pending }) => {
+  await run('report-import-stock-preview-and-activation', 'report-preferences-pending', async ({ page, get, held, pending }) => {
     const before = await get(base + '/overview');
     const preferences = await get(base + '/preferences');
     assert.equal(preferences.ledger_page_size,10);

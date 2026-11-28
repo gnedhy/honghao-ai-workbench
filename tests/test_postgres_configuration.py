@@ -152,3 +152,11 @@ def test_fixture_connections_reuse_backends_across_schema_changes_and_rollback(p
                 assert db.execute('SELECT value FROM fixture_pool_probe').fetchall() == [('new schema',)]
         assert len(backends) <= 2
     assert app not in postgres._LEASES and migration not in postgres._LEASES
+
+
+def test_formal_read_version_migration_keeps_deployed_crlf_checksum():
+    import hashlib
+    raw=(postgres.MIGRATIONS/'0006_read_versions.sql').read_bytes()
+    assert b'\r\n' in raw
+    assert hashlib.sha256(raw).hexdigest()=='34c2198a3df46b6d0fc07b40e41a377905e805d091470a584ad2eba20a42397a'
+    assert postgres._migration_files()[5][2]==hashlib.sha256(raw).hexdigest()

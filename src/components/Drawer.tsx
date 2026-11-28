@@ -1,40 +1,62 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
+import { LibraryIcon } from './FileIcons';
 import { useExitTransition } from "./Interaction";
 import styles from "./WorkbenchSurface.module.css";
 
-export function Drawer({ title, label, titleAction, children, onClose, onBack, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", closeLabel = "关闭详情" }: {
-  title: string; label?: string; titleAction?: ReactNode; children: ReactNode;
-  onClose: () => void; onBack?: () => void; backLabel?: string; beforeClose?: () => boolean | Promise<boolean>; busy?: boolean;
-  className?: string; bodyClassName?: string; closeLabel?: string;
+export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情" }: {
+  expandable?: boolean; title: string; label?: string; titleAction?: ReactNode; children: ReactNode | ((requestClose: () => void) => ReactNode);
+  onClose: () => void; onBack?: () => void; restoreFocus?: () => HTMLElement | null; backLabel?: string; beforeClose?: () => boolean | Promise<boolean>; busy?: boolean;
+  className?: string; bodyClassName?: string; closeLabel?: string; closeIcon?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previousFocus = useRef(document.activeElement as HTMLElement | null);
+  const restore = useRef(restoreFocus);
+  restore.current = restoreFocus;
   const checking = useRef(false);
   const exitAction = useRef(onClose);
   const { closing, close: finishClose } = useExitTransition(() => exitAction.current());
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = previousFocus.current;
     const element = dialog.current;
     element?.showModal();
-    return () => { element?.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
+    return () => {
+      element?.close();
+      const target = restore.current?.();
+      (target?.isConnected ? target : previous?.isConnected ? previous : null)?.focus({ preventScroll: true });
+    };
   }, []);
   const close = async (action = onClose) => {
     if (busy || checking.current || closing) return;
     checking.current = true;
-    try { if (!beforeClose || await beforeClose()) { exitAction.current = action; finishClose(); } }
+    try { if (!beforeClose || await beforeClose()) { if (expandable && document.fullscreenElement === dialog.current?.firstElementChild) await document.exitFullscreen(); exitAction.current = action; finishClose(); } }
     finally { checking.current = false; }
   };
-  const heading = <div>{label && <span>{label}</span>}<div className={styles.drawerTitle}><h2>{title}</h2>{titleAction}</div></div>;
+  const [expanded, setExpanded] = useState(false);
+  const toggleFullscreen = async () => {
+    // The Fullscreen API accepts the modal's content but rejects the dialog element.
+    const surface = dialog.current!.firstElementChild as HTMLElement;
+    if (expanded) {
+      if (document.fullscreenElement === surface) await document.exitFullscreen();
+      setExpanded(false);
+    } else {
+      surface.onfullscreenchange = () => setExpanded(document.fullscreenElement === surface);
+      try { await surface.requestFullscreen(); } catch { setExpanded(true); }
+    }
+  };
+  const heading = <div>{label && <span>{label}</span>}<div className={styles.drawerTitle}><h2>{title}</h2>{expandable && <button type="button" className="icon-button preview-expand" title={expanded ? "退出全屏" : "全屏预览"} aria-pressed={expanded} onClick={toggleFullscreen}><LibraryIcon name={expanded?'minimize':'maximize'} size={16}/></button>}{titleAction}</div></div>;
+  const content = <>
+    <header inert={closing} className={styles.drawerHeader}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" aria-label={backLabel} title={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={17}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} title={closeLabel} disabled={busy || closing} onClick={() => void close()}>{closeIcon ? <LibraryIcon name={closeIcon} size={17}/> : <X size={17}/>}</button></header>
+    <div inert={closing} className={`${styles.drawerBody} ${bodyClassName}`}>{typeof children === "function" ? children(() => void close()) : children}</div>
+  </>;
   return <dialog ref={dialog} className={`${styles.drawer} ${styles.drawerDialog} ${className} ${closing ? styles.closing : ""}`} aria-label={title}
-    onCancel={event => { event.preventDefault(); event.stopPropagation(); void close(); }}
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); if (expanded) void toggleFullscreen(); else void close(); }}
     onMouseDown={event => {
       if (event.target !== event.currentTarget) return;
       event.preventDefault();
       const bounds = event.currentTarget.getBoundingClientRect();
       if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) void close();
     }}>
-    <header inert={closing} className={styles.drawerHeader}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" aria-label={backLabel} title={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={17}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} disabled={busy || closing} onClick={() => void close()}><X size={17}/></button></header>
-    <div inert={closing} className={`${styles.drawerBody} ${bodyClassName}`}>{children}</div>
+    {expandable ? <div>{content}</div> : content}
   </dialog>;
 }

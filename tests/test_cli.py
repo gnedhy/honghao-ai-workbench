@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from api.identity import AI_SCOPES
 from api.cli import main
 from api.main import create_app
 from api.settings import Settings
@@ -32,7 +33,7 @@ def test_create_admin_cli_creates_a_login_without_default_password(
     assert result == 0
     assert login.status_code == 200
     assert login.json()["is_system_admin"] is True
-    assert login.json()["scope_levels"] == {}
+    assert login.json()["scope_levels"] == dict.fromkeys(AI_SCOPES, 2)
 
 
 def test_serve_cli_requires_a_built_frontend(tmp_path: Path, capsys) -> None:

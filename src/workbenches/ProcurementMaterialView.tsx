@@ -4,10 +4,10 @@ import {ProcurementMaterialHistory} from "./ProcurementMaterialHistory";
 import {HistoryBrowser} from "../components/HistoryBrowser";
 import {PriceCards} from "../components/PriceCards";
 import { useEffect, useId, useState } from "react";
-import { ArrowRight, ChevronRight, X } from "lucide-react";
+import {ChartNoAxesCombined, ArrowRight, ChevronRight, X } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PriceMovement as Movement } from "../components/PriceMovement";
-import { WorkbenchLoading } from "../components/WorkbenchLayout";
+import {PageState, EmptyState,  WorkbenchLoading } from "../components/WorkbenchLayout";
 import { useExitTransition } from "../components/Interaction";
 import { Drawer } from "../components/Drawer";
 import type { ProcurementBatchDetail, ProcurementMaterial, ProcurementUpdate, ResearchMaterialDetail } from "../types";
@@ -24,12 +24,12 @@ export function ledgerCell(item: ProcurementMaterial, column: string, pending: b
   }
   if (column === "unit") return item.unit;
   if (column === "inventory_quantity") return item.inventory_quantity == null ? "—" : <span title={`${item.inventory_quantity} ${item.unit}`}>{Math.trunc(Number(item.inventory_quantity))}</span>;
-  if (column === "latest_price") return item.published_price == null ? "—" : <strong><Price value={item.published_price}/></strong>;
-  if (column === "previous_latest_price") return item.previous_published_price == null ? "—" : <strong><Price value={item.previous_published_price}/></strong>;
+  if (column === "latest_price") return item.published_price == null ? "—" : <Price strong value={item.published_price}/>;
+  if (column === "previous_latest_price") return item.previous_published_price == null ? "—" : <Price strong value={item.previous_published_price}/>;
   if (column === "price_date") return item.published_price_date ? formatPriceDate(item.published_price_date) : "—";
   if (column === "status") return <span className={`${styles.statusPill} ${pending ? styles.statusPending : item.published_price == null ? item.inventory_price == null ? styles.statusMissing : styles.statusPending : styles.statusOk}`}>{pending ? "待处理" : materialPriceStatus(item)}</span>;
   if (column === "in_transit_price") return <Price value={item.in_transit_price}/>;
-  if (column === "inventory_price") return item.inventory_price == null ? "—" : <strong><Price value={item.inventory_price}/></strong>;
+  if (column === "inventory_price") return item.inventory_price == null ? "—" : <Price strong value={item.inventory_price}/>;
   return <Price value={item.suggested_price}/>;
 }
 

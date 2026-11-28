@@ -35,11 +35,14 @@ createRoot(document.getElementById('root')).render(kind==='prices'?h(ResearchMat
 const server=await createServer({configFile:false,cacheDir:output+'/vite',logLevel:'silent',plugins:[react(),{
  name:'material-visibility-check',resolveId(id){if(id==='/material-visibility-check.tsx'||id===entry)return entry;},load(id){if(id===entry)return source;},
  configureServer(s){s.middlewares.use(async(req,res,next)=>{if(req.url.startsWith('/api/')){res.statusCode=503;return res.end('Isolated fixture required');}if(req.url.split('?')[0]!=='/material-visibility-check')return next();res.setHeader('Content-Type','text/html; charset=utf-8');res.end(await s.transformIndexHtml(req.url,'<html><head><title>隔离不用原料展示验证</title></head><body><div id="root"></div><script type="module" src="/material-visibility-check.tsx"></script></body></html>'));});}
-}],server:{host:'127.0.0.1',port:0,hmr:false}});
+}],server:{watch:null,host:'127.0.0.1',port:0,hmr:false}});
 let browser;
 const receipts=[];
 try{
- await server.listen();browser=await chromium.launch({headless:true});const origin=server.resolvedUrls.local[0];
+ const preparationStarted=performance.now();
+ await server.listen();await server.warmupRequest('/material-visibility-check.tsx');await server.waitForRequestsIdle();
+ console.log('Prepared material visibility '+Math.round(performance.now()-preparationStarted)+' ms');
+ browser=await chromium.launch({headless:true});const origin=server.resolvedUrls.local[0];
  async function run(name,query,check){
   const context=await browser.newContext({viewport:{width:1440,height:1080}}),page=await context.newPage();page.setDefaultTimeout(10000);
   const errors=[],requests=[],trials=[];let denied=false;

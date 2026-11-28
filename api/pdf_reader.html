@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@title@</title>
+<style>
+html,body,embed{width:100%;height:100%;margin:0;border:0;display:block}
+body{background:#f5f6f7;font:14px system-ui,sans-serif;color:#58616a}
+[role=status]{position:fixed;inset:0;display:grid;place-content:center;z-index:1;background:inherit}
+</style>
+<div id="loading" role="status">正在打开 PDF…</div>
+<script nonce="@nonce@">
+const source = new URL(location.href);
+function openPages() {
+  source.searchParams.set('reader', 'pages');
+  location.replace(source.href);
+}
+if (!navigator.pdfViewerEnabled) {
+  openPages();
+} else {
+  const viewer = document.createElement('embed');
+  viewer.type = 'application/pdf';
+  source.searchParams.set('reader', 'native');
+  viewer.src = source.href;
+  let finished = false;
+  const poll = setInterval(() => viewer.postMessage?.({type: 'initialize'}), 150);
+  const deadline = setTimeout(() => finish(false), 3500);
+  function finish(ready) {
+    if (finished) return;
+    finished = true;
+    clearInterval(poll);
+    clearTimeout(deadline);
+    window.removeEventListener('message', onViewerMessage);
+    if (ready) document.getElementById('loading').remove();
+    else openPages();
+  }
+  function onViewerMessage(event) {
+    if (event.origin === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai'
+        && event.data?.type === 'documentLoaded') {
+      finish(event.data.load_state === 'success');
+    }
+  }
+  window.addEventListener('message', onViewerMessage);
+  document.body.append(viewer);
+}
+</script>
+</html>

@@ -1,0 +1,4 @@
+.message-body__actions{flex-wrap:wrap}.answer-feedback-action[aria-pressed=true],.answer-feedback-reasons button[aria-pressed=true]{background:#eaf0f7;color:#365d82}.answer-feedback-reasons{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.answer-feedback-form .feedback-actions{flex-wrap:wrap;padding:14px 0 0;border:0}.answer-feedback-form small,.answer-feedback-form .primary-button{width:100%}
+.reply-action-divider{align-self:center;width:1px;height:13px;margin:0 5px;background:var(--border)}
+.icon-button.reply-new-work{grid-auto-flow:column;width:auto;height:28px;gap:5px;padding:0 7px;font-size:calc(12px + var(--ui-font-offset))}
+@media(pointer:coarse){.reply-new-work{min-height:44px}}

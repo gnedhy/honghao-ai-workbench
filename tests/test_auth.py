@@ -1,11 +1,12 @@
 import time
+from threading import Event,Thread,Timer
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from api.database import Database
-from api.identity import DuplicateIdentityError, IdentityStore, _hash_password
+from api.identity import AI_SCOPES, DuplicateIdentityError, IdentityStore, _hash_password
 from api.main import create_app
 from api.postgres import transaction
 from api.settings import Settings
@@ -21,7 +22,7 @@ def create_admin(settings: Settings, password: str = "Correct-Horse-2026") -> No
     )
 
 
-def test_admin_can_log_in_and_read_current_session(tmp_path: Path) -> None:
+def test_admin_can_log_in_and_read_current_session(tmp_path: Path,monkeypatch) -> None:
     settings = Settings.from_data_dir(tmp_path / "data")
     app = create_app(settings)
 
@@ -31,7 +32,14 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path) -> None:
             "/api/login",
             json={"username": "admin", "password": "Correct-Horse-2026"},
         )
+        lookups=[]
+        original=IdentityStore.user_for_session
+        def counted_session(store,token):
+            lookups.append(True)
+            return original(store,token)
+        monkeypatch.setattr(IdentityStore,'user_for_session',counted_session)
         current = client.get("/api/me")
+        assert len(lookups)==1,'One HTTP request repeats the session database lookup'
 
     assert login.status_code == 200
     assert login.json() == {
@@ -43,7 +51,9 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path) -> None:
         "additional_department_ids": [],
         "departments": [{"id": login.json()["primary_department_id"], "name": "总经办", "is_primary": True}],
         "is_system_admin": True,
-        "scope_levels": {},
+        "disabled_workbenches": [],
+        "ai_enabled": True,
+        "scope_levels": dict.fromkeys(AI_SCOPES, 2),
     }
     assert current.status_code == 200
     assert current.json() == login.json()
@@ -52,12 +62,25 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path) -> None:
     assert "Correct-Horse-2026" not in login.text
 
 
-def test_logout_invalidates_the_server_session(tmp_path: Path) -> None:
+def test_logout_invalidates_the_server_session(tmp_path: Path,monkeypatch) -> None:
     settings = Settings.from_data_dir(tmp_path / "data")
 
     with TestClient(create_app(settings)) as client:
         create_admin(settings)
         client.post("/api/login", json={"username": "admin", "password": "Correct-Horse-2026"})
+        original=IdentityStore.user_for_session
+        authenticated=Event()
+        def logout_after_lookup(store,token):
+            user=original(store,token)
+            if user and not authenticated.is_set():
+                authenticated.set();store.logout(token)
+            return user
+        with monkeypatch.context() as patch:
+            patch.setattr(IdentityStore,'user_for_session',logout_after_lookup)
+            denied=client.post('/api/users',json={'username':'stale-session-user','display_name':'synthetic','password':'Synthetic-Password-2026','scope_levels':{}})
+            assert denied.status_code==401,'A write reused identity verified before session revocation'
+        client.post('/api/login',json={'username':'admin','password':'Correct-Horse-2026'})
+        assert not any(user['username']=='stale-session-user' for user in client.get('/api/users').json())
         logout = client.post("/api/logout")
         current = client.get("/api/me")
 
@@ -65,7 +88,7 @@ def test_logout_invalidates_the_server_session(tmp_path: Path) -> None:
     assert current.status_code == 401
 
 
-def test_business_apis_require_authentication(tmp_path: Path) -> None:
+def test_business_apis_require_authentication(tmp_path: Path,monkeypatch) -> None:
     settings = Settings.from_data_dir(tmp_path / "data")
 
     with TestClient(create_app(settings)) as client:
@@ -74,6 +97,24 @@ def test_business_apis_require_authentication(tmp_path: Path) -> None:
         create_admin(settings)
         client.post("/api/login", json={"username": "admin", "password": "Correct-Horse-2026"})
         modules_after_login = client.get("/api/modules")
+        entered,release=Event(),Event()
+        original=IdentityStore.user_for_session
+        def held_identity(store,token):
+            entered.set()
+            assert release.wait(5)
+            return original(store,token)
+        monkeypatch.setattr(IdentityStore,'user_for_session',held_identity)
+        protected=[]
+        reading=Thread(target=lambda:protected.append(client.get('/api/modules')))
+        reading.start()
+        assert entered.wait(5)
+        guard=Timer(2,release.set);guard.start()
+        try:
+            assert client.get('/api/health').status_code==200
+            assert not release.is_set(),'Session database lookup blocks unrelated HTTP requests'
+        finally:
+            release.set();guard.cancel();reading.join(timeout=5)
+        assert not reading.is_alive() and protected[0].status_code==200
 
     assert health.status_code == 200
     assert modules_before_login.status_code == 401
@@ -210,8 +251,8 @@ def test_identity_schema_is_additive_to_core_schema_v5(tmp_path: Path) -> None:
         ).fetchone()
 
     assert health.status_code == 200
-    assert Database(settings.database_url).schema_version() == 5
-    assert identity_version == (6,)
+    assert Database(settings.database_url).schema_version() == 18
+    assert identity_version == (7,)
 
 
 def test_non_admin_cannot_manage_users(tmp_path: Path) -> None:
@@ -238,7 +279,7 @@ def test_newer_identity_schema_is_not_silently_downgraded(tmp_path: Path) -> Non
     settings.ensure_directories()
     with transaction(settings.database_url, write=True) as connection:
         connection.execute(
-            "UPDATE schema_metadata SET value=7 WHERE key='identity_schema_version'"
+            "UPDATE schema_metadata SET value=8 WHERE key='identity_schema_version'"
         )
 
     with TestClient(create_app(settings)) as client:
@@ -249,7 +290,7 @@ def test_newer_identity_schema_is_not_silently_downgraded(tmp_path: Path) -> Non
         version = connection.execute(
             "SELECT value FROM schema_metadata WHERE key = 'identity_schema_version'"
         ).fetchone()
-    assert version == (7,)
+    assert version == (8,)
 
 
 def test_postgresql_username_uniqueness_preserves_ascii_case_insensitivity(tmp_path: Path) -> None:
@@ -276,3 +317,39 @@ def test_postgresql_password_bytes_survive_store_restart_and_login(tmp_path: Pat
     assert IdentityStore(settings.database_url).login('binary-password', 'Binary-Password-2026', 300)
     with transaction(settings.database_url) as connection:
         assert connection.execute('SELECT password_salt,password_hash FROM identity_users WHERE id=%s', (user['id'],)).fetchone() == saved
+
+
+def test_personal_ai_grants_leave_other_accounts_and_admin_controls_intact(tmp_path):
+    from tests.helpers import authenticated_client
+    from api.modules import default_module_modes
+    modes = dict(default_module_modes(), chat="active", tasks="active", library="active",
+                 plugins="active", skills="active", mcp="active")
+    settings = Settings.from_data_dir(tmp_path, module_modes=modes)
+    with authenticated_client(settings) as client:
+        admin = client.get("/api/me").json()
+        other = client.post("/api/users", json={"username": "second", "display_name": "Second",
+                                                "is_system_admin": True}).json()
+        target = "/api/users/" + admin["id"]
+        baseline = client.get("/api/admin/module-settings").json()
+        grants = admin["scope_levels"].copy()
+        del grants["mes"]
+        assert client.patch(target, json={"scope_levels": grants}).status_code == 200
+        assert [x["name"] for x in client.get("/api/mcp-connections").json()] == ["CRM"]
+        assert client.get("/api/mcp-connections/MES/tables").status_code == 403
+        assert client.patch(target, json={"ai_enabled": False}).status_code == 200
+        for endpoint in ("/api/personalization", "/api/ai-files/limits", "/api/tasks", "/api/mcp-connections"):
+            assert client.get(endpoint).status_code == 403, endpoint
+        assert client.get("/api/me").json()["is_system_admin"]
+        assert client.patch(target, json={"is_system_admin": False}).status_code == 422
+        assert client.patch(target, json={"is_active": False}).status_code == 422
+        assert client.patch(target, json={"ai_enabled": True}).status_code == 200
+        assert client.get("/api/personalization").status_code == 200
+        assert client.get("/api/me").json()["scope_levels"] == grants
+        assert client.patch(target, json={"scope_levels": admin["scope_levels"]}).status_code == 200
+        assert client.get("/api/me").json() == admin
+        assert client.get("/api/admin/module-settings").json() == baseline
+        assert next(user for user in client.get("/api/users").json() if user["id"] == other["id"]) == other
+        login = client.post("/api/login", json={"username": "second", "password": "123456"})
+        assert login.status_code == 200
+        assert login.json() == {k: v for k, v in other.items() if k != "is_active"}
+        assert {x["name"] for x in client.get("/api/mcp-connections").json()} == {"CRM","MES"}

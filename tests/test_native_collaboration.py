@@ -1,0 +1,211 @@
+"""Native text delegation uses the same per-run model proxy and budget as its parent."""
+from pathlib import Path
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from api import codex_runtime as runtime
+from api import native_collaboration as collaboration
+from api.identity import IdentityStore
+from api.postgres import transaction
+from tests.test_ai_runtime import controlled, endpoint, ORIGINAL_PROXY
+from tests.test_ai_workspace import login, submit
+
+NATIVE_RPC = runtime._Rpc
+
+
+def test_child_cannot_call_tools_or_override_model():
+    for args in ({"message":"a","task_name":"read","model":"other"}, {"message":"a","task_name":"read","fork_turns":"all"}):
+        call={"name":"spawn_agent","type":"function_call","arguments":json.dumps(args)}
+        with pytest.raises(ValueError):
+            collaboration.restore_calls({"type":"response.output_item.done","item":call},collaboration.NAMES,{})
+    call={"name":"spawn_agent","type":"function_call","arguments":'{"task_name":"x","message":"test"}'}
+    with pytest.raises(ValueError):
+        collaboration.restore_calls({"type":"response.output_item.done","item":call},(),{})
+    assert collaboration.restore_calls({"type":"response.output_item.done","item":call},collaboration.NAMES,{})
+    assert call["namespace"]=="collaboration"
+    assert json.loads(call["arguments"])["fork_turns"]=="none"
+
+
+def test_collaboration_filter_rejects_unexpected_outputs():
+    for item_type in ('custom_tool_call', 'web_search_call', 'namespace'):
+        for allowed in ((), collaboration.NAMES):
+            item = {'type': item_type, 'name': 'unexpected'}
+            for event in (
+                {'type': 'response.output_item.added', 'item': item},
+                {'type': 'response.completed', 'response': {'output': [item]}},
+                {'type': 'response.custom_tool_call_input.delta'},
+            ):
+                with pytest.raises(ValueError):
+                    collaboration.restore_calls(event, allowed, {})
+    spawn = {'type': 'function', 'name': 'spawn_agent', 'parameters': {
+        'properties': {'task_name': {'type': 'string'}, 'message': {'type': 'string', 'encrypted': True},
+                       'model': {'type': 'string'}}, 'required': ['message', 'model'],
+    }}
+    tools = collaboration.model_tools([{'type': 'namespace', 'name': 'collaboration', 'tools': [spawn]}])
+    assert tools[0]['parameters']['required'] == ['message']
+    assert tools[0]['parameters']['properties'] == {'task_name': {'type': 'string'}, 'message': {'type': 'string'}}
+
+
+def test_text_pilot_checks_actual_rights_and_sources(controlled):
+    settings,client,users,config=controlled
+    actor=users[0]['id']
+    controller=client.app.state.ai_runtime
+    run={'owner_id':actor,'task_id':None}
+    profile={**config,'text_subagents':True,'business_tools':False,'memory_enabled':False}
+    def eligible(r=run,c=profile,business=False):
+        with transaction(settings.database_url) as db:
+            return controller._allow_text_agents(db,r,c,business)
+    assert not eligible()
+    IdentityStore(settings.database_url).update_user(actor,ai_enabled=True,scope_levels={})
+    assert eligible()
+    assert not eligible(c={**profile,'text_subagents':False})
+    assert not eligible(c={**profile,'memory_enabled':True})
+    assert not eligible(business=True)
+    assert not eligible(r={**run,'task_id':'work'})
+    assert not eligible(r={**run,'file_snapshot':[{}]})
+    assert not eligible(r={**run,'personalization_snapshot':{'skills':[{}]}})
+    IdentityStore(settings.database_url).update_user(actor,ai_enabled=True,scope_levels={'plugins':2,'mcp':2,'crm':2})
+    assert not eligible()
+
+
+@pytest.fixture(scope='session')
+def native_agent_binary():
+    configured = os.getenv('HONGHAO_TEST_NATIVE_AGENT_BINARY')
+    if configured:
+        binary = Path(configured).resolve(strict=True)
+    else:
+        name = 'codex.exe' if os.name == 'nt' else 'codex'
+        packages = Path(__file__).resolve().parents[1] / '.scratch/test-native/node_modules/@openai'
+        matches = list(packages.glob(f'codex-*/vendor/*/bin/{name}'))
+        if len(matches) != 1:
+            pytest.fail('Install the pinned test binary with npm run test:api:prepare-native, or set HONGHAO_TEST_NATIVE_AGENT_BINARY.')
+        binary = matches[0]
+    version = subprocess.check_output([binary, '--version'], text=True, timeout=10).strip()
+    assert version == f'codex-cli {runtime.VERSION}', f'Unexpected test Harness version: {version}'
+    return binary
+
+
+@pytest.mark.parametrize('outcome',['complete','stop','revoke'])
+def test_native_agent_aggregates_via_flat_provider(controlled,monkeypatch,tmp_path,outcome,native_agent_binary):
+    settings,client,users,config=controlled
+    actor=users[0]['id']
+    IdentityStore(settings.database_url).update_user(actor,ai_enabled=True,scope_levels={})
+    login(client,'alice')
+    binary=native_agent_binary
+    config.update(binary=binary,text_subagents=True,business_tools=False)
+    monkeypatch.setattr(runtime,'_Rpc',NATIVE_RPC)
+    if os.name=='nt':
+        # The deployment uses Linux bwrap. The Windows binary accepts the
+        # read-only profile in this synthetic workspace without a Linux ACL.
+        native_config=runtime._configuration
+        def win_readonly(*args):
+            content=native_config(*args)
+            start=content.index('default_permissions =')
+            end=content.index('[model_providers.',start)
+            return content[:start]+'sandbox_mode = "read-only"\n'+content[end:]
+        monkeypatch.setattr(runtime,'_configuration',win_readonly)
+    monkeypatch.setattr(runtime.CodexRuntime,'_proxy',ORIGINAL_PROXY)
+    monkeypatch.setattr(runtime.CodexRuntime,'_title',lambda *args:None)
+    monkeypatch.setattr(runtime.CodexRuntime,'_native_command',lambda *args:[str(binary),'app-server','--listen','stdio://'])
+    process_env = {key: os.environ[key] for key in ('PATH', 'SystemRoot') if key in os.environ}
+    if sys.platform == 'linux':
+        # Harness picks bwrap from PATH before its bundled fallback.
+        helper = binary.parent.parent / 'codex-resources' / 'bwrap'
+        assert os.access(helper, os.X_OK) and hashlib.sha256(helper.read_bytes()).hexdigest() == runtime.BWRAP_HASH
+        process_env['PATH'] = os.pathsep.join([str(helper.parent), *os.get_exec_path()])
+    def environment(_, home,token):
+        return {**process_env,'CODEX_HOME':str(home),'HOME':str(home),
+                'APPDATA':str(tmp_path),'LOCALAPPDATA':str(tmp_path),'USERPROFILE':str(home),'TEMP':str(tmp_path),'TMP':str(tmp_path),'NO_PROXY':'127.0.0.1,localhost','HONGHAO_MODEL_TOKEN':token}
+    monkeypatch.setattr(runtime.CodexRuntime,'_native_environment',environment)
+    observations=[]
+    child_read=threading.Event()
+    child_cancelled=threading.Event()
+    lock=threading.Lock()
+    class Upstream:
+        is_child=False
+        def shutdown(self, how):
+            if self.is_child:child_cancelled.set()
+    class Provider:
+        def __init__(self,*a,**kw):self.sock=Upstream()
+        def connect(self):pass
+        def close(self):pass
+        def request(self,method,path,body,headers):
+            self.body=json.loads(body)
+        def getresponse(self):
+            body=self.body
+            names=[t['name'] for t in body['tools']]
+            history=json.dumps(body['input'])
+            with lock:
+                n=len(observations)+1
+                observations.append((names,history))
+            if names and 'CHILD_RECEIPT_473' in history:
+                assert any(i.get('type')=='function_call_output' and 'quoted_agent_message' in i.get('output','') and 'CHILD_RECEIPT_473' in i['output'] for i in body['input'])
+                item={'type':'message','role':'assistant','content':[{'type':'output_text','text':'PARENT_SAW_473'}]}
+            elif not names:
+                assert 'child-only-token' in history
+                assert 'Review two quotes' not in history
+                if outcome!='complete':
+                    self.sock.is_child=True
+                    class Delayed:
+                        status=200
+                        def readline(self,size):
+                            child_read.set()
+                            child_cancelled.wait(10)
+                            return b''
+                    return Delayed()
+                item={'type':'message','role':'assistant','content':[{'type':'output_text','text':'CHILD_RECEIPT_473'}]}
+            elif not any(i.get('type')=='function_call' for i in body['input']):
+                item={'type':'function_call','name':'spawn_agent','call_id':'localspawn','arguments':'{"task_name":"check","message":"child-only-token"}'}
+            else:
+                item={'type':'function_call','name':'wait_agent','call_id':'localwait','arguments':'{"timeout_ms":10000}'}
+            item.update(id=f'item{n}')
+            rid=f'resp{n}'
+            evs=[{'type':'response.created','response':{'id':rid,'status':'in_progress'}},
+                 {'type':'response.output_item.added','output_index':0,'item':item},
+                 {'type':'response.output_item.done','output_index':0,'item':item},
+                 {'type':'response.completed','response':{'id':rid,'status':'completed','output':[item],'usage':{'input_tokens':40,'output_tokens':10,'total_tokens':50}}}]
+            if item['type']=='message':
+                evs.insert(2,{'type':'response.output_text.delta','item_id':item['id'],'output_index':0,'content_index':0,'delta':item['content'][0]['text']})
+            class Response(io.BytesIO): status=200
+            return Response(''.join('data: '+json.dumps(x)+'\n\n' for x in evs).encode())
+    monkeypatch.setattr(runtime.http.client,'HTTPSConnection',Provider)
+    receipt=submit(client,mode='chat',content='Review two quotes using a text-only worker.')
+    path=endpoint(receipt)
+    response=client.post(path,json={})
+    assert response.is_success
+    if outcome!='complete':
+        assert child_read.wait(10)
+        rid=response.json()['id']
+        cid=response.json()['conversation_id']
+        worker=client.app.state.ai_runtime.workers[rid]
+        if outcome=='stop':
+            assert client.post(f'/api/conversations/{cid}/executions/{rid}/stop',json={}).is_success
+        else:
+            IdentityStore(settings.database_url).update_user(actor,ai_enabled=False)
+        assert child_cancelled.wait(6)
+        worker.join(8)
+        assert not worker.is_alive()
+        with transaction(settings.database_url) as db:
+            terminal=db.execute('SELECT status,stop_reason FROM task_runs WHERE id=%s',(rid,)).fetchone()
+            assert terminal==(('stopped','user_stop') if outcome=='stop' else ('blocked','permission_changed'))
+            assert db.execute("SELECT count(*) FROM ai_request_usage WHERE run_id=%s AND owner_id=%s AND status='pending'",(rid,actor)).fetchone()[0] >= 1
+        return
+    for _ in range(150):
+        run=client.get(path).json()
+        if run['status'] not in ('queued','running'):break
+        time.sleep(.14)
+    assert run['status']=='completed', (len(observations),run.get('stop_reason'),[n for n,_ in observations])
+    assert 'PARENT_SAW_473' in run['output'], [n for n,_ in observations]
+    assert any(not names for names,_ in observations)
+    assert all(set(names)<=set(collaboration.NAMES) for names,_ in observations)
+    with transaction(settings.database_url) as db:
+        rows=db.execute('SELECT owner_id,status FROM ai_request_usage WHERE run_id=%s',(run['id'],)).fetchall()
+    assert rows==[(actor,'completed')]*len(observations)

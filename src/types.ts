@@ -1,19 +1,23 @@
 export type Section = "chat" | "knowledge" | "automation" | "workbench" | "tasks";
 
-export type ModuleVisibility = Record<Section, boolean>;
+export type ModuleId = Section | "library" | "plugins" | "skills" | "mcp";
+export type ModuleVisibility = Record<ModuleId, boolean>;
 
 export type ModuleMode = "off" | "prototype" | "active";
 
 export type RuntimeEnvironment = "test" | "production";
 
 export type ModuleStatus = {
-  id: Section;
+  id: ModuleId;
   mode: ModuleMode;
 };
 
 export type AccessLevel = 2 | 3 | 4;
 
-export type AccessScope = "management" | "procurement" | "research" | "sales" | "knowledge";
+export type AccessScope = "management" | "procurement" | "research" | "sales" | "knowledge" | "tasks" | "library" | "plugins" | "skills" | "mcp" | "crm" | "mes";
+
+export type AIUsageTotals = {cost_cny: number | string; input_tokens: number; cached_tokens: number; output_tokens: number; total_tokens: number; pending_cny: number | string; requests: number};
+export type AIAdminUsage = {month: string; totals: AIUsageTotals; users: (AIUsageTotals & {owner_id: string; display_name: string; department: string; monthly_cny: number | string | null})[]; departments: (AIUsageTotals & {department: string})[]};
 
 export type CurrentUser = {
   id: string;
@@ -24,6 +28,8 @@ export type CurrentUser = {
   additional_department_ids?: string[];
   departments?: { id: string; name: string; is_primary: boolean }[];
   is_system_admin: boolean;
+  ai_enabled?: boolean;
+  disabled_workbenches?: WorkbenchId[];
   scope_levels: Partial<Record<AccessScope, AccessLevel>>;
 };
 
@@ -31,11 +37,17 @@ export type PersonalProfile = CurrentUser & {
   research_capabilities: { can_edit: boolean; can_activate: boolean; can_manage_grants: boolean };
   procurement_capabilities: { can_edit: boolean; can_activate: boolean; can_manage_grants: boolean };
 };
+export type AIUsage = {
+  cost_cny?:string;pending_cny?:string;accounting_since?:string|null;
+  executions:number;chats:number;work:number;tokens:number;active_days:number;accepted_tasks:number;
+  successful:number;failed:number;stopped:number;today:string;
+  activity:{date:string;runs:number;tokens:number}[];
+};
 
 export type AdminModuleSetting = {
   can_change?: boolean;
   can_reactivate?: boolean;
-  id: Section;
+  id: ModuleId;
   current_mode: ModuleMode;
   pending_mode: ModuleMode;
 };
@@ -321,25 +333,56 @@ export type ConversationView = "new" | "existing";
 
 export type WorkApproval = "pending" | "approved" | "rejected";
 
+export type ProjectIcon = 'folder'|'briefcase'|'flask'|'chart'|'code'|'book'|'lightbulb'|'palette';
+export type ProjectColor = 'blue'|'green'|'amber'|'violet'|'rose'|'slate';
 export type Project = {
+  removed?: boolean;
+  owner_id?: string | null;
+  revision: number;
   id: string;
   title: string;
+  icon?: ProjectIcon;
+  color?: ProjectColor;
 };
 
 export type Conversation = {
+  needs_input?: boolean;
+  is_running?: boolean;
+  pinned?: boolean;
+  archived?: boolean;
+  mode?: "chat" | "work" | null;
+  owner_id?: string | null;
+  revision: number;
   id: string;
   title: string;
   project_id: string | null;
 };
 
+export type ConversationUpdate = {title?:string;pinned?:boolean;archived?:boolean;project_id?:string|null};
+
+export type TaskStatus = "created" | "queued" | "running" | "waiting" | "review" | "completed" | "stopped" | "failed" | "blocked";
+
+export type ExecutionMode = "default" | "plan" | "goal";
 export type ConversationMessage = {
+  business_evidence?: boolean;
+  answer_rating?: {vote:'up'|'down'|null;reason:string;note:string}|null;
+  skill_ids?: string[];
+  execution_mode?:ExecutionMode;
+  execution_run_id?:string|null;
+  file_ids?:string[];
+  run_id?: string | null;
+  execution_status?: Exclude<TaskStatus,'created'|'review'> | null;
+  execution_started_at?: string | null;
+  execution_ended_at?: string | null;
+  owner_id?: string | null;
+  role?: "user" | "assistant" | "tool";
   id: string;
   conversation_id: string;
   mode: "chat" | "work";
   content: string;
   created_at: string;
   task_id: string | null;
-  task_status: "created" | null;
+  task_status: TaskStatus | null;
 };
 
 export type KnowledgeItem = {
@@ -370,11 +413,14 @@ export type WorkflowItem = {
 };
 
 export type TaskItem = {
+  owner_id?: string | null;
+  revision?: number;
   id: string;
   conversation_id: string;
   objective: string;
+  title?: string | null;
   project_id: string | null;
-  status: "created";
+  status: TaskStatus;
   created_at: string;
   latest_run: string | null;
 };
@@ -396,3 +442,6 @@ export type SalesPage = "dashboard" | "calculate" | "estimator" | "quotes";
 export const SALES_PAGE_LABELS: Record<SalesPage,string> = {dashboard:"销售看板",calculate:"产品报价",estimator:"测算工具",quotes:"报价历史"};
 export type NewsItem = { title: string; source: string; url: string; published_at: string };
 export type NewsData = { items: NewsItem[]; total: number; page: number; page_size: number; updated_at: string | null; delayed: boolean; sources: { name: string; status: 'ok' | 'pending' | 'delayed'; last_success: string | null }[] };
+export type PersonalizationSettings = {revision:number; memory_enabled:boolean; instructions:string; updated_at:string|null; memory_count:number; legacy_memory_count:number};
+export type ProjectInstructions = {revision:number; content:string|null; updated_at:string|null; source:'project'|'personal'; effective_content:string};
+export type PersonalMemory = {id:string; content:string; revision:number; updated_at:string; source_conversation_id:string|null; source_title:string|null};

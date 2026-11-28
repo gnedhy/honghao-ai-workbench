@@ -1,0 +1,60 @@
+{
+  "actions": {
+    "login.succeeded": "登录成功",
+    "login.failed": "登录失败",
+    "field.policy.updated": "修改敏感字段策略",
+    "field.created": "新增敏感字段",
+    "user.created": "创建账号",
+    "user.updated": "修改账号",
+    "user.profile.updated": "修改用户资料",
+    "user.departments.updated": "调整人员部门归属",
+    "department.created": "新增部门",
+    "department.updated": "调整部门",
+    "department.deleted": "删除部门",
+    "password.reset": "管理员重置初始密码并退出账号会话",
+    "password.changed": "本人修改密码并退出全部会话",
+    "password.wrong": "修改密码：当前密码校验失败",
+    "password.limited": "修改密码：触发尝试限制",
+    "password.same": "修改密码：新旧密码相同",
+    "module.mode.off": "关闭功能模块",
+    "module.mode.prototype": "切换功能模块为原型",
+    "module.mode.active": "启用功能模块",
+    "workbench.mode.off": "关闭职能工作台",
+    "workbench.mode.prototype": "切换职能工作台为原型",
+    "workbench.mode.active": "启用职能工作台"
+  },
+  "categories": [
+    {
+      "value": "all",
+      "label": "全部类型"
+    },
+    {
+      "value": "security",
+      "label": "登录与安全"
+    },
+    {
+      "value": "accounts",
+      "label": "账号管理"
+    },
+    {
+      "value": "permissions",
+      "label": "权限配置"
+    },
+    {
+      "value": "modules",
+      "label": "模块与工作台"
+    },
+    {
+      "value": "other",
+      "label": "其他"
+    }
+  ],
+  "targets": {
+    "user": "账号",
+    "account": "账号",
+    "field": "历史字段策略",
+    "session": "登录会话",
+    "module": "功能模块",
+    "workbench": "职能工作台"
+  }
+}

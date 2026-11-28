@@ -16,9 +16,9 @@ const server = await createServer({ configFile: false, cacheDir: '.scratch/w3-lo
     res.end(await server.transformIndexHtml(path, '<html><body><div id="root"></div><script type="module" src="/loading-check.tsx"></script></body></html>'));
   }); },
   resolveId(id) { if (id === '/loading-check.tsx' || id === entry) return entry; },
-  load(id) { if (id === entry) return `import {createElement as h} from 'react';
+  load(id) { if (id === entry) return `import {createElement as h,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {ProcurementWorkbench} from '/src/workbenches/ProcurementWorkbench';
+import {ProcurementWorkbench,PriceDistributionRing} from '/src/workbenches/ProcurementWorkbench';
 import {ResearchWorkbench} from '/src/workbenches/ResearchWorkbench';
 import {ResearchMaterialPrices} from '/src/workbenches/ResearchMaterialPrices';
 import {ResearchProductDrawer} from '/src/workbenches/ResearchProductDrawer';
@@ -30,16 +30,25 @@ import {ProcurementNews} from '/src/workbenches/ProcurementNews';
 import {ProcurementDistribution} from '/src/workbenches/ProcurementDistribution';
 import {ProcurementActivationGrants} from '/src/components/ActivationGrants';
 import {SalesWorkbench} from '/src/workbenches/SalesWorkbench';
+import {WorkbenchOptionMenu} from '/src/components/WorkbenchMenus';
 import '/src/styles.css';
 const kind=new URLSearchParams(location.search).get('kind');
 const props={accessLevel:2,view:'preview',page:'dashboard',userId:'test',onPageChange:()=>{},onEnter:()=>{}};
 const sales={...props,view:kind==='sales-preview'?'preview':'full',page:kind==='calculator'?'estimator':kind?.startsWith('sales-')?'dashboard':'calculate',currentUser:{id:'loading-test',scope_levels:{sales:2}}};
 const busyLines=[{kind:'material',ref:'CF132',code:'CF132',quantity:'10',unit_cost:'10.6',amount:'106',basis:'latest'},{kind:'recipe',ref:'recipe:nested',code:'K10-K',quantity:'10',unit_cost:'12.55',amount:'125.5',basis:'recipe'}];
 const busyCost={cost:'11.57',yield:'1',total_input:'20',output_quantity:'20',missing_materials:[],lines:busyLines};
-createRoot(document.getElementById('root')).render(kind==='material-edit'?h(ProcurementMaterialDrawer,{batches:[],materialId:'sample',canEdit:false,canManage:false,onClose:()=>{}}):kind==='material-read'?h(ReadOnlyMaterialDrawer,{batches:[],materialId:'sample',loadMaterial:fetchProcurementMaterial,onClose:()=>{}}):kind?.startsWith('grants-')?h(ProcurementActivationGrants,{admin:true,scope:kind.slice(7),onChanged:()=>{}}):kind==='price-display'?h('div',null,h(Price,{value:'待核价'}),h('span',null,h(Price,{value:null})),h(ChangePrices,{items:[{id:'sample',code:'PRICE',unit:'kg',before_recorded:true,before:'10.1234',after:'0',change:-1}]})):kind==='material-prices'?h(ResearchMaterialPrices,{userId:'test'}):kind==='research-busy'?h(FormulaDetails,{busy:true,formula:{id:'recipe:busy',name:'合成配方',yield:'1',lines:busyLines},latest:busyCost,inventory:busyCost,policy:'latest',onPolicyChange:()=>{},onRef:()=>{throw Error('Busy navigation must not run')}}):kind==='research-detail'?h(ResearchProductDrawer,{id:'recipe:feedback',accessLevel:2,onClose:()=>{},onChanged:()=>{}}):kind==='research-pages'?h(ResearchWorkbench,{...props,view:'full',page:'products'}):kind==='research'?h(ResearchWorkbench,props):kind==='news'?h(ProcurementNews,{cache:{current:null}}):kind==='distribution'?h(ProcurementDistribution,{revision:0,renderLedger:(_data,ledger)=>h('p',null,'部门原料：'+ledger.materialIds.join(','))}):kind?.startsWith('sales')||kind==='calculator'?h(SalesWorkbench,sales):h(ProcurementWorkbench,props));`; },
-}], server: { host: '127.0.0.1', port: 0, hmr: false } });
+function RingFixture(){const [data,setData]=useState([{name:'上涨',value:2,color:'#c97732'},{name:'下降',value:3,color:'#3f7d68'},{name:'缺价',value:5,color:'#d7dbde'}]);return h('div',{style:{width:280,margin:'auto'}},h('button',{onClick:()=>setData([])},'空分布'),h('button',{onClick:()=>setData([{name:'持平',value:7,color:'#8b99a6'}])},'单项分布'),h(PriceDistributionRing,{data,comparable:data.filter(x=>x.name!=='缺价').reduce((n,x)=>n+x.value,0)}));}createRoot(document.getElementById('root')).render(kind==='ring'?h(RingFixture):kind==='menu'?h('div',{className:'app-shell'},h('aside',{className:'sidebar is-mobile-open'},h('div',{className:'sidebar__scroll'},h('div',{style:{height:1000}},'合成项目列表'),h(WorkbenchOptionMenu,{side:'right',label:'最近列表操作',className:'ai-project-menu sidebar-header-menu',value:'',display:'菜单',options:[{value:'archived',label:'已归档会话'}],onSelect:()=>{document.title='chosen';}}))),h('main',{className:'app-main'},'菜单检查')):kind==='material-edit'?h(ProcurementMaterialDrawer,{batches:[],materialId:'sample',canEdit:false,canManage:false,onClose:()=>{}}):kind==='material-read'?h(ReadOnlyMaterialDrawer,{batches:[],materialId:'sample',loadMaterial:fetchProcurementMaterial,onClose:()=>{}}):kind?.startsWith('grants-')?h(ProcurementActivationGrants,{admin:true,scope:kind.slice(7),onChanged:()=>{}}):kind==='price-display'?h('div',null,h(Price,{value:'待核价'}),h('span',null,h(Price,{value:null})),h(ChangePrices,{items:[{id:'sample',code:'PRICE',unit:'kg',before_recorded:true,before:'10.1234',after:'0',change:-1}]})):kind==='material-prices'?h(ResearchMaterialPrices,{userId:'test'}):kind==='research-busy'?h(FormulaDetails,{busy:true,formula:{id:'recipe:busy',name:'合成配方',yield:'1',lines:busyLines},latest:busyCost,inventory:busyCost,policy:'latest',onPolicyChange:()=>{},onRef:()=>{throw Error('Busy navigation must not run')}}):kind==='research-detail'?h(ResearchProductDrawer,{id:'recipe:feedback',accessLevel:2,onClose:()=>{},onChanged:()=>{}}):kind==='research-pages'?h(ResearchWorkbench,{...props,view:'full',page:'products'}):kind==='research'?h(ResearchWorkbench,props):kind==='news'?h(ProcurementNews,{cache:{current:null}}):kind==='distribution'?h(ProcurementDistribution,{revision:0,renderLedger:(_data,ledger)=>h('p',null,'部门原料：'+ledger.materialIds.join(','))}):kind?.startsWith('sales')||kind==='calculator'?h(SalesWorkbench,sales):h(ProcurementWorkbench,props));`; },
+}], server: { watch: null, host: '127.0.0.1', port: 0, hmr: false } });
 let browser;
 const gate = () => { let release; const promise = new Promise(resolve => { release = resolve; }); return { promise, release }; };
+function rowArrowOpacity(button) {
+  const arrow = getComputedStyle(button, '::after');
+  if (arrow.content === 'none' || !parseFloat(arrow.width) || !parseFloat(arrow.height)) {
+    throw new Error('Missing row navigation arrow');
+  }
+  return arrow.opacity;
+}
+
 async function drawerMotion(button, leaving, returning) {
   const frames = await button.evaluate(element => new Promise(resolve => {
     const frames = [], start = performance.now();
@@ -56,7 +65,10 @@ async function drawerMotion(button, leaving, returning) {
   assert.ok(new Set(incoming.map(Math.round)).size >= 3 && incoming.at(-1) === 0, 'The returning drawer moves through intermediate frames into its final position');
 }
 try {
-  await server.listen(); browser = await chromium.launch({ headless: true });
+  await server.listen();
+  // Compile the dev harness before timing functional browser navigation.
+  await server.warmupRequest('/loading-check.tsx'); await server.waitForRequestsIdle();
+  browser = await chromium.launch({ headless: true });
   const origin = server.resolvedUrls.local[0];
   async function run(name, kind, respond, check) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } }); page.setDefaultTimeout(7000);
@@ -80,10 +92,44 @@ try {
     });
     try {
       if(kind==='material-prices')await page.clock.install();
-      await page.goto(origin + 'loading-check?kind=' + kind, {waitUntil:'domcontentloaded',timeout:30000}); await check(page);
+      await page.goto(origin + 'loading-check?kind=' + kind, {waitUntil:'domcontentloaded',timeout:30000}); await page.addStyleTag({content:':root {--motion-exit:.14s}'}); await check(page);
       assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); console.log('PASS', name);
     } finally { await page.close(); }
   }
+  await run('price distribution ring preserves counts geometry and keyboard tooltip','ring',async route=>route.abort(),async page=>{
+    const ring=page.getByRole('group',{name:'价格变动分布图',exact:true});
+    await ring.waitFor();
+    const circles=ring.locator('circle');assert.equal(await circles.count(),3);
+    const lengths=await circles.evaluateAll(nodes=>nodes.map(n=>({length:parseFloat(n.getAttribute('stroke-dasharray')),offset:Number(n.getAttribute('stroke-dashoffset')),radius:Number(n.getAttribute('r')),stroke:Number(n.getAttribute('stroke-width'))})));
+    assert.ok(Math.abs(lengths.reduce((n,x)=>n+x.length+2,0)-360)<1e-6);assert.deepEqual(lengths.map(x=>x.radius),[60,60,60]);assert.deepEqual(lengths.map(x=>x.stroke),[24,24,24]);assert.equal(lengths[0].offset,0);
+    for(const width of [1280,390]){
+      await page.setViewportSize({width,height:844});
+      await page.getByRole('img',{name:'上涨：2',exact:true}).hover({position:{x:112,y:30}});
+      await page.getByRole('tooltip').getByText('上涨：2',{exact:true}).waitFor();
+      await page.getByRole('img',{name:'上涨：2',exact:true}).focus();
+      await page.getByRole('tooltip').getByText('上涨：2',{exact:true}).waitFor();
+      await page.getByRole('img',{name:'上涨：2',exact:true}).press('Tab');
+      await page.getByRole('tooltip').getByText('下降：3',{exact:true}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      mkdirSync('.scratch/h06-closeout-20261021/ring-ui',{recursive:true});await page.screenshot({path:`.scratch/h06-closeout-20261021/ring-ui/${width}.png`});
+    }
+    await page.getByRole('button',{name:'单项分布',exact:true}).click();assert.equal(await circles.count(),1);assert.equal(parseFloat(await circles.first().getAttribute('stroke-dasharray')),360);
+    await page.getByRole('button',{name:'空分布',exact:true}).click();assert.equal(await circles.count(),0);assert.equal(await page.getByRole('tooltip').count(),0);
+  });
+  await run('sidebar menu: scrolling and reopen keep page position and clickable options', 'menu', async route=>route.abort(), async page=>{
+    const summary=page.getByLabel('最近列表操作',{exact:true});
+    for(const width of [1280,390,1280]){
+      await page.setViewportSize({width,height:900});
+      await summary.click();
+      await page.getByRole('button',{name:'已归档会话',exact:true}).waitFor();
+      const geometry=await page.evaluate(()=>{const sidebar=document.querySelector('.sidebar'),menu=document.querySelector('[popover]');return {left:sidebar.getBoundingClientRect().left,scrollLeft:document.scrollingElement.scrollLeft,open:menu.matches(':popover-open')};});
+      assert.deepEqual(geometry,{left:0,scrollLeft:0,open:true});
+      await page.getByRole('button',{name:'已归档会话',exact:true}).click();
+      assert.equal(await page.title(),'chosen');
+    }
+    await summary.click();await page.getByRole('button',{name:'已归档会话',exact:true}).waitFor();
+    await page.setViewportSize({width:1180,height:900});await page.getByRole('button',{name:'已归档会话',exact:true}).waitFor({state:'hidden'});
+  });
   for(const kind of ['material-edit','material-read']) {
     const pending=gate();
     await run('material drawer stable title and failure: '+kind,kind,async route=>{
@@ -279,10 +325,10 @@ try {
     await sales[retry ? 1 : 0].promise;
     await route.fulfill(retry ? { json: empty(path) } : { status: 500, json: { detail: '合成读取失败' } });
   }, async page => {
-    await page.getByText('正在加载销售工作台', { exact: true }).waitFor(); assert.equal(await page.getByText('没有符合条件的产品。', { exact: true }).count(), 0);
-    sales[0].release(); await page.getByText('销售工作台暂时不可用', { exact: true }).waitFor(); assert.equal(await page.getByText('没有符合条件的产品。', { exact: true }).count(), 0);
+    await page.getByText('正在加载销售工作台', { exact: true }).waitFor(); assert.equal(await page.getByText('没有符合条件的产品', { exact: true }).count(), 0);
+    sales[0].release(); await page.getByText('销售工作台暂时不可用', { exact: true }).waitFor(); assert.equal(await page.getByText('没有符合条件的产品', { exact: true }).count(), 0);
     retry = true; await page.getByRole('button', { name: '重新加载', exact: true }).click(); await page.getByText('正在加载销售工作台', { exact: true }).waitFor();
-    sales[1].release(); await page.getByText('没有符合条件的产品。', { exact: true }).waitFor();
+    sales[1].release(); await page.getByText('没有符合条件的产品', { exact: true }).waitFor();
   });
   const history = [gate(), gate()], evaluations = []; let historyRetry = false;
   await run('calculator: history pending/failure/retry/empty; evaluation failure and out-of-order responses', 'calculator', async (route, path) => {
@@ -318,8 +364,8 @@ try {
       if (kind==='sales-preview') await page.goto(origin+'loading-check?kind='+kind);
       const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'热门报价产品',exact:true})});
       const link=panel.getByRole('button',{name:/K10-K/}); await link.waitFor();
-      assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'0');
-      await link.hover(); await page.waitForTimeout(200); assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'1');
+      assert.equal(await link.evaluate(rowArrowOpacity),'0');
+      await link.hover(); await page.waitForTimeout(200); assert.equal(await link.evaluate(rowArrowOpacity),'1');
       await link.focus(); await page.keyboard.press('Enter');
       const drawer=page.getByRole('dialog',{name:'K10-K',exact:true}); await drawer.waitFor();
       await drawer.getByRole('heading',{name:'报价参考',exact:true}).waitFor(); await drawer.getByText('合成客户',{exact:false}).waitFor();
@@ -328,7 +374,7 @@ try {
       await page.keyboard.press('Escape'); await drawer.waitFor({state:'detached'});
       assert.equal(await link.evaluate(e=>e===document.activeElement),true);
       await page.mouse.move(0,0); await page.keyboard.press('Tab'); await page.waitForTimeout(200);
-      assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'0');
+      assert.equal(await link.evaluate(rowArrowOpacity),'0');
     }
   });
   const line=(ref,unit_cost,basis='latest')=>({kind:'material',ref,code:ref,quantity:'10',unit_cost,amount:'100',basis});
@@ -410,9 +456,9 @@ try {
     const link=expanded.getByRole('button',{name:'CF132',exact:true});
     await link.scrollIntoViewIfNeeded();
     await page.mouse.move(0,0); await page.waitForTimeout(190);
-    assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'0');
+    assert.equal(await link.evaluate(rowArrowOpacity),'0');
     await link.hover(); await page.waitForTimeout(190);
-    assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'1');
+    assert.equal(await link.evaluate(rowArrowOpacity),'1');
     const scroll=await parent.locator(':scope > [class*="drawerBody"]').evaluate(e=>e.scrollTop);
     await link.focus(); await page.keyboard.press('Enter');
     const child=page.getByRole('dialog',{name:'CF132',exact:true}); await child.waitFor();

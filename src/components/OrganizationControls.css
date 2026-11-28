@@ -27,4 +27,13 @@
 .admin-user-scroll>.admin-account-status{background:none;border-radius:14px;padding:13px 15px;margin-top:0;border:1px solid #e7e7e7}
 .settings-accounts-content .admin-create-form{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 @media(max-width:760px){.settings-dialog__body article.settings-accounts-content{padding:14px 12px}.settings-accounts-content .admin-split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(100px,2fr) minmax(0,3fr);gap:12px}.settings-accounts-content .admin-section-heading{gap:8px}.settings-accounts-content .admin-detail-panel{padding:2px 4px 12px 2px}}
+@media (max-width: 760px) {
+  .settings-accounts-content .admin-split:has(.admin-user-scroll) {
+    display: block;
+    overflow-y: auto;
+  }
+  .admin-split:has(.admin-user-scroll) .org-directory { max-height: 180px; }
+  .settings-accounts-content .admin-detail-panel:has(> .admin-user-scroll) { margin-top: 16px; }
+  .settings-accounts-content .admin-user-scroll { overflow: visible; padding-right: 0; mask-image: none; }
+}
 .admin-profile-form.org-editor,.admin-profile-form.org-member-editor{border:0;border-radius:0;padding:0;margin:0 0 24px;background:none}.org-member-editor .admin-form-grid{grid-template-columns:minmax(0,1fr)}.org-member-editor .admin-form-actions,.org-editor .admin-form-actions{border-top:1px solid var(--border);padding-top:18px;margin-top:26px}.org-member-editor .admin-profile-form-title{font-size:16px;margin-bottom:22px}

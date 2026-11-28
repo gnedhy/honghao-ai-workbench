@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, Pencil, X } from "lucide-react";
 import { adjustProcurementPrice, updateProcurementMaterial } from "../api";
 import type { ResearchMaterialDetail } from "../types";
-import { DiscardChangesDialog, useExitTransition, useUnsavedChanges } from "../components/Interaction";
+import { DiscardChangesDialog, exitTransitionDuration, useExitTransition, useUnsavedChanges } from "../components/Interaction";
 import { WorkbenchLoading } from "../components/WorkbenchLayout";
 import { PRICE_REASONS, resolveReason, type ReasonSelection } from "./procurementReasons";
 import { usePricePreview, PriceReview, ReasonSelect } from "./procurementPriceEditing";
@@ -50,7 +50,7 @@ export function ProcurementMaterialDrawer({ batches, materialId, canEdit, canMan
     if (!saved && unsaved) { setDiscardTarget("panel"); return; }
     setDiscardTarget(null);
     setPanelClosing(true);
-    panelTimer.current = setTimeout(() => { setEditing(null); setIdentityStep(null); setPriceValue(""); setPanelClosing(false); setError(""); panelTimer.current = null; }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-exit")) || 140);
+    panelTimer.current = setTimeout(() => { setEditing(null); setIdentityStep(null); setPriceValue(""); setPanelClosing(false); setError(""); panelTimer.current = null; }, exitTransitionDuration());
   };
   const startEdit = async (id: string | null, value?: string | null, dateValue?: string) => {
     if(!canEdit||working.current||closing||!await guard.request()||!mounted.current)return;

@@ -4,8 +4,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 import os
-from contextlib import ExitStack, contextmanager
+import time
+from contextlib import ExitStack, contextmanager, nullcontext
 from contextvars import ContextVar
 from pathlib import Path
 from threading import Lock
@@ -49,7 +51,15 @@ def database_url(value: str | None = None) -> str:
 
 
 def connect(url: str | None = None) -> psycopg.Connection:
-    return psycopg.connect(database_url(url), **_CONNECTION_OPTIONS)
+    for attempt in range(2):
+        try:
+            return psycopg.connect(database_url(url), **_CONNECTION_OPTIONS)
+        except psycopg.OperationalError as error:
+            if attempt or os.name != 'nt' or error.sqlstate is not None or '(0x00002747/10055)' not in str(error):
+                raise
+            # The socket failed before a connection exists; no SQL can be replayed.
+            logging.getLogger(__name__).warning('Windows PostgreSQL connect buffer unavailable; retrying once')
+            time.sleep(.05)
 
 
 def _reset_connection(connection: psycopg.Connection) -> None:
@@ -83,7 +93,7 @@ def database_lease(url: str, *, pooled: bool = False) -> Iterator[psycopg.Connec
 
 
 @contextmanager
-def transaction(url: str, *, write: bool = False) -> Iterator[psycopg.Connection]:
+def transaction(url: str, *, write: bool = False, connection: psycopg.Connection | None = None) -> Iterator[psycopg.Connection]:
     active = _TRANSACTION.get()
     if active is not None:
         active_url, connection, writable = active
@@ -100,7 +110,7 @@ def transaction(url: str, *, write: bool = False) -> Iterator[psycopg.Connection
         # A database restart can drop the session lock; the old service must then fail closed.
         lease.execute("SELECT 1")
     pool = _POOLS.get(url)
-    with (pool.connection() if pool is not None else connect(url)) as connection, connection.transaction():
+    with (nullcontext(connection) if connection is not None else pool.connection() if pool is not None else connect(url)) as connection, connection.transaction():
         if write:
             # ponytail: serialize business writes as SQLite did; split locks only after concurrency tests.
             connection.execute("SELECT pg_advisory_xact_lock(%s)", (WRITE_LOCK,))

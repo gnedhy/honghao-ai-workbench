@@ -9,7 +9,7 @@ from typing import Literal
 from uuid import UUID
 
 
-ModuleId = Literal["chat", "knowledge", "automation", "workbench", "tasks"]
+ModuleId = Literal["chat", "knowledge", "automation", "workbench", "tasks", "library", "plugins", "skills", "mcp"]
 ModuleMode = Literal["off", "prototype", "active"]
 RuntimeEnvironment = Literal["test", "production"]
 MODULE_MODES: tuple[ModuleMode, ...] = ("off", "prototype", "active")
@@ -24,7 +24,15 @@ MODULE_IDS: tuple[ModuleId, ...] = (
     "automation",
     "workbench",
     "tasks",
+    "library",
+    "plugins",
+    "skills",
+    "mcp",
 )
+
+PLUGIN_CHILDREN = ("skills", "mcp")
+CHAT_FEATURES = ("library", "plugins", *PLUGIN_CHILDREN)
+AI_MODULES = ("chat", "tasks", *CHAT_FEATURES)
 
 _DEFAULT_MODULE_MODES: dict[ModuleId, ModuleMode] = {
     "chat": "off",
@@ -32,14 +40,23 @@ _DEFAULT_MODULE_MODES: dict[ModuleId, ModuleMode] = {
     "automation": "off",
     "workbench": "active",
     "tasks": "off",
+    "library": "off",
+    "plugins": "off",
+    "skills": "off",
+    "mcp": "off",
 }
 
 _API_PREFIXES: tuple[tuple[str, ModuleId], ...] = (
     ("/api/conversation-submissions", "chat"),
     ("/api/conversations", "chat"),
     ("/api/projects", "chat"),
+    ("/api/personalization", "chat"),
+    ("/api/ai-files", "library"),
     ("/api/knowledge", "knowledge"),
-    ("/api/skills", "automation"),
+    ("/api/skills", "skills"),
+    ("/api/admin/mcp-connections", "mcp"),
+    ("/api/mcp-connections", "mcp"),
+    ("/api/feedback/answers", "chat"),
     ("/api/workflows", "automation"),
     ("/api/connectors", "automation"),
     ("/api/workbenches", "workbench"),
@@ -67,18 +84,19 @@ def create_activation_review_record(
     }
 
 
+def create_activation_confirmation(reviewed_by: str) -> dict[str, object]:
+    return {
+        "confirmation_version": 2,
+        "method": "administrator_confirmation",
+        "activation_revision": ACTIVATION_REVIEW_REVISION,
+        "reviewed_by": reviewed_by,
+        "reviewed_at": datetime.now(UTC).isoformat(),
+    }
+
+
 def activation_review_is_complete(record: object) -> bool:
-    if not isinstance(record, dict):
-        return False
-    checks = record.get("checks")
-    if not (
-        isinstance(checks, list)
-        and all(isinstance(check, str) for check in checks)
-        and set(checks) == REQUIRED_ACTIVATION_REVIEWS
-        and all(
-            isinstance(record.get(key), str) and bool(record[key])
-            for key in ("reviewed_by", "reviewed_at")
-        )
+    if not isinstance(record, dict) or not all(
+        isinstance(record.get(key), str) for key in ("reviewed_by", "reviewed_at")
     ):
         return False
     try:
@@ -86,8 +104,15 @@ def activation_review_is_complete(record: object) -> bool:
         reviewed_at = datetime.fromisoformat(record["reviewed_at"])
     except (TypeError, ValueError):
         return False
+    if reviewed_at.tzinfo is None:
+        return False
+    if record.get("confirmation_version") == 2:
+        return record.get("method") == "administrator_confirmation" and "checks" not in record
+    checks = record.get("checks")
     return (
-        reviewed_at.tzinfo is not None
+        isinstance(checks, list)
+        and all(isinstance(check, str) for check in checks)
+        and set(checks) == REQUIRED_ACTIVATION_REVIEWS
         and (record.get("confirmation_version") == 1 or (
             isinstance(record.get("issue_url"), str)
             and isinstance(record.get("pull_request_url"), str)
@@ -101,7 +126,10 @@ def reusable_activation_review(data_dir: Path, filename: str, target: str) -> di
     path = data_dir / filename
     if not path.exists():
         return None
-    record = json.loads(path.read_text(encoding="utf-8")).get("activation_reviews", {}).get(target)
+    config = json.loads(path.read_text(encoding="utf-8"))
+    if filename == "runtime-config.json":
+        _inherit_plugin_gate(config)
+    record = config.get("activation_reviews", {}).get(target)
     if activation_review_is_complete(record) and record.get("activation_revision", 1) == ACTIVATION_REVIEW_REVISION:
         return dict(record)
     return None
@@ -163,7 +191,28 @@ def module_modes_from_environment(
         if configured_mode not in MODULE_MODES:
             raise ValueError(f"{variable_name} must be off, prototype, or active")
         modes[module_id] = configured_mode
+    if "HONGHAO_MODULE_PLUGINS_MODE" not in environment and any(modes[key] == "active" for key in PLUGIN_CHILDREN):
+        modes["plugins"] = "active"
     return modes
+
+
+def effective_module_mode(modes: Mapping[ModuleId, ModuleMode], module_id: ModuleId) -> ModuleMode:
+    if module_id in PLUGIN_CHILDREN and modes["plugins"] != "active":
+        return "off"
+    if module_id in CHAT_FEATURES and (modes["chat"] == "off" or modes[module_id] != "active"):
+        return "off"
+    return modes[module_id]
+
+
+def managed_module_ids(data_dir: Path, modes: Mapping[ModuleId, ModuleMode]) -> set[str]:
+    # Previously active modules stay manageable after an operator disables them.
+    managed = {key for key, mode in modes.items() if mode == "active"} | set(AI_MODULES)
+    path = data_dir / "runtime-config.json"
+    if path.exists():
+        config = json.loads(path.read_text(encoding="utf-8"))
+        managed.update(config.get("activation_reviews", {}))
+        managed.update(entry["target_id"] for entry in config.get("activation_history", []))
+    return managed
 
 
 def module_for_api_path(path: str) -> ModuleId | None:
@@ -173,13 +222,27 @@ def module_for_api_path(path: str) -> ModuleId | None:
     return None
 
 
+def _inherit_plugin_gate(config: dict) -> None:
+    """Wrap previously enabled children without changing either child's mode or review."""
+    modes = config.get("module_modes")
+    if not isinstance(modes, dict) or "plugins" in modes:
+        return
+    for child in PLUGIN_CHILDREN:
+        if modes.get(child) == "active":
+            modes["plugins"] = "active"
+            reviews = config.get("activation_reviews")
+            if isinstance(reviews, dict) and activation_review_is_complete(reviews.get(child)):
+                reviews["plugins"] = {**reviews[child], "inherited_from": child}
+            return
+
+
 def load_persisted_module_modes(
     data_dir: Path,
     environment: RuntimeEnvironment,
     defaults: Mapping[ModuleId, ModuleMode],
 ) -> dict[ModuleId, ModuleMode]:
     path = data_dir / "runtime-config.json"
-    modes = dict(defaults)
+    modes = {**default_module_modes(environment), **defaults}
     if not path.exists():
         return modes
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -187,6 +250,7 @@ def load_persisted_module_modes(
         raise ValueError("Runtime configuration must be an object")
     if payload.get("environment") != environment:
         raise ValueError("Runtime configuration belongs to a different environment")
+    _inherit_plugin_gate(payload)
     configured_modes = payload.get("module_modes")
     if not isinstance(configured_modes, dict):
         raise ValueError("Runtime configuration module_modes must be an object")
@@ -238,6 +302,7 @@ def save_persisted_module_modes(
     activation_history: list[dict[str, object]] = []
     if target.exists():
         existing = json.loads(target.read_text(encoding="utf-8"))
+        _inherit_plugin_gate(existing)
         existing_reviews = existing.get("reviewed_active_modules", []) if isinstance(existing, dict) else []
         if isinstance(existing_reviews, list):
             reviewed_active_modules.update(item for item in existing_reviews if item in MODULE_IDS)

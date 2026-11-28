@@ -30,12 +30,15 @@ import {confirmWorkbenchLeave} from '/src/components/interactionNavigation';
 import '/src/styles.css';
 function Host({user}){const [page,setPage]=useState('estimator');const change=async next=>{if(await confirmWorkbenchLeave())setPage(next)};return h('main',null,h('button',{onClick:()=>change('calculate')},'切换产品报价'),h(SalesWorkbench,{accessLevel:4,currentUser:user,page,onPageChange:change,view:'full',onEnter:()=>{}}))}
 fetch('/api/me').then(r=>r.json()).then(user=>{const root=createRoot(document.getElementById('root'));window.w5Unmount=()=>root.unmount();root.render(h(Host,{user}));});`; },
-}], server: { host: '127.0.0.1', port: 0, hmr: false } });
+}], server: { watch: null, host: '127.0.0.1', port: 0, hmr: false } });
 const gate = () => { let release; const promise = new Promise(resolve => { release = resolve; }); return { promise, release }; };
 let browser;
 const evidence = [];
 try {
-  await server.listen(); browser = await chromium.launch({ headless: true });
+  await server.listen();
+  // Compile the dev harness before timing functional browser navigation.
+  await server.warmupRequest('/w5-calculator.tsx'); await server.waitForRequestsIdle();
+  browser = await chromium.launch({ headless: true });
   const origin = server.resolvedUrls.local[0];
   async function run(name, fault, check) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });

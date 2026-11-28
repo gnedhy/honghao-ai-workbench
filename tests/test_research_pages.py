@@ -110,7 +110,7 @@ def test_different_users_in_same_scope_share_page_rebuild(ready,monkeypatch):
         return original(db,actor,query)
     monkeypatch.setattr(reads,'ledger_page',counted)
     async def run():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app),base_url='http://testserver',cookies=client.cookies) as first, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app),base_url='http://testserver') as second:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app),base_url='http://testserver',cookies=client.cookies.jar) as first, httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app),base_url='http://testserver') as second:
             assert (await second.post('/api/login',json={'username':peer['username'],'password':TEST_ADMIN_PASSWORD})).status_code==200
             responses=await asyncio.gather(*(reader.get(BASE+'products') for reader in [first,second]*4))
             assert all(r.status_code==200 and r.content==responses[0].content for r in responses)

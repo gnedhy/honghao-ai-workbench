@@ -21,9 +21,24 @@ from api.postgres import database_lease, transaction
 from api.settings import Settings
 
 # The frozen SQLite baseline predates sales. New PostgreSQL tables stay empty.
-POST_SQLITE_TABLES = {'sales_batches', 'sales_trials', 'sales_records', 'sales_events', 'sales_calculator_saved', 'research_backfill_frozen', 'research_history_reads', 'research_history_versions', 'procurement_price_read_points', 'sales_activity', 'research_event_revisions', 'procurement_batch_revisions'}
+POST_SQLITE_TABLES = {'ai_business_file_sources', 'ai_business_queries', 'ai_business_sources', 'ai_contexts', 'ai_control_settings', 'ai_credentials', 'ai_reply_work_contexts', 'ai_reply_work_sources', 'ai_request_usage', 'ai_run_events', 'answer_feedback', 'memory_extractions', 'memory_suppressions', 'personal_memories', 'personalizations', 'procurement_batch_revisions', 'procurement_price_corrections', 'procurement_price_read_points', 'procurement_reconciliations', 'project_instructions', 'research_backfill_corrections', 'research_backfill_frozen', 'research_cost_corrections', 'research_event_revisions', 'research_history_reads', 'research_history_versions', 'sales_activity', 'sales_batches', 'sales_calculator_saved', 'sales_events', 'sales_records', 'sales_trials', 'task_runs', 'workspace_files', 'workspace_skills', 'workspace_uploads'}
 POST_SQLITE_VERSION = 'workbench_sales_schema_version'
-POST_SQLITE_COLUMNS = {'procurement_saved_changes': {'source_purchaser'}, 'research_backfill_records': {'frozen_id'}, 'procurement_imports': {'inventory_payload'}, 'procurement_price_batches': {'inventory_snapshot'}}
+POST_SQLITE_COLUMNS = {
+    'research_backfill_records': {'frozen_id'},
+    'procurement_saved_changes': {'source_purchaser'},
+    'procurement_imports': {'inventory_payload'},
+    'procurement_price_batches': {'inventory_snapshot'},
+    'identity_users': {'ai_enabled', 'admin_ai_customized', 'disabled_workbenches'},
+    'projects': {'owner_id','revision','creation_key','creation_title','icon','color','creation_icon','creation_color','removed'},
+    'conversations': {'owner_id','revision','pinned','archived'},
+    'conversation_messages': {'owner_id','role','task_id','submission_request','submission_receipt','run_id','file_ids',
+                              'work_handoff_summary','work_handoff_revision'},
+    'tasks': {'owner_id','revision'},
+}
+FROZEN_VERSIONS = {'schema_version':5, 'identity_schema_version':6,
+    'authorization_schema_version':5, 'knowledge_schema_version':6,
+    'workbench_procurement_schema_version':7, 'organization_schema_version':1,
+    'workbench_research_schema_version':2}
 
 
 def _quote(name: str) -> str:
@@ -75,7 +90,7 @@ def _prepare(baseline: Path, staging: Path, environment: str) -> tuple[dict, lis
 def _source_evidence(source: sqlite3.Connection) -> dict:
     if source.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or source.execute('PRAGMA foreign_key_check').fetchall():
         raise ValueError('SQLite 完整性或外键校验失败')
-    expected = {key: value for key, value in ops._expected_schema_versions().items() if key != POST_SQLITE_VERSION}
+    expected = FROZEN_VERSIONS
     if dict(source.execute('SELECT key,value FROM schema_metadata')) != expected:
         raise ValueError('SQLite 业务版本与迁移工具不兼容')
     tables = {}
@@ -122,19 +137,29 @@ def _source_paths(source: sqlite3.Connection, staging: Path, target: Path, recor
 def _legacy_evidence(db, mappings=None):
     evidence = {key: value for key, value in ops._table_evidence(db, mappings, include_generated=False).items() if key not in POST_SQLITE_TABLES}
     # Legacy imports retain their full payload; the new nullable reference is not a source column.
-    for table, excluded in POST_SQLITE_COLUMNS.items():
-        columns = [name for name in evidence[table]['columns'] if name not in excluded and name != '_order'] + ['_order']
-        cursor = db.execute(sql.SQL('SELECT {} FROM {} ORDER BY _order').format(sql.SQL(',').join(map(sql.Identifier, columns)), sql.Identifier(table)))
+    cursor = db.execute('SELECT purchase_version,product_id,signature,payload,_order FROM research_backfill_records ORDER BY _order')
+    digest = hashlib.sha256()
+    count = 0
+    for row in cursor:
+        digest.update(json.dumps(row, ensure_ascii=False, separators=(',', ':')).encode('utf-8') + b'\n')
+        count += 1
+    evidence['research_backfill_records'] = {'count': count, 'sha256': digest.hexdigest(), 'columns': [c.name for c in cursor.description]}
+    for table in (*POST_SQLITE_COLUMNS, 'schema_metadata'):
+        columns = [name for name in evidence[table]['columns'] if name != '_order' and name not in POST_SQLITE_COLUMNS.get(table, set())] + ['_order']
+        cursor = db.execute(sql.SQL('SELECT {} FROM public.{} ORDER BY _order').format(sql.SQL(',').join(map(sql.Identifier, columns)), sql.Identifier(table)))
         digest, count = hashlib.sha256(), 0
         for row in cursor:
-            digest.update(json.dumps(row, ensure_ascii=False, separators=(',', ':')).encode('utf-8') + b'\n')
+            if table == 'schema_metadata':
+                if row[0] == POST_SQLITE_VERSION:
+                    continue
+                if row[0] in ('schema_version', 'identity_schema_version'):
+                    # Only known current versions normalize to their frozen predecessors.
+                    if row[1] != ops._expected_schema_versions()[row[0]]:
+                        raise ValueError('目标业务版本不兼容')
+                    row = (row[0], FROZEN_VERSIONS[row[0]], *row[2:])
+            digest.update(json.dumps(row, ensure_ascii=False, separators=(',', ':'), default=lambda value: {'bytes':bytes(value).hex()}).encode('utf-8') + b'\n')
             count += 1
-        evidence[table] = {'count': count, 'sha256': digest.hexdigest(), 'columns': columns}
-    rows = db.execute('SELECT * FROM schema_metadata WHERE key!=%s ORDER BY _order', (POST_SQLITE_VERSION,)).fetchall()
-    digest = hashlib.sha256()
-    for row in rows:
-        digest.update(json.dumps(row, ensure_ascii=False, separators=(',', ':')).encode('utf-8') + b'\n')
-    evidence['schema_metadata'].update(count=len(rows), sha256=digest.hexdigest())
+        evidence[table] = {'columns':columns, 'count':count, 'sha256':digest.hexdigest()}
     return evidence
 
 
@@ -153,10 +178,10 @@ def _copy_rows(source: sqlite3.Connection, db, tables: dict, mappings: dict[str,
     projection_triggers=ops._projection_triggers(db)
     for command in ops._projection_trigger_sql(projection_triggers):db.execute(command)
     graph = {table: set() for table in tables}
-    for table, parent in db.execute("SELECT child.relname,parent.relname FROM pg_constraint c "
+    for table, parent, constraint in db.execute("SELECT child.relname,parent.relname,c.conname FROM pg_constraint c "
             "JOIN pg_class child ON child.oid=c.conrelid JOIN pg_class parent ON parent.oid=c.confrelid "
             "JOIN pg_namespace n ON n.oid=child.relnamespace WHERE c.contype='f' AND n.nspname='public'"):
-        if table in graph and parent in graph and table != parent:
+        if table in graph and parent in graph and parent in graph and table != parent and constraint != 'message_task_source':
             graph[table].add(parent)
     order = tuple(TopologicalSorter(graph).static_order())
     db.execute(sql.SQL('TRUNCATE {} RESTART IDENTITY').format(sql.SQL(',').join(sql.Identifier('public', name) for name in ops._table_names(db))))
@@ -175,6 +200,9 @@ def _copy_rows(source: sqlite3.Connection, db, tables: dict, mappings: dict[str,
     db.execute('SELECT refresh_procurement_price_read(id) FROM procurement_price_batches')
     for command in ops._projection_trigger_sql(projection_triggers,restore=True):db.execute(command)
     # COPY checks native FKs (including self references) at statement end. No constraints are disabled.
+    db.execute("UPDATE conversation_messages m SET task_id=t.id FROM tasks t WHERE t.message_id=m.id")
+    for key in ('schema_version', 'identity_schema_version'):
+        db.execute('UPDATE schema_metadata SET value=%s WHERE key=%s', (ops._expected_schema_versions()[key], key))
     actual = _legacy_evidence(db, {new: old for old, new in mappings.items()})
     if actual != tables:
         raise ValueError('迁入后的内容、主键或行顺序不一致，事务已撤回')

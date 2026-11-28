@@ -283,3 +283,47 @@ def test_app_rejects_access_migration_without_creating_automatic_sqlite_backups(
     with transaction(settings.database_url) as connection:
         assert connection.execute("SELECT value FROM schema_metadata WHERE key='identity_schema_version'").fetchone() == (1,)
     assert list(settings.data_dir.rglob('*.db')) == []
+
+
+def test_workbench_switches_pause_only_the_target_and_restore_its_level(tmp_path):
+    from api.business_sources import access
+    from api.database import WorkspaceAccessError
+    import pytest
+    from api.workbenches import default_workbench_modes
+    settings = Settings.from_data_dir(tmp_path / "data", workbench_modes=dict(default_workbench_modes(), procurement="active"))
+    with authenticated_client(settings) as admin, TestClient(create_app(settings)) as employee:
+        actor = admin.get("/api/me").json()
+        base = admin.get("/api/admin/module-settings").json()
+        entry = admin.post("/api/users", json={"username":"buyer", "display_name":"Buyer", "ai_enabled":True,
+                                               "scope_levels":{"procurement":3}}).json()
+        def login():
+            assert employee.post("/api/login", json={"username":"buyer","password":"123456"}).status_code == 200
+        login()
+        for client, target in ((admin, actor), (employee, entry)):
+            path = "/api/users/" + target["id"]
+            bench = "/api/workbenches/procurement/overview"
+            before = client.get(bench).status_code
+            assert before == 200
+            assert admin.patch(path, json={"disabled_workbenches":["procurement"]}).status_code == 200
+            if client is employee:
+                login()
+            assert client.get(bench).status_code == 403
+            assert "procurement" not in [r["id"] for r in client.get("/api/workbenches").json()]
+            assert client.get("/api/me/profile").json()["procurement_capabilities"]["can_edit"] is False
+            with transaction(settings.database_url) as db:
+                with pytest.raises(WorkspaceAccessError):
+                    access(db,target["id"],"procurement")
+            other = employee if client is admin else admin
+            assert other.get(bench).status_code == 200
+            assert admin.patch(path,json={"disabled_workbenches":[]}).status_code == 200
+            if client is employee:
+                login()
+            assert client.get(bench).status_code == 200
+            assert client.get("/api/me").json()["scope_levels"] == target["scope_levels"]
+        all_scopes = ["management","procurement","research","sales"]
+        assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":all_scopes}).status_code == 200
+        assert admin.get("/api/workbenches").json() == []
+        for scope in all_scopes[1:]:
+            assert admin.get(f"/api/workbenches/{scope}/overview").status_code == 403
+        assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":[]}).status_code == 200
+        assert admin.get("/api/admin/module-settings").json() == base

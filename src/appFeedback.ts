@@ -1,5 +1,7 @@
+import {pollVisible} from "./pollVisible";
 import {useEffect,useState} from "react";
-import {emptyFeedbackDraft} from "./components/FeedbackDialog";
+export type FeedbackDraft = {kind:string;text:string;image:string};
+export const emptyFeedbackDraft:FeedbackDraft={kind:"问题反馈",text:"",image:""};
 
 // Owned by the user-keyed AppShell; drafts survive ordinary dialog close within one login.
 export function useAppFeedback(userId:string) {
@@ -21,11 +23,9 @@ export function useAppFeedback(userId:string) {
       } catch { if (!controller.signal.aborted) setFeedbackUnread(null); }
       finally { inFlight = false; }
     };
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), 30000);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => { controller.abort(); clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
+    pollVisible(refresh, 30000, controller.signal);
+    window.addEventListener("focus", refresh, {signal: controller.signal});
+    return () => controller.abort();
   }, [userId, feedbackRevision]);
 
   return {feedbackOpen,feedbackDraft,feedbackUnread,openFeedback:()=>setFeedbackOpen(true),closeFeedback:()=>setFeedbackOpen(false),setFeedbackDraft,refreshUnread:()=>setFeedbackRevision(value=>value+1)};

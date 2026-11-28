@@ -4,3 +4,7 @@
 .root button[aria-pressed="true"] { background: var(--selected); border-color: var(--selected-border); color: var(--text); font-weight: 600; }
 .root span { min-width: 20px; padding: 1px 5px; border-radius: 4px; background: #edf0f2; font-size: calc(11px + var(--ui-font-offset)); font-variant-numeric: tabular-nums; text-align: center; }
 .root button[aria-pressed="true"] span { background: #fff; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .root button, .root span { transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease; }
+}

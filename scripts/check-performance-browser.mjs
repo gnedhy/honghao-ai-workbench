@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { build, preview } from 'vite';
-import react from '@vitejs/plugin-react';
 import { chromium } from 'playwright';
 import { observeDOMMeasurement } from './performance-dom.mjs';
 import { loadPolicy, validatePolicy, summarize, enforceMetrics } from './performance-budget.mjs';
@@ -15,23 +14,45 @@ mkdirSync(source, { recursive: true });
 writeFileSync(path.join(source, 'index.html'), '<!doctype html><html><head><title>Workbench performance fixture</title></head><body><div id="root"></div><script type="module" src="/entry.tsx"></script></body></html>');
 writeFileSync(path.join(source, 'entry.tsx'), `import {createElement as h,useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {ProcurementMaterials} from '../../../src/workbenches/ProcurementMaterials';
-import {ResearchWorkbench} from '../../../src/workbenches/ResearchWorkbench';
-import {SalesProductPicker} from '../../../src/workbenches/SalesProductPicker';
 import '../../../src/styles.css';
 const fixture=${JSON.stringify(policy.fixture)};
 const code=i=>'P'+String(i).padStart(5,'0');
 const materials=Array.from({length:fixture.procurementRows},(_,i)=>({id:'material-'+i,code:code(i),name:'合成原料 '+code(i),unit:'kg',latest_price:'4',published_price:'4',inventory_price:'12',inventory_quantity:'100',price_date:'2026-10-01',updated_at:'2026-10-01T00:00:00Z'}));
 const products=Array.from({length:fixture.salesProducts},(_,i)=>({id:'research:recipe:'+i,code:code(i),name:code(i),source:'research',department:'合成研发',status:'ready',latest_cost:'4',inventory_cost:'12',special_allocation:false,source_version:'fixed-1'}));
 const data={materials:[],read_page:{mode:'summary',total:materials.length,scope_total:materials.length,page:1,page_size:50,version:'fixed'},issues:[],batches:[],current_update:null,scheduled_update:null,editors:[],departments:[],metrics:{material_count:materials.length,open_issue_count:0,missing_price_count:0,published_batch_count:0},working_state:{status:'ready',latest_import:null},next_action:'',capabilities:{can_edit:false,can_activate:false,can_manage_grants:false,can_cancel_round:false,can_manage_catalog:false}};
-const noop=()=>{};function Picker(){const [selected,setSelected]=useState(products[0]);useEffect(()=>{document.querySelector('summary[aria-label="选择产品及成本口径"]')?.click()},[]);return h(SalesProductPicker,{products:[],remote:true,selected,basis:'latest',cost:'4',onSelect:product=>{setSelected(product);window.perfSelected=product.code}})};
+const noop=()=>{};function Picker({component}){const [selected,setSelected]=useState(products[0]);useEffect(()=>{document.querySelector('summary[aria-label="选择产品及成本口径"]')?.click()},[]);return h(component,{products:[],remote:true,selected,basis:'latest',cost:'4',onSelect:product=>{setSelected(product);window.perfSelected=product.code}})};
 const kind=new URLSearchParams(location.search).get('kind');
-createRoot(document.getElementById('root')).render(kind==='procurement'?h(ProcurementMaterials,{data,accessLevel:2,onOpenDepartmentMaterial:noop,startInEdit:false,onEditStarted:noop,onRefresh:async()=>{},onSaved:noop,onCreate:noop,onImport:noop,onPublish:noop,onPageChange:noop,focusPending:false,locateCode:''}):kind==='research'?h(ResearchWorkbench,{accessLevel:2,userId:'performance-fixture',view:'full',page:'products',onPageChange:noop,onEnter:noop}):h(Picker));`);
+const root=createRoot(document.getElementById('root'));
+// Workbench screens load after the shell, just as they do in the application.
+async function mount(){
+  if(kind==='procurement'){
+    const {ProcurementMaterials}=await import('../../../src/workbenches/ProcurementMaterials');
+    root.render(h(ProcurementMaterials,{data,accessLevel:2,onOpenDepartmentMaterial:noop,startInEdit:false,onEditStarted:noop,onRefresh:async()=>{},onSaved:noop,onCreate:noop,onImport:noop,onPublish:noop,onPageChange:noop,focusPending:false,locateCode:''}));
+  }else if(kind==='research'){
+    const {ResearchWorkbench}=await import('../../../src/workbenches/ResearchWorkbench');
+    root.render(h(ResearchWorkbench,{accessLevel:2,userId:'performance-fixture',view:'full',page:'products',onPageChange:noop,onEnter:noop}));
+  }else{
+    const {SalesProductPicker}=await import('../../../src/workbenches/SalesProductPicker');
+    root.render(h(Picker,{component:SalesProductPicker}));
+  }
+}
+void mount();`);
 
 let server, browser;
 const metrics = {}, samples = {};
 try {
-  await build({ configFile: false, root: source, plugins: [react()], logLevel: 'error', build: { outDir: output, emptyOutDir: true } });
+  await build({
+    configFile: path.resolve('vite.config.ts'), root: source, logLevel: 'error',
+    build: {
+      outDir: output, emptyOutDir: true,
+      // Retain the application's lazy boundaries when the bundler assigns shared
+      // chart dependencies. Only the fixture is mounted and makes requests.
+      rolldownOptions: {
+        input: [path.join(source, 'index.html'), path.resolve('src/App.tsx')],
+        preserveEntrySignatures: 'allow-extension',
+      },
+    },
+  });
   server = await preview({ configFile: false, root: source, build: { outDir: output }, preview: { host: '127.0.0.1', port: 0, proxy: {} }, plugins: [{ name: 'reject-unmocked-api', configurePreviewServer(instance) { instance.middlewares.use((req, res, next) => { if (req.url.startsWith('/api/')) { res.statusCode = 503; res.end('Synthetic interception required'); } else next(); }); } }] });
   const origin = server.resolvedUrls.local[0];
   assert.equal(new URL(origin).hostname, '127.0.0.1');
@@ -86,7 +107,12 @@ try {
         await page.goto(origin + '?kind=' + kind);
         assert.equal(await page.title(), 'Workbench performance fixture');
         assert.equal(new URL(page.url()).searchParams.get('kind'), kind);
-        await flow(page, ready, filtered, paged);
+        try {
+          await flow(page, ready, filtered, paged);
+        } catch (error) {
+          if (errors.length) throw new Error(name + ': ' + errors.join('; '), { cause: error });
+          throw error;
+        }
         assert.equal(await page.locator('vite-error-overlay').count(), 0);
         assert.deepEqual(errors, [], name + ': console/runtime errors'); assert.deepEqual(unexpected, [], name + ': unexpected requests');
         requestCounts.push(requests); requestSamples.push(requestLog);

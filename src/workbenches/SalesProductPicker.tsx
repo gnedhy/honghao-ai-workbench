@@ -1,4 +1,5 @@
 import {useSalesRead,type SalesCatalog} from "./salesReads";
+import {EmptyState} from "../components/WorkbenchLayout";
 import {FilterSummary} from "../components/FilterSummary";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
@@ -110,7 +111,7 @@ export function SalesProductPicker({ products, selected, basis, cost, add = fals
             </button>;
           })}
         </div>)}
-        {remoteRead.error&&<p role="alert">{remoteRead.error}<button onClick={remoteRead.retry}>重试</button></p>}{remoteRead.loading&&<p role="status">正在读取产品</p>}{!remoteRead.loading&&!remoteRead.error&&!total && <p role="status">{excludeIds.length && excludeIds.length === products.length ? "所有产品均已加入" : "没有匹配的产品"}</p>}
+        {remoteRead.error&&<p role="alert">{remoteRead.error}<button onClick={remoteRead.retry}>重试</button></p>}{remoteRead.loading&&<p role="status">正在读取产品</p>}{!remoteRead.loading&&!remoteRead.error&&!total && <EmptyState compact icon={Search} title={excludeIds.length && excludeIds.length === products.length ? "所有产品均已加入" : "没有匹配的产品"}/>}
       </div>
       <LedgerPagination total={total} page={currentPage} pageSize={50} onPageChange={next=>{search.current?.focus();setPage(next);}} />
     </div>}

@@ -4,13 +4,14 @@ import {useCallback, useId, useEffect, useRef, useState, type ReactNode} from "r
 import {ChevronRight, Check, ArrowLeft, ArrowUp, ArrowDown} from "lucide-react";
 import {yieldNeedsReview, linePriceMovement, basisLabel} from "./researchAnalytics";
 import {Drawer as SharedDrawer} from "../components/Drawer";
+import {positionWorkbenchDisplayMenu} from "../components/WorkbenchMenus";
 import {fetchJson} from "../api";
 import type {ResearchMaterialDetail} from "../types";
 import {ReadOnlyMaterialDrawer} from "./ProcurementMaterialView";
 import {type Adjustment, type Calculation, type Product, type ComparisonBasis, type Formula, type RecordRow, type LineHistory, cost, numberText, yieldValue, yieldText, yieldBasis, basisText, adjustmentReasons} from "./researchModel";
 import p from "../components/WorkbenchSurface.module.css";
 import s from "./ResearchWorkbench.module.css";
-export function ProductLink({ name, onClick, disabled = false }: { name: string; onClick: () => void; disabled?: boolean }) { return <button className={p.materialLink} type="button" disabled={disabled} onClick={onClick}><span><strong title={name}>{name}</strong></span><ChevronRight size={16} aria-hidden="true"/></button>; }
+export function ProductLink({ name, onClick, disabled = false }: { name: string; onClick: () => void; disabled?: boolean }) { return <button className={p.materialLink} type="button" disabled={disabled} onClick={onClick}><strong title={name}>{name}</strong></button>; }
 export function Money({ value, unit = "元/kg" }: { value: string | null | undefined; unit?: string }) { return <strong title={value == null ? "缺少核算价格" : `${value} ${unit}`}>{cost(value)}</strong>; }
 export function ReasonFields({ value, onChange, expanded = false }: { value: Adjustment; onChange: (value: Adjustment) => void; expanded?: boolean }) {
   const options = <Options options={adjustmentReasons.map(label => ({value:label,label}))} value={value.adjustment_reason || ""} onChange={adjustment_reason => onChange({...value,adjustment_reason})} close/>;
@@ -30,7 +31,7 @@ export function Menu({ title, icon, children, className = "", chevron = true, co
   const menu = useRef<HTMLDetailsElement>(null);
   const close = (focus = false) => { if (menu.current) menu.current.open = false; if (focus) menu.current?.querySelector("summary")?.focus(); };
   useEffect(() => { const outside = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) close(); }; document.addEventListener("pointerdown",outside); return () => document.removeEventListener("pointerdown",outside); }, []);
-  return <details ref={menu} className={`${p.columnMenu} ${className}`} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close(); }} onKeyDown={event => {
+  return <details ref={menu} className={`${p.columnMenu} ${className}`} onToggle={event=>{if(event.currentTarget.classList.contains(p.displayMenu))positionWorkbenchDisplayMenu(event.currentTarget);}} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close(); }} onKeyDown={event => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); }
     if (menu.current?.open && ["ArrowDown","ArrowUp"].includes(event.key) && !(event.target instanceof HTMLInputElement)) { event.preventDefault(); event.stopPropagation(); const options = Array.from(menu.current.querySelectorAll<HTMLButtonElement>("button[data-menu-option]")); const index = options.indexOf(document.activeElement as HTMLButtonElement); options[(index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]?.focus(); }
   }}><summary>{icon}{title}{count > 0 && <em>{count}</em>}{chevron && <ChevronRight size={13}/>}</summary><div>{children}</div></details>;

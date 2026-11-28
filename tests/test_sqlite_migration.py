@@ -21,13 +21,13 @@ def legacy(tmp_path, pg_targets):
             if table in migration.POST_SQLITE_TABLES:
                 continue
             columns = target.execute("SELECT column_name,data_type FROM information_schema.columns WHERE table_schema='public' AND table_name=%s AND column_name!='_order' AND is_generated='NEVER' ORDER BY ordinal_position", (table,)).fetchall()
-            columns = [(name, kind) for name, kind in columns if name not in migration.POST_SQLITE_COLUMNS.get(table, set())]
+            columns = [(name,kind) for name,kind in columns if name not in migration.POST_SQLITE_COLUMNS.get(table,set())]
             declarations = [migration._quote(name) + (' INTEGER PRIMARY KEY AUTOINCREMENT' if table == 'research_cost_records' and name == 'sequence' else ' ' + ('INTEGER' if kind in {'integer','bigint'} else 'BLOB' if kind == 'bytea' else 'TEXT')) for name, kind in columns]
             source.execute(f'CREATE TABLE {migration._quote(table)} ({",".join(declarations)})')
             names = ','.join(migration._quote(name) for name, _ in columns)
             rows = target.execute(f'SELECT {names},_order FROM public.{migration._quote(table)} ORDER BY _order').fetchall()
             if table == 'schema_metadata':
-                rows = [row for row in rows if row[0] != migration.POST_SQLITE_VERSION]
+                rows = [(row[0], migration.FROZEN_VERSIONS[row[0]], *row[2:]) for row in rows if row[0] != migration.POST_SQLITE_VERSION]
             source.executemany(f'INSERT INTO {migration._quote(table)} ({names},rowid) VALUES ({",".join("?" for _ in range(len(columns)+1))})', rows)
         source.execute("INSERT INTO identity_users(id,username,display_name,password_salt,password_hash,is_active,created_at,access_level,rowid) VALUES(?,?,?,?,?,1,'2026-09-14T01:02:03+00:00',1,19)", ('u1', 'MixedCase', '长姓名·测试', b'\x00\x01\xff', b'\x00secret-hash\xfe'))
         source.execute("INSERT INTO identity_user_roles VALUES('u1','employee')")
@@ -73,15 +73,27 @@ def legacy(tmp_path, pg_targets):
 
 
 def test_complete_import_preserves_order_bytes_precision_paths_sequences_and_constraints(legacy, pg_targets):
-    baseline, path, settings, _ = legacy
+    baseline, path, settings, refresh = legacy
+    with sqlite3.connect(path) as source:
+        source.execute("INSERT INTO conversations(id,title) VALUES('legacy-chat','旧会话')")
+        source.execute("INSERT INTO conversation_messages VALUES('legacy-msg','legacy-chat','chat','原消息','now',NULL)")
+    refresh()
     before = ops._sha256(path)
     result = migration.import_baseline(settings, baseline, apply=True)
     assert len(result['tables']) == 58
+    assert {'ai_reply_work_contexts', 'ai_reply_work_sources'}.isdisjoint(result['tables'])
+    assert result['tables']['conversation_messages']['columns'] == [
+        'id', 'conversation_id', 'mode', 'content', 'created_at', 'submission_key', '_order',
+    ]
     assert ops._sha256(path) == before
     with postgres.transaction(pg_targets[0]) as db:
+        message = db.execute("SELECT content,work_handoff_summary,work_handoff_revision "
+                             "FROM conversation_messages WHERE id='legacy-msg'").fetchone()
+        assert message == ('原消息', None, None)
         assert db.execute("SELECT value FROM schema_metadata WHERE key='workbench_sales_schema_version'").fetchone() == (2,)
         counts={table:db.execute(f'SELECT COUNT(*) FROM {migration._quote(table)}').fetchone()[0] for table in migration.POST_SQLITE_TABLES - {"research_history_reads","research_history_versions","procurement_price_read_points","sales_activity"}}
         assert not any(counts.values()), counts
+        assert db.execute('SELECT admin_ai_customized,disabled_workbenches FROM identity_users').fetchone() == (False, [])
         assert db.execute('SELECT password_salt,password_hash,_order FROM identity_users').fetchone() == (b'\x00\x01\xff', b'\x00secret-hash\xfe', 19)
         assert db.execute('SELECT latest_price,inventory_price FROM procurement_materials').fetchone() == ('0.00000000000000100','0')
         assert db.execute('SELECT payload,frozen_id FROM research_backfill_records').fetchone() == ('{"latest_cost":"0.00000000000000100","graph":[]}', None)

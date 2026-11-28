@@ -1,32 +1,45 @@
+import {useStaticJson} from './useStaticJson';
+import {ModuleAccess,moduleAccess,workbenchAllowed} from './moduleAccess';
+import {pollVisible} from './pollVisible';
+import {useMeasuredContent} from './components/Interaction';
+import "./components/FeedbackDialog.css";
+import "./chat/AnswerFeedback.css";
+import "./chat/WorkbenchChat.css";
 import { confirmWorkbenchLeave } from "./components/interactionNavigation";
-import { FolderClosed, FolderKanban, LibraryBig, MessageCircle, PanelsTopLeft, Search, WandSparkles, Workflow, X } from "lucide-react";
+import { FolderClosed, FolderKanban, LibraryBig, MessageCircle, PanelsTopLeft, ShieldCheck, Search, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createConversationSubmission, createProject, fetchConversations, fetchMessages, fetchModules, fetchProjects, fetchServiceHealth, fetchTasks, fetchWorkbenches, setConversationProject, submitConversation, type ServiceConnection } from "./api";
+import { fetchJson, fetchCurrentUser, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
 import { ContextSidebar } from "./components/ContextSidebar";
 import { SettingsDialog, type UiFontSize } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
-import { FeedbackDialog } from "./components/FeedbackDialog";
+import {FeedbackDialog} from "./components/FeedbackDialog";
 import { ProfileDialog } from "./components/ProfileDialog";
-import { knowledgeItems, skills, workflows } from "./data";
-import { AutomationScreen } from "./screens/AutomationScreen";
-import { ConversationScreen } from "./screens/ConversationScreen";
+import { knowledgeItems } from "./data";
+import {searchRecords,type SearchRecord} from './chat/searchRecords';
+import type {FileVersion} from './chat/WorkspaceFiles';
+import {ConversationScreen,type ReplyDraft} from './screens/ConversationScreen';
+import WorkbenchChatLauncher,{useAssistantWindow,type AssistantView} from './chat/WorkbenchChat';
 import { KnowledgeScreen } from "./screens/KnowledgeScreen";
 import { TaskBoardScreen } from "./screens/TaskBoardScreen";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
 import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleStatus, ModuleVisibility, ResearchPage, SalesPage, ProcurementPage, Project, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 import {sectionNavigation,workbenches,workbenchContext} from "./workbenchRegistry";
+import {useChatWorkspace} from "./chat/useChatWorkspace";
+import {ProjectDrawer} from "./chat/ProjectDrawer";
 import {useAppFeedback} from "./appFeedback";
-import { PageState } from "./components/WorkbenchLayout";
+import {taskTitle} from "./taskPresentation";
+import { EmptyState, PageState, WorkbenchLoading } from "./components/WorkbenchLayout";
 
 type AppProps = {
   currentUser: CurrentUser;
   onLogout: () => Promise<void>;
   onUserChanged: (user: CurrentUser) => void;
   onPasswordChanged: (message: string) => void;
+  onSessionInvalid?: () => void;
 };
 
-type SearchScope = "全部" | "会话" | "项目" | "知识" | "自动化" | "工作台" | "任务";
-type SearchResultKind = "conversation" | "project" | "knowledge" | "skill" | "workflow" | "workbench" | "task";
+type SearchScope = "全部" | "会话" | "项目" | "知识" | "工作台" | "任务" | "文件";
+type SearchResultKind = "conversation" | "project" | "knowledge" | "workbench" | "task" | "file";
 type GlobalSearchResult = {
   id: string;
   sourceId: string;
@@ -34,8 +47,13 @@ type GlobalSearchResult = {
   scope: Exclude<SearchScope, "全部">;
   title: string;
   meta: string;
-  keywords: string;
+  keywords?: string;
+  file?:FileVersion;
 };
+
+function afterLeave<Args extends unknown[]>(action:(...args:Args)=>void|Promise<void>) {
+  return async (...args:Args)=>{if(await confirmWorkbenchLeave())await action(...args);};
+}
 
 const MODULE_IDS=sectionNavigation.map(item=>item.id);
 const UI_FONT_SIZE_KEY = "honghao-ui-font-size";
@@ -50,16 +68,28 @@ function loadUiFontSize(): UiFontSize {
   } catch { return 3; }
 }
 
-function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged }: AppProps) {
+function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
+  const sessionCallbacks=useRef({onUserChanged,onSessionInvalid});
+  sessionCallbacks.current={onUserChanged,onSessionInvalid};
   const [moduleStatuses, setModuleStatuses] = useState<ModuleStatus[]>([]);
   const [moduleRegistryState, setModuleRegistryState] = useState<"loading" | "ready" | "error">("loading");
   const [registryRetry, setRegistryRetry] = useState(0);
-  const enabledModules = useMemo(() => MODULE_IDS.reduce<ModuleVisibility>((visibility, id) => {
-    const allowed = currentUser.is_system_admin || (id === "knowledge" ? (currentUser.scope_levels.knowledge ?? 0) >= 2 : id === "workbench" && workbenches.some(item => (currentUser.scope_levels[item.id] ?? 0) >= 2));
-    visibility[id] = allowed && moduleStatuses.some((module) => module.id === id && module.mode !== "off");
-    return visibility;
-  }, { chat: false, knowledge: false, automation: false, workbench: false, tasks: false }), [moduleStatuses, currentUser]);
+  const enabledModules = useMemo(() => moduleAccess(currentUser,moduleStatuses), [moduleStatuses,currentUser]);
+  const [feedbackAccess,setFeedbackAccess]=useState({chat:enabledModules.chat,revision:0});
+  if(feedbackAccess.chat!==enabledModules.chat){
+    // Revoke in-flight answer reads immediately; gaining access preserves ordinary feedback.
+    setFeedbackAccess({chat:enabledModules.chat,revision:feedbackAccess.revision+Number(!enabledModules.chat)});
+  }
+  const {view:assistant,move:setAssistant,host:assistantHost,launcher:assistantLauncher}=useAssistantWindow();
+  const resumeAssistant=useRef<AssistantView>('floating');
   const [section, setSection] = useState<Section>("workbench");
+  const [fileLibraryOpen,setFileLibraryOpen]=useState(false);
+  const [skillsOpen,setSkillsOpen]=useState(false);
+  const [creationSkill,setCreationSkill]=useState<import('./chat/Skills').Skill|null>(null);
+  const [replyDraft,setReplyDraft]=useState<ReplyDraft|null>(null);
+  const previousReply=useRef<ReplyDraft|null>(null);
+  const [libraryFiles,setLibraryFiles]=useState<FileVersion[]|null>(null);
+  const consumeLibraryFiles=useCallback(()=>setLibraryFiles(null),[]);
   const [profileOpen, setProfileOpen] = useState(false);
   const [personalProfileOpen, setPersonalProfileOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
@@ -68,21 +98,15 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged }: A
   const [contextLayoutOpen, setContextLayoutOpen] = useState(false);
   const [contextClosing, setContextClosing] = useState(false);
   const contextCloseTimer = useRef<number | null>(null);
-  const projectUpdatePromise = useRef<Promise<void>>(Promise.resolve());
   const selectedConversationIdRef = useRef<string | null>(null);
   const conversationViewRef = useRef<ConversationView>("new");
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<'general'|'conversations'|null>(null);
   const [uiFontSize, setUiFontSize] = useState<UiFontSize>(loadUiFontSize);
   const [conversationView, setConversationView] = useState<ConversationView>("new");
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
-  const [conversationMode, setConversationMode] = useState<"聊天" | "工作">("工作");
+  const [projectSelectionId, setProjectSelectionId] = useState<string | null>(null);
+  const [conversationMode, setConversationMode] = useState<"聊天" | "工作">("聊天");
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [messages, setMessages] = useState<ConversationMessage[]>([]);
-  const [messagesState, setMessagesState] = useState<"loading" | "ready" | "error">("ready");
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [workbenchDataState, setWorkbenchDataState] = useState<"loading" | "ready" | "error">("loading");
   const [workbenchStatuses, setWorkbenchStatuses] = useState<WorkbenchStatus[]>([]);
   const [workbenchRegistryState, setWorkbenchRegistryState] = useState<"loading" | "ready" | "error">("loading");
   const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>("management");
@@ -91,22 +115,59 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged }: A
   const [researchPage, setResearchPage] = useState<ResearchPage>("dashboard");
   const [procurementPage, setProcurementPage] = useState<ProcurementPage>("dashboard");
   const [knowledgeScope, setKnowledgeScope] = useState<"个人" | "公共">("个人");
+  const knowledgeCopy = useStaticJson<typeof import("./components/knowledgeSidebar.json")>(section === "knowledge" ? new URL("./components/knowledgeSidebar.json?no-inline",import.meta.url).href : null);
   const [selectedKnowledgeTitle, setSelectedKnowledgeTitle] = useState(knowledgeItems[0].title);
-  const [automationTab, setAutomationTab] = useState<"技能" | "工作流">("技能");
-  const [selectedSkill, setSelectedSkill] = useState(skills[0]);
-  const [selectedWorkflow, setSelectedWorkflow] = useState(workflows[0]);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [selectedTaskRunId, setSelectedTaskRunId] = useState<string | null>(null);
+  const [taskDetailsContainer, setTaskDetailsContainer] = useState<HTMLDivElement | null>(null);
+  const [projectDialog, setProjectDialog] = useState<string | null | undefined>(undefined);
   const [serviceConnection, setServiceConnection] = useState<ServiceConnection>({ state: "checking" });
-  const permissions = JSON.stringify([currentUser.is_system_admin, currentUser.scope_levels]);
-  const visibleWorkbenchStatuses = workbenchStatuses.filter(item => currentUser.is_system_admin || (currentUser.scope_levels[item.id] ?? 0) >= 2);
+  const permissions = JSON.stringify([currentUser.is_system_admin, currentUser.ai_enabled, currentUser.scope_levels,currentUser.disabled_workbenches]);
+  const questionScope = JSON.stringify([currentUser.id, permissions, enabledModules.chat, enabledModules.tasks]);
+  const [history, setHistory] = useState(() => ({scope: questionScope, questions: new Map<string, {label: string; draft: string}>()}));
+  if (history.scope !== questionScope) setHistory({scope: questionScope, questions: new Map()});
+  const priorQuestions = history.questions;
+  const workspace = useChatWorkspace(currentUser.id,permissions+JSON.stringify(enabledModules),enabledModules.chat,enabledModules.tasks,serviceConnection.state==='online',conversationView,selectedConversationId,value=>{
+    if(value.conversation)setReplyDraft(null);
+    if(value.conversation && conversationViewRef.current==='new' && selectedConversationIdRef.current===null){setSelectedConversationId(value.conversation.id);setConversationView('existing');if(assistantHost.current?.classList.contains('is-floating')&&!assistantHost.current.inert)setAssistant('modal');}
+    if(value.task)setSelectedTaskId(value.task.id);
+  },()=>onSessionInvalid?.());
+  const {projects,conversations,tasks,messages,messagesState,projectAssociation,state:workbenchDataState}=workspace;
+  useEffect(()=>{if(!enabledModules.chat){setProjectDialog(undefined);setSelectedConversationId(null);setConversationView('new');setCurrentProjectId(null);}if(!enabledModules.tasks)setSelectedTaskId(null);},[enabledModules.chat,enabledModules.tasks]);
+  useEffect(() => {
+    if(!enabledModules.tasks||!enabledModules.chat||(replyDraft&&replyDraft.access!==permissions)){setReplyDraft(null);previousReply.current=null;}
+    if(previousReply.current?.access!==permissions)previousReply.current=null;
+    if (!enabledModules.library) {setFileLibraryOpen(false);setLibraryFiles(null);}
+    if (!enabledModules.skills) setCreationSkill(null);
+    if (!enabledModules.skills && !enabledModules.mcp) setSkillsOpen(false);
+  }, [enabledModules.library,enabledModules.skills,enabledModules.mcp,enabledModules.tasks,enabledModules.chat,permissions,replyDraft]);
+  useEffect(()=>{
+    if(replyDraft&&workspace.state==='ready'&&!conversations.some(row=>row.id===replyDraft.conversation))setReplyDraft(null);
+  },[replyDraft,workspace.state,conversations]);
+  const visibleWorkbenchStatuses = workbenchStatuses.filter(item => workbenchAllowed(currentUser,item.id));
   const workbenchViewState = workbenchRegistryState === "error" && visibleWorkbenchStatuses.length ? "ready" : workbenchRegistryState;
   const {feedbackOpen,feedbackDraft,feedbackUnread,openFeedback,closeFeedback,setFeedbackDraft,refreshUnread}=useAppFeedback(currentUser.id);
 
-  const activeWorkbenchId = section === "workbench" && openedWorkbenchId === selectedWorkbenchId && workbenchViewState === "ready" && visibleWorkbenchStatuses.some(item => item.id === openedWorkbenchId && item.mode === "active") ? openedWorkbenchId : null;
+  const activeWorkbenchId = (section === "workbench" || assistant==='session') && enabledModules.workbench && openedWorkbenchId === selectedWorkbenchId && workbenchViewState === "ready" && visibleWorkbenchStatuses.some(item => item.id === openedWorkbenchId && item.mode === "active") ? openedWorkbenchId : null;
 
+  const assistantAllowed=Boolean(activeWorkbenchId&&enabledModules.chat&&!workspace.denied);
+  const assistantContext=activeWorkbenchId?workbenchContext(activeWorkbenchId,{procurement:procurementPage,research:researchPage,sales:salesPage}):'';
+  useEffect(()=>{if(!assistantAllowed&&assistant!==null)setAssistant(null);},[assistantAllowed,assistant,setAssistant]);
+  const closeAssistant=()=>{resumeAssistant.current=assistant==='full'?'full':conversationView==='existing'?'modal':'floating';setAssistant('closed');requestAnimationFrame(()=>assistantLauncher.current?.focus({preventScroll:true}));};
+  const openAssistant=async()=>{
+    if(!assistantAllowed)return;
+    if(!assistant){if(!await confirmWorkbenchLeave())return;setReplyDraft(null);workspace.discardDraft();setSelectedConversationId(null);setConversationView('new');setSelectedTaskId(null);setCurrentProjectId(null);setConversationMode('聊天');}
+    setMobileOpen(false);void closeContext();setAssistant(assistant==='closed'?(conversationView==='existing'&&resumeAssistant.current==='floating'?'modal':resumeAssistant.current):'floating');
+  };
+  const startAssistant=(draft:string)=>{
+    if(selectedConversationId)priorQuestions.set(selectedConversationId,{label:assistantContext,draft});
+    workspace.discardDraft();setSelectedConversationId(null);setConversationView('new');setSelectedTaskId(null);
+    setReplyDraft(null);setCurrentProjectId(null);setConversationMode('聊天');setSection('workbench');setAssistant('floating');void closeContext();
+  };
   const selectedConversation = conversations.find((conversation) => conversation.id === selectedConversationId) ?? null;
-  const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? null;
-  const conversationTask = [...tasks].reverse().find((task) => task.conversation_id === selectedConversationId) ?? null;
+  const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? (section==='tasks'&&tasks.length===1?tasks[0]:null);
+  const conversationTasks=tasks.filter(task=>task.conversation_id===selectedConversationId);
+  const conversationTask=conversationTasks.find(task=>task.id===selectedTaskId)??(conversationTasks.length===1?conversationTasks[0]:null);
   const conversationTitle = selectedConversation?.title ?? "新聊天";
   const conversationProjectId = conversationView === "existing" ? selectedConversation?.project_id ?? null : currentProjectId;
   const conversationProjectTitle = projects.find((project) => project.id === conversationProjectId)?.title ?? null;
@@ -162,20 +223,33 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged }: A
     }
 
     const controller = new AbortController();
-    fetchModules(controller.signal)
-      .then((statuses) => { if (!controller.signal.aborted) { setModuleStatuses(statuses); setModuleRegistryState("ready"); } })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted && !(error instanceof DOMException && error.name === "AbortError")) {
-          setModuleRegistryState("error");
+    let busy = false;
+    const refresh = async () => {
+      if (document.hidden || busy) return;
+      busy = true;
+      try {
+        const [statuses,user] = await Promise.all([fetchModules(controller.signal),fetchCurrentUser(controller.signal)]);
+        if (!controller.signal.aborted) {
+          sessionCallbacks.current.onUserChanged(user);
+          setModuleStatuses(statuses);
+          setModuleRegistryState("ready");
         }
-      });
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setModuleRegistryState("error");
+          if ((error as {status?:number}).status === 401) sessionCallbacks.current.onSessionInvalid?.();
+        }
+      } finally { busy = false; }
+    };
+    pollVisible(refresh,15000,controller.signal);
+    window.addEventListener('focus',refresh,{signal:controller.signal});
     return () => controller.abort();
   }, [serviceConnection.state, permissions, registryRetry]);
 
   useEffect(() => {
     if (!enabledModules.workbench) {
       setWorkbenchStatuses([]);
-      setWorkbenchRegistryState("ready");
+      setWorkbenchRegistryState("loading");
       return;
     }
     if (serviceConnection.state !== "online") {
@@ -192,96 +266,48 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged }: A
     return () => controller.abort();
   }, [enabledModules.workbench, serviceConnection.state, permissions, registryRetry]);
 
-  useEffect(() => {
-    if (serviceConnection.state !== "online") {
-      if (serviceConnection.state === "offline") setWorkbenchDataState("error");
-      return;
-    }
-
-    const controller = new AbortController();
-    const needsConversationData = enabledModules.chat || enabledModules.tasks;
-    if (!needsConversationData) {
-      setWorkbenchDataState("ready");
-      return () => controller.abort();
-    }
-    setWorkbenchDataState("loading");
-    Promise.all([fetchProjects(controller.signal), fetchConversations(controller.signal), fetchTasks(controller.signal)])
-      .then(([loadedProjects, loadedConversations, loadedTasks]) => {
-        setProjects(loadedProjects);
-        setConversations(loadedConversations);
-        setTasks(loadedTasks);
-        setSelectedTaskId((current) => current ?? loadedTasks[0]?.id ?? null);
-        setWorkbenchDataState("ready");
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setWorkbenchDataState("error");
-        }
-      });
-    return () => controller.abort();
-  }, [enabledModules.chat, enabledModules.tasks, serviceConnection.state]);
-
-  useEffect(() => {
-    if (!enabledModules.chat || conversationView !== "existing" || !selectedConversationId || serviceConnection.state !== "online") {
-      setMessages([]);
-      setMessagesState("ready");
-      return;
-    }
-    const controller = new AbortController();
-    setMessagesState("loading");
-    fetchMessages(selectedConversationId, controller.signal)
-      .then((loadedMessages) => { setMessages(loadedMessages); setMessagesState("ready"); })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) setMessagesState("error");
-      });
-    return () => controller.abort();
-  }, [conversationView, enabledModules.chat, selectedConversationId, serviceConnection.state]);
-
-  const closeContext = useCallback(() => {
-    if (!contextOpen) return;
-    if (contextCloseTimer.current !== null) window.clearTimeout(contextCloseTimer.current);
-    setContextClosing(true);
+  const closeContext = useCallback(async () => {
+    if (!contextOpen || contextCloseTimer.current !== null) return;
+    if (section === 'tasks' && !await confirmWorkbenchLeave()) return;
     setContextLayoutOpen(false);
-    contextCloseTimer.current = window.setTimeout(() => {
+    const finish = () => {
       setContextOpen(false);
       setContextClosing(false);
       contextCloseTimer.current = null;
-    }, 220);
-  }, [contextOpen]);
+    };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+    else {setContextClosing(true);contextCloseTimer.current = window.setTimeout(finish, 220);}
+  }, [contextOpen, section]);
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setProfileOpen(false);
-        setGlobalSearchOpen(false);
-        setMobileOpen(false);
-        closeContext();
-      }
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || document.querySelector("dialog[open],:popover-open")) return;
+      if (profileOpen) setProfileOpen(false);
+      else if (mobileOpen) setMobileOpen(false);
+      else void closeContext();
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [closeContext]);
+  }, [closeContext,profileOpen,mobileOpen]);
 
   useEffect(() => () => {
     if (contextCloseTimer.current !== null) window.clearTimeout(contextCloseTimer.current);
   }, []);
 
+  const closeNavigation = useCallback(()=>setMobileOpen(false),[]);
   const openNavigation = () => {
     closeContext();
     setMobileOpen(true);
   };
 
-  const toggleContext = () => {
+  const openContext = () => {
     setMobileOpen(false);
-    if (contextOpen) {
-      closeContext();
-      return;
-    }
-    if (contextCloseTimer.current !== null) window.clearTimeout(contextCloseTimer.current);
+    if (contextCloseTimer.current !== null) { window.clearTimeout(contextCloseTimer.current); contextCloseTimer.current = null; }
     setContextClosing(false);
     setContextLayoutOpen(true);
     setContextOpen(true);
   };
+  const toggleContext = () => { if (contextOpen) void closeContext(); else openContext(); };
 
   const runtimeEnvironment = serviceConnection.state === "online" ? serviceConnection.health.environment : null;
   const screenChrome = {
@@ -292,60 +318,27 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged }: A
     environment: runtimeEnvironment,
   };
 
-  const submitMessage = async (content: string, submissionKey: string): Promise<boolean> => {
-    const creatingConversation = conversationView === "new" || !selectedConversationId;
-    const conversationId = selectedConversationId;
-    try {
-      let result: { message: ConversationMessage; task: TaskItem | null };
-      if (creatingConversation) {
-        const title = content.length > 28 ? `${content.slice(0, 28)}…` : content;
-        const created = await createConversationSubmission(
-          title,
-          currentProjectId,
-          conversationMode === "聊天" ? "chat" : "work",
-          content,
-          submissionKey,
-        );
-        setConversations((current) => [...current, created.conversation]);
-        result = created;
-        if (conversationViewRef.current === "new" && selectedConversationIdRef.current === null) {
-          setSelectedConversationId(created.conversation.id);
-          setConversationView("existing");
-          setMessages([created.message]);
-          setMessagesState("ready");
-        }
-      } else {
-        await projectUpdatePromise.current;
-        if (!conversationId) throw new Error("Conversation is unavailable");
-        result = await submitConversation(
-          conversationId,
-          conversationMode === "聊天" ? "chat" : "work",
-          content,
-          submissionKey,
-        );
-        if (selectedConversationIdRef.current === conversationId) {
-          setMessages((current) => [...current, result.message]);
-          setMessagesState("ready");
-        }
-      }
-      if (result.task) {
-        setTasks((current) => [...current, result.task!]);
-        setSelectedTaskId(result.task.id);
-      }
-      return true;
-    } catch {
-      if (
-        (creatingConversation && conversationViewRef.current === "new")
-        || (!creatingConversation && selectedConversationIdRef.current === conversationId)
-      ) {
-        setMessagesState("error");
-      }
-      return false;
-    }
+  const openConversation=(id:string,taskId?:string,fromProject=false)=>{showSection('chat');setConversationView('existing');setSelectedConversationId(id);setProjectSelectionId(fromProject?id:null);setSelectedTaskId(taskId??null);setConversationMode(taskId||conversations.find(row=>row.id===id)?.mode==='work'?'工作':'聊天');};
+  const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode(projectId?'工作':'聊天');};
+  const openTask=(task:TaskItem)=>openConversation(task.conversation_id,task.id);
+  const changeConversation=async(row:Conversation,changes:ConversationUpdate)=>{
+    if(changes.archived&&(row.id===selectedConversationId||section==='tasks'&&contextOpen&&row.id===selectedTask?.conversation_id)&&!await confirmWorkbenchLeave())return false;
+    const saved=await workspace.changeConversation(row,changes);
+    if(changes.archived&&saved.archived&&saved.id===selectedConversationId)newConversation();
+    return true;
+  };
+  const removeConversation=async(row:Conversation)=>{
+    await workspace.removeConversation(row);
+    if(row.id===selectedConversationId)newConversation();
+    if(selectedTask?.conversation_id===row.id){setSelectedTaskId(null);void closeContext();}
+    return true;
   };
 
   const showSection = (next: Section) => {
+    setReplyDraft(null);
+    setAssistant(null);
     setSection(next);
+    setFileLibraryOpen(false);setSkillsOpen(false);
     setOpenedWorkbenchId(null);
     setProcurementPage("dashboard");
     setProfileOpen(false);
@@ -353,66 +346,116 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged }: A
     closeContext();
   };
 
+  function changeWorkbenchPage<Page>(change:(page:Page)=>void) {
+    return afterLeave((page:Page)=>{setAssistant(null);change(page);});
+  }
+  const openProject=afterLeave((id:string|null)=>{workspace.discardDraft();setProjectDialog(id);});
   return (
-    <div className={contextLayoutOpen ? "app-shell has-context" : "app-shell"}>
-      <Sidebar
+    <ModuleAccess.Provider value={enabledModules}><div className={contextLayoutOpen && !skillsOpen ? "app-shell has-context" : "app-shell"}>
+      <div style={{display:"contents"}} inert={assistant==='modal'}><Sidebar loadHelpContent={fetchJson}
         currentUser={currentUser}
         activeSection={section}
+        skillsOpen={skillsOpen} onSkillsOpen={async()=>{if(section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setSkillsOpen(true);}}
+        fileLibraryOpen={fileLibraryOpen&&enabledModules.library}
+        onFileLibraryOpen={async()=>{if(fileLibraryOpen||section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setFileLibraryOpen(true);}}
         selectedConversationId={conversationView === "existing" ? selectedConversationId : null}
+        selectedInProject={projectSelectionId!==null && projectSelectionId===selectedConversationId}
         currentProjectId={currentProjectId}
-        projects={projects}
+        projects={projects.filter(project=>!project.removed)}
         conversations={conversations}
         dataState={workbenchDataState}
+        projectSummaries={workspace.projectSummaries}
         enabledModules={enabledModules}
         environment={runtimeEnvironment}
-        openedWorkbenchId={activeWorkbenchId}
+        openedWorkbenchId={section==='workbench'?activeWorkbenchId:null}
         salesPage={salesPage}
-        onSalesPageChange={async (next) => { if (await confirmWorkbenchLeave()) setSalesPage(next); }}
+        onSalesPageChange={changeWorkbenchPage(setSalesPage)}
         researchPage={researchPage}
-        onResearchPageChange={async (next) => { if (await confirmWorkbenchLeave()) setResearchPage(next); }}
+        onResearchPageChange={changeWorkbenchPage(setResearchPage)}
         procurementPage={procurementPage}
-        onProcurementPageChange={async (next) => { if (await confirmWorkbenchLeave()) setProcurementPage(next); }}
-        onSectionChange={async (nextSection) => { if (!await confirmWorkbenchLeave()) return; showSection(nextSection); }}
-        onNewConversation={async () => { if (!await confirmWorkbenchLeave()) return; showSection("chat"); setConversationView("new"); setSelectedConversationId(null); }}
-        onConversationOpen={async (conversationId) => { if (!await confirmWorkbenchLeave()) return; showSection("chat"); setConversationView("existing"); setSelectedConversationId(conversationId); }}
-        onProjectCreate={(title) => { void createProject(title).then((created) => { setProjects((current) => [...current, created]); setCurrentProjectId(created.id); }).catch(() => setWorkbenchDataState("error")); }}
+        onProcurementPageChange={changeWorkbenchPage(setProcurementPage)}
+        onSectionChange={afterLeave(showSection)}
+        onNewConversation={afterLeave(()=>newConversation())}
+        onConversationOpen={afterLeave((id,fromProject)=>openConversation(id,undefined,fromProject))}
+        onConversationUpdate={changeConversation}
+        onProjectCreate={()=>openProject(null)}
+        onProjectOpen={openProject}
+        onProjectNewConversation={afterLeave(newConversation)}
+        onDataRetry={()=>void workspace.reload().catch(()=>{})}
         onSearchOpen={() => { setProfileOpen(false); setMobileOpen(false); setGlobalSearchOpen(true); }}
         feedbackUnread={feedbackUnread}
         onFeedbackOpen={() => { setProfileOpen(false); setMobileOpen(false); openFeedback(); }}
         profileOpen={profileOpen}
-        onProfileToggle={() => setProfileOpen((open) => !open)}
+        onProfileChange={setProfileOpen}
         mobileOpen={mobileOpen}
-        onMobileClose={() => setMobileOpen(false)}
-        onOpenSettings={() => { setProfileOpen(false); setSettingsOpen(true); }}
+        onMobileClose={closeNavigation}
+        onOpenSettings={() => { setProfileOpen(false); setSettingsOpen('general'); }}
+        onOpenArchived={() => { setProfileOpen(false); setMobileOpen(false); setSettingsOpen('conversations'); }}
         onOpenProfile={() => { setProfileOpen(false); setPersonalProfileOpen(true); }}
-        onLogout={async () => { if (await confirmWorkbenchLeave()) await onLogout(); }}
-      />
-      {(moduleRegistryState === "loading" || moduleRegistryState === "error" && !moduleStatuses.length) && <main className="app-main"><PageState error={moduleRegistryState === "error"} className="workspace-detail-empty"><strong>{moduleRegistryState === "error" ? "模块状态不可用" : "正在读取模块状态"}</strong><p>{moduleRegistryState === "error" ? "请重新加载页面后重试。" : "正在确认可用入口。"}</p>{moduleRegistryState === "error" && <button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button>}</PageState></main>}
+        onLogout={afterLeave(onLogout)}
+      /></div>
+      <div style={{display:"contents"}} inert={mobileOpen}>
+      {(moduleRegistryState === "loading" || moduleRegistryState === "error" && !moduleStatuses.length) && <main className="app-main">{moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取模块状态"/> : <PageState error className="workspace-detail-empty"><strong>模块状态不可用</strong><p>请重新加载页面后重试。</p><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></PageState>}</main>}
       {(moduleRegistryState === "error" && moduleStatuses.length > 0 || workbenchRegistryState === "error" && visibleWorkbenchStatuses.length > 0) && <PageState error className="app-registry-status" onRetry={() => setRegistryRetry(value => value + 1)}>状态刷新失败，当前保留上次确认的入口和未保存输入。</PageState>}
-      {(moduleRegistryState === "ready" || moduleRegistryState === "error" && moduleStatuses.length > 0) && !MODULE_IDS.some(id => enabledModules[id]) && <main className="app-main"><PageState className="workspace-detail-empty"><strong>暂无可用模块</strong><p>当前账号没有已启用且可访问的模块，请联系管理员。</p></PageState></main>}
-      {section === "chat" && enabledModules.chat && <ConversationScreen {...screenChrome} view={conversationView} conversationTitle={conversationTitle} mode={conversationMode} onModeChange={setConversationMode} projects={projects} projectId={conversationProjectId} onProjectChange={(projectId) => { if (conversationView === "existing" && selectedConversationId) { const update = projectUpdatePromise.current.catch(() => undefined).then(async () => { const updated = await setConversationProject(selectedConversationId, projectId); setConversations((current) => current.map((conversation) => conversation.id === updated.id ? updated : conversation)); }); projectUpdatePromise.current = update; void update.catch(() => setWorkbenchDataState("error")); } else { setCurrentProjectId(projectId); } }} messages={messages} messagesState={messagesState} onSubmit={submitMessage} />}
+      {(moduleRegistryState === "ready" || moduleRegistryState === "error" && moduleStatuses.length > 0) && !MODULE_IDS.some(id => enabledModules[id]) && <main className="app-main"><EmptyState icon={ShieldCheck} className="workspace-detail-empty" title="暂无可用模块">请联系管理员确认访问范围。</EmptyState></main>}
+      {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div ref={assistantHost} onClick={event=>{if(assistant==='modal'&&event.target===event.currentTarget)closeAssistant();}} role={assistant==='modal'?'dialog':undefined} aria-modal={assistant==='modal'||undefined} aria-label={assistant==='modal'?'工作台问答':undefined} className={section==='workbench'?`workbench-chat-host is-${assistant}${assistant==='closed'?' is-'+resumeAssistant.current:''}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} grantKey={permissions} admin={currentUser.is_system_admin}
+        replyDraft={replyDraft?.access===permissions&&conversationView==='new'&&conversationMode==='工作'&&enabledModules.tasks?replyDraft:null}
+        onNewReplyWork={afterLeave(seed=>{
+          const saved=previousReply.current;
+          newConversation(conversationProjectId);setConversationMode('工作');
+          setReplyDraft(saved?.answer===seed.answer&&saved.access===permissions?{...seed,value:saved.value}:seed);
+          previousReply.current=null;
+        })}
+        onReturnToChat={async (value,otherChanges)=>{
+          if(otherChanges&&!await confirmWorkbenchLeave())return;
+          if(replyDraft){previousReply.current={...replyDraft,value};openConversation(replyDraft.conversation);}
+        }}
+        onOpenSource={async scope=>{if(!await confirmWorkbenchLeave())return;showSection('workbench');setSelectedWorkbenchId(scope);setOpenedWorkbenchId(scope);setProcurementPage('materials');setResearchPage('products');setSalesPage('calculate');}}
+        savedDraft={selectedConversationId?priorQuestions.get(selectedConversationId):undefined}
+        workbenchChat={assistantAllowed&&assistant?{label:assistantContext,presentation:assistant,close:closeAssistant,maximize:()=>setAssistant('full'),
+          restore:()=>{setSection('workbench');setAssistant('modal');void closeContext();},
+          openSession:()=>{setSection('chat');setAssistant('session');},
+          start:startAssistant,recent:conversations.filter(row=>!row.archived&&priorQuestions.get(row.id)?.label===assistantContext).reverse(),
+          reopen:afterLeave(id=>{setSelectedConversationId(id);setConversationView('existing');setSelectedTaskId(null);setConversationMode(conversations.find(row=>row.id===id)?.mode==='work'?'工作':'聊天');setAssistant('modal');})
+        }:undefined}
+        skillsOpen={skillsOpen&&(enabledModules.skills||enabledModules.mcp)} creationSkill={creationSkill} onCreationConsumed={()=>setCreationSkill(null)} onCreateSkill={skill=>{newConversation();setConversationMode('工作');setCreationSkill(skill);}} fileLibraryOpen={fileLibraryOpen&&enabledModules.library}
+        libraryFiles={libraryFiles} onLibraryFilesConsumed={consumeLibraryFiles}
+        onLibraryNew={async(files,mode)=>{if(!await confirmWorkbenchLeave())return;newConversation();setConversationMode(mode);setLibraryFiles(files);}}
+        ownerId={currentUser.id} view={conversationView} conversationId={selectedConversationId} conversationTitle={conversationTitle} mode={conversationMode}
+        onModeChange={async mode=>{if(conversationView==='new'&&(assistant||await confirmWorkbenchLeave())){if(!assistant)workspace.discardDraft();setReplyDraft(null);if(conversationView==='new'&&mode==='聊天')setCurrentProjectId(null);setConversationMode(mode);}}}
+        onEntryMode={setConversationMode}
+        projects={projects} projectId={conversationProjectId} task={conversationTask} tasks={conversationTasks} tasksEnabled={enabledModules.tasks&&workspace.tasksAvailable}
+        onTaskChange={afterLeave(id=>{workspace.discardDraft();setSelectedTaskId(id);})}
+        workspace={workspace} onProjectChange={async id=>{if(replyDraft&&conversationView==='new'){setCurrentProjectId(id);return;}if(!await confirmWorkbenchLeave())return;workspace.discardDraft();if(conversationView==='existing'&&selectedConversation)projectAssociation.change(selectedConversation,id);else setCurrentProjectId(id);}}
+        onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
-      {section === "automation" && enabledModules.automation && <AutomationScreen {...screenChrome} tab={automationTab} onTabChange={setAutomationTab} selectedSkill={selectedSkill} onSelectedSkillChange={setSelectedSkill} selectedWorkflow={selectedWorkflow} onSelectedWorkflowChange={setSelectedWorkflow} />}
-      {section === "workbench" && enabledModules.workbench && <WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={async (id) => { if (!await confirmWorkbenchLeave()) return; setSelectedWorkbenchId(id); setOpenedWorkbenchId(null); setProcurementPage("dashboard"); }} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={async (next) => { if (await confirmWorkbenchLeave()) setOpenedWorkbenchId(next); }} salesPage={salesPage} onSalesPageChange={async (next) => { if (await confirmWorkbenchLeave()) setSalesPage(next); }} researchPage={researchPage} onResearchPageChange={async (next) => { if (await confirmWorkbenchLeave()) setResearchPage(next); }} procurementPage={procurementPage} onProcurementPageChange={setProcurementPage} />}
-      {section === "tasks" && enabledModules.tasks && <TaskBoardScreen {...screenChrome} tasks={tasks} projects={projects} conversations={conversations} dataState={workbenchDataState} selectedTask={selectedTask} onSelectedTaskChange={(task) => setSelectedTaskId(task.id)} />}
+      {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);setProcurementPage("dashboard");})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} salesPage={salesPage} onSalesPageChange={afterLeave(setSalesPage)} researchPage={researchPage} onResearchPageChange={afterLeave(setResearchPage)} procurementPage={procurementPage} onProcurementPageChange={setProcurementPage} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
+      {section === 'tasks' && enabledModules.tasks && !workspace.denied && <TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
+        detailContainer={taskDetailsContainer} runId={selectedTaskRunId} onRunChange={afterLeave(setSelectedTaskRunId)} onTaskSaved={workspace.taskSaved}
+        chatEnabled={enabledModules.chat} onNewTask={afterLeave(projectId=>{newConversation(projectId);setConversationMode('工作');})} onDataRetry={()=>void workspace.reload().catch(()=>{})} onSelectedTaskChange={afterLeave(task=>{setSelectedTaskId(task.id);setSelectedTaskRunId(null);})}
+        onTaskInspect={async(task,runId)=>{if(!await confirmWorkbenchLeave())return false;setSelectedTaskId(task.id);setSelectedTaskRunId(runId??null);openContext();return true;}}
+        onTaskOpen={afterLeave(openTask)} onAccessLost={workspace.handleTaskLost} />}
+      {workspace.denied && <PageState error>授权已失效，正在清理当前工作区。</PageState>}
+      {projectDialog!==undefined && enabledModules.chat && !workspace.denied && <ProjectDrawer project={projects.find(row=>row.id===projectDialog)??null} owner={currentUser.id} conversations={conversations} tasks={tasks} tasksReady={workspace.tasksAvailable&&workspace.taskState==='ready'} onSaved={project=>{workspace.projectSaved(project);if(projectDialog===null)setCurrentProjectId(project.id);}} onClose={()=>setProjectDialog(undefined)} onNewConversation={newConversation} onConversation={openConversation} onTask={openTask} onAccessLost={()=>workspace.handleLost({status:401})} /> }
       <ContextSidebar
         section={section}
         conversationTitle={conversationView === "new" ? (conversationMode === "聊天" ? "新聊天" : "新工作") : conversationTitle}
         conversationMode={conversationMode}
         conversationView={conversationView}
         projectTitle={conversationProjectTitle}
-        automationTab={automationTab}
-        open={contextOpen}
-        closing={contextClosing}
+        taskProjectTitle={projects.find(row=>row.id===(section==='chat'?conversationTask:selectedTask)?.project_id)?.title??null}
+        open={contextOpen&&!skillsOpen}
+        closing={contextClosing&&!skillsOpen}
         onClose={closeContext}
-        onReturnChat={async () => { if (!await confirmWorkbenchLeave()) return; if (selectedTask) setSelectedConversationId(selectedTask.conversation_id); showSection("chat"); setConversationView("existing"); }}
+        taskContentRef={setTaskDetailsContainer}
+        knowledgeCopy={knowledgeCopy}
         knowledgeItem={knowledgeItems.find((item) => item.title === selectedKnowledgeTitle) ?? knowledgeItems[0]}
-        skill={selectedSkill}
-        workflow={selectedWorkflow}
         task={selectedTask}
         conversationTask={conversationTask}
       />
+      </div>
       <GlobalSearchDialog
+        owner={currentUser.id}
         open={globalSearchOpen}
         enabledModules={enabledModules}
         projects={projects}
@@ -422,47 +465,38 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged }: A
         onClose={() => setGlobalSearchOpen(false)}
         onSelect={async (result) => {
           if (!await confirmWorkbenchLeave()) return;
-          if (result.kind === "conversation") {
-            showSection("chat");
-            setConversationView("existing");
-            setSelectedConversationId(result.sourceId);
+          if(result.file){
+            newConversation();setLibraryFiles([result.file]);
+          } else if (result.kind === "conversation") {
+            openConversation(result.sourceId);
           } else if (result.kind === "project") {
-            showSection("chat");
-            setConversationView("new");
-            setSelectedConversationId(null);
-            setCurrentProjectId(result.sourceId);
+            newConversation(result.sourceId);
           } else if (result.kind === "knowledge") {
             const item = knowledgeItems.find((knowledgeItem) => knowledgeItem.title === result.sourceId);
             setKnowledgeScope(item?.scope === "公共知识" ? "公共" : "个人");
             showSection("knowledge");
             setSelectedKnowledgeTitle(result.sourceId);
-          } else if (result.kind === "skill") {
-            const skill = skills.find((item) => item.title === result.sourceId);
-            if (skill) setSelectedSkill(skill);
-            setAutomationTab("技能");
-            showSection("automation");
-          } else if (result.kind === "workflow") {
-            const workflow = workflows.find((item) => item.title === result.sourceId);
-            if (workflow) setSelectedWorkflow(workflow);
-            setAutomationTab("工作流");
-            showSection("automation");
           } else if (result.kind === "workbench") {
             setSelectedWorkbenchId(result.sourceId as WorkbenchId);
             showSection("workbench");
+            if(result.id!==`workbench:${result.sourceId}`){
+              setOpenedWorkbenchId(result.sourceId as WorkbenchId);
+              setProcurementPage('materials');setResearchPage('products');setSalesPage('calculate');
+            }
           } else {
-            setSelectedTaskId(result.sourceId);
-            showSection("tasks");
+            const task=tasks.find(row=>row.id===result.sourceId);if(task)openTask(task);
           }
         }}
       />
-      {settingsOpen && <SettingsDialog currentUser={currentUser} onUserChanged={onUserChanged} serviceConnection={serviceConnection} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} uiFontSize={uiFontSize} onUiFontSizeChange={setUiFontSize} onClose={() => setSettingsOpen(false)} onOpenProfile={() => { setSettingsOpen(false); setPersonalProfileOpen(true); }} />}
-      {feedbackOpen && <FeedbackDialog draft={feedbackDraft} onDraftChange={setFeedbackDraft} currentUser={currentUser} context={activeWorkbenchId ? workbenchContext(activeWorkbenchId,{procurement:procurementPage,research:researchPage,sales:salesPage}) : sectionNavigation.find(item=>item.id===section)?.label??"工作台"} version={serviceConnection.state === "online" ? serviceConnection.health.api_version : "未知"} onClose={closeFeedback} onUnreadChanged={refreshUnread} />}
+      {settingsOpen && <SettingsDialog initialTab={settingsOpen} conversationManagement={enabledModules.chat&&!workspace.denied?{conversations,projects,state:workbenchDataState,onUpdate:changeConversation,onDelete:removeConversation,onRetry:workspace.reload,onAccessLost:workspace.handleLost}:undefined} currentUser={currentUser} onUserChanged={onUserChanged} serviceConnection={serviceConnection} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} uiFontSize={uiFontSize} onUiFontSizeChange={setUiFontSize} onClose={() => setSettingsOpen(null)} onOpenProfile={() => { setSettingsOpen(null); setPersonalProfileOpen(true); }} />}
+      {feedbackOpen && <FeedbackDialog key={feedbackAccess.revision} chatEnabled={enabledModules.chat} draft={feedbackDraft} onDraftChange={setFeedbackDraft} currentUser={currentUser} context={activeWorkbenchId ? assistantContext : sectionNavigation.find(item=>item.id===section)?.label??"工作台"} version={serviceConnection.state === "online" ? serviceConnection.health.api_version : "未知"} onClose={closeFeedback} onUnreadChanged={refreshUnread} />}
       {personalProfileOpen && <ProfileDialog onClose={() => setPersonalProfileOpen(false)} onUserChanged={onUserChanged} onPasswordChanged={onPasswordChanged} beforePasswordChange={confirmWorkbenchLeave} />}
-    </div>
+    </div></ModuleAccess.Provider>
   );
 }
 
 function GlobalSearchDialog({
+  owner,
   open,
   enabledModules,
   projects,
@@ -472,6 +506,7 @@ function GlobalSearchDialog({
   onClose,
   onSelect,
 }: {
+  owner:string;
   open: boolean;
   enabledModules: ModuleVisibility;
   projects: Project[];
@@ -485,6 +520,21 @@ function GlobalSearchDialog({
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("全部");
+  const [remote,setRemote]=useState<{key:string;rows:SearchRecord[];error:string}|null>(null);
+  const target=enabledModules.workbench&&(scope==='全部'||scope==='工作台')?workbenchStatuses.filter(row=>row.mode==='active').map(row=>row.id).join(','):'';
+  const files=enabledModules.library&&(scope==='全部'||scope==='文件');
+  const key=JSON.stringify([owner,query.trim(),target,files]);
+  const searching=open&&!!query.trim()&&(!!target||files);
+  useEffect(()=>{
+    setRemote(null);if(!searching)return;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>void searchRecords(query.trim(),target.split(','),files,owner,controller.signal).then(value=>{if(!controller.signal.aborted)setRemote({key,...value});}),200);
+    return()=>{clearTimeout(timer);controller.abort();};
+  },[key,searching,files,target,owner,query]);
+  const found=remote?.key===key?remote:null;
+  const pending=searching&&!found;
+  const {contentRef,height}=useMeasuredContent(open&&!pending);
+
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -501,36 +551,35 @@ function GlobalSearchDialog({
 
   const projectTitle = (projectId: string | null) => projects.find((project) => project.id === projectId)?.title;
   const conversationTitleById = (conversationId: string) => conversations.find((conversation) => conversation.id === conversationId)?.title;
-  const results: GlobalSearchResult[] = [
-    ...[...conversations].reverse().map((conversation) => ({ id: `conversation:${conversation.id}`, sourceId: conversation.id, kind: "conversation" as const, scope: "会话" as const, title: conversation.title, meta: projectTitle(conversation.project_id) ? `会话 · ${projectTitle(conversation.project_id)}` : "会话 · 未关联项目", keywords: `${conversation.title} ${projectTitle(conversation.project_id) ?? ""}` })),
-    ...projects.map((project) => ({ id: `project:${project.id}`, sourceId: project.id, kind: "project" as const, scope: "项目" as const, title: project.title, meta: `项目 · ${conversations.filter((conversation) => conversation.project_id === project.id).length} 个会话`, keywords: project.title })),
-    ...knowledgeItems.map((item) => ({ id: `knowledge:${item.title}`, sourceId: item.title, kind: "knowledge" as const, scope: "知识" as const, title: item.title, meta: `${item.scope} · ${item.updated}`, keywords: `${item.title} ${item.scope} ${item.tags.join(" ")} ${item.project ?? ""}` })),
-    ...skills.map((item) => ({ id: `skill:${item.title}`, sourceId: item.title, kind: "skill" as const, scope: "自动化" as const, title: item.title, meta: `技能 · ${item.status} · ${item.version}`, keywords: `${item.title} ${item.description} 技能 ${item.status}` })),
-    ...workflows.map((item) => ({ id: `workflow:${item.title}`, sourceId: item.title, kind: "workflow" as const, scope: "自动化" as const, title: item.title, meta: `工作流 · ${item.status} · ${item.version}`, keywords: `${item.title} ${item.description} 工作流 ${item.status}` })),
-    ...workbenches.filter((item) => workbenchStatuses.some((status) => status.id === item.id && status.mode !== "off")).map((item) => ({ id: `workbench:${item.id}`, sourceId: item.id, kind: "workbench" as const, scope: "工作台" as const, title: item.title, meta: `${item.department} · 职能工作台`, keywords: `${item.department} ${item.title} ${item.summary} ${item.modules.join(" ")} ${item.source} ${item.output}` })),
-    ...[...tasks].reverse().map((task) => ({ id: `task:${task.id}`, sourceId: task.id, kind: "task" as const, scope: "任务" as const, title: task.objective, meta: `任务 · ${projectTitle(task.project_id) ?? conversationTitleById(task.conversation_id) ?? "未关联项目"}`, keywords: `${task.objective} ${projectTitle(task.project_id) ?? ""} ${conversationTitleById(task.conversation_id) ?? ""}` })),
+  const entry=(kind:SearchResultKind,sourceId:string,title:string,meta:string,keywords=''):GlobalSearchResult=>({id:kind+':'+sourceId,sourceId,kind,scope:({conversation:'会话',project:'项目',knowledge:'知识',workbench:'工作台',task:'任务',file:'文件'} as const)[kind],title,meta,keywords});
+  const results = [
+    ...conversations.filter(row=>!row.archived).reverse().map(row=>entry('conversation',row.id,row.title,`会话 · ${projectTitle(row.project_id)??'未关联项目'}`)),
+    ...projects.filter(row=>!row.removed).map(row=>entry('project',row.id,row.title,`项目 · ${conversations.filter(item=>item.project_id===row.id&&!item.archived).length} 个会话`)),
+    ...knowledgeItems.map(row=>entry('knowledge',row.title,row.title,`${row.scope} · ${row.updated}`,`${row.tags.join(' ')} ${row.project??''}`)),
+    ...workbenches.filter(row=>workbenchStatuses.some(status=>status.id===row.id&&status.mode!=='off')).map(row=>entry('workbench',row.id,row.title,`${row.department} · 职能工作台`,`${row.summary} ${row.modules.join(' ')} ${row.source} ${row.output}`)),
+    ...[...tasks].reverse().map(row=>entry('task',row.id,taskTitle(row),`任务 · ${projectTitle(row.project_id)??conversationTitleById(row.conversation_id)??'未关联项目'}`,row.objective)),
   ];
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const visibleResults = results.filter((result) => {
+  const visibleResults = [...(found?.rows??[]),...results.filter((result) => {
     const moduleEnabled = result.scope === "知识"
       ? enabledModules.knowledge
-      : result.scope === "自动化"
-        ? enabledModules.automation
-        : result.scope === "工作台"
+      : result.scope === "工作台"
           ? enabledModules.workbench
           : result.scope === "任务"
           ? enabledModules.tasks
           : enabledModules.chat;
     const scopeMatches = scope === "全部" || result.scope === scope;
-    return moduleEnabled && scopeMatches && (!normalizedQuery || `${result.title} ${result.meta} ${result.keywords}`.toLocaleLowerCase().includes(normalizedQuery));
-  }).slice(0, 12);
+    return moduleEnabled && scopeMatches && (!normalizedQuery || `${result.title} ${result.meta} ${result.keywords??''}`.toLocaleLowerCase().includes(normalizedQuery));
+  }).slice(0, 12)];
   const scopes: SearchScope[] = ["全部"];
   if (enabledModules.chat) scopes.push("会话", "项目");
+  if (enabledModules.library) scopes.push("文件");
   if (enabledModules.knowledge) scopes.push("知识");
-  if (enabledModules.automation) scopes.push("自动化");
+
   if (enabledModules.workbench) scopes.push("工作台");
   if (enabledModules.tasks) scopes.push("任务");
 
+  useEffect(()=>{if(scope==='文件'&&!enabledModules.library)setScope('全部');},[scope,enabledModules.library]);
   const chooseResult = (result: GlobalSearchResult) => {
     onSelect(result);
     onClose();
@@ -552,10 +601,11 @@ function GlobalSearchDialog({
           <input
             ref={inputRef}
             aria-label="搜索全部内容"
-            placeholder="搜索已启用模块的内容"
+            placeholder="搜索会话、业务记录和文件名称"
+            maxLength={128}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter" && visibleResults[0]) chooseResult(visibleResults[0]); }}
+            onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && visibleResults[0]) chooseResult(visibleResults[0]); }}
           />
           <button className="icon-button" type="button" aria-label="关闭全局搜索" onClick={onClose}><X size={17} /></button>
         </div>
@@ -563,9 +613,11 @@ function GlobalSearchDialog({
           <div className="global-search__scopes" role="group" aria-label="搜索范围">
             {scopes.map((item) => <button className={scope === item ? "is-active" : ""} type="button" key={item} aria-pressed={scope === item} onClick={() => { setScope(item); inputRef.current?.focus(); }}>{item}</button>)}
           </div>
-          <span>{visibleResults.length} 项</span>
+          <span role="status">{pending?'搜索中…':`${visibleResults.length} 项${searching?' · 业务及文件每类最多 5 项':''}`}</span>
         </div>
-        <div className="global-search__results" aria-label="搜索结果">
+        <div className="global-search__results" aria-label="搜索结果" aria-busy={pending} style={{height:height?height+14:'auto',transition:'height var(--motion-fast) var(--ease-out)'}}>
+          <div ref={contentRef}>
+          {found?.error&&<PageState error>{found.error}</PageState>}
           {visibleResults.map((result) => (
             <button type="button" key={result.id} onClick={() => chooseResult(result)}>
               <span className="global-search__result-icon"><SearchResultIcon kind={result.kind} /></span>
@@ -573,7 +625,8 @@ function GlobalSearchDialog({
               <span className="global-search__result-scope">{result.scope}</span>
             </button>
           ))}
-          {visibleResults.length === 0 && <div className="global-search__empty"><Search size={20} /><strong>没有匹配内容</strong><p>换一个关键词或搜索范围试试。</p></div>}
+          {visibleResults.length === 0 && (!searching||found)&&!found?.error && <div className="global-search__empty"><Search size={20} /><strong>没有匹配内容</strong><p>换一个关键词或搜索范围试试。</p></div>}
+          </div>
         </div>
       </section>
     </dialog>
@@ -583,9 +636,7 @@ function GlobalSearchDialog({
 function SearchResultIcon({ kind }: { kind: SearchResultKind }) {
   if (kind === "conversation") return <MessageCircle size={16} />;
   if (kind === "project") return <FolderClosed size={16} />;
-  if (kind === "knowledge") return <LibraryBig size={16} />;
-  if (kind === "skill") return <WandSparkles size={16} />;
-  if (kind === "workflow") return <Workflow size={16} />;
+  if (kind === "knowledge"||kind === "file") return <LibraryBig size={16} />;
   if (kind === "workbench") return <PanelsTopLeft size={16} />;
   if (kind === "task") return <FolderKanban size={16} />;
   return null;

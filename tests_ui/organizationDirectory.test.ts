@@ -5,7 +5,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 
 test('directory lists each account only in its primary department and counts descendants', async () => {
-  const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom' });
+  const server = await createServer({
+    configFile: false,
+    appType: 'custom',
+    cacheDir: '.scratch/organization-directory-ssr',
+    optimizeDeps: { noDiscovery: true },
+    server: { middlewareMode: true, watch: null, hmr: false },
+  });
   try {
     const { OrganizationDirectory } = await server.ssrLoadModule('/src/components/OrganizationControls.tsx');
     const departments = [

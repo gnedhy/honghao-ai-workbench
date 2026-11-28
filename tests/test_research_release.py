@@ -25,6 +25,7 @@ def release_case(tmp_path, pg_targets, monkeypatch):
     def target(url, name):
         return urlunsplit(urlsplit(url)._replace(path='/' + name))
     with connect(os.environ['HONGHAO_TEST_CLUSTER_URL']) as db:
+        db.execute('SET statement_timeout=0')  # Database maintenance can wait for checkpoints.
         for name in names:
             db.execute(sql.SQL("CREATE DATABASE {} OWNER honghao_test_migration TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'").format(sql.Identifier(name)))
             db.execute(sql.SQL('REVOKE ALL ON DATABASE {} FROM PUBLIC').format(sql.Identifier(name)))
@@ -67,6 +68,7 @@ def release_case(tmp_path, pg_targets, monkeypatch):
         yield settings, restore, plan_path, plan, _sha256(plan_path)
     finally:
         with connect(os.environ['HONGHAO_TEST_CLUSTER_URL']) as db:
+            db.execute('SET statement_timeout=0')
             for name in names:
                 # Let PostgreSQL finish disconnecting app sessions without granting signal privileges.
                 db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(name)))

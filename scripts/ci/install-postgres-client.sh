@@ -3,7 +3,7 @@
 set -euo pipefail
 source /etc/os-release
 test "$ID" = ubuntu
-test "$VERSION_CODENAME" = noble
+[[ "$VERSION_CODENAME" == jammy || "$VERSION_CODENAME" == noble ]]
 sudo install -d /usr/share/postgresql-common/pgdg
 sudo curl --fail --silent --show-error --location \
   https://www.postgresql.org/media/keys/ACCC4CF8.asc \
@@ -11,7 +11,7 @@ sudo curl --fail --silent --show-error --location \
 printf '%s\n' \
   'Types: deb' \
   'URIs: https://apt.postgresql.org/pub/repos/apt' \
-  'Suites: noble-pgdg' \
+  "Suites: ${VERSION_CODENAME}-pgdg" \
   "Architectures: $(dpkg --print-architecture)" \
   'Components: main' \
   'Signed-By: /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc' \
