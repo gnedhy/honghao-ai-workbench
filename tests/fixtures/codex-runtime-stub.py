@@ -72,6 +72,14 @@ def turn(thread, prompt):
         emit({'method':'item/agentMessage/delta','params':{'threadId':thread,'turnId':'turn-1','itemId':'h05-progress','delta':'正在核对合成输入。'}})
         emit({'method':'item/completed','params':{'threadId':thread,'turnId':'turn-1','item':{'type':'agentMessage','id':'h05-progress','phase':'commentary','text':'正在核对合成输入。'}}})
         if prompt=='H05 chat question':cancelled.wait(1.5)
+    if prompt.startswith(('H08_NATIVE_SILENCE', 'H08_NATIVE_COMMAND_WAIT')):
+        command = 'COMMAND_WAIT' in prompt
+        params = {'threadId':thread,'turnId':'turn-1','item':{'type':'commandExecution','id':'slow-command'}}
+        if command:
+            emit({'method':'item/started','params':params})
+        cancelled.wait(2)
+        if command:
+            emit({'method':'item/completed','params':params})
     if prompt.startswith('H06_GENERATE'):
         from pathlib import Path
         from zipfile import ZipFile

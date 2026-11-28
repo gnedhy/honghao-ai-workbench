@@ -39,7 +39,8 @@ def test_search_shared_budget_and_ledger(controlled,monkeypatch):
         row=db.execute("SELECT status,cost_cny,input_tokens,output_tokens FROM ai_request_usage WHERE run_id=%s AND purpose='web_search'",(run['id'],)).fetchone()
         assert row==('completed',Decimal('0.005'),0,0)
 
-    config['requests']=8
+    # Work uses the same accounting and monthly limit even past the old request cutoff.
+    config['file_work']=True
     monkeypatch.setattr(web_tools,'request',lambda *args:(True,{'results':[]},False))
     assert web_tools.execute(controller,run,config,'web_search',{'query':'empty'},time.monotonic()+30)[0]
     assert web_tools.execute(controller,run,config,'web_image_search',{'query':'red panda'},time.monotonic()+30)[0]

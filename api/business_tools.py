@@ -201,7 +201,8 @@ def execute(controller,run,config,name,arguments,deadline):
     usage=str(uuid4())
     with transaction(controller.url,write=True) as db:
         current=controller._current(run,db)
-        if current['stop_requested'] or current['model_requests']>=config['requests']-1 or time.monotonic()>=deadline:
+        limit_reached = not config.get('file_work') and current['model_requests'] >= config['requests'] - 1
+        if current['stop_requested'] or limit_reached or time.monotonic() >= deadline:
             return False,'本轮已停止或请求预算不足，不能继续查询。'
         controller.control.admit(db,run['owner_id'])
         try: required = business_sources.access(db,run['owner_id'],query.scope)
@@ -223,6 +224,14 @@ def execute(controller,run,config,name,arguments,deadline):
                 (ident,run['owner_id'],run['id'],query.scope,Jsonb(required),Jsonb(query.model_dump()),version))
             db.execute('INSERT INTO ai_business_sources(run_id,query_id) VALUES(%s,%s)',(run['id'],ident))
             db.execute("UPDATE ai_request_usage SET status='completed',input_tokens=0,cached_tokens=0,output_tokens=0,settled_at=now() WHERE id=%s",(usage,))
+        if config.get('file_work'):
+            # Recheck the live result before suppressing repeated output: source data can change mid-run.
+            signature = (query.model_dump(), version, required)
+            previous, repeats = run.get('last_business_read', (None, 0))
+            repeats = repeats + 1 if signature == previous else 1
+            run['last_business_read'] = (signature, repeats)
+            if repeats >= 3:
+                return False, '已连续核对同一查询，结果未变化。请使用本轮已有依据，或查询其他记录。'
         return True,encoded
     except (ValueError,LookupError,PermissionError,HTTPException,WorkspaceAccessError) as error:
         with transaction(controller.url,write=True) as db:db.execute("UPDATE ai_request_usage SET status='void',input_tokens=0,cached_tokens=0,output_tokens=0,settled_at=now() WHERE id=%s",(usage,))

@@ -95,6 +95,7 @@ def parsed_file(controller, run, config, file_id, key, deadline):
     if type(pages) is not int or not 1 <= pages <= 200:
         raise WorkspaceConflictError('无效 PDF 页数')
     charge = PAGE_PRICE * pages
+    deadline = min(deadline, time.monotonic() + 125)
     while time.monotonic() < deadline:
         with transaction(controller.url, write=True) as db:
             current = controller._current(run)
@@ -105,7 +106,7 @@ def parsed_file(controller, run, config, file_id, key, deadline):
             if entry['layout_provider_file']:
                 return entry['layout_provider_file']
             if not entry['layout_usage_id']:
-                if current['model_requests'] >= config['requests'] - 1:
+                if not config.get('file_work') and current['model_requests'] >= config['requests'] - 1:
                     raise WorkspaceConflictError('本轮请求额度不足')
                 from api.web_tools import reserve_charge
                 usage = reserve_charge(controller, db, run, config, 'document_parse', charge,

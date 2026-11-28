@@ -105,9 +105,10 @@ def execute(controller, run, config, name, arguments, deadline):
     price=Decimal(0) if name=='web_image_search' else PRICE
     with transaction(controller.url,write=True) as db:
         _actor(db,run['owner_id'])
-        # Serialize with other requests on this run; search spends the existing request cap.
+        # Serialize the charge with other requests on the same run.
         current=_one(db,'SELECT * FROM task_runs WHERE id=%s FOR UPDATE',(run['id'],))
-        if current['stop_requested'] or current['status']!='running' or current['model_requests']>=config['requests']-1 or time.monotonic()>=deadline:
+        limit_reached = not config.get('file_work') and current['model_requests'] >= config['requests'] - 1
+        if current['stop_requested'] or current['status'] != 'running' or limit_reached or time.monotonic() >= deadline:
             return False,'Run stopped or request budget exhausted; use existing evidence only.'
         usage_id=reserve_charge(controller,db,run,config,name,price,{'per_request_cny':str(price)})
     try:

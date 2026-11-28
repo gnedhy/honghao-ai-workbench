@@ -62,6 +62,7 @@ def controlled(tmp_path, monkeypatch):
         server_port = 9
         stopping = runtime.threading.Event()
         active_socket = None
+        active_reservations = 0
         def shutdown(self): pass
         def server_close(self): pass
     monkeypatch.setattr(runtime.CodexRuntime, '_proxy', lambda *args: NoNetwork())
@@ -403,23 +404,41 @@ def test_restart_reconciles_without_replaying_and_runtime_fault_is_local(control
     assert not controller.scheduler.is_alive(), 'Recovered controller leaked its dispatcher'
 
 
-def test_accepted_order_and_wall_clock_budget_are_enforced(controlled):
+@pytest.mark.parametrize('busy', [False, True])
+def test_work_control_idle_timeout_excludes_native_commands(controlled, monkeypatch, busy):
+    _, client, _, _ = controlled
+    monkeypatch.setattr(runtime, 'MODEL_STREAM_IDLE_SECONDS', 1)
+    work = submit(client, content='H08_NATIVE_COMMAND_WAIT' if busy else 'H08_NATIVE_SILENCE')
+    path = endpoint(work)
+    client.post(path, json={})
+    result = ended(client, path)
+    if busy:
+        assert result['status'] == 'completed'
+    else:
+        assert (result['status'], result['stop_reason']) == ('failed', 'protocol_timeout')
+
+
+@pytest.mark.parametrize('mode', ['chat', 'work'])
+def test_accepted_order_and_mode_specific_wall_clock(controlled, mode):
     _, client, _, config = controlled
-    first = submit(client, content='LONG')
+    first = submit(client, mode=mode, content='LONG')
     second = client.post(f'/api/conversations/{first["message"]["conversation_id"]}/submissions', json={
-        'mode': 'work', 'content': 'later', 'submission_key': str(uuid4())}).json()
+        'mode': mode, 'content': 'later', 'submission_key': str(uuid4())}).json()
     assert client.post(endpoint(second), json={}).status_code == 409
     config['seconds'] = 1
     client.post(endpoint(first), json={})
     value = ended(client, endpoint(first))
-    assert value['status'] == 'blocked' and value['stop_reason'] == 'time_budget'
+    if mode == 'chat':
+        assert value['status'] == 'blocked' and value['stop_reason'] == 'time_budget'
+    else:
+        assert value['status'] == 'completed'
     client.post(endpoint(second), json={})
     assert ended(client, endpoint(second))['status'] == 'completed'
 
 
 @pytest.mark.parametrize('skills_enabled', [False, True])
-@pytest.mark.parametrize(('terminal', 'request_cap'), [('completed', 1), ('incomplete', 1), ('failed', 1), ('incomplete', 8)])
-def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, monkeypatch, terminal, request_cap, skills_enabled):
+@pytest.mark.parametrize('terminal', ['completed', 'incomplete', 'failed'])
+def test_work_proxy_reserves_per_request_and_protects_recovery(controlled, monkeypatch, terminal, skills_enabled):
     settings, client, users, config = controlled
     monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
     first = submit(client)
@@ -435,11 +454,16 @@ def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, mo
             assert headers['Authorization'] == 'Bearer synthetic-provider-key'
         def getresponse(self):
             class Result(io.BytesIO): status = 200
-            return Result(('data: '+json.dumps({'type':'response.'+terminal,'response':{'usage':{'total_tokens':10},'incomplete_details':{'reason':'max_output_tokens'}}})+'\n\n').encode())
+            return Result(('data: '+json.dumps({'type':'response.'+terminal,'response':{'usage':{'input_tokens':7,'output_tokens':3,'total_tokens':10},'incomplete_details':{'reason':'max_output_tokens'}}})+'\n\n').encode())
         def close(self): pass
     monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
     controller = runtime.CodexRuntime(settings)
-    config['requests'] = request_cap
+    # Start the proxy on a real run that has already crossed its old slot limit
+    # and has much less than a context window of its original allowance left.
+    remaining = 64 * 1024
+    spent = config['tokens'] - remaining
+    with transaction(settings.database_url, write=True) as db:
+        db.execute('UPDATE task_runs SET model_requests=8,model_tokens=%s WHERE id=%s', (spent, run['id']))
     config['file_work'] = True
     config['skills_enabled'] = skills_enabled
     checks=[]
@@ -449,37 +473,56 @@ def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, mo
         return original_current(value,db)
     monkeypatch.setattr(controller,'_current',counted_current)
     server = ORIGINAL_PROXY(controller, run, config, 'private-token', 'synthetic-provider-key')
-    def request(token):
+    def request(token, *, kind='turn'):
         with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=5)) as connection:
             inputs=[{'type':'message','role':'developer','content':[{'type':'input_text','text':'<skills_instructions>Owned skill catalog</skills_instructions>'}]},{'type':'message','role':'developer','content':[{'type':'input_text','text':'PRIVATE_HARNESS_SETUP'*2000}]},
                     {'type':'message','role':'user','content':[{'type':'input_text','text':'<environment_context>PRIVATE_RUNTIME_PATH</environment_context>'}]},
                     {'type':'message','role':'user','content':[{'type':'input_text','text':'Native compacted summary: favorite fruit is pineapple.'}]},
                     {'type':'message','role':'user','content':[{'type':'input_text','text':first['message']['content']}]}]
-            connection.request('POST','/responses',json.dumps({'model':'deepseek-flash','input':inputs,'tools':[{'type':'function','name':'exec_command'}], 'previous_response_id':'foreign'}),{'Authorization':'Bearer '+token})
+            connection.request('POST','/responses',json.dumps({'model':'deepseek-flash','input':inputs,'tools':[{'type':'function','name':'exec_command'}], 'previous_response_id':'foreign'}),{'Authorization':'Bearer '+token, 'x-codex-turn-metadata':json.dumps({'request_kind':kind})})
             response=connection.getresponse(); response.read(); return response.status
     try:
         assert request('wrong-token') == 404 and run['proxy_failure'] is None
         assert request('private-token') == 200
-        assert run['proxy_failure'] == ('output_limit' if terminal == 'incomplete' and request_cap == 1 else None)
+        assert run['proxy_failure'] is None
         assert len(checks)==2,'Empty SSE separators repeated the database authorization lookup'
         assert checks[0] is checks[1] and checks[0] is not None
-        assert sent[0]['tools'] == [{'type':'function','name':'exec_command'}] and sent[0]['tool_choice'] == ('none' if request_cap == 1 else 'auto')
+        assert sent[0]['tools'] == [{'type':'function','name':'exec_command'}] and sent[0]['tool_choice'] == 'auto'
         assert sent[0]['reasoning'] == {'effort':'high'}
-        assert f'{request_cap - 1} model requests remain after this response' in sent[0]['input'][-1]['content']
-        expected_output = min(runtime.MODEL_OUTPUT_WINDOW, config['tokens'] // request_cap)
-        assert f"{expected_output} output tokens" in sent[0]['input'][-1]['content']
-        assert sent[0]['input'][-1]['role']=='developer'
-        assert sent[0]['input'][:-1]==([{'role':'developer','content':'<skills_instructions>Owned skill catalog</skills_instructions>'}] if skills_enabled else [])+[{'role':'user','content':'Native compacted summary: favorite fruit is pineapple.'},{'role':'user','content':first['message']['content']}]
-        assert 'PRIVATE_' not in json.dumps(sent[0])
-        assert sent[0]['max_output_tokens'] == expected_output and 'previous_response_id' not in sent[0]
-        if request_cap == 1:
-            assert request('private-token') == 502 and run['proxy_failure'] == 'model_budget'
-        else:
+        assert 'model requests remain' not in json.dumps(sent[0])
+        assert 'PRIVATE_' not in json.dumps(sent[0]) and 'previous_response_id' not in sent[0]
+        messages = sent[0]['input']
+        assert {'role':'user','content':'Native compacted summary: favorite fruit is pineapple.'} in messages
+        assert {'role':'user','content':first['message']['content']} in messages
+        assert any('<skills_instructions>' in m['content'] for m in messages) == skills_enabled
+        with transaction(settings.database_url) as db:
+            upper_in, upper_out = db.execute(
+                "SELECT input_upper,output_upper FROM ai_request_usage WHERE run_id=%s AND purpose='foreground'",
+                (run['id'],),
+            ).fetchone()
+        assert 0 < upper_in < remaining
+        assert 0 < upper_out == sent[0]['max_output_tokens'] <= remaining - upper_in
+        assert server.reserved_tokens == 0
+        if terminal == 'incomplete':
             assert run['output_truncated'] and request('private-token') == 409
             assert len(sent) == 1  # A native HTTP retry cannot replay the interrupted operation.
+        if terminal == 'completed':
+            assert request('private-token', kind='compact') == 200 and len(sent) == 2
+            with transaction(settings.database_url) as db:
+                assert db.execute("SELECT status FROM ai_request_usage WHERE run_id=%s AND purpose='compaction'", (run['id'],)).fetchone() == ('completed',)
         value = client.get(endpoint(first)).json()
-        assert value['model_requests'] == 1 and value['reported_model_tokens'] == 10
+        assert value['model_requests'] == 8 + len(sent) and value['reported_model_tokens'] == spent + 10 * len(sent)
         assert value['model_stream_started'] is True
+        if terminal == 'failed':
+            with transaction(settings.database_url, write=True) as db:
+                db.execute("UPDATE ai_control_settings SET value=jsonb_set(value,'{company_monthly_cny}',to_jsonb('0'::text)) WHERE section='budget'")
+            assert request('private-token') == 402 and run['proxy_failure'] == 'budget_exhausted'
+            assert len(sent) == 1
+        if terminal == 'completed':
+            with transaction(settings.database_url, write=True) as db:
+                db.execute('UPDATE task_runs SET model_tokens=%s WHERE id=%s', (config['tokens'] - 1, run['id']))
+            assert request('private-token') == 502 and run['proxy_failure'] == 'model_budget'
+            assert len(sent) == 2 and server.reserved_tokens == 0
         with runtime.connect(settings.database_url) as guard_db:
             assert not original_current(run,guard_db)['stop_requested']
             from api import postgres
@@ -499,12 +542,17 @@ def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, mo
         server.shutdown(); server.server_close()
 
 
-def test_large_utf8_history_and_compaction_share_a_token_only_budget(controlled, monkeypatch):
+@pytest.mark.parametrize('bound', ['tokens', 'requests'])
+def test_chat_proxy_keeps_request_and_full_window_budgets(controlled, monkeypatch, bound):
     settings, client, users, config = controlled
     monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
     first = submit(client, mode='chat', content='synthetic large history')
     run = client.post(endpoint(first),json={}).json()
     run.update(owner_id=users[0]['id'], proxy_failure=None)
+    if bound == 'requests':
+        with transaction(settings.database_url, write=True) as db:
+            db.execute('UPDATE task_runs SET model_requests=6 WHERE id=%s', (run['id'],))
+    usage = 943718 if bound == 'tokens' else 100
     sent = []
     class Provider:
         def connect(self): pass
@@ -515,7 +563,7 @@ def test_large_utf8_history_and_compaction_share_a_token_only_budget(controlled,
             assert json.loads(body)['reasoning'] == {'effort':'high'}
         def getresponse(self):
             class Result(io.BytesIO): status = 200
-            return Result(('data: '+json.dumps({'type':'response.completed','response':{'usage':{'total_tokens':943718}}})+'\n\n').encode())
+            return Result(('data: '+json.dumps({'type':'response.completed','response':{'usage':{'total_tokens':usage}}})+'\n\n').encode())
         def close(self): pass
     monkeypatch.setattr(runtime.http.client,'HTTPSConnection',Provider)
     server = ORIGINAL_PROXY(runtime.CodexRuntime(settings),run,config,'private-token','synthetic-key')
@@ -529,7 +577,7 @@ def test_large_utf8_history_and_compaction_share_a_token_only_budget(controlled,
                 response = connection.getresponse(); response.read(); statuses.append(response.status)
         assert statuses == [200,200,502]
         assert len(sent) == 2 and run['proxy_failure'] == 'model_budget'
-        assert client.get(endpoint(first)).json()['reported_model_tokens'] == 943718*2
+        assert client.get(endpoint(first)).json()['reported_model_tokens'] == usage*2
         assert server.reserved_tokens == 0
         with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=10)) as connection:
             connection.request('POST','/responses',headers={'Authorization':'Bearer private-token','Content-Length':str(runtime.MODEL_REQUEST_BYTES+1)})
@@ -576,7 +624,7 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
         if mode=='work' and case=='normal':
             original=client.patch('/api/conversations/'+original['id'],json={'pinned':True,'revision':original['revision']}).json()
         rename=(lambda:rename_conversation(original)) if case=='manual' else None
-        failed=case=='failed';config['requests']=1 if case=='budget' else 8
+        failed=case=='failed';config['file_work']=mode=='work'
         if case=='stopped':client.post(f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/stop',json={})
         server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key')
         def request(path,body=None):
@@ -585,6 +633,9 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
                 response=connection.getresponse();response.read();return response.status
         try:
             if case!='stopped':assert request('/responses')==200
+            if case=='budget':
+                with transaction(settings.database_url, write=True) as db:
+                    db.execute('UPDATE task_runs SET model_tokens=%s WHERE id=%s', (config['tokens'] - 1, run['id']))
             before=len(sent)
             assert request('/title') in (204,409,502)
             assert run['proxy_failure'] is None
@@ -620,7 +671,7 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
             with transaction(settings.database_url,write=True) as db:runtime._finish(db,run['id'],'completed')
     # Older mixed conversations remain compatible: task naming uses its own
     # first objective and never overwrites the existing chat title.
-    failed=False;rename=None;config.update(requests=8,tokens=runtime.MODEL_CONTEXT_WINDOW*2)
+    failed=False;rename=None;config.update(file_work=False,requests=8,tokens=runtime.MODEL_CONTEXT_WINDOW*2)
     first=submit(client,mode='chat',content='original chat topic',title='original chat topic')
     run=client.post(endpoint(first),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
     server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key')
@@ -629,6 +680,7 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
     with transaction(settings.database_url,write=True) as db:runtime._finish(db,run['id'],'completed')
     path=f"/api/conversations/{first['conversation']['id']}/submissions"
     work=client.post(path,json={'mode':'work','content':'separate task objective','submission_key':str(uuid4())}).json()
+    config['file_work'] = True
     run=client.post(endpoint(work),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
     server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key');before=len(sent)
     try:
@@ -648,7 +700,7 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
         assert len(sent)==before+1,'Continuation generated another task title'
     finally:server.shutdown();server.server_close()
     with transaction(settings.database_url,write=True) as db:runtime._finish(db,run['id'],'completed')
-    failed=False;rename=None;hold=threading.Event();body_sent.clear();config.update(requests=8,tokens=runtime.MODEL_CONTEXT_WINDOW+1024)
+    failed=False;rename=None;hold=threading.Event();body_sent.clear();config.update(file_work=False,requests=8,tokens=runtime.MODEL_CONTEXT_WINDOW+1024)
     first=submit(client,mode='chat',content='x'*3000,title='x'*28+'…')
     run=client.post(endpoint(first),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
     server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key');before=len(sent)

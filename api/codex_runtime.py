@@ -51,6 +51,7 @@ PUBLIC_COLUMNS += f", (SELECT {TASK_TITLE_SQL} FROM tasks t WHERE t.id=task_runs
 PUBLIC_COLUMNS += ", (SELECT e.payload->'context_usage' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'context_usage' ORDER BY e.seq DESC LIMIT 1) AS context_usage,(SELECT (e.payload->>'context_compacting')::boolean FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'context_compacting' ORDER BY e.seq DESC LIMIT 1) AS context_compacting"
 MODEL_CONTEXT_WINDOW = 1048576
 MODEL_OUTPUT_WINDOW = 393216
+MODEL_STREAM_IDLE_SECONDS = 45
 AUTO_COMPACT_TOKENS = MODEL_CONTEXT_WINDOW * 9 // 10
 PUBLIC_COLUMNS += f", {AUTO_COMPACT_TOKENS} AS configured_auto_compact_tokens"
 PUBLIC_COLUMNS += ",file_snapshot,queued_at,model_config_snapshot->>'model' AS model,model_config_snapshot->>'effort' AS effort,(model_config_snapshot->>'revision')::int AS model_config_revision"
@@ -802,7 +803,8 @@ class CodexRuntime:
         goal_status=None
         run['proxy_failure'] = None
         objective=prompt
-        deadline = time.monotonic() + config['seconds']
+        file_work = bool(run['task_id'])
+        deadline = float('inf') if file_work else time.monotonic() + config['seconds']
         try:
             owner, home, cwd = self._native_layout(run['owner_id'],context['id'])
             root = home.parent
@@ -815,7 +817,6 @@ class CodexRuntime:
             run.setdefault('file_snapshot',[])
             with transaction(self.url) as db:
                 library_access = 'library' in self._check_run_features(db, run) and (run.get('personalization_snapshot') or {}).get('library_access', True)
-            file_work = bool(run['task_id'])
             file_prompt=self.files.prepare_run(run,cwd) if file_work or run['file_snapshot'] else ''
             if file_work and not library_access:
                 file_prompt += '\nThe file library is disabled for this user. Answer in the conversation. Do not create deliverables under outputs/.'
@@ -974,6 +975,10 @@ class CodexRuntime:
             pending_question=None
             last_native_status=None
             goal_status="active" if mode=="goal" else None
+            # Model streams and commands have their own native timeouts. Watch for
+            # a silent control channel only between operations, never while awaiting input.
+            idle_since = None
+            active_native_tools = set()
             while time.monotonic() < deadline:
                 if config.get('file_work'): self.files.check_working_directory(cwd)
                 _require(not run['proxy_failure'], run['proxy_failure'] or 'model_failed')
@@ -1001,7 +1006,16 @@ class CodexRuntime:
                 inbox.dispatch(rpc, thread, turn, not current['stop_requested'] and not pending_question and current['status']=='running')
                 event = rpc.next(timeout=0.25)
                 if event is None:
+                    if file_work and not (pending_question or active_native_tools or server.active_reservations):
+                        now = time.monotonic()
+                        if idle_since is None:
+                            idle_since = now
+                        elif now - idle_since >= MODEL_STREAM_IDLE_SECONDS:
+                            raise RuntimeBlocked('protocol_timeout')
+                    else:
+                        idle_since = None
                     continue
+                idle_since = None
                 if not event.get('method') and event.get('id') in recovery_acks:
                     recovery_acks.discard(event['id'])
                     continue  # The native turn may already have ended before the interrupt arrived.
@@ -1036,7 +1050,8 @@ class CodexRuntime:
                     _require((rpc.allow_business_tools if business else rpc.allow_web_tools) and params.get('tool') in (business_tools.NAMES if business else web_tools.NAMES) and not params.get('namespace'),'tool_unavailable')
                     flush_preamble()
                     name=params['tool'];arguments=params.get('arguments')
-                    ok,result=(business_tools if business else web_tools).execute(self,run,config,name,arguments,deadline)
+                    tool_deadline = min(deadline, time.monotonic() + config['seconds'])
+                    ok,result=(business_tools if business else web_tools).execute(self,run,config,name,arguments,tool_deadline)
                     if business and ok:
                         if config['memory_enabled']:
                             rpc.call('thread/memoryMode/set',{'threadId':thread,'mode':'disabled'},deadline)
@@ -1134,7 +1149,12 @@ class CodexRuntime:
                     item_type=params.get('item',{}).get('type')
                     _require(item_type not in ('mcpToolCall','webSearch') and (item_type!='dynamicToolCall' or (rpc.allow_web_tools and params.get('item',{}).get('tool') in web_tools.NAMES) or (rpc.allow_business_tools and params.get('item',{}).get('tool') in business_tools.NAMES)) and (config.get('file_work') or item_type not in ('commandExecution','fileChange')), 'tool_unavailable')
                     item=params.get('item',{})
-                    if item_type in ('commandExecution','fileChange'):flush_preamble()
+                    if item_type in ('commandExecution','fileChange'):
+                        flush_preamble()
+                        if method == 'item/started':
+                            active_native_tools.add(item['id'])
+                        else:
+                            active_native_tools.discard(item['id'])
                     if method=='item/started' and item_type=='agentMessage' and item.get('phase') in ('final_answer','partial_answer'):
                         final_items.add(item.get('id'));unclassified.clear()
                     if method=='item/started' and item_type=='agentMessage' and item.get('phase')=='commentary':
@@ -1182,11 +1202,13 @@ class CodexRuntime:
                         continue  # turn/completed is the barrier before resuming the same thread.
                     raise RuntimeBlocked('model_failed')
                 elif method == 'turn/completed' and params.get('turn', {}).get('id') == turn:
+                    active_native_tools.clear()
                     native = params['turn']['status']
                     _require(native in ('completed', 'interrupted', 'failed'), 'protocol_error')
                     if run.pop('output_truncated', False) and not current['stop_requested']:
-                        _require(current['model_requests'] < config['requests'], 'model_budget')
-                        _require(config['tokens'] - current['model_tokens'] >= MODEL_CONTEXT_WINDOW, 'model_budget')
+                        # The proxy admits the actual continuation payload, including
+                        # native compaction and tool history, before any provider call.
+                        _require(current['model_tokens'] < config['tokens'], 'model_budget')
                         with transaction(self.url) as db:
                             self.control.admit(db, run['owner_id'])
                         # Keep the same run, workspace, thread, deadline, and budget. The publisher
@@ -1225,13 +1247,13 @@ class CodexRuntime:
                         if goal_status!='complete':status,reason='blocked','goal_'+goal_status
                     if status=='completed' and config.get('file_work') and mode!='plan': self.files.validate_outputs(cwd)
                     if status=='completed' and config['memory_enabled']:
-                        self._native_background(run,rpc,server,thread,deadline,config,cwd)
+                        self._native_background(run,rpc,server,thread,min(deadline,time.monotonic()+config['seconds']),config,cwd)
                     break
             else:
                 status, reason = 'blocked', 'time_budget'
         except RuntimeBlocked as error:
             status, reason = ('stopped', 'user_stop') if str(error) == 'stop_before_start' else ('blocked', str(error))
-            if str(error) in ('protocol_eof', 'protocol_error', 'model_failed', 'model_network', 'model_usage'):
+            if str(error) in ('protocol_eof', 'protocol_error', 'protocol_timeout', 'model_failed', 'model_network', 'model_usage'):
                 status = 'failed'
             if str(error) in ('protocol_eof', 'protocol_error', 'model_failed', 'run_ended', 'user_stop'):
                 with transaction(self.url) as db:
@@ -1369,7 +1391,8 @@ if sys.argv[4]=="plan":
 
     def _proxy(self, run, config, token, key):
         controller = self
-        expiry = time.monotonic() + config['seconds']
+        work = bool(config.get('file_work'))
+        expiry = float('inf') if work else time.monotonic() + config['seconds']
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -1520,7 +1543,16 @@ if sys.argv[4]=="plan":
                     payload = json.dumps(body, ensure_ascii=False).encode('utf-8')
                     _require(len(payload) <= MODEL_REQUEST_BYTES, 'model_request')
                     # Titles have 256 input characters, no reasoning and 32 output tokens.
-                    needed=4096 if title_request else MODEL_CONTEXT_WINDOW
+                    # Bound text on the final forwarded payload (including tools and
+                    # instructions). UTF-8 bytes plus framing conservatively bound text
+                    # tokens without relying on a different model's tokenizer. When the
+                    # provider expands an opaque file, only its context limit is known.
+                    measured_work = work and not memory_request and not title_request
+                    if measured_work and not config.get('layout_inputs') and not native_search:
+                        input_upper = min(MODEL_CONTEXT_WINDOW, len(payload) + 256)
+                    else:
+                        input_upper = 4096 if title_request else MODEL_CONTEXT_WINDOW
+                    needed = input_upper
                     waiting_for_budget = False
                     while True:
                         if waiting_for_budget: self.server.stopping.wait(.1)
@@ -1534,19 +1566,28 @@ if sys.argv[4]=="plan":
                                 snapshot=run.get('personalization_snapshot') or {}
                                 db.execute("INSERT INTO memory_extractions(run_id,owner_id,memory_epoch,status) VALUES(%s,%s,%s,'running') ON CONFLICT DO NOTHING",(run['id'],run['owner_id'],snapshot['memory_epoch']))
                             memory_tokens=db.execute('SELECT COALESCE(sum(model_tokens),0) FROM memory_extractions WHERE run_id=%s',(run['id'],)).fetchone()[0]
-                            if title_request and (config['requests']<2 or current['model_requests']>=config['requests']-1 or needed>config['tokens']-current['model_tokens']-self.server.reserved_tokens):
+                            if title_request and ((not work and current['model_requests']>=config['requests']-1) or needed>config['tokens']-current['model_tokens']-self.server.reserved_tokens):
                                 self.send_response(204);self.end_headers();return
                             available = config['tokens']-current['model_tokens']-memory_tokens
                             if bridge and self.server.active_reservations and needed <= available and needed > available-self.server.reserved_tokens:
                                 waiting_for_budget = True
                                 continue
-                            _require((self.server.memory_requests<8 if memory_request else current['model_requests']<config['requests']) and needed<=config['tokens']-current['model_tokens']-memory_tokens-self.server.reserved_tokens,'model_budget')
-                            if work_request:
-                                # Share the remaining run allowance across its remaining calls,
-                                # retaining the existing full-window admission and cost accounting.
-                                output_tokens = min(MODEL_OUTPUT_WINDOW, int(available-self.server.reserved_tokens) // (config['requests']-current['model_requests']))
+                            free = int(available - self.server.reserved_tokens)
+                            if measured_work:
+                                # The model window bounds combined input/output. For a
+                                # partial window reserve enough input and an enforceable
+                                # output allowance; return unused capacity on settlement.
+                                ceiling = MODEL_OUTPUT_WINDOW if work_request else output_tokens
+                                if free < MODEL_CONTEXT_WINDOW:
+                                    ceiling = min(ceiling, free - input_upper)
+                                _require(ceiling > 0, 'model_budget')
+                                output_tokens = ceiling
                                 body['max_output_tokens'] = output_tokens
-                            if not title_request and not memory_request and not native_search and _mode_tools(config):
+                                needed = min(MODEL_CONTEXT_WINDOW, input_upper + output_tokens)
+                            else:
+                                has_call = self.server.memory_requests < 8 if memory_request else work or current['model_requests'] < config['requests']
+                                _require(has_call and needed <= free, 'model_budget')
+                            if not work and not title_request and not memory_request and not native_search and _mode_tools(config):
                                 remaining=config['requests']-current['model_requests']-1
                                 budget_note=f'Run budget: {remaining} model requests remain after this response; each response is limited to {output_tokens} output tokens. Use the documented installed environment directly, batch independent operations, and reserve a response for the final report. If no requests remain, report only verified results and unfinished work; do not issue further tools. Do not invent checks or completed deliverables.'
                                 body['input'].append({'role':'developer','content':budget_note})
@@ -1565,8 +1606,8 @@ if sys.argv[4]=="plan":
                     _require(not controller.closing and time.monotonic() < expiry, 'time_budget')
                     purpose = 'memory' if memory_request else 'title' if title_request else 'compaction' if metadata.get('request_kind') in ('compact','compaction') else 'foreground'
                     choice = run.get('model_config_snapshot') or controller.control.selection(run['owner_id'])
-                    usage_id = controller.control.begin_request(run['owner_id'],run['id'],chosen_model,purpose,choice['prices'],needed,output_tokens,price_revision=choice.get('price_revision'))
-                    connection = http.client.HTTPSConnection('api.deepseek.com', timeout=min(4 if title_request else 45, max(1, expiry-time.monotonic())), context=ssl.create_default_context())
+                    usage_id = controller.control.begin_request(run['owner_id'],run['id'],chosen_model,purpose,choice['prices'],input_upper,output_tokens,price_revision=choice.get('price_revision'))
+                    connection = http.client.HTTPSConnection('api.deepseek.com', timeout=min(4 if title_request else MODEL_STREAM_IDLE_SECONDS, max(1, expiry-time.monotonic())), context=ssl.create_default_context())
                     connection.connect()
                     upstream = connection.sock
                     self.server.track_socket(upstream)
@@ -1674,7 +1715,7 @@ if sys.argv[4]=="plan":
                                     self.server.reserved_tokens-=reservation;reservation=0
                                 _require(current['model_tokens'] + count <= config['tokens'], 'model_budget')
                                 if event.get('type')=='response.incomplete' and event.get('response',{}).get('incomplete_details',{}).get('reason')=='max_output_tokens':
-                                    if work_request and current['model_requests'] < config['requests']:
+                                    if work_request and current['model_tokens'] + count < config['tokens']:
                                         run['output_truncated'] = True
                                     else:
                                         run['proxy_failure']='output_limit'
@@ -1702,8 +1743,10 @@ if sys.argv[4]=="plan":
                             else: controller.control.void_request(usage_id)
                     with self.server.budget_lock:
                         if reserved_request: self.server.active_reservations -= 1
-                        # Unknown title usage stays reserved until this run's proxy closes.
-                        if not ((title_request or memory_request) and provider_sent):self.server.reserved_tokens-=reservation
+                        # An interrupted, unmetered work request still occupies its
+                        # reservation; a retry must not spend those tokens a second time.
+                        if not (provider_sent and (work or title_request or memory_request)):
+                            self.server.reserved_tokens-=reservation
                     if guard_db:
                         guard_db.close()
                     self.server.release_socket(upstream)
@@ -1770,7 +1813,7 @@ env_key = "HONGHAO_MODEL_TOKEN"
 wire_api = "responses"
 request_max_retries = 0
 stream_max_retries = 0
-stream_idle_timeout_ms = 45000
+stream_idle_timeout_ms = {MODEL_STREAM_IDLE_SECONDS * 1000}
 [shell_environment_policy]
 inherit = "none"
 set = {{ PATH = "/usr/local/bin:/usr/bin:/bin", HOME = {quote(cwd)}, LANG = "C.UTF-8" }}
@@ -1857,6 +1900,8 @@ class _Rpc:
         return event
 
     def call(self, method, params, deadline):
+        if deadline == float('inf'):
+            deadline = time.monotonic() + MODEL_STREAM_IDLE_SECONDS
         request = self.send_request(method, params)
         buffered = []
         try:
