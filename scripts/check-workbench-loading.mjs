@@ -41,6 +41,14 @@ function RingFixture(){const [data,setData]=useState([{name:'上涨',value:2,col
 }], server: { watch: null, host: '127.0.0.1', port: 0, hmr: false } });
 let browser;
 const gate = () => { let release; const promise = new Promise(resolve => { release = resolve; }); return { promise, release }; };
+function rowArrowOpacity(button) {
+  const arrow = getComputedStyle(button, '::after');
+  if (arrow.content === 'none' || !parseFloat(arrow.width) || !parseFloat(arrow.height)) {
+    throw new Error('Missing row navigation arrow');
+  }
+  return arrow.opacity;
+}
+
 async function drawerMotion(button, leaving, returning) {
   const frames = await button.evaluate(element => new Promise(resolve => {
     const frames = [], start = performance.now();
@@ -356,8 +364,8 @@ try {
       if (kind==='sales-preview') await page.goto(origin+'loading-check?kind='+kind);
       const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'热门报价产品',exact:true})});
       const link=panel.getByRole('button',{name:/K10-K/}); await link.waitFor();
-      assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'0');
-      await link.hover(); await page.waitForTimeout(200); assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'1');
+      assert.equal(await link.evaluate(rowArrowOpacity),'0');
+      await link.hover(); await page.waitForTimeout(200); assert.equal(await link.evaluate(rowArrowOpacity),'1');
       await link.focus(); await page.keyboard.press('Enter');
       const drawer=page.getByRole('dialog',{name:'K10-K',exact:true}); await drawer.waitFor();
       await drawer.getByRole('heading',{name:'报价参考',exact:true}).waitFor(); await drawer.getByText('合成客户',{exact:false}).waitFor();
@@ -366,7 +374,7 @@ try {
       await page.keyboard.press('Escape'); await drawer.waitFor({state:'detached'});
       assert.equal(await link.evaluate(e=>e===document.activeElement),true);
       await page.mouse.move(0,0); await page.keyboard.press('Tab'); await page.waitForTimeout(200);
-      assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'0');
+      assert.equal(await link.evaluate(rowArrowOpacity),'0');
     }
   });
   const line=(ref,unit_cost,basis='latest')=>({kind:'material',ref,code:ref,quantity:'10',unit_cost,amount:'100',basis});
@@ -448,9 +456,9 @@ try {
     const link=expanded.getByRole('button',{name:'CF132',exact:true});
     await link.scrollIntoViewIfNeeded();
     await page.mouse.move(0,0); await page.waitForTimeout(190);
-    assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'0');
+    assert.equal(await link.evaluate(rowArrowOpacity),'0');
     await link.hover(); await page.waitForTimeout(190);
-    assert.equal(await link.locator('svg').evaluate(e=>getComputedStyle(e).opacity),'1');
+    assert.equal(await link.evaluate(rowArrowOpacity),'1');
     const scroll=await parent.locator(':scope > [class*="drawerBody"]').evaluate(e=>e.scrollTop);
     await link.focus(); await page.keyboard.press('Enter');
     const child=page.getByRole('dialog',{name:'CF132',exact:true}); await child.waitFor();
