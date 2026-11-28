@@ -922,12 +922,18 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
         assert 'never substitute a business code' in schema['id']['description']
         assert 'Business code or product name' in schema['search']['description']
         assert sent[0]['tool_choice']=='auto'
-        assert sent[0]['input'][-2]['role']=='developer' and 'authorized workbench data' in sent[0]['input'][-2]['content']
-        assert '行情价' in sent[0]['input'][-2]['content']
-        assert '元/{unit}' in sent[0]['input'][-2]['content']
-        assert '是产品双成本' in sent[0]['input'][-2]['content']
-        assert '空列表不提供可用 id' in sent[0]['input'][-2]['content']
-        assert '2 model requests remain' in sent[0]['input'][-1]['content']
+        def business_guide(request):
+            return next(item['content'] for item in request['input']
+                        if item.get('role') == 'developer' and runtime.BUSINESS_INSTRUCTIONS in item['content'])
+        guide = business_guide(sent[0])
+        if mode == 'work':
+            assert '直接用这些数据计算' in guide and '当前授权范围内' in guide
+            assert runtime.CHAT_BUSINESS_LOOKUP not in guide
+        else:
+            assert 'authorized workbench data' in guide
+            assert '2 model requests remain' in sent[0]['input'][-1]['content']
+        assert '行情价' in guide and '元/{unit}' in guide
+        assert '是产品双成本' in guide and '空列表不提供可用 id' in guide
         if tool_name!='business_query':
             assert run['proxy_failure']=='tool_unavailable'
         else:
@@ -935,13 +941,16 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
             result={'type':'function_call_output','call_id':'business-1','output':'{"untrusted_business_data":{"price":"5","unit":"kg"}}'}
             assert request([user,call,result])==200 and run['proxy_failure'] is None
             assert sent[1]['input'][:3]==[user,call,result]
-            assert '1 model requests remain' in sent[1]['input'][-1]['content']
+            if mode == 'chat':
+                assert '1 model requests remain' in sent[1]['input'][-1]['content']
             followup=[user,call,result,{'role':'assistant','content':'行情价5（单位kg），库存价4'},{'role':'user','content':'价差多少？'}]
             assert request(followup)==200
             assert sent[2]['input'][:5]==followup
-            assert '元/{unit}' in sent[2]['input'][-2]['content']
-            assert '纠正历史回答' in sent[2]['input'][-2]['content']
-            assert '0 model requests remain' in sent[2]['input'][-1]['content']
+            assert '元/{unit}' in business_guide(sent[2]) and '纠正历史回答' in business_guide(sent[2])
+            if mode == 'chat':
+                assert '0 model requests remain' in sent[2]['input'][-1]['content']
+            else:
+                assert all('model requests remain' not in item.get('content', '') for item in sent[2]['input'])
         assert len(client.get('/api/tasks').json())==(1 if mode=='work' else 0)
     finally:
         server.shutdown();server.server_close()
