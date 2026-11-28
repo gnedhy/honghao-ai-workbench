@@ -126,4 +126,4 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     </>}
   </section>;
 }
-function reason(value:string){return ({queue_expired:'等待已超时，请重新提交。',budget_exhausted:'本月 AI 预算已用完，请联系管理员调整额度。',configuration_changed:'所选模型或推理档位已停止开放，请重新选择后继续。',user_stop:'本次运行已停止，可以在会话中继续补充。',controller_restart:'服务重启后本次运行已中断，可在会话中继续。',permission_changed:'授权已变化，本次运行已受阻。',time_budget:'运行达到时间预算，请缩小目标后继续。',model_budget:'运行达到模型预算，请核对后继续。',model_failed:'模型回复未完成，可在会话中继续。',runtime_recovery:'执行清理尚未确认，请联系维护者。'} as Record<string,string>)[value]??'本次运行未完成；已确认记录保留，可在会话中继续。';}
+function reason(value:string){return ({queue_expired:'等待已超时，请重新提交。',budget_exhausted:'本次运行因当时的月度预算规则中断，可在会话中继续。',configuration_changed:'所选模型或推理档位已停止开放，请重新选择后继续。',user_stop:'本次运行已停止，可以在会话中继续补充。',controller_restart:'服务重启后本次运行已中断，可在会话中继续。',permission_changed:'授权已变化，本次运行已受阻。',time_budget:'本轮已达到执行时限，可在会话中继续。',model_budget:'本轮已达到模型调用或 Token 上限，可在会话中继续。',model_failed:'模型回复未完成，可在会话中继续。',runtime_recovery:'执行清理尚未确认，请联系维护者。'} as Record<string,string>)[value]??'本次运行未完成；已确认记录保留，可在会话中继续。';}

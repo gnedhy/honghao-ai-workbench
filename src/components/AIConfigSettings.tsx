@@ -6,7 +6,7 @@ import type {ManagedUser} from '../types';
 import {useFadingScrollbars, useUnsavedChanges} from './Interaction';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
 import {EmptyState,WorkbenchLoading} from './WorkbenchLayout';
-import {aiAmountError} from './aiConfigValues';
+import {aiAmountError, budgetUsage, money} from './aiConfigValues';
 import './AIConfigSettings.css';
 
 const pages = ['模型接入', '预算与用量', '运行监控'] as const;
@@ -14,7 +14,6 @@ const sections: Record<typeof pages[number], AIConfigSection> = {'模型接入':
 const effortName: Record<string, string> = {low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高', none: '关闭推理'};
 type EditableConfig = Pick<AIConfigValues, 'budget' | 'models'>;
 const editableConfig = (config: AIConfig): EditableConfig => ({models: config.models.value, budget: config.budget.value});
-const money = (value: number | string) => `¥${Number(value).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 4})}`;
 const count = (value: number) => Number(value).toLocaleString('zh-CN');
 const message = (error: unknown) => error instanceof Error ? error.message : '操作未完成，请重试。';
 
@@ -27,10 +26,16 @@ function numericFields(config: AIConfig, section: AIConfigSection): Record<strin
   return {};
 }
 
+const rateLabels = {input:'未缓存输入', cache:'缓存输入', output:'输出'};
+function detailRows(values: Record<string, string>) {
+  return Object.entries(values).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>);
+}
+
 function Card({icon, title, hint, action, children}: {icon: ReactNode; title: string; hint?: string; action?: ReactNode; children: ReactNode}) {
   return <section className="ai-config__group"><div className="ai-config__group-heading"><h3 title={hint}>{icon}{title}</h3>{action}</div><div className="ai-config__card">{children}</div></section>;
 }
 
+const BudgetUsageTable = lazy(() => import('./AIBudgetUsageTable'));
 const RunList = lazy(() => import('../screens/AIRunList'));
 
 export function AIConfigSettings({users, onBusy, onGuardChange}: {users: ManagedUser[]; onBusy: (value: boolean) => void; onGuardChange: (guard: (() => Promise<boolean>) | null) => void}) {
@@ -60,7 +65,6 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
   const body = useRef<HTMLDivElement>(null);
   const subheading = useRef<HTMLHeadingElement>(null);
   const overrideEntry = useRef<HTMLButtonElement>(null);
-  const userSearchInput = useRef<HTMLInputElement>(null);
   useFadingScrollbars(body);
   useEffect(() => {if (editingOverrides) subheading.current?.focus(); else overrideEntry.current?.focus();}, [editingOverrides]);
   useEffect(() => {if (detail) subheading.current?.focus();}, [detail]);
@@ -103,7 +107,7 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
     writing.current = true; setSaving(true); onBusy(true); setError(''); setValidationError(false); setNotice('');
     try {await action();} catch (reason) {setError(message(reason));} finally {writing.current = false; setSaving(false); onBusy(false);}
   };
-  const numberField = (name: string, label: string, optional = false) => <label className="ai-config__field">{label}<input ref={element => {if (element) element.setCustomValidity(aiAmountError(numbers[name] ?? '', section === 'models' ? 10000 : 1000000000, optional));}} aria-label={label} inputMode="decimal" type="number" step="any" min={0} max={section === 'models' ? 10000 : 1000000000} required={!optional} value={numbers[name] ?? ''} placeholder={optional ? '未设置' : undefined} onChange={event => {if (validationError) {setError(''); setValidationError(false);} setNumbers(current => ({...current, [name]: event.target.value}));}}/></label>;
+  const numberField = (name: string, label: string, optional = false) => <label key={name} className="ai-config__field">{label}<input ref={element => {if (element) element.setCustomValidity(aiAmountError(numbers[name] ?? '', section === 'models' ? 10000 : 1000000000, optional));}} aria-label={label} inputMode="decimal" type="number" step="any" min={0} max={section === 'models' ? 10000 : 1000000000} required={!optional} value={numbers[name] ?? ''} placeholder={optional ? '未设置' : undefined} onChange={event => {if (validationError) {setError(''); setValidationError(false);} setNumbers(current => ({...current, [name]: event.target.value}));}}/></label>;
   const cancel = async () => {
     if (!config || !(await leave.request())) return;
     setDraft(editableConfig(config));
@@ -140,7 +144,7 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
       // Credential may have been saved independently before this section succeeds.
       setConfig(current => current ? {...current, [section]: saved} : updated);
       setDraft(current => current ? {...current, [section]: saved.value} : current);
-      setNumbers(numericFields(updated, section)); setNotice('已保存，后续运行按新设置执行。'); setRefresh(current => current + 1);
+      setNumbers(numericFields(updated, section)); setNotice('配置已保存。'); setRefresh(current => current + 1);
     });
   };
   const readLatest = () => run(async () => {
@@ -157,8 +161,7 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
   const capabilities = config.model_capabilities;
   const allowed = capabilities.filter(model => models.enabled_models.includes(model.id));
   const efforts = capabilities.find(model => model.id === models.default_model)?.efforts ?? [];
-  const companyLimit = config.budget.value.company_monthly_cny === null ? null : Number(config.budget.value.company_monthly_cny);
-  const occupied = usage ? Number(usage.totals.cost_cny) + Number(usage.totals.pending_cny) : 0;
+  const monthly = usage && budgetUsage(usage.totals, config.budget.value.company_monthly_cny);
   const refreshStatus = <div className="ai-config__refresh"><span>{dataLoading ? '正在刷新…' : dataReadAt ? `更新于 ${new Date(dataReadAt).toLocaleTimeString('zh-CN', {hour12: false})}` : '尚未读取'}</span><button type="button" className="ai-config__text-action" disabled={dataLoading || saving} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={14}/>刷新状态</button></div>;
   const openDetail = (next: 'reasoning' | 'access' | 'billing' | 'usage') => {setDetail(next); setEditingPrices(false); body.current?.scrollTo({top: 0});};
   const nested = editingOverrides || detail !== null;
@@ -178,7 +181,7 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
 
   return <section className="ai-config">
     {leave.confirmation}
-    {nested ? <div className="ai-config__subheading"><button type="button" className="ai-config__back" disabled={saving} onClick={returnToPage}><ArrowLeft size={16}/>返回{page}</button><h2 ref={subheading} tabIndex={-1}>{nestedTitle}</h2>{editingOverrides && <p>个人额度按月生效，所有人仍受公司总预算限制。</p>}</div> : <><div className="ai-config__heading"><h2>AI 配置</h2><p>管理模型接入、预算和运行状态。</p></div>
+    {nested ? <div className="ai-config__subheading"><button type="button" className="ai-config__back" disabled={saving} onClick={returnToPage}><ArrowLeft size={16}/>返回{page}</button><h2 ref={subheading} tabIndex={-1}>{nestedTitle}</h2>{editingOverrides && <p>个人预算按月统计，可为指定员工单独设置。</p>}</div> : <><div className="ai-config__heading"><h2>AI 配置</h2><p>管理模型接入、预算和运行状态。</p></div>
     <div className="ai-config__tabs" role="tablist" aria-label="AI 配置分类">{pages.map(item => <button key={item} id={`ai-config-tab-${sections[item]}`} type="button" role="tab" aria-selected={page === item} aria-controls="ai-config-panel" tabIndex={page === item ? 0 : -1} disabled={saving} onClick={() => void changePage(item)} onKeyDown={event => {
       const index = pages.indexOf(item);
       const next = event.key === 'ArrowRight' ? pages[(index + 1) % pages.length] : event.key === 'ArrowLeft' ? pages[(index + pages.length - 1) % pages.length] : event.key === 'Home' ? pages[0] : event.key === 'End' ? pages[pages.length - 1] : null;
@@ -213,22 +216,25 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
           {section === 'models' && detail === 'billing' && <>
             <div className="ai-config__maintenance"><p className="ai-config__note">模型配置 v{config.models.revision}{config.models.updated_at ? ` · 本地配置更新时间 ${new Date(config.models.updated_at).toLocaleString('zh-CN')}` : ''}</p><p className="ai-config__note"><a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noreferrer">DeepSeek 官方计价来源</a> · 北京时间周一至周五 09:00–12:00、14:00–18:00 为高峰，法定节假日及其他时段按半价估算。</p><button type="button" className="secondary-button" disabled={editingPrices} onClick={() => setEditingPrices(true)}>调整计费单价</button></div>
             {allowed.map(model => <Card icon={<Bot size={16}/>} title={model.name} key={model.id}>
-              {model.id in models.prices && (editingPrices ? <div className="ai-config__fields">{numberField(`${model.id}:input`, '高峰未缓存输入')}{numberField(`${model.id}:cache`, '高峰缓存输入')}{numberField(`${model.id}:output`, '高峰输出')}</div> :
+              {model.id in models.prices && (editingPrices ? <div className="ai-config__fields">{Object.entries(rateLabels).map(([key, label]) => numberField(`${model.id}:${key}`, '高峰' + label))}</div> :
                 <table aria-label={model.name+' 单价（元／百万 Token）'}><thead><tr><th>元／百万 Token</th><th>高峰</th><th>空闲</th></tr></thead><tbody>
-                  {Object.entries({input:'未缓存输入',cache:'缓存输入',output:'输出'}).map(([key,label]) => {
+                  {Object.entries(rateLabels).map(([key,label]) => {
                     const rate = numbers[`${model.id}:${key}`];
                     return <tr key={key}><th scope="row">{label}</th><td>{rate}</td><td>{(Number(rate)/2).toLocaleString('zh-CN',{maximumFractionDigits:13})}</td></tr>;
                   })}
                 </tbody></table>)}
-              <dl className="ai-config__details ai-config__runtime-details"><div><dt>上下文／自动压缩</dt><dd>{count(model.context_window)} / {count(model.auto_compact_tokens)} Token</dd></div><div><dt>聊天单次输出</dt><dd>{count(model.output_tokens)} Token</dd></div><div><dt>模型最大输出</dt><dd>{count(model.provider_max_output_tokens)} Token</dd></div></dl>
+              <dl className="ai-config__details ai-config__runtime-details">{detailRows({
+                '上下文／自动压缩': `${count(model.context_window)} / ${count(model.auto_compact_tokens)} Token`,
+                '聊天单次输出': `${count(model.output_tokens)} Token`, '模型最大输出': `${count(model.provider_max_output_tokens)} Token`,
+              })}</dl>
             </Card>)}
             <p className="ai-config__note">Harness {config.runtime.version || '未读取到'} · 按请求开始时的单价估算，实际扣费以服务商账单为准。</p>
           </>}
           {section === 'budget' && editingOverrides && <>
             {numberField('user_monthly_cny', '个人默认额度（元）', true)}
             <h3>个人例外额度</h3>
-            <SearchField className="search-field--compact" ref={userSearchInput} type="search" label="查找额度用户" placeholder="搜索姓名、账号或部门" value={userSearch} onValue={setUserSearch}/>
-            <p className="ai-config__note ai-config__override-count">已设置 {overrideCount} 人 · 未勾选沿用默认额度，勾选后留空表示该员工不设个人上限。</p>
+            <SearchField className="search-field--compact" type="search" label="查找额度用户" placeholder="搜索姓名、账号或部门" value={userSearch} onValue={setUserSearch}/>
+            <p className="ai-config__note ai-config__override-count">已单独设置 {overrideCount} 人。未勾选时沿用默认额度，勾选后留空可关闭该员工的个人预算提醒。</p>
             <div className="ai-config__user-list">{visibleUsers.map(user => {
               const enabled = user.id in draft.budget.user_overrides;
               return <div className="ai-config__user-row" key={user.id}><label className="ai-config__user-select"><input type="checkbox" checked={enabled} aria-label={`为 ${user.display_name}（${user.username}）设置例外额度`} onChange={event => toggleOverride(user.id, event.target.checked)}/><span><strong>{user.display_name}</strong><small>{user.username} · {user.department || '未分配部门'}</small></span></label>{enabled ? numberField(`user:${user.id}`, `${user.display_name} 月度额度（元）`, true) : <span className="ai-config__tag">使用默认额度</span>}</div>;
@@ -237,33 +243,34 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
           </>}
           {section === 'budget' && !editingOverrides && !detail && <>
             <Card icon={<Banknote size={16}/>} title="本月预算占用" hint={usage ? `${usage.month} · 按北京时间自然月统计` : undefined} action={refreshStatus}>
-              {usage ? <>
-                <div className="ai-config__usage"><div><span>已用额度</span><strong>{money(occupied)}</strong></div><div><span>剩余额度</span><strong>{companyLimit === null ? '未设置预算' : money(Math.max(0, companyLimit - occupied))}</strong></div></div>
+              {usage && monthly ? <>
+                <div className="ai-config__usage"><div><span>已用额度</span><strong>{monthly.used}</strong></div><div><span>剩余额度</span><strong>{monthly.remaining}</strong></div></div>
                 {Number(usage.totals.pending_cny) > 0 && <p className="ai-config__note">含待核算 {money(usage.totals.pending_cny)}</p>}
-                {companyLimit !== null && <p className={occupied >= companyLimit ? 'ai-config__error' : 'ai-config__note'} role="status">{occupied >= companyLimit ? '已达公司额度，后续模型请求将停止。' : `已使用 ${companyLimit ? Math.round(occupied / companyLimit * 100) : 100}%${occupied >= companyLimit * .8 ? '，已达到 80% 提醒线' : ''}。`}</p>}
+                {(monthly.notice || monthly.percent) && <p className={monthly.notice ? 'ai-config__quota' : 'ai-config__note'} role="status">{monthly.notice || monthly.percent}</p>}
                 <button type="button" className="ai-config__text-action" onClick={() => openDetail('usage')}>查看用量明细<ChevronRight size={14}/></button>
               </> : <>{dataError?<p className="ai-config__note">本月用量暂时不可用。</p>:<WorkbenchLoading local title="正在读取本月用量…"/>}</>}
             </Card>
             <Card icon={<Gauge size={16}/>} title="预算管理">
               <div className="ai-config__budget">
                 {numberField('company_monthly_cny', '预算上限（元）', true)}
-                <p className="ai-config__note">留空不限额，填 0 暂停新请求。用至 80% 时提醒，用尽后仅允许进行中的请求完成。</p>
+                <p className="ai-config__note">预算仅用于查看用量和提醒。占用达 80% 时提醒，超出后仍可正常使用。留空关闭该项提醒。</p>
               </div>
-              <button ref={overrideEntry} type="button" className="ai-config__entry" onClick={() => editOverrides(true)}><strong>个人额度</strong><small>{numbers.user_monthly_cny ? `默认每人 ${numbers.user_monthly_cny} 元／月` : '默认不限额'}{overrideCount > 0 && ` · ${overrideCount} 人单独设置`}</small><ChevronRight size={16}/></button>
+              <button ref={overrideEntry} type="button" className="ai-config__entry" onClick={() => editOverrides(true)}><strong>个人额度</strong><small>{numbers.user_monthly_cny ? `默认每人 ${numbers.user_monthly_cny} 元／月` : '未设置默认额度'}{overrideCount > 0 && ` · ${overrideCount} 人单独设置`}</small><ChevronRight size={16}/></button>
             </Card>
 
           </>}
-          {section === 'budget' && detail === 'usage' && usage && <>
+          {section === 'budget' && detail === 'usage' && usage && monthly && <>
             <Card icon={<Banknote size={16}/>} title="费用与 Token" action={refreshStatus}>
-            <dl className="ai-config__details"><div><dt>预算占用</dt><dd>{money(occupied)}</dd></div><div><dt>已核算预估费用</dt><dd>{money(usage.totals.cost_cny)}</dd></div><div><dt>待核算预估</dt><dd>{money(usage.totals.pending_cny)}</dd></div><div><dt>总 Token</dt><dd>{count(usage.totals.total_tokens)}</dd></div><div><dt>输入 Token</dt><dd>{count(usage.totals.input_tokens)}</dd></div><div><dt>其中缓存命中</dt><dd>{count(usage.totals.cached_tokens)}</dd></div><div><dt>输出 Token</dt><dd>{count(usage.totals.output_tokens)}</dd></div></dl>
+            <dl className="ai-config__details">{detailRows({
+              '预算占用': monthly.used, '已核算预估费用': money(usage.totals.cost_cny), '待核算预估': money(usage.totals.pending_cny),
+              '总 Token': count(usage.totals.total_tokens), '输入 Token': count(usage.totals.input_tokens),
+              '其中缓存命中': count(usage.totals.cached_tokens), '输出 Token': count(usage.totals.output_tokens),
+            })}</dl>
             <p className="ai-config__note">{usage.month}（北京时间自然月） · 仅有总用量的历史请求可能没有输入与输出拆分。</p>
             </Card>
-            {usage && <Card icon={<Users size={16}/>} title="用户与部门用量">
-              <div className="ai-config__table-scroll"><table><thead><tr><th>用户</th><th>部门</th><th>预算占用</th><th>月度额度</th><th>Token</th></tr></thead><tbody>{usage.users.map(user => <tr key={user.owner_id}><td><span>{user.display_name}</span><small className="ai-config__cell-note">{users.find(item => item.id === user.owner_id)?.username ?? `账号已移除 · ${user.owner_id}`}</small></td><td>{user.department || '未分配'}</td><td>{money(Number(user.cost_cny) + Number(user.pending_cny))}{Number(user.pending_cny) > 0 && <small className="ai-config__cell-note">含待核算 {money(user.pending_cny)}</small>}{user.monthly_cny !== null && (Number(user.cost_cny) + Number(user.pending_cny)) >= Number(user.monthly_cny) * .8 && <span className="ai-config__quota">{Number(user.cost_cny) + Number(user.pending_cny) >= Number(user.monthly_cny) ? '已达额度' : '已达 80%'}</span>}</td><td>{user.monthly_cny === null ? '未设置' : money(user.monthly_cny)}</td><td>{count(user.total_tokens)}</td></tr>)}</tbody></table></div>
-              {!usage.users.length && <EmptyState compact icon={Users} title="本月暂无模型用量"/>}
-              {usage.departments.length > 0 && <div className="ai-config__table-scroll"><table><thead><tr><th>部门汇总</th><th>预算占用</th><th>Token</th></tr></thead><tbody>{usage.departments.map(department => <tr key={department.department}><td>{department.department || '未分配'}</td><td>{money(Number(department.cost_cny) + Number(department.pending_cny))}{Number(department.pending_cny) > 0 && <small className="ai-config__cell-note">含待核算 {money(department.pending_cny)}</small>}</td><td>{count(department.total_tokens)}</td></tr>)}</tbody></table></div>}
-              <p className="ai-config__note">删除会话不会返还已消耗额度；旧记录缺少明细时不补造费用。</p>
-            </Card>}
+            <Card icon={<Users size={16}/>} title="用户与部门用量">
+              <Suspense fallback={<WorkbenchLoading local title="正在读取用量明细…"/>}><BudgetUsageTable usage={usage} users={users}/></Suspense>
+            </Card>
           </>}
           {section === 'concurrency' && <Suspense fallback={<WorkbenchLoading local title="正在读取运行状态…"/>}>
             <Card icon={<Gauge size={16}/>} title="当前运行" action={refreshStatus}>

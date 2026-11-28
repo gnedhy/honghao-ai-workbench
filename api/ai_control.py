@@ -19,11 +19,6 @@ PURPOSES = ('foreground', 'compaction', 'title', 'memory', 'test')
 CONTEXT_WINDOW = 1048576
 
 
-class AIBudgetExceeded(WorkspaceConflictError):
-    def __init__(self):
-        super().__init__('budget_exhausted')
-
-
 def _money(value, *, nullable=False):
     if value is None and nullable:
         return None
@@ -206,12 +201,12 @@ class AIControlStore:
         own_used = Decimal(totals['cost_cny']) + Decimal(totals['pending_cny'])
         company_used = Decimal(company['cost_cny']) + Decimal(company['pending_cny'])
         company_exhausted = company_limit is not None and company_used >= Decimal(company_limit)
-        blocked = company_exhausted or (personal_limit is not None and own_used >= Decimal(personal_limit))
+        reached = company_exhausted or (personal_limit is not None and own_used >= Decimal(personal_limit))
         warning = any(limit is not None and used >= Decimal(limit) * Decimal('0.8')
                       for used, limit in ((own_used, personal_limit), (company_used, company_limit)))
         return {'month': self._month()[0], 'monthly_cny': personal_limit,
                 'cost_cny': totals['cost_cny'], 'pending_cny': totals['pending_cny'],
-                'company_exhausted': company_exhausted, 'warning': warning, 'blocked': blocked}
+                'company_exhausted': company_exhausted, 'warning': warning, 'reached': reached, 'blocked': False}
 
     def catalog(self, actor):
         with transaction(self.url) as db:
@@ -222,15 +217,6 @@ class AIControlStore:
                     'allowed_efforts': value['allowed_efforts'], 'default_model': value['default_model'],
                     'default_effort': value['default_effort'], 'quota': self._quota(db, actor)}
 
-    def admit(self, db, actor):
-        _actor(db, actor)
-        budget = self.config(db)['budget']['value']
-        for owner, amount in ((None, budget['company_monthly_cny']), (actor, budget['user_overrides'].get(actor, budget['user_monthly_cny']))):
-            if amount is not None:
-                total = self._totals(db, owner)
-                if Decimal(total['cost_cny']) + Decimal(total['pending_cny']) >= Decimal(amount):
-                    raise AIBudgetExceeded()
-
     def begin_request(self, actor, run_id, model, purpose, price_snapshot, input_upper, output_upper, price_revision=None):
         if model not in MODELS or purpose not in PURPOSES:
             raise WorkspaceConflictError('Invalid model request')
@@ -238,7 +224,7 @@ class AIControlStore:
         _integer(input_upper, 0, 16777216)
         _integer(output_upper, 0, 393216)
         with transaction(self.url, write=True) as db:
-            self.admit(db, actor)
+            _actor(db, actor)
             models = self.config(db)['models']
             if purpose == 'test':
                 self._admin(db, actor)

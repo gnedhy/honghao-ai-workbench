@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from psycopg.types.json import Jsonb
 from fastapi import HTTPException
 from api import business_sources, mcp_business
-from api.database import WorkspaceAccessError
+from api.database import WorkspaceAccessError, _actor
 from api.identity import IdentityStore
 from api.postgres import transaction
 
@@ -204,7 +204,7 @@ def execute(controller,run,config,name,arguments,deadline):
         limit_reached = not config.get('file_work') and current['model_requests'] >= config['requests'] - 1
         if current['stop_requested'] or limit_reached or time.monotonic() >= deadline:
             return False,'本轮已停止或请求预算不足，不能继续查询。'
-        controller.control.admit(db,run['owner_id'])
+        _actor(db, run['owner_id'])
         try: required = business_sources.access(db,run['owner_id'],query.scope)
         except WorkspaceAccessError: return False,'当前账号没有该业务范围的查看权限。'
         db.execute('UPDATE task_runs SET model_requests=model_requests+1 WHERE id=%s',(run['id'],))

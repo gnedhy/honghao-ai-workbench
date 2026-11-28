@@ -109,7 +109,7 @@ def parsed_file(controller, run, config, file_id, key, deadline):
                 if not config.get('file_work') and current['model_requests'] >= config['requests'] - 1:
                     raise WorkspaceConflictError('本轮请求额度不足')
                 from api.web_tools import reserve_charge
-                usage = reserve_charge(controller, db, run, config, 'document_parse', charge,
+                usage = reserve_charge(db, run, config, 'document_parse', charge,
                                        {'pages':pages,'per_page_cny':str(PAGE_PRICE)})
                 db.execute('UPDATE workspace_files SET layout_usage_id=%s WHERE id=%s', (usage, file_id))
                 break

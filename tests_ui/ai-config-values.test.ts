@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aiAmountError, queueElapsed} from '../src/components/aiConfigValues.ts';
+import {aiAmountError, budgetUsage, queueElapsed} from '../src/components/aiConfigValues.ts';
 
 test('AI amount validation preserves decimal strings and enforces server bounds', () => {
   assert.equal(aiAmountError('', 1e9, true), '');
@@ -22,4 +22,18 @@ test('queue elapsed uses the snapshot time and handles missing or future dates',
   assert.equal(queueElapsed('2026-10-14T04:10:01Z', readAt), '0 秒');
   assert.equal(queueElapsed(null, readAt), '—');
   assert.equal(queueElapsed('invalid', readAt), '—');
+});
+
+test('monthly amounts are advisory and include pending usage at ledger precision', () => {
+  const usage = (cost: string, pending: string, budget: string | null) =>
+    budgetUsage({cost_cny: cost, pending_cny: pending}, budget);
+  assert.equal(usage('0.1', '0.2', '0.30').notice, '已达预算');
+  assert.equal(usage('0', '0', '0').notice, '已达预算');
+  assert.equal(usage('0', '0.000000000001', '0').notice, '已超出预算 ¥0.000000000001');
+  assert.equal(usage('0', '0.045487', '0').remaining, '¥0.00');
+  assert.equal(usage('0.07', '0.01', '0.1').notice, '已达预算的 80%');
+  assert.equal(usage('0', '0.079999999999', '0.1').notice, '');
+  assert.equal(usage('0', '0.079999999999', '0.1').percent, '已使用 79%');
+  assert.equal(usage('0', '0.045487', null).remaining, '未设置预算');
+  assert.equal(usage('0', '0.045487', null).notice, '');
 });

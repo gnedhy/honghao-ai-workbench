@@ -11,7 +11,6 @@ from html import unescape
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
-from api.ai_control import AIBudgetExceeded
 from api.database import _actor, _one
 from api.postgres import transaction
 
@@ -110,7 +109,7 @@ def execute(controller, run, config, name, arguments, deadline):
         limit_reached = not config.get('file_work') and current['model_requests'] >= config['requests'] - 1
         if current['stop_requested'] or current['status'] != 'running' or limit_reached or time.monotonic() >= deadline:
             return False,'Run stopped or request budget exhausted; use existing evidence only.'
-        usage_id=reserve_charge(controller,db,run,config,name,price,{'per_request_cny':str(price)})
+        usage_id=reserve_charge(db,run,config,name,price,{'per_request_cny':str(price)})
     try:
         key=controller.control.read_key(version=(run.get('model_config_snapshot') or {}).get('key_version'),fallback=config['key_file'])
         ok,result,billable=request(name,body,key,deadline)
@@ -122,16 +121,9 @@ def execute(controller, run, config, name, arguments, deadline):
         return False,'Web request did not complete. No verified result is available; do not retry automatically.'
 
 
-def reserve_charge(controller, db, run, config, name, price, rates):
+def reserve_charge(db, run, config, name, price, rates):
     usage_id=str(uuid4())
-    controller.control.admit(db,run['owner_id'])
-    db.execute("SELECT revision FROM ai_control_settings WHERE section='budget' FOR UPDATE")
-    budget=controller.control.config(db)['budget']['value']
-    for owner,limit in ((None,budget['company_monthly_cny']),(run['owner_id'],budget['user_overrides'].get(run['owner_id'],budget['user_monthly_cny']))):
-        if limit is not None:
-            since,until=controller.control._month()[1:]
-            spent=db.execute("SELECT COALESCE(sum(cost_cny),0) FROM ai_request_usage WHERE created_at>=%s AND created_at<%s AND status!='void' AND (%s::text IS NULL OR owner_id=%s)",(since,until,owner,owner)).fetchone()[0]
-            if spent+price>Decimal(limit): raise AIBudgetExceeded()
+    _actor(db, run['owner_id'])
     identity=_one(db,'SELECT display_name,department FROM identity_users WHERE id=%s',(run['owner_id'],))
     db.execute('UPDATE task_runs SET model_requests=model_requests+1 WHERE id=%s',(run['id'],))
     db.execute('''INSERT INTO ai_request_usage(id,owner_id,display_name,department,run_id,model,purpose,prices,input_upper,output_upper,cost_cny)

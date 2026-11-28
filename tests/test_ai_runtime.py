@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import tomllib
 from uuid import UUID, uuid4
+from unittest.mock import Mock
 
 import pytest
 
@@ -201,6 +202,56 @@ def test_chat_has_no_task_and_cancel_preserves_partial_text(controlled):
     assert done['task_id'] is None and client.get('/api/tasks').json() == []
     assert client.post(stop, json={}).json()['status'] == 'stopped'
     assert client.post(path, json={}).json()['id'] == done['id']
+
+
+@pytest.mark.parametrize(('mode', 'budget_field'), [('chat', 'company_monthly_cny'), ('work', 'user_monthly_cny')])
+def test_zero_budget_and_pending_memory_allow_first_turn_and_followup(controlled, monkeypatch, mode, budget_field):
+    settings, client, users, _ = controlled
+    owner = users[0]['id']
+    control = runtime.AIControlStore(settings.database_url, settings.data_dir)
+    prices = control.selection(owner)['prices']
+    pending = control.begin_request(owner, None, 'deepseek-flash', 'memory', prices, 200, 32)
+    control.mark_unknown(pending)
+    with transaction(settings.database_url, write=True) as db:
+        db.execute("UPDATE ai_control_settings SET value=jsonb_set(value, %s::text[], to_jsonb('0'::text)) WHERE section='budget'", ([budget_field],))
+    quota = client.get('/api/me/ai-models').json()['quota']
+    assert quota['reached'] and not quota['blocked'] and float(quota['pending_cny']) > 0
+
+    def reply(upstream):
+        request = json.loads(upstream.request.call_args.args[2])
+        usage = {'input_tokens': 7, 'output_tokens': 3, 'total_tokens': 10}
+        if request['stream']:
+            event = {'type': 'response.completed', 'response': {'usage': usage}}
+            data = ('data: ' + json.dumps(event) + '\n\n').encode()
+        else:
+            title = {'type': 'message', 'content': [{'type': 'output_text', 'text': 'Synthetic title'}]}
+            data = json.dumps({'usage': usage, 'output': [title]}).encode()
+        response = io.BytesIO(data)
+        response.status = 200
+        return response
+
+    def connection(*args, **kwargs):
+        upstream = Mock(sock=None)
+        upstream.getresponse.side_effect = lambda: reply(upstream)
+        return upstream
+
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', connection)
+    monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
+    first = submit(client, mode=mode, content='PROXY_DELAY first question')
+    path = endpoint(first)
+    assert client.post(path, json={}).status_code == 200
+    assert ended(client, path)['status'] == 'completed'
+    followup = client.post(f'/api/conversations/{first["conversation"]["id"]}/submissions', json={
+        'mode': mode, 'content': 'PROXY_DELAY follow up', 'submission_key': str(uuid4())})
+    assert followup.status_code == 201
+    path = endpoint(followup.json())
+    assert client.post(path, json={}).status_code == 200
+    assert ended(client, path)['status'] == 'completed'
+    with transaction(settings.database_url) as db:
+        assert db.execute("SELECT count(DISTINCT run_id), sum(input_tokens + output_tokens) FROM ai_request_usage WHERE owner_id=%s AND purpose='foreground' AND status='completed'", (owner,)).fetchone() == (2, 20)
+    totals = control.usage(owner)['totals']
+    assert totals['pending_cny'] == quota['pending_cny']
+    assert float(totals['cost_cny']) > 0
 
 
 def test_native_stub_waits_for_model_response_before_completing(controlled, tmp_path):
@@ -508,6 +559,7 @@ def test_work_proxy_reserves_per_request_and_protects_recovery(controlled, monke
             assert len(sent) == 1  # A native HTTP retry cannot replay the interrupted operation.
         if terminal == 'completed':
             assert request('private-token', kind='compact') == 200 and len(sent) == 2
+            assert runtime.SOURCE_REWRITE_INSTRUCTIONS not in sent[1]['instructions']
             with transaction(settings.database_url) as db:
                 assert db.execute("SELECT status FROM ai_request_usage WHERE run_id=%s AND purpose='compaction'", (run['id'],)).fetchone() == ('completed',)
         value = client.get(endpoint(first)).json()
@@ -516,8 +568,8 @@ def test_work_proxy_reserves_per_request_and_protects_recovery(controlled, monke
         if terminal == 'failed':
             with transaction(settings.database_url, write=True) as db:
                 db.execute("UPDATE ai_control_settings SET value=jsonb_set(value,'{company_monthly_cny}',to_jsonb('0'::text)) WHERE section='budget'")
-            assert request('private-token') == 402 and run['proxy_failure'] == 'budget_exhausted'
-            assert len(sent) == 1
+            assert request('private-token') == 200 and run['proxy_failure'] is None
+            assert len(sent) == 2
         if terminal == 'completed':
             with transaction(settings.database_url, write=True) as db:
                 db.execute('UPDATE task_runs SET model_tokens=%s WHERE id=%s', (config['tokens'] - 1, run['id']))

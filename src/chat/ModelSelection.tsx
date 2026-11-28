@@ -4,7 +4,7 @@ import {ChevronRight} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 
-type Catalog={models:{id:string;name:string}[];allowed_efforts:string[];default_model:string;default_effort:string;quota:{warning:boolean;blocked:boolean;company_exhausted:boolean}};
+type Catalog={models:{id:string;name:string}[];allowed_efforts:string[];default_model:string;default_effort:string;quota:{warning:boolean;reached:boolean}};
 export function useModelSelection(owner:string,onAccessLost:()=>void) {
   const accessLost=useRef(onAccessLost);accessLost.current=onAccessLost;
   const [catalog,setCatalog]=useState<Catalog|null>(null);
@@ -31,10 +31,9 @@ export function useModelSelection(owner:string,onAccessLost:()=>void) {
   const control=(disabled:boolean,usage?:ReactNode)=><div className="conversation-model-controls">{usage}
     {catalog&&selection?<><WorkbenchOptionMenu className={'conversation-reasoning-menu '+(models?'model-list':'effort-picker')} label="模型和推理强度" onClose={()=>setModels(false)}
       value={models?selection.model:selection.effort} display={<><strong>{name}</strong><small>{effortName(selection.effort)}</small></>}
-      header={<header><span>{models?'选择模型':'推理强度'}</span><button type="button" data-option aria-label={models?'返回推理强度':'选择模型'} onClick={()=>setModels(!models)}>{models?'返回':name}<ChevronRight size={13}/></button></header>}
+      header={<header><div>{models?'选择模型':'推理强度'}{catalog.quota.warning && <div role="status">{catalog.quota.reached ? '本月已达预算' : '本月预算占用已达 80%'}</div>}</div><button type="button" data-option aria-label={models?'返回推理强度':'选择模型'} onClick={()=>setModels(!models)}>{models?'返回':name}<ChevronRight size={13}/></button></header>}
       options={models?catalog.models.map(model=>({value:model.id,label:model.name,disabled})):catalog.allowed_efforts.map(effort=>({value:effort,label:effortName(effort),disabled}))}
       onSelect={value=>setSelection({...selection,[models?'model':'effort']:value})}/>
-      {catalog.quota.blocked||catalog.quota.company_exhausted?<span role="status">本月预算已用完</span>:catalog.quota.warning?<span role="status">本月额度已使用超过 80%</span>:null}
     </>:error?<button className="text-button" type="button" onClick={()=>setRetry(value=>value+1)}>{error}</button>:<span role="status">正在读取模型…</span>}
   </div>;
   return {selection,control,ready:!!catalog&&!!selection};

@@ -43,7 +43,6 @@ from api.modules import (
 )
 from api.settings import Settings
 from api.codex_runtime import CodexRuntime, RuntimeBlocked
-from api.ai_control import AIBudgetExceeded
 from api.workbenches import (
     WORKBENCH_IDS,
     WorkbenchId,
@@ -562,10 +561,6 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         if str(error)=='queue_full':
             return JSONResponse(status_code=429,content={'detail':'等待队列已满，请取消已有等待或稍后再试。'})
         return JSONResponse(status_code=503, content={'detail': 'AI 执行暂时不可用，请核对运行配置或稍后重试'})
-
-    @app.exception_handler(AIBudgetExceeded)
-    async def ai_budget_error(request: Request,error: AIBudgetExceeded):
-        return JSONResponse(status_code=402,content={'detail':'本月 AI 预算已用完，请联系管理员调整额度。'})
 
     @app.exception_handler(psycopg.Error)
     async def database_error(request: Request, error: psycopg.Error):

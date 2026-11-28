@@ -7,7 +7,7 @@ from uuid import uuid4
 import os
 
 import pytest
-from api.ai_control import AIControlStore, AIBudgetExceeded, _off_peak
+from api.ai_control import AIControlStore, _off_peak
 from api.database import WorkspaceAccessError, WorkspaceConflictError
 from api.identity import IdentityStore
 from api.postgres import transaction
@@ -99,18 +99,25 @@ def test_request_keeps_off_peak_rates_after_peak_begins(control, monkeypatch):
     assert Decimal(store.usage(employee)['totals']['cost_cny']) == Decimal('0.01353')
 
 
-def test_decimal_cached_reasoning_accounting_soft_cutoff_and_pending(control):
+def test_company_budget_warns_at_threshold_and_allows_new_requests(control):
     store, (admin, alice, bob) = control
-    save(store, admin, 'budget', company_monthly_cny='0.009', user_monthly_cny='1')
-    # In-flight upper bounds do not pre-reserve entire context windows against a soft budget.
+    save(store, admin, 'budget', company_monthly_cny='0.01', user_monthly_cny='1')
     requests = [begin(store, alice), begin(store, bob)]
+    assert not store.catalog(bob)['quota']['warning']
     settle(store, requests[0], cached_tokens=500)
     assert Decimal(store.usage(alice)['totals']['cost_cny']) == Decimal('0.00902')
     assert store.usage(alice)['totals']['total_tokens'] == 2000
-    with pytest.raises(AIBudgetExceeded):
-        begin(store, bob)
+    quota = store.catalog(bob)['quota']
+    assert quota['warning'] and not quota['reached'] and not quota['blocked']
+    save(store, admin, 'budget', company_monthly_cny='0.00902')
+    quota = store.catalog(bob)['quota']
+    assert quota['warning'] and quota['company_exhausted'] and quota['reached'] and not quota['blocked']
+    after_threshold = begin(store, bob)
     settle(store, requests[1], input_tokens=10, output_tokens=10)
-    assert store.usage()['totals']['requests'] == 2
+    settle(store, after_threshold, input_tokens=10, output_tokens=10)
+    assert Decimal(store.usage()['totals']['cost_cny']) > Decimal('0.00902')
+    store.void_request(begin(store, alice))
+    assert store.usage()['totals']['requests'] == 3
     # Idempotent terminal processing must not charge twice or change historic amounts.
     settle(store, requests[0], input_tokens=5000)
     assert Decimal(store.usage(alice)['totals']['cost_cny']) == Decimal('0.00902')
@@ -123,8 +130,10 @@ def test_pending_usage_and_user_overrides_are_isolated(control):
     store.settle_request(request, {'total_tokens': 400})
     assert Decimal(store.usage(alice)['totals']['pending_cny']) == Decimal('0.0032')
     assert store.usage(alice)['totals']['total_tokens']==400
-    with pytest.raises(AIBudgetExceeded):
-        begin(store, alice)
+    quota = store.catalog(alice)['quota']
+    assert quota['reached'] and quota['warning'] and not quota['blocked']
+    assert not store.catalog(bob)['quota']['warning']
+    store.void_request(begin(store, alice))
     other = begin(store, bob)
     store.void_request(other)
     assert store.usage(bob)['totals']['requests'] == 0
@@ -132,6 +141,7 @@ def test_pending_usage_and_user_overrides_are_isolated(control):
     assert {row['owner_id'] for row in store.usage(alice)['users']} == {alice}
     settle(store, request, input_tokens=10, output_tokens=10)
     assert store.usage(alice)['totals']['pending_cny'] == '0'
+    assert not store.catalog(alice)['quota']['warning']
     assert begin(store, alice)
 
 

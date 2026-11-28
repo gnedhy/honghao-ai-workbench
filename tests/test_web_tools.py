@@ -39,7 +39,7 @@ def test_search_shared_budget_and_ledger(controlled,monkeypatch):
         row=db.execute("SELECT status,cost_cny,input_tokens,output_tokens FROM ai_request_usage WHERE run_id=%s AND purpose='web_search'",(run['id'],)).fetchone()
         assert row==('completed',Decimal('0.005'),0,0)
 
-    # Work uses the same accounting and monthly limit even past the old request cutoff.
+    # Work records each actual tool charge even past the chat request cutoff.
     config['file_work']=True
     monkeypatch.setattr(web_tools,'request',lambda *args:(True,{'results':[]},False))
     assert web_tools.execute(controller,run,config,'web_search',{'query':'empty'},time.monotonic()+30)[0]
@@ -52,8 +52,10 @@ def test_search_shared_budget_and_ledger(controlled,monkeypatch):
         assert db.execute("SELECT count(*) FROM ai_request_usage WHERE run_id=%s AND purpose='web_search' AND status='void' AND cost_cny=0",(run['id'],)).fetchone()[0]==1
         assert db.execute("SELECT cost_cny FROM ai_request_usage WHERE run_id=%s AND purpose='web_fetch' AND status='pending'",(run['id'],)).fetchone()[0]==Decimal('0.005')
         db.execute("UPDATE ai_control_settings SET value=jsonb_set(value,'{user_monthly_cny}','\"0\"') WHERE section='budget'")
-    with pytest.raises(web_tools.AIBudgetExceeded):
-        web_tools.execute(controller,run,config,'web_search',{'query':'blocked'},time.monotonic()+30)
+    monkeypatch.setattr(web_tools,'request',lambda *args:(True,{'results':[{'url':'https://example.com'}]},True))
+    assert web_tools.execute(controller,run,config,'web_search',{'query':'after monthly threshold'},time.monotonic()+30)[0]
+    with transaction(settings.database_url) as db:
+        assert db.execute("SELECT count(*),sum(cost_cny) FROM ai_request_usage WHERE run_id=%s AND purpose='web_search' AND status='completed'",(run['id'],)).fetchone()==(2,Decimal('0.01'))
 
 def test_provider_contract_and_bounded_content(monkeypatch):
     import json
