@@ -418,8 +418,8 @@ def test_accepted_order_and_wall_clock_budget_are_enforced(controlled):
 
 
 @pytest.mark.parametrize('skills_enabled', [False, True])
-@pytest.mark.parametrize('terminal', ['completed', 'incomplete', 'failed'])
-def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, monkeypatch, terminal, skills_enabled):
+@pytest.mark.parametrize(('terminal', 'request_cap'), [('completed', 1), ('incomplete', 1), ('failed', 1), ('incomplete', 8)])
+def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, monkeypatch, terminal, request_cap, skills_enabled):
     settings, client, users, config = controlled
     monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
     first = submit(client)
@@ -439,7 +439,7 @@ def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, mo
         def close(self): pass
     monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
     controller = runtime.CodexRuntime(settings)
-    config['requests'] = 1
+    config['requests'] = request_cap
     config['file_work'] = True
     config['skills_enabled'] = skills_enabled
     checks=[]
@@ -460,18 +460,23 @@ def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, mo
     try:
         assert request('wrong-token') == 404 and run['proxy_failure'] is None
         assert request('private-token') == 200
-        assert run['proxy_failure'] == ('output_limit' if terminal == 'incomplete' else None)
+        assert run['proxy_failure'] == ('output_limit' if terminal == 'incomplete' and request_cap == 1 else None)
         assert len(checks)==2,'Empty SSE separators repeated the database authorization lookup'
         assert checks[0] is checks[1] and checks[0] is not None
-        assert sent[0]['tools'] == [{'type':'function','name':'exec_command'}] and sent[0]['tool_choice'] == 'none'
+        assert sent[0]['tools'] == [{'type':'function','name':'exec_command'}] and sent[0]['tool_choice'] == ('none' if request_cap == 1 else 'auto')
         assert sent[0]['reasoning'] == {'effort':'high'}
-        assert '0 model requests remain after this response' in sent[0]['input'][-1]['content']
-        assert f"{config['output_tokens']} output tokens" in sent[0]['input'][-1]['content']
+        assert f'{request_cap - 1} model requests remain after this response' in sent[0]['input'][-1]['content']
+        expected_output = min(runtime.MODEL_OUTPUT_WINDOW, config['tokens'] // request_cap)
+        assert f"{expected_output} output tokens" in sent[0]['input'][-1]['content']
         assert sent[0]['input'][-1]['role']=='developer'
         assert sent[0]['input'][:-1]==([{'role':'developer','content':'<skills_instructions>Owned skill catalog</skills_instructions>'}] if skills_enabled else [])+[{'role':'user','content':'Native compacted summary: favorite fruit is pineapple.'},{'role':'user','content':first['message']['content']}]
         assert 'PRIVATE_' not in json.dumps(sent[0])
-        assert sent[0]['max_output_tokens'] == config['output_tokens'] and 'previous_response_id' not in sent[0]
-        assert request('private-token') == 502 and run['proxy_failure'] == 'model_budget'
+        assert sent[0]['max_output_tokens'] == expected_output and 'previous_response_id' not in sent[0]
+        if request_cap == 1:
+            assert request('private-token') == 502 and run['proxy_failure'] == 'model_budget'
+        else:
+            assert run['output_truncated'] and request('private-token') == 409
+            assert len(sent) == 1  # A native HTTP retry cannot replay the interrupted operation.
         value = client.get(endpoint(first)).json()
         assert value['model_requests'] == 1 and value['reported_model_tokens'] == 10
         assert value['model_stream_started'] is True

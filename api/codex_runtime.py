@@ -33,7 +33,7 @@ from api.personalization import PersonalizationStore, native_memory_directory
 from api.workspace_skills import SkillStore
 from api import native_sources, native_skills, web_tools, business_tools, business_sources, native_collaboration
 from api.workspace_files import WorkspaceFiles, FileValidationError, MissingDeliverable
-from api.file_delivery import requested_files
+from api.file_delivery import requested_files, fulfilled
 from api.ai_control import AIControlStore, AIBudgetExceeded
 from api.authorization import AuthorizationStore
 from api.modules import effective_module_mode
@@ -50,6 +50,7 @@ PUBLIC_COLUMNS += ", (SELECT jsonb_build_object('id',c.id,'title',c.title,'proje
 PUBLIC_COLUMNS += f", (SELECT {TASK_TITLE_SQL} FROM tasks t WHERE t.id=task_runs.task_id) AS task_title"
 PUBLIC_COLUMNS += ", (SELECT e.payload->'context_usage' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'context_usage' ORDER BY e.seq DESC LIMIT 1) AS context_usage,(SELECT (e.payload->>'context_compacting')::boolean FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'context_compacting' ORDER BY e.seq DESC LIMIT 1) AS context_compacting"
 MODEL_CONTEXT_WINDOW = 1048576
+MODEL_OUTPUT_WINDOW = 393216
 AUTO_COMPACT_TOKENS = MODEL_CONTEXT_WINDOW * 9 // 10
 PUBLIC_COLUMNS += f", {AUTO_COMPACT_TOKENS} AS configured_auto_compact_tokens"
 PUBLIC_COLUMNS += ",file_snapshot,queued_at,model_config_snapshot->>'model' AS model,model_config_snapshot->>'effort' AS effort,(model_config_snapshot->>'revision')::int AS model_config_revision"
@@ -845,7 +846,7 @@ class CodexRuntime:
                 if library_access:
                     (cwd/'work'/'word_report.py').write_bytes(Path(__file__).with_name('word_report.py').read_bytes())
                     prompt += ('\nFor a basic Word report, do not probe interpreters, packages or workspace paths. '
-                               'Write the following JSON and run python3 work/word_report.py work/content.json outputs/<name>.docx in one command. '
+                               'The helper already exists and is read-only; do not write or replace it. Write only the report JSON and run python3 work/word_report.py work/content.json outputs/<name>.docx in one command. '
                                'This helper needs only standard Python. JSON: {"title":"...","sections":[{"heading":"...",'
                                '"paragraphs":["..."],"table":[["field","value"],["...","..."]]}]}. Optional subtitle, summary, footer. '
                                'It verifies the ZIP and document XML before printing "Verified DOCX". After success, deliver the report immediately. '
@@ -948,6 +949,8 @@ class CodexRuntime:
             title_worker = threading.Thread(target=self._title, args=(server, token), daemon=True)
             title_worker.start()
             interrupted_at = None
+            recovery_interrupt = None
+            recovery_acks = set()
             unclassified = []
             final_items = set()
             message_deltas = {}
@@ -982,6 +985,10 @@ class CodexRuntime:
                 if interrupted_at is not None and time.monotonic() - interrupted_at > 5:
                     status, reason = 'stopped', 'stop_timeout'
                     break
+                if run.get('output_truncated') and recovery_interrupt is None and interrupted_at is None:
+                    # Stop only this native turn. Never replay a partially received tool call.
+                    recovery_interrupt = rpc.send_request('turn/interrupt', {'threadId': thread, 'turnId': turn})
+                    recovery_acks.add(recovery_interrupt)
                 if pending_question:
                     with transaction(self.url) as db:
                         answer=_one(db,"SELECT payload->'answer' AS answer FROM ai_run_events WHERE run_id=%s AND payload->'answer'->>'id'=%s ORDER BY seq DESC LIMIT 1",(run['id'],pending_question[1]))
@@ -995,6 +1002,9 @@ class CodexRuntime:
                 event = rpc.next(timeout=0.25)
                 if event is None:
                     continue
+                if not event.get('method') and event.get('id') in recovery_acks:
+                    recovery_acks.discard(event['id'])
+                    continue  # The native turn may already have ended before the interrupt arrived.
                 if inbox.acknowledge(event, self.url, run):
                     continue
                 params = event.get('params', {})
@@ -1168,10 +1178,41 @@ class CodexRuntime:
                             _actor(db,run['owner_id'])
                             _event(db,run['id'],'state',{'status':'running','phase':'generating','reason':None,'thinking_started':True})
                 elif method == 'error':
+                    if run.get('output_truncated'):
+                        continue  # turn/completed is the barrier before resuming the same thread.
                     raise RuntimeBlocked('model_failed')
                 elif method == 'turn/completed' and params.get('turn', {}).get('id') == turn:
                     native = params['turn']['status']
                     _require(native in ('completed', 'interrupted', 'failed'), 'protocol_error')
+                    if run.pop('output_truncated', False) and not current['stop_requested']:
+                        _require(current['model_requests'] < config['requests'], 'model_budget')
+                        _require(config['tokens'] - current['model_tokens'] >= MODEL_CONTEXT_WINDOW, 'model_budget')
+                        with transaction(self.url) as db:
+                            self.control.admit(db, run['owner_id'])
+                        # Keep the same run, workspace, thread, deadline, and budget. The publisher
+                        # still runs exactly once, after the final turn, against the original request.
+                        existing = [path.relative_to(cwd/'outputs').as_posix() for path in (cwd/'outputs').rglob('*') if path.is_file()]
+                        continuation = ('Continue the unfinished original task after the provider truncated one response. '
+                            'Use completed tool results and the current working directory. Do not repeat completed actions. '
+                            'Inspect the listed existing outputs, reuse finished files in place, and only finish missing work. '
+                            'Do not create alternate copies or new versions. Continue any partial answer without repeating it. '
+                            'Existing output filenames (data): ' + json.dumps(existing, ensure_ascii=False))
+                        if existing:
+                            try:
+                                validated = self.files.validate_outputs(cwd)
+                            except FileValidationError:
+                                validated = []  # A half-written file still needs work.
+                            if validated:
+                                continuation += ' The platform has opened and validated: ' + json.dumps([entry[0] for entry in validated],ensure_ascii=False)
+                            if validated and config.get('required_files') and fulfilled(config['required_files'], (entry[0] for entry in validated)):
+                                continuation += ' The requested format checks passed. If the original deliverables are present, finish with a short reply now. Do not regenerate or re-verify them.'
+                        turn = rpc.call('turn/start', {**turn_params, 'input':[{'type':'text','text':continuation}]}, deadline)['turn']['id']
+                        with transaction(self.url, write=True) as db:
+                            db.execute('UPDATE task_runs SET turn_id=%s WHERE id=%s', (turn,run['id']))
+                            _event(db,run['id'],'state',{'progress':{'kind':'message','text':'单次输出已截断，正在继续本次工作'}})
+                        unclassified.clear()
+                        recovery_interrupt = None
+                        continue
                     status = {'completed': 'completed', 'interrupted': 'stopped', 'failed': 'failed'}[native]
                     if current['stop_requested']:
                         status = 'stopped'
@@ -1378,6 +1419,10 @@ if sys.argv[4]=="plan":
                         self.send_error(409, 'Run stopping')
                         return
                     _require(time.monotonic() < expiry, 'time_budget')
+                    work_request = bool(config.get('file_work') and not title_request and not memory_request and metadata.get('request_kind') not in ('compact','compaction'))
+                    if work_request and run.get('output_truncated'):
+                        self.send_error(409, 'Awaiting native turn completion')
+                        return
                     output_tokens=8192 if memory_request else min(32,config['output_tokens']) if title_request else config['output_tokens']
                     if title_request:
                         if not self.server.body_started.is_set():
@@ -1496,11 +1541,17 @@ if sys.argv[4]=="plan":
                                 waiting_for_budget = True
                                 continue
                             _require((self.server.memory_requests<8 if memory_request else current['model_requests']<config['requests']) and needed<=config['tokens']-current['model_tokens']-memory_tokens-self.server.reserved_tokens,'model_budget')
+                            if work_request:
+                                # Share the remaining run allowance across its remaining calls,
+                                # retaining the existing full-window admission and cost accounting.
+                                output_tokens = min(MODEL_OUTPUT_WINDOW, int(available-self.server.reserved_tokens) // (config['requests']-current['model_requests']))
+                                body['max_output_tokens'] = output_tokens
                             if not title_request and not memory_request and not native_search and _mode_tools(config):
                                 remaining=config['requests']-current['model_requests']-1
                                 budget_note=f'Run budget: {remaining} model requests remain after this response; each response is limited to {output_tokens} output tokens. Use the documented installed environment directly, batch independent operations, and reserve a response for the final report. If no requests remain, report only verified results and unfinished work; do not issue further tools. Do not invent checks or completed deliverables.'
                                 body['input'].append({'role':'developer','content':budget_note})
                                 if remaining==0: body.update(tool_choice='none')
+                            if not title_request and not memory_request:
                                 payload=json.dumps(body,ensure_ascii=False).encode('utf-8')
                                 _require(len(payload)<=MODEL_REQUEST_BYTES,'model_request')
                             if memory_request:self.server.memory_requests+=1
@@ -1623,7 +1674,10 @@ if sys.argv[4]=="plan":
                                     self.server.reserved_tokens-=reservation;reservation=0
                                 _require(current['model_tokens'] + count <= config['tokens'], 'model_budget')
                                 if event.get('type')=='response.incomplete' and event.get('response',{}).get('incomplete_details',{}).get('reason')=='max_output_tokens':
-                                    run['proxy_failure']='output_limit'
+                                    if work_request and current['model_requests'] < config['requests']:
+                                        run['output_truncated'] = True
+                                    else:
+                                        run['proxy_failure']='output_limit'
                         self.wfile.write(line)
                         self.wfile.flush()
                 except AIBudgetExceeded:
@@ -1689,6 +1743,8 @@ def _configuration(config, home, cwd, port, config_path):
         filesystem['/opt/h07-artifacts']='read'
         filesystem[str(cwd/'inputs')]='read'
         filesystem[str(cwd/'work')]='read' if config.get('execution_mode')=='plan' else 'write'
+        if (cwd/'work'/'word_report.py').is_file():
+            filesystem[str(cwd/'work'/'word_report.py')]='read'
         filesystem[str(cwd/'outputs')]='read' if config.get('execution_mode')=='plan' or not config.get('publish_files',True) else 'write'
     if config.get('native_owner') and config.get('memory_enabled'):
         filesystem[str(home/native_memory_directory(config['native_owner']).name)]='read'

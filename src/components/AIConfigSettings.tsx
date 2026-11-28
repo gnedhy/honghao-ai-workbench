@@ -220,7 +220,7 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
                     return <tr key={key}><th scope="row">{label}</th><td>{rate}</td><td>{(Number(rate)/2).toLocaleString('zh-CN',{maximumFractionDigits:13})}</td></tr>;
                   })}
                 </tbody></table>)}
-              <dl className="ai-config__details ai-config__runtime-details"><div><dt>上下文／自动压缩</dt><dd>{count(model.context_window)} / {count(model.auto_compact_tokens)} Token</dd></div><div><dt>工作台输出上限</dt><dd>{count(model.output_tokens)} Token</dd></div><div><dt>模型最大输出</dt><dd>{count(model.provider_max_output_tokens)} Token</dd></div></dl>
+              <dl className="ai-config__details ai-config__runtime-details"><div><dt>上下文／自动压缩</dt><dd>{count(model.context_window)} / {count(model.auto_compact_tokens)} Token</dd></div><div><dt>聊天单次输出</dt><dd>{count(model.output_tokens)} Token</dd></div><div><dt>模型最大输出</dt><dd>{count(model.provider_max_output_tokens)} Token</dd></div></dl>
             </Card>)}
             <p className="ai-config__note">Harness {config.runtime.version || '未读取到'} · 按请求开始时的单价估算，实际扣费以服务商账单为准。</p>
           </>}
