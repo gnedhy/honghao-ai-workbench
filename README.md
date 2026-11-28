@@ -10,11 +10,14 @@
 
 ## 从价格到报价
 
-| 工作台 | 在这里做什么 |
-| --- | --- |
-| **采购** | 录入原料行情价和库存价，核对后启用。可回看价格版本，追溯一次调价。 |
-| **研发** | 按配方投料量，分别用行情价和库存价核算产品成本。可在草稿中试算，再决定是否启用。 |
-| **销售** | 引用产品成本测算报价，保存客户报价，回看采用和调整记录。 |
+<table>
+  <thead><tr><th width="92" align="left">工作台</th><th align="left">主要工作</th></tr></thead>
+  <tbody>
+    <tr><td><strong>采购</strong></td><td>录入原料行情价和库存价，核对后启用。可回看价格版本，追溯一次调价。</td></tr>
+    <tr><td><strong>研发</strong></td><td>按配方投料量，分别用行情价和库存价核算产品成本。可在草稿中试算，再决定是否启用。</td></tr>
+    <tr><td><strong>销售</strong></td><td>引用产品成本测算报价，保存客户报价，回看采用和调整记录。</td></tr>
+  </tbody>
+</table>
 
 采购启用新价格后，研发成本随之更新。销售可以引用新的成本参考，已保存的历史报价保留当时的记录。
 
@@ -48,9 +51,7 @@ npm exec -- playwright install chromium
 
 ## 继续阅读
 
-| 用途 | 入口 |
-| --- | --- |
-| 理解业务范围与核算口径 | [产品范围](PRODUCT.md) · [领域约定](docs/agents/domain.md) · [研发成本调整](docs/business/研发受控成本调整-2026-09-14.md) |
-| 参与开发与界面设计 | [项目规则](AGENTS.md) · [协作指引](docs/agents/skill-workflow.md) · [组件索引](docs/components.md) |
-| 检查服务、备份与恢复 | [运行手册](docs/运行与维护.md) · [生产巡检](docs/agents/operations-monitoring.md) · [持续质量保障](docs/agents/continuous-quality.md) |
-| 查看版本与历史决定 | [正式发布](https://github.com/gnedhy/honghao-ai-workbench/releases) · [部署记录](docs/releases/) · [历史索引](docs/history/README.md) |
+- **业务与核算**　[产品范围](PRODUCT.md) · [领域约定](docs/agents/domain.md) · [研发成本调整](docs/business/研发受控成本调整-2026-09-14.md)
+- **开发与设计**　[项目规则](AGENTS.md) · [协作指引](docs/agents/skill-workflow.md) · [组件索引](docs/components.md)
+- **服务与恢复**　[运行手册](docs/运行与维护.md) · [生产巡检](docs/agents/operations-monitoring.md) · [持续质量保障](docs/agents/continuous-quality.md)
+- **版本与历史**　[正式发布](https://github.com/gnedhy/honghao-ai-workbench/releases) · [部署记录](docs/releases/) · [历史索引](docs/history/README.md)
