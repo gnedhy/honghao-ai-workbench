@@ -1,6 +1,5 @@
 import {Users} from 'lucide-react';
-import type {AIAdminUsage} from '../api';
-import type {ManagedUser} from '../types';
+import type {AIAdminUsage, ManagedUser} from '../types';
 import {EmptyState} from './WorkbenchLayout';
 import {budgetUsage, money} from './aiConfigValues';
 

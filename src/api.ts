@@ -1,4 +1,4 @@
-import type { AccessLevel, AccessScope, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditEvent, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, ProcurementBatch, ProcurementBatchDetail, ProcurementHistoryBatch, ProcurementHistoryBatchDetail, ProcurementImportPreview, ProcurementIssue, ProcurementMaterialDetail, ProcurementOverview, ProcurementPreferences, ProcurementPriceHistory, ProcurementUpdate, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
+import type { AIAdminUsage, AccessLevel, AccessScope, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditEvent, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, ProcurementBatch, ProcurementBatchDetail, ProcurementHistoryBatch, ProcurementHistoryBatchDetail, ProcurementImportPreview, ProcurementIssue, ProcurementMaterialDetail, ProcurementOverview, ProcurementPreferences, ProcurementPriceHistory, ProcurementUpdate, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 
 export type ServiceHealth = {
   status: "ok";
@@ -20,8 +20,7 @@ export type AIConfig = {[K in AIConfigSection]: {revision: number; value: AIConf
   credential: {configured: boolean; last_four?: string | null}; runtime: {status: string; version: string};
   model_capabilities: {id: string; name: string; validated: boolean; supports_images?: boolean; context_window: number; provider_max_output_tokens: number; output_tokens: number; auto_compact_tokens: number; efforts: string[]}[];
 };
-export type AIUsageTotals = {cost_cny: number | string; input_tokens: number; cached_tokens: number; output_tokens: number; total_tokens: number; pending_cny: number | string; requests: number};
-export type AIAdminUsage = {month: string; totals: AIUsageTotals; users: (AIUsageTotals & {owner_id: string; display_name: string; department: string; monthly_cny: number | string | null})[]; departments: (AIUsageTotals & {department: string})[]};
+export type {AIAdminUsage, AIUsageTotals} from './types';
 type AIRunSummary = {id:string; owner_name:string; title:string|null; work:boolean; status:TaskItem['status']; phase:string; native_status:string|null; stop_requested:number; queued_at:string|null; started_at:string|null; ended_at:string|null};
 export type AIQueueState = {running:number; queued:number; waiting:number; items:AIRunSummary[]; recent:AIRunSummary[]};
 export const fetchAdminAIConfig = (signal?: AbortSignal) => fetchJson<AIConfig>("/api/admin/ai-config", {signal});

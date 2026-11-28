@@ -16,6 +16,9 @@ export type AccessLevel = 2 | 3 | 4;
 
 export type AccessScope = "management" | "procurement" | "research" | "sales" | "knowledge" | "tasks" | "library" | "plugins" | "skills" | "mcp" | "crm" | "mes";
 
+export type AIUsageTotals = {cost_cny: number | string; input_tokens: number; cached_tokens: number; output_tokens: number; total_tokens: number; pending_cny: number | string; requests: number};
+export type AIAdminUsage = {month: string; totals: AIUsageTotals; users: (AIUsageTotals & {owner_id: string; display_name: string; department: string; monthly_cny: number | string | null})[]; departments: (AIUsageTotals & {department: string})[]};
+
 export type CurrentUser = {
   id: string;
   username: string;

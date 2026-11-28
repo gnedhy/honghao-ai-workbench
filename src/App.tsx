@@ -123,7 +123,10 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [projectDialog, setProjectDialog] = useState<string | null | undefined>(undefined);
   const [serviceConnection, setServiceConnection] = useState<ServiceConnection>({ state: "checking" });
   const permissions = JSON.stringify([currentUser.is_system_admin, currentUser.ai_enabled, currentUser.scope_levels,currentUser.disabled_workbenches]);
-  const priorQuestions=useMemo(()=>new Map<string,{label:string;draft:string}>(),[currentUser.id,permissions,enabledModules.chat,enabledModules.tasks]);
+  const questionScope = JSON.stringify([currentUser.id, permissions, enabledModules.chat, enabledModules.tasks]);
+  const [history, setHistory] = useState(() => ({scope: questionScope, questions: new Map<string, {label: string; draft: string}>()}));
+  if (history.scope !== questionScope) setHistory({scope: questionScope, questions: new Map()});
+  const priorQuestions = history.questions;
   const workspace = useChatWorkspace(currentUser.id,permissions+JSON.stringify(enabledModules),enabledModules.chat,enabledModules.tasks,serviceConnection.state==='online',conversationView,selectedConversationId,value=>{
     if(value.conversation)setReplyDraft(null);
     if(value.conversation && conversationViewRef.current==='new' && selectedConversationIdRef.current===null){setSelectedConversationId(value.conversation.id);setConversationView('existing');if(assistantHost.current?.classList.contains('is-floating')&&!assistantHost.current.inert)setAssistant('modal');}
@@ -137,7 +140,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     if (!enabledModules.library) {setFileLibraryOpen(false);setLibraryFiles(null);}
     if (!enabledModules.skills) setCreationSkill(null);
     if (!enabledModules.skills && !enabledModules.mcp) setSkillsOpen(false);
-  }, [enabledModules.library,enabledModules.skills,enabledModules.mcp,enabledModules.tasks,enabledModules.chat,permissions]);
+  }, [enabledModules.library,enabledModules.skills,enabledModules.mcp,enabledModules.tasks,enabledModules.chat,permissions,replyDraft]);
   useEffect(()=>{
     if(replyDraft&&workspace.state==='ready'&&!conversations.some(row=>row.id===replyDraft.conversation))setReplyDraft(null);
   },[replyDraft,workspace.state,conversations]);
@@ -149,7 +152,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
 
   const assistantAllowed=Boolean(activeWorkbenchId&&enabledModules.chat&&!workspace.denied);
   const assistantContext=activeWorkbenchId?workbenchContext(activeWorkbenchId,{procurement:procurementPage,research:researchPage,sales:salesPage}):'';
-  useEffect(()=>{if(!assistantAllowed)setAssistant(null);},[assistantAllowed]);
+  useEffect(()=>{if(!assistantAllowed&&assistant!==null)setAssistant(null);},[assistantAllowed,assistant,setAssistant]);
   const closeAssistant=()=>{resumeAssistant.current=assistant==='full'?'full':conversationView==='existing'?'modal':'floating';setAssistant('closed');requestAnimationFrame(()=>assistantLauncher.current?.focus({preventScroll:true}));};
   const openAssistant=async()=>{
     if(!assistantAllowed)return;

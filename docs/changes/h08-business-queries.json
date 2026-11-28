@@ -1,13 +1,20 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "H08 复用现有采购、研发、销售只读服务和 Codex dynamic tools；业务来源随历史与成果继承，撤权隐藏但保留原记录。",
+  "summary": "H08 复用现有采购、研发、销售只读服务和 Codex dynamic tools；业务来源随历史与成果继承。选定聊天回复后可在抽屉查看截至该轮的记录，并以该记录新建工作。",
   "modules": [
     "chat",
     "tasks"
   ],
   "files": [
     "api/answer_evidence.py",
+    "api/reply_handoff.py",
+    "api/migrations/postgresql/0051_reply_work_sources.sql",
+    "api/migrations/postgresql/0052_reply_work_context.sql",
+    "api/migrations/postgresql/0053_reply_handoff_summary.sql",
+    "api/migrations/postgresql/0054_handoff_revision.sql",
+    "src/chat/ReplySource.tsx",
+    "src/chat/useHandoff.ts",
     "api/migrations/postgresql/0044_answer_evaluation.sql",
     "src/chat/AnswerEvidence.css",
     "src/chat/AnswerEvidence.tsx",
@@ -29,16 +36,19 @@
     "api/database.py",
     "api/workspace_files.py",
     "src/chat/RunActivity.tsx",
+    "src/screens/ConversationScreen.tsx",
     "src/chat/useChatWorkspace.ts"
   ],
   "permissions": "每次查询及返回前按当前账号、业务范围和研发部门核权；来源历史、运行、续聊和成果按当前权限读取；不增加工作台写能力。",
-  "data": "新增两项 AI 来源迁移和一项回答评测迁移；业务 core18、旧迁移和工作台数据保持，原始金额不换算；本轮只用合成数据。",
+  "data": "0051–0054 保存转工作的来源、原文、摘要及摘要版本。原文截止所选回复，超长记录先准备摘要。新增两项 AI 来源迁移和一项回答评测迁移；业务 core18、旧迁移和工作台数据保持，原始金额不换算；本轮只用合成数据。",
   "lifecycle": "聊天与工作模式开放 business_query，沿原请求和费用上限，每页最多20行、最多64KiB；业务结果不进入个人记忆或公开搜索。",
   "exits": "沿用既有停止、取消和权限失效处理；超限和读取失败明确返回，不自动重试。",
   "compatibility": "复用固定 Codex 0.171.0、现有业务读服务和 ResearchAccess；不改工作台页面、权限服务或计算实现。",
   "recovery": "来源随会话与选中成果继承；原会话删除后保留被其他会话引用的报告来源；撤权保留原记录，恢复权限可重新读取。",
   "verification": {
     "api": [
+      "tests/test_business_tools.py::test_native_chat_reads_business_without_creating_task_and_rechecks_revocation",
+      "tests/test_workspace_files.py::test_combined_upgrade_keeps_main_history_generated_columns_and_core_version",
       "tests/test_answer_evidence.py::test_evidence_history_inheritance_and_owner_boundary",
       "tests/test_answer_evidence.py::test_feedback_evaluation_and_revocation_have_no_privacy_bypass",
       "tests/test_business_tools.py::test_business_reader_uses_get_values_and_does_not_write[procurement-/api/workbenches/procurement/overview?read_mode=ledger&page_size=10-materials]",

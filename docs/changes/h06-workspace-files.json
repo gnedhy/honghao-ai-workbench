@@ -8,6 +8,8 @@
   ],
   "files": [
     "api/workspace_files.py",
+    "api/file_delivery.py",
+    "api/word_report.py",
     "api/codex_runtime.py",
     "api/database.py",
     "api/main.py",
@@ -47,12 +49,14 @@
   ],
   "permissions": "仅登录本人及有效AI／聊天使用权，系统管理员不能查看他人资料。项目选择按本人校验，工作沙箱只写本轮work／outputs，原件／凭据／其它账号及网络拒绝，聊天继续无工具。",
   "data": "正式1—18原字节保留；H06原7—20顺延为19—32且SQL哈希不变。0032保存上传批次和不可变文件、消息file_ids和运行file_snapshot；业务core18与物理32分别维护，费用使用独立账本。",
-  "lifecycle": "显式清单、逐项上传与同key对账，失败和取消保留已保存项；消息接受和run启动冻结版本，续轮新成果版本保留旧验收；只有结构／内容有效且运行完成的成果可下载。 计划只读，问题恢复并按归属提交；显式确认后执行，目标停止／继续遵守原预算。进度按 item ID 对账，工具详情折叠且纯文本显示。",
+  "lifecycle": "显式清单、逐项上传与同key对账，失败和取消保留已保存项；消息接受和run启动冻结版本，续轮新成果版本保留旧验收；工作模式按用户要求的格式校验成果。缺少交付文件时阻止完成，Word 报告可由标准库生成。只有结构／内容有效且运行完成的成果可下载。 计划只读，问题恢复并按归属提交；显式确认后执行，目标停止／继续遵守原预算。进度按 item ID 对账，工具详情折叠且纯文本显示。",
   "exits": "文件库与会话保持同一个草稿／选取实例，选用返回原会话；只读、运行及未知回执禁止改选。上传居中弹窗内部滚动和固定footer，确认前仅本地清单；busy阻止离开，失败保留，取消先对账。原附件浮层定位、Esc和手机44px目标保留，下载卸载取消。 上传及项目菜单按完整输入区外沿定位，8px间距与上下避让；共享单项菜单无多余尾距，项目空状态无假勾选。外层画布使用overflow:clip防止发送后焦点跟随导致横向卷动，消息与文件列表内部滚动保留。 选择状态只保存临时选取，确认时查验本人文件后交接；新用途复用原草稿退出保护，库内待上传合并到原退出保护，取消不丢原正文。",
   "compatibility": "旧消息file_ids和旧运行file_snapshot默认空数组，原聊天／工作和幂等回执不需要新字段。旧H05库不改履历，使用新组合库验证。保留两侧实时部门鉴权、有界池／范围ETag／重建／精度显示与预算队列。 正式1—18保留原字节，AI19—32仅在新隔离库使用；旧AI19／20迁移开发库与备份拒绝直接接新代码，不重写已执行履历。 列表保持旧数组及默认500条，新增1—500有界limit、本人before游标和最多200字符名称搜索；文件库100条继续加载，旧消息和下载接口不变。 可选kind仅接受original／artifact，先分类再分页；未传时仍返回原混合数组。",
   "recovery": "原件、成果及原生副本显式纳入备份允许路径、来源及引用校验；原生恢复仍以独占数据库／空目标／无覆盖的原子安装处理。项目原件、他处引用成果及费用保留，永久删除会话清理其独占成果元数据，备份字节不自动擦除。",
   "verification": {
     "api": [
+      "tests/test_file_delivery.py::test_empty_or_wrong_format_stops_before_publication",
+      "tests/test_file_delivery.py::test_word_report_without_site_packages",
       "tests/test_workspace_files.py::test_batches_reconcile_retry_versions_and_account_isolation",
       "tests/test_workspace_files.py::test_message_freezes_versions_and_idempotency_includes_selection",
       "tests/test_workspace_files.py::test_native_file_events_publish_versions_and_invalid_output_never_succeeds",

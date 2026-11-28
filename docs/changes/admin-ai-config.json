@@ -15,6 +15,7 @@
     "src/components/AIConfigSettings.tsx",
     "src/components/AIConfigSettings.css",
     "src/components/aiConfigValues.ts",
+    "src/components/AIBudgetUsageTable.tsx",
     "src/components/AIUsageView.tsx"
   ],
   "consumers": [
@@ -25,7 +26,7 @@
     "src/screens/ConversationScreen.tsx",
     "src/components/ProfileDialog.tsx"
   ],
-  "permissions": "配置仅管理员，本人模型／额度按登录身份；密钥不回显，排队出队及每请求重新检查权限和预算。",
+  "permissions": "配置仅管理员，本人模型／额度按登录身份；密钥不回显，排队出队及每请求重新检查权限。月度预算只提醒，管理员可以按员工和部门核对实结用量及待核算金额。",
   "data": "core16配置、凭据版本及十进制费用账本，core17队列／模型快照；费用保留历史单价和未知用量，不随会话删除。",
   "lifecycle": "轮次冻结模型与推理档位。同一用户的不同会话及跨用户会话可以并行，停止只作用于选中的运行。重启保留待执行记录，已发请求不会重放。",
   "exits": "模型和预算分别保存，版本冲突或失败时保留草稿。运行监控只读。未保存或正在保存时沿用已有退出保护。",
@@ -33,8 +34,8 @@
   "recovery": "配置、账本、队列及受保护密钥文件纳入既有备份恢复；未知请求转待核算，不计零或返还已耗费用。",
   "verification": {
     "api": [
+      "tests/test_ai_control.py::test_company_budget_warns_at_threshold_and_allows_new_requests",
       "tests/test_ai_control.py::test_settings_authorization_conflicts_and_capacity",
-      "tests/test_ai_control.py::test_decimal_cached_reasoning_accounting_soft_cutoff_and_pending",
       "tests/test_ai_control.py::test_pending_usage_and_user_overrides_are_isolated",
       "tests/test_ai_control.py::test_billing_ledger_survives_deleted_owner_and_price_changes",
       "tests/test_ai_control.py::test_beijing_month_boundaries_and_recovery",
@@ -48,6 +49,10 @@
       "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
     ],
     "node": [
+      {
+        "file": "tests_ui/ai-config-values.test.ts",
+        "id": "monthly amounts are advisory and include pending usage at ledger precision"
+      },
       {
         "file": "tests_ui/ai-config-values.test.ts",
         "id": "AI amount validation preserves decimal strings and enforces server bounds"

@@ -469,8 +469,15 @@ def test_work_control_idle_timeout_excludes_native_commands(controlled, monkeypa
         assert (result['status'], result['stop_reason']) == ('failed', 'protocol_timeout')
 
 
-@pytest.mark.parametrize('mode', ['chat', 'work'])
-def test_accepted_order_and_mode_specific_wall_clock(controlled, mode):
+def test_accepted_order_and_wall_clock_budget_are_enforced(controlled):
+    assert_submission_order_and_deadline(controlled, 'chat', 'blocked')
+
+
+def test_work_preserves_submission_order_beyond_chat_deadline(controlled):
+    assert_submission_order_and_deadline(controlled, 'work', 'completed')
+
+
+def assert_submission_order_and_deadline(controlled, mode, expected_status):
     _, client, _, config = controlled
     first = submit(client, mode=mode, content='LONG')
     second = client.post(f'/api/conversations/{first["message"]["conversation_id"]}/submissions', json={
@@ -479,17 +486,16 @@ def test_accepted_order_and_mode_specific_wall_clock(controlled, mode):
     config['seconds'] = 1
     client.post(endpoint(first), json={})
     value = ended(client, endpoint(first))
+    assert value['status'] == expected_status
     if mode == 'chat':
-        assert value['status'] == 'blocked' and value['stop_reason'] == 'time_budget'
-    else:
-        assert value['status'] == 'completed'
+        assert value['stop_reason'] == 'time_budget'
     client.post(endpoint(second), json={})
     assert ended(client, endpoint(second))['status'] == 'completed'
 
 
 @pytest.mark.parametrize('skills_enabled', [False, True])
 @pytest.mark.parametrize('terminal', ['completed', 'incomplete', 'failed'])
-def test_work_proxy_reserves_per_request_and_protects_recovery(controlled, monkeypatch, terminal, skills_enabled):
+def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, monkeypatch, terminal, skills_enabled):
     settings, client, users, config = controlled
     monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
     first = submit(client)
