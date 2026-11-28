@@ -8,8 +8,11 @@ export function price(value?: string | null) { return value == null ? "—" : `�
 
 const priceFormatter = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function Price({ value }: { value?: string | null }) {
-  return value == null ? "—" : !value.trim() || !Number.isFinite(Number(value)) ? <span title={value}>{value}</span> : <span title={price(value)}>¥{priceFormatter.format(Number(value))}</span>;
+export function Price({ value, strong = false }: { value?: string | null; strong?: boolean }) {
+  if (value == null) return "—";
+  const Tag = strong ? "strong" : "span";
+  const numeric = value.trim() !== "" && Number.isFinite(Number(value));
+  return <Tag title={numeric ? price(value) : value}>{numeric ? `¥${priceFormatter.format(Number(value))}` : value}</Tag>;
 }
 export function formatPriceDate(value: string) { return value.slice(0, 10).replaceAll("-", "."); }
 

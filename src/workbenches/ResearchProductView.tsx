@@ -11,7 +11,7 @@ import {ReadOnlyMaterialDrawer} from "./ProcurementMaterialView";
 import {type Adjustment, type Calculation, type Product, type ComparisonBasis, type Formula, type RecordRow, type LineHistory, cost, numberText, yieldValue, yieldText, yieldBasis, basisText, adjustmentReasons} from "./researchModel";
 import p from "../components/WorkbenchSurface.module.css";
 import s from "./ResearchWorkbench.module.css";
-export function ProductLink({ name, onClick, disabled = false }: { name: string; onClick: () => void; disabled?: boolean }) { return <button className={p.materialLink} type="button" disabled={disabled} onClick={onClick}><span><strong title={name}>{name}</strong></span><ChevronRight size={16} aria-hidden="true"/></button>; }
+export function ProductLink({ name, onClick, disabled = false }: { name: string; onClick: () => void; disabled?: boolean }) { return <button className={p.materialLink} type="button" disabled={disabled} onClick={onClick}><strong title={name}>{name}</strong></button>; }
 export function Money({ value, unit = "元/kg" }: { value: string | null | undefined; unit?: string }) { return <strong title={value == null ? "缺少核算价格" : `${value} ${unit}`}>{cost(value)}</strong>; }
 export function ReasonFields({ value, onChange, expanded = false }: { value: Adjustment; onChange: (value: Adjustment) => void; expanded?: boolean }) {
   const options = <Options options={adjustmentReasons.map(label => ({value:label,label}))} value={value.adjustment_reason || ""} onChange={adjustment_reason => onChange({...value,adjustment_reason})} close/>;

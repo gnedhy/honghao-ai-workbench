@@ -389,19 +389,6 @@ dialog.materialCreate > header { display: flex; align-items: center; justify-con
 .table td:first-child span { margin-top: 2px; color: #858d94; font-size: calc(11px + var(--ui-font-offset)); }
 .table td:first-child strong { color: var(--text); font-weight: 610; }
 .decisionTable { table-layout: fixed; }
-.decisionTable :is(th, td)[data-column="latest_price"],
-.decisionTable :is(th, td)[data-column="previous_latest_price"],
-.decisionTable :is(th, td)[data-column="in_transit_price"],
-.decisionTable :is(th, td)[data-column="inventory_price"],
-.decisionTable :is(th, td)[data-column="suggested_price"] { text-align: right; }
-.decisionTable :is(th, td)[data-column="change"],
-.decisionTable :is(th, td)[data-column="unit"],
-.decisionTable :is(th, td)[data-column="period_count"],
-.decisionTable :is(th, td)[data-column="price_date"],
-.decisionTable :is(th, td)[data-column="status"],
-.decisionTable :is(th, td)[data-column="trend"] { text-align: center; }
-.ledgerTableWrap .decisionTable :is(th, td)[data-column="latest_price"],
-.ledgerTableWrap .decisionTable :is(th, td)[data-column="previous_latest_price"] { text-align: center; }
 .decisionTable td[data-column="latest_price"] { color: #262c31; font-size: calc(13px + var(--ui-font-offset)); font-weight: 650; }
 .decisionTable td[data-column="previous_latest_price"] { color: #7a838a; font-weight: 520; }
 .ledgerTableWrap .decisionTable td[data-column="previous_latest_price"] { color: #262c31; }
@@ -451,11 +438,15 @@ dialog.materialCreate > header { display: flex; align-items: center; justify-con
 .materialLink strong, .materialLink small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .materialLink strong { font-size: calc(13px + var(--ui-font-offset)); }
 .materialLink small { color: #858d94; font-size: calc(11px + var(--ui-font-offset)); }
-.materialLink svg { flex: none; color: #747d84; opacity: .38; transition: opacity var(--motion-fast) ease; }
-.materialLink:focus-visible svg { opacity: 1; }
+button.materialLink::after {
+  content: ""; flex: none; width: 6px; height: 6px; margin-inline: 4px 6px;
+  border: solid #747d84; border-width: 1.3px 1.3px 0 0; transform: rotate(45deg);
+  opacity: var(--row-arrow, .38); transition: opacity var(--motion-fast) ease;
+}
+.materialLink:focus-visible { --row-arrow: 1; }
 @media (hover: hover) and (pointer: fine) {
-  .materialLink svg { opacity: 0; }
-  .materialLink:hover svg, .materialLink:focus-visible svg { opacity: 1; }
+  .materialLink { --row-arrow: 0; }
+  .materialLink:hover { --row-arrow: 1; }
 }
 .movementUp, .movementDown, .movementMuted, .movementStable { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: calc(11.5px + var(--ui-font-offset)); font-variant-numeric: tabular-nums; }
 .movementStable, .historyBatchStats .historyStable { color: var(--price-stable); background: var(--price-stable-bg); }
