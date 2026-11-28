@@ -21,7 +21,7 @@ from api.postgres import database_lease, transaction
 from api.settings import Settings
 
 # The frozen SQLite baseline predates sales. New PostgreSQL tables stay empty.
-POST_SQLITE_TABLES = {'ai_business_file_sources', 'ai_business_queries', 'ai_business_sources', 'ai_contexts', 'ai_control_settings', 'ai_credentials', 'ai_request_usage', 'ai_run_events', 'answer_feedback', 'memory_extractions', 'memory_suppressions', 'personal_memories', 'personalizations', 'procurement_batch_revisions', 'procurement_price_corrections', 'procurement_price_read_points', 'procurement_reconciliations', 'project_instructions', 'research_backfill_corrections', 'research_backfill_frozen', 'research_cost_corrections', 'research_event_revisions', 'research_history_reads', 'research_history_versions', 'sales_activity', 'sales_batches', 'sales_calculator_saved', 'sales_events', 'sales_records', 'sales_trials', 'task_runs', 'workspace_files', 'workspace_skills', 'workspace_uploads'}
+POST_SQLITE_TABLES = {'ai_business_file_sources', 'ai_business_queries', 'ai_business_sources', 'ai_contexts', 'ai_control_settings', 'ai_credentials', 'ai_reply_work_contexts', 'ai_reply_work_sources', 'ai_request_usage', 'ai_run_events', 'answer_feedback', 'memory_extractions', 'memory_suppressions', 'personal_memories', 'personalizations', 'procurement_batch_revisions', 'procurement_price_corrections', 'procurement_price_read_points', 'procurement_reconciliations', 'project_instructions', 'research_backfill_corrections', 'research_backfill_frozen', 'research_cost_corrections', 'research_event_revisions', 'research_history_reads', 'research_history_versions', 'sales_activity', 'sales_batches', 'sales_calculator_saved', 'sales_events', 'sales_records', 'sales_trials', 'task_runs', 'workspace_files', 'workspace_skills', 'workspace_uploads'}
 POST_SQLITE_VERSION = 'workbench_sales_schema_version'
 POST_SQLITE_COLUMNS = {
     'research_backfill_records': {'frozen_id'},
@@ -31,7 +31,8 @@ POST_SQLITE_COLUMNS = {
     'identity_users': {'ai_enabled', 'admin_ai_customized', 'disabled_workbenches'},
     'projects': {'owner_id','revision','creation_key','creation_title','icon','color','creation_icon','creation_color','removed'},
     'conversations': {'owner_id','revision','pinned','archived'},
-    'conversation_messages': {'owner_id','role','task_id','submission_request','submission_receipt','run_id','file_ids'},
+    'conversation_messages': {'owner_id','role','task_id','submission_request','submission_receipt','run_id','file_ids',
+                              'work_handoff_summary','work_handoff_revision'},
     'tasks': {'owner_id','revision'},
 }
 FROZEN_VERSIONS = {'schema_version':5, 'identity_schema_version':6,

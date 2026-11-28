@@ -73,12 +73,23 @@ def legacy(tmp_path, pg_targets):
 
 
 def test_complete_import_preserves_order_bytes_precision_paths_sequences_and_constraints(legacy, pg_targets):
-    baseline, path, settings, _ = legacy
+    baseline, path, settings, refresh = legacy
+    with sqlite3.connect(path) as source:
+        source.execute("INSERT INTO conversations(id,title) VALUES('legacy-chat','旧会话')")
+        source.execute("INSERT INTO conversation_messages VALUES('legacy-msg','legacy-chat','chat','原消息','now',NULL)")
+    refresh()
     before = ops._sha256(path)
     result = migration.import_baseline(settings, baseline, apply=True)
     assert len(result['tables']) == 58
+    assert {'ai_reply_work_contexts', 'ai_reply_work_sources'}.isdisjoint(result['tables'])
+    assert result['tables']['conversation_messages']['columns'] == [
+        'id', 'conversation_id', 'mode', 'content', 'created_at', 'submission_key', '_order',
+    ]
     assert ops._sha256(path) == before
     with postgres.transaction(pg_targets[0]) as db:
+        message = db.execute("SELECT content,work_handoff_summary,work_handoff_revision "
+                             "FROM conversation_messages WHERE id='legacy-msg'").fetchone()
+        assert message == ('原消息', None, None)
         assert db.execute("SELECT value FROM schema_metadata WHERE key='workbench_sales_schema_version'").fetchone() == (2,)
         counts={table:db.execute(f'SELECT COUNT(*) FROM {migration._quote(table)}').fetchone()[0] for table in migration.POST_SQLITE_TABLES - {"research_history_reads","research_history_versions","procurement_price_read_points","sales_activity"}}
         assert not any(counts.values()), counts

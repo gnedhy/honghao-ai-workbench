@@ -1,9 +1,11 @@
 """Native text delegation uses the same per-run model proxy and budget as its parent."""
 from pathlib import Path
+import hashlib
 import io
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 
@@ -113,8 +115,14 @@ def test_native_agent_aggregates_via_flat_provider(controlled,monkeypatch,tmp_pa
     monkeypatch.setattr(runtime.CodexRuntime,'_proxy',ORIGINAL_PROXY)
     monkeypatch.setattr(runtime.CodexRuntime,'_title',lambda *args:None)
     monkeypatch.setattr(runtime.CodexRuntime,'_native_command',lambda *args:[str(binary),'app-server','--listen','stdio://'])
+    process_env = {key: os.environ[key] for key in ('PATH', 'SystemRoot') if key in os.environ}
+    if sys.platform == 'linux':
+        # Harness picks bwrap from PATH before its bundled fallback.
+        helper = binary.parent.parent / 'codex-resources' / 'bwrap'
+        assert os.access(helper, os.X_OK) and hashlib.sha256(helper.read_bytes()).hexdigest() == runtime.BWRAP_HASH
+        process_env['PATH'] = os.pathsep.join([str(helper.parent), *os.get_exec_path()])
     def environment(_, home,token):
-        return {**{k:os.environ[k] for k in ('PATH','SystemRoot') if k in os.environ},'CODEX_HOME':str(home),'HOME':str(home),
+        return {**process_env,'CODEX_HOME':str(home),'HOME':str(home),
                 'APPDATA':str(tmp_path),'LOCALAPPDATA':str(tmp_path),'USERPROFILE':str(home),'TEMP':str(tmp_path),'TMP':str(tmp_path),'NO_PROXY':'127.0.0.1,localhost','HONGHAO_MODEL_TOKEN':token}
     monkeypatch.setattr(runtime.CodexRuntime,'_native_environment',environment)
     observations=[]
