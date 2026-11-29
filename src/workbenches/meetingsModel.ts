@@ -1,4 +1,4 @@
-import {fetchJson} from "../api";
+import {fetchJson,workspaceJson} from "../api";
 
 export const base = "/api/workbenches/meetings";
 export const statusNames = {draft:"草稿", pending:"待承接", adjustment:"待确认调整", active:"进行中", blocked:"受阻", acceptance:"待验收", done:"已关闭"};
@@ -12,5 +12,5 @@ export type Task = {id:string;meeting_id:string;title:string;owner_id:string|nul
 export type Workspace = {meetings:RecordInfo[];members:Member[];tasks:Task[]};
 export type TaskEvent = {kind:string;actor:string;at:string;payload:{reason?:string;due?:string;status?:keyof typeof statusNames}};
 export function save(path:string, method:string, body:unknown) {
-  return fetchJson(base+path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return fetchJson(base+path,workspaceJson(method,body));
 }

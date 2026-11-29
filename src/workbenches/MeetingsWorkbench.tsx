@@ -17,22 +17,24 @@ export default function MeetingsWorkbench({user,page,preview,onEnter}:Props) {
   const [filter,setFilter]=useState(0);
   const reads=useRef<AbortController|null>(null);
   const level=user.scope_levels.meetings??0;
-  const load=useCallback(async(id?:string)=>{
-    reads.current?.abort();const request=new AbortController();reads.current=request;
+  const read=useCallback(async <A,B,>(first:string,second:string|undefined,apply:(a:A,b:B|null)=>void)=>{
+    reads.current?.abort();
+    const request=new AbortController();
+    reads.current=request;
     setError("");
     try {
-      const [next,detail]=await Promise.all([fetchJson<Workspace>(base,{signal:request.signal}),id?fetchJson<Meeting>(base+"/records/"+id,{signal:request.signal}):null]);
-      if(!request.signal.aborted){setData(next);setRecord(detail);}
+      const init={signal:request.signal};
+      const [a,b]=await Promise.all([fetchJson<A>(base+first,init),second?fetchJson<B>(base+second,init):null]);
+      if(!request.signal.aborted)apply(a,b);
     } catch(e) {if(!request.signal.aborted)setError((e as Error).message);}
   },[]);
+  const load=useCallback((id?:string)=>read<Workspace,Meeting>("",id&&"/records/"+id,(next,detail)=>{
+    setData(next);setRecord(detail);
+  }),[read]);
   useEffect(()=>{setEditor(null);void load();return ()=>reads.current?.abort();},[load,page,user.id]);
-  const openTask=async(t:Task)=>{
-    reads.current?.abort();const request=new AbortController();reads.current=request;
-    try {
-      const [source,item]=await Promise.all([fetchJson<Meeting>(base+"/records/"+t.meeting_id,{signal:request.signal}),fetchJson<Task&{history:TaskEvent[];actions:Action[]}>(base+"/tasks/"+t.id,{signal:request.signal})]);
-      if(!request.signal.aborted)setEditor(item.status==="draft"?{kind:"draft",task:item,record:source,seq:item.cue_seq}:{kind:"item",task:{...t,...item},record:source,history:item.history,actions:item.actions});
-    } catch(e) {if(!request.signal.aborted)setError((e as Error).message);}
-  };
+  const openTask=(t:Task)=>read<Task&{history:TaskEvent[];actions:Action[]},Meeting>("/tasks/"+t.id,"/records/"+t.meeting_id,(item,source)=>{
+    if(source)setEditor(item.status==="draft"?{kind:"draft",task:item,record:source,seq:item.cue_seq}:{kind:"item",task:{...t,...item},record:source,history:item.history,actions:item.actions});
+  });
   if(error) return <PageState error onRetry={()=>void load(record?.id)}>{error}</PageState>;
   if(!data) return <WorkbenchLoading title="正在读取会议项目"/>;
   const drafts=data.tasks.filter(t=>t.status==="draft");
