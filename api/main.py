@@ -1541,7 +1541,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     app.include_router(create_procurement_router(procurement, authorization, runtime_settings))
     app.include_router(create_research_router(research, runtime_settings))
-    app.include_router(create_meetings_router(runtime_settings.database_url))
+    app.include_router(create_meetings_router(runtime_settings.database_url, authorization))
     app.include_router(create_sales_router(sales, runtime_settings))
     app.include_router(create_feedback_router(feedback, current_user))
     app.include_router(create_files_router(ai_runtime.files,current_user))

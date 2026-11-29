@@ -109,8 +109,8 @@ RULES = {
     "dispatch": (("draft",),"organizer","active"),
     "accept": (("pending",),"owner","active"),
     "adjust": (("pending",),"owner","adjustment"),
-    "approve": (("adjustment",),"organizer","active"),
-    "retain": (("adjustment",),"organizer","pending"),
+    "approve": (("adjustment",),"adjustment_reviewer","active"),
+    "retain": (("adjustment",),"adjustment_reviewer","pending"),
     "blocked": (("active",),"owner","blocked"),
     "progress": (("active","blocked"),"owner","active"),
     "complete": (("active","blocked"),"owner","done"),
@@ -125,6 +125,7 @@ RULES = {
 
 def actor_roles(row, actor, level):
     return {"organizer": level >= 3, "manager": level >= 4, "owner": actor == row["owner_id"],
+            "adjustment_reviewer": level >= 3 and actor != row["owner_id"],
             "reviewer": actor == row["reviewer_id"] and actor != row["owner_id"]}
 
 

@@ -21,7 +21,7 @@ class Cue(Payload):
     t_start: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 
-def create_meetings_router(url):
+def create_meetings_router(url, authorization):
     router = APIRouter(prefix="/api/workbenches/meetings")
 
     @router.get("")
@@ -103,11 +103,13 @@ def create_meetings_router(url):
 
     @router.delete("/records/{mid}")
     def remove_meeting(mid: str, request: Request):
-        with access(url,request,write=True,minimum=3) as (cur,_,__):
+        with access(url,request,write=True,minimum=3) as (cur,actor,_):
             meeting(cur,mid)
             if cur.execute("SELECT 1 FROM meeting_task WHERE meeting_id=%s AND status<>'draft' LIMIT 1",(mid,)).fetchone():
                 invalid("已有派发事项，不能删除会议")
             cur.execute("UPDATE meeting SET deleted_at=now() WHERE id=%s",(mid,))
+            authorization.audit("meetings.deleted", actor_user_id=actor, target_type="meeting",
+                                target_id=mid, connection=cur.connection)
             return {"id":mid}
 
     @router.post("/records/{mid}/drafts")

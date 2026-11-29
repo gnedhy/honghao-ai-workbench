@@ -102,58 +102,60 @@ def test_meeting_state_matrix(pilot):
     advance(p,"second",pending,"reassign","pending",owner_id=p.ids["owner"])
 
 
+def assert_denied(p,actor,method,path,**kwargs):
+    with transaction(p.url) as c:
+        before=c.execute("SELECT count(*) FROM authorization_audit_events WHERE action='meetings.denied'").fetchone()[0]
+    response=p.clients[actor].request(method,path,**kwargs)
+    assert response.status_code==403,(actor,method,path,response.text)
+    with transaction(p.url) as c:
+        assert c.execute("SELECT count(*) FROM authorization_audit_events WHERE action='meetings.denied'").fetchone()[0]==before+1
+        assert c.execute("SELECT actor_user_id,target_id FROM authorization_audit_events WHERE action='meetings.denied' ORDER BY _order DESC LIMIT 1").fetchone()==(p.ids[actor],path)
+
+
 def test_meeting_authorization_and_audit(pilot):
     p=pilot
     org=p.clients["org"]
     tid=draft(p)
     endpoint=BASE+"/tasks/"+tid
-    def denied(actor,method,path,**kwargs):
-        with transaction(p.url) as c:
-            before=c.execute("SELECT count(*) FROM authorization_audit_events WHERE action='meetings.denied'").fetchone()[0]
-        response=p.clients[actor].request(method,path,**kwargs)
-        assert response.status_code==403,(actor,method,path,response.text)
-        with transaction(p.url) as c:
-            assert c.execute("SELECT count(*) FROM authorization_audit_events WHERE action='meetings.denied'").fetchone()[0]==before+1
-            assert c.execute("SELECT actor_user_id,target_id FROM authorization_audit_events WHERE action='meetings.denied' ORDER BY _order DESC LIMIT 1").fetchone()==(p.ids[actor],path)
     fields={"title":"越权","version":1}
     for actor in ["owner","review","observer"]:
-        denied(actor,"GET",endpoint)
-        denied(actor,"PUT",BASE+"/drafts/"+tid,json=fields)
-        denied(actor,"DELETE",BASE+"/drafts/"+tid,json={"version":1})
-        denied(actor,"POST",BASE+"/records/"+p.mid+"/drafts",json={"title":"越权","cue_seq":1})
-        denied(actor,"POST",BASE+"/drafts/dispatch",json={"items":[{"id":tid,"version":1}]})
-    denied("other","GET",BASE)
-    denied("other","POST",BASE+"/drafts/dispatch",json={"items":[{"id":tid,"version":1}]})
-    denied("org","PUT",BASE+"/drafts/"+tid,json={**fields,"owner_id":p.ids["owner"],"reviewer_id":p.ids["owner"]})
+        assert_denied(p,actor,"GET",endpoint)
+        assert_denied(p,actor,"PUT",BASE+"/drafts/"+tid,json=fields)
+        assert_denied(p,actor,"DELETE",BASE+"/drafts/"+tid,json={"version":1})
+        assert_denied(p,actor,"POST",BASE+"/records/"+p.mid+"/drafts",json={"title":"越权","cue_seq":1})
+        assert_denied(p,actor,"POST",BASE+"/drafts/dispatch",json={"items":[{"id":tid,"version":1}]})
+    assert_denied(p,"other","GET",BASE)
+    assert_denied(p,"other","POST",BASE+"/drafts/dispatch",json={"items":[{"id":tid,"version":1}]})
+    assert_denied(p,"org","PUT",BASE+"/drafts/"+tid,json={**fields,"owner_id":p.ids["owner"],"reviewer_id":p.ids["owner"]})
     advance(p,"org",tid,"dispatch","pending")
     for actor in ["org","review","manager","observer"]:
         for action in ["accept","adjust","progress","blocked","complete"]:
-            denied(actor,"POST",endpoint+"/transition",json={"version":2,"action":action})
+            assert_denied(p,actor,"POST",endpoint+"/transition",json={"version":2,"action":action})
     for actor in ["owner","review","observer"]:
         for action in ["approve","retain","reassign"]:
-            denied(actor,"POST",endpoint+"/transition",json={"version":2,"action":action})
+            assert_denied(p,actor,"POST",endpoint+"/transition",json={"version":2,"action":action})
     advance(p,"owner",tid,"accept","active")
     advance(p,"owner",tid,"complete","acceptance",reason="就绪")
     for actor in ["org","owner","observer","manager"]:
         for action in ["pass","return"]:
-            denied(actor,"POST",endpoint+"/transition",json={"version":4,"action":action})
+            assert_denied(p,actor,"POST",endpoint+"/transition",json={"version":4,"action":action})
     for actor in ["review","owner"]:
         p.store.update_user(p.ids[actor],disabled_workbenches=["meetings"])
         assert p.clients[actor].post("/api/login",json={"username":"pilot-"+actor,"password":p.password}).is_success
         assert "meetings" not in [i["id"] for i in p.clients[actor].get("/api/workbenches").json()]
-        denied(actor,"GET",endpoint)
-        denied(actor,"POST",endpoint+"/transition",json={"version":4,"action":"pass"})
+        assert_denied(p,actor,"GET",endpoint)
+        assert_denied(p,actor,"POST",endpoint+"/transition",json={"version":4,"action":"pass"})
         p.store.update_user(p.ids[actor],disabled_workbenches=[])
         assert p.clients[actor].post("/api/login",json={"username":"pilot-"+actor,"password":p.password}).is_success
         assert p.clients[actor].get("/api/me").json()["scope_levels"]["meetings"]==2
     advance(p,"review",tid,"pass","done")
     for actor in ["org","owner","review","observer"]:
-        denied(actor,"POST",endpoint+"/transition",json={"version":5,"action":"reopen","reason":"更正"})
+        assert_denied(p,actor,"POST",endpoint+"/transition",json={"version":5,"action":"reopen","reason":"更正"})
     with transaction(p.url,write=True) as c:
         c.execute("INSERT INTO meeting_project VALUES ('other','第二合成项目')")
         c.execute("UPDATE meeting SET project_id='other' WHERE id=%s",(p.mid,))
-    denied("org","GET",BASE+"/records/"+p.mid)
-    denied("manager","POST",endpoint+"/transition",json={"version":5,"action":"reopen","reason":"越界"})
+    assert_denied(p,"org","GET",BASE+"/records/"+p.mid)
+    assert_denied(p,"manager","POST",endpoint+"/transition",json={"version":5,"action":"reopen","reason":"越界"})
     p.store.update_user(p.ids["owner"],is_active=False)
     assert p.clients["owner"].get(endpoint).status_code==401
     admin_id=p.store.create_user(username="pilot-admin",display_name="合成管理员",password=p.password,
@@ -164,6 +166,65 @@ def test_meeting_authorization_and_audit(pilot):
     saved = admin.patch("/api/users/"+admin_id, json={"scope_levels":{"library":2}})
     assert saved.is_success, saved.text
     assert saved.json()["scope_levels"]["meetings"] == 2
+
+
+@pytest.mark.parametrize("owner", ["org", "manager"])
+def test_adjustment_requires_another_organizer(pilot, owner):
+    p = pilot
+    tid = draft(p)
+    endpoint = BASE + "/tasks/" + tid
+    advance(p, "org", tid, "dispatch", "pending")
+    advance(p, owner, tid, "reassign", "pending", owner_id=p.ids[owner])
+    proposed = "2026-12-09T11:00"
+    for decision, destination in [("retain", "pending"), ("approve", "active")]:
+        advance(p, owner, tid, "adjust", "adjustment", due=proposed, reason="调整截止时间")
+        before = p.clients[owner].get(endpoint).json()
+        assert {"approve", "retain"}.isdisjoint(before["actions"])
+        for action in ("approve", "retain"):
+            assert_denied(p, owner, "POST", endpoint + "/transition",
+                          json={"action":action, "version":before["version"], "reason":"负责人自审"})
+            assert p.clients[owner].get(endpoint).json() == before
+        assert {"approve", "retain"} <= set(p.clients["second"].get(endpoint).json()["actions"])
+        after = advance(p, "second", tid, decision, destination, reason="独立复核")
+        assert after["due"] == (before["due"] if decision == "retain" else before["proposed_due"])
+        assert after["proposed_due"] is None
+    advance(p, owner, tid, "progress", "active", reason="继续执行")
+
+
+@pytest.mark.parametrize("with_draft", [False, True])
+def test_meeting_deletion_records_one_actor(pilot, with_draft):
+    p = pilot
+    if with_draft:
+        draft(p)
+    endpoint = BASE + "/records/" + p.mid
+    assert_denied(p, "observer", "DELETE", endpoint)
+    assert p.clients["observer"].get(endpoint).is_success
+    assert p.clients["second"].delete(endpoint).is_success
+    assert p.clients["org"].delete(endpoint).status_code == 404
+    with transaction(p.url) as db:
+        assert db.execute("SELECT deleted_at IS NOT NULL FROM meeting WHERE id=%s", (p.mid,)).fetchone() == (True,)
+        assert db.execute("""SELECT actor_user_id FROM authorization_audit_events
+            WHERE action='meetings.deleted' AND target_type='meeting' AND target_id=%s""",
+            (p.mid,)).fetchall() == [(p.ids["second"],)]
+
+
+def test_meeting_deletion_rolls_back_with_audit(pilot, monkeypatch):
+    from api.authorization import AuthorizationStore
+
+    audit = AuthorizationStore.audit
+    def fail_after_audit(store, action, **kwargs):
+        audit(store, action, **kwargs)
+        if action == "meetings.deleted":
+            raise RuntimeError("synthetic deletion failure")
+
+    monkeypatch.setattr(AuthorizationStore, "audit", fail_after_audit)
+    endpoint = BASE + "/records/" + pilot.mid
+    with pytest.raises(RuntimeError, match="synthetic deletion failure"):
+        pilot.clients["org"].delete(endpoint)
+    assert pilot.clients["org"].get(endpoint).is_success
+    with transaction(pilot.url) as db:
+        assert db.execute("""SELECT count(*) FROM authorization_audit_events
+            WHERE action='meetings.deleted' AND target_type='meeting' AND target_id=%s""", (pilot.mid,)).fetchone() == (0,)
 
 
 def test_meeting_dispatch_rollback_and_soft_delete(pilot):

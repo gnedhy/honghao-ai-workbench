@@ -46,6 +46,11 @@
     "api": [
       "tests/test_meetings.py::test_meeting_state_matrix",
       "tests/test_meetings.py::test_meeting_authorization_and_audit",
+      "tests/test_meetings.py::test_adjustment_requires_another_organizer[org]",
+      "tests/test_meetings.py::test_adjustment_requires_another_organizer[manager]",
+      "tests/test_meetings.py::test_meeting_deletion_records_one_actor[False]",
+      "tests/test_meetings.py::test_meeting_deletion_records_one_actor[True]",
+      "tests/test_meetings.py::test_meeting_deletion_rolls_back_with_audit",
       "tests/test_meetings.py::test_meeting_dispatch_rollback_and_soft_delete",
       "tests/test_meetings.py::test_browser_meeting_actual_consumers"
     ],
