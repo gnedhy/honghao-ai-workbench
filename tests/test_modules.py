@@ -49,6 +49,7 @@ def test_admin_can_read_environment_and_pending_module_settings(tmp_path: Path) 
             {"id": "procurement", "current_mode": "prototype", "pending_mode": "prototype", "can_reactivate": False, "can_change": True},
             {"id": "research", "current_mode": "prototype", "pending_mode": "prototype", "can_reactivate": False, "can_change": True},
             {"id": "sales", "current_mode": "prototype", "pending_mode": "prototype", "can_reactivate": False, "can_change": True},
+            {"id": "meetings", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},
         ],
     }
 
