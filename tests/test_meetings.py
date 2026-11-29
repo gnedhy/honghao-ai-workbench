@@ -156,6 +156,14 @@ def test_meeting_authorization_and_audit(pilot):
     denied("manager","POST",endpoint+"/transition",json={"version":5,"action":"reopen","reason":"越界"})
     p.store.update_user(p.ids["owner"],is_active=False)
     assert p.clients["owner"].get(endpoint).status_code==401
+    admin_id=p.store.create_user(username="pilot-admin",display_name="合成管理员",password=p.password,
+                                 department=None,is_system_admin=True,scope_levels={"meetings":2})["id"]
+    admin=p.clients["other"]
+    assert admin.post("/api/login",json={"username":"pilot-admin","password":p.password}).is_success
+    assert admin.patch("/api/users/"+admin_id,json={"scope_levels":{"meetings":4}}).status_code==422
+    saved = admin.patch("/api/users/"+admin_id, json={"scope_levels":{"library":2}})
+    assert saved.is_success, saved.text
+    assert saved.json()["scope_levels"]["meetings"] == 2
 
 
 def test_meeting_dispatch_rollback_and_soft_delete(pilot):
@@ -172,6 +180,8 @@ def test_meeting_dispatch_rollback_and_soft_delete(pilot):
     assert client.get(BASE+"/tasks/"+b).json()["title"]=="先存"
     assert client.request("DELETE",BASE+"/drafts/"+b,json={"version":1}).status_code==409
     assert client.request("DELETE",BASE+"/drafts/"+b,json={"version":2}).is_success
+    assert client.post(BASE+"/drafts/dispatch",json={"items":[{"id":a,"version":1},{"id":b,"version":2}]}).status_code==409
+    assert client.get(BASE+"/tasks/"+a).json()["version"]==1
     assert b not in [item["id"] for item in client.get(BASE).json()["tasks"]]
     assert client.get(BASE+"/records/"+p.mid+"/audio").status_code==404
     assert client.get(BASE+"/records/"+p.mid).json()["cues"][1]["words"]=="复核结果"

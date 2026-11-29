@@ -119,7 +119,7 @@ def create_meetings_router(url):
     @router.put("/drafts/{tid}")
     def edit(tid: str, data: EditDraft, request: Request):
         with access(url,request,write=True,minimum=3) as (cur,actor,level):
-            row = task(cur,tid,level)
+            row = task(cur,tid,level,version=data.version)
             check_version(row,data.version)
             if row["status"] != "draft":
                 invalid("只能修改草稿")
@@ -129,7 +129,7 @@ def create_meetings_router(url):
     @router.delete("/drafts/{tid}")
     def remove(tid: str, data: Version, request: Request):
         with access(url,request,write=True,minimum=3) as (cur,actor,level):
-            row = task(cur,tid,level)
+            row = task(cur,tid,level,version=data.version)
             check_version(row,data.version)
             if row["status"] != "draft":
                 invalid("已派发事项不能删除")
@@ -139,7 +139,7 @@ def create_meetings_router(url):
     def dispatch(data: Dispatch, request: Request):
         with access(url,request,write=True,minimum=3) as (cur,actor,level):
             for item in data.items:
-                row = task(cur,item.id,level)
+                row = task(cur,item.id,level,version=item.version)
                 transition(cur,row,actor,level,Transition(action="dispatch",version=item.version))
             return {"count":len(data.items)}
 
@@ -154,6 +154,6 @@ def create_meetings_router(url):
     @router.post("/tasks/{tid}/transition")
     def change(tid: str,data: Transition,request: Request):
         with access(url,request,write=True) as (cur,actor,level):
-            return transition(cur,task(cur,tid,level),actor,level,data)
+            return transition(cur,task(cur,tid,level,version=data.version),actor,level,data)
 
     return router

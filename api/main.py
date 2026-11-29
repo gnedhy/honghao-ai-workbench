@@ -890,9 +890,17 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             if all(value is None for value in update.model_dump().values()):
                 raise HTTPException(status_code=422, detail="No account changes supplied")
             editing_self = user_id == actor["id"]
-            if editing_self and (update.is_active is not None or update.is_system_admin is not None
-                                 or (update.scope_levels is not None and set(update.scope_levels) - set(AI_SCOPES))):
-                raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
+            scope_levels = update.scope_levels
+            if editing_self:
+                if update.is_active is not None or update.is_system_admin is not None:
+                    raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
+                if scope_levels is not None:
+                    own_meetings = actor["scope_levels"].get("meetings")
+                    if (scope_levels.keys() - {*AI_SCOPES, "meetings"}
+                            or "meetings" in scope_levels and scope_levels["meetings"] != own_meetings):
+                        raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
+                    if own_meetings:
+                        scope_levels = {**scope_levels, "meetings": own_meetings}
             try:
                 user = identities.update_user(
                     user_id,
@@ -900,7 +908,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     is_system_admin=update.is_system_admin,
                     disabled_workbenches=update.disabled_workbenches,
                     ai_enabled=update.ai_enabled,
-                    scope_levels=update.scope_levels,
+                    scope_levels=scope_levels,
                     keep_session=request.cookies.get(SESSION_COOKIE_NAME) if editing_self else None,
                 )
             except ValueError as error:

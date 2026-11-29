@@ -47,13 +47,17 @@ def members(cur):
           AND NOT ('meetings'=ANY(u.disabled_workbenches)) ORDER BY u._order""").fetchall()
 
 
-def task(cur, task_id, level):
+def task(cur, task_id, level, *, version=None):
     row = cur.execute("""
         SELECT t.*,m.project_id FROM meeting_task t JOIN meeting m ON m.id=t.meeting_id
-        WHERE t.id=%s AND m.deleted_at IS NULL AND t.deleted_at IS NULL""", (task_id,)).fetchone()
+        WHERE t.id=%s AND m.deleted_at IS NULL""", (task_id,)).fetchone()
     if not row:
         raise HTTPException(404, "事项不存在")
     require(row["project_id"] == PILOT and (row["status"] != "draft" or level >= 3))
+    if row["deleted_at"] is not None:
+        if version is not None and version != row["version"]:
+            raise HTTPException(409, "草稿已删除，请重新加载")
+        raise HTTPException(404, "事项不存在")
     return row
 
 
