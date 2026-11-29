@@ -89,6 +89,7 @@ try{
   try{await page.goto(origin+'trend-selection-check?kind='+kind);await check(page,state);assert.equal(state.reads.filter(p=>/^GET \/api\/workbenches\/research\/(overview|history|products)$/.test(p)).length,0,'Research never loads the full historical matrix');if(kind==='sales')assert.equal(state.reads.filter(p=>/^GET \/api\/workbenches\/sales\/(products|batches|history|records)$/.test(p)).length,0,'Sales never loads the full directory or history matrix');assert.deepEqual(errors,[]);receipts.push({name,passed:true,reads:state.reads});console.log('PASS',name);}catch(error){writeFileSync(path.join(output,'failure.json'),JSON.stringify({errors,reads:state.reads,body:await page.locator('body').innerText()},null,2));throw error;}finally{await context.close();}
  }
  await run('existing-two-three-segment-indicators','research',async(page)=>{
+  await page.getByRole('button',{name:'完整',exact:true}).click();
   for(const [label,count] of [['排行方向',2],['差异方向',3]]){
    const group=page.getByLabel(label,{exact:true});
    await group.getByRole('button').nth(count-1).click();

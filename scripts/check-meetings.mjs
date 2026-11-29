@@ -86,7 +86,7 @@ try {
     await open(owner,first);await listen(owner,dialog(owner));await button(dialog(owner),'确认承接').click();await button(dialog(owner),'提交').click();
     await open(owner,first);await button(dialog(owner),'反馈进展').click();await dialog(owner).getByLabel('说明').fill('合成清单复核中');
     await button(dialog(owner),'关闭').click();await shot(owner,'05-mobile-unsaved');await button(owner,'继续编辑').click();await expect(dialog(owner).getByLabel('说明')).toHaveValue('合成清单复核中');
-    await button(dialog(owner),'提交').click();await open(owner,first);await expect(dialog(owner).getByText(/合成清单复核中/)).toBeVisible();await shot(owner,'06-mobile-saved');
+    await button(dialog(owner),'提交').click();await open(owner,first);const feedback=dialog(owner).getByText(/合成清单复核中/);await expect(feedback).toBeVisible();await feedback.scrollIntoViewIfNeeded();await shot(owner,'06-mobile-saved');
     await button(dialog(owner),'提交完成').click();await dialog(owner).getByLabel('说明').fill('已完成逐项复核');await button(dialog(owner),'提交').click();await expect(owner.getByRole('dialog')).toHaveCount(0);
   });
   await run('meeting-independent-acceptance',async()=>{
