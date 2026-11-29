@@ -64,7 +64,7 @@ async function navigate(p,name){const menu=button(p,'打开导航');if(await men
 async function tasks(p){await navigate(p,'项目待办');await content(p).getByText('已派发事项',{exact:true}).waitFor();}
 async function open(p,name){await p.locator('.meeting-row').filter({has:p.getByText(name,{exact:true})}).click();await dialog(p).waitFor();}
 async function choose(p,label,member){await dialog(p).locator('summary').and(p.getByLabel(label,{exact:true})).click();await button(dialog(p),member).click();}
-async function listen(p,scope){const player=scope.locator('audio');await scope.getByRole('button',{name:/回听原话 0:08/}).click();await expect.poll(()=>player.evaluate(el=>!el.paused&&el.currentTime>=8.5&&el.currentTime<14)).toBe(true);await player.evaluate(el=>el.pause());}
+async function listen(p,scope){const player=scope.locator('audio');await scope.getByRole('button',{name:/回听原话 0:08/}).click();await expect.poll(()=>player.evaluate(el=>!el.paused&&el.currentTime>=8.5&&el.currentTime<14)).toBe(true);await player.evaluate(el=>el.pause());await expect(scope.getByText('录音暂时无法播放，请重试',{exact:true})).toHaveCount(0);}
 async function close(p){await button(dialog(p),'关闭').click();await expect(p.getByRole('dialog')).toHaveCount(0);}
 async function createDraft(p,title,complete=true){
   await content(p).getByRole('button',{name:'从此句建草稿'}).nth(1).click();

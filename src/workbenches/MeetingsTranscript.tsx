@@ -9,8 +9,8 @@ export function MeetingsTranscript({record,seq,onDraft}:{record:Meeting;seq?:num
   const playing=record.cues.filter(c=>c.t_start!==null && c.t_start<=time).at(-1)?.seq;
   async function listen(at:number) {
     if (!audio.current) return;
-    try {audio.current.currentTime=at; await audio.current.play();setError("");}
-    catch {setError("录音暂时无法播放，请重试");}
+    try {setError("");audio.current.currentTime=at;await audio.current.play();}
+    catch(e) {if((e as Error).name!=="AbortError")setError("录音暂时无法播放，请重试");}
   }
   return <section aria-label="会议原话" className={styles.section}>
     {record.has_audio && <audio style={{width:"100%",display:"block"}} ref={audio} controls={!seq} preload="metadata"
