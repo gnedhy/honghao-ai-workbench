@@ -1,3 +1,5 @@
+// @ts-expect-error Build helper is native ESM.
+import {staticCssImports} from "./scripts/css-module-bindings.mjs";
 import { readdirSync } from "node:fs";
 import { relative } from "node:path";
 import { createRequire } from "node:module";
@@ -37,6 +39,17 @@ let chromeSprite: string;
 
 export default defineConfig({
   plugins: [react(), {
+    name: "static-css-module-bindings",
+    enforce: "pre",
+    apply: "build",
+    transform(code,id) { if (id.endsWith(".tsx")) return staticCssImports(code); },
+  }, {
+    name: "retain-module-styles",
+    enforce: "post",
+    apply: "build",
+    // CSS must still load when every named class was inlined across JS chunks.
+    transform(code,id) { if (id.endsWith(".module.css")) return {code,moduleSideEffects:"no-treeshake"}; },
+  }, {
     name: "compact-static-icon-keys",
     enforce: "pre",
     apply: "build",
@@ -115,7 +128,7 @@ export default defineConfig({
     terserOptions: { ecma: 2020, compress: { passes: 2, inline: 1 } },
     // Merge only modules already in the initial static dependency chain.
     // Lazy feature entries stay separate; shared runtime helpers compress together.
-    rolldownOptions: { output: { minify: true, codeSplitting: { groups: [
+    rolldownOptions: { optimization: {inlineConst:{mode:"all",pass:3}}, output: { minify: true, codeSplitting: { groups: [
       // Load the specialist workbench styles together on entry to their lazy views.
       { name: "business-view-styles", test: /[\\/](?:ResearchWorkbench|SalesWorkbench|SalesCalculator|SalesProductPicker|HistoryBrowser|PriceCards|RecordFilters|HelpHint)\.module\.css$/, priority: 25, includeDependenciesRecursively: false },
       // The workbenches share the same lazy chart library.

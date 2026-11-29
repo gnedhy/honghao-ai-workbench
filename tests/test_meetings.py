@@ -1,0 +1,212 @@
+import secrets
+from contextlib import ExitStack
+from pathlib import Path
+from types import SimpleNamespace
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from api.modules import default_module_modes
+from api.workbenches import default_workbench_modes
+from api.identity import IdentityStore
+from api.main import create_app
+from api.postgres import transaction
+from api.settings import Settings
+
+BASE = "/api/workbenches/meetings"
+SAMPLE = Path(__file__).parent/"fixtures"/"meeting-pilot"
+ROLES = {"org":3,"second":3,"owner":2,"review":2,"observer":2,"manager":4,"other":0}
+
+
+@pytest.fixture
+def pilot(tmp_path,pg_targets):
+    url,_ = pg_targets
+    settings = Settings.from_data_dir(tmp_path/"data",{**default_workbench_modes(),"meetings":"active"},
+                                      {**default_module_modes("test"),"workbench":"active"})
+    store = IdentityStore(url)
+    dist=Path(".scratch/verify/all/dist")
+    app = create_app(settings,static_dir=dist if (dist/"index.html").exists() else Path(".scratch/development-dist"))
+    password = secrets.token_urlsafe(22)
+    with ExitStack() as resources:
+        resources.enter_context(TestClient(app))
+        users, sessions = {}, {}
+        for name,level in ROLES.items():
+            users[name] = store.create_user(username="pilot-"+name,display_name="试点"+name,
+                                           department=None,password=password,scope_levels={"meetings":level} if level else {"sales":3})["id"]
+            client = TestClient(app)
+            resources.callback(client.close)
+            assert client.post("/api/login",json={"username":"pilot-"+name,"password":password}).is_success
+            sessions[name] = client
+        result = sessions["org"].post(BASE,data={"title":"合成会议","date":"2026-11-29"},files={"transcript":("meeting.txt","落实交付\n复核结果".encode())})
+        assert result.is_success,result.text
+        yield SimpleNamespace(app=app,settings=settings,store=store,url=url,ids=users,clients=sessions,mid=result.json()["id"],password=password)
+
+
+def draft(p,mode="confirm",review=True,**changes):
+    fields={"title":"合成任务","owner_id":p.ids["owner"],"reviewer_id":p.ids["review"] if review else None,
+            "mode":mode,"due":"2026-12-08T17:00","cue_seq":1,**changes}
+    response=p.clients["org"].post(BASE+"/records/"+p.mid+"/drafts",json=fields)
+    assert response.is_success,response.text
+    return response.json()["id"]
+
+
+def act(p,actor,tid,action,**data):
+    row=p.clients["org"].get(BASE+"/tasks/"+tid).json()
+    return p.clients[actor].post(BASE+"/tasks/"+tid+"/transition",json={"version":row["version"],"action":action,**data})
+
+
+def advance(p,actor,tid,action,dest,**data):
+    before=p.clients["org"].get(BASE+"/tasks/"+tid).json()
+    response=act(p,actor,tid,action,**data)
+    assert response.is_success,response.text
+    after=p.clients["org"].get(BASE+"/tasks/"+tid).json()
+    assert (after["status"],after["version"],len(after["history"]))==(dest,before["version"]+1,len(before["history"])+1)
+    assert after["history"][-1]["kind"]==action
+    return after
+
+
+def test_meeting_state_matrix(pilot):
+    p=pilot
+    tid=draft(p)
+    advance(p,"org",tid,"dispatch","pending")
+    assert p.clients["org"].delete(BASE+"/records/"+p.mid).status_code==422
+    advance(p,"owner",tid,"adjust","adjustment",due="2026-12-09T11:00",reason="需要复核")
+    advance(p,"org",tid,"retain","pending",reason="保留原期")
+    advance(p,"owner",tid,"adjust","adjustment",due="2026-12-09T11:00",reason="需要复核")
+    assert advance(p,"org",tid,"approve","active")["due"].startswith("2026-12-09T11:00")
+    assert act(p,"owner",tid,"accept").status_code==422
+    advance(p,"owner",tid,"blocked","blocked",reason="待资料",helper_id=p.ids["observer"])
+    advance(p,"owner",tid,"progress","active",reason="已收到")
+    advance(p,"owner",tid,"progress","active",reason="复核中")
+    advance(p,"owner",tid,"complete","acceptance",reason="提交")
+    assert act(p,"review",tid,"return",reason=" ").status_code==422
+    advance(p,"review",tid,"return","active",reason="补充依据")
+    advance(p,"owner",tid,"blocked","blocked",reason="待复核")
+    advance(p,"owner",tid,"complete","acceptance",reason="复核完毕")
+    advance(p,"review",tid,"pass","done")
+    assert act(p,"manager",tid,"reopen").status_code==422
+    advance(p,"manager",tid,"reopen","active",reason="发现新问题")
+    other=draft(p,"direct",False)
+    advance(p,"org",other,"dispatch","active")
+    advance(p,"owner",other,"complete","done",reason="完成")
+    advance(p,"owner",other,"correct_blocked","blocked",reason="更正")
+    advance(p,"owner",other,"complete","done",reason="完成")
+    advance(p,"owner",other,"correct_progress","active",reason="补录")
+    advance(p,"org",other,"reassign","active",owner_id=p.ids["second"])
+    pending=draft(p)
+    advance(p,"org",pending,"dispatch","pending")
+    advance(p,"org",pending,"reassign","pending",owner_id=p.ids["org"])
+    advance(p,"org",pending,"accept","active")
+    advance(p,"org",pending,"blocked","blocked",reason="资料不全")
+    advance(p,"second",pending,"reassign","pending",owner_id=p.ids["owner"])
+
+
+def test_meeting_authorization_and_audit(pilot):
+    p=pilot
+    org=p.clients["org"]
+    tid=draft(p)
+    endpoint=BASE+"/tasks/"+tid
+    def denied(actor,method,path,**kwargs):
+        with transaction(p.url) as c:
+            before=c.execute("SELECT count(*) FROM authorization_audit_events WHERE action='meetings.denied'").fetchone()[0]
+        response=p.clients[actor].request(method,path,**kwargs)
+        assert response.status_code==403,(actor,method,path,response.text)
+        with transaction(p.url) as c:
+            assert c.execute("SELECT count(*) FROM authorization_audit_events WHERE action='meetings.denied'").fetchone()[0]==before+1
+            assert c.execute("SELECT actor_user_id,target_id FROM authorization_audit_events WHERE action='meetings.denied' ORDER BY _order DESC LIMIT 1").fetchone()==(p.ids[actor],path)
+    fields={"title":"越权","version":1}
+    for actor in ["owner","review","observer"]:
+        denied(actor,"GET",endpoint)
+        denied(actor,"PUT",BASE+"/drafts/"+tid,json=fields)
+        denied(actor,"DELETE",BASE+"/drafts/"+tid,json={"version":1})
+        denied(actor,"POST",BASE+"/records/"+p.mid+"/drafts",json={"title":"越权","cue_seq":1})
+        denied(actor,"POST",BASE+"/drafts/dispatch",json={"items":[{"id":tid,"version":1}]})
+    denied("other","GET",BASE)
+    denied("other","POST",BASE+"/drafts/dispatch",json={"items":[{"id":tid,"version":1}]})
+    denied("org","PUT",BASE+"/drafts/"+tid,json={**fields,"owner_id":p.ids["owner"],"reviewer_id":p.ids["owner"]})
+    advance(p,"org",tid,"dispatch","pending")
+    for actor in ["org","review","manager","observer"]:
+        for action in ["accept","adjust","progress","blocked","complete"]:
+            denied(actor,"POST",endpoint+"/transition",json={"version":2,"action":action})
+    for actor in ["owner","review","observer"]:
+        for action in ["approve","retain","reassign"]:
+            denied(actor,"POST",endpoint+"/transition",json={"version":2,"action":action})
+    advance(p,"owner",tid,"accept","active")
+    advance(p,"owner",tid,"complete","acceptance",reason="就绪")
+    for actor in ["org","owner","observer","manager"]:
+        for action in ["pass","return"]:
+            denied(actor,"POST",endpoint+"/transition",json={"version":4,"action":action})
+    for actor in ["review","owner"]:
+        p.store.update_user(p.ids[actor],disabled_workbenches=["meetings"])
+        assert p.clients[actor].post("/api/login",json={"username":"pilot-"+actor,"password":p.password}).is_success
+        assert "meetings" not in [i["id"] for i in p.clients[actor].get("/api/workbenches").json()]
+        denied(actor,"GET",endpoint)
+        denied(actor,"POST",endpoint+"/transition",json={"version":4,"action":"pass"})
+        p.store.update_user(p.ids[actor],disabled_workbenches=[])
+        assert p.clients[actor].post("/api/login",json={"username":"pilot-"+actor,"password":p.password}).is_success
+        assert p.clients[actor].get("/api/me").json()["scope_levels"]["meetings"]==2
+    advance(p,"review",tid,"pass","done")
+    for actor in ["org","owner","review","observer"]:
+        denied(actor,"POST",endpoint+"/transition",json={"version":5,"action":"reopen","reason":"更正"})
+    with transaction(p.url,write=True) as c:
+        c.execute("INSERT INTO meeting_project VALUES ('other','第二合成项目')")
+        c.execute("UPDATE meeting SET project_id='other' WHERE id=%s",(p.mid,))
+    denied("org","GET",BASE+"/records/"+p.mid)
+    denied("manager","POST",endpoint+"/transition",json={"version":5,"action":"reopen","reason":"越界"})
+    p.store.update_user(p.ids["owner"],is_active=False)
+    assert p.clients["owner"].get(endpoint).status_code==401
+
+
+def test_meeting_dispatch_rollback_and_soft_delete(pilot):
+    p=pilot
+    client=p.clients["org"]
+    a,b=draft(p),draft(p)
+    edit=client.put(BASE+"/drafts/"+b,json={"version":1,"title":"先存","owner_id":p.ids["owner"],"due":"2026-12-09T17:00"})
+    assert edit.is_success
+    result=client.post(BASE+"/drafts/dispatch",json={"items":[{"id":a,"version":1},{"id":b,"version":1}]})
+    assert result.status_code==409
+    for tid,version in ((a,1),(b,2)):
+        row=client.get(BASE+"/tasks/"+tid).json()
+        assert row["version"]==version and row["status"]=="draft" and all(e["kind"]!="dispatch" for e in row["history"])
+    assert client.get(BASE+"/tasks/"+b).json()["title"]=="先存"
+    assert client.request("DELETE",BASE+"/drafts/"+b,json={"version":1}).status_code==409
+    assert client.request("DELETE",BASE+"/drafts/"+b,json={"version":2}).is_success
+    assert b not in [item["id"] for item in client.get(BASE).json()["tasks"]]
+    assert client.get(BASE+"/records/"+p.mid+"/audio").status_code==404
+    assert client.get(BASE+"/records/"+p.mid).json()["cues"][1]["words"]=="复核结果"
+    with transaction(p.url) as conn:
+        from api.operations import _table_evidence
+        assert _table_evidence(conn)["meeting_task_event"]["count"]==4
+    assert client.delete(BASE+"/records/"+p.mid).is_success
+    assert client.get(BASE+"/records/"+p.mid).status_code==404
+    with transaction(p.url) as conn:
+        assert conn.execute("SELECT kind FROM meeting_task_event WHERE task_id=%s ORDER BY id DESC LIMIT 1",(b,)).fetchone()[0]=="delete"
+    for sql in ("UPDATE meeting_task_event SET kind='edit'","DELETE FROM meeting_task_event"):
+        with pytest.raises(psycopg.Error),transaction(p.url,write=True) as conn:
+            conn.execute(sql)
+
+
+def test_browser_meeting_actual_consumers(pilot):
+    import os
+    import socket
+    import subprocess
+    from threading import Thread
+    from time import monotonic, sleep
+    import uvicorn
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1",0)); listener.listen()
+        server=uvicorn.Server(uvicorn.Config(pilot.app,log_level="error",lifespan="off"))
+        thread=Thread(target=lambda:server.run(sockets=[listener]),daemon=True)
+        thread.start()
+        try:
+            deadline=monotonic()+10
+            while not server.started and thread.is_alive() and monotonic()<deadline:
+                sleep(.02)
+            assert server.started
+            subprocess.run(["node","scripts/check-meetings.mjs"],check=True,timeout=150,env={**os.environ,
+                "MEETING_TEST_ORIGIN":f"http://127.0.0.1:{listener.getsockname()[1]}",
+                "MEETING_TEST_PASSWORD":pilot.password})
+        finally:
+            server.should_exit=True
+            thread.join(10)

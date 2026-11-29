@@ -54,6 +54,7 @@ from api.operations import readiness_checks, service_marker
 from api.procurement import ProcurementStore, create_procurement_router
 from api.procurement_collaboration import capabilities
 from api.research import ResearchStore, create_research_router
+from api.meetings import create_meetings_router
 from api.sales import SalesStore, create_sales_router
 
 
@@ -148,7 +149,7 @@ class LoginRequest(BaseModel):
 
 
 AccessLevel = Literal[2, 3, 4]
-AccessScope = Literal["management", "procurement", "research", "sales", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
+AccessScope = Literal["management", "procurement", "research", "sales", "meetings", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
 
 
 class CurrentUserResponse(BaseModel):
@@ -631,6 +632,17 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             user = getattr(request.state, "current_user", None)
             if module_id == "workbench" and user:
                 scope = request.url.path.removeprefix("/api/workbenches/").split("/", 1)[0]
+                if scope == "meetings":
+                    if scope in user["disabled_workbenches"] or user["scope_levels"].get(scope, 0) < 2:
+                        response = JSONResponse(status_code=403, content={"detail": "当前账号未获会议工作台使用权"})
+                    elif runtime_settings.workbench_modes[scope] != "active" or runtime_settings.module_modes["workbench"] != "active":
+                        return JSONResponse(status_code=404, content={"detail": "会议工作台未启用"})
+                    else:
+                        response = await call_next(request)
+                    if response.status_code == 403:
+                        await asyncio.to_thread(authorization.audit, "meetings.denied", actor_user_id=user["id"],
+                                                target_type="meetings", target_id=request.url.path)
+                    return response
                 if scope in user["disabled_workbenches"]:
                     return JSONResponse(status_code=403, content={"detail": "当前账号未获此工作台使用权"})
             # Evaluation accepts a JSON body but only reads costs; the sales router still checks its scope.
@@ -1521,6 +1533,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     app.include_router(create_procurement_router(procurement, authorization, runtime_settings))
     app.include_router(create_research_router(research, runtime_settings))
+    app.include_router(create_meetings_router(runtime_settings.database_url))
     app.include_router(create_sales_router(sales, runtime_settings))
     app.include_router(create_feedback_router(feedback, current_user))
     app.include_router(create_files_router(ai_runtime.files,current_user))

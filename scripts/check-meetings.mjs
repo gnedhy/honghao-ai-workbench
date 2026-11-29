@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {chromium,expect} from 'playwright/test';
+
+const origin=new URL(process.env.MEETING_TEST_ORIGIN);
+assert.equal(origin.hostname,'127.0.0.1');
+assert.ok(origin.port && process.env.MEETING_TEST_PASSWORD);
+const out=process.env.MEETING_EVIDENCE || '.scratch/meeting-browser';
+mkdirSync(out,{recursive:true});
+const browser=await chromium.launch();
+const results=[];
+const prefix='合成试点 '+new Date().toTimeString().slice(0,8);
+const button=(p,name)=>p.getByRole('button',{name,exact:true});
+const dialog=p=>p.getByRole('dialog').last();
+const content=p=>p.locator('article.meeting-page');
+async function shot(p,name){await p.screenshot({path:out+'/'+name+'.png',animations:'disabled'});}
+async function run(name,fn){await fn();results.push(name);console.log('PASS',name);}
+async function enter(who){
+  const ctx=await browser.newContext({viewport:{width:1280,height:860}});
+  const p=await ctx.newPage();p.setDefaultTimeout(12000);
+  await p.goto(origin.href);
+  await p.getByLabel('用户名').fill('pilot-'+who);
+  await p.getByLabel('密码',{exact:true}).fill(process.env.MEETING_TEST_PASSWORD);
+  await button(p,'登录').click();
+  await button(p,'进入会议助手').click();
+  return p;
+}
+async function tasks(p){await button(content(p),'项目待办').click();await content(p).getByText('已派发事项',{exact:true}).waitFor();}
+async function open(p,name){await p.locator('.meeting-row').filter({has:p.getByText(name,{exact:true})}).click();await dialog(p).waitFor();}
+async function choose(p,label,member){await dialog(p).locator('summary').and(p.getByLabel(label,{exact:true})).click();await button(dialog(p),member).click();}
+async function listen(p,scope){const player=scope.locator('audio');await scope.getByRole('button',{name:/回听原话 0:08/}).click();await expect.poll(()=>player.evaluate(el=>!el.paused&&el.currentTime>=8.5&&el.currentTime<14)).toBe(true);await player.evaluate(el=>el.pause());}
+async function close(p){await button(dialog(p),'关闭').click();await expect(p.getByRole('dialog')).toHaveCount(0);}
+async function createDraft(p,title){
+  await content(p).getByRole('button',{name:'从此句建草稿'}).nth(1).click();
+  await dialog(p).getByLabel('事项标题').fill(title);
+  await choose(p,'负责人','试点owner');await choose(p,'验收人','试点review');
+  await dialog(p).getByLabel('截止日期').fill('2026-12-08');
+  await button(dialog(p),'保存草稿').click();await expect(p.getByRole('dialog')).toHaveCount(0);
+}
+const snapshot=async p=>p.evaluate(async()=>{const r=await fetch('/api/workbenches/meetings');return (await r.json()).tasks;});
+try {
+  const org=await enter('org'), second=await enter('second');
+  let first=prefix+' 清单', other=prefix+' 复核';
+  await run('meeting-import-cue-and-manual-drafts',async()=>{
+    await button(content(org),'导入会议').click();const d=dialog(org);
+    await d.getByLabel('会议名称').fill(prefix+' 启动会');await d.getByLabel('会议日期').fill('2026-11-29');
+    await d.getByLabel(/逐字稿/).setInputFiles('tests/fixtures/meeting-pilot/cues.json');await d.getByLabel(/录音/).setInputFiles('tests/fixtures/meeting-pilot/pilot.wav');
+    await button(d,'导入').click();await listen(org,content(org));await shot(org,'01-import-listen');
+    await createDraft(org,first);await createDraft(org,other);await tasks(org);await tasks(second);
+  });
+  await run('meeting-two-organizers-conflict',async()=>{
+    await open(org,first);await open(second,first);await listen(org,dialog(org));
+    const old=first;first+=' 已核对';await dialog(org).getByLabel('事项标题').fill(first);await button(dialog(org),'保存草稿').click();
+    await dialog(second).getByLabel('事项标题').fill(old+' 后存');
+    const conflict=second.waitForResponse(r=>r.url().includes('/drafts/')&&r.request().method()==='PUT');
+    await button(dialog(second),'保存草稿').click();assert.equal((await conflict).status(),409);
+    await expect(dialog(second).getByRole('alert')).toContainText('已被他人修改');await shot(second,'02-conflict');
+    await button(dialog(second),'重新加载').click();await button(second,'放弃修改').click();
+    await open(second,first);await expect(dialog(second).getByLabel('事项标题')).toHaveValue(first);await close(second);
+  });
+  await run('meeting-stale-second-batch-rollback',async()=>{
+    await button(content(org),'派发前澄清').click();
+    const d=dialog(org);
+    const chosen=d.getByRole('checkbox');
+    for(const c of await chosen.all()) if(await c.isEnabled()) await c.setChecked((await c.locator('..').innerText()).includes(prefix));
+    const labels=await d.locator('label:has(input:checked)').allTextContents();
+    assert.equal(labels.length,2);
+    const last=labels[1].includes(first)?first:other;
+    await open(second,last);await dialog(second).getByLabel('事项标题').fill(last+' 二审');await button(dialog(second),'保存草稿').click();
+    await expect(second.getByRole('dialog')).toHaveCount(0);
+    const before=(await snapshot(second)).filter(t=>t.title.startsWith(prefix));
+    const reply=org.waitForResponse(r=>r.url().endsWith('/drafts/dispatch'));await button(d,'派发选中事项').click();assert.equal((await reply).status(),409);
+    const after=(await snapshot(org)).filter(t=>t.title.startsWith(prefix));assert.deepEqual(after,before);
+    assert.ok(after.every(t=>t.status==='draft'));await shot(org,'03-batch-rollback');
+    await button(dialog(org),'重新加载').click();if(await button(org,'放弃修改').isVisible())await button(org,'放弃修改').click();
+    if(last===first)first+=' 二审';else other+=' 二审';
+    await button(content(org),'派发前澄清').click();for(const c of await dialog(org).getByRole('checkbox').all())if(await c.isEnabled())await c.setChecked((await c.locator('..').innerText()).includes(first));
+    await button(dialog(org),'派发选中事项').click();await expect(org.getByRole('dialog')).toHaveCount(0);
+    const rows=await snapshot(org);assert.equal(rows.find(t=>t.title===first).status,'pending');assert.equal(rows.find(t=>t.title===other).status,'draft');
+    await shot(org,'04-dispatched');
+  });
+  await run('meeting-mobile-feedback-and-discard',async()=>{
+    const owner=await enter('owner');await owner.setViewportSize({width:390,height:844});await tasks(owner);
+    const segments=content(owner).getByLabel('事项筛选');await button(segments,'与我有关').click();
+    assert.deepEqual(await segments.evaluate(el=>['--segment-count','--segment-index'].map(k=>getComputedStyle(el).getPropertyValue(k).trim())),['4','3']);
+    await open(owner,first);await listen(owner,dialog(owner));await button(dialog(owner),'确认承接').click();await button(dialog(owner),'提交').click();
+    await open(owner,first);await button(dialog(owner),'反馈进展').click();await dialog(owner).getByLabel('说明').fill('合成清单复核中');
+    await button(dialog(owner),'关闭').click();await shot(owner,'05-mobile-unsaved');await button(owner,'继续编辑').click();await expect(dialog(owner).getByLabel('说明')).toHaveValue('合成清单复核中');
+    await button(dialog(owner),'提交').click();await open(owner,first);await expect(dialog(owner).getByText(/合成清单复核中/)).toBeVisible();await shot(owner,'06-mobile-saved');
+    await button(dialog(owner),'提交完成').click();await dialog(owner).getByLabel('说明').fill('已完成逐项复核');await button(dialog(owner),'提交').click();await expect(owner.getByRole('dialog')).toHaveCount(0);
+  });
+  await run('meeting-independent-acceptance',async()=>{
+    const reviewer=await enter('review');await tasks(reviewer);await open(reviewer,first);await listen(reviewer,dialog(reviewer));await button(dialog(reviewer),'通过验收').click();await button(dialog(reviewer),'提交').click();await open(reviewer,first);await expect(dialog(reviewer).getByText(/已关闭 ·/)).toBeVisible();await shot(reviewer,'07-accepted');
+  });
+  await run('meeting-text-only-and-warm-reload',async()=>{
+    await button(content(org),'会议记录').click();await button(content(org),'导入会议').click();
+    const d=dialog(org);
+    await d.getByLabel('会议名称').fill(prefix+' 文字会');await d.getByLabel('会议日期').fill('2026-11-29');
+    await d.getByLabel(/逐字稿/).setInputFiles({name:'meeting.txt',mimeType:'text/plain',buffer:Buffer.from('整理合成验收记录')});
+    await button(d,'导入').click();await expect(content(org).getByText('整理合成验收记录')).toBeVisible();
+    await expect(content(org).locator('audio')).toHaveCount(0);await expect(content(org).getByText(/回听原话/)).toHaveCount(0);
+    const before=await org.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name).filter(s=>/MeetingsWorkbench-.*\.js/.test(s)));
+    assert.equal(new Set(before).size,1);await org.reload();await button(org,'进入会议助手').click();
+    await openRecordAfterReload();
+    async function openRecordAfterReload(){
+      await content(org).locator('.meeting-row').filter({hasText:prefix+' 文字会'}).click();
+      await expect(content(org).getByText('整理合成验收记录')).toBeVisible();
+      const after=await org.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name));
+      assert.ok(after.includes(before[0]));await shot(org,'08-text-warm-reload');
+    }
+  });
+  writeFileSync(out+'/results.json',JSON.stringify({origin:origin.origin,results},null,2));
+} finally {await browser.close();}

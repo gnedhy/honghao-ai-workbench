@@ -14,7 +14,7 @@ import sys
 import tempfile
 import threading
 from contextlib import closing, contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Iterator
 from uuid import UUID
@@ -141,8 +141,10 @@ def _table_evidence(db, source_path_map: dict[str, str] | None = None, *, includ
             selected = sql.SQL('*') if include_generated else sql.SQL(',').join(map(sql.Identifier,columns[table]))
             with db.cursor(name="snapshot_rows") as cursor:
                 cursor.itersize = 128
-                # Handoff tables use their business keys instead of a generated row order.
+                # These tables use stable business keys instead of a generated row order.
                 order_columns = {
+                    'meeting_project': ('id',), 'meeting': ('id',), 'meeting_cue': ('meeting_id','seq'),
+                    'meeting_task': ('id',), 'meeting_task_event': ('id',),
                     'ai_reply_work_contexts': ('conversation_id',),
                     'ai_reply_work_sources': ('conversation_id', 'query_id'),
                 }.get(table, ('_order',))
@@ -157,7 +159,7 @@ def _table_evidence(db, source_path_map: dict[str, str] | None = None, *, includ
                         values[index] = source_path_map.get(values[index], values[index])
                         row = values
                     encoded = json.dumps(row, ensure_ascii=False, separators=(',', ':'),
-                                         default=lambda value: str(value) if isinstance(value, (UUID, datetime, Decimal)) else {"bytes": bytes(value).hex()}).encode('utf-8')
+                                         default=lambda value: str(value) if isinstance(value, (UUID, date, Decimal)) else {"bytes": bytes(value).hex()}).encode('utf-8')
                     digest.update(encoded + b'\n')
                     count += 1
                 result[table] = {"count": count, "sha256": digest.hexdigest(), "columns": [c.name for c in cursor.description]}
@@ -349,8 +351,10 @@ def _projection_trigger_sql(triggers, restore=False):
 
 
 def _empty_restore_target(db) -> bool:
+    if db.execute("SELECT id,name FROM meeting_project").fetchall() != [('pilot','会议试点项目')]:
+        return False
     for table in _table_names(db):
-        if table not in {'schema_metadata', 'identity_roles', 'procurement_working_state', 'ai_control_settings'} and db.execute(sql.SQL('SELECT 1 FROM public.{} LIMIT 1').format(sql.Identifier(table))).fetchone():
+        if table not in {'schema_metadata', 'identity_roles', 'procurement_working_state', 'ai_control_settings', 'meeting_project'} and db.execute(sql.SQL('SELECT 1 FROM public.{} LIMIT 1').format(sql.Identifier(table))).fetchone():
             return False
     if db.execute('SELECT count(*),bool_and(revision=1 AND updated_by IS NULL) FROM ai_control_settings').fetchone() != (3,True):
         return False

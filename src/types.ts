@@ -14,7 +14,7 @@ export type ModuleStatus = {
 
 export type AccessLevel = 2 | 3 | 4;
 
-export type AccessScope = "management" | "procurement" | "research" | "sales" | "knowledge" | "tasks" | "library" | "plugins" | "skills" | "mcp" | "crm" | "mes";
+export type AccessScope = "management" | "procurement" | "research" | "sales" | "meetings" | "knowledge" | "tasks" | "library" | "plugins" | "skills" | "mcp" | "crm" | "mes";
 
 export type AIUsageTotals = {cost_cny: number | string; input_tokens: number; cached_tokens: number; output_tokens: number; total_tokens: number; pending_cny: number | string; requests: number};
 export type AIAdminUsage = {month: string; totals: AIUsageTotals; users: (AIUsageTotals & {owner_id: string; display_name: string; department: string; monthly_cny: number | string | null})[]; departments: (AIUsageTotals & {department: string})[]};
@@ -84,7 +84,9 @@ export type AuditEvent = {
   actor_name: string | null;
 };
 
-export type WorkbenchId = "management" | "procurement" | "research" | "sales";
+export type MeetingsPage = "records" | "tasks";
+export const MEETINGS_PAGE_LABELS = {records:"会议记录", tasks:"项目待办"} as const;
+export type WorkbenchId = "management" | "procurement" | "research" | "sales" | "meetings";
 
 export type ProcurementPage = "dashboard" | "updates" | "materials" | "distribution" | "history" | "batches";
 

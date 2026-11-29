@@ -6,7 +6,7 @@ import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
 import {Drawer} from './Drawer';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
-import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, type ResearchPage, type SalesPage, type Conversation, type CurrentUser, type ModuleVisibility, type ProcurementPage, type Project, type RuntimeEnvironment, type Section, type WorkbenchId } from "../types";
+import { MEETINGS_PAGE_LABELS, type MeetingsPage, PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, type ResearchPage, type SalesPage, type Conversation, type CurrentUser, type ModuleVisibility, type ProcurementPage, type Project, type RuntimeEnvironment, type Section, type WorkbenchId } from "../types";
 
 type SidebarProps = {
   loadHelpContent:(url:string)=>Promise<typeof import("./helpContent.json")>;
@@ -26,6 +26,8 @@ type SidebarProps = {
   enabledModules: ModuleVisibility;
   environment: RuntimeEnvironment | null;
   openedWorkbenchId: WorkbenchId | null;
+  meetingsPage: MeetingsPage;
+  onMeetingsPageChange: (page: MeetingsPage) => void;
   salesPage: SalesPage;
   onSalesPageChange: (page: SalesPage) => void;
   researchPage: ResearchPage;
@@ -71,6 +73,7 @@ export function Sidebar({loadHelpContent,
   enabledModules,
   environment,
   openedWorkbenchId,
+  meetingsPage, onMeetingsPageChange,
   salesPage,
   onSalesPageChange,
   researchPage,
@@ -222,6 +225,7 @@ export function Sidebar({loadHelpContent,
           {activeSection==='workbench'&&<>
             {openedWorkbenchId==='procurement'&&workbenchGroup('采购工作台',procurementPages,procurementNavigationPage(procurementPage),PROCUREMENT_PAGE_LABELS,onProcurementPageChange)}
             {openedWorkbenchId==='research'&&workbenchGroup('研发工作台',workbenchPages.research,researchPage,RESEARCH_PAGE_LABELS,onResearchPageChange)}
+            {openedWorkbenchId==='meetings'&&workbenchGroup('会议助手',workbenchPages.meetings,meetingsPage,MEETINGS_PAGE_LABELS,onMeetingsPageChange)}
             {openedWorkbenchId==='sales'&&workbenchGroup('销售工作台',workbenchPages.sales,salesPage,SALES_PAGE_LABELS,onSalesPageChange)}
           </>}
           {enabledModules.chat && !(activeSection==="workbench"&&openedWorkbenchId) && <>

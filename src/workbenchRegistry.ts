@@ -52,14 +52,25 @@ export const workbenches = [
     source: "研发产品成本、采购原料价格与报价参数",
     output: "可追溯的产品报价参考与测算记录",
   },
+  {
+    id: "meetings",
+    department: "会议项目",
+    title: "会议助手",
+    summary: "回听会议原话，确认会后分工，跟进反馈与验收。",
+    icon: FileText,
+    modules: ["会议记录", "会后草稿", "项目待办"],
+    source: "会议逐字稿与录音",
+    output: "会后分工与事项记录",
+  },
 ] as const;
 export type WorkbenchDefinition=(typeof workbenches)[number];
 export const workbenchPages={
  procurement:[{id:"dashboard",icon:LayoutDashboard},{id:"materials",icon:Database},{id:"distribution",icon:Columns2},{id:"batches",icon:PackageCheck}],
  research:[{id:"dashboard",icon:LayoutDashboard},{id:"materials",icon:Coins},{id:"products",icon:Database},{id:"formulas",icon:Columns2},{id:"history",icon:PackageCheck}],
+ meetings:[{id:"records",icon:FileText},{id:"tasks",icon:FolderKanban}],
  sales:[{id:"dashboard",icon:LayoutDashboard},{id:"calculate",icon:Calculator},{id:"estimator",icon:Sigma},{id:"quotes",icon:FileText}],
 } as const;
-export const workbenchLabels={management:"总经办工作台",procurement:"采购工作台",research:"研发工作台",sales:"销售工作台"} as const;
+export const workbenchLabels={management:"总经办工作台",procurement:"采购工作台",research:"研发工作台",sales:"销售工作台",meetings:"会议助手"} as const;
 export const workbenchSettings=workbenches.map(item=>({id:item.id,label:workbenchLabels[item.id],description:item.id==="management"?"成本经营分析":item.title}));
 export function procurementNavigationPage(page:ProcurementPage) {return page==="updates"?"materials":page==="history"?"batches":page;}
 export function workbenchContext(id:WorkbenchId,pages:{procurement:ProcurementPage;research:ResearchPage;sales:SalesPage}) {

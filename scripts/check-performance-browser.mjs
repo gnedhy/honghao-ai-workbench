@@ -31,6 +31,9 @@ async function mount(){
   }else if(kind==='research'){
     const {ResearchWorkbench}=await import('../../../src/workbenches/ResearchWorkbench');
     root.render(h(ResearchWorkbench,{accessLevel:2,userId:'performance-fixture',view:'full',page:'products',onPageChange:noop,onEnter:noop}));
+  }else if(kind==='meetings'){
+    const {default:MeetingsWorkbench}=await import('../../../src/workbenches/MeetingsWorkbench');
+    root.render(h(MeetingsWorkbench,{user:{id:'pilot',scope_levels:{meetings:2}},page:'tasks',changePage:noop,preview:false,onEnter:noop}));
   }else{
     const {SalesProductPicker}=await import('../../../src/workbenches/SalesProductPicker');
     root.render(h(Picker,{component:SalesProductPicker}));
@@ -97,13 +100,17 @@ try {
             assert.ok(size>0&&size<=200);
             return route.fulfill({json:{items:matches.slice((number-1)*size,number*size),total:matches.length,scope_total:all.length,page:number,page_size:size,owners:['合成负责人'],creation_owners:[],department_names:[],departments:[],pending:false}});
           }
+          if(url.pathname==='/api/workbenches/meetings' && request.method()==='GET'){
+            const tasks=Array.from({length:policy.fixture.meetingTasks},(_,i)=>({id:String(i),title:'事项 '+i,status:i%2?'active':'done',owner_id:'pilot',owner:'合成成员',due:'2026-12-08T17:00'}));
+            return route.fulfill({json:{meetings:[],members:[],tasks}});
+          }
           const reply = {
             '/api/workbenches/procurement/preferences': { ledger_columns: ['unit','latest_price','inventory_price','change','status'], history_view: 'batches', ledger_view: 'paged', ledger_page_size: 50 },
           }[url.pathname];
           if (request.method() !== 'GET' || !reply) { unexpected.push(url.pathname); return route.abort(); }
           return route.fulfill({ json: reply });
         });
-        await page.addInitScript(observeDOMMeasurement, { selector: kind === 'sales' ? '[data-cost-option]' : 'tbody tr', count: kind === 'sales' ? 100 : 50, property: 'perfReadyMs' });
+        await page.addInitScript(observeDOMMeasurement, { selector: kind === 'meetings' ? '.meeting-row' : kind === 'sales' ? '[data-cost-option]' : 'tbody tr', count: kind === 'meetings' ? policy.fixture.meetingTasks : kind === 'sales' ? 100 : 50, property: 'perfReadyMs' });
         await page.goto(origin + '?kind=' + kind);
         assert.equal(await page.title(), 'Workbench performance fixture');
         assert.equal(new URL(page.url()).searchParams.get('kind'), kind);
@@ -163,6 +170,17 @@ try {
   }
   await scenario('procurement-large-ledger', 'procurement', async (page, ready, filtered, paged) => ledger(page, ready, filtered, paged, '搜索原料', policy.fixture.procurementRows));
   await scenario('research-large-ledger', 'research', async (page, ready, filtered, paged) => ledger(page, ready, filtered, paged, '搜索产品内编', policy.fixture.researchRows));
+  await scenario('meetings-project-filter','meetings',async(page,ready,filtered)=>{
+    await page.waitForFunction(()=>Number.isFinite(window.perfReadyMs));
+    ready.push(await page.evaluate(()=>window.perfReadyMs));
+    const filter=page.getByRole('button',{name:'已关闭',exact:true});
+    await filter.evaluate(el=>el.setAttribute('data-meeting-filter','done'));
+    await page.evaluate(observeDOMMeasurement,{trigger:'[data-meeting-filter]',event:'click',selector:'.meeting-row',count:policy.fixture.meetingTasks/2,property:'perfFilterMs'});
+    await filter.click();
+    await page.waitForFunction(()=>Number.isFinite(window.perfFilterMs));
+    filtered.push(await page.evaluate(()=>window.perfFilterMs));
+    assert.equal(await page.locator('.meeting-row').count(),policy.fixture.meetingTasks/2);
+  });
   await scenario('sales-large-catalog', 'sales', async (page, ready, filtered) => {
     await page.waitForFunction(() => document.querySelectorAll('[data-cost-option]').length === 100);
     await page.waitForFunction(() => Number.isFinite(window.perfReadyMs));

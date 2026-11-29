@@ -22,7 +22,7 @@ INITIAL_ACCOUNT_PASSWORD = "123456"
 
 SCOPE_ACCESS_LEVELS = (2, 3, 4)
 AI_SCOPES = ("tasks", "library", "plugins", "skills", "mcp", "crm", "mes")
-SCOPE_IDS = ("management", "procurement", "research", "sales", "knowledge", *AI_SCOPES)
+SCOPE_IDS = ("management", "procurement", "research", "sales", "meetings", "knowledge", *AI_SCOPES)
 
 SYSTEM_ROLES: tuple[tuple[str, str], ...] = (
     (SYSTEM_ADMIN_ROLE_ID, "系统管理员"),
@@ -65,7 +65,7 @@ class IdentityStore:
         normalized_scopes = _validate_scope_levels(scope_levels or {})
         customized = is_system_admin and (ai_enabled is not None or scope_levels is not None)
         if is_system_admin:
-            normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in AI_SCOPES}
+            normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in (*AI_SCOPES, "meetings")}
         salt = os.urandom(16)
         password_hash = _hash_password(password, salt)
         user_id = str(uuid4())
@@ -312,7 +312,7 @@ class IdentityStore:
                     if ai_enabled is None:
                         ai_enabled = True
                 if normalized_scopes is not None:
-                    normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in AI_SCOPES}
+                    normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in (*AI_SCOPES, "meetings")}
                 connection.execute("UPDATE identity_users SET admin_ai_customized=true WHERE id=%s", (user_id,))
             elif role_changed:
                 connection.execute("UPDATE identity_users SET admin_ai_customized=false WHERE id=%s", (user_id,))

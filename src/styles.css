@@ -121,6 +121,8 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 .sliding-segments:has(> :nth-child(3)){--segment-count:3}
 .sliding-segments:has(> :nth-child(2)[aria-pressed=true]),.sliding-segments:has(> :nth-child(2) input:checked){--segment-index:1}
 .sliding-segments:has(> :nth-child(3)[aria-pressed=true]){--segment-index:2}
+.sliding-segments:has(> :nth-child(4)){--segment-count:4}
+.sliding-segments:has(> :nth-child(4)[aria-pressed=true]){--segment-index:3}
 .sliding-segments::before{content:"";position:absolute;z-index:0;left:3px;top:3px;bottom:3px;width:calc((100% - 6px - (var(--segment-count) - 1)*4px)/var(--segment-count));border-radius:6px;background:#fff;box-shadow:0 1px 3px rgba(28,34,38,.10),inset 0 0 0 1px rgba(218,223,227,.6);transform:translateX(calc(var(--segment-index)*(100% + 4px)));transition:transform 200ms var(--ease-out);pointer-events:none}
 .sliding-segments>button,.sliding-segments>label{position:relative;z-index:1;flex:1;white-space:nowrap;text-align:center}
 .sliding-segments>button[aria-pressed=true],.sliding-segments>label:has(input:checked){background:transparent!important;box-shadow:none!important}

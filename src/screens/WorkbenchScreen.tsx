@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2, ChevronRight, Database, FlaskConical, ShieldCh
 import { useEffect } from "react";
 import { TopBar, type ScreenChromeProps } from "../components/TopBar";
 import { WorkbenchModuleSlot } from "../workbenches/WorkbenchModuleSlot";
-import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, type ResearchPage, type SalesPage, type CurrentUser, type ProcurementPage, type WorkbenchId, type WorkbenchStatus } from "../types";
+import { MEETINGS_PAGE_LABELS, type MeetingsPage, PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, type ResearchPage, type SalesPage, type CurrentUser, type ProcurementPage, type WorkbenchId, type WorkbenchStatus } from "../types";
 
 
 import {workbenches,workbenchLabels,type WorkbenchDefinition} from "../workbenchRegistry";
@@ -17,6 +17,8 @@ type WorkbenchScreenProps = ScreenChromeProps & {
   onSelectedIdChange: (id: WorkbenchId) => void;
   openedWorkbenchId: WorkbenchId | null;
   onOpenedWorkbenchIdChange: (id: WorkbenchId | null) => void;
+  meetingsPage: MeetingsPage;
+  onMeetingsPageChange: (page: MeetingsPage) => void;
   salesPage: SalesPage;
   onSalesPageChange: (page: SalesPage) => void;
   researchPage: ResearchPage;
@@ -25,7 +27,7 @@ type WorkbenchScreenProps = ScreenChromeProps & {
   onProcurementPageChange: (page: ProcurementPage) => void;
 };
 
-export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, procurementPage, onProcurementPageChange, salesPage, onSalesPageChange, researchPage, onResearchPageChange, ...chrome }: WorkbenchScreenProps) {
+export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, procurementPage, onProcurementPageChange, meetingsPage, onMeetingsPageChange, salesPage, onSalesPageChange, researchPage, onResearchPageChange, ...chrome }: WorkbenchScreenProps) {
   const modes = new Map(statuses.map((status) => [status.id, status.mode]));
   const visibleWorkbenches = dataState === "ready"
     ? workbenches.filter((item) => {
@@ -50,7 +52,7 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
 
   return (
     <main className="app-main">
-      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" title="返回工作台首页" onClick={() => onOpenedWorkbenchIdChange(null)}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : subtitle} tabs={null} contextEnabled={false} />
+      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" title="返回工作台首页" onClick={() => onOpenedWorkbenchIdChange(null)}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : opened === "meetings" ? MEETINGS_PAGE_LABELS[meetingsPage] : subtitle} tabs={null} contextEnabled={false} />
       <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
         {!opened && <aside className="workspace-list-panel workbench-index">
           <div className="workspace-panel-title">
@@ -93,6 +95,7 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
                 title={selected.title}
                 currentUser={currentUser}
                 view={openedWorkbenchId === selected.id ? "full" : "preview"}
+                meetingsPage={meetingsPage} onMeetingsPageChange={onMeetingsPageChange}
                 salesPage={salesPage}
                 onSalesPageChange={onSalesPageChange}
                 researchPage={researchPage}
@@ -115,6 +118,7 @@ function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition 
   const [content,error,retry]=useStaticJson<typeof import('./prototypeContent.json')>(new URL('./prototypeContent.json?no-inline',import.meta.url).href);
   if(error)return <PageState error onRetry={retry}>示例内容读取失败，请重试。</PageState>;
   if(!content)return <WorkbenchLoading local title="正在读取示例…"/>;
+  if(selected.id === "meetings") return <PageState>会议试点尚未启用</PageState>;
   const example=content[selected.id];
   return (
     <article className="workbench-detail">
