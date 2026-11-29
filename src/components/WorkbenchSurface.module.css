@@ -454,7 +454,7 @@ button.materialLink::after {
 .movementUp { color: #a65f25; }
 .movementDown { color: #33745e; }
 .movementMuted { color: #687078; background: #f0f2f4; }
-.statusPill { display: inline-flex; align-items: center; padding: 3px 7px; border-radius: 999px; font-size: calc(10.5px + var(--ui-font-offset)); white-space: nowrap; }
+.statusPill { display: inline-flex; align-items: center; padding: 3px 7px; border-radius: 999px; background: var(--surface); font-size: calc(10.5px + var(--ui-font-offset)); white-space: nowrap; }
 .statusOk { color: #197a4b; background: rgba(25,154,90,.08); }
 .statusPending { color: #9a650f; background: rgba(232,154,32,.09); }
 .statusMissing { color: #a04444; background: rgba(176,63,63,.08); }

@@ -33,7 +33,7 @@ async function mount(){
     root.render(h(ResearchWorkbench,{accessLevel:2,userId:'performance-fixture',view:'full',page:'products',onPageChange:noop,onEnter:noop}));
   }else if(kind==='meetings'){
     const {default:MeetingsWorkbench}=await import('../../../src/workbenches/MeetingsWorkbench');
-    root.render(h(MeetingsWorkbench,{user:{id:'pilot',scope_levels:{meetings:2}},page:'tasks',changePage:noop,preview:false,onEnter:noop}));
+    root.render(h(MeetingsWorkbench,{user:{id:'pilot',scope_levels:{meetings:2}},page:'tasks',preview:false,onEnter:noop}));
   }else{
     const {SalesProductPicker}=await import('../../../src/workbenches/SalesProductPicker');
     root.render(h(Picker,{component:SalesProductPicker}));

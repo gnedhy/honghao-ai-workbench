@@ -31,6 +31,7 @@
     "src/components/ProfileDialog.tsx",
     "src/components/SettingsDialog.tsx",
     "src/components/Sidebar.tsx",
+    "src/components/WorkbenchSurface.module.css",
     "src/moduleAccess.ts",
     "src/screens/WorkbenchScreen.tsx",
     "src/styles.css",
