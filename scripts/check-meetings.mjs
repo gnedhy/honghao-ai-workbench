@@ -98,6 +98,8 @@ try {
   await run('meeting-two-organizers-conflict',async()=>{
     await open(org,first);await open(second,first);await listen(org,dialog(org));
     await button(dialog(org),'删除草稿').click();await danger(org,'确认删除','v02-delete-draft');
+    await expect(org.locator('button').filter({hasText:'确认删除'})).toHaveCount(1);
+    await expect(org.locator('dialog footer button[type=submit]')).toHaveText('保存草稿');
     await button(org.getByRole('alertdialog'),'取消删除').click();
     const old=first;first+=' 已核对';await dialog(org).getByLabel('事项标题').fill(first);await button(dialog(org),'保存草稿').click();
     await dialog(second).getByLabel('事项标题').fill(old+' 后存');
@@ -184,6 +186,7 @@ try {
   });
   await run('meeting-independent-acceptance',async()=>{
     const reviewer=await enter('review');await tasks(reviewer);await open(reviewer,first);await listen(reviewer,dialog(reviewer));
+    await expect(dialog(reviewer).locator('footer button').last()).toHaveText('通过验收');
     await button(dialog(reviewer),'退回补充').click();await danger(reviewer,'提交','v02-return');
     await dialog(reviewer).getByLabel('说明').fill('补充合成清单');await button(dialog(reviewer),'提交').click();
     const owner=await enter('owner');await tasks(owner);await open(owner,first);await button(dialog(owner),'提交完成').click();
