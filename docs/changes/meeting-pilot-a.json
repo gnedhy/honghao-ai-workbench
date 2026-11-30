@@ -12,7 +12,7 @@
   ],
   "schema": 1,
   "kind": "business",
-  "summary": "会议助手 A1–A5 隔离试点",
+  "summary": "会议助手 A 段及完整版第一批：项目概览、会议与分工台账",
   "modules": [
     "meetings"
   ],
@@ -37,7 +37,10 @@
     "src/styles.css",
     "src/types.ts",
     "src/workbenchRegistry.ts",
+    "src/workbenches/Meetings.module.css",
     "src/workbenches/MeetingsEditor.tsx",
+    "src/workbenches/MeetingsLedger.tsx",
+    "src/workbenches/MeetingsOverview.tsx",
     "src/workbenches/MeetingsTranscript.tsx",
     "src/workbenches/MeetingsWorkbench.tsx",
     "src/workbenches/WorkbenchModuleSlot.tsx",
@@ -53,7 +56,8 @@
       "tests/test_meetings.py::test_meeting_deletion_records_one_actor[True]",
       "tests/test_meetings.py::test_meeting_deletion_rolls_back_with_audit",
       "tests/test_meetings.py::test_meeting_dispatch_rollback_and_soft_delete",
-      "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+      "tests/test_meetings.py::test_browser_meeting_actual_consumers",
+      "tests/test_meetings.py::test_meeting_overview_visible_work"
     ],
     "node": [
       {

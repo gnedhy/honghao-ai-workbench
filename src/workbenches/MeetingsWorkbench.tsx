@@ -1,22 +1,28 @@
 import {useCallback,useEffect,useRef,useState} from "react";
+import {ArrowLeft,ArrowRight,Bell,LockKeyhole,Send,Trash2,Upload} from "lucide-react";
 import {fetchJson} from "../api";
-import {PageState,WorkbenchLoading} from "../components/WorkbenchLayout";
-import type {CurrentUser,MeetingsPage} from "../types";
+import {DashboardPanel,EmptyState,PageState,WorkbenchLoading} from "../components/WorkbenchLayout";
+import {MEETINGS_PAGE_LABELS,type CurrentUser,type MeetingsPage} from "../types";
 import {MeetingsEditor,type Editor} from "./MeetingsEditor";
 import {MeetingsTranscript} from "./MeetingsTranscript";
-import {base,statusNames,type Action,type Meeting,type Task,type TaskEvent,type Workspace} from "./meetingsModel";
+import {DraftPanel,Heading,RecordLedger,TaskLedger} from "./MeetingsLedger";
+import {MeetingsOverview} from "./MeetingsOverview";
+import {base,type Action,type Meeting,type Overview,type Task,type TaskEvent} from "./meetingsModel";
 import styles from "../components/WorkbenchSurface.module.css";
-import {ClipboardList,FileText,ChevronRight} from "lucide-react";
+import research from "./ResearchWorkbench.module.css";
+import css from "./Meetings.module.css";
 
-type Props={user:CurrentUser;page:MeetingsPage;preview:boolean;onEnter:()=>void};
-export default function MeetingsWorkbench({user,page,preview,onEnter}:Props) {
-  const [data,setData]=useState<Workspace|null>(null);
+const descriptions={overview:"查看项目进度、逾期与受阻事项，以及当前需要你处理的分工。",records:"查看项目会议记录、逐字原文与会后分工。",tasks:"补全共享草稿的分工，跟进已派发事项的反馈与验收。",analytics:"待办分析与会议分析尚未启用。",briefings:"项目简报的生成、审阅与发布尚未启用。",reminders:"站内提醒和未读角标尚未启用。"};
+type Props={user:CurrentUser;page:MeetingsPage;preview:boolean;onEnter:()=>void;onPage:(p:MeetingsPage)=>void};
+export default function MeetingsWorkbench({user,page,preview,onEnter,onPage}:Props) {
+  const [data,setData]=useState<Overview|null>(null);
   const [record,setRecord]=useState<Meeting|null>(null);
   const [editor,setEditor]=useState<Editor|null>(null);
   const [error,setError]=useState("");
-  const [filter,setFilter]=useState(0);
+  const [group,setGroup]=useState("");
+  const destination=useRef<{id?:string;group?:string}>({});
   const reads=useRef<AbortController|null>(null);
-  const level=user.scope_levels.meetings??0;
+  const organizer=(user.scope_levels.meetings??0)>=3;
   const read=useCallback(async <A,B,>(first:string,second:string|undefined,apply:(a:A,b:B|null)=>void)=>{
     reads.current?.abort();
     const request=new AbortController();
@@ -26,31 +32,37 @@ export default function MeetingsWorkbench({user,page,preview,onEnter}:Props) {
       const init={signal:request.signal};
       const [a,b]=await Promise.all([fetchJson<A>(base+first,init),second?fetchJson<B>(base+second,init):null]);
       if(!request.signal.aborted)apply(a,b);
-    } catch(e) {if(!request.signal.aborted)setError((e as Error).message);}
+    } catch(e) {if(!request.signal.aborted){setData(null);setRecord(null);setEditor(null);setError((e as Error).message);}}
   },[]);
-  const load=useCallback((id?:string)=>read<Workspace,Meeting>("",id&&"/records/"+id,(next,detail)=>{
+  const load=useCallback((id?:string)=>read<Overview,Meeting>("/overview",id&&"/records/"+id,(next,detail)=>{
     setData(next);setRecord(detail);
   }),[read]);
-  useEffect(()=>{setEditor(null);void load();return ()=>reads.current?.abort();},[load,page,user.id]);
+  useEffect(()=>{
+    setEditor(null);setRecord(null);
+    const next=destination.current;destination.current={};
+    setGroup(next.group??"");void load(next.id);
+    return ()=>reads.current?.abort();
+  },[load,page,user.id]);
+  const goRecord=(id:string)=>{if(page==="records")void load(id);else{destination.current={id};onPage("records");}};
   const openTask=(t:Task)=>read<Task&{history:TaskEvent[];actions:Action[]},Meeting>("/tasks/"+t.id,"/records/"+t.meeting_id,(item,source)=>{
     if(source)setEditor(item.status==="draft"?{kind:"draft",task:item,record:source,seq:item.cue_seq}:{kind:"item",task:{...t,...item},record:source,history:item.history,actions:item.actions});
   });
-  if(error) return <PageState error onRetry={()=>void load(record?.id)}>{error}</PageState>;
+  if(error) return <PageState error onRetry={()=>void load()}>{error}</PageState>;
   if(!data) return <WorkbenchLoading title="正在读取会议项目"/>;
-  const drafts=data.tasks.filter(t=>t.status==="draft");
-  const items=data.tasks.filter(t=>t.status!=="draft");
-  const list=(tasks:Task[])=>tasks.map(t=><button type="button" className="meeting-row workbench-list-item" key={t.id} onClick={()=>void openTask(t)}><ClipboardList size={16}/><span><strong>{t.title}</strong><em>{t.owner??"待明确负责人"} · {t.due?.slice(0,16).replace("T"," ")??"待明确截止时间"}</em><small><b className={styles.statusPill+" "+(t.status==="done"?styles.statusOk:t.status==="blocked"?styles.statusMissing:t.status==="draft"?"":styles.statusPending)}>{statusNames[t.status]}</b></small></span><ChevronRight size={15}/></button>);
-  return <article className="workbench-detail meeting-page">
-    <header className={styles.header}><div><small className={styles.eyebrow}>会议试点项目</small><h1>{preview?"会议助手":page==="tasks"?"项目待办":record?.title??"会议记录"}</h1></div>
-      {preview?<button className="primary-button" onClick={onEnter}>进入会议助手</button>:page==="records"&&level>=3&&<button className="primary-button" onClick={()=>setEditor({kind:"import"})}>导入会议</button>}</header>
-    {preview?<p>{data.meetings.length} 场会议 · {items.filter(t=>t.status!=="done").length} 项待跟进</p>:<>
-      {page==="records"?record?<><div className="audit-toolbar"><button className="secondary-button" onClick={()=>setRecord(null)}>返回会议列表</button>{level>=3&&!items.some(t=>t.meeting_id===record.id)&&<button className="secondary-button" onClick={()=>setEditor({kind:"deleteMeeting",record})}>删除会议</button>}</div>
-        <p>{record.date} · {record.cues.length} 段发言</p><MeetingsTranscript key={record.id} record={record} onDraft={level>=3?seq=>setEditor({kind:"draft",record,seq}):undefined}/>
-        <h2>会后分工</h2>{list(data.tasks.filter(t=>t.meeting_id===record.id))}</>:<>{data.meetings.map(m=><button className="meeting-row workbench-list-item" key={m.id} onClick={()=>void load(m.id)}><FileText size={17}/><span><strong>{m.title}</strong><em>{m.date} · {m.has_audio?"附录音":"文字记录"}</em></span><ChevronRight size={15}/></button>)}{!data.meetings.length&&<PageState>暂无会议记录</PageState>}</>:<>
-        {level>=3&&<section><header className="admin-section-heading"><h2>共享草稿</h2>{drafts.length>0&&<button className="primary-button" onClick={()=>setEditor({kind:"dispatch",tasks:drafts})}>派发前澄清</button>}</header>{list(drafts)}{!drafts.length&&<p>暂无待派发草稿</p>}</section>}
-        <h2>已派发事项</h2><div className={styles.moverSwitch} style={{width:"min(100%, 420px)"}} aria-label="事项筛选">{["项目全部","跟进中","已关闭","与我有关"].map((f,i)=><button key={f} style={{minHeight:34}} aria-pressed={filter===i} onClick={()=>setFilter(i)}>{f}</button>)}</div>
-        {list(items.filter(t=>filter===0||filter===1&&t.status!=="done"||filter===2&&t.status==="done"||filter===3&&[t.owner_id,t.reviewer_id,t.helper_id].includes(user.id)))}{!items.length&&<p>暂无已派发事项</p>}</>}
-    </>}
-    {editor&&<MeetingsEditor key={editor.kind+("task" in editor?editor.task?.id??"":"")} onEdit={openTask} editor={editor} data={data} actor={user.id} onClose={()=>setEditor(null)} onSaved={async id=>{setEditor(null);await load(id??(editor.kind==="deleteMeeting"?undefined:record?.id));}}/>}
+  const drafts=data.tasks.filter(t=>t.status==="draft"),items=data.tasks.filter(t=>t.status!=="draft");
+  const detail=page==="records"?record:null;
+  const enabled=["overview","records","tasks"].includes(page);
+  const importing=<button className="primary-button" onClick={()=>setEditor({kind:"import"})}><Upload size={15}/>导入会议</button>;
+  const dispatch=drafts.length>0&&<button className="primary-button" onClick={()=>setEditor({kind:"dispatch",tasks:drafts})}><Send size={15}/>派发前澄清</button>;
+  return <article className={"workbench-detail meeting-page "+css.page}>
+    {detail&&!preview&&<button className={research.back} onClick={()=>setRecord(null)}><ArrowLeft size={15}/>返回会议列表</button>}
+    <header className={styles.header}><div><small className={styles.eyebrow}>会议助手 · {enabled?"试点":"未启用"}　会议试点项目</small><h1>{preview?"会议助手":detail?.title??MEETINGS_PAGE_LABELS[page]}</h1><p>{preview?descriptions.overview:detail?`${detail.date} · ${detail.cues.length} 段发言 · ${detail.has_audio?"附录音":"文字记录"}`:descriptions[page]}</p></div>
+    <div className={styles.actions}>{preview?<button className="primary-button" onClick={onEnter}><ArrowRight size={15}/>进入会议助手</button>:<>
+    {page==="overview"&&<button className="secondary-button" onClick={()=>onPage("reminders")}><Bell size={15}/>站内提醒 · 未启用</button>}
+    {organizer&&!detail&&(page==="records"||page==="overview")&&importing}
+    {organizer&&detail&&!items.some(t=>t.meeting_id===detail.id)&&<button className="secondary-button settings-discard-action" onClick={()=>setEditor({kind:"deleteMeeting",record:detail})}><Trash2 size={15}/>删除会议</button>}</>}</div></header>
+    {preview?<p>{data.meetings.length} 场会议 · {data.issued-data.closed} 项待跟进</p>:!enabled?<DashboardPanel><EmptyState icon={LockKeyhole} title={MEETINGS_PAGE_LABELS[page]+" · 未启用"}/></DashboardPanel>:page==="overview"?<MeetingsOverview data={data} organizer={organizer} open={openTask} record={goRecord} ledger={g=>{destination.current={group:g};onPage("tasks");}}/>:page==="records"?detail?<><DashboardPanel><Heading title="会议原文与录音" detail={`${detail.cues.length} 段发言`}/><MeetingsTranscript key={detail.id} record={detail} onDraft={organizer?seq=>setEditor({kind:"draft",record:detail,seq}):undefined}/></DashboardPanel><TaskLedger key={detail.id} tasks={data.tasks.filter(t=>t.meeting_id===detail.id)} userId={user.id} data={data} open={openTask} title="会后分工"/></>:<RecordLedger records={data.meetings} open={goRecord}/>:<>
+    {organizer&&<DraftPanel tasks={drafts} action={dispatch} open={openTask}/>}<TaskLedger key={group} initial={group} includeDrafts={organizer} tasks={items} userId={user.id} data={data} open={openTask}/></>}
+    {editor&&<MeetingsEditor key={editor.kind+("task" in editor?editor.task?.id??"":"")} onEdit={openTask} editor={editor} data={data} actor={user.id} onClose={()=>setEditor(null)} onSaved={async id=>{setEditor(null);if(id&&page!=="records")goRecord(id);else await load(id??(editor.kind==="deleteMeeting"?undefined:detail?.id));}}/>}
   </article>;
 }

@@ -84,8 +84,8 @@ export type AuditEvent = {
   actor_name: string | null;
 };
 
-export type MeetingsPage = "records" | "tasks";
-export const MEETINGS_PAGE_LABELS = {records:"会议记录", tasks:"项目待办"} as const;
+export type MeetingsPage = "overview" | "records" | "tasks" | "analytics" | "briefings" | "reminders";
+export const MEETINGS_PAGE_LABELS = {overview:"项目概览", records:"会议记录", tasks:"项目待办", analytics:"统计分析", briefings:"AI 简报", reminders:"站内提醒"} as const;
 export type WorkbenchId = "management" | "procurement" | "research" | "sales" | "meetings";
 
 export type ProcurementPage = "dashboard" | "updates" | "materials" | "distribution" | "history" | "batches";

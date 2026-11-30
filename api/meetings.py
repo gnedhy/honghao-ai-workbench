@@ -2,7 +2,7 @@ import io
 import json
 import re
 import wave
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 from uuid import uuid4
 
@@ -28,6 +28,36 @@ def create_meetings_router(url, authorization):
     def workspace(request: Request):
         with access(url,request) as (cur,_,level):
             return read_workspace(cur,level)
+
+    @router.get("/overview")
+    def overview(request: Request):
+        with access(url,request) as (cur,actor,level):
+            workspace = read_workspace(cur,level)
+            # Deadlines are Shanghai wall-clock timestamps without a UTC offset.
+            now = cur.execute("SELECT now() AT TIME ZONE 'Asia/Shanghai' AS local_time").fetchone()["local_time"]
+            risks, mine = [], {}
+            closed = issued = 0
+            groups = {"pending": "accept", "acceptance": "pass", "adjustment": "approve", "draft": "dispatch"}
+            for row in workspace["tasks"]:
+                status, due, tid = row["status"], row["due"], row["id"]
+                issued += status != "draft"
+                closed += status == "done"
+                if status == "done":
+                    continue
+                if status != "draft" and (status == "blocked" or due <= now):
+                    risks.append(tid)
+                reasons = []
+                action = groups.get(status)
+                if action and action in available_actions(row,actor,level):
+                    reasons.append(action)
+                if status == "blocked" and row["helper_id"] == actor:
+                    reasons.append("help")
+                if status != "draft" and row["owner_id"] == actor and now < due <= now + timedelta(days=1):
+                    reasons.append("due_soon")
+                if reasons:
+                    mine[tid] = reasons
+            return {**workspace, "issued": issued, "closed": closed, "risks": risks, "mine": mine,
+                    "as_of": now, "recent": [m["id"] for m in workspace["meetings"][:5]]}
 
     @router.post("")
     def import_meeting(request: Request, title: Annotated[Title,Form()], date: Annotated[date,Form()],

@@ -100,9 +100,9 @@ try {
             assert.ok(size>0&&size<=200);
             return route.fulfill({json:{items:matches.slice((number-1)*size,number*size),total:matches.length,scope_total:all.length,page:number,page_size:size,owners:['合成负责人'],creation_owners:[],department_names:[],departments:[],pending:false}});
           }
-          if(url.pathname==='/api/workbenches/meetings' && request.method()==='GET'){
+          if(url.pathname==='/api/workbenches/meetings/overview' && request.method()==='GET'){
             const tasks=Array.from({length:policy.fixture.meetingTasks},(_,i)=>({id:String(i),title:'事项 '+i,status:i%2?'active':'done',owner_id:'pilot',owner:'合成成员',due:'2026-12-08T17:00'}));
-            return route.fulfill({json:{meetings:[],members:[],tasks}});
+            return route.fulfill({json:{meetings:[],members:[],tasks,issued:tasks.length,closed:tasks.length/2,risks:[],mine:{},recent:[]}});
           }
           const reply = {
             '/api/workbenches/procurement/preferences': { ledger_columns: ['unit','latest_price','inventory_price','change','status'], history_view: 'batches', ledger_view: 'paged', ledger_page_size: 50 },

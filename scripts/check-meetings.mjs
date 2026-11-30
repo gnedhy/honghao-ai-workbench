@@ -16,17 +16,18 @@ const dialog=p=>p.getByRole('dialog').last();
 const content=p=>p.locator('article.meeting-page');
 async function shot(p,name){await p.screenshot({path:out+'/'+name+'.png',animations:'disabled'});}
 async function danger(p,name,file){
-  const confirm=button(dialog(p),name);
+  const modal=p.getByRole('alertdialog');
+  const confirm=button(await modal.count()?modal:dialog(p),name);
   await expect(confirm).toHaveCSS('color','rgb(180, 35, 24)');
   await expect(confirm).toHaveCSS('border-radius','9px');
   assert.ok((await confirm.boundingBox()).height>=38);
   await shot(p,file);
 }
 async function fullRow(p){
-  const row=content(p).locator('.meeting-row').first();
-  const [width,parent]=await row.evaluate(el=>[el.offsetWidth,el.parentElement.clientWidth-
-    parseFloat(getComputedStyle(el.parentElement).paddingLeft)-parseFloat(getComputedStyle(el.parentElement).paddingRight)]);
-  assert.ok(width>=350 && Math.abs(width-parent)<=1);
+  const row=content(p).locator('table:has(tbody tr)').first();
+  const [width,parent,scroll]=await row.evaluate(el=>[el.parentElement.clientWidth,el.parentElement.parentElement.clientWidth,el.scrollWidth]);
+  assert.ok(width>=350 && Math.abs(width-parent)<=1 && scroll>=width);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   return width;
 }
 async function seekNativeTimeline(p){
@@ -62,7 +63,7 @@ async function enter(who){
 }
 async function navigate(p,name){const menu=button(p,'打开导航');if(await menu.isVisible())await menu.click();await button(p,name).click();}
 async function tasks(p){await navigate(p,'项目待办');await content(p).getByText('已派发事项',{exact:true}).waitFor();}
-async function open(p,name){await p.locator('.meeting-row').filter({has:p.getByText(name,{exact:true})}).click();await dialog(p).waitFor();}
+async function open(p,name){await button(p.locator('.meeting-row'),name).click();await dialog(p).waitFor();}
 async function choose(p,label,member){await dialog(p).locator('summary').and(p.getByLabel(label,{exact:true})).click();await button(dialog(p),member).click();}
 async function listen(p,scope){const player=scope.locator('audio');await scope.getByRole('button',{name:/回听原话 0:08/}).click();await expect.poll(()=>player.evaluate(el=>!el.paused&&el.currentTime>=8.5&&el.currentTime<14)).toBe(true);await player.evaluate(el=>el.pause());await expect(scope.getByText('录音暂时无法播放，请重试',{exact:true})).toHaveCount(0);}
 async function close(p){await button(dialog(p),'关闭').click();await expect(p.getByRole('dialog')).toHaveCount(0);}
@@ -86,7 +87,7 @@ try {
     await button(d,'导入').click();await listen(org,content(org));await shot(org,'01-import-listen');
     await expect(content(org).getByRole('navigation')).toHaveCount(0);
     await expect(button(org,'会议记录')).toHaveAttribute('aria-current','page');
-    const cue=content(org).locator('.personal-account-scope').nth(1);
+    const cue=content(org).locator('[data-cue]').nth(1);
     assert.equal(await cue.evaluate(el=>getComputedStyle(el).borderLeftColor),await cue.evaluate(el=>getComputedStyle(el).color));
     const draftLink=button(cue,'从此句建草稿'),listenLink=cue.getByRole('button',{name:/回听原话/});
     assert.ok(Math.abs((await draftLink.boundingBox()).y-(await listenLink.boundingBox()).y)<20);
@@ -97,7 +98,7 @@ try {
   await run('meeting-two-organizers-conflict',async()=>{
     await open(org,first);await open(second,first);await listen(org,dialog(org));
     await button(dialog(org),'删除草稿').click();await danger(org,'确认删除','v02-delete-draft');
-    await button(dialog(org),'取消删除').click();
+    await button(org.getByRole('alertdialog'),'取消删除').click();
     const old=first;first+=' 已核对';await dialog(org).getByLabel('事项标题').fill(first);await button(dialog(org),'保存草稿').click();
     await dialog(second).getByLabel('事项标题').fill(old+' 后存');
     const conflict=second.waitForResponse(r=>r.url().includes('/drafts/')&&r.request().method()==='PUT');
@@ -132,7 +133,7 @@ try {
     await complete.click();await button(org,'放弃修改').click();
     await expect(dialog(org).getByLabel('事项标题')).toHaveValue(prefix+' 待补全');
     await button(dialog(org),'删除草稿').click();await danger(org,'确认删除','v02-mobile-delete-draft');
-    await button(dialog(org),'确认删除').click();await expect(org.getByRole('dialog')).toHaveCount(0);
+    await button(org.getByRole('alertdialog'),'确认删除').click();await expect(org.getByRole('dialog')).toHaveCount(0);
     await org.setViewportSize({width:1280,height:860});await dispatch.click();
     for(const c of await chosen.all()) if(await c.isEnabled()) await c.setChecked((await c.locator('..').innerText()).includes(prefix));
     const labels=await d.locator('label:has(input:checked)').allTextContents();
@@ -160,7 +161,7 @@ try {
   });
   await run('meeting-mobile-feedback-and-discard',async()=>{
     const owner=await enter('owner');await owner.setViewportSize({width:390,height:844});
-    measurements.mobileRecordWidth=await fullRow(owner);await shot(owner,'v04-mobile-records');await tasks(owner);
+    await navigate(owner,'会议记录');measurements.mobileRecordWidth=await fullRow(owner);await shot(owner,'v04-mobile-records');await tasks(owner);
     measurements.mobileTaskWidth=await fullRow(owner);await shot(owner,'v04-mobile-tasks-v05-filter');
     const segments=content(owner).getByLabel('事项筛选');await button(segments,'与我有关').click();
     assert.deepEqual(await segments.evaluate(el=>['--segment-count','--segment-index'].map(k=>getComputedStyle(el).getPropertyValue(k).trim())),['4','3']);
@@ -180,7 +181,7 @@ try {
     await dialog(reviewer).getByLabel('说明').fill('补充合成清单');await button(dialog(reviewer),'提交').click();
     const owner=await enter('owner');await tasks(owner);await open(owner,first);await button(dialog(owner),'提交完成').click();
     await dialog(owner).getByLabel('说明').fill('已补充');await button(dialog(owner),'提交').click();
-    await open(reviewer,first);await button(dialog(reviewer),'通过验收').click();await button(dialog(reviewer),'提交').click();await open(reviewer,first);await expect(dialog(reviewer).getByText(/已关闭 ·/)).toBeVisible();await shot(reviewer,'07-accepted');
+    await open(reviewer,first);await button(dialog(reviewer),'通过验收').click();await button(dialog(reviewer),'提交').click();await open(reviewer,first);await expect(dialog(reviewer).getByText('已关闭',{exact:true})).toBeVisible();await shot(reviewer,'07-accepted');
   });
   await run('meeting-text-only-and-warm-reload',async()=>{
     await navigate(org,'会议记录');await button(content(org),'导入会议').click();
@@ -191,7 +192,7 @@ try {
     await expect(content(org).locator('audio')).toHaveCount(0);await expect(content(org).getByText(/回听原话/)).toHaveCount(0);
     const before=await org.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name).filter(s=>/MeetingsWorkbench-.*\.js/.test(s)));
     assert.equal(new Set(before).size,1);await org.reload();await button(org,'进入会议助手').click();
-    await openRecordAfterReload();await button(content(org),'删除会议').click();
+    await navigate(org,'会议记录');await openRecordAfterReload();await button(content(org),'删除会议').click();
     await danger(org,'确认删除','v02-delete-meeting');await button(dialog(org),'确认删除').click();
     await expect(content(org).locator('.meeting-row').filter({hasText:prefix+' 文字会'})).toHaveCount(0);
     async function openRecordAfterReload(){

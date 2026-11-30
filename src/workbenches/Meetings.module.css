@@ -1,0 +1,12 @@
+.page > :not(:first-child) { margin-top:14px; }
+.column,.form { display:flex; min-width:0; flex-direction:column; gap:14px; }
+.form { min-height:100%; }
+.form footer { margin-top:auto; }
+.ring,.ring strong { display:grid; place-items:center; width:96px; aspect-ratio:1; border-radius:50%; background:#edf0f1; }
+.ring strong { width:74px; background:white; }
+.tabs { width:min(100%,380px); }
+.tabs button { min-height:34px; }
+.page :global(.admin-form-actions) button { min-height:38px; }
+.cue { padding:10px; border-top:1px solid var(--border); }
+.cue button { min-height:28px; }
+.cue button:last-of-type:not(:first-of-type) { margin-left:auto; }

@@ -69,7 +69,8 @@ def history(cur, task_id):
 
 def read_workspace(cur, level):
     meetings = cur.execute("""
-        SELECT id,title,date,duration,media_ref IS NOT NULL AS has_audio FROM meeting
+        SELECT id,title,date,duration,media_ref IS NOT NULL AS has_audio,
+               (SELECT count(*) FROM meeting_cue WHERE meeting_id=meeting.id) AS cue_count FROM meeting
         WHERE project_id=%s AND deleted_at IS NULL ORDER BY date DESC,id""", (PILOT,)).fetchall()
     tasks = cur.execute("""
         SELECT t.*,o.display_name AS owner,r.display_name AS reviewer FROM meeting_task t

@@ -66,6 +66,40 @@ def advance(p,actor,tid,action,dest,**data):
     return after
 
 
+def test_meeting_overview_visible_work(pilot):
+    p = pilot
+    pending, adjustment, blocked, acceptance, closed, shared = [draft(p) for _ in range(6)]
+    for tid in (pending, adjustment, blocked, acceptance, closed):
+        advance(p, "org", tid, "dispatch", "pending")
+    advance(p, "owner", adjustment, "adjust", "adjustment", due="2026-12-11T10:00", reason="合成调整")
+    for tid in (blocked, acceptance, closed):
+        advance(p, "owner", tid, "accept", "active")
+    advance(p, "owner", blocked, "blocked", "blocked", reason="待补资料", helper_id=p.ids["review"])
+    for tid in (acceptance, closed):
+        advance(p, "owner", tid, "complete", "acceptance", reason="已提交")
+    advance(p, "review", closed, "pass", "done")
+    with transaction(p.url,write=True) as connection:
+        connection.execute("UPDATE meeting_task SET due = date_trunc('hour', now() AT TIME ZONE 'Asia/Shanghai') "
+                           "+ CASE WHEN id=%s THEN interval '2 hours' ELSE interval '-1 day' END", (pending,))
+    for actor, expected in {
+        "org": {adjustment: ["approve"], shared: ["dispatch"]},
+        "manager": {adjustment: ["approve"], shared: ["dispatch"]},
+        "owner": {pending: ["accept", "due_soon"]},
+        "review": {blocked: ["help"], acceptance: ["pass"]},
+    }.items():
+        view = p.clients[actor].get(BASE+"/overview").json()
+        ledger = p.clients[actor].get(BASE).json()
+        assert view["tasks"] == ledger["tasks"]
+        if actor in ("org", "manager"):
+            assert shared in [t["id"] for t in view["tasks"]]
+        else:
+            assert shared not in str(view)
+        assert (view["issued"], view["closed"], set(view["risks"])) == (5, 1, {blocked, acceptance, adjustment})
+        assert view["mine"] == expected
+        assert view["recent"] == [p.mid] and view["meetings"][0]["cue_count"] == 2
+    assert_denied(p,"other","GET",BASE+"/overview")
+
+
 def test_meeting_state_matrix(pilot):
     p=pilot
     tid=draft(p)

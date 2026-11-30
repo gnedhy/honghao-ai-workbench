@@ -1,14 +1,19 @@
-import {useState,type ReactNode} from "react";
+import {useRef,useState,type ReactNode} from "react";
 import {fetchJson} from "../api";
 import {Drawer} from "../components/Drawer";
-import {useUnsavedChanges} from "../components/Interaction";
+import {DiscardChangesDialog,useUnsavedChanges} from "../components/Interaction";
 import {FormFooter} from "../components/WorkbenchLayout";
 import {WorkbenchOptionMenu} from "../components/WorkbenchMenus";
+import {Check,Clock3,PenLine,RefreshCw,Send,Trash2,Upload,X} from "lucide-react";
+import sales from "./SalesWorkbench.module.css";
+import css from "./Meetings.module.css";
+import {Status} from "./MeetingsLedger";
 import {MeetingsTranscript} from "./MeetingsTranscript";
-import {actionNames,base,save,statusNames,type Action,type Meeting,type Task,type TaskEvent,type Workspace} from "./meetingsModel";
+import {actionNames,base,save,type Action,type Meeting,type Task,type TaskEvent,type Workspace} from "./meetingsModel";
 
 export type Editor = {kind:"import"} | {kind:"draft";record:Meeting;seq:number;task?:Task} | {kind:"item";record:Meeting;task:Task;history:TaskEvent[];actions:Action[]} | {kind:"dispatch";tasks:Task[]} | {kind:"deleteMeeting";record:Meeting};
 export function MeetingsEditor({editor,data,actor,onClose,onSaved,onEdit}:{editor:Editor;data:Workspace;actor:string;onClose:()=>void;onEdit:(task:Task)=>Promise<void>;onSaved:(id?:string)=>Promise<void>}) {
+  const form=useRef<HTMLFormElement>(null);
   const task="task" in editor ? editor.task : undefined;
   const [title,setTitle]=useState(task?.title??"");
   const [day,setDay]=useState(task?.due?.slice(0,10)??"");
@@ -33,7 +38,7 @@ export function MeetingsEditor({editor,data,actor,onClose,onSaved,onEdit}:{edito
   const options=data.members.map(m=>({value:m.id,label:m.display_name}));
   const changeOption=(change:(v:string)=>void)=>(v:string)=>{change(v);setDirty(true);};
   const people=(label:string,value:string,change:(v:string)=>void,exclude="")=><label>{label}<WorkbenchOptionMenu label={label} value={value} options={[{value:"",label:"未指定"},...options.filter(o=>o.value!==exclude)]} onSelect={changeOption(change)}/></label>;
-  const deadline=<div className="admin-form-grid"><label>截止日期<input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label><label>整点<WorkbenchOptionMenu label="整点" value={hour} options={Array.from({length:24},(_,i)=>{const h=String(i).padStart(2,"0");return {value:h,label:h+":00"};})} onSelect={changeOption(setHour)}/></label></div>;
+  const deadline=<div className={sales.quoteOverview}><label>截止日期<input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label><label>整点<WorkbenchOptionMenu label="整点" value={hour} options={Array.from({length:24},(_,i)=>{const h=String(i).padStart(2,"0");return {value:h,label:h+":00"};})} onSelect={changeOption(setHour)}/></label></div>;
   const heading=editor.kind==="import"?"导入会议":editor.kind==="dispatch"?"派发前澄清":editor.kind==="deleteMeeting"?"删除会议":editor.kind==="draft"?(task?"编辑共享草稿":"新建共享草稿"):task!.title;
   async function submit(formElement:HTMLFormElement) {
     if(busy || stale) return;
@@ -71,20 +76,28 @@ export function MeetingsEditor({editor,data,actor,onClose,onSaved,onEdit}:{edito
     const missing=[!t.owner_id&&"待明确负责人",!t.due&&"待明确截止时间"].filter(Boolean).join("、");
     return <div key={t.id} className="audit-toolbar">
       <label className="account-workbench-controls"><input type="checkbox" checked={selected.includes(t)} disabled={Boolean(missing)} onChange={e=>setSelected(e.target.checked?[...selected,t]:selected.filter(r=>r!==t))}/><span>{t.title} · {missing||"可派发"}</span></label>
-      {missing&&<button type="button" className="secondary-button" onClick={async()=>{if(await leave.request())await onEdit(t);}}>补全分工</button>}
+      {missing&&<button type="button" className="secondary-button" onClick={async()=>{if(await leave.request())await onEdit(t);}}><PenLine size={14}/>补全分工</button>}
     </div>;
   });
-  else if(editor.kind==="draft") fields=<><MeetingsTranscript record={editor.record} seq={editor.seq}/><label>事项标题<input value={title} required maxLength={100} onChange={e=>setTitle(e.target.value)}/></label>{people("负责人",owner,v=>{setOwner(v);if(v===reviewer)setReviewer("");})}{deadline}<label>承接方式<WorkbenchOptionMenu label="承接方式" value={mode} options={[{value:"confirm",label:"先确认承接"},{value:"direct",label:"直接执行"}]} onSelect={changeOption(setMode)}/></label>{people("验收人",reviewer,setReviewer,owner)}{task && <button type="button" className="secondary-button" onClick={()=>setDeleting(!deleting)}>{deleting?"取消删除":"删除草稿"}</button>}</>;
-  else fields=<><p>{statusNames[editor.task.status]} · {editor.task.owner??"未指定"} · {editor.task.due?.slice(0,16).replace("T"," ")}</p><MeetingsTranscript record={editor.record} seq={editor.task.cue_seq}/>
-    <h3>事项记录</h3>{editor.history.map((e,i)=><p key={i}><strong>{actionNames[e.kind as Action]??({create:"新建草稿",edit:"编辑草稿"}[e.kind])}</strong> · {e.actor} · {e.at.slice(0,10)} {e.payload.reason} {e.payload.due?.slice(0,16).replace("T"," ")}</p>)}
+  else if(editor.kind==="draft") fields=<><section className={sales.drawerSection}><h3>会议原话依据</h3><MeetingsTranscript record={editor.record} seq={editor.seq}/></section><label>事项标题<input value={title} required maxLength={100} onChange={e=>setTitle(e.target.value)}/></label><div className={sales.quoteOverview}>{people("负责人",owner,v=>{setOwner(v);if(v===reviewer)setReviewer("");})}{people("验收人",reviewer,setReviewer,owner)}</div>{deadline}<label>承接方式<WorkbenchOptionMenu label="承接方式" value={mode} options={[{value:"confirm",label:"先确认承接"},{value:"direct",label:"直接执行"}]} onSelect={changeOption(setMode)}/></label></>;
+  else fields=<><div className={sales.quoteOverview}><div><span>事项状态</span><Status task={editor.task}/></div>{[
+    ["负责人",editor.task.owner],["截止时间",editor.task.due?.slice(0,16).replace("T"," ")],["验收人",editor.task.reviewer],
+    ["协助人",data.members.find(m=>m.id===editor.task.helper_id)?.display_name],["来源会议",editor.record.title]
+  ].map(([label,value])=><div key={label}><span>{label}</span><strong>{value??"未指定"}</strong></div>)}</div>
+    <section className={sales.drawerSection}><h3>会议原话依据</h3><MeetingsTranscript record={editor.record} seq={editor.task.cue_seq}/></section>
+    <section className={sales.drawerSection+" "+sales.quoteTimeline}><h3>事项记录 · {editor.history.length} 条</h3>{editor.history.map((e,i)=><div key={i}><Clock3 size={14}/><span><strong>{actionNames[e.kind as Action]??({create:"新建草稿",edit:"编辑草稿"}[e.kind])} · {e.actor}</strong><small>{e.payload.reason} {e.payload.due?.slice(0,16).replace("T"," ")}</small></span><time>{new Date(e.at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false})}</time></div>)}</section>
     {editor.task.proposed_due&&<p>建议截止时间 {editor.task.proposed_due.replace("T"," ")}</p>}
-    {!action?<div className="audit-toolbar">{editor.actions.map(a=><button className="secondary-button" type="button" key={a} onClick={()=>setAction(a)}>{actionNames[a]}</button>)}</div>:<>
-      <h3>{actionNames[action]}</h3>{action==="reassign" && people("新负责人",owner,setOwner,reviewer)}{changingDue&&deadline}
+    {action&&<><h3>{actionNames[action]}</h3>{action==="reassign" && people("新负责人",owner,setOwner,reviewer)}{changingDue&&deadline}
       {requestingHelp&&people("请人协助",helper,setHelper,actor)}
-      <label>说明<textarea value={reason} maxLength={1500} onChange={e=>setReason(e.target.value)}/></label></>}
+      <label>说明<textarea autoFocus value={reason} maxLength={1500} onChange={e=>setReason(e.target.value)}/></label></>}
   </>;
-  return <><Drawer title={heading} onClose={onClose} busy={busy} beforeClose={leave.request}>{close=><form className={editor.kind==="dispatch"?"settings-activation":"admin-form-grid"} style={{width:"100%",gridTemplateColumns:"minmax(0,1fr)"}} onChange={()=>setDirty(true)} onSubmit={e=>{e.preventDefault();void submit(e.currentTarget);}}>{fields}
-    <FormFooter status={error&&<span role="alert">{error}</span>}><button type="button" className="secondary-button" disabled={busy} onClick={close}>关闭</button>
-    {stale&&<button type="button" className="secondary-button" onClick={async()=>{if(await leave.request())await onSaved();}}>重新加载</button>}
-    {(editor.kind!=="item"||action)&&<button type="submit" className={confirmingDelete||action==="return"?"secondary-button settings-discard-action":"primary-button"} disabled={busy||stale||editor.kind==="dispatch"&&!selected.length}>{busy?"正在保存":confirmingDelete?"确认删除":editor.kind==="dispatch"?"派发选中事项":editor.kind==="import"?"导入":action?"提交":"保存草稿"}</button>}</FormFooter></form>}</Drawer>{leave.confirmation}</>;
+  const primary=editor.kind==="item"?["accept","approve","pass","complete","progress","reopen"].find(a=>editor.actions.includes(a as Action)):null;
+  return <><Drawer title={heading} label={editor.kind==="draft"?"项目待办 · 共享草稿":editor.kind==="item"?"项目待办 · 事项详情":"会议试点项目"} className={sales.productDrawer}
+    titleAction={editor.kind==="draft"&&task&&<button type="button" aria-label="删除草稿" title="删除草稿" className="icon-button settings-discard-action" disabled={busy||stale} onClick={()=>setDeleting(true)}><Trash2 size={16}/></button>}
+    onClose={onClose} busy={busy} beforeClose={leave.request}>{close=><form ref={form} className={css.form+(editor.kind==="dispatch"?" settings-activation":" admin-form-grid")} onChange={()=>setDirty(true)} onSubmit={e=>{e.preventDefault();void submit(e.currentTarget);}}>{fields}
+    <FormFooter className={sales.drawerFooter} status={error&&<span role="alert">{error}</span>}><button type="button" className="secondary-button" disabled={busy} onClick={close}><X size={14}/>关闭</button>
+    {stale&&<button type="button" className="secondary-button" onClick={async()=>{if(await leave.request())await onSaved();}}><RefreshCw size={14}/>重新加载</button>}
+    {editor.kind==="item"&&!action&&editor.actions.map(a=><button className={a===primary?"primary-button":"secondary-button"+(a==="return"?" settings-discard-action":"")} type="button" key={a} onClick={()=>setAction(a)}>{a===primary?<Check size={14}/>:<PenLine size={14}/>} {actionNames[a]}</button>)}
+    {(editor.kind!=="item"||action)&&<button type="submit" className={confirmingDelete||action==="return"?"secondary-button settings-discard-action":"primary-button"} disabled={busy||stale||editor.kind==="dispatch"&&!selected.length}>{confirmingDelete?<Trash2 size={14}/>:editor.kind==="dispatch"?<Send size={14}/>:editor.kind==="import"?<Upload size={14}/>:<Check size={14}/>} {busy?"正在保存":confirmingDelete?"确认删除":editor.kind==="dispatch"?"派发选中事项":editor.kind==="import"?"导入":action?"提交":"保存草稿"}</button>}</FormFooter></form>}</Drawer>
+    {deleting&&<DiscardChangesDialog title="删除共享草稿？" description={task?.title} cancelLabel="取消删除" confirmLabel="确认删除" disabled={busy} confirmDisabled={stale} onCancel={()=>setDeleting(false)} onDiscard={()=>{if(form.current)void submit(form.current);}}>{error&&<p role="alert">{error}</p>}</DiscardChangesDialog>}{leave.confirmation}</>;
 }

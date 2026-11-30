@@ -171,10 +171,7 @@
       "entry": "src/workbenches/MeetingsWorkbench.tsx",
       "pageType": "MeetingsPage",
       "pageLabels": "MEETINGS_PAGE_LABELS",
-      "pages": [
-        "records",
-        "tasks"
-      ],
+      "pages": ["overview", "records", "tasks", "analytics", "briefings", "reminders"],
       "owner": "会议项目维护者",
       "permissions": "独立会议等级、账号暂停与事项关系在服务端核验；拒绝在事务外审计",
       "data": "0055 预设会议项目、录音、逐字稿、带版本的事项和只追加事件",

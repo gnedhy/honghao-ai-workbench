@@ -1,5 +1,7 @@
 // @ts-expect-error Build helper is native ESM.
 import {staticCssImports} from "./scripts/css-module-bindings.mjs";
+// @ts-expect-error Build helper is native ESM.
+import {chartHelpers} from "./scripts/chart-helpers.mjs";
 import { readdirSync } from "node:fs";
 import { relative } from "node:path";
 import { createRequire } from "node:module";
@@ -34,11 +36,25 @@ const chromeIcons = new Set([
   "undo-2", "upload", "user-round", "users", "wand-sparkles", "workflow",
   "chevron-first", "x",
 ]);
+// The font preference is set on html. Compute each shared type size once there.
+const typeSizes = [9,9.5,10,10.5,11,11.5,12,12.5,13,13.5,14,14.5,15,15.5,16,17,18,19,20,21,22,24,26,28,29,30];
+const typeToken = (px:number) => "--f"+String(px).replace(".", "_");
 const require = createRequire(import.meta.url);
 let chromeSprite: string;
 
 export default defineConfig({
-  plugins: [react(), {
+  plugins: [react(), chartHelpers, {
+    name: "shared-font-sizes", enforce: "pre", apply: "build",
+    transform(code,id) {
+      const file=id.replaceAll("\\","/");
+      if (!file.includes("/src/") || !file.endsWith(".css")) return;
+      const result=code.replace(/calc\(([\d.]+)px\s*\+\s*var\(--ui-font-offset\)\)/g, (expression,n) =>
+        typeSizes.includes(Number(n)) ? "var("+typeToken(Number(n))+")" : expression);
+      if (file.endsWith("/src/styles.css")) return result+"\n:root{"+typeSizes.map(px =>
+        typeToken(px)+":calc("+px+"px + var(--ui-font-offset))").join(";")+"}";
+      return result;
+    },
+  }, {
     name: "static-css-module-bindings",
     enforce: "pre",
     apply: "build",

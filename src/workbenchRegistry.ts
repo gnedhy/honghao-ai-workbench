@@ -1,4 +1,4 @@
-import {ChartNoAxesCombined,Boxes,FlaskConical,BadgeDollarSign,PenLine,LibraryBig,WandSparkles,PanelsTopLeft,FolderKanban,LayoutDashboard,Database,Columns2,PackageCheck,Coins,Calculator,Sigma,FileText} from "lucide-react";
+import {ChartNoAxesCombined,Boxes,FlaskConical,BadgeDollarSign,PenLine,LibraryBig,WandSparkles,PanelsTopLeft,FolderKanban,LayoutDashboard,Database,Columns2,PackageCheck,Coins,Calculator,Sigma,FileText,Bell} from "lucide-react";
 import {PROCUREMENT_PAGE_LABELS,RESEARCH_PAGE_LABELS,SALES_PAGE_LABELS,type WorkbenchId,type ProcurementPage,type ResearchPage,type SalesPage} from "./types";
 export const sectionNavigation=[
  {id:"chat",label:"新聊天",description:"对话、工作模式及会话侧栏",icon:PenLine},
@@ -67,7 +67,7 @@ export type WorkbenchDefinition=(typeof workbenches)[number];
 export const workbenchPages={
  procurement:[{id:"dashboard",icon:LayoutDashboard},{id:"materials",icon:Database},{id:"distribution",icon:Columns2},{id:"batches",icon:PackageCheck}],
  research:[{id:"dashboard",icon:LayoutDashboard},{id:"materials",icon:Coins},{id:"products",icon:Database},{id:"formulas",icon:Columns2},{id:"history",icon:PackageCheck}],
- meetings:[{id:"records",icon:FileText},{id:"tasks",icon:FolderKanban}],
+ meetings:[{id:"overview",icon:LayoutDashboard},{id:"records",icon:FileText},{id:"tasks",icon:FolderKanban},{id:"analytics",icon:ChartNoAxesCombined,inactive:true},{id:"briefings",icon:LibraryBig,inactive:true},{id:"reminders",icon:Bell,inactive:true}],
  sales:[{id:"dashboard",icon:LayoutDashboard},{id:"calculate",icon:Calculator},{id:"estimator",icon:Sigma},{id:"quotes",icon:FileText}],
 } as const;
 export const workbenchLabels={management:"总经办工作台",procurement:"采购工作台",research:"研发工作台",sales:"销售工作台",meetings:"会议助手"} as const;

@@ -173,8 +173,8 @@ export function Sidebar({loadHelpContent,
       <Icon size={section?15:18} strokeWidth={section&&openedWorkbenchId==='sales'?2:1.7} aria-hidden="true"/><span>{label}</span>
     </button>
   );
-  function workbenchGroup<T extends string>(title:string,pages:readonly {id:T;icon:LucideIcon}[],current:T,labels:Record<T,string>,select:(id:T)=>void) {
-    return <SidebarGroup title={title}>{pages.map(({id,icon})=>navLink(labels[id],icon,current===id,()=>{select(id);onMobileClose();},true))}</SidebarGroup>;
+  function workbenchGroup<T extends string>(title:string,pages:readonly {id:T;icon:LucideIcon;inactive?:boolean}[],current:T,labels:Record<T,string>,select:(id:T)=>void) {
+    return <SidebarGroup title={title}>{pages.map(({id,icon,inactive})=>navLink(labels[id]+(inactive?" · 未启用":""),icon,current===id,()=>{select(id);onMobileClose();},true))}</SidebarGroup>;
   }
 
   const recentConversations = [...conversations].reverse().filter(row=>!row.archived);

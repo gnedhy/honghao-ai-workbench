@@ -18,6 +18,7 @@ type WorkbenchScreenProps = ScreenChromeProps & {
   openedWorkbenchId: WorkbenchId | null;
   onOpenedWorkbenchIdChange: (id: WorkbenchId | null) => void;
   meetingsPage: MeetingsPage;
+  onMeetingsPageChange: (page: MeetingsPage) => void;
   salesPage: SalesPage;
   onSalesPageChange: (page: SalesPage) => void;
   researchPage: ResearchPage;
@@ -26,7 +27,7 @@ type WorkbenchScreenProps = ScreenChromeProps & {
   onProcurementPageChange: (page: ProcurementPage) => void;
 };
 
-export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, procurementPage, onProcurementPageChange, meetingsPage, salesPage, onSalesPageChange, researchPage, onResearchPageChange, ...chrome }: WorkbenchScreenProps) {
+export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, procurementPage, onProcurementPageChange, meetingsPage, onMeetingsPageChange, salesPage, onSalesPageChange, researchPage, onResearchPageChange, ...chrome }: WorkbenchScreenProps) {
   const modes = new Map(statuses.map((status) => [status.id, status.mode]));
   const visibleWorkbenches = dataState === "ready"
     ? workbenches.filter((item) => {
@@ -94,14 +95,14 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
                 title={selected.title}
                 currentUser={currentUser}
                 view={openedWorkbenchId === selected.id ? "full" : "preview"}
-                meetingsPage={meetingsPage}
+                meetingsPage={meetingsPage} onMeetingsPageChange={onMeetingsPageChange}
                 salesPage={salesPage}
                 onSalesPageChange={onSalesPageChange}
                 researchPage={researchPage}
                 onResearchPageChange={onResearchPageChange}
                 procurementPage={procurementPage}
                 onProcurementPageChange={onProcurementPageChange}
-                onEnter={() => onOpenedWorkbenchIdChange(selected.id)}
+                onEnter={() => { if (selected.id === "meetings") onMeetingsPageChange("overview"); onOpenedWorkbenchIdChange(selected.id); }}
               />
             : <PrototypeWorkbenchDetail selected={selected} />}
       </section>
