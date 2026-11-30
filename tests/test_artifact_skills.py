@@ -42,7 +42,7 @@ def test_adapted_catalog_is_separate_and_contains_real_workflow():
     rows=catalog(str(uuid4()))
     for slug,module in [('documents','docx'),('presentations','pptx')]:
         row=next(r for r in rows if r['slug']==slug)
-        assert row['adapted'] and row['builtin'] and not row['official'] and not row['enabled']
+        assert row['adapted'] and row['builtin'] and not row['official'] and row['enabled']
         skill=base64.b64decode(row['files']['SKILL.md']).decode()
         assert module in skill and 'render.py' in skill and 'outputs/' in skill
         assert set(row['files'])=={'SKILL.md','create.py','render.py','convert.py','assets/plugin-icon.png'}

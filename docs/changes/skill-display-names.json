@@ -1,24 +1,29 @@
 {
   "schema": 1,
-  "kind": "presentation",
-  "summary": "插件列表、详情和工作选用记录使用 Documents 和 Presentations 作为内置技能名称。",
+  "kind": "business",
+  "summary": "四个内置技能随技能权限启用。员工创建的技能首次保存后可用，随后可由本人停用或恢复。",
   "modules": ["chat", "tasks"],
-  "files": ["api/skill_catalog.py", "api/workspace_skills.py", "src/chat/Skills.tsx"],
+  "files": ["api/skill_catalog.py", "api/workspace_skills.py", "api/codex_runtime.py", "src/chat/Skills.tsx", "src/chat/WorkspaceFiles.tsx"],
   "consumers": ["src/chat/Skills.tsx", "api/native_skills.py"],
-  "permissions": "技能所属账号、项目范围和启用条件沿用原规则。",
-  "data": "以稳定的内置技能 ID 识别显示名称，用户上传的名称和历史运行快照按原值展示。",
-  "lifecycle": "读取目录、详情或创建新的工作快照时使用当前内置名称。",
+  "permissions": "内置技能只对有技能模块权限的员工开放。员工可管理自己的个人及项目技能，工作运行持续校验当前权限。",
+  "data": "使用现有内置目录，沿用工作开始时的技能快照。自建技能首次保存为启用。",
+  "lifecycle": "工作模式按账号和当前项目装载可用技能，普通聊天沿用原工具配置。",
   "exits": "详情抽屉沿用关闭和焦点返回行为。",
-  "compatibility": "曾保存旧名称的账号可直接看到新名称，保留原技能版本和开关状态。",
-  "recovery": "回退应用版本即可恢复原显示名称。",
+  "compatibility": "内置技能按固定 ID 显示现名，历史任务继续保留原始快照。自建技能的既有开关和同名上传均按原值保留。",
+  "recovery": "应用可回退至此前版本；员工已保存的个人选择保存在原表中。",
   "verification": {
     "api": [
       "tests/test_workspace_skills.py::test_official_catalog_is_owned_and_pinned",
       "tests/test_workspace_skills.py::test_saved_builtin_titles_follow_catalog_without_renaming_uploaded_skills",
       "tests/test_workspace_skills.py::test_builtin_refresh_preserves_frozen_run",
-      "tests/test_artifact_skills.py::test_adapted_catalog_is_separate_and_contains_real_workflow"
+      "tests/test_artifact_skills.py::test_adapted_catalog_is_separate_and_contains_real_workflow",
+      "tests/test_ai_runtime.py::test_runtime_rechecks_skill_removal_and_changes_context",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
     ],
     "node": [],
-    "browser": []
+    "browser": [
+      {"file":"scripts/check-workspace-modes.mjs","id":"h06-modes-desktop","apiTest":"tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"},
+      {"file":"scripts/check-workspace-modes.mjs","id":"h06-modes-mobile","apiTest":"tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"}
+    ]
   }
 }

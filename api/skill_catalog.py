@@ -14,6 +14,10 @@ METADATA={
     'pdf':('PDF','读取、生成和检查 PDF，关注页面排版与渲染效果。','需要受控 PDF 运行库、页面渲染工具和可嵌入的中文字体。','assets/pdf.png'),
 }
 
+def digest(files):
+    """Stable package digest used by both saved and release-provided skills."""
+    return hashlib.sha256(json.dumps(files,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
 @lru_cache
 def packages():
     result=[]
@@ -29,8 +33,8 @@ def packages():
             adapter=ROOT.parent/'adapted_skills'
             files={'create.py':base64.b64encode((adapter/slug/'create.py').read_bytes()).decode(),icon:files[icon],'SKILL.md':base64.b64encode((adapter/slug/'SKILL.md').read_bytes()).decode(),
                    **{name:base64.b64encode((adapter/name).read_bytes()).decode() for name in ('render.py','convert.py')}}
-        result.append(dict(slug=slug,title=title,description=description,requirements=requirements,icon=icon,source=source['source'],files=files,adapted=adapted))
+        result.append(dict(slug=slug,title=title,description=description,requirements=requirements,icon=icon,source=source['source'],files=files,sha256=digest(files),adapted=adapted))
     return result
 
 def catalog(actor):
-    return [dict(row,id=str(uuid5(UUID(actor),('adapted/' if row['adapted'] else 'openai/')+row['slug'])),project_id=None,revision=1,enabled=False,official=not row['adapted'],builtin=True) for row in packages()]
+    return [dict(row,id=str(uuid5(UUID(actor),('adapted/' if row['adapted'] else 'openai/')+row['slug'])),project_id=None,revision=1,enabled=True,official=not row['adapted'],builtin=True) for row in packages()]

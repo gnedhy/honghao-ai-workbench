@@ -616,13 +616,26 @@ class CodexRuntime:
     def _current(self, run, db=None):
         # A new transaction on each check sees revocation; only the socket is reused.
         with transaction(self.url, connection=db) as db:
-            row = _one(db, 'SELECT r.*,m.mode,m.content AS input_content FROM task_runs r JOIN conversation_messages m ON m.id=r.input_message_id WHERE r.id=%s', (run['id'],))
-            business_sources.require_conversation(db,run['owner_id'],run['conversation_id'])
+            row = _one(db, '''SELECT r.owner_id,r.conversation_id,r.input_message_id,r.task_id,
+                       r.status,r.stop_requested,r.stop_reason,r.output,r.model_tokens,t.project_id,
+                       r.file_snapshot<>'[]'::jsonb AS file_snapshot
+                FROM task_runs r LEFT JOIN tasks t ON t.id=r.task_id WHERE r.id=%s''', (run['id'],))
+            if not row or run.get('owner_id',row['owner_id'])!=row['owner_id']:
+                raise WorkspaceNotFoundError('Run not found')
+            business_sources.require_conversation(db,row['owner_id'],row['conversation_id'])
+            # The accepted input and frozen packages are immutable. A worker already holds
+            # the snapshot; a caller starting with just the run ID reads it once.
+            if 'personalization_snapshot' not in run:
+                run['personalization_snapshot']=db.execute('SELECT personalization_snapshot FROM task_runs WHERE id=%s',(run['id'],)).fetchone()[0]
+            if 'input_content' not in run:
+                run['input_content']=db.execute('SELECT content FROM conversation_messages WHERE id=%s',(row['input_message_id'],)).fetchone()[0]
+            row['personalization_snapshot']=run['personalization_snapshot']
+            row['input_content']=run['input_content']
             self._check_run_features(db, row)
             _require(row['status'] in ACTIVE, 'run_ended')
             skills=(row['personalization_snapshot'] or {}).get('skills',[])
             if skills:
-                active={id:(revision,sha) for id,revision,sha in db.execute('SELECT id,revision,sha256 FROM workspace_skills WHERE owner_id=%s AND enabled AND id=ANY(%s)',(run['owner_id'],[s['id'] for s in skills]))}
+                active=self.skills.available_versions(db,row['owner_id'],row['project_id'],[s['id'] for s in skills])
                 _require(all(active.get(s['id'])==(s['revision'],s['sha256']) for s in skills),'skill_unavailable')
             return row
 

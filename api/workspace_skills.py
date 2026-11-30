@@ -1,8 +1,6 @@
 """Owned skill packages; discovery and SKILL.md interpretation belong to Codex."""
 import base64
-import hashlib
 import io
-import json
 import re
 import stat
 from pathlib import PurePosixPath
@@ -11,7 +9,7 @@ from zipfile import ZipFile, BadZipFile
 
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import Response
-from api.skill_catalog import catalog
+from api.skill_catalog import catalog, digest
 from pydantic import BaseModel, ConfigDict, Field
 from psycopg.types.json import Jsonb
 from api.database import _actor, _one, _rows, _resource, _revision, WorkspaceConflictError, WorkspaceNotFoundError, WorkspaceAccessError
@@ -48,18 +46,15 @@ def package(raw, filename):
     return files
 
 
-def digest(files):
-    return hashlib.sha256(json.dumps(files,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-
-
 class SkillStore:
     def __init__(self,url): self.url=url
 
-    def _owned(self,db,actor,id):
+    def _owned(self,db,actor,id,*,lock=False):
         _actor(db,actor)
-        row=_one(db,'SELECT * FROM workspace_skills WHERE id=%s AND owner_id=%s FOR UPDATE',(id,actor))
-        if not row:
-            row=next((s for s in catalog(actor) if s['id']==id),None)
+        builtin=next((s for s in catalog(actor) if s['id']==id),None)
+        if builtin: return builtin
+        query='SELECT * FROM workspace_skills WHERE id=%s AND owner_id=%s'
+        row=_one(db,query+(' FOR UPDATE' if lock else ''),(id,actor))
         if not row: raise WorkspaceNotFoundError('Skill not found')
         return row
 
@@ -71,10 +66,9 @@ class SkillStore:
         with transaction(self.url) as db:
             _actor(db,actor)
             if project_id: _resource(db,'projects',project_id,actor)
-            rows=_rows(db,'SELECT id,title,project_id,revision,enabled,updated_at FROM workspace_skills WHERE owner_id=%s AND (project_id IS NULL OR project_id=%s) ORDER BY _order DESC',(actor,project_id))
-            official={s['id']:s for s in catalog(actor)}
-            saved={r['id'] for r in rows}
-            return [self._public(r,official.get(r['id'])) for r in rows]+[self._public(r) for id,r in official.items() if id not in saved]
+            builtin=catalog(actor)
+            rows=_rows(db,'SELECT id,title,project_id,revision,enabled,updated_at FROM workspace_skills WHERE owner_id=%s AND (project_id IS NULL OR project_id=%s) AND id<>ALL(%s) ORDER BY _order DESC',(actor,project_id,[s['id'] for s in builtin]))
+            return [self._public(r) for r in (*rows,*builtin)]
 
     def add(self,actor,title,files,project_id=None,id=None):
         with transaction(self.url,write=True) as db:
@@ -84,28 +78,26 @@ class SkillStore:
             if id:
                 existing=_one(db,'SELECT id FROM workspace_skills WHERE id=%s AND owner_id=%s',(id,actor))
                 if existing: return existing
-            if db.execute('SELECT count(*) FROM workspace_skills WHERE owner_id=%s',(actor,)).fetchone()[0]>=20: raise WorkspaceConflictError('最多保存 20 个技能，请先移除不用的技能')
-            return _one(db,'INSERT INTO workspace_skills(id,owner_id,project_id,title,files,sha256) VALUES(%s,%s,%s,%s,%s,%s) RETURNING id',(id or str(uuid4()),actor,project_id,title,Jsonb(files),digest(files)))
+            builtin_ids=[s['id'] for s in catalog(actor)]
+            if db.execute('SELECT count(*) FROM workspace_skills WHERE owner_id=%s AND id<>ALL(%s)',(actor,builtin_ids)).fetchone()[0]>=20: raise WorkspaceConflictError('最多保存 20 个技能，请先移除不用的技能')
+            return _one(db,'INSERT INTO workspace_skills(id,owner_id,project_id,title,files,sha256,enabled) VALUES(%s,%s,%s,%s,%s,%s,true) RETURNING id',(id or str(uuid4()),actor,project_id,title,Jsonb(files),digest(files)))
 
-    def _public(self,row,builtin=None):
-        if builtin:
-            row=builtin|row|{'title':builtin['title']}
+    def _public(self,row):
         return {k:v for k,v in row.items() if k not in ('files','icon','sha256')}|{'icon_url':'/api/skills/'+row['id']+'/icon' if row.get('icon') else None}
 
     def get(self,actor,id):
-        with transaction(self.url,write=True) as db:
+        with transaction(self.url) as db:
             row=self._owned(db,actor,id)
-            metadata=next((s for s in catalog(actor) if s['id']==id),{})
-            return self._public({k:row[k] for k in ('id','title','enabled','revision','project_id')},metadata)|{'content':base64.b64decode(row['files']['SKILL.md']).decode('utf-8-sig'),'files':list(row['files'])}
+            public=row if row.get('builtin') else {k:row[k] for k in ('id','title','enabled','revision','project_id')}
+            return self._public(public)|{'content':base64.b64decode(row['files']['SKILL.md']).decode('utf-8-sig'),'files':list(row['files'])}
 
     def change(self,actor,id,revision,enabled):
         with transaction(self.url,write=True) as db:
-            row=self._owned(db,actor,id);_revision(row,revision)
-            official=next((s for s in catalog(actor) if s['id']==id),None)
-            if official:
-                if enabled is None: raise WorkspaceConflictError('内置技能可以停用，无需移除')
-                db.execute('INSERT INTO workspace_skills(id,owner_id,title,files,sha256) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(id) DO UPDATE SET title=EXCLUDED.title,files=EXCLUDED.files,sha256=EXCLUDED.sha256',(id,actor,official['title'],Jsonb(official['files']),digest(official['files'])))
-                row=self._owned(db,actor,id);_revision(row,revision)
+            row=self._owned(db,actor,id,lock=True)
+            if row.get('builtin'):
+                if enabled is not True: raise WorkspaceConflictError('内置技能始终启用，不能停用或移除')
+                return
+            _revision(row,revision)
             if row['project_id']: self._project(db,actor,row['project_id'])
             if enabled is None: db.execute('DELETE FROM workspace_skills WHERE id=%s',(id,))
             else: db.execute('UPDATE workspace_skills SET enabled=%s,revision=revision+1,updated_at=now() WHERE id=%s',(enabled,id))
@@ -115,11 +107,22 @@ class SkillStore:
         if mode!='work':
             if selected: raise WorkspaceConflictError('技能仅用于工作模式')
             return []
-        rows=_rows(db,'SELECT id,title,revision,files,sha256 FROM workspace_skills WHERE owner_id=%s AND enabled AND (project_id IS NULL OR project_id=%s) ORDER BY _order',(actor,project_id))
-        if not set(selected)<= {r['id'] for r in rows}: raise WorkspaceConflictError('所选技能已停用、移除或不属于当前项目，请重新选择')
-        if not rows: return []
-        builtin_titles={s['id']:s['title'] for s in catalog(actor)}
-        return [r|{'title':builtin_titles.get(r['id'],r['title']),'explicit':r['id'] in selected} for r in rows]
+        builtin=catalog(actor)
+        rows=_rows(db,'SELECT id,title,revision,files,sha256 FROM workspace_skills WHERE owner_id=%s AND enabled AND (project_id IS NULL OR project_id=%s) AND id<>ALL(%s) ORDER BY _order',(actor,project_id,[s['id'] for s in builtin]))
+        rows.extend({k:s[k] for k in ('id','title','revision','files','sha256')} for s in builtin)
+        selected=set(selected)
+        if not selected<= {r['id'] for r in rows}: raise WorkspaceConflictError('所选技能已停用、移除或不属于当前项目，请重新选择')
+        return [r|{'explicit':r['id'] in selected} for r in rows]
+
+    def available_versions(self,db,actor,project_id,skill_ids):
+        """Check a running snapshot without loading private package contents."""
+        requested=set(skill_ids)
+        versions={s['id']:(s['revision'],s['sha256']) for s in catalog(actor) if s['id'] in requested}
+        private_ids=requested-versions.keys()
+        if private_ids:
+            rows=db.execute('SELECT id,revision,sha256 FROM workspace_skills WHERE owner_id=%s AND enabled AND (project_id IS NULL OR project_id=%s) AND id=ANY(%s)',(actor,project_id,list(private_ids)))
+            versions.update((id,(revision,sha)) for id,revision,sha in rows)
+        return versions
 
 
 class SkillChange(BaseModel):
