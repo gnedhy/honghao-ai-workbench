@@ -74,7 +74,7 @@ class SkillStore:
             rows=_rows(db,'SELECT id,title,project_id,revision,enabled,updated_at FROM workspace_skills WHERE owner_id=%s AND (project_id IS NULL OR project_id=%s) ORDER BY _order DESC',(actor,project_id))
             official={s['id']:s for s in catalog(actor)}
             saved={r['id'] for r in rows}
-            return [self._public(official.get(r['id'],{})|r) for r in rows]+[self._public(r) for id,r in official.items() if id not in saved]
+            return [self._public(r,official.get(r['id'])) for r in rows]+[self._public(r) for id,r in official.items() if id not in saved]
 
     def add(self,actor,title,files,project_id=None,id=None):
         with transaction(self.url,write=True) as db:
@@ -87,14 +87,16 @@ class SkillStore:
             if db.execute('SELECT count(*) FROM workspace_skills WHERE owner_id=%s',(actor,)).fetchone()[0]>=20: raise WorkspaceConflictError('最多保存 20 个技能，请先移除不用的技能')
             return _one(db,'INSERT INTO workspace_skills(id,owner_id,project_id,title,files,sha256) VALUES(%s,%s,%s,%s,%s,%s) RETURNING id',(id or str(uuid4()),actor,project_id,title,Jsonb(files),digest(files)))
 
-    def _public(self,row):
+    def _public(self,row,builtin=None):
+        if builtin:
+            row=builtin|row|{'title':builtin['title']}
         return {k:v for k,v in row.items() if k not in ('files','icon','sha256')}|{'icon_url':'/api/skills/'+row['id']+'/icon' if row.get('icon') else None}
 
     def get(self,actor,id):
         with transaction(self.url,write=True) as db:
             row=self._owned(db,actor,id)
             metadata=next((s for s in catalog(actor) if s['id']==id),{})
-            return self._public(metadata|{k:row[k] for k in ('id','title','enabled','revision','project_id')})|{'content':base64.b64decode(row['files']['SKILL.md']).decode('utf-8-sig'),'files':list(row['files'])}
+            return self._public({k:row[k] for k in ('id','title','enabled','revision','project_id')},metadata)|{'content':base64.b64decode(row['files']['SKILL.md']).decode('utf-8-sig'),'files':list(row['files'])}
 
     def change(self,actor,id,revision,enabled):
         with transaction(self.url,write=True) as db:
@@ -115,7 +117,9 @@ class SkillStore:
             return []
         rows=_rows(db,'SELECT id,title,revision,files,sha256 FROM workspace_skills WHERE owner_id=%s AND enabled AND (project_id IS NULL OR project_id=%s) ORDER BY _order',(actor,project_id))
         if not set(selected)<= {r['id'] for r in rows}: raise WorkspaceConflictError('所选技能已停用、移除或不属于当前项目，请重新选择')
-        return [r|{'explicit':r['id'] in selected} for r in rows]
+        if not rows: return []
+        builtin_titles={s['id']:s['title'] for s in catalog(actor)}
+        return [r|{'title':builtin_titles.get(r['id'],r['title']),'explicit':r['id'] in selected} for r in rows]
 
 
 class SkillChange(BaseModel):

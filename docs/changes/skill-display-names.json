@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "插件列表、详情和工作选用记录使用 Documents 和 Presentations 作为内置技能名称。",
+  "modules": ["chat", "tasks"],
+  "files": ["api/skill_catalog.py", "api/workspace_skills.py", "src/chat/Skills.tsx"],
+  "consumers": ["src/chat/Skills.tsx", "api/native_skills.py"],
+  "permissions": "技能所属账号、项目范围和启用条件沿用原规则。",
+  "data": "以稳定的内置技能 ID 识别显示名称，用户上传的名称和历史运行快照按原值展示。",
+  "lifecycle": "读取目录、详情或创建新的工作快照时使用当前内置名称。",
+  "exits": "详情抽屉沿用关闭和焦点返回行为。",
+  "compatibility": "曾保存旧名称的账号可直接看到新名称，保留原技能版本和开关状态。",
+  "recovery": "回退应用版本即可恢复原显示名称。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_skills.py::test_official_catalog_is_owned_and_pinned",
+      "tests/test_workspace_skills.py::test_saved_builtin_titles_follow_catalog_without_renaming_uploaded_skills",
+      "tests/test_workspace_skills.py::test_builtin_refresh_preserves_frozen_run",
+      "tests/test_artifact_skills.py::test_adapted_catalog_is_separate_and_contains_real_workflow"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

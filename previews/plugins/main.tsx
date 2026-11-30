@@ -11,8 +11,8 @@ import './preview.css';
 
 // Layout fixtures only. No API requests, credentials, installations or persistent writes.
 const skills=[
- {name:'Documents（适配版）',description:'创建、编辑和检查 Word 文档。',icon:FileText},
- {name:'Presentations（适配版）',description:'创建、编辑和检查演示文稿。',icon:Presentation},
+ {name:'Documents',description:'创建、编辑和检查 Word 文档。',icon:FileText},
+ {name:'Presentations',description:'创建、编辑和检查演示文稿。',icon:Presentation},
  {name:'PDF',description:'读取、创建和检查 PDF 文档。',icon:Files},
  {name:'Skill Creator',description:'通过对话创建和完善可重复使用的技能。',icon:WandSparkles},
 ];

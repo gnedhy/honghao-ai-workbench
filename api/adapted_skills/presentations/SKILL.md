@@ -3,7 +3,7 @@ name: presentations
 description: 创建、编辑 PowerPoint PPTX 演示文稿；使用 python-pptx 生成原生可编辑页面并渲染检查排版。
 ---
 
-# Presentations 适配版
+# Presentations
 
 这是企业 Harness 的开源实现，参考 Codex 的生成、渲染、检查流程，不使用 OpenAI 专有 Artifact Tool。
 

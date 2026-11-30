@@ -97,6 +97,10 @@ def test_controller_uses_native_skill_input(controlled):
 def test_official_catalog_is_owned_and_pinned(workspace):
     settings,client,users=workspace;login(client,'alice')
     rows=client.get('/api/skills').json()
+    assert {r['slug']: r['title'] for r in rows if r.get('builtin')} == {
+        'skill-creator': 'Skill Creator', 'pdf': 'PDF',
+        'documents': 'Documents', 'presentations': 'Presentations',
+    }
     creator=next(r for r in rows if r.get('slug')=='skill-creator')
     pdf=next(r for r in rows if r.get('slug')=='pdf')
     assert not creator['enabled'] and creator['official']
@@ -139,6 +143,34 @@ def test_builtin_refresh_preserves_frozen_run(workspace,monkeypatch):
     with transaction(settings.database_url) as db: current=store.freeze(db,users[0]['id'],None,[row['id']],'work')
     assert current[0]['sha256']!=frozen[0]['sha256'] and current[0]['revision']==3
     assert client.patch(path,json={'revision':2,'enabled':False}).status_code==409
+
+
+def test_saved_builtin_titles_follow_catalog_without_renaming_uploaded_skills(workspace):
+    settings, client, users = workspace
+    login(client, 'alice')
+    actor = users[0]['id']
+    builtin = {r['slug']: r['id'] for r in client.get('/api/skills').json() if r.get('builtin')}
+    old_title = 'Documents（适配版）'
+    uploaded = client.post('/api/skills', params={'title': old_title, 'filename': 'SKILL.md'}, content=RAW)
+    assert uploaded.status_code == 201
+    custom_id = uploaded.json()['id']
+    titles = {builtin['documents']: 'Documents', builtin['presentations']: 'Presentations', custom_id: old_title}
+    for skill_id in titles:
+        assert client.patch('/api/skills/'+skill_id, json={'revision': 1, 'enabled': True}).status_code == 204
+    with transaction(settings.database_url, write=True) as db:
+        for slug in ('documents', 'presentations'):
+            db.execute('UPDATE workspace_skills SET title=%s WHERE id=%s AND owner_id=%s',
+                       (titles[builtin[slug]]+'（适配版）', builtin[slug], actor))
+
+    listed = {r['id']: r for r in client.get('/api/skills').json()}
+    with transaction(settings.database_url) as db:
+        frozen = {r['id']: r for r in SkillStore(settings.database_url).freeze(db, actor, None, [builtin['documents']], 'work')}
+    for skill_id, title in titles.items():
+        detail = client.get('/api/skills/'+skill_id).json()
+        for row in (listed[skill_id], detail):
+            assert (row['title'], row['enabled'], row['revision']) == (title, True, 2)
+        assert (frozen[skill_id]['title'], frozen[skill_id]['revision']) == (title, 2)
+        assert frozen[skill_id]['explicit'] == (skill_id == builtin['documents'])
 
 
 def test_generated_skill_save_is_owned_complete_and_idempotent(controlled,tmp_path):
