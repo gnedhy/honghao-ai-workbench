@@ -1,5 +1,6 @@
-.page > :not(:first-child) { margin-top:14px; }
-.column,.form { display:flex; min-width:0; flex-direction:column; gap:14px; }
+article.page { height:100%; overflow:auto; }
+.page > * + :not(dialog) { margin-top:14px; }
+.column,.form { display:flex; flex-direction:column; gap:14px; }
 .form { min-height:100%; }
 .form footer { margin-top:auto; }
 .ring,.ring strong { display:grid; place-items:center; width:96px; aspect-ratio:1; border-radius:50%; background:#edf0f1; }

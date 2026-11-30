@@ -161,13 +161,20 @@ try {
   });
   await run('meeting-mobile-feedback-and-discard',async()=>{
     const owner=await enter('owner');await owner.setViewportSize({width:390,height:844});
+    await navigate(owner,'项目概览');
+    const overview=content(owner);
+    assert.ok(await overview.evaluate(el=>el.scrollHeight>el.clientHeight&&getComputedStyle(el).overflowY==='auto'));
+    await overview.hover();await owner.mouse.wheel(0,1500);await expect.poll(()=>overview.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
     await navigate(owner,'会议记录');measurements.mobileRecordWidth=await fullRow(owner);await shot(owner,'v04-mobile-records');await tasks(owner);
     measurements.mobileTaskWidth=await fullRow(owner);await shot(owner,'v04-mobile-tasks-v05-filter');
     const segments=content(owner).getByLabel('事项筛选');await button(segments,'与我有关').click();
     assert.deepEqual(await segments.evaluate(el=>['--segment-count','--segment-index'].map(k=>getComputedStyle(el).getPropertyValue(k).trim())),['4','3']);
     await open(owner,first);await listen(owner,dialog(owner));await button(dialog(owner),'确认承接').click();await button(dialog(owner),'提交').click();
     await open(owner,first);await button(dialog(owner),'反馈进展').click();await dialog(owner).getByLabel('说明').fill('合成清单复核中');
-    await seekNativeTimeline(owner);await shot(owner,'v04-mobile-feedback-audio');
+    await seekNativeTimeline(owner);
+    const submitBox=await button(dialog(owner),'提交').boundingBox();
+    assert.ok(submitBox.y>=0&&submitBox.y+submitBox.height<=owner.viewportSize().height);
+    await shot(owner,'v04-mobile-feedback-audio');
     await button(dialog(owner),'关闭').click();await expect(owner.getByText('关闭后，本次未保存的内容将不会保留。',{exact:true})).toBeVisible();await shot(owner,'05-mobile-unsaved');await button(owner,'继续编辑').click();await expect(dialog(owner).getByLabel('说明')).toHaveValue('合成清单复核中');
     await owner.keyboard.press('Escape');await button(owner,'放弃修改').click();await expect(owner.getByRole('dialog')).toHaveCount(0);
     await open(owner,first);await button(dialog(owner),'反馈进展').click();

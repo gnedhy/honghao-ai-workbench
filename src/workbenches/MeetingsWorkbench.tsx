@@ -54,7 +54,7 @@ export default function MeetingsWorkbench({user,page,preview,onEnter,onPage}:Pro
   const enabled=["overview","records","tasks"].includes(page);
   const importing=<button className="primary-button" onClick={()=>setEditor({kind:"import"})}><Upload size={15}/>导入会议</button>;
   const dispatch=drafts.length>0&&<button className="primary-button" onClick={()=>setEditor({kind:"dispatch",tasks:drafts})}><Send size={15}/>派发前澄清</button>;
-  return <article className={"workbench-detail meeting-page "+css.page}>
+  return <article className={"workbench-detail meeting-page "+(preview?"":css.page)}>
     {detail&&!preview&&<button className={research.back} onClick={()=>setRecord(null)}><ArrowLeft size={15}/>返回会议列表</button>}
     <header className={styles.header}><div><small className={styles.eyebrow}>会议助手 · {enabled?"试点":"未启用"}　会议试点项目</small><h1>{preview?"会议助手":detail?.title??MEETINGS_PAGE_LABELS[page]}</h1><p>{preview?descriptions.overview:detail?`${detail.date} · ${detail.cues.length} 段发言 · ${detail.has_audio?"附录音":"文字记录"}`:descriptions[page]}</p></div>
     <div className={styles.actions}>{preview?<button className="primary-button" onClick={onEnter}><ArrowRight size={15}/>进入会议助手</button>:<>
