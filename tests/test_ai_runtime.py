@@ -435,12 +435,17 @@ def test_permission_change_stops_run_even_after_immediate_regrant(controlled):
         assert db.execute('SELECT reusable FROM ai_contexts').fetchall() == [(0,)]
 
 
-def test_runtime_rechecks_skill_removal_and_changes_context(controlled):
+def test_runtime_rechecks_skill_removal_and_changes_context(controlled,monkeypatch):
     from api.skill_catalog import catalog
     settings, client, users, _ = controlled
     owner=users[0]['id']
-    controller=client.app.state.ai_runtime
     builtins={row['id'] for row in catalog(owner)}
+    loaded={}
+    configure=runtime.native_skills.configure
+    def inspect_native_workspace(rpc,cwd,paths,deadline):
+        loaded[cwd.name]={p.parent.name for p in cwd.glob('.agents/skills/*/SKILL.md')}
+        return configure(rpc,cwd,paths,deadline)
+    monkeypatch.setattr(runtime.native_skills,'configure',inspect_native_workspace)
     content=b'---\nname: owned-check\ndescription: Synthetic owner skill\n---\nCheck this fixture.'
     custom=client.post('/api/skills?title=Private&filename=SKILL.md',content=content).json()['id']
     skill_url='/api/skills/'+custom
@@ -474,14 +479,11 @@ def test_runtime_rechecks_skill_removal_and_changes_context(controlled):
     assert client.get(conversation+'/executions/'+second['id']+'/events').status_code==403
     follow('Continue after access changed.')
     with transaction(settings.database_url) as db:
-        rows=db.execute('''SELECT context_id,personalization_snapshot->'skills' FROM task_runs
+        rows=db.execute('''SELECT id,context_id,personalization_snapshot->'skills' FROM task_runs
             WHERE conversation_id=%s ORDER BY _order''',(first['conversation']['id'],)).fetchall()
-    assert len({context for context,_ in rows})==3
-    assert [{s['id'] for s in skills} for _,skills in rows]==[builtins|{custom},builtins,set()]
-    owner_dir=controller.personalization.native_directory(owner)
-    for context,skills in rows[1:]:
-        packaged={p.parent.name for p in (owner_dir/'contexts'/context/'cwd').glob('.agents/skills/*/SKILL.md')}
-        assert packaged=={UUID(s['id']).hex for s in skills}
+    assert len({context for _,context,_ in rows})==3
+    assert [{s['id'] for s in skills} for _,_,skills in rows]==[builtins|{custom},builtins,set()]
+    assert loaded=={UUID(run_id).hex:{UUID(s['id']).hex for s in skills} for run_id,_,skills in rows}
 
 
 def test_restart_reconciles_without_replaying_and_runtime_fault_is_local(controlled, monkeypatch):

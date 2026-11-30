@@ -24,7 +24,7 @@ try{
    const detail=page.getByRole('dialog',{name:'技能详情'});
    await detail.getByRole('heading',{name:'Documents'}).waitFor();
    assert.equal(await detail.getByRole('switch').count(),0);
-   await detail.getByRole('button',{name:'关闭',exact:true}).click();
+   await detail.getByRole('button',{name:'关闭详情',exact:true}).click();
    const add=page.getByLabel('添加文件',{exact:true}),menu=page.locator('.workspace-file-menu>div');
    await nav();await page.getByRole('tab',{name:'工作',exact:true}).click();
    await add.click();await menu.getByRole('button',{name:'计划模式',exact:false}).click();
