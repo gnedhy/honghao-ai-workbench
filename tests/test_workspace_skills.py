@@ -3,7 +3,7 @@ from pathlib import Path
 import io
 from zipfile import ZipFile, ZipInfo
 import pytest
-from api.workspace_skills import package, SkillStore
+from api.workspace_skills import digest, package, SkillStore
 from api.native_skills import prepare,configure
 from api.postgres import transaction
 from tests.test_ai_workspace import workspace,login,submit
@@ -29,22 +29,27 @@ def test_owned_skills_and_frozen_selection(workspace,tmp_path):
     created=client.post('/api/skills?title=Demo&filename=SKILL.md',content=RAW)
     assert created.status_code==201
     id=created.json()['id'];path='/api/skills/'+id
-    assert client.get(path).json()['enabled'] is False
-    assert client.patch(path,json={'revision':1,'enabled':True}).status_code==204
-    assert client.patch(path,json={'revision':1,'enabled':False}).status_code==409
+    assert client.get(path).json()['enabled'] is True
     store=SkillStore(settings.database_url)
+    assert client.patch(path,json={'revision':1,'enabled':False}).status_code==204
+    assert client.patch(path,json={'revision':1,'enabled':True}).status_code==409
+    with transaction(settings.database_url) as db:
+        assert id not in {r['id'] for r in store.freeze(db,actor,None,[],'work')}
+    assert client.patch(path,json={'revision':2,'enabled':True}).status_code==204
     with transaction(settings.database_url) as db:
         snapshot=store.freeze(db,actor,None,[id],'work')
         assert store.freeze(db,actor,None,[],'chat')==[]
     paths=prepare(snapshot,tmp_path/'cwd')
-    assert next(iter(paths.values()))['explicit']
+    explicit_path, = (path for path,skill in paths.items() if skill['explicit'])
     class Rpc:
         def __init__(self): self.disabled=[]
         def call(self,method,params,deadline):
-            if method=='skills/list':return {'data':[{'skills':[{'path':next(iter(paths)),'name':'demo','enabled':True},{'path':'/host/SKILL.md','name':'host','enabled':True}],'errors':[]}]}
+            if method=='skills/list':
+                found=[{'path':path,'name':'demo','enabled':True} for path in paths]
+                return {'data':[{'skills':[*found,{'path':'/host/SKILL.md','name':'host','enabled':True}],'errors':[]}]}
             self.disabled.append(params)
     rpc=Rpc();inputs=configure(rpc,tmp_path/'cwd',paths,0)
-    assert inputs==[{'type':'skill','name':'demo','path':next(iter(paths))}]
+    assert inputs==[{'type':'skill','name':'demo','path':explicit_path}]
     assert rpc.disabled==[{'path':'/host/SKILL.md','enabled':False}]
     for username in ('bob','test-admin'):
         login(client,username)
@@ -52,17 +57,16 @@ def test_owned_skills_and_frozen_selection(workspace,tmp_path):
         assert client.get(path).status_code==404
         assert client.patch(path,json={'revision':2,'enabled':True}).status_code==404
     login(client,'alice')
-    assert client.patch(path,json={'revision':2,'enabled':None}).status_code==204
+    assert client.patch(path,json={'revision':3,'enabled':None}).status_code==204
     with transaction(settings.database_url) as db:
         with pytest.raises(Exception,match='所选技能'): store.freeze(db,actor,None,[id],'work')
     # A removed package cannot change a previously frozen audit record.
-    assert base64.b64decode(snapshot[0]['files']['SKILL.md'])==RAW
+    assert base64.b64decode(paths[explicit_path]['files']['SKILL.md'])==RAW
 
 def test_project_scope_and_submission(workspace):
     settings,client,users=workspace;login(client,'alice')
     project=client.post('/api/projects',json={'title':'技能项目'}).json()
     id=client.post('/api/skills?title=Project&filename=SKILL.md&project_id='+project['id'],content=RAW).json()['id']
-    assert client.patch('/api/skills/'+id,json={'revision':1,'enabled':True}).status_code==204
     assert not [s for s in client.get('/api/skills').json() if not s.get('builtin')]
     assert len([s for s in client.get('/api/skills?project_id='+project['id']).json() if not s.get('builtin')])==1
     from uuid import uuid4
@@ -82,7 +86,6 @@ from tests.test_ai_runtime import controlled,endpoint,ended
 def test_controller_uses_native_skill_input(controlled):
     settings,client,users,_=controlled
     id=client.post('/api/skills?title=Demo&filename=SKILL.md',content=RAW).json()['id']
-    assert client.patch('/api/skills/'+id,json={'revision':1,'enabled':True}).status_code==204
     from uuid import uuid4
     body={'title':'技能链路','mode':'work','content':'H07_SKILL','submission_key':str(uuid4()),'skill_ids':[id]}
     receipt=client.post('/api/conversation-submissions',json=body)
@@ -92,17 +95,25 @@ def test_controller_uses_native_skill_input(controlled):
     run=ended(client,path)
     assert run['status']=='completed',run
     assert any(p.get('text')=='已准备技能' for p in run['progress'])
+    with transaction(settings.database_url) as db:
+        skills=db.execute("SELECT personalization_snapshot->'skills' FROM task_runs WHERE id=%s",(run['id'],)).fetchone()[0]
+    assert {s['title'] for s in skills if not s['explicit']}=={'Skill Creator','PDF','Documents','Presentations'}
+    assert [s['id'] for s in skills if s['explicit']]==[id]
 
 
 def test_official_catalog_is_owned_and_pinned(workspace):
     settings,client,users=workspace;login(client,'alice')
     rows=client.get('/api/skills').json()
+    assert {r['slug']: r['title'] for r in rows if r.get('builtin')} == {
+        'skill-creator': 'Skill Creator', 'pdf': 'PDF',
+        'documents': 'Documents', 'presentations': 'Presentations',
+    }
     creator=next(r for r in rows if r.get('slug')=='skill-creator')
     pdf=next(r for r in rows if r.get('slug')=='pdf')
-    assert not creator['enabled'] and creator['official']
+    assert creator['enabled'] and creator['official']
     for slug in ('documents','presentations'):
         item=next(r for r in rows if r.get('slug')==slug)
-        assert item['adapted'] and item['builtin'] and not item['official'] and not item['enabled']
+        assert item['adapted'] and item['builtin'] and not item['official'] and item['enabled']
         assert client.get(item['icon_url']).headers['content-type']=='image/png'
         detail=client.get('/api/skills/'+item['id']).json()
         assert set(detail['files'])=={'SKILL.md','create.py','render.py','convert.py','assets/plugin-icon.png'}
@@ -114,11 +125,15 @@ def test_official_catalog_is_owned_and_pinned(workspace):
     assert client.patch(path,json={'revision':1,'enabled':True}).status_code==204
     assert client.get(path).json()['enabled']
     assert client.patch(path,json={'revision':1,'enabled':False}).status_code==409
-    assert client.patch(path,json={'revision':2,'enabled':None}).status_code==409
+    assert client.patch(path,json={'revision':1,'enabled':None}).status_code==409
+    with transaction(settings.database_url) as db:
+        assert not db.execute('SELECT 1 FROM workspace_skills WHERE owner_id=%s',(users[0]['id'],)).fetchone()
     login(client,'bob')
     assert client.get(path).status_code==404
     assert client.get(pdf['icon_url']).status_code==404
-    assert all(not r['enabled'] for r in client.get('/api/skills').json())
+    assert all(r['enabled'] for r in client.get('/api/skills').json())
+    with transaction(settings.database_url) as db:
+        assert not SkillStore(settings.database_url).available_versions(db,users[1]['id'],None,[creator['id']])
 
 
 def test_builtin_refresh_preserves_frozen_run(workspace,monkeypatch):
@@ -126,19 +141,59 @@ def test_builtin_refresh_preserves_frozen_run(workspace,monkeypatch):
     settings,client,users=workspace;login(client,'alice')
     row=next(r for r in client.get('/api/skills').json() if r.get('slug')=='documents')
     path='/api/skills/'+row['id']
-    assert client.patch(path,json={'revision':1,'enabled':True}).status_code==204
     store=SkillStore(settings.database_url)
-    with transaction(settings.database_url) as db: frozen=store.freeze(db,users[0]['id'],None,[row['id']],'work')
+    with transaction(settings.database_url) as db:
+        frozen=next(s for s in store.freeze(db,users[0]['id'],None,[row['id']],'work') if s['id']==row['id'])
     original=workspace_skills.catalog
     def revised(actor):
-        return [r|{'files':r['files']|{'notes.txt':base64.b64encode(b'Updated reference').decode()}} if r['slug']=='documents' else r for r in original(actor)]
+        rows=original(actor)
+        for r in rows:
+            if r['slug']=='documents':
+                files=r['files']|{'notes.txt':base64.b64encode(b'Updated reference').decode()}
+                r.update(files=files,sha256=digest(files))
+        return rows
     monkeypatch.setattr(workspace_skills,'catalog',revised)
-    assert client.patch(path,json={'revision':2,'enabled':True}).status_code==204
     assert 'notes.txt' in client.get(path).json()['files']
-    assert 'notes.txt' not in frozen[0]['files']
-    with transaction(settings.database_url) as db: current=store.freeze(db,users[0]['id'],None,[row['id']],'work')
-    assert current[0]['sha256']!=frozen[0]['sha256'] and current[0]['revision']==3
-    assert client.patch(path,json={'revision':2,'enabled':False}).status_code==409
+    assert 'notes.txt' not in frozen['files'] and digest(frozen['files'])==frozen['sha256']
+    with transaction(settings.database_url) as db:
+        current=store.available_versions(db,users[0]['id'],None,[row['id']])
+    assert current[row['id']][1]!=frozen['sha256']
+
+
+def test_saved_builtin_titles_follow_catalog_without_renaming_uploaded_skills(workspace):
+    from psycopg.types.json import Jsonb
+    settings, client, users = workspace
+    login(client, 'alice')
+    actor = users[0]['id']
+    builtin = {r['slug']: r['id'] for r in client.get('/api/skills').json() if r.get('builtin')}
+    old_title = 'Documents（适配版）'
+    uploaded = client.post('/api/skills', params={'title': old_title, 'filename': 'SKILL.md'}, content=RAW)
+    assert uploaded.status_code == 201
+    custom_id = uploaded.json()['id']
+    titles = {builtin['documents']: 'Documents', builtin['presentations']: 'Presentations', custom_id: old_title}
+    legacy_files=package(RAW,'SKILL.md')
+    with transaction(settings.database_url, write=True) as db:
+        for slug in ('documents', 'presentations'):
+            db.execute('INSERT INTO workspace_skills(id,owner_id,title,enabled,revision,files,sha256) VALUES(%s,%s,%s,false,2,%s,%s)',
+                       (builtin[slug], actor, titles[builtin[slug]]+'（适配版）',Jsonb(legacy_files),digest(legacy_files)))
+
+    listed = {r['id']: r for r in client.get('/api/skills').json()}
+    with transaction(settings.database_url) as db:
+        frozen = {r['id']: r for r in SkillStore(settings.database_url).freeze(db, actor, None, [builtin['documents']], 'work')}
+    for skill_id, title in titles.items():
+        detail = client.get('/api/skills/'+skill_id).json()
+        for row in (listed[skill_id], detail):
+            assert (row['title'], row['enabled'], row['revision']) == (title, True, 1)
+        assert (frozen[skill_id]['title'], frozen[skill_id]['revision']) == (title, 1)
+        assert frozen[skill_id]['explicit'] == (skill_id == builtin['documents'])
+        assert (frozen[skill_id]['files']==legacy_files) == (skill_id==custom_id)
+    with transaction(settings.database_url,write=True) as db:
+        assert db.execute('SELECT count(*) FROM workspace_skills WHERE owner_id=%s AND NOT enabled AND revision=2',(actor,)).fetchone()[0]==2
+        db.execute("""INSERT INTO workspace_skills(id,owner_id,title,files,sha256)
+                      SELECT gen_random_uuid()::text,%s,'draft',%s,%s FROM generate_series(1,18)""",
+                   (actor,Jsonb(legacy_files),digest(legacy_files)))
+    assert client.post('/api/skills?title=Twentieth&filename=SKILL.md',content=RAW).status_code==201
+    assert client.post('/api/skills?title=OverLimit&filename=SKILL.md',content=RAW).status_code==409
 
 
 def test_generated_skill_save_is_owned_complete_and_idempotent(controlled,tmp_path):
@@ -163,13 +218,12 @@ def test_generated_skill_save_is_owned_complete_and_idempotent(controlled,tmp_pa
     first=client.post(url);assert first.status_code==201,first.text
     assert client.post(url).json()==first.json()
     saved=client.get('/api/skills/'+first.json()['id']).json()
-    assert saved['enabled'] is False and saved['title']=='record-review'
+    assert saved['enabled'] is True and saved['title']=='record-review'
     assert set(saved['files'])=={'SKILL.md','reference.md','scripts/check.py','assets/icon.png'}
-    assert client.patch('/api/skills/'+saved['id'],json={'revision':1,'enabled':True}).status_code==204
     store=SkillStore(settings.database_url)
     with transaction(settings.database_url) as db: snapshot=store.freeze(db,users[0]['id'],None,[saved['id']],'work')
     cwd=tmp_path/'native';cwd.mkdir()
-    paths=prepare(snapshot,cwd);root=Path(next(iter(paths))).parent
+    paths=prepare(snapshot,cwd);root=Path(next(path for path,item in paths.items() if item['explicit'])).parent
     assert (root/'assets/icon.png').read_bytes()==image
     import subprocess,sys,hashlib
     result=subprocess.run([sys.executable,str(root/'scripts/check.py')],cwd=cwd,text=True,capture_output=True,check=True)

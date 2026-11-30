@@ -3,7 +3,7 @@ name: documents
 description: 创建、编辑 Word DOCX 文档；使用 python-docx 生成可编辑文档并渲染检查排版。
 ---
 
-# Documents 适配版
+# Documents
 
 这是企业 Harness 的开源实现，参考 Codex 的生成、渲染、检查流程，不使用 OpenAI 专有运行库。
 

@@ -15,6 +15,16 @@ try{
  const origin=server.resolvedUrls.local[0];
  async function modeLoop({page,context,width,nav,origin,errors}){
    await page.goto(origin);await page.locator('.sidebar__brand').waitFor();
+   if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();
+   await page.getByRole('button',{name:'插件',exact:true}).click();
+   const builtins=page.locator('.skills-row').filter({hasText:'默认启用'});
+   await builtins.first().waitFor();
+   assert.deepEqual((await builtins.locator('strong').allTextContents()).sort(),['Documents','PDF','Presentations','Skill Creator']);
+   await builtins.filter({hasText:'Documents'}).click();
+   const detail=page.getByRole('dialog',{name:'技能详情'});
+   await detail.getByRole('heading',{name:'Documents'}).waitFor();
+   assert.equal(await detail.getByRole('switch').count(),0);
+   await detail.getByRole('button',{name:'关闭详情',exact:true}).click();
    const add=page.getByLabel('添加文件',{exact:true}),menu=page.locator('.workspace-file-menu>div');
    await nav();await page.getByRole('tab',{name:'工作',exact:true}).click();
    await add.click();await menu.getByRole('button',{name:'计划模式',exact:false}).click();
