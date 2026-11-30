@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "工作模式的选择技能抽屉采用单列布局，搜索框占满可用宽度，整行可直接选用。",
+  "modules": ["chat", "tasks"],
+  "files": ["src/chat/Skills.tsx", "src/chat/skills.css"],
+  "consumers": ["src/screens/ConversationScreen.tsx", "src/chat/Skills.tsx"],
+  "permissions": "选择器沿用当前账号和项目的可用技能列表，只展示已启用项。",
+  "data": "选择结果按技能 ID 加入当前工作草稿。",
+  "lifecycle": "选用后抽屉收起，工作输入框回显所选技能。",
+  "exits": "沿用抽屉的关闭按钮、Esc 和焦点恢复。",
+  "compatibility": "插件管理页保留启用状态与详情入口。",
+  "recovery": "可回退前端构建。",
+  "verification": {
+    "api": ["tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-workspace-modes.mjs", "id": "h06-modes-desktop", "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"},
+      {"file": "scripts/check-workspace-modes.mjs", "id": "h06-modes-mobile", "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"}
+    ]
+  }
+}
