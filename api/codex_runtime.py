@@ -617,7 +617,7 @@ class CodexRuntime:
         # A new transaction on each check sees revocation; only the socket is reused.
         with transaction(self.url, connection=db) as db:
             row = _one(db, '''SELECT r.owner_id,r.conversation_id,r.input_message_id,r.task_id,
-                       r.status,r.stop_requested,r.stop_reason,r.output,r.model_tokens,t.project_id,
+                       r.status,r.stop_requested,r.stop_reason,r.output,r.model_requests,r.model_tokens,t.project_id,
                        r.file_snapshot<>'[]'::jsonb AS file_snapshot
                 FROM task_runs r LEFT JOIN tasks t ON t.id=r.task_id WHERE r.id=%s''', (run['id'],))
             if not row or run.get('owner_id',row['owner_id'])!=row['owner_id']:

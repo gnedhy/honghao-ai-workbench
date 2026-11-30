@@ -18,6 +18,9 @@
       "tests/test_workspace_skills.py::test_builtin_refresh_preserves_frozen_run",
       "tests/test_artifact_skills.py::test_adapted_catalog_is_separate_and_contains_real_workflow",
       "tests/test_ai_runtime.py::test_runtime_rechecks_skill_removal_and_changes_context",
+      "tests/test_business_tools.py::test_query_rechecks_revocation_before_return_and_reserves_final_request",
+      "tests/test_native_modes.py::test_plan_question_restores_and_answers_once[selected0]",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
       "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
     ],
     "node": [],
