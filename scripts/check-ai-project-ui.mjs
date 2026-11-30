@@ -685,8 +685,9 @@ try{
     await page.locator('.sidebar-header-menu[open] > div').waitFor({state:'visible'});
     const menuBounds=await page.locator('.sidebar-header-menu[open] > div').boundingBox();assert.ok(menuBounds&&menuBounds.x>=0&&menuBounds.x+menuBounds.width<=390);
     await page.screenshot({path:output+'/390-sidebar-filter-menu.png',fullPage:true});await page.keyboard.press('Escape');await page.setViewportSize({width:1440,height:900});
+    const stopObjective='H05 wait for task stop';
     for(let index=0;index<7;index++){
-      const content=index%2?'长任务摘要用于列内滚动验证。'.repeat(30):`${index===6?'LONG ':''}H05 column scroll ${index}`;
+      const content=index===6?stopObjective:index%2?'长任务摘要用于列内滚动验证。'.repeat(30):`H05 column scroll ${index}`;
       assert.equal((await context.request.post(origin+'api/conversation-submissions',{data:{title:`H05 column scroll ${index}`,mode:'work',content,submission_key:crypto.randomUUID()}})).status(),201);
     }
     await page.reload();await nav('任务面板');
@@ -714,17 +715,20 @@ try{
     assert.ok(await column.evaluate(node=>node.scrollHeight>node.clientHeight));
     await page.screenshot({path:output+'/390-task-column-scroll.png',fullPage:true});await page.setViewportSize({width:1440,height:900});
     await column.evaluate(node=>node.scrollTo({top:0}));
-    const pendingTasks=await get('api/tasks');const pending=pendingTasks.at(-1);
+    const pendingTasks=await get('api/tasks');const pending=pendingTasks.find(task=>task.objective===stopObjective);
+    assert.ok(pending);
+    const card=page.locator('.task-card').filter({hasText:stopObjective});
     let starts=0;await page.route('**/api/conversations/*/messages/*/execution',async route=>{
       if(route.request().method()==='POST'){starts++;assert.equal((await route.fetch()).status(),200);return route.abort('connectionclosed');}
       return route.continue();
     });
-    await column.locator('.task-card').first().getByRole('button',{name:'开始任务',exact:true}).click();
+    await card.getByRole('button',{name:'开始任务',exact:true}).click();
     const taskDetail=page.getByRole('complementary',{name:'任务详情',exact:true});
     await taskDetail.getByRole('alert').filter({hasText:'操作结果需要确认'}).waitFor();
     assert.equal(starts,1);
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();
-    await page.getByRole('button',{name:`查看任务：${pending.title??pending.objective.slice(0,28)+(pending.objective.length>28?'…':'')}`,exact:true}).click();
+    await page.locator('.task-panel-detail').waitFor({state:'detached'});
+    await card.getByRole('button',{name:/^查看任务：/}).click();
     await taskDetail.getByRole('button',{name:'停止任务',exact:true}).waitFor();
     assert.equal(starts,1);assert.equal((await get(`api/tasks/${pending.id}/runs`)).length,1);
     assert.equal((await get('api/tasks')).length,pendingTasks.length,'Start uses the accepted task instead of creating another');
