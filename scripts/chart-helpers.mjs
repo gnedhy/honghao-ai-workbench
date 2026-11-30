@@ -12,7 +12,7 @@ const groups=[
   ['_slicedToArray','_nonIterableRest','_unsupportedIterableToArray','_arrayLikeToArray','_iterableToArrayLimit','_arrayWithHoles'],
 ];
 const declarations=new Map(source.split(/\r?\n/).flatMap(line=>{
-  const name=/^function (\w+)\(/.exec(line)?.[1];
+  const name=line.match(/^function (\w+)\(/)?.[1];
   return name?[[name,line]]:[];
 }));
 const moduleId='virtual:recharts-babel-helpers';
