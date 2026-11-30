@@ -82,7 +82,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   }
   const {view:assistant,move:setAssistant,host:assistantHost,launcher:assistantLauncher}=useAssistantWindow();
   const resumeAssistant=useRef<AssistantView>('floating');
-  const [section, setSection] = useState<Section>("workbench");
+  const [selectedSection, setSection] = useState<Section | null>(null);
+  const section = selectedSection ?? (enabledModules.chat ? "chat" : "workbench");
   const [fileLibraryOpen,setFileLibraryOpen]=useState(false);
   const [skillsOpen,setSkillsOpen]=useState(false);
   const [creationSkill,setCreationSkill]=useState<import('./chat/Skills').Skill|null>(null);

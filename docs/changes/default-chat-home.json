@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "具有聊天权限的账号进入首页时默认打开空白的新聊天。",
+  "modules": ["chat"],
+  "files": ["src/App.tsx"],
+  "consumers": ["src/App.tsx", "src/main.tsx"],
+  "permissions": "依据服务返回的模块状态和当前账号权限选择首页，未获聊天权限时沿用现有工作台及可用模块回退逻辑。",
+  "data": "打开首页只展示输入框，首次发送时按现有流程创建会话。",
+  "lifecycle": "确定模块权限后显示默认首页，用户主动导航时以其选择为准。",
+  "exits": "工作台、会话和任务的既有导航沿用原来的离开保护。",
+  "compatibility": "首次登录和恢复已登录账号使用同一默认首页，已有会话继续通过侧栏和搜索进入。",
+  "recovery": "可通过回退前端入口恢复原首页。",
+  "verification": {
+    "api": ["tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-app.mjs", "id": "actual-login-logout-clears-session-draft"},
+      {"file": "scripts/check-app.mjs", "id": "readonly-real-research-entry"}
+    ]
+  }
+}
