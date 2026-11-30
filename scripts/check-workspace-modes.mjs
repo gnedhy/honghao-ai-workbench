@@ -27,6 +27,15 @@ try{
    await detail.getByRole('button',{name:'关闭详情',exact:true}).click();
    const add=page.getByLabel('添加文件',{exact:true}),menu=page.locator('.workspace-file-menu>div');
    await nav();await page.getByRole('tab',{name:'工作',exact:true}).click();
+   await add.click();await menu.getByRole('button',{name:'选择技能',exact:true}).click();
+   const picker=page.getByRole('dialog',{name:'选择技能'});
+   const names=picker.locator('.skills-row strong');
+   await names.filter({hasText:/^Documents$/}).waitFor();
+   const positions=await names.evaluateAll(items=>items.map(item=>item.getBoundingClientRect().left));
+   assert.ok(positions.length>=4&&positions.every(x=>x===positions[0]),'抽屉中的技能名称应单列对齐');
+   await picker.getByRole('textbox',{name:'搜索技能'}).fill('Documents');
+   await picker.getByRole('button',{name:/Documents/}).press('Enter');
+   await page.getByRole('button',{name:'移除技能 Documents',exact:true}).click();
    await add.click();await menu.getByRole('button',{name:'计划模式',exact:false}).click();
    await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('H06_PLAN_TWO');
    const planSubmit=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/api/conversation-submissions'));

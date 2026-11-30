@@ -1,15 +1,18 @@
-.skills-page { max-width: 960px; margin: auto; padding: 40px 32px; }
-.skills-header,.skills-toolbar,.skills-row,.skills-detail-toggle,.skill-detail-heading { display: flex; align-items: center; gap: 12px; }
-.skills-header,.skills-detail-toggle { justify-content: space-between; }
-.skills-header { gap: 24px; margin-bottom: 28px; }
+.plugins-page { width: 100%; max-width: 1000px; margin: auto; padding: 40px 32px; }
+.skills-toolbar,.skills-row,.skills-detail-toggle,.skill-detail-heading { display: flex; align-items: center; gap: 12px; }
+.skills-detail-toggle { justify-content: space-between; }
+.skills-header { margin-bottom: 12px; }
+.skills-toolbar .catalog-search { flex: 1; }
 .skills-heading h2,.skill-detail-heading h2 { margin: 0; font-size: 22px; font-weight: 600; }
 .skills-heading p,.skills-row small,.skill-detail-heading span,.skill-requirements,.skills-status,.skill-source,.skills-detail-toggle p { color: var(--muted); font-size: calc(12px + var(--ui-font-offset)); line-height: 1.6; }
 .skills-heading p,.skills-detail-toggle p { margin: 8px 0 0; }
 .skills-filter { display: flex; margin-bottom: 20px; }
 .skills-filter>details { flex: none; width: auto; max-width: 100%; }
 .skills-filter>details>summary { border: 0; border-radius: 20px; background: var(--surface); padding: 8px 12px; }
-.skills-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 32px; }
-.skills-row { min-width: 0; padding: 16px 8px; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; }
+.skills-list { display: grid; }
+.skills-row { min-width: 0; padding: 10px 8px; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; }
+.plugins-page .skills-list { gap: 8px 32px; }
+.plugins-page .skills-list .skills-row { padding-block: 16px; }
 .skills-row:hover { background: var(--selection-hover); }
 .skills-icon { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 10px; }
 .skills-icon img { width: 32px; height: 32px; object-fit: contain; }
@@ -17,7 +20,7 @@
 .skills-row strong,.skills-row small { display: block; overflow-wrap: anywhere; }
 .skills-row strong,.skills-detail-toggle strong { font-weight: 500; }
 .skills-row small { margin-top: 4px; }
-.skills-status,.skills-chevron { flex-shrink: 0; }
+.skills-status,.skills-row>svg { flex-shrink: 0; }
 .skill-detail { width: min(560px,100vw); }
 .skill-detail-body { padding: 28px; }
 .skill-detail-heading { gap: 16px; }
@@ -31,13 +34,12 @@
 .skill-package ul { list-style: none; padding: 0; }
 .skill-package li { display: flex; gap: 8px; padding-block: 6px; overflow-wrap: anywhere; }
 .skill-package svg { flex-shrink: 0; }
-@media(max-width:1100px) { .skills-header { align-items: stretch; flex-direction: column; gap: 20px; } .catalog-search { flex: 1; } }
-@media(max-width:600px) { .skills-page,.skill-detail-body { padding: 24px 20px; } .skills-list { grid-template-columns: 1fr; } .skills-toolbar { flex-wrap: wrap; } .catalog-search { flex-basis: 100%; } .skills-toolbar button { min-height: 44px; } }
-.plugins-page { width:100%; max-width:1000px; }
+@media(min-width:601px) { .plugins-page .skills-list { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) { .plugins-page,.skill-detail-body { padding: 24px 20px; } .skills-toolbar { flex-wrap: wrap; } .skills-toolbar .catalog-search { flex-basis: 100%; } .skills-toolbar button { min-height: 44px; } }
 .module-tabs { display:grid; width:180px; }
 .module-tabs [role=tab] { min-width:0; padding-inline:4px; white-space:nowrap; }
 .plugins-page .skills-heading h2 { font-size:17px; }
-.plugins-page .skills-header { flex-direction:column; align-items:stretch; gap:24px; margin-bottom:20px; }
+.plugins-page .skills-header { display:grid; gap:24px; margin-bottom:20px; }
 .plugin-connections { border-block:1px solid var(--border); }
 .plugin-connections .skills-row { width:100%; padding-block:14px; border-radius:0; }
 .plugin-connections .skills-row+.skills-row { border-top:1px solid var(--border); }
