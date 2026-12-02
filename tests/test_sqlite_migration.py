@@ -92,6 +92,7 @@ def test_complete_import_preserves_order_bytes_precision_paths_sequences_and_con
         assert message == ('原消息', None, None)
         assert db.execute("SELECT value FROM schema_metadata WHERE key='workbench_sales_schema_version'").fetchone() == (2,)
         counts={table:db.execute(f'SELECT COUNT(*) FROM {migration._quote(table)}').fetchone()[0] for table in migration.POST_SQLITE_TABLES - {"research_history_reads","research_history_versions","procurement_price_read_points","sales_activity"}}
+        assert counts.pop("meeting_project") == 1
         assert not any(counts.values()), counts
         assert db.execute('SELECT admin_ai_customized,disabled_workbenches FROM identity_users').fetchone() == (False, [])
         assert db.execute('SELECT password_salt,password_hash,_order FROM identity_users').fetchone() == (b'\x00\x01\xff', b'\x00secret-hash\xfe', 19)

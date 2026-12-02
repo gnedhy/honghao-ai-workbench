@@ -3,6 +3,8 @@ import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from "react
 import { ShieldCheck } from "lucide-react";
 import type { CurrentUser, ResearchPage, SalesPage, ProcurementPage, WorkbenchId } from "../types";
 
+const MeetingsWorkbench = lazy(() => import("./MeetingsWorkbench"));
+
 const SalesWorkbench = lazy(() => import("./SalesWorkbench").then(module => ({ default: module.SalesWorkbench })));
 
 const ProcurementWorkbench = lazy(() => import("./ProcurementWorkbench").then((module) => ({ default: module.ProcurementWorkbench })));
@@ -14,6 +16,8 @@ type Props = {
   title: string;
   currentUser: CurrentUser;
   view: "preview" | "full";
+  meetingsPage: import("../types").MeetingsPage;
+  onMeetingsPageChange: (page: import("../types").MeetingsPage) => void;
   salesPage: SalesPage;
   onSalesPageChange: (page: SalesPage) => void;
   researchPage: ResearchPage;
@@ -27,7 +31,9 @@ export function WorkbenchModuleSlot(props: Props) {
   const accessLevel = props.currentUser.is_system_admin ? 4 : props.currentUser.scope_levels[props.workbenchId] ?? 0;
   return (
     <ModuleBoundary key={`${props.currentUser.id}:${props.workbenchId}`} title={props.title}>
-      {props.workbenchId === "procurement"
+      {props.workbenchId === "meetings"
+        ? <Suspense fallback={<WorkbenchLoading title="正在读取会议记录" />}><MeetingsWorkbench user={props.currentUser} page={props.meetingsPage} onPage={props.onMeetingsPageChange} preview={props.view==="preview"} onEnter={props.onEnter}/></Suspense>
+        : props.workbenchId === "procurement"
         ? <Suspense fallback={<WorkbenchLoading title={`正在加载${props.title}`} />}><ProcurementWorkbench userId={props.currentUser.id} accessLevel={accessLevel} view={props.view} page={props.procurementPage} onPageChange={props.onProcurementPageChange} onEnter={props.onEnter} /></Suspense>
         : props.workbenchId === "research" ? <Suspense fallback={<WorkbenchLoading title={`正在加载${props.title}`} />}><ResearchWorkbench accessLevel={accessLevel} userId={props.currentUser.id} view={props.view} page={props.researchPage} onPageChange={props.onResearchPageChange} onEnter={props.onEnter} /></Suspense> : props.workbenchId === "sales" ? <Suspense fallback={<WorkbenchLoading title="正在加载销售工作台" />}><SalesWorkbench accessLevel={accessLevel} currentUser={props.currentUser} page={props.salesPage} onPageChange={props.onSalesPageChange} view={props.view} onEnter={props.onEnter}/></Suspense> : <Pending title={props.title} />}
     </ModuleBoundary>

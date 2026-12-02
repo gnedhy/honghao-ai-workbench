@@ -478,7 +478,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
 }) {
   const summary = (scopes: AccessScope[], additional = 0) => `已授权 ${scopes.filter(scope => scopeLevels[scope]).length + additional} 个范围` + (dirty ? " · 未保存" : "");
   const showKnowledge = runtime.moduleRegistryState === "ready" && runtime.moduleStatuses.some(item => item.id === "knowledge" && item.mode === "active");
-  const enabled = (id: WorkbenchId) => !paused.includes(id) && (isSystemAdmin || !!scopeLevels[id]);
+  const enabled = (id: WorkbenchId) => !paused.includes(id) && ((isSystemAdmin && id !== "meetings") || !!scopeLevels[id]);
   const levelMenu = (id: AccessScope) => <WorkbenchOptionMenu label="业务权限" value={String(scopeLevels[id] || 0)}
     options={[...(id === "knowledge" ? [{value:"0",label:"未授权"}] : []), ...ACCESS_LEVELS.map(level=>({value:String(level.id),label:level.label}))]}
     onSelect={value=>onScopeLevelChange(id,Number(value) as AccessLevel || null)}/>;
@@ -488,9 +488,9 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     const running = runtime.moduleStatuses.find(item=>item.id==="workbench")?.mode === "active"
       ? runtime.workbenchStatuses.find(item => item.id === id)?.mode : "off";
     return <div className="permission-toggle-row" key={id}><span>{label}<small>{running === "active" ? "" : running === "prototype" ? "工作台原型" : "工作台未启用"}</small></span>
-      <div className="account-workbench-controls">{checked && !isSystemAdmin && levelMenu(id)}
+      <div className="account-workbench-controls">{checked && (!isSystemAdmin || id === "meetings") && levelMenu(id)}
         <Switch aria-label={label+"使用权"} aria-checked={checked} onClick={()=>{
-          if (!checked && !isSystemAdmin && !scopeLevels[id]) onScopeLevelChange(id,2);
+          if (!checked && (!isSystemAdmin || id === "meetings") && !scopeLevels[id]) onScopeLevelChange(id,2);
           onPause(checked ? [...paused,id].sort() : paused.filter(key=>key!==id));
         }}/></div></div>;
   };
@@ -519,7 +519,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
         </div>
       </SettingsGroup>
       <SettingsGroup id={id + "-workbenches"} title="职能工作台" description="各工作台独立授权，未运行时保留原有配置。" summary={`已授权 ${WORKBENCH_OPTIONS.filter(item=>enabled(item.id)).length} 个范围`}>
-        <div className="scope-access-list" >{(['procurement','research','sales','management'] as const).map(workbenchRow)}</div>
+        <div className="scope-access-list" >{(['procurement','research','sales','management','meetings'] as const).map(workbenchRow)}</div>
       </SettingsGroup>
       {(runtime.moduleRegistryState !== "ready" || runtime.workbenchRegistryState !== "ready") && <p role="status">模块状态{runtime.moduleRegistryState === "error" || runtime.workbenchRegistryState === "error" ? "读取失败" : "读取中"}，请稍后刷新。</p>}
       {children}

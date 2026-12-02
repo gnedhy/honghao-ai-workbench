@@ -14,6 +14,7 @@ from api.modules import (
     module_modes_from_environment,
 )
 from api.workbenches import (
+    WORKBENCH_IDS,
     WorkbenchId,
     WorkbenchMode,
     default_workbench_modes,
@@ -95,7 +96,7 @@ class Settings:
             raise ValueError("Production module modes must be changed through admin settings")
         if environment == "production" and any(
             f"HONGHAO_WORKBENCH_{workbench_id.upper()}_MODE" in os.environ
-            for workbench_id in ("management", "procurement", "research", "sales")
+            for workbench_id in WORKBENCH_IDS
         ):
             raise ValueError("Production workbench modes must be changed through admin settings")
         return cls.from_data_dir(

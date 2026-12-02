@@ -12,8 +12,8 @@ from api.modules import ModuleId
 
 
 AUTHORIZATION_SCHEMA_VERSION = 5
-SCOPE_IDS = ("management", "procurement", "research", "sales", "knowledge")
-WORKBENCH_SCOPE_IDS = SCOPE_IDS[:4]
+WORKBENCH_SCOPE_IDS = ("management", "procurement", "research", "sales", "meetings")
+SCOPE_IDS = (*WORKBENCH_SCOPE_IDS, "knowledge")
 
 FIELD_CATALOG: tuple[tuple[str, str, str, str], ...] = (
     ("procurement.material_unit_price", "采购", "原料采购单价", "供应商确认后的含税采购单价"),
@@ -60,7 +60,7 @@ class AuthorizationStore:
 
     @staticmethod
     def can_access_workbench(is_system_admin: bool, scope_levels: dict[str, int], workbench_id: str, disabled_workbenches=()) -> bool:
-        return workbench_id not in disabled_workbenches and (is_system_admin or scope_levels.get(workbench_id, 0) >= 2)
+        return workbench_id not in disabled_workbenches and ((is_system_admin and workbench_id != "meetings") or scope_levels.get(workbench_id, 0) >= 2)
 
     def list_field_policies(self) -> list[dict[str, Any]]:
         with transaction(self.url) as connection:

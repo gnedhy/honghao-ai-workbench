@@ -121,6 +121,8 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 .sliding-segments:has(> :nth-child(3)){--segment-count:3}
 .sliding-segments:has(> :nth-child(2)[aria-pressed=true]),.sliding-segments:has(> :nth-child(2) input:checked){--segment-index:1}
 .sliding-segments:has(> :nth-child(3)[aria-pressed=true]){--segment-index:2}
+.sliding-segments:has(> :nth-child(4)){--segment-count:4}
+.sliding-segments:has(> :nth-child(4)[aria-pressed=true]){--segment-index:3}
 .sliding-segments::before{content:"";position:absolute;z-index:0;left:3px;top:3px;bottom:3px;width:calc((100% - 6px - (var(--segment-count) - 1)*4px)/var(--segment-count));border-radius:6px;background:#fff;box-shadow:0 1px 3px rgba(28,34,38,.10),inset 0 0 0 1px rgba(218,223,227,.6);transform:translateX(calc(var(--segment-index)*(100% + 4px)));transition:transform 200ms var(--ease-out);pointer-events:none}
 .sliding-segments>button,.sliding-segments>label{position:relative;z-index:1;flex:1;white-space:nowrap;text-align:center}
 .sliding-segments>button[aria-pressed=true],.sliding-segments>label:has(input:checked){background:transparent!important;box-shadow:none!important}
@@ -345,8 +347,8 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 .ai-project-task-status { display: inline-block; margin-top: 6px; padding: 2px 6px; border-radius: 4px; color: var(--muted); background: var(--surface); font-size: calc(10px + var(--ui-font-offset)); line-height: 1.4; }
 .ai-project-task-status[data-status="completed"] { color: #356147; background: #e1ece4; }
 .ai-project-current { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
-.ai-task-open:hover { text-decoration: underline; }
-.ai-task-open { padding: 0; color: var(--text); background: transparent; text-align: left; cursor: pointer; }
+.ai-task-open:hover, .inline-action:hover { text-decoration: underline; }
+.ai-task-open, .inline-action { padding: 0; color: var(--text); background: transparent; text-align: left; cursor: pointer; }
 .ai-run-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--border); background: transparent; text-align: left; cursor: pointer; }
 .ai-run-row strong { flex: 1; font-weight: 500; }
 .ai-run-row small { color: var(--muted); }
@@ -853,8 +855,8 @@ dialog.personal-profile.personal-profile--account { width: min(640px, calc(100% 
 .settings-discard-dialog::backdrop { background: rgba(24,29,33,.24); }
 .settings-discard-dialog h2 { margin: 0; font-size: 16px; }
 .settings-discard-dialog p { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; margin: 10px 0 24px; color: var(--muted); font-size: 13px; line-height: 1.65; }
-.settings-discard-dialog .settings-discard-action { color: #b42318; border-color: #efc4bf; background: #fff; }
-.settings-discard-dialog .settings-discard-action:hover { background: #fff3f1; }
+.secondary-button.settings-discard-action { color: #b42318; border-color: #efc4bf; background: #fff; }
+.secondary-button.settings-discard-action:hover { background: #fff3f1; }
 .scope-access-editor > .account-access-actions { margin-top: 0; padding: 14px 0 15px; flex-wrap: wrap; }
 .account-access-actions > .admin-dirty { margin-right: auto; }
 .admin-form-actions .primary-button, .admin-form-actions .secondary-button, .admin-section-heading .secondary-button { min-height: 34px; padding: 7px 11px; font-size: calc(13px + var(--ui-font-offset)); }
@@ -1158,7 +1160,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--enabled-color)}
   .knowledge-list-item, .skill-list-item, .workflow-list-item { width: min(282px, 82vw); min-width: min(282px, 82vw); scroll-snap-align: start; }
   .workbench-list { display: flex; gap: 8px; margin-top: 18px; padding-bottom: 3px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
   .workbench-list::-webkit-scrollbar { display: none; }
-  .workbench-list-item { width: min(282px, 82vw); min-width: min(282px, 82vw); scroll-snap-align: start; }
+  .workbench-list-item:not(.meeting-row) { width: min(282px, 82vw); min-width: min(282px, 82vw); scroll-snap-align: start; }
   .workbench-detail { padding: 23px 16px 42px; overflow: visible; }
   .workbench-detail__header h1 { font-size: calc(25px + var(--ui-font-offset)); }
   .workbench-detail-grid { grid-template-columns: 1fr; gap: 27px; }

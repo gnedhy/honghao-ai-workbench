@@ -112,6 +112,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [workbenchRegistryState, setWorkbenchRegistryState] = useState<"loading" | "ready" | "error">("loading");
   const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>("management");
   const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(null);
+  const [meetingsPage, setMeetingsPage] = useState<import("./types").MeetingsPage>("overview");
   const [salesPage, setSalesPage] = useState<SalesPage>("dashboard");
   const [researchPage, setResearchPage] = useState<ResearchPage>("dashboard");
   const [procurementPage, setProcurementPage] = useState<ProcurementPage>("dashboard");
@@ -379,7 +380,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         enabledModules={enabledModules}
         environment={runtimeEnvironment}
         openedWorkbenchId={section==='workbench'?activeWorkbenchId:null}
-        salesPage={salesPage}
+        meetingsPage={meetingsPage} onMeetingsPageChange={afterLeave(setMeetingsPage)} salesPage={salesPage}
         onSalesPageChange={changeWorkbenchPage(setSalesPage)}
         researchPage={researchPage}
         onResearchPageChange={changeWorkbenchPage(setResearchPage)}
@@ -440,7 +441,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         workspace={workspace} onProjectChange={async id=>{if(conversationView!=='new')return;if(!replyDraft){if(!await confirmWorkbenchLeave())return;workspace.discardDraft();}setCurrentProjectId(id);}}
         onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
-      {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);setProcurementPage("dashboard");})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} salesPage={salesPage} onSalesPageChange={afterLeave(setSalesPage)} researchPage={researchPage} onResearchPageChange={afterLeave(setResearchPage)} procurementPage={procurementPage} onProcurementPageChange={setProcurementPage} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
+      {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);setProcurementPage("dashboard");})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} meetingsPage={meetingsPage} onMeetingsPageChange={setMeetingsPage} salesPage={salesPage} onSalesPageChange={afterLeave(setSalesPage)} researchPage={researchPage} onResearchPageChange={afterLeave(setResearchPage)} procurementPage={procurementPage} onProcurementPageChange={setProcurementPage} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
       {section === 'tasks' && enabledModules.tasks && !workspace.denied && <TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
         detailContainer={taskDetailsContainer} runId={selectedTaskRunId} onRunChange={afterLeave(setSelectedTaskRunId)} onTaskSaved={workspace.taskSaved}
         chatEnabled={enabledModules.chat} onNewTask={afterLeave(projectId=>{newConversation(projectId);setConversationMode('工作');})} onDataRetry={()=>void workspace.reload().catch(()=>{})} onSelectedTaskChange={afterLeave(task=>{setSelectedTaskId(task.id);setSelectedTaskRunId(null);})}

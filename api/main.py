@@ -54,11 +54,14 @@ from api.operations import readiness_checks, service_marker
 from api.procurement import ProcurementStore, create_procurement_router
 from api.procurement_collaboration import capabilities
 from api.research import ResearchStore, create_research_router
+from api.meetings_notifications import scan_notifications
+from api.meetings import create_meetings_router
 from api.sales import SalesStore, create_sales_router
 
 
 API_VERSION = "0.1.0"
 SERVICE_NAME = "honghao-ai-api"
+MEETING_SCAN_INTERVAL = 300
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login")
 
 
@@ -148,7 +151,7 @@ class LoginRequest(BaseModel):
 
 
 AccessLevel = Literal[2, 3, 4]
-AccessScope = Literal["management", "procurement", "research", "sales", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
+AccessScope = Literal["management", "procurement", "research", "sales", "meetings", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
 
 
 class CurrentUserResponse(BaseModel):
@@ -482,10 +485,25 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         app.state.procurement_scheduler = "ok"
         app.state.research_error = None
         app.state.research_scheduler = "ok"
+        meeting_task = None
+        meeting_active = runtime_settings.workbench_modes["meetings"] == "active" and runtime_settings.module_modes["workbench"] == "active"
+        app.state.meeting_scheduler = "ok"
         research_task = None
         scheduler_task: asyncio.Task[None] | None = None
         news_task: asyncio.Task[None] | None = None
         app.state.procurement_news = NewsStore(runtime_settings.data_dir)
+
+        async def scan_meetings():
+            try:
+                await _run_database_job(lambda: scan_notifications(runtime_settings.database_url))
+                app.state.meeting_scheduler = "ok"
+            except (OSError, RuntimeError, ValueError, psycopg.Error):
+                app.state.meeting_scheduler = "failed"
+
+        async def run_meeting_scheduler():
+            while True:
+                await asyncio.sleep(MEETING_SCAN_INTERVAL)
+                await scan_meetings()
 
         async def run_research_scheduler():
             while True:
@@ -518,6 +536,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 app.state.ai_runtime = ai_runtime
                 ai_runtime.recover()
                 app.state.knowledge = knowledge
+                if meeting_active:
+                    await scan_meetings()
+                    meeting_task = asyncio.create_task(run_meeting_scheduler())
                 app.state.procurement = procurement
                 if runtime_settings.workbench_modes["procurement"] == "active":
                     try:
@@ -541,6 +562,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             finally:
                 if getattr(app.state, 'database', None) is not None:
                     await asyncio.to_thread(ai_runtime.close)
+                if meeting_task is not None:
+                    meeting_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await meeting_task
                 if research_task is not None:
                     research_task.cancel()
                     with suppress(asyncio.CancelledError):
@@ -631,6 +656,17 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             user = getattr(request.state, "current_user", None)
             if module_id == "workbench" and user:
                 scope = request.url.path.removeprefix("/api/workbenches/").split("/", 1)[0]
+                if scope == "meetings":
+                    if scope in user["disabled_workbenches"] or user["scope_levels"].get(scope, 0) < 2:
+                        response = JSONResponse(status_code=403, content={"detail": "当前账号未获会议工作台使用权"})
+                    elif runtime_settings.workbench_modes[scope] != "active" or runtime_settings.module_modes["workbench"] != "active":
+                        return JSONResponse(status_code=404, content={"detail": "会议工作台未启用"})
+                    else:
+                        response = await call_next(request)
+                    if response.status_code == 403:
+                        await asyncio.to_thread(authorization.audit, "meetings.denied", actor_user_id=user["id"],
+                                                target_type="meetings", target_id=request.url.path)
+                    return response
                 if scope in user["disabled_workbenches"]:
                     return JSONResponse(status_code=403, content={"detail": "当前账号未获此工作台使用权"})
             # Evaluation accepts a JSON body but only reads costs; the sales router still checks its scope.
@@ -684,6 +720,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         checks["runtime_startup"] = (
             "failed" if app.state.startup_error is not None else "ok"
         )
+        if runtime_settings.workbench_modes["meetings"] == "active" and runtime_settings.module_modes["workbench"] == "active":
+            checks["meeting_scheduler"] = app.state.meeting_scheduler
         if runtime_settings.workbench_modes["procurement"] == "active" and app.state.procurement_error is None:
             checks["procurement_scheduler"] = app.state.procurement_scheduler
         if runtime_settings.workbench_modes["research"] == "active":
@@ -878,9 +916,17 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             if all(value is None for value in update.model_dump().values()):
                 raise HTTPException(status_code=422, detail="No account changes supplied")
             editing_self = user_id == actor["id"]
-            if editing_self and (update.is_active is not None or update.is_system_admin is not None
-                                 or (update.scope_levels is not None and set(update.scope_levels) - set(AI_SCOPES))):
-                raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
+            scope_levels = update.scope_levels
+            if editing_self:
+                if update.is_active is not None or update.is_system_admin is not None:
+                    raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
+                if scope_levels is not None:
+                    own_meetings = actor["scope_levels"].get("meetings")
+                    if (scope_levels.keys() - {*AI_SCOPES, "meetings"}
+                            or "meetings" in scope_levels and scope_levels["meetings"] != own_meetings):
+                        raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
+                    if own_meetings:
+                        scope_levels = {**scope_levels, "meetings": own_meetings}
             try:
                 user = identities.update_user(
                     user_id,
@@ -888,7 +934,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     is_system_admin=update.is_system_admin,
                     disabled_workbenches=update.disabled_workbenches,
                     ai_enabled=update.ai_enabled,
-                    scope_levels=update.scope_levels,
+                    scope_levels=scope_levels,
                     keep_session=request.cookies.get(SESSION_COOKIE_NAME) if editing_self else None,
                 )
             except ValueError as error:
@@ -1521,6 +1567,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     app.include_router(create_procurement_router(procurement, authorization, runtime_settings))
     app.include_router(create_research_router(research, runtime_settings))
+    app.include_router(create_meetings_router(runtime_settings.database_url, authorization))
     app.include_router(create_sales_router(sales, runtime_settings))
     app.include_router(create_feedback_router(feedback, current_user))
     app.include_router(create_files_router(ai_runtime.files,current_user))

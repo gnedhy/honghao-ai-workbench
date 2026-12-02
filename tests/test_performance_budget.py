@@ -86,7 +86,19 @@ def test_critical_store_performance(sales, monkeypatch):
     monkeypatch.setattr(psycopg.Cursor, 'executemany', executemany)
     evaluation = Evaluation.model_validate({'source': {'kind': 'product', 'product_id': 'research:recipe:performance-199', 'basis': 'latest'},
         'panels': [{'id': f'panel-{i}', 'name': f'对比 {i}', 'mode': 'domestic_direct', 'steps': [{'id': 'margin', 'label': '加价', 'operation': '+', 'value': '1'}]} for i in range(fixture['apiCalculatorPanels'])]})
+    from psycopg.rows import dict_row
+    from api.meetings_reads import read_workspace
+    with transaction(settings.database_url,write=True) as db:
+        db.execute("INSERT INTO meeting(id,project_id,title,date,source) VALUES ('perf','pilot','合成会议',current_date,'text')")
+        db.execute("INSERT INTO meeting_cue(meeting_id,seq,speaker_label,words) VALUES ('perf',1,'发言人','合成发言')")
+        db.execute("""INSERT INTO meeting_task(id,meeting_id,title,mode,status,cue_meeting_id,cue_seq)
+                      SELECT 'perf-'||i,'perf','合成任务','confirm','draft','perf',1 FROM generate_series(1,%s) i""",
+                   (fixture['meetingTasks'],))
+    def meeting_workspace():
+        with transaction(settings.database_url) as db, db.cursor(row_factory=dict_row) as cur:
+            return read_workspace(cur,3)
     operations = {
+        'meetingWorkspace': meeting_workspace,
         'procurementOverview': lambda: ProcurementStore(settings.database_url).overview(),
         'researchListing': lambda: ResearchStore(settings.database_url).listing(),
         'salesCatalog': lambda: sales_store.products(actor),
@@ -114,6 +126,8 @@ def test_critical_store_performance(sales, monkeypatch):
             elif name == 'salesCatalog':
                 assert len(result['products']) == fixture['apiProducts'] + fixture['apiMaterials']
                 assert next(row for row in result['products'] if row['id'] == 'research:recipe:performance-199')['latest_cost'] == str(4 + fixture['apiHistoryPerProduct'])
+            elif name == 'meetingWorkspace':
+                assert len(result['tasks']) == fixture['meetingTasks'] and len(result['meetings']) == 1
             elif name == 'calculator':
                 assert len(result['results']) == fixture['apiCalculatorPanels'] and all(row['error'] is None for row in result['results']) and result['source']['cost'] == str(4 + fixture['apiHistoryPerProduct'])
             elif name == 'researchExport':

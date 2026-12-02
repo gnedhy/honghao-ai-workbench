@@ -1,3 +1,7 @@
+// @ts-expect-error Build helper is native ESM.
+import {staticCssImports} from "./scripts/css-module-bindings.mjs";
+// @ts-expect-error Build helper is native ESM.
+import {chartHelpers} from "./scripts/chart-helpers.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { createRequire } from "node:module";
@@ -32,6 +36,9 @@ const chromeIcons = new Set([
   "undo-2", "upload", "user-round", "users", "wand-sparkles", "workflow",
   "chevron-first", "x",
 ]);
+// The font preference is set on html. Compute each shared type size once there.
+const typeSizes = [9,9.5,10,10.5,11,11.5,12,12.5,13,13.5,14,14.5,15,15.5,16,17,18,19,20,21,22,24,26,28,29,30];
+const typeToken = (px:number) => "--f"+String(px).replace(".", "_");
 const require = createRequire(import.meta.url);
 let chromeSprite: string;
 
@@ -68,7 +75,29 @@ function shareChartHelpers(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), shareChartHelpers(), {
+  plugins: [react(), chartHelpers, shareChartHelpers(), {
+    name: "shared-font-sizes", enforce: "pre", apply: "build",
+    transform(code,id) {
+      const file=id.replaceAll("\\","/");
+      if (!file.includes("/src/") || !file.endsWith(".css")) return;
+      const result=code.replace(/calc\(([\d.]+)px\s*\+\s*var\(--ui-font-offset\)\)/g, (expression,n) =>
+        typeSizes.includes(Number(n)) ? "var("+typeToken(Number(n))+")" : expression);
+      if (file.endsWith("/src/styles.css")) return result+"\n:root{"+typeSizes.map(px =>
+        typeToken(px)+":calc("+px+"px + var(--ui-font-offset))").join(";")+"}";
+      return result;
+    },
+  }, {
+    name: "static-css-module-bindings",
+    enforce: "pre",
+    apply: "build",
+    transform(code,id) { if (id.endsWith(".tsx")) return staticCssImports(code); },
+  }, {
+    name: "retain-module-styles",
+    enforce: "post",
+    apply: "build",
+    // CSS must still load when every named class was inlined across JS chunks.
+    transform(code,id) { if (id.endsWith(".module.css")) return {code,moduleSideEffects:"no-treeshake"}; },
+  }, {
     name: "compact-static-icon-keys",
     enforce: "pre",
     apply: "build",
@@ -147,7 +176,7 @@ export default defineConfig({
     terserOptions: { ecma: 2020, compress: { passes: 3, inline: 1 } },
     // Merge only modules already in the initial static dependency chain.
     // Lazy feature entries stay separate; shared runtime helpers compress together.
-    rolldownOptions: { output: { minify: true, codeSplitting: { groups: [
+    rolldownOptions: { optimization: {inlineConst:{mode:"all",pass:3}}, output: { minify: true, codeSplitting: { groups: [
       // Load the specialist workbench styles together on entry to their lazy views.
       { name: "business-view-styles", test: /[\\/](?:ResearchWorkbench|SalesWorkbench|SalesCalculator|SalesProductPicker|HistoryBrowser|PriceCards|RecordFilters|HelpHint)\.module\.css$/, priority: 25, includeDependenciesRecursively: false },
       // The workbenches share the same lazy chart library.
