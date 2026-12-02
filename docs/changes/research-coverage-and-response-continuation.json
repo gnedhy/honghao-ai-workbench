@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "consumers": ["src/screens/ConversationScreen.tsx", "src/components/AIConfigSettings.tsx", "api/main.py"],
+  "summary": "研发概况按授权部门统计全部在用产品并保留原始覆盖数。普通聊天与工作主回复按模型能力分配单次输出，遇到长度截断时在同一运行继续。",
+  "modules": [
+    "chat",
+    "tasks",
+    "research"
+  ],
+  "files": [
+    "api/ai_control.py",
+    "api/answer_evidence.py",
+    "api/business_tools.py",
+    "api/codex_runtime.py",
+    "api/main.py",
+    "api/reply_handoff.py",
+    "api/research_dashboard.py",
+    "src/components/AIConfigSettings.tsx"
+  ],
+  "permissions": "研发部门筛选在已有授权内生效，读取历史依据和自动续写时重新核对权限。模型配置沿用管理员权限。",
+  "data": "概况在数据库内按在用产品统计，固定原查询的覆盖数；费用按各次供应商回执结算。",
+  "lifecycle": "前台遇到单次输出长度限制后，在原线程继续；停止请求、整轮资源耗尽或失权时结束。",
+  "exits": "用户可停止生成并读取有权查看的历史；工作成果在最终收尾时发布。",
+  "compatibility": "保留旧运行配置和旧查询记录的读取，交接摘要沿用原有短输出额度。",
+  "recovery": "可回退应用版本，无需数据库迁移。",
+  "verification": {
+    "api": [
+      "tests/test_business_tools.py::test_research_summary_counts_whole_authorized_department_and_keeps_evidence",
+      "tests/test_ai_runtime.py::test_chat_resumes_truncated_output_in_one_answer[continued]",
+      "tests/test_ai_runtime.py::test_chat_resumes_truncated_output_in_one_answer[exhausted]",
+      "tests/test_native_collaboration.py::test_native_chat_continues_after_provider_output_limit[True]",
+      "tests/test_native_collaboration.py::test_native_chat_continues_after_provider_output_limit[False]",
+      "tests/test_ai_queue.py::test_admin_settings_are_private_revisioned_and_credentials_never_return",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

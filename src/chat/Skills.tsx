@@ -15,7 +15,6 @@ import {DiscardChangesDialog,useUnsavedChanges} from '../components/Interaction'
 import {PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import type {Project} from '../types';
 import MessageBody from './LazyMessageBody';
-import './skills.css';
 
 export type Skill={id:string;title:string;project_id:string|null;revision:number;enabled:boolean;official?:boolean;builtin?:boolean;adapted?:boolean;description?:string;requirements?:string;source?:string;icon_url?:string;slug?:string};
 type Detail=Skill&{content:string;files:string[]};

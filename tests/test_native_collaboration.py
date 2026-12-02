@@ -1,5 +1,6 @@
 """Native text delegation uses the same per-run model proxy and budget as its parent."""
 from pathlib import Path
+from unittest.mock import Mock
 import hashlib
 import io
 import json
@@ -15,7 +16,7 @@ from api import codex_runtime as runtime
 from api import native_collaboration as collaboration
 from api.identity import IdentityStore
 from api.postgres import transaction
-from tests.test_ai_runtime import controlled, endpoint, ORIGINAL_PROXY
+from tests.test_ai_runtime import controlled, ended, endpoint, ORIGINAL_PROXY
 from tests.test_ai_workspace import login, submit
 
 NATIVE_RPC = runtime._Rpc
@@ -93,14 +94,11 @@ def native_agent_binary():
     return binary
 
 
-@pytest.mark.parametrize('outcome',['complete','stop','revoke'])
-def test_native_agent_aggregates_via_flat_provider(controlled,monkeypatch,tmp_path,outcome,native_agent_binary):
-    settings,client,users,config=controlled
-    actor=users[0]['id']
-    IdentityStore(settings.database_url).update_user(actor,ai_enabled=True,scope_levels={})
-    login(client,'alice')
+@pytest.fixture
+def native_app_server(controlled,monkeypatch,tmp_path,native_agent_binary):
+    _,_,_,config=controlled
     binary=native_agent_binary
-    config.update(binary=binary,text_subagents=True,business_tools=False)
+    config.update(binary=binary,business_tools=False)
     monkeypatch.setattr(runtime,'_Rpc',NATIVE_RPC)
     if os.name=='nt':
         # The deployment uses Linux bwrap. The Windows binary accepts the
@@ -125,6 +123,16 @@ def test_native_agent_aggregates_via_flat_provider(controlled,monkeypatch,tmp_pa
         return {**process_env,'CODEX_HOME':str(home),'HOME':str(home),
                 'APPDATA':str(tmp_path),'LOCALAPPDATA':str(tmp_path),'USERPROFILE':str(home),'TEMP':str(tmp_path),'TMP':str(tmp_path),'NO_PROXY':'127.0.0.1,localhost','HONGHAO_MODEL_TOKEN':token}
     monkeypatch.setattr(runtime.CodexRuntime,'_native_environment',environment)
+    return controlled
+
+
+@pytest.mark.parametrize('outcome',['complete','stop','revoke'])
+def test_native_agent_aggregates_via_flat_provider(native_app_server,monkeypatch,outcome):
+    settings,client,users,config=native_app_server
+    actor=users[0]['id']
+    IdentityStore(settings.database_url).update_user(actor,ai_enabled=True,scope_levels={})
+    login(client,'alice')
+    config['text_subagents']=True
     observations=[]
     child_read=threading.Event()
     child_cancelled=threading.Event()
@@ -209,3 +217,63 @@ def test_native_agent_aggregates_via_flat_provider(controlled,monkeypatch,tmp_pa
     with transaction(settings.database_url) as db:
         rows=db.execute('SELECT owner_id,status FROM ai_request_usage WHERE run_id=%s',(run['id'],)).fetchall()
     assert rows==[(actor,'completed')]*len(observations)
+
+
+@pytest.mark.parametrize('finish_partial_item', [True, False])
+def test_native_chat_continues_after_provider_output_limit(native_app_server, monkeypatch, finish_partial_item):
+    settings, client, _, _ = native_app_server
+    first = '采购价格已核对。'
+    ending = '库存数量也已核对。'
+    bodies = []
+    turns = []
+    native_send = NATIVE_RPC.send_request
+
+    def observe_send(rpc, method, params):
+        if method in ('turn/start', 'turn/interrupt'):
+            turns.append((method, params['threadId']))
+        return native_send(rpc, method, params)
+
+    def provider(*args, **kwargs):
+        connection = Mock(sock=None)
+        def response():
+            bodies.append(json.loads(connection.request.call_args.args[2]))
+            n = len(bodies)
+            assert n <= 2
+            fragment = first if n == 1 else first + ending
+            state = 'incomplete' if n == 1 else 'completed'
+            item = {'id':f'msg{n}', 'type':'message', 'role':'assistant', 'phase':'final_answer',
+                    'status':state, 'content':[{'type':'output_text','text':fragment}]}
+            if not finish_partial_item:
+                item.pop('phase')
+            receipt = {'id':f'resp{n}', 'status':state, 'output':[item],
+                       'usage':{'input_tokens':36,'output_tokens':12,'total_tokens':48}}
+            if n == 1:
+                receipt['incomplete_details'] = {'reason':'max_output_tokens'}
+            events = [
+                {'type':'response.created','response':{'id':receipt['id'],'status':'in_progress'}},
+                {'type':'response.output_item.added','output_index':0,'item':{**item,'status':'in_progress','content':[]}},
+                {'type':'response.output_text.delta','output_index':0,'item_id':item['id'],'content_index':0,'delta':fragment},
+            ]
+            if n != 1 or finish_partial_item:
+                events.append({'type':'response.output_item.done','output_index':0,'item':item})
+            events.append({'type':'response.' + state,'response':receipt})
+            stream = io.BytesIO(''.join('data: '+json.dumps(event)+'\n\n' for event in events).encode())
+            stream.status = 200
+            return stream
+        connection.getresponse.side_effect = response
+        return connection
+
+    monkeypatch.setattr(NATIVE_RPC, 'send_request', observe_send)
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', provider)
+    path = endpoint(submit(client, mode='chat', content='分两句说明本次核对的结果。'))
+    assert client.post(path, json={}).is_success
+    run = ended(client, path)
+    assert (run['status'],run['stop_reason'],run['output'],len(bodies)) == ('completed',None,first+ending,2), turns
+    assert [method for method,_ in turns] == ['turn/start','turn/interrupt','turn/start']
+    assert len({thread for _,thread in turns}) == 1
+    assert first in json.dumps(bodies[1]['input'][-1],ensure_ascii=False)
+    messages = client.get(f'/api/conversations/{run["conversation_id"]}/messages').json()
+    assert [row['content'] for row in messages if row.get('run_id') == run['id']] == [first+ending]
+    with transaction(settings.database_url) as db:
+        assert db.execute('SELECT content FROM conversation_messages WHERE run_id=%s',(run['id'],)).fetchall() == [(first+ending,)]
+        assert db.execute('SELECT count(*) FROM ai_request_usage WHERE run_id=%s AND status=%s',(run['id'],'completed')).fetchone() == (2,)

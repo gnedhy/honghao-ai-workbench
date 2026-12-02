@@ -388,15 +388,6 @@ export function updateConversation(conversation:Conversation,changes:Conversatio
   return fetchJson(`/api/conversations/${conversation.id}`,workspaceJson('PATCH', {...changes,revision:conversation.revision}, actor));
 }
 
-export function setConversationProject(
-  conversationId: string,
-  projectId: string | null,
-  revision: number,
-  actor?:string,
-): Promise<Conversation> {
-  return fetchJson<Conversation>(`/api/conversations/${conversationId}`, workspaceJson('PATCH', { project_id: projectId, revision }, actor));
-}
-
 export function submitConversation(
   conversationId: string,
   mode: "chat" | "work",

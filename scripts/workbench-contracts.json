@@ -174,7 +174,7 @@
       "data": "api/database.py 所有者、冻结来源、revision、持久接受回执及真实运行记录；core15—17个人指令／原生记忆引用、AI配置／费用账本及持久队列；H06 core18原件／成果版本、批次、消息文件ID和运行快照，物理迁移32独立编号。",
       "lifecycle": "持久消息接受与幂等执行分离；私有连续任务、SSE对账与真实停止／重启恢复；输入右侧停止替换发送，流式100ms转发和按帧绘制；Markdown/GFM、按需真实处理记录／公开摘要，终态event_seq合并及长消息定位；全局新聊天默认聊天且清项目，项目入口明确工作，独立Task连续补充；侧栏多项目五条预览与页面排序／收起；上传中断先对账，显式选择版本；聊天只读，工作只写本轮副本，校验成功发布不可变成果。",
       "exits": "消息与项目名称／图标／颜色草稿／busy参加共享检查；失权立即清理，离开不取消后台。",
-      "compatibility": "连续0005—0010迁移与冻结SQLite原列投影；title-only兼容，旧外观保留；chat不建Task且新聊天不关联项目。 message运行状态／时间与execution公开摘要／activity均可选，旧at缺失兼容；raw reasoning不暴露。",
+      "compatibility": "连续0005—0010迁移与冻结SQLite原列投影；title-only兼容，旧外观保留；chat 不建 Task，全局新聊天默认无项目，项目草稿切模式保留归属。 message运行状态／时间与execution公开摘要／activity均可选，旧at缺失兼容；raw reasoning不暴露。",
       "recovery": "结束残留scope后收敛状态；失败不重放，正文／任务／合法成果保留",
       "consumers": [
         "src/App.tsx",
@@ -268,7 +268,7 @@
       "data": "api/database.py 所有者、冻结来源、revision、持久接受回执及真实运行记录；core15—17个人指令／原生记忆引用、AI配置／费用账本及持久队列；H06 core18原件／成果版本、批次、消息文件ID和运行快照，物理迁移32独立编号。",
       "lifecycle": "持久消息接受与幂等执行分离；私有连续任务、SSE对账与真实停止／重启恢复；输入右侧停止替换发送，流式100ms转发和按帧绘制；上传中断先对账，显式选择版本；聊天只读，工作只写本轮副本，校验成功发布不可变成果。",
       "exits": "消息与项目名称／图标／颜色草稿／busy参加共享检查；失权立即清理，离开不取消后台。",
-      "compatibility": "连续0005—0010迁移与冻结SQLite原列投影；title-only兼容，旧外观保留；chat不建Task且新聊天不关联项目。",
+      "compatibility": "连续0005—0010迁移与冻结SQLite原列投影；title-only兼容，旧外观保留；chat 不建 Task，全局新聊天默认无项目，项目草稿切模式保留归属。",
       "recovery": "结束残留scope后收敛状态；失败不重放，正文／任务／合法成果保留",
       "consumers": [
         "src/App.tsx",

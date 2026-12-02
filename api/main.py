@@ -1290,7 +1290,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.get('/api/admin/ai-config')
     def ai_configuration(request: Request):
         require_system_admin(request)
-        from api.ai_control import MODELS, EFFORTS
+        from api.ai_control import MODELS, EFFORTS, MODEL_OUTPUT_WINDOW
         state = ai_runtime.control.config()
         try:
             config = ai_runtime._config()
@@ -1299,7 +1299,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         state.update(credential=ai_runtime.control.key_status(config.get('key_file')),runtime=ai_runtime.status(),model_capabilities=[
             {'id':model,'name':'DeepSeek Flash' if model==MODELS[0] else 'DeepSeek Pro',
              'validated':model in state['models']['value']['validated_models'], 'context_window':1048576,
-             'provider_max_output_tokens':393216,'output_tokens':config.get('output_tokens',4096),
+             'provider_max_output_tokens':MODEL_OUTPUT_WINDOW,'output_tokens':MODEL_OUTPUT_WINDOW,
              'auto_compact_tokens':943718,'supports_images':model==MODELS[0],'efforts':list(EFFORTS)} for model in MODELS])
         return state
 

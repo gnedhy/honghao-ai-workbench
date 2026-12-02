@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "工作草稿在光标处插入带图标的技能引用，普通输入框和大编辑器可以编辑同一份草稿。",
+  "modules": ["chat", "tasks"],
+  "files": [
+    "src/chat/Skills.tsx",
+    "src/components/Composer.tsx",
+    "src/components/SkillTextField.tsx",
+    "src/components/skillTextField.css",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": ["src/screens/ConversationScreen.tsx", "src/components/Composer.tsx"],
+  "permissions": "选择器读取当前账号与项目可用且已启用的技能。发送和重试沿用现有接口的技能授权校验。",
+  "data": "草稿保存引用的位置，提交继续携带正文和 skill_ids。已有消息和数据库结构沿用原格式。",
+  "lifecycle": "工作输入框在光标处插入引用，切换大编辑器保留位置。删除引用后同步更新本次提交的技能 ID。",
+  "exits": "点击引用或在其后退格可移除整项。收起大编辑器后返回原草稿，手动输入的文字与空格保留。",
+  "compatibility": "普通聊天及纯文本草稿沿用原输入框。计划和目标模式继续使用既有模式状态。",
+  "recovery": "将前端入口切回上一版已保留的静态资源。",
+  "verification": {
+    "api": ["tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-workspace-modes.mjs", "id": "h06-modes-desktop", "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"},
+      {"file": "scripts/check-workspace-modes.mjs", "id": "h06-modes-mobile", "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"}
+    ]
+  }
+}

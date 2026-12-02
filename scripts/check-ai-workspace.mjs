@@ -55,43 +55,55 @@ try {
     assert.equal(create.status(),201);
     const project=await create.json();
     const conv=(await get('api/conversations'))[0];
-    await page.reload();
-    let releaseHistory,historyReceived;
+    let releaseHistory,historyReceived,releaseAssociation,associationReceived;
     const heldHistory=new Promise(resolve=>{releaseHistory=resolve;});
     const historyCaptured=new Promise(resolve=>{historyReceived=resolve;});
-    await page.route(`**/api/conversations/${conv.id}/messages`,async route=>{
-      const response=await route.fetch();historyReceived();await heldHistory;await route.fulfill({response});
+    const heldAssociation=new Promise(resolve=>{releaseAssociation=resolve;});
+    const associationCaptured=new Promise(resolve=>{associationReceived=resolve;});
+    const conversationPath='/api/conversations/'+conv.id;
+    let holdHistory=true,holdAssociation=true;
+    await page.route(url=>url.pathname===conversationPath||url.pathname===conversationPath+'/messages',async route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(holdHistory&&path===conversationPath+'/messages'&&route.request().method()==='GET'){
+        holdHistory=false;const response=await route.fetch();historyReceived();await heldHistory;return route.fulfill({response});
+      }
+      if(holdAssociation&&path===conversationPath&&route.request().method()==='PATCH'){
+        holdAssociation=false;const response=await route.fetch();associationReceived();await heldAssociation;return route.fulfill({response});
+      }
+      return route.continue();
     });
+    await page.reload();
     await page.locator('.conversation-row').filter({hasText:'H03 synthetic first goal'}).click();
     await historyCaptured;
     assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'交给智能体执行',exact:true}).isDisabled(),true);
     releaseHistory();
     await page.getByLabel('输入工作要求',{exact:true}).waitFor();
-    await page.unroute(`**/api/conversations/${conv.id}/messages`);
     assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
     await page.getByLabel('输入工作要求',{exact:true}).fill('H03 loaded work draft');
     assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H03 loaded work draft');
     await page.getByLabel('输入工作要求',{exact:true}).fill('');
     const external=await page.request.patch(origin+`api/conversations/${conv.id}`,{data:{project_id:null,revision:conv.revision}});
     assert.equal(external.status(),200);
-    let releaseAssociation,associationReceived;
-    const heldAssociation=new Promise(resolve=>{releaseAssociation=resolve;});
-    const associationCaptured=new Promise(resolve=>{associationReceived=resolve;});
-    await page.route(`**/api/conversations/${conv.id}`,async route=>{
-      if(route.request().method()!=='PATCH')return route.continue();
-      const response=await route.fetch();associationReceived();await heldAssociation;await route.fulfill({response});
-    });
     await page.getByLabel('输入工作要求',{exact:true}).fill('H03 before reassociation');
-    await page.getByLabel('选择项目',{exact:true}).click();
-    await page.locator('.conversation-composer').getByRole('button',{name:project.title,exact:true}).click();
-    await page.getByRole('button',{name:'继续编辑',exact:true}).click();
+    assert.equal(await page.locator('.conversation-composer').getByLabel('选择项目',{exact:true}).count(),0);
+    const selectProject=async(row,choice)=>{
+      await row.getByLabel(conv.title+'会话操作',{exact:true}).click();
+      await row.getByRole('button',{name:'项目',exact:true}).click();
+      await row.getByRole('button',{name:choice,exact:true}).click();
+    };
+    const recent=page.locator('.sidebar-conversation').filter({has:page.locator('.conversation-row').filter({hasText:conv.title})});
+    await selectProject(recent,project.title);await associationCaptured;
     assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H03 before reassociation');
-    await page.getByLabel('选择项目',{exact:true}).click();
-    await page.locator('.conversation-composer').getByRole('button',{name:project.title,exact:true}).click();
-    await page.getByRole('button',{name:'放弃修改',exact:true}).click();await associationCaptured;
     await page.getByLabel('输入工作要求',{exact:true}).fill('H03 after conflict');releaseAssociation();
     await page.getByRole('alert').filter({hasText:'已重新读取当前项目归属'}).waitFor();
+    assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H03 after conflict');
+    await selectProject(recent,project.title);
+    const inProject=page.locator('.project-entry .sidebar-conversation').filter({has:page.locator('.project-thread').filter({hasText:conv.title})});
+    await inProject.waitFor();
+    assert.equal((await get('api/conversations')).find(row=>row.id===conv.id).project_id,project.id);
+    await selectProject(inProject,'移出当前项目');await inProject.waitFor({state:'detached'});
+    assert.equal((await get('api/conversations')).find(row=>row.id===conv.id).project_id,null);
     assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H03 after conflict');
     await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
     await page.locator('.conversation-entry').filter({hasText:'H03 after conflict'}).waitFor();

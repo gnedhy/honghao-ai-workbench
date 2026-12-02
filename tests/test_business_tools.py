@@ -195,6 +195,11 @@ def test_research_material_sources_follow_research_permission_and_revocation(bus
 
 
 @pytest.mark.parametrize('arguments',[
+    {'scope':'sales','resource':'product_summary'},
+    {'scope':'research','resource':'product_summary','search':'研发一部'},
+    {'scope':'research','resource':'product_summary','page':2},
+    {'scope':'research','resource':'material_list','department':'研发一部'},
+    {'scope':'procurement','resource':'list','department':'研发一部'},
     {'scope':'procurement','resource':'list','start':'2026-01-01'},
     {'scope':'research','resource':'list','id':'ignored'},
     {'scope':'sales','resource':'detail','id':'product','search':'ignored'},
@@ -210,7 +215,7 @@ def test_business_query_rejects_ignored_or_wrong_scope_parameters_before_spendin
     assert not ok and '参数无效' in message
 
 
-@pytest.mark.parametrize('extra',[{'actor':'other'},{'department':'研发二部'},{'sql':'DELETE FROM research_formulas'},
+@pytest.mark.parametrize('extra',[{'actor':'other'},{'department_id':'other'},{'sql':'DELETE FROM research_formulas'},
     {'resource':'write'},{'page_size':21},{'page':True},{'scope':'management'}])
 def test_business_query_rejects_identity_write_or_budget_overrides(extra):
     with pytest.raises(ValidationError):business_tools.Query.model_validate({'scope':'research','resource':'list',**extra})
@@ -242,6 +247,72 @@ def make_run(settings,client,actor,conversation=None):
             VALUES(%s,%s,%s,%s,%s,%s,'running','generating',now(), 'synthetic') RETURNING *""",
             (ident,message['task_id'],actor,message['id'],message['conversation_id'],context))
     return row
+
+
+def test_research_summary_counts_whole_authorized_department_and_keeps_evidence(business):
+    from api.answer_evidence import for_run
+    from api.codex_runtime import _event
+
+    settings,client,admin,_=business
+    identity=IdentityStore(settings.database_url)
+    dept='研发一部'
+    member=identity.create_user(username='summary-reader',display_name='部门读者',department=dept,
+        password=TEST_ADMIN_PASSWORD,ai_enabled=True,scope_levels={'tasks':2,'research':2})
+    summary={'scope':'research','resource':'product_summary','department':dept}
+    def query(actor,**args):
+        result,_,_=business_tools.read(settings,actor,business_tools.Query(**args))
+        return json.loads(result)['untrusted_business_data']['data']
+
+    assert query(member['id'],**summary)['total']==0
+    with transaction(settings.database_url,write=True) as db:
+        template=json.loads(db.execute('SELECT formula FROM research_formulas WHERE id=%s',(K,)).fetchone()[0])
+        for n in range(44):
+            row={**template,'name':f'合成产品{n}','id':f'recipe:summary-{n}','department':dept,
+                 'department_id':member['primary_department_id'],'status':'missing' if n==42 else 'ready',
+                 'yield':'1','lines':[]}
+            db.execute('INSERT INTO research_formulas(id,position,formula,revision,lifecycle) VALUES(%s,%s,%s,1,%s)',
+                       (row['id'],900+n,json.dumps(row),'inactive' if n==43 else 'active'))
+    data=query(admin,**summary)
+    assert data==query(member['id'],**summary)
+    assert data['department']==dept and data['covered_count']==data['total']==43
+    assert data['metrics']==dict(products=43,up=0,down=0,missing=1,warnings=0,failed=0)
+    assert query(admin,scope='research',resource='product_summary')['total']>data['total']
+    ids=[]
+    for page,size in enumerate((20,20,3),start=1):
+        detail=query(admin,scope='research',resource='list',department=dept,page_size=20,page=page)
+        rows=detail['items']
+        assert (detail['page'],detail['page_size'],detail['total'])==(page,20,43)
+        assert len(rows)==size and all(r['department']==dept for r in rows)
+        assert [r['id'] for r in rows if r['status']=='missing']==(['recipe:summary-42'] if page==3 else [])
+        ids.extend(r['id'] for r in rows)
+    assert ids==[f'recipe:summary-{n}' for n in range(43)]
+    for resource in ('list','product_summary'):
+        with pytest.raises(WorkspaceAccessError):query(member['id'],scope='research',resource=resource,department='研发五部')
+
+    client.post('/api/login',json={'username':'summary-reader','password':TEST_ADMIN_PASSWORD}).raise_for_status()
+    dashboard=client.get('/api/workbenches/research/dashboard').json()['dashboard']['metrics']
+    assert all(dashboard[k]==v for k,v in data['metrics'].items())
+    run=make_run(settings,client,member['id'])
+    receipts=[]
+    for index in range(2):
+        ok,result=business_tools.execute(CodexRuntime(settings),run,{'model':'deepseek-flash','requests':8},
+                                         'business_query',summary,time.monotonic()+30)
+        assert ok,result
+        receipts.append(json.loads(result)['untrusted_business_data']['queried_at'])
+        with transaction(settings.database_url,write=True) as db:
+            _event(db,run['id'],'state',{'progress':{'kind':'tool','text':'已查询业务数据','id':f'query-{index}',
+                'business_query_id':run.pop('business_query_id'),'detail':json.dumps(summary)+'\n'+result}})
+    with transaction(settings.database_url,write=True) as db:
+        db.execute("UPDATE research_formulas SET lifecycle='inactive' WHERE id='recipe:summary-0'")
+    assert query(member['id'],**summary)['total']==42
+    with transaction(settings.database_url) as db:
+        evidence=for_run(db,run['id'])
+        assert [s['queried_at'] for s in evidence['sources']]==receipts
+        assert evidence['state']=='complete' and evidence['sources'][0]['records']==dept
+        assert evidence['sources'][0]['basis']=='在用产品全量统计 · 覆盖 43/43 项'
+    with transaction(settings.database_url,write=True) as db:
+        db.execute('DELETE FROM organization_memberships WHERE user_id=%s',(member['id'],))
+        with pytest.raises(WorkspaceAccessError):business_sources.require_conversation(db,member['id'],run['conversation_id'])
 
 
 def test_business_budget_audit_revocation_and_inherited_report(business):

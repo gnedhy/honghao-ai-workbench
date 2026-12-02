@@ -14,6 +14,7 @@ history = []
 goal = None
 answer_ready=threading.Event()
 business_ready=threading.Event()
+late_interrupt = None
 
 
 def emit(value):
@@ -24,6 +25,25 @@ def emit(value):
 def turn(thread, prompt):
     prompt = prompt.rsplit('\nCurrent message:\n',1)[-1]
     prompt = prompt.split('\n\nSelected file references:',1)[0].split('\n\nSelected reference data',1)[0]
+    if prompt == 'CHAT_TRUNCATION' or prompt.startswith('Continue the same answer'):
+        turn_id = 'turn-1' if prompt == 'CHAT_TRUNCATION' else 'turn-resumed'
+        config = tomllib.loads(open(os.path.join(os.environ['CODEX_HOME'], 'config.toml')).read())
+        request = urllib.request.Request(config['model_providers']['deepseek']['base_url'] + '/responses',
+            data=json.dumps({'model':'deepseek-flash','input':history}).encode(),
+            headers={'Authorization':'Bearer '+os.environ['HONGHAO_MODEL_TOKEN']})
+        status = 'failed'
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request,timeout=15) as response:
+            for line in response:
+                if not line.startswith(b'data:'): continue
+                event = json.loads(line[5:])
+                if event['type'] == 'response.output_text.delta':
+                    emit({'method':'item/agentMessage/delta','params':{'threadId':thread,'turnId':turn_id,'itemId':turn_id,'delta':event['delta']}})
+                elif event['type'] == 'response.completed':
+                    status = 'completed'
+        if prompt == 'CHAT_TRUNCATION':
+            assert cancelled.wait(3)
+        emit({'method':'turn/completed','params':{'threadId':thread,'turn':{'id':turn_id,'status':status}}})
+        return
     if prompt.startswith('H08_BUSINESS'):
         emit({'id':997,'method':'item/tool/call','params':{'threadId':thread,'turnId':'turn-1','callId':'business-1','tool':'business_query','arguments':{'scope':'procurement','resource':'list'}}})
         assert business_ready.wait(10)
@@ -186,7 +206,7 @@ for line in sys.stdin:
             emit({'id':request['id'],'error':{'code':-32000,'message':'PRIVATE_NATIVE_ERROR_NOT_FOR_LOG_OR_UI'}})
             continue
         history.append({'role':'user','content':params['input'][0]['text']})
-        result = {'turn': {'id': 'turn-1'}}
+        result = {'turn': {'id': 'turn-resumed' if params['input'][0]['text'].startswith('Continue the same answer') else 'turn-1'}}
     elif method == 'turn/steer':
         if params['expectedTurnId'] != 'turn-1' or params['input'][0]['text']=='STUB_REJECT':
             emit({'id':request['id'],'error':{'code':-32602,'message':'turn mismatch'}})
@@ -195,10 +215,16 @@ for line in sys.stdin:
         result={'turnId':'turn-1'}
     elif method == 'turn/interrupt':
         cancelled.set()
+        if params['turnId'] == 'turn-1' and history and 'CHAT_TRUNCATION' in history[-1]['content']:
+            late_interrupt = request['id']
+            continue  # The native turn ends before its interrupt acknowledgement.
         result = {}
     else:
         result = {}
     emit({'id': request['id'], 'result': result})
     if method == 'turn/start':
+        if late_interrupt is not None:
+            emit({'id':late_interrupt,'error':{'code':-32602,'message':'Turn has already ended'}})
+            late_interrupt = None
         emit({'method':'thread/status/changed','params':{'threadId':params['threadId'],'status':{'type':'active','activeFlags':[]}}})
         threading.Thread(target=turn, args=(params['threadId'], params['input'][0]['text']), daemon=True).start()

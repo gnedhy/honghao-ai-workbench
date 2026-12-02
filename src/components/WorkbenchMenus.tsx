@@ -1,5 +1,5 @@
 import {EmptyState,WorkbenchLoading} from "./WorkbenchLayout";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {List,  CalendarDays, Check, ChevronRight, Search, Trash2 } from "lucide-react";
 import styles from "./WorkbenchSurface.module.css";
 import { compareCodes } from "../codeOrder";
@@ -28,7 +28,7 @@ function scrollBounds(menu: HTMLElement) {
   return boundary?.getBoundingClientRect();
 }
 
-export function positionWorkbenchDisplayMenu(menu: HTMLDetailsElement) {
+export function positionWorkbenchDisplayMenu(menu: HTMLDetailsElement, fitHeight = true) {
   if (!menu.open) return;
   const popup = menu.querySelector<HTMLElement>(":scope > div");
   const summary = menu.querySelector("summary");
@@ -40,8 +40,9 @@ export function positionWorkbenchDisplayMenu(menu: HTMLDetailsElement) {
   const bottom = Math.min(window.innerHeight - 12, (bounds?.bottom ?? window.innerHeight) - 8);
   const anchor = summary.getBoundingClientRect();
   const below = bottom - popup.getBoundingClientRect().top, above = anchor.top - top - 4;
-  const openUp = popup.scrollHeight > below && above > below;
+  const openUp = (fitHeight ? popup.scrollHeight : popup.offsetHeight) > below && above > below;
   menu.dataset.openUp = String(openUp);
+  if (!fitHeight) return;
   popup.style.maxHeight = `${Math.max(0, openUp ? above : below)}px`;
   popup.style.overflowY = "auto";
   popup.scrollTop = 0;
@@ -124,7 +125,8 @@ export function moveMenuFocus(event: KeyboardEvent<HTMLElement>, selector: strin
   const key = event.key;
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return;
   if (event.target instanceof HTMLElement && event.target.closest("input,textarea,[contenteditable=true]")) return;
-  const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(selector))
+  const scope=(event.target as Element).closest('[popover]')??event.currentTarget;
+  const items = Array.from(scope.querySelectorAll<HTMLElement>(selector))
     .filter(item => !item.matches(":disabled,[aria-disabled=true]") && item.getClientRects().length);
   if (!items.length) return;
   event.preventDefault();
@@ -134,7 +136,7 @@ export function moveMenuFocus(event: KeyboardEvent<HTMLElement>, selector: strin
   if (key === "End") next = items.length - 1;
   if (key === "ArrowDown") next = (index + 1) % items.length;
   if (key === "ArrowUp") next = index <= 0 ? items.length - 1 : index - 1;
-  items[next].focus({preventScroll:true});
+  items[next].focus({preventScroll:scope===event.currentTarget});
 }
 
 export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete, onClose, disabled = false, display, header, className = "", side, anchorSelector, matchAnchorWidth=false }: {
@@ -164,40 +166,48 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
     flyout.current=matchMedia('(hover:hover)').matches&&Math.max(box.left,innerWidth-box.right)>=box.width;
     setBranch(option.value);
   };
-  const [openUp, setOpenUp] = useState(false);
   useEffect(() => { if (disabled && menu.current) menu.current.open = false; }, [disabled]);
   const close = () => closeMenu(menu.current, true);
+  const place=()=>{
+    const element=menu.current;
+    if(!side||!element?.open)return;
+    const panel=element.querySelector<HTMLDivElement>(':scope > div')!;
+    const anchor=(anchorSelector?element.closest(anchorSelector):element.querySelector('summary'))?.getBoundingClientRect();
+    if(!anchor)return;
+    if(matchAnchorWidth)panel.style.width=`${Math.min(anchor.width,innerWidth-16)}px`;
+    const bounds=panel.getBoundingClientRect(),gap=anchorSelector?8:4;
+    panel.style.left=`${Math.max(8,Math.min(anchor.left+(anchorSelector?0:6),innerWidth-bounds.width-8))}px`;
+    panel.style.top=`${Math.max(8,anchor.bottom+bounds.height+gap+8<=innerHeight?anchor.bottom+gap:anchor.top-bounds.height-gap)}px`;
+  };
+  useLayoutEffect(place,[inline,side,matchAnchorWidth,anchorSelector]);
   useEffect(()=>{
     if(!side)return;
-    const dismiss=(event:Event)=>{if(menu.current?.querySelector(':scope > div')?.matches(':popover-open')&&(!(event.target instanceof Node)||!menu.current.contains(event.target)))menu.current.open=false;};
+    const dismiss=(event:Event)=>{const element=menu.current;if(element?.querySelector(':scope > :popover-open')&&(event.target===window||!element.contains(event.target as Node)))element.open=false;};
     document.addEventListener('scroll',dismiss,true);window.addEventListener('resize',dismiss);
     return()=>{document.removeEventListener('scroll',dismiss,true);window.removeEventListener('resize',dismiss);};
   },[side]);
-  return <details ref={menu} className={`${styles.columnMenu} ${styles.personMenu} ${className}`} data-open-up={openUp}
+  const optionButton=(option:MenuOption,child=false)=>{
+    const back=!!inline&&option===parent;
+    return <button type="button" key={option.value} data-option={option.value} disabled={disabled||option.disabled} title={option.title}
+      aria-pressed={option.children?undefined:value===option.value} aria-expanded={option.children?option===parent:undefined}
+      onPointerDown={child?event=>event.stopPropagation():undefined}
+      onPointerEnter={event=>{if(!child&&!inline&&event.pointerType==='mouse'){if(option.children&&!option.disabled)expand(option,event.currentTarget);else if(parent)setBranch(null);}}}
+      onKeyDown={option.children?event=>{if(event.key==='ArrowRight'){event.preventDefault();expand(option,event.currentTarget);requestAnimationFrame(()=>menu.current?.querySelector<HTMLButtonElement>(flyout.current?'[popover="manual"] button:not(:disabled)':'button[aria-expanded="true"] ~ button:not(:disabled)')?.focus());}}:undefined}
+      onClick={event=>{if(option.children){if(back)setBranch(null);else expand(option,event.currentTarget);return;}onSelect(option.value);close();}}>
+      {back?'返回':option.icon?<span className="workbench-option-label">{option.icon}<span>{option.label}{option.description&&<small className="workbench-option-description">{option.description}</small>}</span></span>:option.label}
+      {option.children?<ChevronRight size={14} style={back?{transform:'rotate(180deg)'}:undefined}/>:value===option.value&&<Check size={14}/>}
+    </button>;
+  };
+  return <details ref={menu} className={`${styles.columnMenu} ${styles.personMenu} ${className}`}
     onToggle={event => {
       if(!event.currentTarget.open){setBranch(null);onClose?.();}
       if(side){
         const panel=event.currentTarget.querySelector<HTMLDivElement>(':scope > div');
         if(!event.currentTarget.open){panel?.hidePopover();return;}
-        const anchor=(anchorSelector?event.currentTarget.closest(anchorSelector):event.currentTarget.querySelector('summary'))?.getBoundingClientRect();
-        if(!panel||!anchor)return;
-        if(matchAnchorWidth)panel.style.width=`${Math.min(anchor.width,window.innerWidth-16)}px`;
-        panel.showPopover();const bounds=panel.getBoundingClientRect();
-        const gap=anchorSelector?8:4;
-        panel.style.left=`${Math.max(8,Math.min(anchor.left+(anchorSelector?0:6),window.innerWidth-bounds.width-8))}px`;
-        panel.style.top=`${Math.max(8,anchor.bottom+bounds.height+gap+8<=window.innerHeight?anchor.bottom+gap:anchor.top-bounds.height-gap)}px`;
+        panel?.showPopover();place();
         return;
       }
-      if (!event.currentTarget.open) return;
-      const summary = event.currentTarget.querySelector("summary")?.getBoundingClientRect();
-      const list = event.currentTarget.querySelector(":scope > div")?.getBoundingClientRect();
-      if (!summary || !list) return;
-      const bounds = scrollBounds(event.currentTarget);
-      const top = Math.max(0, bounds?.top ?? 0);
-      const bottom = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight);
-      const above = summary.top - top;
-      const below = bottom - summary.bottom;
-      setOpenUp(below < list.height + 4 && above > below);
+      positionWorkbenchDisplayMenu(event.currentTarget,false);
     }}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
     onKeyDown={event => {
@@ -210,13 +220,8 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
       if (menu.current?.open) moveMenuFocus(event,"button[data-option]");
     }}>
     <summary aria-label={label} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={event => { if (disabled) event.preventDefault(); }}><span>{display ?? options.find(option => option.value === value)?.label ?? "请选择"}</span><ChevronRight size={13} /></summary>
-    <div popover={side?'auto':undefined} onToggle={side?event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}:undefined}>{header}{options.length ? (inline?[parent,...parent.children!]:options).map(option => {
-      const choose = <button type="button" key={option.value} data-option disabled={disabled || option.disabled} title={option.title}
-        aria-pressed={option.children?undefined:value===option.value} aria-expanded={option.children?option===parent:undefined}
-        onPointerEnter={event=>{if(event.pointerType==='mouse'&&!inline){if(option.children&&!option.disabled)expand(option,event.currentTarget);else if(parent)setBranch(null);}}}
-        onKeyDown={option.children?event=>{if(event.key==='ArrowRight'){event.preventDefault();expand(option,event.currentTarget);requestAnimationFrame(()=>menu.current?.querySelector<HTMLButtonElement>('[popover="manual"] button,button[aria-expanded="true"] + button')?.focus());}}:undefined}
-        onClick={event => { if(option.children){if(inline)setBranch(null);else expand(option,event.currentTarget);return;}onSelect(option.value);close(); }}>
-        {option.icon?<span className="workbench-option-label">{option.icon}<span>{option.label}{option.description&&<small className="workbench-option-description">{option.description}</small>}</span></span>:inline&&option===parent?'返回':option.label}{option.children?<ChevronRight size={14} style={inline?{transform:'rotate(180deg)'}:undefined}/>:value===option.value&&<Check size={14}/>}</button>;
+    <div popover={side?'auto':undefined} data-inline={inline||undefined} onToggle={side?event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}:undefined}>{header}{options.length ? (inline?[parent,...parent.children!]:options).map(option => {
+      const choose=optionButton(option);
       return onDelete ? <div className={styles.optionRow} key={option.value}>{choose}
         <button type="button" className={styles.optionDelete} disabled={disabled} aria-label={`删除“${option.label}”`}
           onClick={() => { close(); onDelete(option.value); }}><Trash2 size={14} /></button></div>
@@ -227,8 +232,8 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
       if(!panel||!trigger.current)return;
       panel.showPopover();
       const row=trigger.current.getBoundingClientRect(),box=trigger.current.parentElement!.getBoundingClientRect();
-      panel.style.left=`${box.right+panel.offsetWidth<=innerWidth?box.right-1:box.left-panel.offsetWidth+1}px`;
+      panel.style.left=`${box.right+panel.offsetWidth<=innerWidth-8?box.right-1:Math.max(8,box.left-panel.offsetWidth+1)}px`;
       panel.style.top=`${Math.min(row.top-5,innerHeight-panel.offsetHeight-8)}px`;
-    }}>{parent.children?.map(item=><button type="button" data-option key={item.value} disabled={disabled || item.disabled} onPointerDown={event=>event.stopPropagation()} onClick={()=>{onSelect(item.value);close();}}>{item.label}</button>)}</div>}
+    }}>{parent.children?.map(item=>optionButton(item,true))}</div>}
   </details>;
 }
