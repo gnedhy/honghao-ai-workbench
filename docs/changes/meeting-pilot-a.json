@@ -1,6 +1,6 @@
 {
   "permissions": "独立会议等级、账号暂停与事项关系在服务端核验；拒绝在事务外审计",
-  "data": "0055 预设会议项目、录音、逐字稿、带版本的事项和只追加事件；0056 固化首次派发基准，统计按事件归属",
+  "data": "0055 预设会议项目、录音、逐字稿、带版本的事项和只追加事件；0056 固化首次派发基准，统计按事件归属；0057 保存按收件人去重的站内提醒、可追溯的简报版本和项目当前指针",
   "lifecycle": "按登录身份和页面读取；更新核对版本，批量派发只提交一次",
   "exits": "抽屉和工作台导航共用未保存检查",
   "compatibility": "默认关闭，保留其他工作台的开关和历史记录",
@@ -12,7 +12,7 @@
   ],
   "schema": 1,
   "kind": "business",
-  "summary": "会议助手 A 段及完整版第一、二批，包含概览、台账与待办及会议统计",
+  "summary": "会议助手 A 段、第一至二批及第三批后端站内提醒和确定性项目简报",
   "modules": [
     "meetings"
   ],
@@ -22,10 +22,13 @@
     "api/main.py",
     "api/meetings.py",
     "api/meetings_analytics.py",
+    "api/meetings_briefings.py",
+    "api/meetings_notifications.py",
     "api/meetings_reads.py",
     "api/meetings_tasks.py",
     "api/migrations/postgresql/0055_meeting_pilot.sql",
     "api/migrations/postgresql/0056_meeting_dispatch_baseline.sql",
+    "api/migrations/postgresql/0057_meeting_notifications_briefings.sql",
     "api/operations.py",
     "api/settings.py",
     "api/workbenches.py",
@@ -64,7 +67,15 @@
       "tests/test_meetings.py::test_meeting_analytics_six_histories",
       "tests/test_meetings.py::test_meeting_output_counts_only_visible_tasks",
       "tests/test_meetings.py::test_meeting_legacy_dispatch_snapshot",
-      "tests/test_meetings.py::test_meeting_analytics_project_boundary_and_reopened_clock"
+      "tests/test_meetings.py::test_meeting_analytics_project_boundary_and_reopened_clock",
+      "tests/test_meeting_delivery.py::test_deadline_rounds_and_recipients",
+      "tests/test_meeting_delivery.py::test_event_notifications_and_atomic_read",
+      "tests/test_meeting_delivery.py::test_scan_unavailable_closed_deleted_and_outside",
+      "tests/test_meeting_delivery.py::test_startup_sweep_and_shutdown",
+      "tests/test_meeting_delivery.py::test_exact_analytics_deadline",
+      "tests/test_meeting_delivery.py::test_briefing_sources_history_and_permissions",
+      "tests/test_meeting_delivery.py::test_briefing_concurrent_publish_and_immutable_history",
+      "tests/test_meeting_delivery.py::test_briefing_generation_failure_and_source_isolation"
     ],
     "node": [
       {

@@ -41,10 +41,7 @@ def meeting(cur, meeting_id):
 
 
 def members(cur):
-    return cur.execute("""
-        SELECT u.id,u.display_name FROM identity_users u JOIN identity_user_scopes s ON u.id=s.user_id
-        WHERE s.scope_id='meetings' AND s.access_level>=2 AND u.is_active=1
-          AND NOT ('meetings'=ANY(u.disabled_workbenches)) ORDER BY u._order""").fetchall()
+    return cur.execute("SELECT id,display_name FROM meeting_eligible_recipient ORDER BY _order").fetchall()
 
 
 def task(cur, task_id, level, *, version=None):

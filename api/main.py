@@ -54,12 +54,14 @@ from api.operations import readiness_checks, service_marker
 from api.procurement import ProcurementStore, create_procurement_router
 from api.procurement_collaboration import capabilities
 from api.research import ResearchStore, create_research_router
+from api.meetings_notifications import scan_notifications
 from api.meetings import create_meetings_router
 from api.sales import SalesStore, create_sales_router
 
 
 API_VERSION = "0.1.0"
 SERVICE_NAME = "honghao-ai-api"
+MEETING_SCAN_INTERVAL = 300
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login")
 
 
@@ -483,10 +485,25 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         app.state.procurement_scheduler = "ok"
         app.state.research_error = None
         app.state.research_scheduler = "ok"
+        meeting_task = None
+        meeting_active = runtime_settings.workbench_modes["meetings"] == "active" and runtime_settings.module_modes["workbench"] == "active"
+        app.state.meeting_scheduler = "ok"
         research_task = None
         scheduler_task: asyncio.Task[None] | None = None
         news_task: asyncio.Task[None] | None = None
         app.state.procurement_news = NewsStore(runtime_settings.data_dir)
+
+        async def scan_meetings():
+            try:
+                await _run_database_job(lambda: scan_notifications(runtime_settings.database_url))
+                app.state.meeting_scheduler = "ok"
+            except (OSError, RuntimeError, ValueError, psycopg.Error):
+                app.state.meeting_scheduler = "failed"
+
+        async def run_meeting_scheduler():
+            while True:
+                await asyncio.sleep(MEETING_SCAN_INTERVAL)
+                await scan_meetings()
 
         async def run_research_scheduler():
             while True:
@@ -519,6 +536,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 app.state.ai_runtime = ai_runtime
                 ai_runtime.recover()
                 app.state.knowledge = knowledge
+                if meeting_active:
+                    await scan_meetings()
+                    meeting_task = asyncio.create_task(run_meeting_scheduler())
                 app.state.procurement = procurement
                 if runtime_settings.workbench_modes["procurement"] == "active":
                     try:
@@ -542,6 +562,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             finally:
                 if getattr(app.state, 'database', None) is not None:
                     await asyncio.to_thread(ai_runtime.close)
+                if meeting_task is not None:
+                    meeting_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await meeting_task
                 if research_task is not None:
                     research_task.cancel()
                     with suppress(asyncio.CancelledError):
@@ -696,6 +720,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         checks["runtime_startup"] = (
             "failed" if app.state.startup_error is not None else "ok"
         )
+        if runtime_settings.workbench_modes["meetings"] == "active" and runtime_settings.module_modes["workbench"] == "active":
+            checks["meeting_scheduler"] = app.state.meeting_scheduler
         if runtime_settings.workbench_modes["procurement"] == "active" and app.state.procurement_error is None:
             checks["procurement_scheduler"] = app.state.procurement_scheduler
         if runtime_settings.workbench_modes["research"] == "active":

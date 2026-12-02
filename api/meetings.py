@@ -1,19 +1,31 @@
 import io
 import json
+import logging
 import re
 import wave
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 from uuid import uuid4
 
+import psycopg
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import Field, TypeAdapter, ValidationError
 
+from api import meetings_briefings as briefs
 from api.meetings_analytics import read_report
+from api.meetings_notifications import inbox
 from api.meetings_reads import PILOT, access, history, invalid, meeting, read_workspace, task
 from api.meetings_tasks import (Dispatch, EditDraft, NewDraft, Payload, Title, Transition, Version,
                                 available_actions, check_version, create_draft, transition, update, validate_people)
+
+
+class ReadNotifications(Payload):
+    ids: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=200)
+
+
+class Publish(Version):
+    expected_current_version: int = Field(ge=0, strict=True)
 
 
 class Cue(Payload):
@@ -120,7 +132,13 @@ def create_meetings_router(url, authorization):
                         (mid,PILOT,title,date,"audio" if media else "text",media,duration))
             cur.executemany("INSERT INTO meeting_cue(meeting_id,seq,speaker_label,t_start,words) VALUES (%s,%s,%s,%s,%s)",
                             [(mid,i,c.speaker_label,c.t_start,c.words.strip()) for i,c in enumerate(cues,1)])
-            return {"id":mid}
+            try:
+                with cur.connection.transaction():
+                    suggestion = briefs.generate(cur)
+            except (psycopg.Error, ValueError, RuntimeError):
+                logging.getLogger(__name__).exception("会议导入后的简报生成失败")
+                suggestion = {"generated":False,"message":"简报生成失败，可以重新生成"}
+            return {"id":mid,"briefing":suggestion}
 
     @router.get("/records/{mid}")
     def detail(mid: str, request: Request):
@@ -206,5 +224,67 @@ def create_meetings_router(url, authorization):
     def change(tid: str,data: Transition,request: Request):
         with access(url,request,write=True) as (cur,actor,level):
             return transition(cur,task(cur,tid,level,version=data.version),actor,level,data)
+
+    @router.get("/notifications")
+    def notifications(request: Request):
+        with access(url,request) as (cur,actor,level):
+            return inbox(cur,actor,level)
+
+    @router.post("/notifications/read")
+    def mark_read(data: ReadNotifications, request: Request):
+        with access(url,request,write=True) as (cur,actor,level):
+            ids = set(data.ids)
+            changed = cur.execute("""UPDATE meeting_notification n SET read_at=coalesce(read_at,now())
+                WHERE project_id=%s AND recipient_id=%s AND id=ANY(%s)
+                AND (briefing_id IS NULL OR %s>=3 OR EXISTS (SELECT 1 FROM meeting_briefing b
+                    WHERE b.id=n.briefing_id AND b.project_id=n.project_id AND b.status='published'))
+                RETURNING id""",(PILOT,actor,list(ids),level)).fetchall()
+            if len(changed) != len(ids):
+                raise HTTPException(403,"只能标记本人可见的提醒")
+            return {"ids":sorted(ids)}
+
+    @router.get("/briefings")
+    def briefings(request: Request):
+        with access(url,request) as (cur,_,level):
+            rows = cur.execute("""SELECT id,version,status,window_from,window_to,generated_at,decided_at
+                FROM meeting_briefing WHERE project_id=%s AND (%s>=3 OR status='published')
+                ORDER BY version DESC""",(PILOT,level)).fetchall()
+            return {**briefs.project_pointer(cur),"briefings":rows}
+
+    @router.post("/briefings/generate")
+    def generate_briefing(request: Request, start: Annotated[date | None,Query(alias="from")]=None,
+                          to: date | None=None):
+        with access(url,request,write=True,minimum=3) as (cur,_,__):
+            try:
+                return briefs.generate(cur,start,to)
+            except (psycopg.Error, ValueError, RuntimeError) as exc:
+                logging.getLogger(__name__).exception("重新生成简报失败")
+                raise HTTPException(503,"简报生成失败，可以重新生成") from exc
+
+    @router.get("/briefings/{bid}")
+    def get_briefing(bid: str, request: Request):
+        with access(url,request) as (cur,_,level):
+            return briefs.briefing(cur,bid,level)
+
+    @router.get("/briefings/{bid}/evidence/{index}")
+    def get_evidence(bid: str, index: int, request: Request):
+        with access(url,request) as (cur,_,level):
+            row = briefs.briefing(cur,bid,level)
+            if not 0 <= index < len(row["evidence"]):
+                raise HTTPException(404,"出处不存在")
+            refs = briefs.sources(cur,{"evidence":[row["evidence"][index]]})
+            if not refs:
+                raise HTTPException(404,"出处不存在")
+            return refs[0]
+
+    @router.post("/briefings/{bid}/publish")
+    def publish(bid: str, data: Publish, request: Request):
+        with access(url,request,write=True,minimum=3) as (cur,actor,_):
+            return briefs.decide(cur,bid,actor,data.version,data.expected_current_version)
+
+    @router.post("/briefings/{bid}/discard")
+    def discard(bid: str, data: Version, request: Request):
+        with access(url,request,write=True,minimum=3) as (cur,actor,_):
+            return briefs.decide(cur,bid,actor,data.version)
 
     return router

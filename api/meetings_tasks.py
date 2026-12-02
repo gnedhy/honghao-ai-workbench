@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from api.meetings_notifications import notify_transition
 from api.meetings_reads import invalid, members, require
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -75,8 +76,8 @@ def validate_people(cur, owner, reviewer, helper=None):
 
 
 def event(cur, task_id, kind, actor, payload):
-    cur.execute("INSERT INTO meeting_task_event(task_id,kind,actor_id,payload) VALUES (%s,%s,%s,%s)",
-                (task_id,kind,actor,Jsonb(payload)))
+    return cur.execute("INSERT INTO meeting_task_event(task_id,kind,actor_id,payload) VALUES (%s,%s,%s,%s) RETURNING id",
+                       (task_id,kind,actor,Jsonb(payload))).fetchone()["id"]
 
 
 def create_draft(cur, meeting_id, actor, data):
@@ -100,7 +101,8 @@ def update(cur, row, actor, version, kind, values, payload):
                          .format(assignments), (*values.values(),row["id"],version)).fetchone()
     if not result:
         raise HTTPException(409,"已被他人修改，请重新加载")
-    event(cur,row["id"],kind,actor,payload)
+    event_id = event(cur,row["id"],kind,actor,payload)
+    notify_transition(cur,row["id"],event_id,kind,values.get("status"))
     return result
 
 

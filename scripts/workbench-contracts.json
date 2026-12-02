@@ -186,6 +186,7 @@
       ],
       "apiPatterns": [
         "test_meetings.py",
+        "test_meeting_delivery.py",
         "test_performance_budget.py"
       ],
       "apiTests": [

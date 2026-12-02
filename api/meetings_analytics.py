@@ -86,7 +86,7 @@ def add_state(stats, task, now, reviewed, returns):
     elif task["due"]:
         due = task["due"]
         days_to_sunday = 6 - now.weekday()
-        bucket = (0 if due < now else 1 if due <= now + timedelta(days=1) else
+        bucket = (0 if due <= now else 1 if due <= now + timedelta(days=1) else
                   2 if due.date() <= now.date() + timedelta(days=days_to_sunday) else 3)
         stats["deadlines"][bucket] += 1
         stats["overdue"] += bucket == 0
