@@ -182,7 +182,7 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
   useLayoutEffect(place,[inline,side,matchAnchorWidth,anchorSelector]);
   useEffect(()=>{
     if(!side)return;
-    const dismiss=(event:Event)=>{const element=menu.current;if(element?.open&&(event.target===window||!element.contains(event.target as Node)))element.open=false;};
+    const dismiss=(event:Event)=>{const element=menu.current;if(element?.querySelector(':scope > :popover-open')&&(event.target===window||!element.contains(event.target as Node)))element.open=false;};
     document.addEventListener('scroll',dismiss,true);window.addEventListener('resize',dismiss);
     return()=>{document.removeEventListener('scroll',dismiss,true);window.removeEventListener('resize',dismiss);};
   },[side]);
