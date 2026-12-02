@@ -1150,7 +1150,6 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--enabled-color)}
   .new-conversation-empty { padding: 20px 14px 22px; }
   .new-conversation-empty h1 { font-size: calc(21px + var(--ui-font-offset)); }
   .composer--compact { width: 100%; }
-  .composer--compact { margin-top: 21px; }
   .composer__submit { width: 32px; padding: 0; border-radius: 50%; }
   .workspace-layout { display: block; width: 100%; height: auto; min-height: 0; margin: 0; overflow: visible; border: 0; border-radius: 0; }
   .workspace-list-panel { max-height: none; padding: 20px 14px; overflow: visible; border-right: 0; border-bottom: 1px solid var(--border); }
