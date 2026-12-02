@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "consumers": ["src/App.tsx", "src/screens/ConversationScreen.tsx", "src/components/ContextSidebar.tsx", "src/components/Sidebar.tsx", "src/components/Composer.tsx"],
+  "summary": "项目中发起聊天和工作会保留归属。已有会话通过侧栏项目菜单移动或移出，保留输入草稿和消息。",
+  "modules": ["chat"],
+  "files": ["src/App.tsx", "src/api.ts", "src/chat/useChatWorkspace.ts", "src/chat/useConversationProject.ts", "src/components/Composer.tsx", "src/components/ContextSidebar.tsx", "src/components/Sidebar.tsx", "src/components/WorkbenchMenus.tsx", "src/screens/ConversationScreen.tsx", "src/styles.css"],
+  "permissions": "项目归属沿用服务端所有者校验，聊天和工作分别沿用原授权。",
+  "data": "首发复用 project_id，续聊使用原会话 ID。",
+  "lifecycle": "项目入口或工作草稿里的项目选择决定首次提交的归属，切换模式保留选择，全局新聊天清空选择。",
+  "exits": "新建工作的草稿可以更换项目。已有会话在侧栏移动或移出，在已建任务中继续工作时沿用任务原来的项目。",
+  "compatibility": "独立聊天继续不关联项目，聊天不创建任务。既有会话及任务的来源按原记录读取。",
+  "recovery": "可以恢复前端；已保存的项目关联仍由现有接口读取。",
+  "verification": {
+    "api": ["tests/test_ai_workspace.py::test_recent_mode_uses_submissions_not_project_or_task_visibility", "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers", "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers"],
+    "node": [],
+    "browser": [{"file":"scripts/check-ai-project-ui.mjs","id":"h05-chat-work-draft-and-real-history","apiTest":"tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"},{"file":"scripts/check-ai-workspace.mjs","id":"h03-actual-app-task-continuity","apiTest":"tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers"}]
+  }
+}

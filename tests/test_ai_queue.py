@@ -30,6 +30,8 @@ def test_admin_settings_are_private_revisioned_and_credentials_never_return(cont
     login(client,'test-admin')
     initial=client.get('/api/admin/ai-config').json()
     assert initial['models']['value']['enabled_models']==['deepseek-flash']
+    assert all(model['output_tokens'] == model['provider_max_output_tokens'] > 4096
+               for model in initial['model_capabilities'])
     value={**initial['models']['value'],'default_effort':'max'}
     result=client.put('/api/admin/ai-config/models',json={'revision':initial['models']['revision'],'value':value})
     assert result.status_code==200

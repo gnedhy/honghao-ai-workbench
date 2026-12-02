@@ -16,6 +16,8 @@ from api.database import WorkspaceConflictError, _resource
 from api.postgres import connect, transaction
 from api.workspace_files import LIMITS
 
+SUMMARY_OUTPUT_TOKENS = 4096
+
 
 SUMMARY_REVISION = 4
 
@@ -93,7 +95,7 @@ def prepare(runtime, actor, conversation, answer):
                 return {'summary':''}
             choice = runtime.control.selection(actor, db=db)
             # A byte upper bound avoids accepting an oversized single compression request.
-            if size+16384+choice['output_tokens'] >= choice['context_window']:
+            if size+16384+SUMMARY_OUTPUT_TOKENS >= choice['context_window']:
                 raise WorkspaceConflictError('来源超出单次压缩容量，请从较早的回复新建工作')
             rows = db.execute('SELECT role,content '+where+' ORDER BY _order',args).fetchall()
 
@@ -152,7 +154,7 @@ def _compact(runtime, actor, rows, choice, authorize):
                     '从以下原对话取出明确的需求、结论和待办。所选回复是截止点，'
                     '保留汇总值和缺项。异常清单逐批对照原始行和表头，列出批号、实收量（含单位）、异常和处置；所选回复省略的字段从原表取。仅输出有原文依据的内容。\n' + evidence
                 )}]
-                output=min(config['output_tokens'],choice['output_tokens'])
+                output=min(config['output_tokens'],SUMMARY_OUTPUT_TOKENS)
                 payload=json.dumps({'model':choice['model'],'input':inputs,'instructions':SUMMARY_INSTRUCTIONS,'reasoning':{'effort':'none'},'tools':[],'max_output_tokens':output,'stream':False},ensure_ascii=False).encode()
                 authorize()
                 if len(payload)+output>min(choice['context_window'],config['tokens']):

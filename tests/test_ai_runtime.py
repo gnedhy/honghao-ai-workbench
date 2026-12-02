@@ -24,6 +24,7 @@ from tests.test_tasks import chat_and_task_settings
 
 ORIGINAL_PROXY = runtime.CodexRuntime._proxy
 ORIGINAL_STOP_SCOPE = runtime.CodexRuntime._stop_scope
+ORIGINAL_RPC = runtime._Rpc
 
 
 def test_native_context_policy_is_independent_of_run_budget(tmp_path):
@@ -203,6 +204,88 @@ def test_chat_has_no_task_and_cancel_preserves_partial_text(controlled):
     assert done['task_id'] is None and client.get('/api/tasks').json() == []
     assert client.post(stop, json={}).json()['status'] == 'stopped'
     assert client.post(path, json={}).json()['id'] == done['id']
+
+
+@pytest.mark.parametrize('outcome', ['continued', 'exhausted', 'echo_only', 'short_text', 'stopped'])
+def test_chat_resumes_truncated_output_in_one_answer(controlled, monkeypatch, outcome):
+    settings, client, _, config = controlled
+    exhausted = outcome == 'exhausted'
+    config.update(output_tokens=128, requests=1 if exhausted else 8)  # Existing installation's legacy setting.
+    first_part = '表格一行。' * 14000 + '最后核对库存与价格。'
+    ending = '各项合计与台账一致。'
+    calls = []
+    entered, release = threading.Event(), threading.Event()
+    if outcome == 'stopped':
+        native_next = ORIGINAL_RPC.next
+        def observe_delta(rpc, timeout):
+            event = native_next(rpc, timeout)
+            if event and event.get('method') == 'item/agentMessage/delta' and event['params']['turnId'] == 'turn-resumed':
+                entered.set()
+            return event
+        monkeypatch.setattr(ORIGINAL_RPC, 'next', observe_delta)
+
+    class PausedStream(io.BytesIO):
+        def readline(self, size=-1):
+            if self.tell(): assert release.wait(8)
+            return super().readline(size)
+    def upstream(*args, **kwargs):
+        connection = Mock(sock=None)
+        def response():
+            body = json.loads(connection.request.call_args.args[2])
+            calls.append(body)
+            assert body['max_output_tokens'] == runtime.MODEL_OUTPUT_WINDOW
+            truncated = len(calls) == 1
+            suffix = first_part[-160:]
+            if truncated:
+                parts = [first_part[:35000], first_part[35000:]]
+            else:
+                assert suffix in body['input'][-1]['content']
+                parts = [suffix[:7], suffix[7:] + ending]
+                if outcome == 'echo_only': parts = [suffix]
+                if outcome in ('short_text', 'stopped'): parts = [suffix[:3]]
+            events = [{'type':'response.output_text.delta','delta':part} for part in parts]
+            tokens = runtime.MODEL_OUTPUT_WINDOW if truncated else 180
+            result = {'usage':{'input_tokens':400,'output_tokens':tokens,'total_tokens':400+tokens}}
+            if truncated: result['incomplete_details'] = {'reason':'max_output_tokens'}
+            events.append({'type':'response.incomplete' if truncated else 'response.completed','response':result})
+            stream_cls = PausedStream if outcome == 'stopped' and not truncated else io.BytesIO
+            stream = stream_cls(''.join('data: '+json.dumps(e)+'\n\n' for e in events).encode())
+            stream.status = 200
+            return stream
+        connection.getresponse.side_effect = response
+        return connection
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', upstream)
+    monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
+    monkeypatch.setattr(runtime.CodexRuntime, '_title', lambda *args: None)
+    submission = submit(client, mode='chat', content='CHAT_TRUNCATION')
+    path = endpoint(submission)
+    started = client.post(path, json={})
+    assert started.status_code == 200
+    if outcome == 'stopped':
+        assert entered.wait(8)
+        run = started.json()
+        try:
+            stop = f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/stop'
+            assert client.post(stop, json={}).json()['stop_requested'] == 1
+        finally:
+            release.set()
+    done = ended(client, path)
+    if exhausted:
+        assert (done['status'], done['stop_reason'], len(calls)) == ('blocked', 'model_budget', 1)
+    elif outcome == 'echo_only':
+        assert (done['status'], done['stop_reason'], len(calls)) == ('blocked', 'output_limit', 2)
+    elif outcome == 'stopped':
+        assert (done['status'], done['stop_reason'], len(calls)) == ('stopped', 'user_stop', 2)
+    else:
+        assert (done['status'], done['stop_reason'], len(calls)) == ('completed', None, 2)
+    remainder = ending if outcome == 'continued' else first_part[-160:-157] if outcome in ('short_text','stopped') else ''
+    assert done['output'] == first_part + remainder
+    with transaction(settings.database_url) as db:
+        assert db.execute("SELECT content FROM conversation_messages WHERE run_id=%s", (done['id'],)).fetchall() == [(done['output'],)]
+        entries = db.execute("SELECT status,output_tokens FROM ai_request_usage WHERE run_id=%s AND purpose='foreground' ORDER BY created_at",(done['id'],)).fetchall()
+        assert len(entries) == len(calls) and entries[0] == ('completed',runtime.MODEL_OUTPUT_WINDOW)
+        if not exhausted and outcome != 'stopped':
+            assert entries[1] == ('completed',180)
 
 
 @pytest.mark.parametrize(('mode', 'budget_field'), [('chat', 'company_monthly_cny'), ('work', 'user_monthly_cny')])
@@ -407,8 +490,10 @@ def test_model_context_is_bounded_without_truncating_current_input(controlled, m
 
 @pytest.mark.parametrize('prompt,reason', [('EOF','protocol_eof'), ('MALFORMED','protocol_eof'),
     ('TOOL','tool_unavailable'), ('DSML','tool_unavailable'), ('OUTPUT_BUDGET','output_budget'),('RPC_ERROR','protocol_error')])
-def test_native_protocol_failures_keep_input_and_never_fake_success(controlled, prompt, reason,caplog):
+def test_native_protocol_failures_keep_input_and_never_fake_success(controlled, prompt, reason,caplog,monkeypatch):
     _, client, _, _ = controlled
+    if prompt == 'OUTPUT_BUDGET':
+        monkeypatch.setattr(runtime, 'MODEL_REQUEST_BYTES', 65536)
     first = submit(client, content=prompt)
     path = endpoint(first)
     client.post(path, json={})
@@ -813,6 +898,9 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
     failed=False;rename=None;hold=threading.Event();body_sent.clear();config.update(file_work=False,requests=8,tokens=runtime.MODEL_CONTEXT_WINDOW+1024)
     first=submit(client,mode='chat',content='x'*3000,title='x'*28+'…')
     run=client.post(endpoint(first),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
+    # Only a partial model window remains. The foreground reserves all of it, so naming must wait.
+    with transaction(settings.database_url, write=True) as db:
+        db.execute('UPDATE task_runs SET model_tokens=%s WHERE id=%s', (config['tokens'] - runtime.MODEL_OUTPUT_WINDOW, run['id']))
     server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key');before=len(sent)
     try:
         with ThreadPoolExecutor(max_workers=1) as pool:

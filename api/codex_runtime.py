@@ -34,7 +34,7 @@ from api.workspace_skills import SkillStore
 from api import native_sources, native_skills, web_tools, business_tools, business_sources, native_collaboration
 from api.workspace_files import WorkspaceFiles, FileValidationError, MissingDeliverable
 from api.file_delivery import requested_files, fulfilled
-from api.ai_control import AIControlStore
+from api.ai_control import AIControlStore, MODEL_OUTPUT_WINDOW
 from api.authorization import AuthorizationStore
 from api.modules import effective_module_mode
 
@@ -50,7 +50,6 @@ PUBLIC_COLUMNS += ", (SELECT jsonb_build_object('id',c.id,'title',c.title,'proje
 PUBLIC_COLUMNS += f", (SELECT {TASK_TITLE_SQL} FROM tasks t WHERE t.id=task_runs.task_id) AS task_title"
 PUBLIC_COLUMNS += ", (SELECT e.payload->'context_usage' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'context_usage' ORDER BY e.seq DESC LIMIT 1) AS context_usage,(SELECT (e.payload->>'context_compacting')::boolean FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'context_compacting' ORDER BY e.seq DESC LIMIT 1) AS context_compacting"
 MODEL_CONTEXT_WINDOW = 1048576
-MODEL_OUTPUT_WINDOW = 393216
 MODEL_STREAM_IDLE_SECONDS = 45
 AUTO_COMPACT_TOKENS = MODEL_CONTEXT_WINDOW * 9 // 10
 PUBLIC_COLUMNS += f", {AUTO_COMPACT_TOKENS} AS configured_auto_compact_tokens"
@@ -99,6 +98,7 @@ WORK_BUSINESS_LOOKUP = (
     '如果计算缺少必要数据，又未要求查账，请指出缺项。以下规则用于已确定需要读取的业务记录。'
 )
 BUSINESS_INSTRUCTIONS = (
+    '研发产品概况、部门整体情况或产品总数，先调用 research 的 product_summary；用户指明部门时传 department。该汇总覆盖全部匹配的在用产品，用返回的覆盖数说明口径。用户再问具体产品时才查 list 或 detail；不能把前几页样本推断成整体，也不能把缺少某一指标解释成零。'
     'Use returned IDs internally for tool calls and provenance; preserve original prices, units and dates and do not guess missing values. 价格单位规则：原料 unit 是数量单位，不是价格单位；采购及研发原料台账的行情价、库存价均为人民币单价，按实际记录写成 元/{unit}，例如 5 元/kg、4 元/kg；同口径价差也写成 1 元/kg，不能只标 kg。数量仍用原计量单位，总金额用元，不混用；零价格保留，缺失价格不当零。产品双成本默认使用工具提供的两位小数展示值，研发产品双成本单位为元/kg；精确核对或计算时使用原值。其余数据沿用来源单位与精度，不擅自换算 kg/吨或币种；不同单位或币种未统一时不直接相减，单位缺失则注明待确认。其他成本、报价遵循来源明确给出的币种与单位，不把所有金额默认成元/kg。此规则同样适用于表格、报告及续聊，纠正历史回答中遗漏或错误的价格单位。 '
     '核对指定物料的价格日期时，先精确匹配完整编码，再逐项核对该行的字段。published_price_date 只对应行情价。'
     '同时询问行情价、库存价和价格日期时，分别说明两种价格的日期；若该行未提供库存价日期，直接写“台账未提供该物料的库存价日期”，用实际物料编码指明对象。'
@@ -617,7 +617,7 @@ class CodexRuntime:
         # A new transaction on each check sees revocation; only the socket is reused.
         with transaction(self.url, connection=db) as db:
             row = _one(db, '''SELECT r.owner_id,r.conversation_id,r.input_message_id,r.task_id,
-                       r.status,r.stop_requested,r.stop_reason,r.output,r.model_requests,r.model_tokens,t.project_id,
+                       r.status,r.stop_requested,r.stop_reason,r.model_requests,r.model_tokens,t.project_id,
                        r.file_snapshot<>'[]'::jsonb AS file_snapshot
                 FROM task_runs r LEFT JOIN tasks t ON t.id=r.task_id WHERE r.id=%s''', (run['id'],))
             if not row or run.get('owner_id',row['owner_id'])!=row['owner_id']:
@@ -1004,7 +1004,26 @@ class CodexRuntime:
             unclassified = []
             final_items = set()
             message_deltas = {}
+            output_bytes = 0
+            output_tail = ''
+            resume_anchor = pending_anchor = ''
+            resumed_from_bytes = None
+            pending_item_id = None
+            def append_answer(item_id, delta):
+                nonlocal output_bytes, output_tail
+                output_bytes += len(delta.encode())
+                _require(output_bytes <= MODEL_REQUEST_BYTES, 'output_budget')
+                _require('<｜｜DSML｜｜' not in output_tail[-9:] + delta, 'tool_unavailable')
+                output_tail = (output_tail + delta)[-160:]
+                with transaction(self.url, write=True) as db:
+                    _actor(db, run['owner_id'])
+                    db.execute('UPDATE task_runs SET output=output || %s WHERE id=%s', (delta, run['id']))
+                    _event(db, run['id'], 'delta', {'delta': delta})
+                message_deltas.setdefault(item_id, []).append(delta)
+                if item_id not in final_items: unclassified.append(delta)
+
             def flush_preamble():
+                nonlocal output_bytes, output_tail
                 # Legacy providers omit phase; only move text when a real tool follows it.
                 text=''.join(unclassified)
                 if not text:return
@@ -1012,8 +1031,11 @@ class CodexRuntime:
                     _actor(db,run['owner_id'])
                     output=db.execute('SELECT output FROM task_runs WHERE id=%s FOR UPDATE',(run['id'],)).fetchone()[0]
                     if output.endswith(text):
-                        db.execute('UPDATE task_runs SET output=%s WHERE id=%s',(output[:-len(text)],run['id']))
-                        _event(db,run['id'],'state',{'output':output[:-len(text)],'progress':{'kind':'message','id':str(uuid4()),'text':text,'replace':True}})
+                        output_bytes -= len(text.encode())
+                        output = output[:-len(text)]
+                        output_tail = output[-160:]
+                        db.execute('UPDATE task_runs SET output=%s WHERE id=%s',(output,run['id']))
+                        _event(db,run['id'],'state',{'output':output,'progress':{'kind':'message','id':str(uuid4()),'text':text,'replace':True}})
                 unclassified.clear()
             commentary_items = set()
             commentary_chars = 0
@@ -1034,6 +1056,9 @@ class CodexRuntime:
                 current = self._current(run, guard_db)
                 _require(current['stop_reason'] != 'permission_changed', 'permission_changed')
                 if current['stop_requested'] and interrupted_at is None:
+                    if pending_anchor:
+                        append_answer(pending_item_id, pending_anchor)
+                        resume_anchor = pending_anchor = ''
                     rpc.send_request('turn/interrupt', {'threadId': thread, 'turnId': turn})
                     interrupted_at = time.monotonic()
                 if interrupted_at is not None and time.monotonic() - interrupted_at > 5:
@@ -1108,7 +1133,9 @@ class CodexRuntime:
                         rpc.allow_web_tools=False
                     with transaction(self.url,write=True) as db:
                         _actor(db,run['owner_id'])
-                        _event(db,run['id'],'state',{'progress':{'kind':'tool','id':params['callId'],'text':('已查询业务数据' if business else '已搜索图片' if name=='web_image_search' else '已搜索网页' if name=='web_search' else '已读取网页') if ok else '业务查询未完成' if business else '网页工具未完成','detail':json.dumps(arguments,ensure_ascii=False)+'\n'+result}})
+                        _event(db,run['id'],'state',{'progress':{'kind':'tool','id':params['callId'],
+                            **({'business_query_id':run.pop('business_query_id')} if business and ok and 'business_query_id' in run else {}),
+                            'text':('已查询业务数据' if business else '已搜索图片' if name=='web_image_search' else '已搜索网页' if name=='web_search' else '已读取网页') if ok else '业务查询未完成' if business else '网页工具未完成','detail':json.dumps(arguments,ensure_ascii=False)+'\n'+result}})
                     rpc.send({'id':event['id'],'result':{'success':ok,'contentItems':[{'type':'inputText','text':result}]}})
                     continue
                 if method=='item/tool/requestUserInput' and 'id' in event:
@@ -1186,14 +1213,17 @@ class CodexRuntime:
                             _actor(db,run['owner_id'])
                             _event(db,run['id'],'state',{'progress':{'kind':'message','id':params['itemId'],'text':delta}})
                         continue
-                    _require(isinstance(delta, str) and len(current['output']) + len(delta) <= 65536, 'output_budget')
-                    _require('<｜｜DSML｜｜' not in current['output'] + delta, 'tool_unavailable')
-                    with transaction(self.url, write=True) as db:
-                        _actor(db, run['owner_id'])
-                        db.execute('UPDATE task_runs SET output=output || %s WHERE id=%s', (delta, run['id']))
-                        _event(db, run['id'], 'delta', {'delta': delta})
-                    message_deltas[params.get('itemId')] = message_deltas.get(params.get('itemId'), '') + delta
-                    if params.get('itemId') not in final_items:unclassified.append(delta)
+                    _require(isinstance(delta, str) and '\x00' not in delta, 'protocol_error')
+                    if resume_anchor:
+                        pending_item_id = params.get('itemId')
+                        pending_anchor += delta
+                        if len(pending_anchor) < len(resume_anchor) and resume_anchor.startswith(pending_anchor):
+                            continue
+                        delta = pending_anchor.removeprefix(resume_anchor)
+                        resume_anchor = pending_anchor = ''
+                        if not delta:
+                            continue
+                    append_answer(params.get('itemId'), delta)
                 elif method in ('item/started', 'item/completed'):
                     item_type=params.get('item',{}).get('type')
                     _require(item_type not in ('mcpToolCall','webSearch') and (item_type!='dynamicToolCall' or (rpc.allow_web_tools and params.get('item',{}).get('tool') in web_tools.NAMES) or (rpc.allow_business_tools and params.get('item',{}).get('tool') in business_tools.NAMES)) and (config.get('file_work') or item_type not in ('commandExecution','fileChange')), 'tool_unavailable')
@@ -1215,10 +1245,12 @@ class CodexRuntime:
                         with transaction(self.url,write=True) as db:
                             _actor(db,run['owner_id'])
                             # The completed item is authoritative; phase can arrive after the deltas.
-                            streamed = message_deltas.pop(item['id'], '')
+                            streamed = ''.join(message_deltas.pop(item['id'], []))
                             output = db.execute('SELECT output FROM task_runs WHERE id=%s FOR UPDATE',(run['id'],)).fetchone()[0]
                             if streamed and output.endswith(streamed):
+                                output_bytes -= len(streamed.encode())
                                 output = output[:-len(streamed)]
+                                output_tail = output[-160:]
                                 db.execute('UPDATE task_runs SET output=%s WHERE id=%s',(output,run['id']))
                                 unclassified.clear()
                             _event(db,run['id'],'state',{'output':output,'progress':{'kind':'message','id':item['id'],'text':text,'replace':True}})
@@ -1232,7 +1264,10 @@ class CodexRuntime:
                             _event(db,run['id'],'state',{'progress':{'kind':'tool','text':label,'detail':detail}})
                     if method=='item/completed' and item_type=='plan' and mode=='plan':
                         plan=params['item']['text']
-                        _require(isinstance(plan,str) and plan.strip() and len(current['output'])+len(plan)+2<=65536,'output_budget')
+                        _require(isinstance(plan,str) and plan.strip(), 'protocol_error')
+                        output_bytes += len(plan.encode()) + 2
+                        _require(output_bytes <= MODEL_REQUEST_BYTES, 'output_budget')
+                        output_tail = (output_tail + '\n\n' + plan)[-160:]
                         with transaction(self.url,write=True) as db:
                             _actor(db,run['owner_id'])
                             db.execute('UPDATE task_runs SET output=output || %s WHERE id=%s',('\n\n'+plan,run['id']))
@@ -1252,22 +1287,38 @@ class CodexRuntime:
                     raise RuntimeBlocked('model_failed')
                 elif method == 'turn/completed' and params.get('turn', {}).get('id') == turn:
                     active_native_tools.clear()
+                    # A stop or revocation may arrive while the native event is queued.
+                    current = self._current(run, guard_db)
+                    _require(current['stop_reason'] != 'permission_changed', 'permission_changed')
                     native = params['turn']['status']
                     _require(native in ('completed', 'interrupted', 'failed'), 'protocol_error')
+                    if pending_anchor:
+                        # Only a full join marker is an echo. Preserve shorter new text.
+                        append_answer(pending_item_id, pending_anchor)
+                        resume_anchor = pending_anchor = ''
                     if run.pop('output_truncated', False) and not current['stop_requested']:
                         # The proxy admits the actual continuation payload, including
                         # native compaction and tool history, before any provider call.
                         _require(current['model_tokens'] < config['tokens'], 'model_budget')
-                        with transaction(self.url) as db:
-                            _actor(db, run['owner_id'])
+                        _require(file_work or current['model_requests'] < config['requests'], 'model_budget')
+                        check()
                         # Keep the same run, workspace, thread, deadline, and budget. The publisher
                         # still runs exactly once, after the final turn, against the original request.
-                        existing = [path.relative_to(cwd/'outputs').as_posix() for path in (cwd/'outputs').rglob('*') if path.is_file()]
+                        existing = [path.relative_to(cwd/'outputs').as_posix() for path in (cwd/'outputs').rglob('*') if path.is_file()] if file_work else []
                         continuation = ('Continue the unfinished original task after the provider truncated one response. '
                             'Use completed tool results and the current working directory. Do not repeat completed actions. '
                             'Inspect the listed existing outputs, reuse finished files in place, and only finish missing work. '
                             'Do not create alternate copies or new versions. Continue any partial answer without repeating it. '
                             'Existing output filenames (data): ' + json.dumps(existing, ensure_ascii=False))
+                        if not file_work:
+                            continuation = ('Continue the same answer to the original user from the exact cutoff. '
+                                'Use the completed tool results. Do not repeat actions, the question, or the earlier answer.')
+                            resume_anchor = output_tail
+                            pending_anchor = ''
+                            resumed_from_bytes = output_bytes
+                            if resume_anchor:
+                                continuation += (' Begin by copying this exact trailing text once as a join marker, then '
+                                    'write only the remainder. The platform removes the marker: ' + json.dumps(resume_anchor,ensure_ascii=False))
                         if existing:
                             try:
                                 validated = self.files.validate_outputs(cwd)
@@ -1278,15 +1329,19 @@ class CodexRuntime:
                             if validated and config.get('required_files') and fulfilled(config['required_files'], (entry[0] for entry in validated)):
                                 continuation += ' The requested format checks passed. If the original deliverables are present, finish with a short reply now. Do not regenerate or re-verify them.'
                         turn = rpc.call('turn/start', {**turn_params, 'input':[{'type':'text','text':continuation}]}, deadline)['turn']['id']
+                        if config['text_agents']:
+                            config['agent_turn'] = turn
                         with transaction(self.url, write=True) as db:
                             db.execute('UPDATE task_runs SET turn_id=%s WHERE id=%s', (turn,run['id']))
-                            _event(db,run['id'],'state',{'progress':{'kind':'message','text':'单次输出已截断，正在继续本次工作'}})
+                            _event(db,run['id'],'state',{'progress':{'kind':'message','text':'单次输出已截断，正在继续本次工作' if file_work else '正在续写本次回复'}})
                         unclassified.clear()
                         recovery_interrupt = None
                         continue
                     status = {'completed': 'completed', 'interrupted': 'stopped', 'failed': 'failed'}[native]
                     if current['stop_requested']:
                         status = 'stopped'
+                    if status == 'completed' and resumed_from_bytes is not None:
+                        _require(output_bytes > resumed_from_bytes, 'output_limit')
                     reason = None if status == 'completed' else 'user_stop' if status == 'stopped' else 'model_failed'
                     if status=='completed' and mode=='goal':
                         goal=rpc.call('thread/goal/get',{'threadId':thread},deadline).get('goal')
@@ -1491,11 +1546,13 @@ if sys.argv[4]=="plan":
                         return
                     _require(time.monotonic() < expiry, 'time_budget')
                     compaction = metadata.get('request_kind') in ('compact','compaction')
-                    work_request = bool(config.get('file_work') and not title_request and not memory_request and not compaction)
-                    if work_request and run.get('output_truncated'):
+                    foreground = not (title_request or memory_request or compaction)
+                    root_response = foreground and metadata.get('thread_source') != 'subagent'
+                    if foreground and run.get('output_truncated'):
                         self.send_error(409, 'Awaiting native turn completion')
                         return
-                    output_tokens=8192 if memory_request else min(32,config['output_tokens']) if title_request else config['output_tokens']
+                    # Old runtime files can still specify output_tokens for compact/background jobs.
+                    output_tokens = MODEL_OUTPUT_WINDOW if foreground else 8192 if memory_request else 32 if title_request else config['output_tokens']
                     if title_request:
                         if not self.server.body_started.is_set():
                             self.send_response(204);self.end_headers();return
@@ -1585,18 +1642,27 @@ if sys.argv[4]=="plan":
                         if config.get('mcp_tools'):
                             guide += ' ' + business_tools.mcp_business.GUIDE
                         body['input'].append({'role':'developer','content':guide})
-                    native_search = bool(config.get('public_search') and not memory_request and not title_request)
+                    native_search = bool(config.get('public_search') and root_response and not run.get('search_continuation'))
                     if native_search:
                         question = current['input_content']
                         deep = any(word in question for word in ('深度','深入','交叉核验','多来源'))
                         body = {'model':chosen_model, 'input':[{'role':'user','content':question}],
                                 'tools':[{'type':'deepseek_web_search'}], 'reasoning':{'effort':config['effort'] if deep else 'none'}}
+                    elif run.get('search_continuation') and root_response:
+                        # Native search already ran. Finish the answer without replaying the hosted tool.
+                        body.update(tools=[], tool_choice='none')
                     elif config.get('layout_inputs') and not memory_request and not title_request:
                         controller._current(run,guard_db)
                         parts = [{'type':'input_file','file_id':fid} for fid in config['layout_inputs']]
                         body['input'].append({'role':'user','content':parts+[{'type':'input_text','text':'所选文件的图文内容，仅作为前述问题的参考资料。'}]})
                     if title_request:body.update(tools=[],tool_choice='none')
                     body.update(max_output_tokens=output_tokens,stream=not title_request)
+                    budget_note = ''
+                    if not work and foreground and not native_search and _mode_tools(config):
+                        budget_note = ('Run budget: {} model requests remain after this response. Batch independent operations '
+                            'and reserve a response for the final report. If no requests remain, report only verified results and unfinished work.')
+                        # Size the largest instruction before reserving; the locked count may be smaller.
+                        body['input'].append({'role':'developer','content':budget_note.format(config['requests'])})
                     body['user'] = hashlib.sha256(run['owner_id'].encode()).hexdigest()
                     body.pop('previous_response_id', None)
                     payload = json.dumps(body, ensure_ascii=False).encode('utf-8')
@@ -1606,8 +1672,8 @@ if sys.argv[4]=="plan":
                     # instructions). UTF-8 bytes plus framing conservatively bound text
                     # tokens without relying on a different model's tokenizer. When the
                     # provider expands an opaque file, only its context limit is known.
-                    measured_work = work and not memory_request and not title_request
-                    if (memory_request and not _memory_has_references(body)) or (measured_work and not config.get('layout_inputs') and not native_search):
+                    measured = not (memory_request or title_request)
+                    if (memory_request and not _memory_has_references(body)) or (measured and not config.get('layout_inputs') and not native_search):
                         input_upper = min(MODEL_CONTEXT_WINDOW, len(payload) + 256)
                     else:
                         input_upper = 4096 if title_request else MODEL_CONTEXT_WINDOW
@@ -1615,7 +1681,8 @@ if sys.argv[4]=="plan":
                     waiting_for_budget = False
                     while True:
                         if waiting_for_budget: self.server.stopping.wait(.1)
-                        _require(time.monotonic() < expiry and not self.server.stopping.is_set(), 'run_ended')
+                        _require(time.monotonic() < expiry, 'time_budget')
+                        _require(not self.server.stopping.is_set(), 'run_ended')
                         with self.server.budget_lock, transaction(controller.url, write=True) as db:
                             _actor(db, run['owner_id'])
                             current=_one(db,'SELECT * FROM task_runs WHERE id=%s FOR UPDATE',(run['id'],))
@@ -1634,24 +1701,24 @@ if sys.argv[4]=="plan":
                             free = int(available - self.server.reserved_tokens)
                             if memory_request:
                                 _require(self.server.memory_requests < 8, 'model_budget')
-                            if measured_work or memory_request:
+                            elif not work:
+                                _require(current['model_requests'] < config['requests'], 'model_budget')
+                            if measured or memory_request:
                                 # The model window bounds combined input/output. For a
                                 # partial window reserve enough input and an enforceable
                                 # output allowance; return unused capacity on settlement.
-                                ceiling = MODEL_OUTPUT_WINDOW if work_request else output_tokens
-                                if free < MODEL_CONTEXT_WINDOW or (memory_request and input_upper < MODEL_CONTEXT_WINDOW):
+                                ceiling = output_tokens
+                                if free < MODEL_CONTEXT_WINDOW or input_upper < MODEL_CONTEXT_WINDOW:
                                     ceiling = min(ceiling, min(free, MODEL_CONTEXT_WINDOW) - input_upper)
                                 _require(ceiling > 0, 'model_budget')
                                 output_tokens = ceiling
                                 body['max_output_tokens'] = output_tokens
                                 needed = min(MODEL_CONTEXT_WINDOW, input_upper + output_tokens)
                             else:
-                                has_call = work or current['model_requests'] < config['requests']
-                                _require(has_call and needed <= free, 'model_budget')
-                            if not work and not title_request and not memory_request and not native_search and _mode_tools(config):
+                                _require(needed <= free, 'model_budget')
+                            if budget_note:
                                 remaining=config['requests']-current['model_requests']-1
-                                budget_note=f'Run budget: {remaining} model requests remain after this response; each response is limited to {output_tokens} output tokens. Use the documented installed environment directly, batch independent operations, and reserve a response for the final report. If no requests remain, report only verified results and unfinished work; do not issue further tools. Do not invent checks or completed deliverables.'
-                                body['input'].append({'role':'developer','content':budget_note})
+                                body['input'][-1]['content'] = budget_note.format(remaining)
                                 if remaining==0: body.update(tool_choice='none')
                             if not title_request:
                                 payload=json.dumps(body,ensure_ascii=False).encode('utf-8')
@@ -1735,14 +1802,14 @@ if sys.argv[4]=="plan":
                                     self.server.reserved_tokens-=reservation;reservation=0
                                 memory_accounted = count
                                 _require(current['model_tokens']+previous+delta<=config['tokens'],'model_budget')
-                        _require(time.monotonic() < expiry, 'model_budget')
+                        _require(time.monotonic() < expiry, 'time_budget')
                         if line.strip():
                             current = controller._native_memory_current(run,guard_db) if memory_request else controller._current(run, guard_db)
                         if current['stop_requested'] or self.server.stopping.is_set():
                             return
                         if line.startswith(b'data:') and line[5:].strip() != b'[DONE]':
                             if native_search:
-                                if event.get('type')=='response.completed':
+                                if event.get('type') in ('response.completed','response.incomplete'):
                                     res=event['response']
                                     refs=native_sources.citations(res)
                                     with transaction(controller.url,write=True) as db:
@@ -1783,8 +1850,11 @@ if sys.argv[4]=="plan":
                                     self.server.reserved_tokens-=reservation;reservation=0
                                 _require(current['model_tokens'] + count <= config['tokens'], 'model_budget')
                                 if event.get('type')=='response.incomplete' and event.get('response',{}).get('incomplete_details',{}).get('reason')=='max_output_tokens':
-                                    if work_request and current['model_tokens'] + count < config['tokens']:
+                                    if root_response:
+                                        # Drain the final native deltas before deciding whether another call fits.
                                         run['output_truncated'] = True
+                                        if native_search:
+                                            run['search_continuation'] = True
                                     else:
                                         run['proxy_failure']='output_limit'
                         self.wfile.write(line)
@@ -1806,9 +1876,9 @@ if sys.argv[4]=="plan":
                             else: controller.control.void_request(usage_id)
                     with self.server.budget_lock:
                         if reserved_request: self.server.active_reservations -= 1
-                        # An interrupted, unmetered work request still occupies its
+                        # An interrupted, unmetered provider request still occupies its
                         # reservation; a retry must not spend those tokens a second time.
-                        if not (provider_sent and (work or title_request or memory_request)):
+                        if not provider_sent:
                             self.server.reserved_tokens-=reservation
                     if guard_db:
                         guard_db.close()

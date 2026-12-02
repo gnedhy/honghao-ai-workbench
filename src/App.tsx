@@ -131,7 +131,12 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const priorQuestions = history.questions;
   const workspace = useChatWorkspace(currentUser.id,permissions+JSON.stringify(enabledModules),enabledModules.chat,enabledModules.tasks,serviceConnection.state==='online',conversationView,selectedConversationId,value=>{
     if(value.conversation)setReplyDraft(null);
-    if(value.conversation && conversationViewRef.current==='new' && selectedConversationIdRef.current===null){setSelectedConversationId(value.conversation.id);setConversationView('existing');if(assistantHost.current?.classList.contains('is-floating')&&!assistantHost.current.inert)setAssistant('modal');}
+    if(value.conversation && conversationViewRef.current==='new' && selectedConversationIdRef.current===null){
+      setSelectedConversationId(value.conversation.id);
+      setProjectSelectionId(value.conversation.project_id ? value.conversation.id : null);
+      setConversationView('existing');
+      if(assistantHost.current?.classList.contains('is-floating')&&!assistantHost.current.inert)setAssistant('modal');
+    }
     if(value.task)setSelectedTaskId(value.task.id);
   },()=>onSessionInvalid?.());
   const {projects,conversations,tasks,messages,messagesState,projectAssociation,state:workbenchDataState}=workspace;
@@ -321,9 +326,14 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   };
 
   const openConversation=(id:string,taskId?:string,fromProject=false)=>{showSection('chat');setConversationView('existing');setSelectedConversationId(id);setProjectSelectionId(fromProject?id:null);setSelectedTaskId(taskId??null);setConversationMode(taskId||conversations.find(row=>row.id===id)?.mode==='work'?'工作':'聊天');};
-  const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode(projectId?'工作':'聊天');};
+  const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode(projectId&&enabledModules.tasks&&workspace.tasksAvailable?'工作':'聊天');};
   const openTask=(task:TaskItem)=>openConversation(task.conversation_id,task.id);
   const changeConversation=async(row:Conversation,changes:ConversationUpdate)=>{
+    if(changes.project_id!==undefined&&row.id===selectedConversationId){
+      const saved=await projectAssociation.change(row,changes.project_id);
+      if(saved&&changes.project_id===null)setProjectSelectionId(current=>current===row.id?null:current);
+      return saved;
+    }
     if(changes.archived&&(row.id===selectedConversationId||section==='tasks'&&contextOpen&&row.id===selectedTask?.conversation_id)&&!await confirmWorkbenchLeave())return false;
     const saved=await workspace.changeConversation(row,changes);
     if(changes.archived&&saved.archived&&saved.id===selectedConversationId)newConversation();
@@ -361,8 +371,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         fileLibraryOpen={fileLibraryOpen&&enabledModules.library}
         onFileLibraryOpen={async()=>{if(fileLibraryOpen||section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setFileLibraryOpen(true);}}
         selectedConversationId={conversationView === "existing" ? selectedConversationId : null}
-        selectedInProject={projectSelectionId!==null && projectSelectionId===selectedConversationId}
-        currentProjectId={currentProjectId}
+        selectedInProject={Boolean(selectedConversation?.project_id)&&projectSelectionId===selectedConversationId}
+        currentProjectId={conversationView==='existing'&&projectSelectionId===selectedConversationId?conversationProjectId:currentProjectId}
         projects={projects.filter(project=>!project.removed)}
         conversations={conversations}
         dataState={workbenchDataState}
@@ -424,11 +434,11 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         libraryFiles={libraryFiles} onLibraryFilesConsumed={consumeLibraryFiles}
         onLibraryNew={async(files,mode)=>{if(!await confirmWorkbenchLeave())return;newConversation();setConversationMode(mode);setLibraryFiles(files);}}
         ownerId={currentUser.id} view={conversationView} conversationId={selectedConversationId} conversationTitle={conversationTitle} mode={conversationMode}
-        onModeChange={async mode=>{if(conversationView==='new'&&(assistant||await confirmWorkbenchLeave())){if(!assistant)workspace.discardDraft();setReplyDraft(null);if(conversationView==='new'&&mode==='聊天')setCurrentProjectId(null);setConversationMode(mode);}}}
+        onModeChange={async mode=>{if(conversationView==='new'&&(assistant||await confirmWorkbenchLeave())){if(!assistant)workspace.discardDraft();setReplyDraft(null);setConversationMode(mode);}}}
         onEntryMode={setConversationMode}
         projects={projects} projectId={conversationProjectId} task={conversationTask} tasks={conversationTasks} tasksEnabled={enabledModules.tasks&&workspace.tasksAvailable}
         onTaskChange={afterLeave(id=>{workspace.discardDraft();setSelectedTaskId(id);})}
-        workspace={workspace} onProjectChange={async id=>{if(replyDraft&&conversationView==='new'){setCurrentProjectId(id);return;}if(!await confirmWorkbenchLeave())return;workspace.discardDraft();if(conversationView==='existing'&&selectedConversation)projectAssociation.change(selectedConversation,id);else setCurrentProjectId(id);}}
+        workspace={workspace} onProjectChange={async id=>{if(conversationView!=='new')return;if(!replyDraft){if(!await confirmWorkbenchLeave())return;workspace.discardDraft();}setCurrentProjectId(id);}}
         onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
       {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);setProcurementPage("dashboard");})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} meetingsPage={meetingsPage} onMeetingsPageChange={setMeetingsPage} salesPage={salesPage} onSalesPageChange={afterLeave(setSalesPage)} researchPage={researchPage} onResearchPageChange={afterLeave(setResearchPage)} procurementPage={procurementPage} onProcurementPageChange={setProcurementPage} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
@@ -438,7 +448,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onTaskInspect={async(task,runId)=>{if(!await confirmWorkbenchLeave())return false;setSelectedTaskId(task.id);setSelectedTaskRunId(runId??null);openContext();return true;}}
         onTaskOpen={afterLeave(openTask)} onAccessLost={workspace.handleTaskLost} />}
       {workspace.denied && <PageState error>授权已失效，正在清理当前工作区。</PageState>}
-      {projectDialog!==undefined && enabledModules.chat && !workspace.denied && <ProjectDrawer project={projects.find(row=>row.id===projectDialog)??null} owner={currentUser.id} conversations={conversations} tasks={tasks} tasksReady={workspace.tasksAvailable&&workspace.taskState==='ready'} onSaved={project=>{workspace.projectSaved(project);if(projectDialog===null)setCurrentProjectId(project.id);}} onClose={()=>setProjectDialog(undefined)} onNewConversation={newConversation} onConversation={openConversation} onTask={openTask} onAccessLost={()=>workspace.handleLost({status:401})} /> }
+      {projectDialog!==undefined && enabledModules.chat && !workspace.denied && <ProjectDrawer project={projects.find(row=>row.id===projectDialog)??null} owner={currentUser.id} conversations={conversations} tasks={tasks} tasksReady={workspace.tasksAvailable&&workspace.taskState==='ready'} onSaved={project=>{workspace.projectSaved(project);if(projectDialog===null)setCurrentProjectId(project.id);}} onClose={()=>setProjectDialog(undefined)} onNewConversation={newConversation} onConversation={id=>openConversation(id,undefined,true)} onTask={openTask} onAccessLost={()=>workspace.handleLost({status:401})} /> }
       <ContextSidebar
         section={section}
         conversationTitle={conversationView === "new" ? (conversationMode === "聊天" ? "新聊天" : "新工作") : conversationTitle}

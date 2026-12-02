@@ -8,16 +8,25 @@ from api.postgres import transaction
 from api.research_reads import ledger_source, scope_sql
 
 
-def overview(db,user):
-    source,params,access,pending=ledger_source(db,user,'products')
-    warning="(row->>'yield')::numeric>1 AND NOT(COALESCE(row->>'source_kind','')='erp_bom' AND COALESCE(row->'yield_source'->>'kind','') IN ('mes_mean','bom_ratio_sum','user_confirmed'))"
+YIELD_WARNING = "(row->>'yield')::numeric>1 AND NOT(COALESCE(row->>'source_kind','')='erp_bom' AND COALESCE(row->'yield_source'->>'kind','') IN ('mes_mean','bom_ratio_sum','user_confirmed'))"
+
+
+def product_metrics(db, source, params, department=''):
+    where = " WHERE COALESCE(row->>'department','研发五部')=%s" if department else ''
     counts=db.execute(source+f"""SELECT count(*),count(*) FILTER(WHERE (row->'change'->>'percent')::numeric>0),
         count(*) FILTER(WHERE (row->'change'->>'percent')::numeric<0),count(*) FILTER(WHERE row->>'status'='missing'),
-        count(*) FILTER(WHERE {warning}),count(*) FILTER(WHERE row->>'status'='failed') FROM rows""",params).fetchone()
+        count(*) FILTER(WHERE {YIELD_WARNING}),count(*) FILTER(WHERE row->>'status'='failed') FROM rows"""+where,
+        [*params, department] if department else params).fetchone()
+    return dict(zip(('products','up','down','missing','warnings','failed'),counts,strict=True))
+
+
+def overview(db,user):
+    source,params,access,pending=ledger_source(db,user,'products')
+    metrics=product_metrics(db,source,params)
     formula_source,formula_params,_,_=ledger_source(db,user,'formulas')
     drafts=db.execute(formula_source+"SELECT count(*) FROM rows WHERE (row->>'has_draft')::boolean OR row->>'lifecycle'='draft'",formula_params).fetchone()[0]
     # Count the union, including inactive/draft formulas, rather than adding overlapping task counts.
-    todo=source+f"SELECT row->>'id' FROM rows WHERE row->>'status'='missing' OR {warning}"
+    todo=source+f"SELECT row->>'id' FROM rows WHERE row->>'status'='missing' OR {YIELD_WARNING}"
     draft_ids=formula_source+"SELECT row->>'id' FROM rows WHERE (row->>'has_draft')::boolean OR row->>'lifecycle'='draft'"
     tasks=db.execute('SELECT count(*) FROM (('+todo+') UNION ('+draft_ids+')) tasks',params+formula_params).fetchone()[0]
     scope,scope_params=scope_sql(access,'h.payload')
@@ -27,7 +36,7 @@ def overview(db,user):
     last=db.execute('SELECT effective_date FROM research_history_reads h WHERE '+scope+' ORDER BY effective_date DESC LIMIT 1',scope_params).fetchone()
     periods,recent=db.execute("SELECT count(*),max(e.recorded_at) FROM research_events e WHERE EXISTS(SELECT 1 FROM research_history_reads h WHERE h.event_id=e.id AND h.record_type='formal' AND "+scope+')',scope_params).fetchone()
     return dict(products=[],formulas=[],versions=[],pending=bool(pending),owners=[],departments=[],
-        dashboard=dict(latest_date=last[0] if last else date.today().isoformat(),metrics=dict(products=counts[0],up=counts[1],down=counts[2],missing=counts[3],warnings=counts[4],failed=counts[5],drafts=drafts,tasks=tasks,periods=periods,recent=recent)))
+        dashboard=dict(latest_date=last[0] if last else date.today().isoformat(),metrics=dict(metrics,drafts=drafts,tasks=tasks,periods=periods,recent=recent)))
 
 
 def dates(start,end):
