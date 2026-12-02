@@ -13,14 +13,16 @@ def scan_notifications(url: str, at: datetime | None = None):
         return db.execute("""
             WITH clock AS (SELECT coalesce(%s::timestamp, now() AT TIME ZONE 'Asia/Shanghai') AS at),
             pending AS (
-                SELECT t.id,t.title,t.owner_id,t.due,CASE
-                    WHEN owner.id IS NULL THEN 'owner_unavailable'
-                    WHEN t.due <= clock.at - interval '24 hours' THEN 'overdue_escalate'
-                    WHEN t.due <= clock.at THEN 'overdue'
-                    WHEN t.due <= clock.at + interval '24 hours' THEN 'due_soon'
-                END AS kind
+                SELECT t.id,t.title,t.owner_id,t.due,notice.kind
                 FROM meeting_task t JOIN meeting m ON m.id=t.meeting_id CROSS JOIN clock
                 LEFT JOIN meeting_eligible_recipient owner ON owner.id=t.owner_id
+                CROSS JOIN LATERAL (VALUES
+                    (CASE WHEN owner.id IS NULL THEN 'owner_unavailable'
+                          WHEN t.due <= clock.at THEN 'overdue'
+                          WHEN t.due <= clock.at + interval '24 hours' THEN 'due_soon' END),
+                    (CASE WHEN owner.id IS NOT NULL AND t.due <= clock.at - interval '24 hours'
+                          THEN 'overdue_escalate' END)
+                ) AS notice(kind)
                 WHERE m.project_id=%s AND m.deleted_at IS NULL AND t.deleted_at IS NULL
                     AND t.status NOT IN ('draft','done')
             )
@@ -51,8 +53,8 @@ def notify_transition(cur, tid, event_id, action, status):
         SELECT m.project_id,r.id,%s,t.id,t.title,%s,%s
         FROM meeting_task t JOIN meeting m ON m.id=t.meeting_id JOIN meeting_eligible_recipient r ON
             CASE %s WHEN 'adjust_request' THEN r.access_level>=3 AND r.id<>t.owner_id
-                    WHEN 'help' THEN r.id=t.helper_id WHEN 'review' THEN r.id=t.reviewer_id
-                    ELSE r.id=t.owner_id END
+                    WHEN 'help' THEN r.id=t.helper_id OR (t.helper_id IS NULL AND r.access_level>=3 AND r.id<>t.owner_id)
+                    WHEN 'review' THEN r.id=t.reviewer_id ELSE r.id=t.owner_id END
         WHERE t.id=%s AND m.project_id=%s AND m.deleted_at IS NULL AND t.deleted_at IS NULL
             AND t.status NOT IN ('draft','done') ON CONFLICT DO NOTHING""",
         (kind,message,"event/"+str(event_id),kind,tid,PILOT))

@@ -43,7 +43,7 @@ def test_deadline_rounds_and_recipients(pilot):
     assert parallel_scan(due-timedelta(days=1))==[0,1]
     assert parallel_scan(due)==[0,1]
     assert parallel_scan(due+timedelta(days=1))==[0,3]
-    assert {n["kind"] for n in notifications(p,"owner",tid)}=={"assigned","due_soon","overdue"}
+    assert sorted(n["kind"] for n in notifications(p,"owner",tid))==["assigned","due_soon","overdue"]
     for role in ("org","second","manager"):
         assert [n["kind"] for n in notifications(p,role,tid)]==["overdue_escalate"]
 
@@ -62,6 +62,45 @@ def test_deadline_rounds_and_recipients(pilot):
     saved = notifications(p,"owner",tid)
     assert parallel_scan(new_due+timedelta(days=2))==[0,0]
     assert notifications(p,"owner",tid)==saved
+
+
+def test_first_scan_after_escalation_and_reassignment(pilot):
+    p = pilot
+    deadline = datetime(2030, 12, 8, 17, tzinfo=ZONE)
+    tid = draft(p, due=deadline.replace(tzinfo=None).isoformat())
+    advance(p, "org", tid, "dispatch", "pending")
+    late = deadline + timedelta(hours=25)
+
+    def scan_and_read():
+        with ThreadPoolExecutor(2) as pool:
+            assert sorted(pool.map(lambda _: scan_notifications(p.url, late), range(2))) == [0, 4]
+        assert scan_notifications(p.url, late) == 0
+        with transaction(p.url) as db:
+            return db.execute("""SELECT u.username,n.kind FROM meeting_notification n
+                JOIN identity_users u ON u.id=n.recipient_id WHERE n.task_id=%s AND n.kind<>'assigned'
+                ORDER BY u.username,n.kind""", (tid,)).fetchall()
+
+    escalations = [(name, "overdue_escalate") for name in ("pilot-manager", "pilot-org", "pilot-second")]
+    first_round = [("pilot-owner", "overdue"), *escalations]
+    assert scan_and_read() == sorted(first_round)
+    advance(p, "org", tid, "reassign", "pending", owner_id=p.ids["second"])
+    assert scan_and_read() == sorted(first_round + [("pilot-second", "overdue"), *escalations])
+
+
+def test_help_without_assistant_routes_to_eligible_organizers(pilot):
+    p = pilot
+    tid = draft(p, mode="direct", review=False, owner_id=p.ids["org"])
+    advance(p, "org", tid, "dispatch", "active")
+    advance(p, "org", tid, "blocked", "blocked", reason="未指定协助人")
+    advance(p, "org", tid, "complete", "done", reason="暂时解决")
+    with transaction(p.url, write=True) as db:
+        db.execute("UPDATE identity_users SET disabled_workbenches=ARRAY['meetings'] WHERE id=%s", (p.ids["second"],))
+    advance(p, "org", tid, "correct_blocked", "blocked", reason="仍受阻")
+    with transaction(p.url) as db:
+        rows = db.execute("""SELECT e.kind,u.username FROM meeting_notification n JOIN identity_users u
+            ON u.id=n.recipient_id JOIN meeting_task_event e ON n.dedupe_key='event/'||e.id AND e.task_id=n.task_id
+            WHERE n.task_id=%s AND n.kind='help' ORDER BY e.id,u.username""", (tid,)).fetchall()
+    assert rows == [("blocked", "pilot-manager"), ("blocked", "pilot-second"), ("correct_blocked", "pilot-manager")]
 
 
 def test_event_notifications_and_atomic_read(pilot, monkeypatch):
@@ -151,9 +190,10 @@ def test_startup_sweep_and_shutdown(pg_targets,tmp_path,monkeypatch):
                 sleep(.02)
             assert len(calls)>n
         count=len(calls);sleep(.12);assert len(calls)==count
-    assert calls[0]==1 and not any(calls[1:])
+    assert calls[0]==2 and not any(calls[1:])
     with transaction(url) as db:
-        assert db.execute("SELECT kind FROM meeting_notification").fetchall()==[("overdue_escalate",)]
+        assert db.execute("SELECT recipient_id,kind FROM meeting_notification ORDER BY kind").fetchall()==[
+            (uid,"overdue"),(uid,"overdue_escalate")]
 
 
 def test_exact_analytics_deadline(pilot,monkeypatch):
