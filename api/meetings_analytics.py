@@ -93,7 +93,7 @@ def add_state(stats, task, now, reviewed, returns):
     stats["missing"] += task["initial_due"] is None
 
 
-def read_report(cur, actor, kind, start: date | None, end: date | None):
+def read_report(cur, actor, level, kind, start: date | None, end: date | None):
     now = cur.execute("SELECT now() AS at").fetchone()["at"]
     start, end, cutoff = report_window(start, end, now)
     local = cutoff.astimezone(SHANGHAI).replace(tzinfo=None)
@@ -127,7 +127,8 @@ def read_report(cur, actor, kind, start: date | None, end: date | None):
             continue
         t = task_history(row, events, cutoff)
         meeting = per_meeting[row["meeting_id"]]
-        meeting["output"] += 1
+        if level >= 3 or t["status"] != "draft":
+            meeting["output"] += 1
         if t["status"] == "draft":
             continue
         person = people[t["owner"]]

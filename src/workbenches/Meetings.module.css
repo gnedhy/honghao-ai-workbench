@@ -10,6 +10,8 @@ article.page { height:100%; overflow:auto; }
 .cue button { min-height:28px; }
 .transcript { max-width:960px; }
 .transcript ~ .ledger { max-width:1280px; }
+table.effects { min-width:1048px; }
+.effects th:nth-child(2) { width:112px; }
 .ledger table { table-layout:fixed; }
 .ledger th:first-child { width:38%; }
 @media(min-width:1050px) { .hint { display:none; } }

@@ -22,6 +22,11 @@ class Cue(Payload):
     t_start: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 
+def local_time(cur):
+    # Deadlines are Shanghai wall-clock timestamps without a UTC offset.
+    return cur.execute("SELECT now() AT TIME ZONE 'Asia/Shanghai' AS local_time").fetchone()["local_time"]
+
+
 def create_meetings_router(url, authorization):
     router = APIRouter(prefix="/api/workbenches/meetings")
 
@@ -34,8 +39,7 @@ def create_meetings_router(url, authorization):
     def overview(request: Request):
         with access(url,request) as (cur,actor,level):
             workspace = read_workspace(cur,level)
-            # Deadlines are Shanghai wall-clock timestamps without a UTC offset.
-            now = cur.execute("SELECT now() AT TIME ZONE 'Asia/Shanghai' AS local_time").fetchone()["local_time"]
+            now = local_time(cur)
             risks, mine = [], {}
             closed = issued = 0
             groups = {"pending": "accept", "acceptance": "pass", "adjustment": "approve", "draft": "dispatch"}
@@ -45,7 +49,8 @@ def create_meetings_router(url, authorization):
                 closed += status == "done"
                 if status == "done":
                     continue
-                if status != "draft" and (status == "blocked" or due <= now):
+                overdue = status != "draft" and due <= now
+                if status == "blocked" or overdue:
                     risks.append(tid)
                 reasons = []
                 action = groups.get(status)
@@ -55,7 +60,7 @@ def create_meetings_router(url, authorization):
                     reasons.append("help")
                 if status != "draft" and row["owner_id"] == actor and now < due <= now + timedelta(days=1):
                     reasons.append("due_soon")
-                if status != "draft" and row["owner_id"] == actor and due < now:
+                if overdue and row["owner_id"] == actor:
                     reasons.append("overdue")
                 if reasons:
                     mine[tid] = reasons
@@ -65,8 +70,8 @@ def create_meetings_router(url, authorization):
     def analytics(kind, minimum):
         def report(request: Request, start: Annotated[date | None, Query(alias="from")] = None,
                    to: date | None = None):
-            with access(url, request, minimum=minimum) as (cur, actor, _):
-                return read_report(cur, actor, kind, start, to)
+            with access(url, request, minimum=minimum) as (cur, actor, level):
+                return read_report(cur, actor, level, kind, start, to)
         return report
 
     router.add_api_route("/analytics/tasks", analytics("tasks", 2), methods=["GET"])

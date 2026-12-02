@@ -62,6 +62,7 @@
       "tests/test_meetings.py::test_browser_meeting_actual_consumers",
       "tests/test_meetings.py::test_meeting_overview_visible_work",
       "tests/test_meetings.py::test_meeting_analytics_six_histories",
+      "tests/test_meetings.py::test_meeting_output_counts_only_visible_tasks",
       "tests/test_meetings.py::test_meeting_legacy_dispatch_snapshot",
       "tests/test_meetings.py::test_meeting_analytics_project_boundary_and_reopened_clock"
     ],

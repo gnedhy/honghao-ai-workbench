@@ -66,7 +66,7 @@ def advance(p,actor,tid,action,dest,**data):
     return after
 
 
-def test_meeting_overview_visible_work(pilot):
+def test_meeting_overview_visible_work(pilot, monkeypatch):
     p = pilot
     pending, adjustment, blocked, acceptance, closed, shared = [draft(p) for _ in range(6)]
     for tid in (pending, adjustment, blocked, acceptance, closed):
@@ -98,6 +98,37 @@ def test_meeting_overview_visible_work(pilot):
         assert view["mine"] == expected
         assert view["recent"] == [p.mid] and view["meetings"][0]["cue_count"] == 2
     assert_denied(p,"other","GET",BASE+"/overview")
+    from datetime import datetime, timedelta
+    cutoff = datetime(2026, 12, 2, 16, 0)
+    with transaction(p.url,write=True) as db:
+        db.execute("UPDATE meeting_task SET due=%s WHERE id=%s",(cutoff,pending))
+    for delta, reason in [(-1, "due_soon"), (0, "overdue"), (1, "overdue")]:
+        instant = cutoff + timedelta(microseconds=delta)
+        monkeypatch.setattr("api.meetings.local_time", lambda cur: instant)
+        view = p.clients["owner"].get(BASE+"/overview").json()
+        assert view["as_of"] == instant.isoformat()
+        assert (pending in view["risks"]) == (delta >= 0)
+        assert view["mine"][pending] == ["accept", reason]
+
+
+def test_meeting_output_counts_only_visible_tasks(pilot):
+    p=pilot
+    from datetime import date
+    with transaction(p.url,write=True) as db:
+        db.execute("UPDATE meeting SET date=%s WHERE id=%s",(date.today(),p.mid))
+    tid=draft(p,mode="direct",review=False)
+    advance(p,"org",tid,"dispatch","active")
+    def reports():
+        return {role:p.clients[role].get(BASE+"/analytics/meetings").json()["meetings"]
+                for role in ("owner","org","manager")}
+    before=reports()
+    draft(p,title="只新增这一条草稿")
+    after=reports()
+    assert after["owner"]==before["owner"]
+    for role in before:
+        row,=before[role]
+        assert (row["issued"],row["output"])==(1,1)
+        assert after[role]==[{**row,"output":1 if role=="owner" else 2}]
 
 
 def test_meeting_state_matrix(pilot):
