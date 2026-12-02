@@ -2,10 +2,11 @@ import {useReplyContext} from '../chat/useHandoff';
 import {ReplySource} from '../chat/ReplySource';
 import {ModuleAccess} from '../moduleAccess';
 import {messageText} from '../chat/messagePresentation';
-import {Suspense,useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowUp,Files,Puzzle,Lightbulb,LoaderCircle,MessageCircle,RotateCw,Target,X} from 'lucide-react';
+import {lazy,Suspense,useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {ArrowLeft,ArrowUp,Files,Puzzle,Lightbulb,LoaderCircle,MessageCircle,RotateCw,Target} from 'lucide-react';
 import {createClientId} from '../clientId';
 import {Composer,RemovableTag} from '../components/Composer';
+import type {DraftSelection,InlineSkillRef} from '../components/SkillTextField';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
@@ -22,8 +23,12 @@ import {useModelSelection} from '../chat/ModelSelection';
 import {FileVersions,useWorkspaceFiles,type FileVersion} from '../chat/WorkspaceFiles';
 
 import FileLibrary from '../chat/FileLibrary';
-import Skills,{SkillPicker} from '../chat/Skills';
+import type {Skill} from '../chat/Skills';
+import '../chat/skills.css';
 import MessageBody from '../chat/LazyMessageBody';
+const loadSkills=()=>import('../chat/Skills');
+const Skills=lazy(loadSkills);
+const SkillPicker=lazy(()=>loadSkills().then(module=>({default:module.SkillPicker})));
 const scrollBehavior=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
 const contextTokens=(value:number)=>`${Number((value/1000).toPrecision(3))}K`;
 
@@ -47,8 +52,10 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
   useEffect(()=>{if(presentation&&presentation!=='closed')panel.current?.querySelector<HTMLButtonElement>('header button')?.focus({preventScroll:true});},[presentation]);
   const messages=workspace.messages.filter(message=>message.conversation_id===conversationId);
   const [skillPicker,setSkillPicker]=useState(false);
-  const [skills,setSkills]=useState<import('../chat/Skills').Skill[]>([]);
-  useEffect(()=>{setSkills([]);setSkillPicker(false);},[access.skills,ownerId,conversationId,projectId,mode,workspace.draftEpoch]);
+  const [skills,setSkills]=useState<InlineSkillRef[]>([]);
+  const skillSelection=useRef<DraftSelection>({start:0,end:0});
+  const [skillFocus,focusSkill]=useState(0);
+  const [skillError,setSkillError]=useState('');
   const [executionMode,setExecutionMode]=useState<import('../types').ExecutionMode>('default');
   const modeName=executionMode==='goal'?'目标':'计划';
   const modeLabel=modeName+'模式';
@@ -83,13 +90,34 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
   const draft=useMessageDraft(binding,{
     sourceAnswer:replyDraft?.answer,steerRun:steering?execution.run?.id:undefined,
     sourceContext:workbenchChat?.label,
-    conversationId:view==='existing'?conversationId:null,projectId:mode==='工作'?projectId:null,mode:mode==='工作'?'work':'chat',taskId:mode==='工作'?task?.id:undefined,selection:modelSelection.selection,fileIds:files.ids,executionMode,skillIds:access.skills?skills.map(s=>s.id):[]
+    conversationId:view==='existing'?conversationId:null,projectId:mode==='工作'?projectId:null,mode:mode==='工作'?'work':'chat',taskId:mode==='工作'?task?.id:undefined,selection:modelSelection.selection,fileIds:files.ids,executionMode,skillIds:access.skills&&mode==='工作'?skills.map(s=>s.id):[]
   },workspace.accept,workspace.handleLost,{dirty:files.dirty||libraryUpload.pending,busy:files.busy||libraryUpload.busy,pending:files.pending||libraryUpload.pending},replyDraft?.value??savedDraft?.draft);
   useEffect(()=>{
     if(replyDraft){const field=panel.current?.querySelector<HTMLTextAreaElement>('.composer textarea');field?.focus();field?.setSelectionRange(field.value.length,field.value.length);}
   },[replyDraft]);
   const setDraftValue=draft.setValue;
-  useEffect(()=>{if(access.skills&&creationSkill){setSkills([creationSkill]);setDraftValue('创建技能前先确认用途、输入和成果。保存至 outputs/技能名称/SKILL.md。长内容分段写入、检查，避免工具输出过长。');onCreationConsumed();}},[access.skills,creationSkill,setDraftValue,onCreationConsumed]);
+  const skillProject=task?task.project_id:projectId;
+  const skillScope=`${access.skills}/${skillProject}/${mode}`;
+  const previousScope=useRef({binding,skillScope});
+  useLayoutEffect(()=>{
+    const sameDraft=previousScope.current.binding===binding;
+    if(sameDraft&&previousScope.current.skillScope===skillScope)return;
+    previousScope.current={binding,skillScope};
+    if(sameDraft&&skills.length){
+      let text=draft.value;
+      for(const ref of skills.slice().reverse())text=text.slice(0,ref.start)+text.slice(ref.start+ref.title.length);
+      setDraftValue(text);
+      if(savedDraft)savedDraft.draft=text;
+    }
+    skillSelection.current={start:0,end:0};
+    setSkills([]);setSkillPicker(false);setSkillError('');
+  },[binding,skillScope,skills,draft.value,setDraftValue,savedDraft]);
+  useEffect(()=>{if(access.skills&&creationSkill){
+    const {id,title,icon_url,slug}=creationSkill;
+    const text=title+' 创建技能前先确认用途、输入和成果。保存至 outputs/技能名称/SKILL.md。长内容分段写入、检查，避免工具输出过长。';
+    setSkills([{id,title,icon_url,slug,start:0}]);setDraftValue(text);
+    skillSelection.current={start:text.length,end:text.length};focusSkill(n=>n+1);onCreationConsumed();
+  }},[access.skills,creationSkill,setDraftValue,onCreationConsumed]);
   const changing=execution.active||execution.busy||draft.busy||files.busy||libraryUpload.busy||retrying;
   const disabled=preparing||readonly||changing||files.pending||libraryUpload.pending||!modelSelection.ready||messagesState!=='ready'||Boolean(eligible&&!execution.confirmed)||(mode==='工作'&&(!tasksEnabled||tasks.length>1&&!task));
   const entered=useRef<string|null>(null);
@@ -126,11 +154,18 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
   const liveAnchor=execution.run&&messages.filter(row=>row.role==='user'&&row.run_id===execution.run?.id).at(-1)?.id||input?.id;
   const projectTitle=projects.find(row=>row.id===projectId)?.title;
   const frozenTitle=projects.find(row=>row.id===task?.project_id)?.title;
+  const currentText=useRef(draft.value);
+  currentText.current=draft.value;
   const submit=async()=>{
     if(preparing)return;
     const accepted=await draft.submit();
-    if(accepted&&savedDraft)savedDraft.draft='';
-    if(accepted&&!accepted.steerRun){files.clear();setSkills([]);setSelectedInput(null);}
+    if(accepted){
+      if(!currentText.current.trim()||currentText.current.trim()===accepted.content){
+        if(savedDraft)savedDraft.draft='';
+        setSkills([]);
+      }
+      if(!accepted.steerRun){files.clear();setSelectedInput(null);}
+    }
   };
   const failed=execution.run?.phase==='ended'&&['failed','blocked'].includes(execution.run.status)&&input?.id===latestInput?.id;
   const retry=async()=>{
@@ -170,12 +205,57 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
   const modeTag=executionMode!=='default'&&<RemovableTag label={inlineMode?modeName:modeLabel} action={`关闭${modeLabel}`} disabled={draftLocked}
     icon={executionMode==='goal'?<Target size={14}/>:<Lightbulb size={14}/>} onRemove={()=>setExecutionMode('default')}
     description={inlineMode?undefined:executionMode==='plan'?'先制定计划，确认后再执行':'围绕目标持续推进，可随时停止'}/>;
-  const openSkills=()=>setSkillPicker(true);
+  const maxLength=steering?4000:10000-(workbenchChat?workbenchChat.label.length+8:0);
+  function editText(value:string){
+    setDraftValue(value);
+    if(savedDraft)savedDraft.draft=value;
+    if(skillError)setSkillError('');
+  }
+  function editSkills(value:string,refs:InlineSkillRef[]){
+    setSkills(refs);
+    editText(value);
+  }
+  function focusAt(offset:number){
+    skillSelection.current={start:offset,end:offset};
+    focusSkill(n=>n+1);
+  }
+  function replaceSkills(start:number,end:number,skill?:Skill){
+    if(draftLocked||!access.skills||mode!=='工作')return;
+    const before=skills.filter(ref=>ref.start+ref.title.length<=start);
+    const after=skills.filter(ref=>ref.start>=end);
+    const insert=skill?.title??'';
+    const value=draft.value.slice(0,start)+insert+draft.value.slice(end);
+    if(skill&&value.length>maxLength){setSkillError('插入技能会超出字数上限，请缩短正文后再试。');return;}
+    if(skill&&before.length+after.length>=20){setSkillError('每次工作最多选择 20 个技能。');return;}
+    if(skill)before.push({id:skill.id,title:skill.title,icon_url:skill.icon_url,slug:skill.slug,start});
+    const delta=insert.length-(end-start);
+    editSkills(value,before.concat(after.map(ref=>({...ref,start:ref.start+delta}))));
+    focusAt(start+insert.length);
+  }
+  function pickSkill(skill:Skill){
+    setSkillPicker(false);
+    const same=skills.find(ref=>ref.id===skill.id);
+    if(same){focusAt(same.start+same.title.length);return;}
+    let {start,end}=skillSelection.current;
+    start=Math.min(start,draft.value.length);end=Math.min(end,draft.value.length);
+    for(const ref of skills){
+      const right=ref.start+ref.title.length;
+      if(ref.start<start&&start<right)start=start===end?right:ref.start;
+      if(ref.start<end&&end<right)end=right;
+    }
+    replaceSkills(start,end,skill);
+  }
+  const removeSkill=(id:string)=>{
+    const ref=skills.find(row=>row.id===id);
+    if(ref)replaceSkills(ref.start,ref.start+ref.title.length);
+  };
+  const openSkills=()=>{setSkillError('');setSkillPicker(true);};
   const startQuestion=()=>workbenchChat?.start(draft.value);
   const blockNew=draft.busy||draft.unknown||files.busy||files.dirty||libraryUpload.pending||retrying;
   const replyContext=replyDraft&&(preparing?<span className="reply-context" role="status">{handoff.error?<>{handoff.error} <button type="button" className="source-link" onClick={handoff.retry}>重试</button></>:<><LoaderCircle size={13} className="run-activity__spinner" aria-hidden="true"/>{replyDraft.long?'正在压缩对话内容…':'正在准备对话背景…'}</>}</span>:<ReplySource summary={handoff.data?.summary} key={replyDraft.answer} title={replyDraft.title} url={handoffUrl!} count={replyDraft.count} owner={ownerId} lost={workspace.handleLost}/>);
-  const composer=<Composer steering={steering} modeControl={inlineMode&&modeTag} maxLength={steering?4000:10000-(workbenchChat?workbenchChat.label.length+8:0)} sourceContext={replyContext} workActions={<>{access.library&&<button type="button" disabled={changing||readonly} onClick={files.openUpload}><Files size={14}/>文件</button>}{access.skills&&<button type="button" disabled={draftLocked} onClick={openSkills}><Puzzle size={14}/>插件</button>}</>} fileControl={files.control(draftLocked,mode==='工作'?{active:executionMode,skills:access.skills?openSkills:undefined,select:(value:string)=>setExecutionMode(current=>current===value?'default':value==='plan'?'plan':'goal')}:undefined)} fileChips={files.chips&&<div inert={draftLocked}>{files.chips}</div>} modelControl={modelSelection.control(changing||readonly,contextInfo)} contextInfo={<>{access.skills&&skills.map(skill=><span className="composer__project" key={skill.id}><button className="composer__project-icon" type="button" disabled={draftLocked} aria-label={`移除技能 ${skill.title}`} onClick={()=>setSkills(rows=>rows.filter(row=>row.id!==skill.id))}><X size={12}/></button>{skill.title}</span>)}{!inlineMode&&modeTag}</>} readOnly={readonly} compact={mode==='聊天'} empty={view==='new'} mode={mode} value={draft.value} onChange={value=>{draft.setValue(value);if(savedDraft)savedDraft.draft=value;}} onSubmit={submit} onStop={execution.active?execution.stop:undefined} stopDisabled={execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested)} projects={projects} projectId={projectId} onProjectChange={onProjectChange} projectSaving={readonly||projectAssociation.busy||changing} busy={draft.busy||execution.busy} disabled={disabled} />;
-  if(skillsOpen)return <Skills {...chrome} grantKey={grantKey} admin={admin} owner={ownerId} projects={projects} onCreate={tasksEnabled?onCreateSkill:undefined}/>;
+  const composer=<Composer steering={steering} modeControl={modeTag} maxLength={maxLength} sourceContext={replyContext} workActions={<>{access.library&&<button type="button" disabled={changing||readonly} onClick={files.openUpload}><Files size={14}/>文件</button>}{access.skills&&<button type="button" disabled={draftLocked} onClick={openSkills}><Puzzle size={14}/>插件</button>}</>} fileControl={files.control(draftLocked,mode==='工作'?{active:executionMode,skills:access.skills?openSkills:undefined,select:(value:string)=>setExecutionMode(current=>current===value?'default':value==='plan'?'plan':'goal')}:undefined)} fileChips={files.chips&&<div inert={draftLocked}>{files.chips}</div>} modelControl={modelSelection.control(changing||readonly,contextInfo)}
+    skillDraft={access.skills&&mode==='工作'?{refs:skills,selection:skillSelection,focusRequest:skillFocus,locked:draftLocked,onEdit:editSkills,onRemove:removeSkill}:undefined} readOnly={readonly} compact={mode==='聊天'} empty={view==='new'} mode={mode} value={draft.value} onChange={editText} onSubmit={submit} onStop={execution.active?execution.stop:undefined} stopDisabled={execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested)} projects={projects} projectId={projectId} onProjectChange={onProjectChange} projectSaving={readonly||projectAssociation.busy||changing} busy={draft.busy||execution.busy} disabled={disabled} />;
+  if(skillsOpen)return <Suspense fallback={<WorkbenchLoading title="正在读取插件…"/>}><Skills {...chrome} grantKey={grantKey} admin={admin} owner={ownerId} projects={projects} onCreate={tasksEnabled?onCreateSkill:undefined}/></Suspense>;
   if(fileLibraryOpen)return <><FileLibrary key={ownerId} {...chrome} projects={projects} owner={ownerId} upload={libraryUpload} onAccessLost={workspace.handleLost}
     workEnabled={tasksEnabled} onUse={onLibraryNew}/>{draft.confirmation}</>;
   return <main ref={panel} className="app-main conversation-screen" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented&&workbenchChat&&presentation!=='session'&&!document.querySelector('dialog[open],[popover]:popover-open')){event.preventDefault();if(presentation==='full')workbenchChat.restore();else workbenchChat.close();}}}>
@@ -190,7 +270,7 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
     {mode==='工作'&&!tasksEnabled&&<PageState>任务模块当前不可用；可以新建聊天会话。</PageState>}
     {tasks.length>1&&!task&&mode==='工作'&&<PageState>请选择要继续的任务；历史任务保持各自独立。</PageState>}
     {view==='new'?<section className={workbenchChat?"ask-start":"new-conversation-empty"}>
-      <div className="new-conversation-empty__content">{workbenchChat?<WorkbenchChatWelcome context={workbenchChat} mode={mode} disabled={disabled} onSelect={draft.setValue}/>:<h1>{mode==='工作'?projectTitle?`你想在 ${projectTitle} 中处理什么工作？`:'我们要做什么？':'随时可以开始。'}</h1>}</div>
+      <div className="new-conversation-empty__content">{workbenchChat?<WorkbenchChatWelcome context={workbenchChat} mode={mode} disabled={disabled} onSelect={value=>editSkills(value,[])}/>:<h1>{mode==='工作'?projectTitle?`你想在 ${projectTitle} 中处理什么工作？`:'我们要做什么？':'随时可以开始。'}</h1>}</div>
       <div className="new-conversation-empty__input">{composer}{draft.error&&<PageState error>{draft.error}</PageState>}</div></section>:
       <>
         {inputs.length>1&&<nav className="conversation-map" aria-label="会话消息定位" onScroll={()=>setMapPreview(null)}>{inputs.map(row=><button type="button" key={row.id} aria-label={`定位到：${messageText(row)}`} aria-describedby={mapPreview?.id===row.id?'conversation-map-preview':undefined} aria-current={visibleInput===row.id?'location':undefined} onMouseEnter={event=>preview(event.currentTarget,row)} onMouseLeave={()=>setMapPreview(null)} onFocus={event=>preview(event.currentTarget,row)} onBlur={()=>setMapPreview(null)} onClick={()=>{follow.current=false;document.getElementById(`message-${row.id}`)?.scrollIntoView({block:'start',behavior:scrollBehavior()});}}><span className="conversation-map__tick"/></button>)}</nav>}
@@ -251,7 +331,8 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
         {question&&collapsedQuestion===question.id&&<button className="execution-question-reminder" type="button" onClick={()=>setCollapsedQuestion(null)}>需要用户输入 · 继续回答</button>}
         {(!question||collapsedQuestion===question.id)&&composer}</section></>}
     {draft.unknown&&view==='new'&&<PageState error onRetry={()=>void draft.submit()}>重新确认原提交结果</PageState>}
-    {access.skills&&skillPicker&&<SkillPicker owner={ownerId} projectId={task?task.project_id:projectId} onClose={()=>setSkillPicker(false)} onPick={skill=>{setSkills(rows=>rows.some(r=>r.id===skill.id)?rows:[...rows,skill]);setSkillPicker(false);}}/>}
+    {skillError&&<p className="conversation-state" role="alert">{skillError}</p>}
+    {access.skills&&skillPicker&&<Suspense fallback={null}><SkillPicker owner={ownerId} projectId={skillProject} onClose={()=>setSkillPicker(false)} onPick={pickSkill}/></Suspense>}
     {files.panel}
     {draft.confirmation}
   </main>;

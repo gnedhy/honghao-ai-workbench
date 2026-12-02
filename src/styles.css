@@ -372,10 +372,9 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 .conversation-empty-state p { margin: 0; }
 .conversation-entry { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; margin-bottom: 24px; }
 .work-thread > .conversation-composer { width: 100%; margin: 10px auto 0; flex: none; }
-.composer { position: relative; margin-top: 10px; overflow: hidden; border: 1px solid #e0e3e6; border-radius: 18px; background: #fff; box-shadow: var(--shadow-composer); transition: border-color var(--motion-fast) ease; }
+.composer { position: relative; z-index: 1; width: 100%; border: 1px solid #e0e3e6; border-radius: 18px; background: #fff; box-shadow: var(--shadow-composer); transition: border-color var(--motion-fast) ease; }
 .composer:focus-within:where(html:not([data-input-modality="pointer"]) *) { border-color: #d3d8dc; box-shadow: 0 12px 38px rgba(25,31,36,.07), 0 1px 3px rgba(25,31,36,.055); }
-.composer:not(.composer--compact) { overflow: visible; }
-.composer textarea { display: block; width: 100%; min-height: 48px; padding: 12px 16px 4px; resize: none; border: 0; outline: 0; background: transparent; font-size: calc(13.5px + var(--ui-font-offset)); line-height: 1.5; }
+.composer textarea { display: block; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; text-align: start; }
 .composer textarea::placeholder { color: var(--muted); }
 .composer__toolbar { display: flex; min-height: 44px; align-items: center; justify-content: flex-end; gap: 12px; padding: 4px 12px 12px; }
 .composer__toolbar .icon-button { border-radius: 50%; }
@@ -414,16 +413,10 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 .conversation-retry .secondary-button { min-height: 30px; gap: 6px; color: var(--muted); font-size: calc(12px + var(--ui-font-offset)); }
 .conversation-screen .conversation-compaction { color: var(--muted); font-size: calc(12px + var(--ui-font-offset)); }
 .conversation-compaction > span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.conversation-composer .composer { z-index: 1; width: 100%; margin: 0; border-radius: 18px; }
-.conversation-composer .composer textarea { min-height: 56px; padding: 14px 16px 4px; text-align: left; }
-.conversation-composer .composer--compact { border-radius: 24px; }
-.conversation-composer .composer--compact textarea { min-height: 36px; padding: 8px 12px; }
+.composer--compact { border-radius: 24px; }
 .composer__submit { width: 32px; height: 32px; min-height: 32px; }
 .composer__submit:disabled { color: #f7f8f8; background: #b9bdc1; cursor: default; opacity: 1; }
-.composer--compact { width: min(650px, calc(100vw - 48px)); margin: 25px auto 0; overflow: visible; border-radius: 24px; }
-.composer--compact textarea { min-width: 0; min-height: 36px; max-height: 84px; flex: 1; padding: 8px 4px; }
 .composer--compact .icon-button { width: 32px; height: 32px; border-radius: 50%; }
-.composer--compact .round-action { width: 32px; height: 32px; }
 .new-conversation-empty { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px 24px 10vh; }
 .app-main > .new-conversation-empty,
 .app-main > .work-thread,
@@ -432,11 +425,13 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 .new-conversation-empty__content { display: flex; flex: none; min-height: 0; width: min(720px, 100%); flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
 .new-conversation-empty__input { width: min(650px, 100%); flex: none; }
 .draft-field {position:relative;min-width:0;min-height:60px;max-height:40dvh;overflow:hidden;}
-.conversation-composer .draft-field :is(textarea,div) {box-sizing:border-box;width:100%;margin:0;padding:10px 6px 8px 16px;font:inherit;font-size:calc(13.5px + var(--ui-font-offset));line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;}
+.conversation-composer .draft-field :is(textarea,.draft-measure[aria-hidden],.skill-text-field) {box-sizing:border-box;width:100%;margin:0;padding:10px 6px 8px 16px;font:inherit;font-size:calc(13.5px + var(--ui-font-offset));line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;}
 .conversation-composer .draft-field textarea {height:100%;min-height:0;max-height:none;}
 .chat-entry textarea::placeholder {white-space:nowrap;}
-.draft-field>div {position:absolute;visibility:hidden;pointer-events:none;}
-.draft-field>div::after,.draft-probe::after {content:"\200b";}
+.draft-measure {position:absolute;inset:0 0 auto;}
+.draft-measure[aria-hidden] {visibility:hidden;pointer-events:none;}
+.draft-measure[aria-hidden]::after,.draft-probe::after {content:"\200b";}
+.draft-field .skill-text-field {min-height:60px;max-height:min(350px,40dvh);overflow:auto;}
 .chat-entry {--actions-height:38px;position:relative;display:grid;grid-template:1fr minmax(var(--actions-height),auto)/auto minmax(0,1fr) auto auto;align-items:center;column-gap:3px;min-height:46px;padding:4px 7px;}
 .chat-entry .workspace-file-trigger {grid-area:2/1;}
 .chat-entry .conversation-model-controls {grid-area:2/3;}
@@ -445,7 +440,7 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 .draft-body {position:relative;}
 .draft-probe {position:absolute;grid-column:2/3;inset-inline:0;visibility:hidden;pointer-events:none;max-height:2px;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;padding-inline:6px;font-size:calc(13.5px + var(--ui-font-offset));line-height:1px;}
 .chat-entry .draft-field {grid-area:1/2/3;min-height:36px;}
-.chat-entry:not(:has(.draft-expand)) .draft-field :is(textarea,div) {padding:8px 6px;}
+.chat-entry:not(:has(.draft-expand)) .draft-field :is(textarea,.draft-measure) {padding:8px 6px;}
 .chat-entry:has(.draft-expand) .draft-field {grid-column:1/-1;min-height:60px;margin-bottom:calc(var(--actions-height) + 3px);}
 .composer .draft-expand {position:absolute;top:4px;right:6px;width:32px;height:32px;min-height:32px;}
 .draft-field:has(+ .draft-expand) {margin-right:40px;}
@@ -453,7 +448,7 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 .draft-editor [data-near] {color:#865500;}
 .draft-editor > div {display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;}
 dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px));height:min(72dvh,720px);border:1px solid var(--border);border-radius:16px;transform:none;}
-.conversation-composer dialog.draft-editor textarea {width:100%;height:100%;max-height:none;padding:0;font-size:calc(15px + var(--ui-font-offset));line-height:1.7;}
+.conversation-composer dialog.draft-editor :is(textarea,.skill-text-field) {width:100%;height:100%;min-height:0;max-height:none;overflow:auto;padding:0;font-size:calc(15px + var(--ui-font-offset));line-height:1.7;}
 @media(prefers-reduced-motion:no-preference){.draft-field {transition:height var(--motion-fast) var(--ease-out);} .chat-entry .draft-field {transition-property:height,min-height,margin-bottom;}}
 .new-conversation-empty h1 { max-width: 100%; margin: 0; overflow-wrap: anywhere; font-size: calc(24px + var(--ui-font-offset)); font-weight: 510; letter-spacing: -.02em; }
 .chat-turn { font-size: calc(14px + var(--ui-font-offset)); line-height: 1.72; }
@@ -1519,7 +1514,6 @@ dialog.settings-dialog:not([open]) { display: none; }
 .conversation-composer__context > .composer__project-picker {flex:0 1 auto;min-width:0}
 .conversation-composer__context > :is(button,.composer-plan-preview),.conversation-composer__context .composer__project-picker > summary {display:inline-flex;align-items:center;justify-content:flex-start;gap:7px;min-height:32px;padding:4px 9px;border:0;border-radius:7px;background:transparent;color:var(--text);font-size:calc(12px + var(--ui-font-offset));font-weight:500}
 .conversation-composer__context > button:hover,.conversation-composer__context .composer__project-picker > summary:hover {background:var(--surface-strong)}
-.composer-tags {display:flex;flex-wrap:wrap}.composer-tags:empty {display:none}
 .composer__toolbar > :is(.composer__project,.composer__project-picker) {min-width:0;max-width:28%}
 .composer__toolbar > .conversation-model-controls,.composer__toolbar > :not(.conversation-model-controls) + .draft-actions {margin-left:auto}
 .composer__toolbar :is(.composer__project,.composer__project-picker) + .composer__project {

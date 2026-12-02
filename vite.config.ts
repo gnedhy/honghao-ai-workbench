@@ -1,9 +1,9 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { createRequire } from "node:module";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 const moduleFiles = readdirSync(new URL('./src',import.meta.url),{recursive:true,encoding:'utf8'}).filter(file=>file.endsWith('.module.css')).map(file=>'src/'+file.replaceAll('\\','/')).sort();
@@ -35,8 +35,40 @@ const chromeIcons = new Set([
 const require = createRequire(import.meta.url);
 let chromeSprite: string;
 
+// Recharts ships the same Babel helpers in each ESM file. Share only exact copies.
+function shareChartHelpers(): Plugin {
+  const id = "\0recharts-helpers";
+  const helper = /^function (ownKeys|_\w+)\([^\n]*\}\r?$/gm;
+  const sample = readFileSync(require.resolve("recharts/es6/shape/Rectangle.js"), "utf8");
+  const functions = new Map(Array.from(sample.matchAll(helper), match => [match[0], match[1]]));
+  return {
+    name: "share-chart-helpers",
+    apply: "build",
+    enforce: "pre",
+    resolveId(source) { if (source === id) return id; },
+    load(source) {
+      if (source === id) return [...functions.keys()].map(line => "export " + line).join("\n");
+    },
+    transform(code, file) {
+      if (!file.includes("/recharts/es6/")) return;
+      if (code.includes("import { createSelector } from 'reselect'")) {
+        // Creating a selector has no side effects. Unused selectors can be omitted.
+        code = code.replace(/(=\s*)createSelector\(/g, "$1/* @__PURE__ */ createSelector(");
+      }
+      const names: string[] = [];
+      const body = code.replace(helper, line => {
+        const name = functions.get(line);
+        if (!name) return line;
+        names.push(name);
+        return "";
+      });
+      return names.length ? `import { ${names.join(", ")} } from ${JSON.stringify(id)};\n${body}` : body;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), {
+  plugins: [react(), shareChartHelpers(), {
     name: "compact-static-icon-keys",
     enforce: "pre",
     apply: "build",

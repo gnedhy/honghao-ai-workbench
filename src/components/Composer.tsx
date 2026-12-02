@@ -2,43 +2,60 @@ import {ArrowUp,FolderClosed,LoaderCircle,Square,X} from 'lucide-react';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
 import {ProjectMark} from './ProjectMark';
 import type {Project} from '../types';
-import {useLayoutEffect,useRef,useState,type ComponentProps,type ReactNode} from 'react';
+import {useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {LibraryIcon} from './FileIcons';
 import {Drawer} from './Drawer';
 import {useMeasuredContent} from './Interaction';
+import {SkillTextField,type DraftSelection,type InlineSkillRef} from './SkillTextField';
 
-function copySelection(from:HTMLTextAreaElement,to:HTMLTextAreaElement) {
-  to.setSelectionRange(from.selectionStart,from.selectionEnd,from.selectionDirection);
-}
+type SkillDraft={
+  refs:InlineSkillRef[];selection:RefObject<DraftSelection>;focusRequest:number;locked:boolean;
+  onEdit:(value:string,refs:InlineSkillRef[])=>void;onRemove:(id:string)=>void;
+};
 
-function GrowingDraft(props:ComponentProps<'textarea'> & {value:string;maxLength:number}) {
-  const inline=useRef<HTMLTextAreaElement>(null);
-  const editor=useRef<HTMLTextAreaElement>(null);
+function GrowingDraft({skillDraft,value,onChange,onSubmit,label,placeholder,readOnly,maxLength,chat}: {
+  skillDraft?:SkillDraft;value:string;onChange:(value:string)=>void;onSubmit:()=>void;label:string;placeholder:string;readOnly?:boolean;maxLength:number;chat?:boolean;
+}) {
+  const inline=useRef<HTMLElement|null>(null);
+  const editor=useRef<HTMLElement|null>(null);
+  const localSelection=useRef<DraftSelection>({start:0,end:0});
+  const selection=skillDraft?.selection??localSelection;
+  const rich=Boolean(skillDraft?.refs.length);
   const [editing,setEditing]=useState(false);
   const {contentRef,height}=useMeasuredContent();
-  const chat=props.rows===1;
-  const length=props.value.length;
-  const probe=useMeasuredContent(chat);
+  const length=value.length;
+  const probe=useMeasuredContent(Boolean(chat));
 
+  const previous=useRef({rich,editing});
   useLayoutEffect(()=>{
-    if(editing){
-      editor.current!.focus();
-      copySelection(inline.current!,editor.current!);
+    const field=editing?editor.current:inline.current;
+    if(field instanceof HTMLTextAreaElement&&(previous.current.rich||previous.current.editing!==editing)){
+      const {start,end}=selection.current;
+      field.setSelectionRange(start,end);
+      field.focus({preventScroll:true});
     }
-  },[editing]);
-  function finish(){
-    copySelection(editor.current!,inline.current!);
-    setEditing(false);
+    previous.current={rich,editing};
+  },[rich,editing,selection]);
+  function field(expanded:boolean) {
+    const ref=expanded?editor:inline;
+    if(skillDraft&&rich)return <SkillTextField {...skillDraft} value={value} editorRef={ref} selection={selection}
+      restoreSelection={editing===expanded?skillDraft.focusRequest:undefined} readOnly={Boolean(readOnly)} label={label}
+      placeholder={placeholder} maxLength={maxLength} onSubmit={expanded?undefined:onSubmit}/>;
+    return <textarea ref={element=>{ref.current=element;}} rows={chat?1:2} aria-label={label} placeholder={placeholder}
+      readOnly={readOnly} maxLength={maxLength} value={value} onChange={event=>onChange(event.currentTarget.value)}
+      onSelect={({currentTarget})=>{if(expanded===editing)selection.current={start:currentTarget.selectionStart,end:currentTarget.selectionEnd};}}
+      style={!expanded&&chat&&probe.height<2?{overflowY:'hidden'}:undefined}
+      onKeyDown={event=>{if(!expanded&&event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();onSubmit();}}}/>;
   }
-  return <>{chat&&<div ref={probe.contentRef} className="draft-probe" aria-hidden="true">{props.value}</div>}
+  return <>{chat&&<div ref={probe.contentRef} className="draft-probe" aria-hidden="true">{value}</div>}
   <div className="draft-field" style={{height:Math.min(height,350)}}>
-    <div ref={contentRef} aria-hidden="true">{props.value}</div>
-    <textarea {...props} ref={inline} style={{overflowY:chat && probe.height < 2 ? 'hidden' : undefined}}/>
+    <div ref={contentRef} className="draft-measure" aria-hidden={rich?undefined:true}>{rich?field(false):value}</div>
+    {!rich&&field(false)}
   </div>
   {(chat?probe.height>1:height>72)&&<button type="button" className="icon-button draft-expand" title="展开编辑" onClick={()=>setEditing(true)}><LibraryIcon name="expand" size={16}/></button>}
-  {editing&&<Drawer title="编辑草稿" className="draft-editor" closeIcon="shrink" closeLabel="收起编辑" restoreFocus={()=>inline.current} onClose={finish}>
-    <textarea {...props} ref={editor} onKeyDown={undefined}/>
-    <small data-near={length>=props.maxLength*.9||undefined}>{length.toLocaleString()} / {props.maxLength.toLocaleString()}</small>
+  {editing&&<Drawer title="编辑草稿" className="draft-editor" closeIcon="shrink" closeLabel="收起编辑" restoreFocus={()=>inline.current} onClose={()=>setEditing(false)}>
+    {field(true)}
+    <small data-near={length>=maxLength*.9||undefined}>{length.toLocaleString()} / {maxLength.toLocaleString()}</small>
   </Drawer>}</>;
 }
 
@@ -56,12 +73,12 @@ export function RemovableTag({label,action,icon,disabled,onRemove,busy,descripti
   </button>;
 }
 
-export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,steering,stopDisabled,projects,projectId,onProjectChange,busy,disabled,readOnly,projectSaving,contextInfo,modeControl,workActions,sourceContext,maxLength=10000,modelControl,fileControl,fileChips}: {
+export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,steering,stopDisabled,projects,projectId,onProjectChange,busy,disabled,readOnly,projectSaving,modeControl,workActions,sourceContext,maxLength=10000,modelControl,fileControl,fileChips,skillDraft}: {
   compact?:boolean;empty?:boolean;mode:'聊天'|'工作';value:string;onChange:(value:string)=>void;onSubmit:()=>void;
   steering?:boolean;onStop?:()=>void;stopDisabled?:boolean;projects:Project[];projectId?:string|null;onProjectChange?:(id:string|null)=>void;busy?:boolean;disabled?:boolean;readOnly?:boolean;projectSaving:boolean;
-  contextInfo?:ReactNode;modeControl?:ReactNode; workActions?:ReactNode;
+  modeControl?:ReactNode; workActions?:ReactNode;
   sourceContext?:ReactNode;
-  maxLength?:number;
+  maxLength?:number;skillDraft?:SkillDraft;
   modelControl?:ReactNode;fileControl?:ReactNode;fileChips?:ReactNode;
 }) {
   const work=mode==='工作';
@@ -76,10 +93,8 @@ export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,stee
   const text=value.trim();
   const canSubmit=text.length>0&&text.length<=maxLength&&!busy&&(steering||(!onStop&&!disabled&&!projectSaving));
   const sendLabel=steering?'发送本轮补充':work?'交给智能体执行':'发送消息';
-  const input=<GrowingDraft aria-label={work?'输入工作要求':'输入聊天消息'} placeholder={steering?'补充本轮要求…':work?empty?'描述任务目标和交付要求…':'补充信息，或输入下一步要求…':'向宏昊 AI 发送消息'} rows={compact?1:2}
-      value={value} readOnly={readOnly} maxLength={maxLength} onChange={event=>onChange(event.target.value)} onKeyDown={event=>{
-        if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();if(canSubmit)onSubmit();}
-      }} />;
+  const input=<GrowingDraft label={work?'输入工作要求':'输入聊天消息'} placeholder={steering?'补充本轮要求…':work?empty?'描述任务目标和交付要求…':'补充信息，或输入下一步要求…':'向宏昊 AI 发送消息'} chat={compact}
+      value={value} readOnly={readOnly} maxLength={maxLength} onChange={onChange} skillDraft={skillDraft} onSubmit={()=>{if(canSubmit)onSubmit();}}/>;
   const sendIcon=<ArrowUp size={16}/>;
   const submit=<div className="draft-actions">{steering&&text&&<button className="icon-button" type="button" disabled={!canSubmit} title={sendLabel} onClick={onSubmit}>{sendIcon}</button>}
     <button className="round-action composer__submit" type="button" aria-busy={busy}
@@ -90,12 +105,12 @@ export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,stee
   return <div className="conversation-composer">
     {fileChips}
     <div className={`composer${compact?' composer--compact':''}`}>
-      {sourceContext}{!empty&&work&&<div className="composer-tags">{contextInfo}</div>}
+      {sourceContext}
       {!compact&&<div className="draft-body">{input}</div>}
       <div className={compact?'chat-entry':'composer__toolbar'}>
-        {fileControl}{compact?input:!empty&&work&&projectControl}{!compact&&modeControl}{modelControl}{submit}
+        {fileControl}{compact?input:!empty&&work&&projectControl}{!empty&&work&&modeControl}{modelControl}{submit}
       </div>
     </div>
-    {empty&&work&&<div className="conversation-composer__context">{projectControl}{workActions}{contextInfo}</div>}
+    {empty&&work&&<div className="conversation-composer__context">{projectControl}{workActions}{modeControl}</div>}
   </div>;
 }
