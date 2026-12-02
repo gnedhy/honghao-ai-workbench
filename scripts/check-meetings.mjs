@@ -27,6 +27,11 @@ async function fullRow(p){
   const row=content(p).locator('table:has(tbody tr)').first();
   const [width,parent,scroll]=await row.evaluate(el=>[el.parentElement.clientWidth,el.parentElement.parentElement.clientWidth,el.scrollWidth]);
   assert.ok(width>=350 && Math.abs(width-parent)<=1 && scroll>=width);
+  const wrap=row.locator('..');
+  await wrap.hover();
+  await p.mouse.wheel(scroll,0);
+  await expect.poll(()=>wrap.evaluate(el=>el.scrollLeft+el.clientWidth)).toBeGreaterThanOrEqual(scroll-1);
+  await wrap.evaluate(el=>el.scrollLeft=0);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   return width;
 }
@@ -92,6 +97,9 @@ try {
     const draftLink=button(cue,'从此句建草稿'),listenLink=cue.getByRole('button',{name:/回听原话/});
     assert.ok(Math.abs((await draftLink.boundingBox()).y-(await listenLink.boundingBox()).y)<20);
     await shot(org,'v06-record-navigation-v07-inline-cue');
+    await org.setViewportSize({width:375,height:812});
+    assert.ok(Math.abs((await draftLink.boundingBox()).y-(await listenLink.boundingBox()).y)<2);
+    await org.setViewportSize({width:1280,height:860});
     await createDraft(org,first);await createDraft(org,other);await createDraft(org,prefix+' 待补全',false);
     await tasks(org);await tasks(second);
   });
