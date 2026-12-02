@@ -151,10 +151,11 @@ def test_execution_private_idempotent_stream_and_continuous_task(controlled):
     assert client.post(path, json={}).json()['id'] == run['id']
     events_path = f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/events'
     events = client.get(events_path).text
-    assert events.count('event: delta') == 3 and events.count('event: state') == 5
+    assert events.count('event: delta') == 3 and events.count('event: state') == 6
+    assert '已准备技能' in events
     assert '"status": "queued"' in events
     assert 'threadId' not in events and 'synthetic-thread' not in events
-    assert client.get(events_path, headers={'Last-Event-ID': '2'}).text.count('event: state') == 3
+    assert client.get(events_path, headers={'Last-Event-ID': '2'}).text.count('event: state') == 4
     assert client.get(events_path, params={'after': 100}).status_code == 409
     assert client.get(events_path, headers={'Last-Event-ID': 'bad'}).status_code == 400
     assert client.post(path, json={'cwd': '/etc'}).status_code == 422
@@ -432,6 +433,57 @@ def test_permission_change_stops_run_even_after_immediate_regrant(controlled):
     assert value['status'] == 'blocked' and value['stop_reason'] == 'permission_changed'
     with transaction(settings.database_url) as db:
         assert db.execute('SELECT reusable FROM ai_contexts').fetchall() == [(0,)]
+
+
+def test_runtime_rechecks_skill_removal_and_changes_context(controlled,monkeypatch):
+    from api.skill_catalog import catalog
+    settings, client, users, _ = controlled
+    owner=users[0]['id']
+    builtins={row['id'] for row in catalog(owner)}
+    loaded={}
+    configure=runtime.native_skills.configure
+    def inspect_native_workspace(rpc,cwd,paths,deadline):
+        loaded[cwd.name]={p.parent.name for p in cwd.glob('.agents/skills/*/SKILL.md')}
+        return configure(rpc,cwd,paths,deadline)
+    monkeypatch.setattr(runtime.native_skills,'configure',inspect_native_workspace)
+    content=b'---\nname: owned-check\ndescription: Synthetic owner skill\n---\nCheck this fixture.'
+    custom=client.post('/api/skills?title=Private&filename=SKILL.md',content=content).json()['id']
+    skill_url='/api/skills/'+custom
+    assert client.patch(skill_url,json={'revision':1,'enabled':True}).status_code==204
+    first=submit(client,content='LONG',skill_ids=[custom])
+    path=endpoint(first)
+    client.post(path,json={}).raise_for_status()
+    until=time.monotonic()+10
+    while not any(p.get('text')=='已准备技能' for p in client.get(path).json()['progress']):
+        assert time.monotonic()<until, 'Native skill discovery did not finish'
+        time.sleep(.03)
+    assert client.patch(skill_url,json={'revision':2,'enabled':False}).status_code==204
+    assert ended(client,path)['stop_reason']=='skill_unavailable'
+
+    conversation='/api/conversations/'+first['conversation']['id']
+    def follow(text):
+        receipt=client.post(conversation+'/submissions',json={'mode':'work','content':text,'submission_key':str(uuid4())})
+        receipt.raise_for_status()
+        path=endpoint(receipt.json())
+        client.post(path,json={}).raise_for_status()
+        result=ended(client,path)
+        assert result['status']=='completed',result['stop_reason']
+        return result
+    second=follow('Continue with currently available skills.')
+
+    # Removing the module grant also protects previous execution detail and its event stream.
+    IdentityStore(settings.database_url).update_user(owner,scope_levels={'tasks':2,'library':2,'plugins':2})
+    login(client,'alice')
+    assert client.get('/api/skills').status_code==403
+    assert client.get(path).status_code==403
+    assert client.get(conversation+'/executions/'+second['id']+'/events').status_code==403
+    follow('Continue after access changed.')
+    with transaction(settings.database_url) as db:
+        rows=db.execute('''SELECT id,context_id,personalization_snapshot->'skills' FROM task_runs
+            WHERE conversation_id=%s ORDER BY _order''',(first['conversation']['id'],)).fetchall()
+    assert len({context for _,context,_ in rows})==3
+    assert [{s['id'] for s in skills} for _,_,skills in rows]==[builtins|{custom},builtins,set()]
+    assert loaded=={UUID(run_id).hex:{UUID(s['id']).hex for s in skills} for run_id,_,skills in rows}
 
 
 def test_restart_reconciles_without_replaying_and_runtime_fault_is_local(controlled, monkeypatch):

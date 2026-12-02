@@ -44,8 +44,10 @@ def test_plan_question_restores_and_answers_once(controlled, selected):
     assert [e['text'] for e in result['progress'] if e.get('replace')]==['我先确认报告格式，再整理计划。','先计算，再确认。','需要先了解你的偏好。']
     assert '先计算，再确认。' not in result['output']
     rows=[e for e in result['progress'] if e.get('replace') or e['kind']=='tool']
-    assert [e['kind'] for e in rows]==['message','message','tool','message']
-    assert rows[2]['detail']=='python3 -c "print(71*29)"\n\n2059'
+    preparation, *plan_rows = rows
+    assert (preparation['kind'], preparation['text']) == ('tool', '已准备技能')
+    assert [e['kind'] for e in plan_rows]==['message','message','tool','message']
+    assert plan_rows[2]['detail']=='python3 -c "print(71*29)"\n\n2059'
     assert '需要先了解你的偏好' not in result['output']
     assert [e['text'] for e in result['progress'] if e['kind']=='status']==['等待你补充信息','已收到回答，继续处理']
     assert client.get(path).json()['progress']==result['progress']

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "四个内置技能随技能权限启用。员工创建的技能首次保存后可用，随后可由本人停用或恢复。",
+  "modules": ["chat", "tasks"],
+  "files": ["api/skill_catalog.py", "api/workspace_skills.py", "api/codex_runtime.py", "src/chat/Skills.tsx", "src/chat/WorkspaceFiles.tsx"],
+  "consumers": ["src/chat/Skills.tsx", "api/native_skills.py"],
+  "permissions": "内置技能只对有技能模块权限的员工开放。员工可管理自己的个人及项目技能，工作运行持续校验当前权限。",
+  "data": "使用现有内置目录，沿用工作开始时的技能快照。自建技能首次保存为启用。",
+  "lifecycle": "工作模式按账号和当前项目装载可用技能，普通聊天沿用原工具配置。",
+  "exits": "详情抽屉沿用关闭和焦点返回行为。",
+  "compatibility": "内置技能按固定 ID 显示现名，历史任务继续保留原始快照。自建技能的既有开关和同名上传均按原值保留。",
+  "recovery": "应用可回退至此前版本；员工已保存的个人选择保存在原表中。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_skills.py::test_official_catalog_is_owned_and_pinned",
+      "tests/test_workspace_skills.py::test_saved_builtin_titles_follow_catalog_without_renaming_uploaded_skills",
+      "tests/test_workspace_skills.py::test_builtin_refresh_preserves_frozen_run",
+      "tests/test_artifact_skills.py::test_adapted_catalog_is_separate_and_contains_real_workflow",
+      "tests/test_ai_runtime.py::test_runtime_rechecks_skill_removal_and_changes_context",
+      "tests/test_business_tools.py::test_query_rechecks_revocation_before_return_and_reserves_final_request",
+      "tests/test_native_modes.py::test_plan_question_restores_and_answers_once[selected0]",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {"file":"scripts/check-workspace-modes.mjs","id":"h06-modes-desktop","apiTest":"tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"},
+      {"file":"scripts/check-workspace-modes.mjs","id":"h06-modes-mobile","apiTest":"tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"}
+    ]
+  }
+}

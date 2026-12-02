@@ -15,8 +15,27 @@ try{
  const origin=server.resolvedUrls.local[0];
  async function modeLoop({page,context,width,nav,origin,errors}){
    await page.goto(origin);await page.locator('.sidebar__brand').waitFor();
+   if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();
+   await page.getByRole('button',{name:'插件',exact:true}).click();
+   const builtins=page.locator('.skills-row').filter({hasText:'默认启用'});
+   await builtins.first().waitFor();
+   assert.deepEqual((await builtins.locator('strong').allTextContents()).sort(),['Documents','PDF','Presentations','Skill Creator']);
+   await builtins.filter({hasText:'Documents'}).click();
+   const detail=page.getByRole('dialog',{name:'技能详情'});
+   await detail.getByRole('heading',{name:'Documents'}).waitFor();
+   assert.equal(await detail.getByRole('switch').count(),0);
+   await detail.getByRole('button',{name:'关闭详情',exact:true}).click();
    const add=page.getByLabel('添加文件',{exact:true}),menu=page.locator('.workspace-file-menu>div');
    await nav();await page.getByRole('tab',{name:'工作',exact:true}).click();
+   await add.click();await menu.getByRole('button',{name:'选择技能',exact:true}).click();
+   const picker=page.getByRole('dialog',{name:'选择技能'});
+   const names=picker.locator('.skills-row strong');
+   await names.filter({hasText:/^Documents$/}).waitFor();
+   const positions=await names.evaluateAll(items=>items.map(item=>item.getBoundingClientRect().left));
+   assert.ok(positions.length>=4&&positions.every(x=>x===positions[0]),'抽屉中的技能名称应单列对齐');
+   await picker.getByRole('textbox',{name:'搜索技能'}).fill('Documents');
+   await picker.getByRole('button',{name:/Documents/}).press('Enter');
+   await page.getByRole('button',{name:'移除技能 Documents',exact:true}).click();
    await add.click();await menu.getByRole('button',{name:'计划模式',exact:false}).click();
    await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('H06_PLAN_TWO');
    const planSubmit=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/api/conversation-submissions'));

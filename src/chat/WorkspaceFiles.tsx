@@ -208,7 +208,7 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
   };
   const saveSkill=async(file:FileVersion)=>{
     if(downloading)return;setDownloading(file.id);setError('');setNotice('');
-    try{await fetchJson('/api/skills/from-file/'+file.id,{method:'POST',headers:workspaceHeaders(owner)});setSavedSkills(ids=>[...ids,file.id]);setNotice('已保存到技能库，可前往启用。');}
+    try{await fetchJson('/api/skills/from-file/'+file.id,{method:'POST',headers:workspaceHeaders(owner)});setSavedSkills(ids=>[...ids,file.id]);setNotice('已保存到技能库。');}
     catch(error){if(!onAccessLost(error))setError(fileError(error));}finally{setDownloading(null);}
   };
   const [previewId,setPreviewId]=useState<string|null>(null);

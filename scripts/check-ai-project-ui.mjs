@@ -174,7 +174,7 @@ try{
     await page.locator('.composer').getByRole('button',{name:'停止执行',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'发送消息',exact:true}).count(),0);
     assert.ok(await page.locator('.conversation-state').evaluate(node=>node.classList.contains('sr-only')));
-    await page.locator('.run-activity').first().locator('summary').click();
+    await page.locator('.run-activity').first().locator(':scope > summary').click();
     await page.getByText('正在核对合成输入。',{exact:true}).waitFor();
     await page.locator('.chat-turn--assistant').filter({hasText:'synthetic runtime reply'}).waitFor();
     await page.locator('.conversation-state').filter({hasText:'已完成'}).waitFor();
@@ -222,7 +222,7 @@ try{
     assert.ok(restoredContext.includes('已用 2.4K 标记，共 996K'));
     assert.ok(!restoredContext.includes('4,464')&&!restoredContext.includes('剩余'));await work.hover();await page.unroute(legacyContext);
     assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
-    await page.locator('.run-activity').first().locator('summary').click();
+    await page.locator('.run-activity').first().locator(':scope > summary').click();
     await page.locator('.run-activity').first().getByText('正在核对合成输入。',{exact:true}).waitFor();
     await work.fill('H05 work supplement');await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
     await page.waitForFunction(()=>document.querySelectorAll('.chat-turn--assistant').length===2);
@@ -244,7 +244,7 @@ try{
     assert.equal(await rich.getByRole('link',{name:'不安全链接',exact:true}).count(),0);
     assert.equal(await rich.getByText('不安全链接',{exact:true}).getAttribute('href'),null);
     assert.equal(await page.locator('.run-activity').count(),3);
-    await page.locator('.run-activity').last().locator('summary').click();
+    await page.locator('.run-activity').last().locator(':scope > summary').click();
     await page.locator('.run-activity').last().getByText('正在核对合成输入。',{exact:true}).waitFor();
     assert.ok(!(await page.locator('.conversation-screen').textContent()).includes('PRIVATE_SYNTHETIC_REASONING_NOT_FOR_UI'));
     await page.setViewportSize({width:390,height:900});
@@ -404,7 +404,7 @@ try{
     await rail.getByRole('button',{name:'定位到：H05 locator 49',exact:true}).press('Enter');
     await page.waitForFunction(()=>{const node=document.querySelector('.work-thread__messages');return node.scrollHeight-node.clientHeight-node.scrollTop<80;});
     await rail.getByRole('button').first().click();await page.waitForFunction(()=>document.querySelector('.work-thread__messages').scrollTop<80);
-    await page.locator('.run-activity').first().locator('summary').click();
+    await page.locator('.run-activity').first().locator(':scope > summary').click();
     await page.locator('.run-activity').first().getByText('正在核对合成输入。',{exact:true}).waitFor();
     assert.ok(!(await page.locator('.conversation-screen').textContent()).includes('FOREIGN_SYNTHETIC_SUMMARY'));
     await nav('新聊天');await page.getByRole('tab',{name:'聊天',exact:true}).click();
@@ -685,8 +685,9 @@ try{
     await page.locator('.sidebar-header-menu[open] > div').waitFor({state:'visible'});
     const menuBounds=await page.locator('.sidebar-header-menu[open] > div').boundingBox();assert.ok(menuBounds&&menuBounds.x>=0&&menuBounds.x+menuBounds.width<=390);
     await page.screenshot({path:output+'/390-sidebar-filter-menu.png',fullPage:true});await page.keyboard.press('Escape');await page.setViewportSize({width:1440,height:900});
+    const stopObjective='H05 wait for task stop';
     for(let index=0;index<7;index++){
-      const content=index%2?'长任务摘要用于列内滚动验证。'.repeat(30):`${index===6?'LONG ':''}H05 column scroll ${index}`;
+      const content=index===6?stopObjective:index%2?'长任务摘要用于列内滚动验证。'.repeat(30):`H05 column scroll ${index}`;
       assert.equal((await context.request.post(origin+'api/conversation-submissions',{data:{title:`H05 column scroll ${index}`,mode:'work',content,submission_key:crypto.randomUUID()}})).status(),201);
     }
     await page.reload();await nav('任务面板');
@@ -714,17 +715,20 @@ try{
     assert.ok(await column.evaluate(node=>node.scrollHeight>node.clientHeight));
     await page.screenshot({path:output+'/390-task-column-scroll.png',fullPage:true});await page.setViewportSize({width:1440,height:900});
     await column.evaluate(node=>node.scrollTo({top:0}));
-    const pendingTasks=await get('api/tasks');const pending=pendingTasks.at(-1);
+    const pendingTasks=await get('api/tasks');const pending=pendingTasks.find(task=>task.objective===stopObjective);
+    assert.ok(pending);
+    const card=page.locator('.task-card').filter({hasText:stopObjective});
     let starts=0;await page.route('**/api/conversations/*/messages/*/execution',async route=>{
       if(route.request().method()==='POST'){starts++;assert.equal((await route.fetch()).status(),200);return route.abort('connectionclosed');}
       return route.continue();
     });
-    await column.locator('.task-card').first().getByRole('button',{name:'开始任务',exact:true}).click();
+    await card.getByRole('button',{name:'开始任务',exact:true}).click();
     const taskDetail=page.getByRole('complementary',{name:'任务详情',exact:true});
     await taskDetail.getByRole('alert').filter({hasText:'操作结果需要确认'}).waitFor();
     assert.equal(starts,1);
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();
-    await page.getByRole('button',{name:`查看任务：${pending.title??pending.objective.slice(0,28)+(pending.objective.length>28?'…':'')}`,exact:true}).click();
+    await page.locator('.task-panel-detail').waitFor({state:'detached'});
+    await card.getByRole('button',{name:/^查看任务：/}).click();
     await taskDetail.getByRole('button',{name:'停止任务',exact:true}).waitFor();
     assert.equal(starts,1);assert.equal((await get(`api/tasks/${pending.id}/runs`)).length,1);
     assert.equal((await get('api/tasks')).length,pendingTasks.length,'Start uses the accepted task instead of creating another');
