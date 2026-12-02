@@ -1294,9 +1294,13 @@ dialog.settings-dialog:not([open]) { display: none; }
 .sidebar-conversation { position: relative; min-width: 0; }
 .sidebar-conversation:has(.sidebar-conversation-actions) > button { padding-right: 64px; }
 .sidebar-conversation-actions { display:flex; align-items:center; gap:2px; position:absolute; right:4px; top:50%; transform:translateY(-50%); }
-.sidebar-conversation-menu { position:relative; }
 .sidebar-conversation-menu > summary { width: 26px; height: 26px; }
-.sidebar-conversation-menu > div { width: 180px; }
+.sidebar-conversation-menu > div[popover] { width:180px; grid-template-columns:minmax(0,1fr); }
+.sidebar-conversation-menu > div:is([data-inline],[popover="manual"]) { width:240px; }
+.sidebar-conversation-menu .workbench-option-label { min-width:0; }
+.sidebar-conversation-menu .workbench-option-label > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sidebar-conversation-menu button > svg { flex:none; }
+.sidebar-conversation-menu [data-option="remove-project"] { border-top:1px solid var(--border); }
 .sidebar .ai-project-menu > div[popover] { position: fixed; inset: auto; margin: 0; max-height: calc(100dvh - 16px); overflow: auto; }
 .sidebar .ai-project-menu > div[popover]:not(:popover-open) { display: none; }
 .sidebar-conversation-pin { display:grid; place-items:center; width:26px; height:26px; padding:0; border:0; border-radius:6px; background:transparent; color:var(--muted); }
@@ -1513,22 +1517,7 @@ dialog.settings-dialog:not([open]) { display: none; }
 .conversation-composer__context > .composer__project-picker {flex:0 1 auto;min-width:0}
 .conversation-composer__context > :is(button,.composer-plan-preview),.conversation-composer__context .composer__project-picker > summary {display:inline-flex;align-items:center;justify-content:flex-start;gap:7px;min-height:32px;padding:4px 9px;border:0;border-radius:7px;background:transparent;color:var(--text);font-size:calc(12px + var(--ui-font-offset));font-weight:500}
 .conversation-composer__context > button:hover,.conversation-composer__context .composer__project-picker > summary:hover {background:var(--surface-strong)}
-.composer__toolbar > :is(.composer__project,.composer__project-picker) {min-width:0;max-width:28%}
 .composer__toolbar > .conversation-model-controls,.composer__toolbar > :not(.conversation-model-controls) + .draft-actions {margin-left:auto}
-.composer__toolbar :is(.composer__project,.composer__project-picker) + .composer__project {
-  flex:none;
-  background:linear-gradient(var(--border) 0 0) left center / 1px 12px no-repeat;
-  @media(width > 600px){margin-inline-start:-8px;padding-inline-start:0}
-}
-@media(max-width:600px){
-  .composer__toolbar:has(:is(.composer__project,.composer__project-picker) + .composer__project) {
-    gap:4px;
-    .composer__project--selected {min-height:44px;padding-inline:1px;gap:2px}
-    .composer__project:has(+ .composer__project) {flex:1 1 52px;min-width:44px}
-    .conversation-reasoning-menu > summary {min-width:0}
-  }
-}
-.composer__toolbar .composer__project-picker summary > span {font-size:0;gap:0}
 .conversation-model-controls .conversation-context-window > summary {min-width:28px;padding:0}
 .conversation-model-controls .conversation-reasoning-menu {flex:0 1 auto;min-width:0}
 .conversation-model-controls .conversation-reasoning-menu > summary {color:var(--text);font-size:13px;gap:4px;padding-inline:7px;border-radius:20px}

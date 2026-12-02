@@ -59,7 +59,13 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     if(!mounted.current||revoked.current||!binding.current.tasksEnabled||binding.current.owner!==row.owner_id)return;
     taskReadGeneration.current++;setTasks(current=>mergeTasks(current,[row]));
   },[]);
-  const projectAssociation=useConversationProject(conversationSaved,values=>{if(!revoked.current&&binding.current.chat)setConversations(current=>mergeConversations(current,values));},handleLost,owner);
+  const readConversations=useCallback(async(signal?:AbortSignal)=>{
+    const rows=await fetchConversations(signal,owner);
+    if(signal?.aborted||!mounted.current||revoked.current||!binding.current.chat||binding.current.owner!==owner)return;
+    setConversations(current=>mergeConversations(current,rows,true));
+    return rows;
+  },[owner]);
+  const projectAssociation=useConversationProject(conversationSaved,readConversations,handleLost,owner,conversationId);
 
   const reload=useCallback(async()=>{
     executionTasksRead.current?.abort();const taskGeneration=++taskReadGeneration.current;
@@ -109,14 +115,13 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
       try{
         while(dirty && !controller.signal.aborted){
           dirty=false;
-          const rows=await fetchConversations(controller.signal,owner);
-          if(!controller.signal.aborted && !revoked.current)setConversations(current=>mergeConversations(current,rows,true));
+          await readConversations(controller.signal);
         }
       }catch(error){if(!controller.signal.aborted)handleLost(error);}
       finally{reading=false;}
     };
     return ()=>{stream.close();controller.abort();};
-  },[chat,online,owner,accessKey,handleLost]);
+  },[chat,online,owner,accessKey,handleLost,readConversations]);
 
   const owned=conversations.find(row=>row.id===conversationId)?.owner_id===owner;
   const readMessages=useCallback(async()=>{
@@ -166,18 +171,15 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     }catch(error){
       if(mounted.current&&!handleLost(error)){
         try{
-          const rows=await fetchConversations(undefined,owner);
-          if(mounted.current&&!revoked.current&&binding.current.chat&&binding.current.owner===owner){
-            setConversations(current=>mergeConversations(current,rows,true));
-            if(!rows.some(value=>value.id===row.id)){setTasks(current=>current.filter(value=>value.conversation_id!==row.id));return;}
-          }
+          const rows=await readConversations();
+          if(rows&&!rows.some(value=>value.id===row.id)){setTasks(current=>current.filter(value=>value.conversation_id!==row.id));return;}
         }catch(readError){handleLost(readError);}
       }
       throw error;
     }
   };
   const accept=async(request:Submission)=>{
-    await projectAssociation.wait();
+    await projectAssociation.wait(request.conversationId);
     if(!mounted.current||revoked.current||!binding.current.chat||request.mode==='work'&&!binding.current.tasksEnabled)throw new Error('Workspace access changed');
     if(request.steerRun){
       if(binding.current.owner!==owner || !request.conversationId || binding.current.conversationId!==request.conversationId)throw new Error('Conversation changed');

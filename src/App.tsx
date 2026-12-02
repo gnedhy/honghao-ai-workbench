@@ -328,6 +328,11 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode(projectId&&enabledModules.tasks&&workspace.tasksAvailable?'工作':'聊天');};
   const openTask=(task:TaskItem)=>openConversation(task.conversation_id,task.id);
   const changeConversation=async(row:Conversation,changes:ConversationUpdate)=>{
+    if(changes.project_id!==undefined&&row.id===selectedConversationId){
+      const saved=await projectAssociation.change(row,changes.project_id);
+      if(saved&&changes.project_id===null)setProjectSelectionId(current=>current===row.id?null:current);
+      return saved;
+    }
     if(changes.archived&&(row.id===selectedConversationId||section==='tasks'&&contextOpen&&row.id===selectedTask?.conversation_id)&&!await confirmWorkbenchLeave())return false;
     const saved=await workspace.changeConversation(row,changes);
     if(changes.archived&&saved.archived&&saved.id===selectedConversationId)newConversation();
@@ -365,8 +370,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         fileLibraryOpen={fileLibraryOpen&&enabledModules.library}
         onFileLibraryOpen={async()=>{if(fileLibraryOpen||section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setFileLibraryOpen(true);}}
         selectedConversationId={conversationView === "existing" ? selectedConversationId : null}
-        selectedInProject={projectSelectionId!==null && projectSelectionId===selectedConversationId}
-        currentProjectId={currentProjectId}
+        selectedInProject={Boolean(selectedConversation?.project_id)&&projectSelectionId===selectedConversationId}
+        currentProjectId={conversationView==='existing'&&projectSelectionId===selectedConversationId?conversationProjectId:currentProjectId}
         projects={projects.filter(project=>!project.removed)}
         conversations={conversations}
         dataState={workbenchDataState}
@@ -432,7 +437,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onEntryMode={setConversationMode}
         projects={projects} projectId={conversationProjectId} task={conversationTask} tasks={conversationTasks} tasksEnabled={enabledModules.tasks&&workspace.tasksAvailable}
         onTaskChange={afterLeave(id=>{workspace.discardDraft();setSelectedTaskId(id);})}
-        workspace={workspace} onProjectChange={async id=>{if(replyDraft&&conversationView==='new'){setCurrentProjectId(id);return;}if(!await confirmWorkbenchLeave())return;workspace.discardDraft();if(conversationView==='existing'&&selectedConversation)projectAssociation.change(selectedConversation,id);else setCurrentProjectId(id);}}
+        workspace={workspace} onProjectChange={async id=>{if(conversationView!=='new')return;if(!replyDraft){if(!await confirmWorkbenchLeave())return;workspace.discardDraft();}setCurrentProjectId(id);}}
         onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
       {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);setProcurementPage("dashboard");})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} salesPage={salesPage} onSalesPageChange={afterLeave(setSalesPage)} researchPage={researchPage} onResearchPageChange={afterLeave(setResearchPage)} procurementPage={procurementPage} onProcurementPageChange={setProcurementPage} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}

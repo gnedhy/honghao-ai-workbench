@@ -18,11 +18,11 @@ const chromeIcons = new Set([
   "chevron-right", "chevron-up", "circle", "circle-alert", "circle-check", "circle-dot",
   "circle-pause", "circle-question-mark", "circle-user-round", "circle-x", "clipboard-check", "clipboard-list",
   "clock-3", "columns-3", "compass", "copy", "database", "download",
-  "ellipsis", "eye", "eye-off", "file-input", "file-output", "file-pen-line",
+  "ellipsis", "external-link", "eye", "eye-off", "file-input", "file-output", "file-pen-line",
   "file-text", "file-up", "files", "flask-conical", "folder-closed", "folder-kanban",
   "folder-open", "funnel-x", "gauge", "git-branch", "grip-vertical", "image-plus",
   "info", "key-round", "library-big", "lightbulb", "list", "list-filter", "list-plus",
-  "loader-circle", "lock-keyhole", "log-out", "menu", "message-circle", "minus", "mouse-pointer-2",
+  "loader-circle", "lock-keyhole", "log-out", "maximize", "menu", "message-circle", "minimize", "minus", "mouse-pointer-2",
   "newspaper", "notebook-pen", "package", "package-check", "panel-right-close", "panel-right-open",
   "panels-top-left", "pen-line", "pencil", "pencil-ruler", "pin", "pin-off",
   "play", "plus", "puzzle", "refresh-cw", "rocket", "rotate-ccw",
@@ -144,7 +144,7 @@ export default defineConfig({
     modulePreload: false,
     // Keep Oxc's tree shaking before Terser's final compression pass.
     minify: "terser",
-    terserOptions: { ecma: 2020, compress: { passes: 2, inline: 1 } },
+    terserOptions: { ecma: 2020, compress: { passes: 3, inline: 1 } },
     // Merge only modules already in the initial static dependency chain.
     // Lazy feature entries stay separate; shared runtime helpers compress together.
     rolldownOptions: { output: { minify: true, codeSplitting: { groups: [

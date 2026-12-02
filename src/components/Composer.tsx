@@ -108,7 +108,7 @@ export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,stee
       {sourceContext}
       {!compact&&<div className="draft-body">{input}</div>}
       <div className={compact?'chat-entry':'composer__toolbar'}>
-        {fileControl}{compact?input:!empty&&work&&projectControl}{!empty&&work&&modeControl}{modelControl}{submit}
+        {fileControl}{compact&&input}{!empty&&work&&modeControl}{modelControl}{submit}
       </div>
     </div>
     {empty&&work&&<div className="conversation-composer__context">{projectControl}{workActions}{modeControl}</div>}
