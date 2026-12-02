@@ -24,7 +24,7 @@ export function RecordLedger({records,open}:{records:RecordInfo[];open:(id:strin
     {!rows.length&&<EmptyState icon={FileText} title={query?"没有匹配的会议":"暂无会议记录"}/>}<div className={styles.paginationBar}>共 {rows.length} 场 {scrollHint}</div></LedgerFrame></>;
 }
 export function DraftPanel({tasks,open,action}:{tasks:Task[];open:(t:Task)=>void;action?:ReactNode}) {
-  return <DashboardPanel className={css.ledger}><Heading title="共享草稿" detail={`待派发 · ${tasks.length} 项`} action={action}/><div className={styles.moverList}>{tasks.map(t=><div className="meeting-row" key={t.id}><FileText size={16}/><span><button className={styles.materialLink} onClick={()=>open(t)}>{t.title}</button><small>{t.owner??"待明确负责人"} · {t.due?.slice(0,16).replace("T"," ")??"待明确截止时间"}</small></span><Status task={t}/></div>)}</div>{!tasks.length&&<EmptyState compact icon={ClipboardList} title="暂无待派发草稿"/>}</DashboardPanel>;
+  return <DashboardPanel><Heading title="共享草稿" detail={`待派发 · ${tasks.length} 项`} action={action}/><div className={styles.moverList}>{tasks.map(t=><div className="meeting-row" key={t.id}><FileText size={16}/><span><button className={styles.materialLink} onClick={()=>open(t)}>{t.title}</button><small>{t.owner??"待明确负责人"} · {t.due?.slice(0,16).replace("T"," ")??"待明确截止时间"}</small></span><Status task={t}/></div>)}</div>{!tasks.length&&<EmptyState compact icon={ClipboardList} title="暂无待派发草稿"/>}</DashboardPanel>;
 }
 export const mineLabels={accept:"待承接",help:"待协助",pass:"待验收",approve:"待审批调整",dispatch:"待派发草稿",due_soon:"快到期"};
 export function TaskLedger({tasks,userId,data,open,title="已派发事项",initial="",includeDrafts=false}:{tasks:Task[];userId:string;data:Overview;open:(t:Task)=>void;title?:string;initial?:string;includeDrafts?:boolean}) {
