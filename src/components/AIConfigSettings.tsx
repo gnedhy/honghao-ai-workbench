@@ -225,7 +225,7 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
                 </tbody></table>)}
               <dl className="ai-config__details ai-config__runtime-details">{detailRows({
                 '上下文／自动压缩': `${count(model.context_window)} / ${count(model.auto_compact_tokens)} Token`,
-                '聊天单次输出': `${count(model.output_tokens)} Token`, '模型最大输出': `${count(model.provider_max_output_tokens)} Token`,
+                '模型单次最大输出': `${count(model.provider_max_output_tokens)} Token`,
               })}</dl>
             </Card>)}
             <p className="ai-config__note">Harness {config.runtime.version || '未读取到'} · 按请求开始时的单价估算，实际扣费以服务商账单为准。</p>

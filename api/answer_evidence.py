@@ -26,7 +26,7 @@ def business_evidence(run):
             if not result.get('queried_at') or not result.get('data_version') or 'data' not in result:
                 raise ValueError('missing provenance')
             sources[key] = {**result, 'call_id': key, 'scope': scope, 'resource': arguments['resource'],
-                            'arguments': arguments}
+                            'arguments': arguments, 'business_query_id':event.get('business_query_id')}
         except (KeyError, ValueError, TypeError, AttributeError):
             incomplete.append(key or 'unknown')
     # A later malformed record cannot leave an earlier partial result looking complete.
@@ -52,17 +52,19 @@ def require_access(connection, owner, conversation, viewer):
 def for_run(connection, run):
     """Read original query events, including inherited sources, never current prices."""
     with connection.cursor() as db:
-        queries = db.execute('''SELECT q.parameters,q.data_version,q.queried_at,q.run_id,
+        queries = db.execute('''SELECT q.id,q.parameters,q.data_version,q.queried_at,q.run_id,
             COALESCE((SELECT jsonb_agg(e.payload->'progress' ORDER BY e.seq) FROM ai_run_events e
                 WHERE e.run_id=q.run_id AND e.payload->'progress'->>'text'='已查询业务数据'),'[]'::jsonb)
             FROM ai_business_sources s JOIN ai_business_queries q ON q.id=s.query_id
             WHERE s.run_id=%s ORDER BY q._order''', (run,)).fetchall()
     sources = []
     names = {'procurement':'采购价格台账','research':'研发工作台','sales':'销售工作台'}
-    for parameters, version, queried, original_run, events in queries:
+    for ident, parameters, version, queried, original_run, events in queries:
         parsed, _ = business_evidence({'progress':events})
         # Defaults are stored by Query, while native tool arguments may omit them.
         matches = [s for s in parsed if s['data_version']==version and
+                   s['business_query_id'] in (None,ident) and
+                   s['arguments'].get('department','')==parameters.get('department','') and
                    all(parameters.get(k)==v for k,v in s['arguments'].items()) and
                    s['scope']==parameters['scope'] and s['resource']==parameters['resource']]
         source = matches[0] if len(matches)==1 else None
@@ -74,6 +76,15 @@ def for_run(connection, run):
                 'complete':bool(matches), 'inherited':original_run!=run})
             continue
         data = source['data'] if source else {}
+        if scope=='research' and resource=='product_summary':
+            total=data.get('total') if isinstance(data,dict) else None
+            covered=data.get('covered_count') if isinstance(data,dict) else None
+            complete=type(total) is int and type(covered) is int and covered==total and total>=0
+            sources.append({'scope':scope,'title':names[scope],'records':parameters.get('department') or '全部授权研发部门',
+                'queried_at':source['queried_at'] if source else queried.isoformat(),'price_dates':[],'units':[],
+                'basis':f'在用产品全量统计 · 覆盖 {covered}/{total} 项' if complete else '在用产品概况 · 缺少原始统计回执',
+                'complete':complete,'inherited':original_run!=run})
+            continue
         rows = next((data[k] for k in ('materials','products','items') if isinstance(data,dict) and isinstance(data.get(k),list)),[data])
         rows = [r for r in rows if isinstance(r,dict)]
         labels = list(dict.fromkeys(str(r.get('code') or r.get('name')) for r in rows if r.get('code') or r.get('name')))

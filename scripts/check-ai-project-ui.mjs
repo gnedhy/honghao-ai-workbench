@@ -10,7 +10,7 @@ const api=new URL(process.env.H05_TEST_API??'');
 assert.equal(api.hostname,'127.0.0.1');
 assert.ok(api.port&&!['8000','8080'].includes(api.port)&&process.env.H05_TEST_PASSWORD&&process.env.H05_COMPACTION_RELEASE);
 const output=process.env.H05_UI_OUTPUT??'.scratch/h05-ui';mkdirSync(output,{recursive:true});
-const server=await createServer({configFile:false,logLevel:'silent',optimizeDeps:{entries:['index.html']},plugins:[react()],cacheDir:'.scratch/h05-ui/vite-cache',
+const server=await createServer({configFile:false,logLevel:'silent',optimizeDeps:{entries:['index.html']},plugins:[react()],cacheDir:output+'/vite-cache',
   server:{watch:null,host:'127.0.0.1',port:0,hmr:false,proxy:{'/api':api.origin}}});
 let browser;const evidence=[];
 try{
@@ -115,7 +115,7 @@ try{
     await page.getByRole('tab',{name:'聊天',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();
     assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H05 project dirty');
     await page.getByRole('tab',{name:'聊天',exact:true}).click();await page.getByRole('button',{name:'放弃修改',exact:true}).click();
-    await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByLabel('选择项目',{exact:true}).waitFor();
+    await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByRole('button',{name:'移除项目：H05 later proposed name',exact:true}).waitFor();
     await nav('新聊天');assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');
     await page.getByRole('button',{name:'在H05 later proposed name中新建会话',exact:true}).click();
     assert.equal(await page.locator('.ai-conversation-source').count(),0);
@@ -145,7 +145,7 @@ try{
     await page.getByRole('tab',{name:'聊天',exact:true}).click();
     assert.equal(await page.getByLabel('选择项目',{exact:true}).count(),0);assert.equal(await page.locator('.conversation-composer__context').count(),0);
     await page.getByRole('button',{name:'打开右侧工具栏',exact:true}).click();
-    assert.equal(await page.locator('.context-sidebar').getByText('会话项目',{exact:true}).count(),0);
+    await page.locator('.context-sidebar').getByText(workProject.title,{exact:true}).waitFor();
     assert.equal(await page.locator('.context-sidebar').getByText('当前任务',{exact:true}).count(),0);
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();
     assert.ok(await page.locator('.composer textarea').evaluate(node=>{const r=node.getBoundingClientRect();const frame=node.closest('.composer').getBoundingClientRect();const css=getComputedStyle(node);return r.left-frame.left+parseFloat(css.paddingLeft)>=16&&r.top-frame.top+parseFloat(css.paddingTop)>=12;}));
@@ -181,7 +181,9 @@ try{
     assert.equal(await input.inputValue(),'H05 later draft while accepting');
     assert.deepEqual(await get('api/tasks'),[]);
     await page.locator('.composer .conversation-context-window').waitFor();
-    assert.equal((await get('api/conversations'))[0].project_id,null);
+    assert.equal((await get('api/conversations'))[0].project_id,workProject.id);
+    await page.locator('.project-thread[aria-current="page"]').filter({hasText:'H05 chat question'}).waitFor();
+    assert.equal(await page.locator('.conversation-row[aria-current="page"]').count(),0);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'工作',exact:true}).click();
     assert.equal(await page.locator('.conversation-row').count(),0);await page.getByText('暂无工作会话',{exact:true}).waitFor();
     assert.equal(await input.inputValue(),'H05 later draft while accepting');
@@ -258,11 +260,12 @@ try{
     await page.setViewportSize({width:1024,height:900});
     assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();
-    await nav('H05 chat question');
+    await page.locator('.conversation-row').filter({hasText:'H05 chat question'}).click();
+    await page.locator('.conversation-row[aria-current="page"]').filter({hasText:'H05 chat question'}).waitFor();
     await page.getByLabel('输入聊天消息',{exact:true}).waitFor();
     assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
     await page.getByRole('button',{name:'打开右侧工具栏',exact:true}).click();
-    assert.equal(await page.locator('.context-sidebar').getByText('会话项目',{exact:true}).count(),0);
+    await page.locator('.context-sidebar').getByText(workProject.title,{exact:true}).waitFor();
     assert.equal(await page.locator('.context-sidebar').getByText('当前任务',{exact:true}).count(),0);
     assert.equal((await get('api/tasks'))[0].id,first.id);
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();

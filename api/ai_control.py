@@ -17,6 +17,7 @@ MODELS = ('deepseek-flash', 'deepseek-v4-pro')
 EFFORTS = ('low', 'high', 'max')
 PURPOSES = ('foreground', 'compaction', 'title', 'memory', 'test')
 CONTEXT_WINDOW = 1048576
+MODEL_OUTPUT_WINDOW = 393216
 
 
 def _money(value, *, nullable=False):
@@ -170,7 +171,7 @@ class AIControlStore:
             key = connection.execute('SELECT version FROM ai_credentials ORDER BY _order DESC LIMIT 1').fetchone()
             return {'model': model, 'effort': effort, 'revision': row['revision'], 'price_revision': row['revision'],
                     'prices': value['prices'][model].copy(), 'key_version': key[0] if key else None,
-                    'context_window': CONTEXT_WINDOW, 'auto_compact_tokens': CONTEXT_WINDOW * 9 // 10, 'output_tokens': 4096,
+                    'context_window': CONTEXT_WINDOW, 'auto_compact_tokens': CONTEXT_WINDOW * 9 // 10, 'output_tokens': MODEL_OUTPUT_WINDOW,
                     'supports_images': model == MODELS[0]}
 
     def _month(self):
@@ -222,7 +223,7 @@ class AIControlStore:
             raise WorkspaceConflictError('Invalid model request')
         peak_prices = _prices(price_snapshot)
         _integer(input_upper, 0, 16777216)
-        _integer(output_upper, 0, 393216)
+        _integer(output_upper, 0, MODEL_OUTPUT_WINDOW)
         with transaction(self.url, write=True) as db:
             _actor(db, actor)
             models = self.config(db)['models']
@@ -254,7 +255,7 @@ class AIControlStore:
                 db.execute("UPDATE ai_request_usage SET status='pending',settled_at=now() WHERE id=%s", (request_id,))
                 return
             input_tokens = _integer(usage['input_tokens'], 0, 16777216)
-            output_tokens = _integer(usage['output_tokens'], 0, 393216)
+            output_tokens = _integer(usage['output_tokens'], 0, MODEL_OUTPUT_WINDOW)
             details = usage.get('input_tokens_details') or {}
             if not isinstance(details, dict):
                 raise WorkspaceConflictError('Invalid cached token usage')

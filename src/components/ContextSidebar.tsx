@@ -70,7 +70,7 @@ export function ContextSidebar({
         <div className="context-sidebar__body fading-scrollbar">
           {section === "chat" && <>
             <ToolSection title="当前会话">
-              {conversationMode === "工作" && <PropertyRow icon={FolderClosed} label="会话项目" value={projectTitle??"未关联项目"}/>}
+              {(conversationMode === "工作" || projectTitle) && <PropertyRow icon={FolderClosed} label="会话项目" value={projectTitle??"未关联项目"}/>}
               <PropertyRow icon={FileText} label="提交模式" value={conversationMode}/>
             </ToolSection>
             {conversationMode === "工作" && conversationTask&&<ToolSection title="当前任务">
