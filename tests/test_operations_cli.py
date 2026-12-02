@@ -151,6 +151,11 @@ def test_restore_requires_confirmation_and_uses_an_empty_target(tmp_path: Path, 
     with transaction(settings.database_url,write=True) as db:
         db.execute('INSERT INTO research_cost_records(event_id,product_id,signature,payload) VALUES(%s,%s,%s,%s)',('snapshot-event','snapshot-product','frozen-signature',payload))
         save_backfill(db,1,'snapshot-product','backfill-signature',backfill_payload)
+        db.execute("""INSERT INTO meeting_briefing(id,project_id,version,status,window_from,window_to,
+            sections,evidence,source_hash,decided_by,decided_at)
+            SELECT 'brief','pilot',1,'published',current_date,current_date,'{}','[]','snapshot',id,now()
+            FROM identity_users WHERE username='snapshot-user'""")
+        db.execute("UPDATE meeting_project SET current_briefing_id='brief',current_briefing_version=1 WHERE id='pilot'")
         expected=db.execute('SELECT payload,summary_payload FROM research_cost_records').fetchone()
         expected_backfill=db.execute('SELECT payload,summary_payload FROM research_backfill_records').fetchone()
     snapshot = _create_snapshot(settings, tmp_path / 'snapshots', capsys)
@@ -167,6 +172,8 @@ def test_restore_requires_confirmation_and_uses_an_empty_target(tmp_path: Path, 
         restored_path = Path(db.execute('SELECT stored_path FROM procurement_source_imports').fetchone()[0])
         assert db.execute('SELECT payload,summary_payload FROM research_cost_records').fetchone()==expected
         assert db.execute('SELECT payload,summary_payload FROM research_backfill_records').fetchone()==expected_backfill
+        assert db.execute("""SELECT b.id,b.status FROM meeting_project p JOIN meeting_briefing b
+            ON (b.project_id,b.id,b.version)=(p.id,p.current_briefing_id,p.current_briefing_version)""").fetchall()==[('brief','published')]
         assert json.loads(db.execute(f'SELECT {BACKFILL_DETAIL} FROM research_backfill_records AS research_effective_backfill').fetchone()[0])==backfill_payload
     assert restored_path.is_relative_to(target.data_dir) and restored_path.is_file()
     assert not (target.data_dir / RESTORE_MARKER_NAME).exists()

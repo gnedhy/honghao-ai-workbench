@@ -29,6 +29,7 @@
     "api/migrations/postgresql/0055_meeting_pilot.sql",
     "api/migrations/postgresql/0056_meeting_dispatch_baseline.sql",
     "api/migrations/postgresql/0057_meeting_notifications_briefings.sql",
+    "api/migrations/postgresql/0058_meeting_briefing_restore.sql",
     "api/operations.py",
     "api/settings.py",
     "api/workbenches.py",
