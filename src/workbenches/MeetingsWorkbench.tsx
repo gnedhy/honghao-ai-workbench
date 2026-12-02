@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from "react";
+import {lazy,Suspense,useCallback,useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowRight,Bell,LockKeyhole,Send,Trash2,Upload} from "lucide-react";
 import {fetchJson} from "../api";
 import {DashboardPanel,EmptyState,LedgerFrame,PageState,WorkbenchLoading} from "../components/WorkbenchLayout";
@@ -13,6 +13,7 @@ import sales from "./SalesWorkbench.module.css";
 import research from "./ResearchWorkbench.module.css";
 import css from "./Meetings.module.css";
 
+const MeetingAnalytics=lazy(()=>import("./MeetingsAnalytics"));
 const descriptions={overview:"查看项目进度、风险和待处理事项。",records:"查看会议原文、录音和分工。",tasks:"补全草稿，跟进事项反馈与验收。",analytics:"待办与会议分析",briefings:"项目简报生成、审阅与发布",reminders:"站内通知与未读角标"};
 type Props={user:CurrentUser;page:MeetingsPage;preview:boolean;onEnter:()=>void;onPage:(p:MeetingsPage)=>void};
 export default function MeetingsWorkbench({user,page,preview,onEnter,onPage}:Props) {
@@ -55,6 +56,8 @@ export default function MeetingsWorkbench({user,page,preview,onEnter,onPage}:Pro
   const enabled=["overview","records","tasks"].includes(page);
   const importing=<button className="primary-button" onClick={()=>setEditor({kind:"import"})}><Upload size={15}/>导入会议</button>;
   const dispatch=drafts.length>0&&<button className="primary-button" onClick={()=>setEditor({kind:"dispatch",tasks:drafts})}><Send size={15}/>派发前澄清</button>;
+  const drawer=editor&&<MeetingsEditor key={editor.kind+("task" in editor?editor.task?.id??"":"")} onEdit={openTask} editor={editor} data={data} actor={user.id} onClose={()=>setEditor(null)} onSaved={async id=>{setEditor(null);if(id&&page!=="records")goRecord(id);else await load(id??(editor.kind==="deleteMeeting"?undefined:detail?.id));}}/>;
+  if(page==="analytics"&&!preview)return <><Suspense fallback={<WorkbenchLoading title="正在读取统计"/>}><MeetingAnalytics overview={data} organizer={organizer} record={goRecord} person={id=>{destination.current={group:id};onPage("tasks");}} task={id=>{const t=data.tasks.find(t=>t.id===id);if(t)void openTask(t);}}/></Suspense>{drawer}</>;
   return <article className={"workbench-detail meeting-page "+(preview?"":enabled?css.page:styles.full+" "+css.page)}>
     {detail&&!preview&&<button className={research.back} onClick={()=>setRecord(null)}><ArrowLeft size={15}/>返回会议列表</button>}
     <header className={styles.header+" "+sales.sectionHeading}><div><small className={styles.eyebrow}>会议助手 · {enabled?"试点":"未启用"}　会议试点项目</small><h1>{preview?"会议助手":detail?.title??MEETINGS_PAGE_LABELS[page]}</h1><p>{preview?descriptions.overview:detail?`${detail.date} · ${detail.cues.length} 段发言 · ${detail.has_audio?"附录音":"文字记录"}`:descriptions[page]}</p></div>
@@ -64,6 +67,6 @@ export default function MeetingsWorkbench({user,page,preview,onEnter,onPage}:Pro
     {organizer&&detail&&!items.some(t=>t.meeting_id===detail.id)&&<button className="secondary-button settings-discard-action" onClick={()=>setEditor({kind:"deleteMeeting",record:detail})}><Trash2 size={15}/>删除会议</button>}</>}</div></header>
     {preview?<p>{data.meetings.length} 场会议 · {data.issued-data.closed} 项待跟进</p>:!enabled?<LedgerFrame><EmptyState icon={LockKeyhole} title={MEETINGS_PAGE_LABELS[page]+" · 未启用"}/></LedgerFrame>:page==="overview"?<MeetingsOverview data={data} organizer={organizer} open={openTask} record={goRecord} ledger={g=>{destination.current={group:g};onPage("tasks");}}/>:page==="records"?detail?<><DashboardPanel className={css.transcript}><Heading title="会议原文与录音" detail={`${detail.cues.length} 段发言`}/><MeetingsTranscript key={detail.id} record={detail} onDraft={organizer?seq=>setEditor({kind:"draft",record:detail,seq}):undefined}/></DashboardPanel><TaskLedger key={detail.id} tasks={data.tasks.filter(t=>t.meeting_id===detail.id)} userId={user.id} data={data} open={openTask} title="会后分工"/></>:<RecordLedger records={data.meetings} open={goRecord}/>:<>
     {organizer&&<DraftPanel tasks={drafts} action={dispatch} open={openTask}/>}<TaskLedger key={group} initial={group} includeDrafts={organizer} tasks={items} userId={user.id} data={data} open={openTask}/></>}
-    {editor&&<MeetingsEditor key={editor.kind+("task" in editor?editor.task?.id??"":"")} onEdit={openTask} editor={editor} data={data} actor={user.id} onClose={()=>setEditor(null)} onSaved={async id=>{setEditor(null);if(id&&page!=="records")goRecord(id);else await load(id??(editor.kind==="deleteMeeting"?undefined:detail?.id));}}/>}
+    {drawer}
   </article>;
 }

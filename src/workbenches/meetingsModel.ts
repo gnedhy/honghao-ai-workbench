@@ -8,11 +8,11 @@ export type Cue = {seq:number;speaker_label:string;t_start:number|null;words:str
 export type RecordInfo = {id:string;title:string;date:string;has_audio:boolean;cue_count:number;duration:number|null};
 export type Meeting = RecordInfo & {cues:Cue[]};
 export type Member = {id:string;display_name:string};
-export type Task = {id:string;meeting_id:string;title:string;owner_id:string|null;reviewer_id:string|null;owner:string|null;reviewer:string|null;due:string|null;mode:"direct"|"confirm";status:keyof typeof statusNames;version:number;cue_seq:number;proposed_due:string|null;helper_id:string|null};
+export type Task = {id:string;meeting_id:string;title:string;owner_id:string|null;reviewer_id:string|null;owner:string|null;reviewer:string|null;due:string|null;initial_due?:string|null;mode:"direct"|"confirm";status:keyof typeof statusNames;version:number;cue_seq:number;proposed_due:string|null;helper_id:string|null};
 export type Workspace = {meetings:RecordInfo[];members:Member[];tasks:Task[]};
 export type TaskEvent = {kind:string;actor:string;at:string;payload:{reason?:string;due?:string;status?:keyof typeof statusNames}};
 export function save(path:string, method:string, body:unknown) {
   return fetchJson(base+path,workspaceJson(method,body));
 }
 
-export type Overview = Workspace & {issued:number;closed:number;risks:string[];mine:Record<string,("accept"|"help"|"pass"|"approve"|"dispatch"|"due_soon")[]>;recent:string[];as_of:string};
+export type Overview = Workspace & {issued:number;closed:number;risks:string[];mine:Record<string,("accept"|"help"|"pass"|"approve"|"dispatch"|"due_soon"|"overdue")[]>;recent:string[];as_of:string};

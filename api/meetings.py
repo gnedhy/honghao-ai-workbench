@@ -6,10 +6,11 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import Field, TypeAdapter, ValidationError
 
+from api.meetings_analytics import read_report
 from api.meetings_reads import PILOT, access, history, invalid, meeting, read_workspace, task
 from api.meetings_tasks import (Dispatch, EditDraft, NewDraft, Payload, Title, Transition, Version,
                                 available_actions, check_version, create_draft, transition, update, validate_people)
@@ -54,10 +55,23 @@ def create_meetings_router(url, authorization):
                     reasons.append("help")
                 if status != "draft" and row["owner_id"] == actor and now < due <= now + timedelta(days=1):
                     reasons.append("due_soon")
+                if status != "draft" and row["owner_id"] == actor and due < now:
+                    reasons.append("overdue")
                 if reasons:
                     mine[tid] = reasons
             return {**workspace, "issued": issued, "closed": closed, "risks": risks, "mine": mine,
                     "as_of": now, "recent": [m["id"] for m in workspace["meetings"][:5]]}
+
+    def analytics(kind, minimum):
+        def report(request: Request, start: Annotated[date | None, Query(alias="from")] = None,
+                   to: date | None = None):
+            with access(url, request, minimum=minimum) as (cur, actor, _):
+                return read_report(cur, actor, kind, start, to)
+        return report
+
+    router.add_api_route("/analytics/tasks", analytics("tasks", 2), methods=["GET"])
+    router.add_api_route("/analytics/tasks/people", analytics("people", 3), methods=["GET"])
+    router.add_api_route("/analytics/meetings", analytics("meetings", 2), methods=["GET"])
 
     @router.post("")
     def import_meeting(request: Request, title: Annotated[Title,Form()], date: Annotated[date,Form()],

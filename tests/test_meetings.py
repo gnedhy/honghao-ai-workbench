@@ -84,7 +84,7 @@ def test_meeting_overview_visible_work(pilot):
     for actor, expected in {
         "org": {adjustment: ["approve"], shared: ["dispatch"]},
         "manager": {adjustment: ["approve"], shared: ["dispatch"]},
-        "owner": {pending: ["accept", "due_soon"]},
+        "owner": {pending: ["accept", "due_soon"], blocked: ["overdue"], acceptance: ["overdue"], adjustment: ["overdue"]},
         "review": {blocked: ["help"], acceptance: ["pass"]},
     }.items():
         view = p.clients[actor].get(BASE+"/overview").json()
@@ -315,3 +315,148 @@ def test_browser_meeting_actual_consumers(pilot):
         finally:
             server.should_exit=True
             thread.join(10)
+
+
+def seed_analytics_cases(url, ids, day):
+    """Six synthetic timelines in Shanghai wall time; all changes happen after the meetings."""
+    from datetime import datetime, time, timedelta
+    from zoneinfo import ZoneInfo
+    from psycopg.types.json import Jsonb
+    zone = ZoneInfo("Asia/Shanghai")
+    morning = datetime.combine(day, time(8), zone)
+    due = morning.replace(hour=17, tzinfo=None)
+    owner, second, reviewer = (ids[key] for key in ("owner","second","review"))
+    # Sequence, local hour, resulting status. At 17:00 local the first case is exactly on time.
+    scenarios = [
+        ("直接派发", "a", False, [("dispatch",9,"active"),("complete",17,"done")]),
+        ("批准改期", "a", False, [("dispatch",8,"pending"),("adjust",9,"adjustment"),("approve",10,"active"),("complete",18,"done")]),
+        ("退回再关闭", "b", True, [("dispatch",8,"pending"),("accept",10,"active"),("complete",11,"acceptance"),("return",12,"active"),("complete",17,"acceptance"),("pass",18,"done")]),
+        ("改派截断", "b", True, [("dispatch",8,"active"),("complete",9,"acceptance"),("return",10,"active"),("blocked",11,"blocked"),("reassign",14,"active"),("complete",15,"acceptance"),("pass",16,"done")]),
+        ("更正受阻", "c", False, [("dispatch",8,"active"),("complete",10,"done"),("correct_blocked",11,"blocked"),("progress",13,"active"),("complete",16,"done")]),
+        ("缺基准", "c", False, [("dispatch",9,"active"),("complete",12,"done")]),
+    ]
+    with transaction(url,write=True) as db:
+        for i,(suffix,title) in enumerate([("a","需求澄清会"),("b","交付评审会"),("c","验收复盘会")]):
+            mid="b2-"+suffix
+            db.execute("INSERT INTO meeting(id,project_id,title,date,source) VALUES (%s,'pilot',%s,%s,'text')",
+                       (mid,title+"（合成）",day-timedelta(days=2-i)))
+            db.execute("INSERT INTO meeting_cue(meeting_id,seq,speaker_label,words) VALUES (%s,1,'合成成员','逐项核对里程碑')",(mid,))
+        for name,suffix,review,steps in scenarios:
+            mid,tid="b2-"+suffix, "b2-"+name
+            adjusted=name=="批准改期"
+            current=second if name=="改派截断" else owner
+            db.execute("""INSERT INTO meeting_task(id,meeting_id,title,owner_id,due,mode,reviewer_id,status,cue_meeting_id,cue_seq,initial_due,initial_owner_id)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,'done',%s,1,%s,%s)""",
+                (tid,mid,name,current,due+timedelta(hours=3) if adjusted else due,
+                 "confirm" if steps[0][2]=="pending" else "direct",reviewer if review else None,mid,None if name=="缺基准" else due,owner))
+            if name!="缺基准":
+                db.execute("INSERT INTO meeting_task_event(task_id,actor_id,kind,at,payload) VALUES(%s,%s,'create',%s,%s)",
+                           (tid,ids["org"],morning-timedelta(hours=1),Jsonb({"owner_id":owner,"due":due.isoformat(),"title":name})))
+            actor_owner=owner
+            for kind,hour,status in steps:
+                payload={"status":status}
+                actor=actor_owner
+                if kind=="adjust":payload["due"]=(due+timedelta(hours=3)).isoformat()
+                if kind=="reassign":
+                    actor_owner=second
+                    payload["owner_id"]=second
+                if kind in ("approve","reassign","dispatch"):actor=ids["org"]
+                if kind in ("pass","return"):actor=reviewer
+                db.execute("INSERT INTO meeting_task_event(task_id,actor_id,kind,at,payload) VALUES(%s,%s,%s,%s,%s)",
+                           (tid,actor,kind,morning.replace(hour=hour),Jsonb(payload)))
+
+
+def test_meeting_analytics_six_histories(pilot):
+    from datetime import date,timedelta
+    p=pilot
+    day=date.today()-timedelta(days=8)
+    with transaction(p.url,write=True) as db:
+        db.execute("UPDATE meeting SET date=%s WHERE id=%s",(day-timedelta(days=30),p.mid))
+    seed_analytics_cases(p.url,p.ids,day)
+    q={"from":str(day-timedelta(days=2)),"to":str(day)}
+    base=BASE+"/analytics/"
+    def get(role,route,params=q):
+        response=p.clients[role].get(base+route,params=params)
+        assert response.is_success,response.text
+        return response.json()
+    project=get("owner","tasks")
+    result=project["project"]
+    assert (result["issued"],result["closed"],result["eligible"],result["on_time"],result["missing"])==(6,6,5,3,1)
+    assert (result["returns"],result["adjustments"],result["approvals"],result["reassignments"],result["blocked_seconds"])==(2,1,1,1,5*3600)
+    assert (result["first_pass"],result["reviewed"])==(0,2)
+    rows={r["title"]:r for r in project["tasks"]}
+    assert {k:v["on_time"] for k,v in rows.items()}=={"直接派发":True,"批准改期":False,"退回再关闭":False,"更正受阻":True,"缺基准":None}
+    assert rows["批准改期"]["initial_due"]<rows["批准改期"]["due"]
+    assert project["me"]["returns"]==2 and project["me"]["blocked_seconds"]==5*3600
+    assert all(k not in str(project) for k in (p.ids["review"],p.ids["second"],"改派截断"))
+    for role in ("org","manager"):
+        people={r["id"]:r for r in get(role,"tasks/people")["people"]}
+        assert people[p.ids["owner"]]["returns"]==2
+        assert people[p.ids["second"]]["returns"]==people[p.ids["second"]]["blocked_seconds"]==0
+    assert_denied(p,"owner","GET",base+"tasks/people")
+    assert_denied(p,"other","GET",base+"meetings")
+    meetings=get("owner","meetings")
+    assert meetings["previous"]["id"]=="b2-b"
+    assert get("owner","meetings",{"from":day,"to":day})["previous"]["id"]=="b2-b"
+    by_id={m["id"]:m for m in meetings["meetings"]}
+    assert by_id["b2-b"]["response_seconds"]==7200 and by_id["b2-b"]["responses"]==1
+    assert (by_id["b2-a"]["on_time"],by_id["b2-b"]["on_time"],by_id["b2-c"]["on_time"])==(1,1,1)
+    assert get("owner","tasks",{"from":day-timedelta(days=20),"to":day-timedelta(days=19)})["project"]["issued"]==0
+    for route in ("tasks","tasks/people","meetings"):
+        for start,end in ((day,day-timedelta(days=1)),(day-timedelta(days=366),day)):
+            assert p.clients["org"].get(base+route,params={"from":start,"to":end}).status_code==422
+    tid=draft(p,mode="direct",review=False)
+    advance(p,"org",tid,"dispatch","active")
+    advance(p,"org",tid,"reassign","active",owner_id=p.ids["second"],due="2026-12-20T08:00")
+    task=p.clients["org"].get(BASE+"/tasks/"+tid).json()
+    assert task["initial_due"]=="2026-12-08T17:00:00" and task["initial_owner_id"]==p.ids["owner"]
+
+
+
+def test_meeting_legacy_dispatch_snapshot(pg_targets):
+    script=(Path(__file__).parents[1]/"api/migrations/postgresql/0056_meeting_dispatch_baseline.sql").read_text(encoding="utf-8")
+    with transaction(pg_targets[1],write=True) as db:
+        # Shadow all three relations to execute the unmodified upgrade against pre-0056 shapes.
+        db.execute("CREATE TEMP TABLE identity_users (id text PRIMARY KEY)")
+        db.execute("CREATE TEMP TABLE meeting_task (id text PRIMARY KEY, due timestamp)")
+        db.execute("CREATE TEMP TABLE meeting_task_event (id bigint, task_id text, kind text, payload jsonb)")
+        db.execute("INSERT INTO identity_users VALUES ('first'),('last')")
+        db.execute("""INSERT INTO meeting_task VALUES ('edited','2030-01-01'),('direct','2030-01-01'),('missing','2030-01-01'),('draft','2030-01-01')""")
+        db.execute("""INSERT INTO meeting_task_event VALUES
+          (4,'edited','dispatch','{}'),(1,'edited','create','{"due":"2026-01-01","owner_id":"first"}'),
+          (3,'edited','edit','{"due":"2026-01-03","owner_id":"last"}'),(2,'edited','edit','{"due":"2026-01-02","owner_id":"first"}'),
+          (5,'edited','reassign','{"due":"2028-01-01","owner_id":"first"}'),
+          (6,'direct','create','{"due":"2026-02-01","owner_id":"first"}'),(7,'direct','dispatch','{}'),
+          (8,'missing','dispatch','{}'),(9,'draft','create','{"due":"2026-03-01","owner_id":"last"}')""")
+        db.execute(script)
+        assert db.execute("SELECT id,initial_due::date::text,initial_owner_id FROM meeting_task ORDER BY id").fetchall()==[
+            ("direct","2026-02-01","first"),("draft",None,None),("edited","2026-01-03","last"),("missing",None,None)]
+
+
+
+def test_meeting_analytics_project_boundary_and_reopened_clock(pilot):
+    from datetime import date, datetime, time, timedelta
+    from zoneinfo import ZoneInfo
+    from psycopg.types.json import Jsonb
+    p=pilot
+    day=date.today()-timedelta(days=12)
+    zone=ZoneInfo("Asia/Shanghai")
+    start=datetime.combine(day,time(10),zone)
+    with transaction(p.url,write=True) as db:
+        db.execute("INSERT INTO meeting_project VALUES ('outside','其他合成项目')")
+        for project in ("pilot","outside"):
+            db.execute("INSERT INTO meeting(id,project_id,title,date,source) VALUES (%s,%s,%s,%s,'text')",
+                       (project,project,project,day))
+            db.execute("INSERT INTO meeting_cue(meeting_id,seq,speaker_label,words) VALUES(%s,1,'测试','样本')",(project,))
+            db.execute("""INSERT INTO meeting_task(id,meeting_id,title,owner_id,due,mode,status,cue_meeting_id,cue_seq,
+                initial_due,initial_owner_id) VALUES(%s,%s,%s,%s,%s,'direct','blocked',%s,1,%s,%s)""",
+                       (project,project,project,p.ids["owner"],start.replace(tzinfo=None),project,start.replace(tzinfo=None),p.ids["owner"]))
+            for i,(kind,status) in enumerate([("dispatch","active"),("complete","done"),("correct_blocked","blocked")]):
+                db.execute("INSERT INTO meeting_task_event(task_id,actor_id,kind,payload,at) VALUES(%s,%s,%s,%s,%s)",
+                           (project,p.ids["owner"],kind,Jsonb({"status":status}),start+timedelta(hours=i)))
+    for route in ("tasks","tasks/people","meetings"):
+        resp=p.clients["org"].get(BASE+"/analytics/"+route,params={"from":day,"to":day})
+        assert resp.is_success and "outside" not in resp.text
+        if route=="tasks":
+            s=resp.json()["project"]
+            assert (s["issued"],s["closed"],s["eligible"],s["blocked"],s["blocked_seconds"])==(1,0,0,1,12*3600)

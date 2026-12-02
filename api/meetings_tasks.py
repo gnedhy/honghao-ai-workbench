@@ -155,7 +155,9 @@ def transition(cur, row, actor, level, data):
             invalid("请选择新的负责人")
         validate_people(cur,owner,row["reviewer_id"])
         changes["owner_id"] = owner
-        if action == "reassign":
+        if action == "dispatch":
+            changes.update(initial_due=row["due"], initial_owner_id=owner)
+        else:
             changes.update(helper_id=None,due=data.due or row["due"])
         destination = "pending" if row["mode"] == "confirm" else "active"
     elif action == "adjust":

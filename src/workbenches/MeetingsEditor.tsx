@@ -82,7 +82,7 @@ export function MeetingsEditor({editor,data,actor,onClose,onSaved,onEdit}:{edito
   });
   else if(editor.kind==="draft") fields=<><section className={sales.drawerSection}><h3>会议原话依据</h3><MeetingsTranscript record={editor.record} seq={editor.seq}/></section><label>事项标题<input value={title} required maxLength={100} onChange={e=>setTitle(e.target.value)}/></label><div className={sales.quoteOverview}>{people("负责人",owner,v=>{setOwner(v);if(v===reviewer)setReviewer("");})}{people("验收人",reviewer,setReviewer,owner)}</div>{deadline}<label className={research.ownerField}>承接方式<WorkbenchOptionMenu label="承接方式" value={mode} options={[{value:"confirm",label:"先确认承接"},{value:"direct",label:"直接执行"}]} onSelect={changeOption(setMode)}/></label></>;
   else fields=<><div className={sales.quoteOverview}><div><span>事项状态</span><div><Status task={editor.task}/></div></div>{[
-    ["负责人",editor.task.owner],["截止时间",editor.task.due?.slice(0,16).replace("T"," ")],["验收人",editor.task.reviewer],
+    ["负责人",editor.task.owner],["截止时间",editor.task.due?.slice(0,16).replace("T"," ")],["初始截止", (editor.task.initial_due?.slice(0,16).replace("T"," ")??"缺基准")+(editor.history.some(e=>e.kind==="approve")?" · 改过期":"")],["验收人",editor.task.reviewer],
     ["协助人",data.members.find(m=>m.id===editor.task.helper_id)?.display_name],["来源会议",editor.record.title]
   ].map(([label,value])=><div key={label}><span>{label}</span><strong>{value??"未指定"}</strong></div>)}</div>
     <section className={sales.drawerSection}><h3>会议原话依据</h3><MeetingsTranscript record={editor.record} seq={editor.task.cue_seq}/></section>
