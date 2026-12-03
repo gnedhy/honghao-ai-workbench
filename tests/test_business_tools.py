@@ -233,8 +233,8 @@ def test_history_detail_rejects_incomplete_or_ignored_parameters(extra):
     assert not ok and '参数无效' in message
 
 
-def make_run(settings,client,actor,conversation=None):
-    if conversation is None:value=submit(client)
+def make_run(settings,client,actor,conversation=None,*,mode='work'):
+    if conversation is None:value=submit(client,mode=mode)
     else:
         response=client.post('/api/conversations/'+conversation+'/submissions',json={'mode':'work','content':'继续只读','submission_key':str(uuid4())})
         assert response.status_code==201;value=response.json()
@@ -529,13 +529,83 @@ def test_mcp_grant_is_checked_before_read_and_again_before_publication(business,
     def execute(resource):
         return business_tools.execute(controller, run, config, 'business_query',
                                       {'scope':scope, 'resource':resource}, time.monotonic()+30)
+    def catalog():
+        with transaction(settings.database_url) as db:
+            scopes = business_tools.available_scopes(settings, db, user['id'])
+        return business_tools.definitions(True, scopes)
+    assert catalog() == []
     assert not execute(resource)[0] and not calls
     identity.update_user(user['id'], scope_levels={**grants, scope:2})
+    props = catalog()[0]['inputSchema']['properties']
+    assert props['scope']['enum'] == [scope] and set(props) == {'scope','resource','arguments'}
+    assert resource in props['resource']['enum']
     client.post('/api/login', json={'username':'business-reader','password':TEST_ADMIN_PASSWORD}).raise_for_status()
     run = make_run(settings, client, user['id'])
     assert not execute('query_table')[0] and not calls
     ok, message = execute(resource)
     assert not ok and 'private-result' not in message and calls == [resource]
+    assert catalog() == []
     with transaction(settings.database_url) as db:
         assert not business_sources.has_sources(db,run['id'])
         assert db.execute('SELECT status FROM ai_request_usage WHERE run_id=%s',(run['id'],)).fetchone()==('void',)
+
+
+@pytest.mark.parametrize('mode',['chat','work'])
+def test_identical_failures_skip_reads_but_corrected_changed_and_recovered_calls_run(business,monkeypatch,mode):
+    settings,client,_,user=business
+    client.post('/api/login',json={'username':'business-reader','password':TEST_ADMIN_PASSWORD}).raise_for_status()
+    run=make_run(settings,client,user['id'],mode=mode)
+    controller=CodexRuntime(settings)
+    config={'model':'deepseek-flash','requests':20,'file_work':mode=='work'}
+    args={'scope':'research','resource':'detail','id':'recipe:retry-target'}
+    calls=[]
+    ordinary=business_tools.read
+    def counted(*params):
+        calls.append(params[-1].resource)
+        return ordinary(*params)
+    monkeypatch.setattr(business_tools,'read',counted)
+    def ask(arguments):
+        return business_tools.execute(controller,run,config,'business_query',arguments,time.monotonic()+30)
+    invalid={**args,'page_size':2}
+    assert '参数无效' in ask(invalid)[1]
+    assert '相同参数' in ask(dict(reversed(invalid.items())))[1]
+    assert calls==[]
+    assert not ask(args)[0]
+    assert '版本均未变化' in ask(args)[1]
+    assert calls==['detail']
+    correct={'scope':'research','resource':'list'}
+    assert ask(correct)[0]
+    assert '版本均未变化' in ask(args)[1]
+    with transaction(settings.database_url) as db:
+        assert db.execute("SELECT model_requests FROM task_runs WHERE id=%s",(run['id'],)).fetchone()==(2,)
+
+    with transaction(settings.database_url,write=True) as db:
+        template=json.loads(db.execute('SELECT formula FROM research_formulas WHERE id=%s',(K,)).fetchone()[0])
+        fixture={**template,'id':args['id'],'name':'新入台账的合成原料配方','department':'研发五部',
+                 'department_id':user['primary_department_id']}
+        db.execute('INSERT INTO research_formulas(id,position,formula,revision,lifecycle) VALUES(%s,999,%s,1,%s)',
+                   (args['id'],json.dumps(fixture),'active'))
+    assert ask(args)[0] and calls[-1]=='detail'
+
+    # A failed service read can recover with the very same input and unchanged ledger.
+    first=True
+    def flaky(*params):
+        nonlocal first
+        if first:
+            first=False
+            raise TimeoutError('synthetic transient')
+        return ordinary(*params)
+    monkeypatch.setattr(business_tools,'read',flaky)
+    assert '暂不可用' in ask(correct)[1]
+    assert ask(correct)[0]
+
+    identities=IdentityStore(settings.database_url)
+    identities.update_user(user['id'],scope_levels={'tasks':2})
+    with pytest.raises(WorkspaceAccessError):
+        ask(args)
+    identities.update_user(user['id'],scope_levels={'tasks':2,'research':2})
+    # The identity service stops an existing run when its grants change. A new run uses restored grants.
+    assert '本轮已停止' in ask(args)[1]
+    client.post('/api/login',json={'username':'business-reader','password':TEST_ADMIN_PASSWORD}).raise_for_status()
+    run=make_run(settings,client,user['id'],mode=mode)
+    assert ask(args)[0]

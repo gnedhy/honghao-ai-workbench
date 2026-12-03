@@ -13,7 +13,7 @@ from api.postgres import transaction
 from api import business_sources
 
 WEB_REQUEST = re.compile(r'联网(?:搜|查|核)|(?:深度|上网|网页|网上|公开资料)(?:搜|查)|搜(?:索|一下|一下子).{0,30}(?:官网|官方|公开)|查(?:一下|询)?.{0,12}(?:官网|官方公告)', re.I)
-PRIVATE_OR_OFFLINE = re.compile(r'不.{0,3}联网|别联网|不要搜索|不搜索|采购台账|工作台|资料空间|内部|客户资料|CRM|MES', re.I)
+PRIVATE_OR_OFFLINE = re.compile(r'不.{0,3}联网|别联网|不要搜索|不搜索|台账|工作台|资料空间|内部|客户|销售报价|采购单|库存价|来样|寄样|工单|CRM|MES', re.I)
 VISUAL = re.compile(r'图表|柱状图|条形图|折线图|趋势图|流程图|示意图|图[中上里示文]|读图|看图|扫描件|chart|diagram', re.I)
 PAGE_PRICE = Decimal('0.0015')
 

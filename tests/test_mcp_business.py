@@ -1,0 +1,206 @@
+"""Coverage and scope contracts for the read-only CRM/MES adapter."""
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+
+import pytest
+import httpx2
+
+from api import mcp_business as mcp
+
+
+def page(rows, **meta):
+    return {'data': rows, 'row_count': len(rows), 'truncated': False, 'error': None, **meta}
+
+
+def bind(monkeypatch, scope, schemas, handle):
+    calls = []
+
+    class Session:
+        async def initialize(self):
+            pass
+
+        async def call_tool(self, name, args):
+            resource = name.removeprefix(scope + '_')
+            calls.append((resource, args.copy()))
+            payload = handle(resource, args)
+            return SimpleNamespace(is_error=False, structured_content={'result': json.dumps(payload)}, content=[])
+
+    @asynccontextmanager
+    async def connection(_):
+        yield Session()
+
+    async def tools(_):
+        for name, fields in schemas.items():
+            yield SimpleNamespace(name=f'{scope}_{name}', description='fixture', input_schema={
+                'type': 'object', 'properties': {field: {} for field in fields}})
+
+    monkeypatch.setattr(mcp.mcp_connections, 'service_session', connection)
+    monkeypatch.setattr(mcp.mcp_connections, 'configured_servers', lambda: {'honghao-' + scope: {'configured': True}})
+    monkeypatch.setattr(mcp.mcp_connections, 'list_tools', tools)
+    return calls
+
+
+def read(scope, resource, **args):
+    result, version = asyncio.run(mcp.read(mcp.McpQuery(scope=scope, resource=resource, arguments=args)))
+    body = json.loads(result)['untrusted_business_data']
+    assert version == body['data_version']
+    return body
+
+
+PERIOD = {'date_from': '2026-10-31', 'date_to': '2026-11-01'}
+CRM = {'get_account_profile': ('customer', 'limit'), 'list_scenes': (),
+       'ask_scene': ('customer', 'scene', 'date_from', 'date_to', 'limit')}
+MES = {'get_machine_output': ('summary', 'limit', 'date_from', 'date_to'),
+       'get_mo_time_chain': ('mo_no', 'limit'), 'get_item_catalog': ('item_kw', 'limit')}
+
+
+def test_employee_resource_discovery_and_upstream_cursor(monkeypatch):
+    calls = bind(monkeypatch, 'crm', {**CRM, 'query_table': (), 'query_view': ('view_name', 'limit')},
+                 lambda *_: page([{'qty': 0.25}], truncated=True, next_cursor='next-page', total_count=30))
+    names = {r['name'] for r in read('crm', 'tools')['data']}
+    assert {'sample_counts', 'ask_scene', 'query_view'} <= names
+    assert 'query_table' not in names
+    result = read('crm', 'query_view', view_name='published')
+    assert '截断不能证明员工缺少权限' in result['coverage_note']
+    assert result['coverage'] == {'status': 'partial', 'row_count': 1, 'truncated': True,
+                                  'next_cursor': 'next-page', 'total_count': 30}
+    assert result['data']['data'][0]['qty'] == 0.25
+    assert calls == [('query_view', {'view_name': 'published', 'limit': 10})]
+    with pytest.raises(mcp.McpReadError, match='当前连接没有提供此项只读工具'):
+        read('crm', 'list_views')
+    assert len(calls) == 1
+    wrapped = SimpleNamespace(structured_content={'nextCursor': 'more', 'result': json.dumps(page([]))}, is_error=False)
+    assert mcp._coverage(mcp._decode(wrapped))['nextCursor'] == 'more'
+    wrapped.structured_content['truncated'] = True
+    with pytest.raises(mcp.McpReadError, match='覆盖信息不一致'):
+        mcp._decode(wrapped)
+    with pytest.raises(mcp.McpReadError):
+        read('crm', 'query_table')
+
+
+def test_upstream_response_codes_and_timeouts_keep_private_transport_details_out_of_errors(monkeypatch):
+    request = httpx2.Request('POST', 'https://private.invalid/upstream')
+    endpoint = {'type':'http', 'url':str(request.url), 'headers':{'Authorization':'private token'}}
+    monkeypatch.setattr(mcp.mcp_connections, 'configured_servers', lambda: {'honghao-crm':endpoint})
+    # Exercise the real SDK conversion of a non-JSON-RPC 503 into a generic protocol error.
+    client = httpx2.AsyncClient
+    transport = httpx2.MockTransport(lambda _: httpx2.Response(503, text='private body'))
+    with monkeypatch.context() as patch:
+        patch.setattr(httpx2, 'AsyncClient', lambda **kwargs: client(transport=transport, **kwargs))
+        with pytest.raises(mcp.McpReadError) as exc:
+            read('crm', 'tools')
+        assert str(exc.value) == '上游服务暂不可用（HTTP 503），本次读取未完成。'
+    failures = [
+        (httpx2.HTTPStatusError('private token', request=request, response=httpx2.Response(502)), '暂不可用（HTTP 502）'),
+        (mcp.mcp_connections.UpstreamHTTPError(401), '身份认证未通过（HTTP 401）'),
+        (mcp.mcp_connections.UpstreamHTTPError(403), '访问权限（HTTP 403）'),
+        (ExceptionGroup('private', [httpx2.ReadTimeout('private body')]), '查询超时'),
+        (OSError('private details'), '连接或响应异常'),
+    ]
+    for failure, expected in failures:
+        @asynccontextmanager
+        async def unavailable(config):
+            raise failure
+            yield
+        monkeypatch.setattr(mcp.mcp_connections, 'service_session', unavailable)
+        with pytest.raises(mcp.McpReadError) as exc:
+            read('crm', 'tools')
+        message = str(exc.value)
+        assert expected in message and 'private' not in message
+        if '超时' not in expected:
+            assert '超时' not in message
+
+
+def test_mixed_http_responses_preserve_only_each_failed_posts_own_status():
+    async def mixed():
+        responses = [('POST',503),('POST',200),('GET',503),('POST',401),('DELETE',503),('POST',200)]
+        return await asyncio.gather(*(mcp.mcp_connections._check_post_response(
+            httpx2.Response(code, request=httpx2.Request(method,'https://private.invalid/mcp')))
+            for method,code in responses), return_exceptions=True)
+    outcomes = asyncio.run(mixed())
+    assert [error.status_code if error else None for error in outcomes] == [503,None,None,401,None,None]
+
+
+def test_sample_counts_resolve_customer_split_inclusive_dates_and_deduplicate_headers(monkeypatch):
+    def handle(resource, args):
+        if resource == 'get_account_profile':
+            return page([{'account_id': 'id', 'account_name': '客户甲', 'short_name': '甲', 'crm_no': 'C1'}])
+        if resource == 'list_scenes':
+            return page([{'场景': s, '支持日期过滤': True} for s in ('客户需求', '寄样跟进')])
+        assert args['customer'] == 'C1'
+        if args['scene'] == '寄样跟进':
+            return page([{'客户·客户名称': '客户甲', '寄样单·寄样单编号': 'S1'}] * 2)
+        if args['date_from'] != args['date_to']:
+            return page([], truncated=True)
+        return page([{'客户·客户名称': '客户甲', '来样单·来样单编号': args['date_from']}])
+
+    calls = bind(monkeypatch, 'crm', CRM, handle)
+    d = read('crm', 'sample_counts', customer='甲', **PERIOD)['data']
+    assert d['status'] == 'complete'
+    assert d['incoming']['count'] == 2 and d['outgoing']['count'] == 1 and d['outgoing']['rows'] == 2
+    assert [a['date_from'] for n, a in calls if n == 'ask_scene' and a['date_from'] == a['date_to']] == list(PERIOD.values())
+
+
+@pytest.mark.parametrize('profiles,status', [
+    ([], 'customer_not_found'),
+    ([{'account_name': '客户甲东'}, {'account_name': '客户甲西'}], 'ambiguous_customer'),
+])
+def test_unresolved_customer_and_no_records_are_distinct(monkeypatch, profiles, status):
+    calls = bind(monkeypatch, 'crm', CRM, lambda *_: page(profiles))
+    d = read('crm', 'sample_counts', customer='客户甲', **PERIOD)['data']
+    assert d['status'] == status and 'incoming' not in d and len(calls) == 1
+
+
+def test_missing_unit_truncation_and_upstream_failure_do_not_return_ranking(monkeypatch):
+    def output(resource, args):
+        if resource == 'get_machine_output':
+            return page([{'machine_no': 'M1', 'mo_no': 'O1', 'completed_qty': '1.20'}])
+        if resource == 'get_mo_time_chain':
+            return page([{'mo_no': 'O1', 'item_no': 'I1'}])
+        return page([{'item_no': 'I1', 'unit': ''}])
+
+    bind(monkeypatch, 'mes', MES, output)
+    result = read('mes', 'machine_output_ranking', **PERIOD)
+    assert result['coverage']['status'] == 'partial' and 'rankings' not in result['data']
+    for problem in (page([], truncated=True), {'data': []}, {'data': [], 'row_count': 1, 'truncated': False}):
+        bind(monkeypatch, 'mes', MES, lambda *_: problem)
+        result = read('mes', 'machine_output_ranking', **PERIOD)
+        assert result['data']['status'] == 'partial' and 'rankings' not in result['data']
+    bind(monkeypatch, 'mes', MES, lambda *_: page([]))
+    assert read('mes', 'machine_output_ranking', **PERIOD)['data']['status'] == 'empty'
+    for err, reason in (({'code': 403}, '权限'), ('internal private detail', '查询失败')):
+        bind(monkeypatch, 'mes', MES, lambda *_: {'error': err})
+        with pytest.raises(mcp.McpReadError, match=reason) as exc:
+            read('mes', 'machine_output_ranking', **PERIOD)
+        assert 'private' not in str(exc.value)
+
+
+def test_device_ranking_preserves_units_ties_and_checks_upstream_aggregates(monkeypatch):
+    rows = [
+        {'machine_no': 'A', 'mo_no': 'W1', 'completed_qty': '2.1'},
+        {'machine_no': 'A', 'mo_no': 'W2', 'completed_qty': '7.0'},
+        {'machine_no': 'B', 'mo_no': 'W3', 'completed_qty': '2.1'},
+    ]
+    summary = [{'machine_no': 'A', 'completed_qty': '9.1'}, {'machine_no': 'B', 'completed_qty': '2.1'}]
+    units = {'W1': 'kg ', 'W2': '件', 'W3': 'kg'}
+
+    def output(resource, args):
+        if resource == 'get_machine_output':
+            return page(summary if args['summary'] else rows)
+        if resource == 'get_mo_time_chain':
+            return page([{'mo_no': args['mo_no'], 'item_no': args['mo_no']}])
+        return page([{'item_no': args['item_kw'], 'unit': units[args['item_kw']]}])
+
+    bind(monkeypatch, 'mes', MES, output)
+    d = read('mes', 'machine_output_ranking', **PERIOD)['data']
+    assert d['status'] == 'complete' and d['covered_rows'] == 3 and d['device_count'] == 2
+    assert d['rankings'] == [
+        {'unit': 'kg', 'devices': [{'rank': 1, 'machine_no': 'A', 'completed_qty': '2.1'},
+                                  {'rank': 1, 'machine_no': 'B', 'completed_qty': '2.1'}]},
+        {'unit': '件', 'devices': [{'rank': 1, 'machine_no': 'A', 'completed_qty': '7.0'}]},
+    ]
+    summary[0]['completed_qty'] = '10'
+    incomplete = read('mes', 'machine_output_ranking', **PERIOD)['data']
+    assert incomplete['status'] == 'partial' and 'rankings' not in incomplete

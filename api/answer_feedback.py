@@ -6,7 +6,11 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from psycopg.rows import dict_row
 from api.postgres import transaction
 from api import answer_evidence
+from api import business_sources
+from api.authorization import AuthorizationStore
+from api.business_evaluation import evaluate
 from api.database import WorkspaceAccessError
+from api.identity import IdentityStore
 from psycopg.types.json import Jsonb
 
 
@@ -20,6 +24,59 @@ class AnswerRating(BaseModel):
 class EvaluationCase(BaseModel):
     model_config = ConfigDict(extra='forbid')
     expected: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class EvaluationRun(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    run_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    included_at: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+def retest_report(db, case, run_id, viewer, url):
+    # The export supplies only its run ID. Resolve the input and the answer inside the service.
+    run = db.execute('''SELECT r.id,r.owner_id,r.conversation_id,r.output,r.status,r.ended_at,r.model_requests,
+        i.mode, COALESCE((r.personalization_snapshot->>'file_context')::boolean,false)
+            OR i.file_ids<>'[]'::jsonb OR r.file_snapshot<>'[]'::jsonb OR r.native_sources ? 'files' AS file_context,
+        COALESCE(r.personalization_snapshot->'skills','[]'::jsonb)<>'[]'::jsonb AS used_skills
+        FROM task_runs r JOIN conversation_messages i ON i.id=r.input_message_id
+        JOIN task_runs original ON original.id=%s AND original.owner_id=r.owner_id
+        JOIN conversation_messages q ON q.id=original.input_message_id
+        JOIN conversations a ON a.id=original.conversation_id JOIN conversations b ON b.id=r.conversation_id
+        WHERE r.id=%s AND r.owner_id=%s AND r.id<>original.id AND r._order>original._order
+          AND r.started_at::timestamptz>=original.ended_at::timestamptz AND r.ended_at IS NOT NULL
+          AND q.role='user' AND i.role='user' AND i.content=q.content AND i.mode=q.mode AND i.file_ids=q.file_ids
+          AND a.project_id IS NOT DISTINCT FROM b.project_id''',
+        (case['run_id'],run_id,case['owner_id'])).fetchone()
+    if not run:
+        raise HTTPException(404,'未找到该员工在同一项目内、同题同模式的后续已结束运行')
+    owner, conversation = run['owner_id'], run['conversation_id']
+    answer_evidence.require_access(db.connection,owner,conversation,viewer['id'])
+    required = ['tasks' if run['mode']=='work' else 'chat']
+    if run['used_skills']:
+        required.append('skills')
+    # A feedback review must not disclose another employee's selected files or copied private context.
+    with db.connection.cursor() as access:
+        copied = access.execute('''SELECT q.scope,q.access FROM ai_reply_work_sources s
+            LEFT JOIN ai_business_queries q ON q.id=s.query_id WHERE s.conversation_id=%s''',(conversation,)).fetchall()
+        if owner != viewer['id'] and (run['file_context'] or any(scope is None for scope,_ in copied)):
+            raise WorkspaceAccessError('相关资料权限受限，无法查看复测结果')
+        if not business_sources.allowed(access,viewer['id'],[(s,a) for s,a in copied if s is not None]):
+            raise WorkspaceAccessError('相关业务权限已失效，无法查看复测结果')
+    if run['file_context']:
+        required.append('library')
+    authorization = AuthorizationStore(url)
+    for user in (IdentityStore(url).get_user(owner), viewer):
+        if not user or not user['is_active'] or not all(authorization.has_module_access(
+                user['is_system_admin'],user['scope_levels'],feature,'GET',ai_enabled=user['ai_enabled']) for feature in required):
+            raise WorkspaceAccessError('相关账号权限已失效，无法查看复测结果')
+    run['progress'] = [r['progress'] for r in db.execute("""SELECT payload->'progress' AS progress FROM ai_run_events
+        WHERE run_id=%s AND payload->'progress'->>'kind'='tool' ORDER BY seq""",(run_id,))]
+    evidence = answer_evidence.for_run(db.connection,run_id)
+    report = evaluate({'id':case['message_id']},run,recorded_evidence=evidence)
+    labels={'pass':'符合规则','fail':'规则未通过','incomplete':'证据不足','review':'待人工复核'}
+    rules='\n\n'.join(f"{c['name']} · {labels[c['status']]}\n{c['detail']}" for c in report['checks'])
+    return {'run_id':run_id, 'ended_at':run['ended_at'], 'answer':run['output'], 'status':report['status'],
+            'status_label':labels[report['status']], 'rules':rules, 'checks':report['checks'], 'evidence':evidence}
 
 
 def register_answer_feedback(router, store, current_user, writer):
@@ -45,7 +102,8 @@ def register_answer_feedback(router, store, current_user, writer):
         if not 1 <= limit <= 100 or not 0 <= offset <= 10000:
             raise HTTPException(422, '分页参数无效')
         with transaction(store.database_url) as connection, connection.cursor(row_factory=dict_row) as db:
-            rows = db.execute('''SELECT f.*,u.display_name AS owner_name,c.title,
+            rows = db.execute('''SELECT f.message_id,f.owner_id,f.vote,f.reason,f.note,f.updated_at,f.evaluation,
+                u.display_name AS owner_name,c.title,
                 m.conversation_id,left(m.content,120) AS answer_excerpt FROM answer_feedback f
                 JOIN identity_users u ON u.id=f.owner_id
                 JOIN conversation_messages m ON m.id=f.message_id
@@ -78,6 +136,8 @@ def register_answer_feedback(router, store, current_user, writer):
             if not row:
                 raise HTTPException(404, '反馈已撤销或回答已删除')
             answer_evidence.require_access(connection,row['owner_id'],row['conversation_id'],user['id'])
+            run_id = row.pop('evaluation_run_id')
+            row['retest'] = retest_report(db,row,run_id,user,store.database_url) if row['evaluation'] and run_id else None
             row['evidence']=answer_evidence.for_run(connection,row['run_id'])
             # File metadata only: feedback does not grant access to another user's downloads.
             row['files'] = db.execute("SELECT id,path FROM workspace_files WHERE run_id=%s AND owner_id=%s",(row['run_id'],row['owner_id'])).fetchall() if row['run_id'] else []
@@ -95,14 +155,33 @@ def register_answer_feedback(router, store, current_user, writer):
         user=admin(request)
         writer(request)
         with transaction(store.database_url,write=True) as connection, connection.cursor(row_factory=dict_row) as db:
-            row=db.execute('''SELECT f.owner_id,m.conversation_id,m.run_id FROM answer_feedback f
+            row=db.execute('''SELECT f.owner_id,f.evaluation,m.conversation_id,m.run_id FROM answer_feedback f
                 JOIN conversation_messages m ON m.id=f.message_id WHERE f.message_id=%s FOR UPDATE OF f''',(message_id,)).fetchone()
             if not row: raise HTTPException(404,'反馈已撤销或回答已删除')
             answer_evidence.require_access(connection,row['owner_id'],row['conversation_id'],user['id'])
+            if row['evaluation'] and row['evaluation']['expected']==payload.expected:
+                return row['evaluation']
             # Keep the case with its original feedback/run, not a copy of private answers.
             value={'expected':payload.expected,'reviewer':user['id'],'included_at':datetime.now(UTC).isoformat()}
-            db.execute('UPDATE answer_feedback SET evaluation=%s WHERE message_id=%s',(Jsonb(value),message_id))
+            db.execute('UPDATE answer_feedback SET evaluation=%s,evaluation_run_id=NULL WHERE message_id=%s',(Jsonb(value),message_id))
             return value
+
+    @router.put('/answers/{message_id}/evaluation/run')
+    def link_run(message_id: str, payload: EvaluationRun, request: Request):
+        user=admin(request)
+        writer(request)
+        with transaction(store.database_url,write=True) as connection, connection.cursor(row_factory=dict_row) as db:
+            row=db.execute('''SELECT f.message_id,f.owner_id,f.evaluation,m.conversation_id,m.run_id
+                FROM answer_feedback f JOIN conversation_messages m ON m.id=f.message_id
+                WHERE f.message_id=%s FOR UPDATE OF f''',(message_id,)).fetchone()
+            if not row:
+                raise HTTPException(404,'反馈已撤销或回答已删除')
+            answer_evidence.require_access(connection,row['owner_id'],row['conversation_id'],user['id'])
+            if not row['evaluation'] or row['evaluation']['included_at']!=payload.included_at:
+                raise HTTPException(409,'评测标准已变更，请重新打开反馈核对')
+            report=retest_report(db,row,payload.run_id,user,store.database_url)
+            db.execute('UPDATE answer_feedback SET evaluation_run_id=%s WHERE message_id=%s',(payload.run_id,message_id))
+            return report
 
     @router.get('/answers/{message_id}')
     def rating(message_id: str, request: Request):

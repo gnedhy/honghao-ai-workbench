@@ -203,7 +203,11 @@
         "test_postgres.py",
         "test_workspace_files*.py",
         "test_native_modes.py",
-        "test_business_tools.py"
+        "test_business_*.py",
+        "test_mcp_business.py",
+        "test_answer_evidence.py",
+        "test_answer_feedback.py",
+        "test_native_citations.py"
       ],
       "apiTests": [
         "tests/test_ai_workspace.py::test_private_graph_and_modules_are_isolated_even_from_administrators",
@@ -294,7 +298,11 @@
         "test_postgres.py",
         "test_workspace_files*.py",
         "test_native_modes.py",
-        "test_business_tools.py"
+        "test_business_*.py",
+        "test_mcp_business.py",
+        "test_answer_evidence.py",
+        "test_answer_feedback.py",
+        "test_native_citations.py"
       ],
       "apiTests": [
         "tests/test_ai_workspace.py::test_private_graph_and_modules_are_isolated_even_from_administrators",
