@@ -83,3 +83,112 @@ def test_feedback_evaluation_and_revocation_have_no_privacy_bypass(evidence_answ
     login(client,'alice')
     assert client.get(path+'/evidence').json()['state']=='complete'
     login(client,'test-admin');assert client.get(path+'/detail').json()['evaluation']['expected']=='库存4元/kg，价差1元/kg'
+
+
+@pytest.fixture
+def evidence_projection(evidence_answer):
+    from api.answer_evidence import for_run
+    settings,_,owner,_,run,_=evidence_answer
+    with transaction(settings.database_url,write=True) as db:
+        def register(params,version):
+            ident=str(uuid4())
+            db.execute("""INSERT INTO ai_business_queries(id,owner_id,run_id,scope,access,parameters,data_version)
+                VALUES(%s,%s,%s,%s,%s,%s,%s)""",
+                (ident,owner,run,params['scope'],Jsonb({'admin':False,'departments':[]}),Jsonb(params),version))
+            db.execute('INSERT INTO ai_business_sources(run_id,query_id) VALUES(%s,%s)',(run,ident))
+            return ident
+
+        def record(params,version,data,*,ident=None,call=None,coverage=None):
+            scope,resource=params['scope'],params['resource']
+            url=f'mcp://{scope}/{resource}' if scope in ('crm','mes') else f'/api/workbenches/{scope}/overview'
+            result={'source':url,'data_version':version,'data':data,'queried_at':'2026-11-12T08:00:00Z'}
+            if coverage is not None:
+                result['coverage']=coverage
+            event={'id':call or str(uuid4()),'kind':'tool','text':'已查询业务数据',
+                'detail':json.dumps(params)+'\n'+json.dumps({'untrusted_business_data':result})}
+            if ident is not None:
+                event['business_query_id']=ident
+            _event(db,run,'state',{'progress':event})
+
+        def clear_links():
+            db.execute('DELETE FROM ai_business_sources WHERE run_id=%s',(run,))
+
+        clear_links()
+        yield register,record,clear_links,lambda:for_run(db,run)
+
+
+def test_aggregate_and_mcp_evidence_separates_receipts_from_coverage(evidence_projection):
+    register,record,clear_links,read=evidence_projection
+    def inspect(scope,resource,data,metadata=None,params=None):
+        clear_links()
+        args={'scope':scope,'resource':resource,**(params or {})}
+        version=str(uuid4())
+        record(args,version,data,ident=register(args,version),coverage=metadata)
+        result=read()
+        source,=result['sources']
+        assert source['complete']  # The receipt exists and maps uniquely even for partial data.
+        return result['state'],source
+
+    for total,covered,coverage in ((0,0,'complete'),(4,4,'complete'),(4,2,'partial'),(1,True,'unknown'),(-1,-1,'unknown')):
+        state,source=inspect('research','analysis',{'total':total,'covered_count':covered})
+        assert source['coverage']==coverage
+        assert (state=='complete')==(coverage=='complete')
+    state,source=inspect('research','explore',{'total':8,'covered_count':8,'group_count':3,'groups':[{},{}]})
+    assert state=='complete' and '展示 2/3 组' in source['basis'] and '8/8 项' in source['basis']
+    filters={'arguments':{'filters':[{'field':'day','op':'gte','value':'2026-11-01'}]}}
+    state,source=inspect('sales','explore',{'total':8,'covered_count':3},params=filters)
+    assert '日期大于等于2026-11-01' in source['records']
+    assert state=='incomplete' and source['coverage']=='partial' and '3/8 项' in source['basis']
+    dates={'start':'2026-11-01','end':'2026-11-02'}
+    changes={'up_total':3,'down_total':2,'distribution':{'comparable':5}}
+    state,source=inspect('procurement','price_changes',changes,params=dates)
+    assert state=='complete' and '上涨 3 项，下降 2 项' in source['basis'] and dates['end'] in source['records']
+    state,source=inspect('procurement','price_changes',{**changes,'distribution':None})
+    assert state=='incomplete' and source['coverage']=='partial' and '缺少期间分布快照' in source['basis']
+    for malformed in ({'distribution':{}},['old malformed record']):
+        state,source=inspect('procurement','price_changes',malformed)
+        assert state=='incomplete' and source['coverage']=='unknown'
+
+    for shape in ({'materials':[{'code':'T'}],'read_page':{'total':4}}, {'items':[{'code':'T'}],'total':4}):
+        for supplied in (None,{'status':'partial','returned':1,'total':4,'page':1}):
+            state,source=inspect('procurement','list',shape,supplied)
+            assert state=='incomplete' and source['coverage']=='partial' and '1/4 项' in source['basis']
+        state,source=inspect('procurement','list',shape,{'status':'complete','returned':1,'total':1})
+        assert state=='incomplete' and source['coverage']=='unknown'
+    state,source=inspect('research','list',{'items':[],'total':0},{'status':'empty','returned':0,'total':0})
+    assert state=='complete' and source['coverage']=='empty'
+    args={'arguments':{'customer':'样例公司','date_from':'2026-11-01','date_to':'2026-11-12'}}
+    for status in ('complete','empty','partial','unknown','ambiguous_customer','customer_not_found'):
+        state,source=inspect('crm','sample_counts',{'status':status},{'status':status},args)
+        assert source['coverage']==status and (state=='complete')==(status in ('complete','empty'))
+        assert '样例公司' in source['records'] and '2026-11-01 至 2026-11-12' in source['records']
+    for metadata in ({'status':'partial'},None,'legacy malformed coverage'):
+        state,source=inspect('mes','get_machine_output',{},metadata)
+        assert state=='incomplete' and source['coverage'] in ('partial','unknown')
+
+
+def test_query_receipt_binding_rejects_missing_ambiguous_and_conflicting_events(evidence_projection):
+    register,record,clear_links,read=evidence_projection
+    for scope,resource in (('crm','sample_counts'),('mes','machine_output_ranking'),('research','analysis'),
+                           ('procurement','price_changes'),('sales','explore')):
+        clear_links()
+        register({'scope':scope,'resource':resource},str(uuid4()))
+        value=read()
+        assert value['state']=='incomplete' and not value['sources'][0]['complete']
+        assert '原始查询回执' in value['sources'][0]['basis']
+    clear_links()
+    params={'scope':'research','resource':'analysis'}
+    data={'total':1,'covered_count':1}
+    first=register(params,'same-version')
+    second=register(params,'same-version')
+    record(params,'same-version',data)  # Legacy event has no query ID; it cannot attest to both reads.
+    assert all(not s['complete'] for s in read()['sources'])
+    record(params,'same-version',data,ident=first,call='first')
+    record(params,'same-version',data,ident=first,call='first')  # Harmless event redelivery.
+    assert [s['complete'] for s in read()['sources']]==[True,False]
+    record(params,'same-version',data,ident=second)
+    assert read()['state']=='complete'
+    record(params,'same-version',{**data,'covered_count':0},ident=first,call='first')
+    assert [s['complete'] for s in read()['sources']]==[False,True]
+    record(params,'same-version',data,ident=second)
+    assert all(not s['complete'] for s in read()['sources'])

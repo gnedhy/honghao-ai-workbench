@@ -59,3 +59,85 @@ def test_answer_feedback_owner_admin_and_reversible_vote(workspace):
     login(client,'test-admin')
     assert client.get('/api/feedback/answers').json()==[]
     assert client.get(path+'/detail').status_code==404
+
+def test_attach_authorized_retest_to_current_feedback_standard(workspace):
+    settings,client,users=workspace
+    login(client,'alice')
+    owner=users[0]['id']
+    question='查询合成原料价格'
+    original_input=submit(client,question)
+    def run_for(receipt,actor,output,when):
+        run_id=str(uuid4())
+        with transaction(settings.database_url,write=True) as db:
+            db.execute("""INSERT INTO task_runs(id,owner_id,conversation_id,input_message_id,status,started_at,ended_at,runtime_version,phase,output)
+                VALUES(%s,%s,%s,%s,'completed',%s,%s,'test','ended',%s)""",
+                (run_id,actor,receipt['conversation']['id'],receipt['message']['id'],when,when,output))
+        return run_id
+    original=run_for(original_input,owner,'原回答','2026-11-01')
+    message=str(uuid4())
+    with transaction(settings.database_url,write=True) as db:
+        db.execute("""INSERT INTO conversation_messages(id,conversation_id,owner_id,role,mode,content,created_at,run_id)
+            VALUES(%s,%s,%s,'assistant','work','原回答','2026-11-01',%s)""",
+            (message,original_input['conversation']['id'],owner,original))
+    path='/api/feedback/answers/'+message
+    assert client.put(path,json={'vote':'down'}).status_code==200
+    receipt=submit(client,question)
+    rerun=run_for(receipt,owner,'复测读取到的回答','2026-11-02')
+    previous=run_for(receipt,owner,'较早运行','2026-10-20')
+    wrong_question=run_for(submit(client,'另一个问题'),owner,'无关回答','2026-11-03')
+    login(client,'bob')
+    other=run_for(submit(client,question),users[1]['id'],'他人回答','2026-11-03')
+    link=path+'/evaluation/run'
+    assert client.put(link,json={'run_id':rerun,'included_at':'old'}).status_code==403
+    login(client,'test-admin')
+    assert client.put(link,json={'run_id':rerun,'included_at':'old'}).status_code==409
+    standard={'expected':'原料价格及具体单位必须与真实记录相符'}
+    stamp=client.put(path+'/evaluation',json=standard).json()['included_at']
+    payload={'run_id':rerun,'included_at':stamp}
+    for invalid in (original,previous,wrong_question,other):
+        assert client.put(link,json={**payload,'run_id':invalid}).status_code==404
+    assert client.put(link,json={**payload,'status':'pass','checks':[]}).status_code==422
+    assert client.put(link,json=payload,headers={'origin':'https://invalid.test'}).status_code==403
+    report=client.put(link,json=payload)
+    assert report.status_code==200,report.text
+    assert report.json()['status']=='incomplete'
+    assert report.json()['answer']=='复测读取到的回答' and report.json()['run_id']==rerun
+    assert client.put(path+'/evaluation',json=standard).json()['included_at']==stamp
+    assert client.get(path+'/detail').json()['retest']==report.json()
+    listing=client.get('/api/feedback/answers').text
+    assert rerun not in listing and '复测读取' not in listing
+
+    # A source specific to the replay must be re-authorized even when the original remains readable.
+    from psycopg.types.json import Jsonb
+    from api.codex_runtime import _event
+    import json
+    grant=IdentityStore(settings.database_url)
+    grant.update_user(owner,scope_levels={'tasks':2,'procurement':2})
+    args={'scope':'procurement','resource':'list'}
+    result={'source':'/api/workbenches/procurement/overview','queried_at':'2026-11-02T00:00:00Z',
+            'data_version':'version-1','data':{'materials':[{'code':'T','unit':'kg'}]}}
+    query=str(uuid4())
+    with transaction(settings.database_url,write=True) as db:
+        db.execute("""INSERT INTO ai_business_queries(id,owner_id,run_id,scope,access,parameters,data_version)
+            VALUES(%s,%s,%s,'procurement',%s,%s,'version-1')""",
+            (query,owner,rerun,Jsonb({'admin':False,'departments':[]}),Jsonb(args)))
+        db.execute("INSERT INTO ai_business_sources(run_id,query_id) VALUES(%s,%s)",(rerun,query))
+        _event(db,rerun,'state',{'progress':{'id':'q1','kind':'tool','text':'已查询业务数据',
+            'detail':json.dumps(args)+'\n'+json.dumps({'untrusted_business_data':result})}})
+    checked=client.get(path+'/detail').json()['retest']
+    assert checked['status']=='review' and checked['evidence']['state']=='complete'
+    assert checked['checks'][-1]['status']=='review'
+    grant.update_user(owner,scope_levels={'tasks':2})
+    assert client.get(path+'/detail').status_code==403 and client.put(link,json=payload).status_code==403
+    assert rerun not in client.get('/api/feedback/answers').text
+    grant.update_user(owner,scope_levels={'tasks':2,'procurement':2})
+    assert client.get(path+'/detail').json()['retest']==checked
+    bad=run_for(receipt,owner,'published_price','2026-11-04')
+    assert client.put(link,json={**payload,'run_id':bad}).json()['status']=='fail'
+    client.put(path+'/evaluation',json={'expected':'新标准'})
+    assert client.get(path+'/detail').json()['retest'] is None
+    assert client.put(link,json=payload).status_code==409
+    login(client,'alice')
+    assert client.put(path,json={'vote':None}).status_code==200
+    login(client,'test-admin')
+    assert client.get(path+'/detail').status_code==404

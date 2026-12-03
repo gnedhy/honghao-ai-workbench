@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天和工作模式可按员工授权选择采购、研发、销售、CRM 或 MES 的只读数据，针对全量问题使用汇总并说明覆盖范围。管理员可在原回答反馈下关联同题复测。",
+  "modules": ["chat", "tasks", "procurement", "research", "sales"],
+  "files": [
+    "api/answer_evidence.py",
+    "api/answer_feedback.py",
+    "api/business_analysis.py",
+    "api/business_evaluation.py",
+    "api/business_explore.py",
+    "api/business_tools.py",
+    "api/codex_runtime.py",
+    "api/mcp_business.py",
+    "api/mcp_connections.py",
+    "api/migrations/postgresql/0055_feedback_evaluation_run.sql",
+    "api/native_sources.py",
+    "src/chat/answerFeedbackApi.ts",
+    "src/components/FeedbackDialog.css",
+    "src/components/FeedbackDialog.tsx"
+  ],
+  "consumers": [
+    "api/codex_runtime.py",
+    "api/business_tools.py",
+    "api/answer_feedback.py",
+    "src/chat/MessageBody.tsx",
+    "src/chat/AnswerEvidence.tsx",
+    "src/chat/AnswerFeedback.tsx",
+    "src/App.tsx",
+    "src/components/FeedbackDialog.tsx"
+  ],
+  "permissions": "沿用工作台分项、研发部门、销售本人批次及 CRM/MES 分项授权。查看原依据、报告或反馈复测时重查来源权限；仅管理员能关联该反馈所属员工符合条件的同题运行。",
+  "data": "汇总读取现有台账和只读 MCP。0055 给 answer_feedback 增加可空的复测运行外键，所关联运行删除时清空引用。试点不更改原台账、人员或预算配置。",
+  "lifecycle": "单项查价取明细，全量计数和排行按可见范围汇总。缺数、部分覆盖或重复出错时保留已证实的结论。复测绑定当前评测标准，标准变更后需要重新关联。",
+  "exits": "会话停止、历史依据撤权及文件访问继续沿用现有检查。反馈窗口退出或权限变化后，过期请求不得恢复原详情。",
+  "compatibility": "已有反馈没有复测关联时仍可读取。先应用 0055，再启用读取新列的服务及反馈界面。通用组合查询仍限定在明确启用的隔离环境。",
+  "recovery": "保留上一版程序与静态资源。回退到只识别 0054 的旧版时须配套回退迁移；先核对新增复测关联，保留所有已发生的业务写入。数据库恢复沿用正式维护流程和已验证备份。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files.py::test_combined_upgrade_keeps_main_history_generated_columns_and_core_version",
+      "tests/test_business_analysis.py::test_official_material_gaps_compare_units_and_preserve_missing_zero_and_full_count",
+      "tests/test_business_analysis.py::test_research_buckets_count_the_visible_population_before_group_and_item_limits",
+      "tests/test_business_analysis.py::test_sales_filters_event_streams_by_inclusive_dates_and_batch_ownership",
+      "tests/test_business_explore.py::test_exploration_requires_opt_in_and_matching_test_database_and_rejects_unknown_fields",
+      "tests/test_mcp_business.py::test_employee_resource_discovery_and_upstream_cursor",
+      "tests/test_mcp_business.py::test_sample_counts_resolve_customer_split_inclusive_dates_and_deduplicate_headers",
+      "tests/test_mcp_business.py::test_missing_unit_truncation_and_upstream_failure_do_not_return_ranking",
+      "tests/test_answer_evidence.py::test_aggregate_and_mcp_evidence_separates_receipts_from_coverage",
+      "tests/test_answer_feedback.py::test_attach_authorized_retest_to_current_feedback_standard",
+      "tests/test_ai_runtime.py::test_repeated_failed_model_decisions_allow_alternatives_then_bound_paid_final[chat]",
+      "tests/test_ai_runtime.py::test_repeated_failed_model_decisions_allow_alternatives_then_bound_paid_final[work]",
+      "tests/test_native_citations.py::test_native_search_keeps_internal_and_offline_queries_out_of_web_tool",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-app.mjs", "id": "feedback-old-retry-error-does-not-contaminate-compose", "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"},
+      {"file": "scripts/check-ai-project-ui.mjs", "id": "h05-chat-work-draft-and-real-history", "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"}
+    ]
+  }
+}
