@@ -1656,7 +1656,7 @@ if sys.argv[4]=="plan":
                                       '跳过该项的查询，不从其他来源查找替代数字。一个问题涉及多项时，仍查询清单内能核实的其余事项。')
                         body['input'].append({'role':'developer','content':guide})
                     elif not title_request and not memory_request and config.get('business_scopes') == []:
-                        body['input'].append({'role':'developer','content':'当前账号本轮没有可读取的内部业务来源。仅说明当前可见范围，不能据此断定企业没有接入数据或没有记录。可依据用户已给材料分析，不要用公网补内部数据。'})
+                        body['instructions'] += '\n当前账号本轮没有可读取的内部业务来源。仅说明当前可见范围，不能据此断定企业没有接入数据或没有记录。可依据用户已给材料分析，不要用公网补内部数据。'
                     native_search = bool(config.get('public_search') and root_response and not run.get('search_continuation'))
                     if native_search:
                         question = current['input_content']

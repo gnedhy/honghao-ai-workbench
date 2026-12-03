@@ -429,6 +429,7 @@ def test_continuation_uses_owned_product_history_after_native_context_loss(contr
     assert final['status'] == 'completed', final['stop_reason']
     assert len(sent) == 2, 'Recovery replayed a model request'
     assert 'Analyze selected reference data' in sent[-1]['instructions']
+    assert '当前账号本轮没有可读取的内部业务来源' in sent[-1]['instructions']
     history = sent[-1]['input']
     assert history[-1]['role']=='user' and history[-1]['content'].endswith(follow['message']['content'])
     assert any(item['role']=='user' and 'pineapple' in item['content'] for item in history)
