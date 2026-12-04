@@ -148,16 +148,18 @@ class Database:
             activity = sorted(by_date.values(),key=lambda item:item['date'])
         return {**summary,'today':today.isoformat(),'activity':activity}
 
-    def create_project(self, title, *, actor_id, submission_key=None, icon='folder', color='blue'):
+    def create_project(self, title, *, actor_id, submission_key=None, icon='folder', color='blue', instructions_digest=None):
         with transaction(self.url, write=True) as db:
             _actor(db, actor_id)
             if submission_key:
                 existing = _one(db, 'SELECT * FROM projects WHERE owner_id=%s AND creation_key=%s', (actor_id, submission_key))
                 if existing:
-                    if (existing['creation_title'], existing['creation_icon'], existing['creation_color']) != (title, icon, color):
+                    if (existing['creation_title'], existing['creation_icon'], existing['creation_color'], existing['creation_instructions_sha256']) != (title, icon, color, instructions_digest):
                         raise WorkspaceConflictError('Creation request differs from accepted request')
-                    return existing
-            return _one(db, 'INSERT INTO projects(id,title,owner_id,creation_key,creation_title,icon,color,creation_icon,creation_color) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *', (str(uuid4()), title, actor_id, submission_key, title if submission_key else None, icon, color, icon if submission_key else None, color if submission_key else None))
+                    return existing | {'created_now': False}
+            return _one(db, '''INSERT INTO projects(id,title,owner_id,creation_key,creation_title,icon,color,creation_icon,creation_color,creation_instructions_sha256)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *,true AS created_now''',
+                (str(uuid4()), title, actor_id, submission_key, title if submission_key else None, icon, color, icon if submission_key else None, color if submission_key else None, instructions_digest))
 
     def list_projects(self, *, actor_id):
         with transaction(self.url) as db:

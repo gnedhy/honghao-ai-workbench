@@ -54,7 +54,7 @@ def controlled(tmp_path, monkeypatch):
     config.update(binary=Path(sys.executable), catalog=Path('scripts/fixtures/codex-h01-models.json').resolve(),
                   key_file=key, runtime_root=root, fingerprint='synthetic')
     rpc = runtime._Rpc
-    monkeypatch.setattr(runtime.CodexRuntime, '_config', lambda self: config.copy())
+    monkeypatch.setattr(runtime.CodexRuntime, '_config', lambda self, *, diagnostic=False: config.copy())
     monkeypatch.setattr(runtime.CodexRuntime, '_sandbox', lambda *args: None)
     monkeypatch.setattr(runtime.CodexRuntime, '_native_background', lambda *args: None)
     monkeypatch.setattr(runtime.CodexRuntime, '_stop_scope', lambda *args: True)
@@ -85,6 +85,26 @@ def controlled(tmp_path, monkeypatch):
 
 def endpoint(value):
     return f'/api/conversations/{value["message"]["conversation_id"]}/messages/{value["message"]["id"]}/execution'
+
+
+def test_diagnostic_file_hash_reuse_and_replacement(tmp_path, monkeypatch):
+    binary = tmp_path / 'codex'
+    binary.write_bytes(b'valid')
+    expected = runtime.hashlib.sha256(b'valid').hexdigest()
+    digest = Mock(wraps=runtime.hashlib.file_digest)
+    monkeypatch.setattr(runtime.hashlib, 'file_digest', digest)
+    verified = {}
+    runtime._verify_file_hash(binary, expected, verified)
+    runtime._verify_file_hash(binary, expected, verified)
+    assert digest.call_count == 1
+    runtime._verify_file_hash(binary, expected)
+    assert digest.call_count == 2
+    replacement = tmp_path / 'replacement'
+    replacement.write_bytes(b'other')
+    replacement.replace(binary)
+    with pytest.raises(runtime.RuntimeBlocked, match='runtime_version'):
+        runtime._verify_file_hash(binary, expected, verified)
+    assert digest.call_count == 3
 
 
 def ended(client, path):

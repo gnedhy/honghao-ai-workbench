@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "发送时立即显示消息、清空输入框。侧栏运行指示与会话操作共用行尾位置。",
+  "modules": ["chat"],
+  "files": ["src/App.tsx", "src/chat/useChatWorkspace.ts", "src/chat/useMessageDraft.ts", "src/components/Sidebar.tsx", "src/screens/ConversationScreen.tsx", "src/styles.css"],
+  "consumers": ["src/App.tsx", "src/components/Sidebar.tsx", "src/screens/ConversationScreen.tsx"],
+  "permissions": "提交继续使用当前账号和会话的访问检查，侧栏操作限会话所有者。",
+  "data": "发送中的回显保存在页面内。接收回执及持久化消息继续由已有提交接口返回。",
+  "lifecycle": "聊天、工作及工作台问答的首次发送与续聊共用草稿。收到回执后展示已保存的消息，执行状态由实际运行决定。",
+  "exits": "明确失败可取回原文，回执不明通过原请求再次确认。保留等待期间输入的下一条草稿。",
+  "compatibility": "已有会话沿用原消息及运行数据。侧栏支持鼠标、键盘和触屏。",
+  "recovery": "可独立恢复前端版本，无数据库迁移。",
+  "verification": {
+    "api": ["tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-ai-project-ui.mjs", "id": "h05-chat-work-draft-and-real-history", "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"},
+      {"file": "scripts/check-ai-project-ui.mjs", "id": "h05-mobile-navigation-draft-preservation", "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"}
+    ]
+  }
+}

@@ -41,11 +41,25 @@ try{
   }
   await run('h05-project-receipt-rename-and-exits',1440,async({page,get,origin,nav})=>{
     await page.getByRole('button',{name:'新建项目',exact:true}).click();
-    const openEditor=async()=>{if(!await page.locator('.ai-project-appearance').evaluate(node=>node.open))await page.getByLabel('编辑项目设置',{exact:true}).click();};
+    const openEditor=async()=>{if(!await page.locator('.ai-project-appearance').evaluate(node=>node.open))await page.locator('.ai-project-appearance > summary').click();};
     const name=page.getByLabel('项目名称',{exact:true});await name.fill('H05 synthetic project');
+    const instructions=page.getByLabel('项目指令',{exact:true});
+    const projectRule='本项目的回复先列结论，再列依据。';
+    await instructions.fill(projectRule);
     await page.getByRole('button',{name:'关闭项目详情',exact:true}).click();
     await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await name.inputValue(),'H05 synthetic project');
-    await openEditor();
+    assert.equal(await instructions.inputValue(),projectRule);
+    await page.screenshot({path:output+'/1440-create-project-instructions.png',animations:'disabled'});
+    const drawer=page.getByRole('dialog',{name:'新建项目',exact:true});
+    await drawer.getByLabel('设置项目外观',{exact:true}).click();
+    const appearance=drawer.locator('.ai-project-appearance-panel');
+    await appearance.getByLabel('搜索项目图标',{exact:true}).waitFor();
+    assert.equal(await appearance.getByLabel('项目名称',{exact:true}).count(),0);
+    assert.equal(await drawer.getByRole('button',{name:'创建项目',exact:true}).count(),1);
+    await appearance.getByRole('radio',{name:'研发图标',exact:true}).check();
+    await drawer.screenshot({path:output+'/1440-project-appearance.png',animations:'disabled'});
+    await page.keyboard.press('Escape');
+    assert.equal(await name.inputValue(),'H05 synthetic project');assert.equal(await instructions.inputValue(),projectRule);
     let lost=true;
     await page.route('**/api/projects',async route=>{
       if(route.request().method()==='POST'&&lost){lost=false;assert.equal((await route.fetch()).status(),201);return route.abort('connectionclosed');}
@@ -53,8 +67,8 @@ try{
     });
     await page.getByRole('button',{name:'创建项目',exact:true}).click();
     await page.getByRole('alert').filter({hasText:'创建结果未确认'}).waitFor();
-    await openEditor();
     await name.fill('H05 later proposed name');
+    await openEditor();
     await page.getByLabel('搜索项目图标',{exact:true}).fill('研发');
     await page.getByRole('radio',{name:'文件夹图标',exact:true}).waitFor({state:'detached'});
     await page.evaluate(()=>{window.h05SearchSubmits=0;document.querySelector('#ai-project-settings').addEventListener('submit',()=>window.h05SearchSubmits++);});
@@ -66,11 +80,12 @@ try{
     await page.getByText('没有匹配的图标',{exact:true}).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('dialog',{name:'新建项目',exact:true}).count(),1);
-    await openEditor();
     await page.getByRole('button',{name:'重新确认创建结果',exact:true}).click();
     await page.getByText('当前已保存名称：H05 synthetic project',{exact:true}).waitFor();
     assert.equal((await get('api/projects')).length,1);assert.equal(await name.inputValue(),'H05 later proposed name');
     const project=(await get('api/projects'))[0];
+    const storedRule=await get(`api/projects/${project.id}/instructions`);
+    assert.equal(storedRule.source,'project');assert.equal(storedRule.content,projectRule);
     assert.equal((await page.request.patch(origin+`api/projects/${project.id}`,{data:{title:'H05 concurrent name',revision:project.revision}})).status(),200);
     await page.getByRole('button',{name:'保存项目',exact:true}).click();
     await page.getByRole('alert').filter({hasText:'版本已变化'}).waitFor();assert.equal(await name.inputValue(),'H05 later proposed name');
@@ -158,13 +173,16 @@ try{
       return route.continue();
     });
     await page.getByRole('button',{name:'发送消息',exact:true}).click();await captured;
+    const sentQuestion=page.locator('.chat-turn--user').filter({hasText:'H05 chat question'});
+    await sentQuestion.waitFor();
+    assert.equal(await input.inputValue(),'','Sending clears the composer before the submission receipt arrives');
     let releaseMessages,requestedMessages;
     const messageGate=new Promise(resolve=>{releaseMessages=resolve;});
     const messageRequested=new Promise(resolve=>{requestedMessages=resolve;});
     await page.route('**/api/conversations/*/messages',async route=>{requestedMessages();await messageGate;await route.continue();});
     await input.fill('H05 later draft while accepting');release();
     await messageRequested;
-    await page.locator('.chat-turn--user').filter({hasText:'H05 chat question'}).waitFor();
+    assert.equal(await sentQuestion.count(),1,'The accepted message replaces the pending bubble');
     releaseMessages();
     await startCapture;
     assert.equal(await page.getByRole('button',{name:'重试',exact:true}).count(),0,'Automatic start must not flash the retry button');
@@ -490,6 +508,8 @@ try{
       const response=await route.fetch();accepted=await response.json();received();await gate;await route.fulfill({response});
     });
     await input.fill('H05 delayed work acceptance');await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();await captured;
+    await page.locator('.chat-turn--user').filter({hasText:'H05 delayed work acceptance'}).waitFor();
+    assert.equal(await input.inputValue(),'','Work mode also clears the composer before acceptance');
     await page.route('**/api/tasks',route=>route.fulfill({status:403,json:{detail:'Synthetic task module unavailable'}}));
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.getByText('任务模块当前不可用；可以新建聊天会话。',{exact:true}).waitFor();
     let starts=0;await page.route('**/api/conversations/*/messages/*/execution',route=>{if(route.request().method()==='POST')starts++;return route.continue();});
@@ -828,7 +848,16 @@ try{
     await settings.getByRole('button',{name:/^个人指令/}).click();const personal=page.getByRole('dialog',{name:'个人指令',exact:true});await personal.getByRole('button',{name:'编辑个人指令',exact:true}).click();
     const draft='# H07 saved rule\n\n- 使用简体中文。';await personal.getByLabel('个人指令内容',{exact:true}).fill(draft);await personal.getByRole('button',{name:'关闭个人指令',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await personal.getByLabel('个人指令内容',{exact:true}).inputValue(),draft);
     await personal.getByRole('button',{name:'保存',exact:true}).click();await personal.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();assert.equal((await get('api/personalization')).instructions,draft);await personal.getByRole('button',{name:'返回',exact:true}).click();await settings.getByRole('button',{name:'关闭设置',exact:true}).click();
-    if(!await page.locator('.sidebar.is-mobile-open').count())await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'新建项目',exact:true}).click();const project=page.getByRole('dialog',{name:'新建项目',exact:true});await project.getByLabel('项目名称',{exact:true}).fill('H07 rule fixture');await project.getByRole('button',{name:'创建项目',exact:true}).click();await project.waitFor({state:'detached'});await page.getByLabel('H07 rule fixture项目操作',{exact:true}).click();await page.getByRole('button',{name:'编辑项目',exact:true}).click();
+    if(!await page.locator('.sidebar.is-mobile-open').count())await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'新建项目',exact:true}).click();const project=page.getByRole('dialog',{name:'新建项目',exact:true});await project.getByLabel('项目名称',{exact:true}).fill('H07 rule fixture');
+    const instructions=project.getByLabel('项目指令',{exact:true});await instructions.waitFor();assert.equal(await instructions.inputValue(),'');
+    assert.ok(await project.evaluate(node=>node.scrollWidth<=node.clientWidth));
+    await page.screenshot({path:output+'/390-create-project-instructions.png',animations:'disabled'});
+    await project.getByLabel('设置项目外观',{exact:true}).click();
+    await project.getByLabel('搜索项目图标',{exact:true}).waitFor();
+    assert.equal(await project.locator('summary .project-mark svg').evaluate(node=>getComputedStyle(node).opacity),'1');
+    await project.screenshot({path:output+'/390-project-appearance.png',animations:'disabled'});
+    await project.getByLabel('设置项目外观',{exact:true}).click();
+    await project.getByRole('button',{name:'创建项目',exact:true}).click();await project.waitFor({state:'detached'});await page.getByLabel('H07 rule fixture项目操作',{exact:true}).click();await page.getByRole('button',{name:'编辑项目',exact:true}).click();
     const details=page.getByRole('dialog',{name:'项目详情',exact:true});await details.getByRole('button',{name:/^项目指令/}).click();const editor=page.getByRole('dialog',{name:'项目指令',exact:true});await editor.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();await editor.getByRole('button',{name:'编辑项目指令',exact:true}).click();await editor.getByLabel('项目指令内容',{exact:true}).fill('# H07 project rule\n\n- 项目专用规则。');await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.getByRole('heading',{name:'H07 project rule',exact:true}).waitFor();
     const saved=(await get('api/projects')).find(row=>row.title==='H07 rule fixture');assert.equal((await get(`api/projects/${saved.id}/instructions`)).source,'project');
     await editor.getByRole('button',{name:'恢复使用个人指令',exact:true}).click();await page.getByRole('button',{name:'恢复使用',exact:true}).click();await editor.waitFor({state:'detached'});assert.equal((await get(`api/projects/${saved.id}/instructions`)).source,'personal');
@@ -836,7 +865,29 @@ try{
     const footer=editor.locator('footer');assert.ok(await footer.evaluate(node=>{const r=node.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}));
   });
   await run('ai-config-budget-conflict-and-queue-draft',1440,async({page,get,context,origin})=>{
-    await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();const settings=page.getByRole('dialog',{name:'系统设置',exact:true});await settings.getByRole('button',{name:'AI 配置',exact:true}).click();await settings.getByRole('tab',{name:'预算与用量',exact:true}).click();
+    let reads = 0;
+    let release;
+    const hold = new Promise(resolve => {release = resolve;});
+    await page.route('**/api/admin/ai-config', async route => {
+      reads++;
+      await hold;
+      await route.continue();
+    });
+    await page.locator('.profile-trigger').click();
+    await page.getByRole('menuitem',{name:/系统设置/}).click();
+    const settings = page.getByRole('dialog',{name:'系统设置',exact:true});
+    const ai = settings.getByRole('button',{name:'AI 配置',exact:true});
+    await ai.click();
+    try {
+      await settings.getByRole('tablist',{name:'AI 配置分类'}).waitFor();
+      await settings.getByText('正在读取 AI 配置…',{exact:true}).waitFor();
+    } finally {release();}
+    await settings.getByText('默认模型',{exact:true}).waitFor();
+    await settings.getByRole('button',{name:'常规设置',exact:true}).click();
+    await ai.click();
+    await settings.getByText('默认模型',{exact:true}).waitFor();
+    assert.equal(reads,1);
+    await settings.getByRole('tab',{name:'预算与用量',exact:true}).click();
     const company=settings.getByLabel('预算上限（元）',{exact:true});await company.fill('123.123456789012');const old=await get('api/admin/ai-config');assert.equal((await context.request.put(origin+'api/admin/ai-config/budget',{data:{revision:old.budget.revision,value:old.budget.value}})).status(),200);
     const save=settings.getByRole('button',{name:'保存',exact:true});await save.click();await settings.getByRole('button',{name:'读取最新版本',exact:true}).waitFor();assert.equal(await company.inputValue(),'123.123456789012');await settings.getByRole('button',{name:'读取最新版本',exact:true}).click();assert.equal(await company.inputValue(),'123.123456789012');await save.click();await settings.getByText('配置已保存。',{exact:true}).waitFor();assert.equal((await get('api/admin/ai-config')).budget.value.company_monthly_cny,'123.123456789012');
     await company.fill('124');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await company.inputValue(),'124');await company.fill('123.123456789012');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await settings.getByRole('heading',{name:'当前运行',exact:true}).waitFor();assert.equal(await save.count(),0);await settings.getByRole('button',{name:'刷新状态'}).click();

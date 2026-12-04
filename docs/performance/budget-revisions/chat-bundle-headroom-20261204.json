@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "revisions": [
+    {
+      "metric": "bundle.initialJsKiB",
+      "from": 160,
+      "to": 200,
+      "reason": "2026-12-04 批准为新聊天首页的公共交互预留增长空间，在 180 KiB 提醒复测办公电脑和手机从冷启动到可以输入的耗时。",
+      "evidence": "以 4c4fbe8 为基线的侧栏与消息发送候选，生产构建收据 .scratch/sidebar-status/size-budget.json 记录首页静态依赖 JS 为 159.669921875 KiB（gzip 9）。200 KiB 是批准的硬上限，设备冷启动耗时将在达到提醒线时另行测量。"
+    },
+    {
+      "metric": "bundle.totalJsKiB",
+      "from": 400,
+      "to": 500,
+      "reason": "2026-12-04 批准为包含按需加载功能的全站 JS 预留空间，达到 450 KiB 提醒检查新增资源。首页和各工作台仍单独计量。",
+      "evidence": "生产构建收据 .scratch/sidebar-status/size-budget.json 记录总 JS 为 399.986328125 KiB，距离原 400 KiB 上限只剩 14 字节。采购、研发、销售各自的增量分别为 134.17、135.35、120.42 KiB。"
+    },
+    {
+      "metric": "bundle.totalCssKiB",
+      "from": 60,
+      "to": 100,
+      "reason": "2026-12-04 批准为聊天、工作及按需打开的页面样式预留空间，达到 80 KiB 提醒检查样式增长；首页 CSS 继续单独控制。",
+      "evidence": "同一候选的 .scratch/sidebar-status/size-budget.json 记录总 CSS 为 59.962890625 KiB，距离原 60 KiB 上限只剩 38 字节。首页 CSS 为 48.9150390625 KiB，沿用原 50 KiB 硬上限。"
+    }
+  ]
+}

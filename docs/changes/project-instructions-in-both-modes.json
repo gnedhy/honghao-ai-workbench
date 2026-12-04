@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天和工作采用同一份个人指令。新建项目可选填专用指令，项目内按有效来源加载。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/database.py",
+    "api/main.py",
+    "api/personalization.py",
+    "api/migrations/postgresql/0056_project_creation_instructions.sql",
+    "src/api.ts",
+    "src/chat/ProjectDrawer.tsx",
+    "src/personalization/Personalization.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/chat/ProjectDrawer.tsx",
+    "src/personalization/Personalization.tsx",
+    "api/codex_runtime.py"
+  ],
+  "permissions": "指令限当前账号及其项目。运行按当轮权限装配工具，指令不扩展可访问的数据。",
+  "data": "复用指令版本与校验摘要存储，项目和首次填写的指令在同一事务中生效。创建回执仅新增可空摘要。",
+  "lifecycle": "空白项目持续继承个人指令，专用指令整份覆盖。后续编辑或恢复沿用下一轮生效机制。",
+  "exits": "取消创建可保留或放弃草稿，回执不明时以原请求确认。",
+  "compatibility": "已有项目沿用已保存的来源与版本。旧客户端可继续只提交名称与外观。",
+  "recovery": "旧客户端仍可读取项目。已执行迁移的环境保留迁移记录，数据库恢复沿用发布前备份。",
+  "verification": {
+    "api": [
+      "tests/test_ai_workspace.py::test_project_creation_with_instructions_is_atomic_and_replayable",
+      "tests/test_personalization_runtime.py::test_chat_reloads_effective_file_after_project_override_and_reset",
+      "tests/test_personalization_runtime.py::test_work_proxy_keeps_native_rules_distinct_from_memory_and_uploads",
+      "tests/test_personalization_runtime.py::test_chat_proxy_keeps_native_rules_distinct_from_memory_and_uploads",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-project-receipt-rename-and-exits",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      },
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h07-personal-project-instructions-and-memory",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 import {SearchField} from "./SearchField";
 import {lazy, Suspense, useEffect, useRef, useState, type ReactNode} from 'react';
 import {ArrowLeft, Banknote, Bot, ChevronRight, CircleCheck, Gauge, KeyRound, RefreshCw, Search, Users} from 'lucide-react';
-import {fetchAdminAIConfig, fetchAdminAIQueue, fetchAdminAIUsage, saveAdminAIConfig, saveAICredential, testAIConnection, type AIAdminUsage, type AIConfig, type AIConfigSection, type AIConfigValues, type AIQueueState} from '../api';
+import {type createAIConfigReader, fetchAdminAIQueue, fetchAdminAIUsage, saveAdminAIConfig, saveAICredential, testAIConnection, type AIAdminUsage, type AIConfig, type AIConfigSection, type AIConfigValues, type AIQueueState} from '../api';
 import type {ManagedUser} from '../types';
 import {useFadingScrollbars, useUnsavedChanges} from './Interaction';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
@@ -38,16 +38,16 @@ function Card({icon, title, hint, action, children}: {icon: ReactNode; title: st
 const BudgetUsageTable = lazy(() => import('./AIBudgetUsageTable'));
 const RunList = lazy(() => import('../screens/AIRunList'));
 
-export function AIConfigSettings({users, onBusy, onGuardChange}: {users: ManagedUser[]; onBusy: (value: boolean) => void; onGuardChange: (guard: (() => Promise<boolean>) | null) => void}) {
+export function AIConfigSettings({reader, users, onBusy, onGuardChange}: {reader: ReturnType<typeof createAIConfigReader>; users: ManagedUser[]; onBusy: (value: boolean) => void; onGuardChange: (guard: (() => Promise<boolean>) | null) => void}) {
   const [page, setPage] = useState<typeof pages[number]>('模型接入');
   const [editingOverrides, setEditingOverrides] = useState(false);
   const [detail, setDetail] = useState<'reasoning' | 'access' | 'billing' | 'usage' | null>(null);
   const [editingPrices, setEditingPrices] = useState(false);
   const [userSearch, setUserSearch] = useState('');
   const section = sections[page];
-  const [config, setConfig] = useState<AIConfig | null>(null);
-  const [draft, setDraft] = useState<EditableConfig | null>(null);
-  const [numbers, setNumbers] = useState<Record<string, string>>({});
+  const [config, setConfig] = useState<AIConfig | null>(() => reader.snapshot() ?? null);
+  const [draft, setDraft] = useState<EditableConfig | null>(() => config && editableConfig(config));
+  const [numbers, setNumbers] = useState<Record<string, string>>(() => config ? numericFields(config, 'models') : {});
   const [key, setKey] = useState('');
   const [usage, setUsage] = useState<AIAdminUsage | null>(null);
   const [queue, setQueue] = useState<AIQueueState | null>(null);
@@ -72,15 +72,15 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
   const leave = useUnsavedChanges(dirty, saving, '离开后，本页未保存的 AI 配置将不会保留。', 'ai-config-leave');
   useEffect(() => {onGuardChange(leave.request); return () => onGuardChange(null);}, [leave.request, onGuardChange]);
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
     setLoading(true); setError('');
-    void fetchAdminAIConfig(controller.signal).then(value => {
-      if (controller.signal.aborted) return;
+    void reader.read().then(value => {
+      if (!active) return;
       setConfig(value); setDraft(editableConfig(value));
       setNumbers(numericFields(value, 'models'));
-    }).catch(reason => {if (!controller.signal.aborted) setError(message(reason));}).finally(() => {if (!controller.signal.aborted) setLoading(false);});
-    return () => controller.abort();
-  }, [reload]);
+    }).catch(reason => {if (active) setError(message(reason));}).finally(() => {if (active) setLoading(false);});
+    return () => {active = false;};
+  }, [reader, reload]);
   useEffect(() => {
     if (section === 'models') return;
     const controller = new AbortController();
@@ -120,6 +120,7 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
       if (invalid) {setError(invalid); setValidationError(true); return;}
     }
     await run(async () => {
+      reader.clear();
       const value = structuredClone(draft[section]);
       let credentialUpdated = false;
       if (section === 'models') {
@@ -148,15 +149,25 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
     });
   };
   const readLatest = () => run(async () => {
-    const latest = await fetchAdminAIConfig();
+    reader.clear();
+    const latest = await reader.read();
     setConfig(latest);
     setDraft(current => current ? {...current,
       models: {...current.models, validated_models: latest.models.value.validated_models},
     } : current);
     setNotice('已读取最新版本，草稿已保留，请核对后保存。');
   });
-  if (loading && !config) return <WorkbenchLoading local title="正在读取 AI 配置…"/>;
-  if (!config || !draft) return <div className="workspace-detail-empty"><p role="alert">{error || 'AI 配置暂时不可用。'}</p><button className="secondary-button" type="button" onClick={() => setReload(value => value + 1)}>重新读取</button></div>;
+  const navigation = <><div className="ai-config__heading"><h2>AI 配置</h2><p>管理模型接入、预算和运行状态。</p></div>
+    <div className="ai-config__tabs" role="tablist" aria-label="AI 配置分类">{pages.map(item => <button key={item} id={`ai-config-tab-${sections[item]}`} type="button" role="tab" aria-selected={page === item} aria-controls="ai-config-panel" tabIndex={page === item ? 0 : -1} disabled={saving || !config} onClick={() => void changePage(item)} onKeyDown={event => {
+      const index = pages.indexOf(item);
+      const next = event.key === 'ArrowRight' ? pages[(index + 1) % pages.length] : event.key === 'ArrowLeft' ? pages[(index + pages.length - 1) % pages.length] : event.key === 'Home' ? pages[0] : event.key === 'End' ? pages[pages.length - 1] : null;
+      if (next) {event.preventDefault(); document.getElementById(`ai-config-tab-${sections[next]}`)?.focus();}
+    }}>{item}</button>)}</div></>;
+  if (!config || !draft) return <section className="ai-config">{navigation}
+    <div className="ai-config__scroll" id="ai-config-panel" role="tabpanel" aria-labelledby={`ai-config-tab-${section}`} aria-busy={loading}>
+      {loading ? <WorkbenchLoading local title="正在读取 AI 配置…"/> : <div className="workspace-detail-empty"><p role="alert">{error || 'AI 配置暂时不可用。'}</p><button className="secondary-button" type="button" onClick={() => setReload(value => value + 1)}>重新读取</button></div>}
+    </div>
+  </section>;
   const models = draft.models;
   const capabilities = config.model_capabilities;
   const allowed = capabilities.filter(model => models.enabled_models.includes(model.id));
@@ -181,12 +192,7 @@ export function AIConfigSettings({users, onBusy, onGuardChange}: {users: Managed
 
   return <section className="ai-config">
     {leave.confirmation}
-    {nested ? <div className="ai-config__subheading"><button type="button" className="ai-config__back" disabled={saving} onClick={returnToPage}><ArrowLeft size={16}/>返回{page}</button><h2 ref={subheading} tabIndex={-1}>{nestedTitle}</h2>{editingOverrides && <p>个人预算按月统计，可为指定员工单独设置。</p>}</div> : <><div className="ai-config__heading"><h2>AI 配置</h2><p>管理模型接入、预算和运行状态。</p></div>
-    <div className="ai-config__tabs" role="tablist" aria-label="AI 配置分类">{pages.map(item => <button key={item} id={`ai-config-tab-${sections[item]}`} type="button" role="tab" aria-selected={page === item} aria-controls="ai-config-panel" tabIndex={page === item ? 0 : -1} disabled={saving} onClick={() => void changePage(item)} onKeyDown={event => {
-      const index = pages.indexOf(item);
-      const next = event.key === 'ArrowRight' ? pages[(index + 1) % pages.length] : event.key === 'ArrowLeft' ? pages[(index + pages.length - 1) % pages.length] : event.key === 'Home' ? pages[0] : event.key === 'End' ? pages[pages.length - 1] : null;
-      if (next) {event.preventDefault(); document.getElementById(`ai-config-tab-${sections[next]}`)?.focus();}
-    }}>{item}</button>)}</div></>}
+    {nested ? <div className="ai-config__subheading"><button type="button" className="ai-config__back" disabled={saving} onClick={returnToPage}><ArrowLeft size={16}/>返回{page}</button><h2 ref={subheading} tabIndex={-1}>{nestedTitle}</h2>{editingOverrides && <p>个人预算按月统计，可为指定员工单独设置。</p>}</div> : navigation}
     <form className="ai-config__form" onSubmit={event => {event.preventDefault(); void save();}}>
       <div className="ai-config__scroll fading-scrollbar" style={{paddingBottom: nested ? 24 : 6}} ref={body} id="ai-config-panel" role={nested ? undefined : 'tabpanel'} tabIndex={0} aria-labelledby={nested ? undefined : `ai-config-tab-${section}`}>
         <fieldset disabled={saving}>
