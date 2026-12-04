@@ -40,15 +40,35 @@ test('performance budgets reject oversized, missing, negative and nonfinite meas
   assert.throws(()=>enforceMetrics({'bundle.one':-1},sample,'bundle.'),/Invalid/);
 });
 
+test('bundle warnings start at the threshold and a hard limit fails only above it',t=>{
+  const warn=t.mock.method(console,'warn',()=>{});
+  const metrics=Object.fromEntries(Object.keys(policy.limits).filter(id=>id.startsWith('bundle.')).map(id=>[id,0]));
+  for(const [id,threshold] of Object.entries<number>(policy.warnings)){
+    const measure=(kib:number)=>enforceMetrics({...metrics,[id]:kib},policy,'bundle.');
+    warn.mock.resetCalls();
+    measure(threshold-1/1024);
+    assert.equal(warn.mock.callCount(),0);
+    measure(threshold);
+    measure(policy.limits[id]);
+    assert.equal(warn.mock.callCount(),2);
+    assert.ok(String(warn.mock.calls[0].arguments[0]).includes(id));
+    assert.throws(()=>measure(policy.limits[id]+1/1024),/exceeds/);
+  }
+  warn.mock.resetCalls();
+  enforceMetrics({...metrics,'bundle.initialCssKiB':policy.limits['bundle.initialCssKiB']},policy,'bundle.');
+  assert.equal(warn.mock.callCount(),0);
+});
+
 test('performance workloads and new modules cannot evade measurement or silently relax limits',()=>{
   validatePolicy(policy,workbenches);
   assert.throws(()=>validatePolicy({...policy,fixture:{...policy.fixture,procurementRows:100}},workbenches),/fixed/);
   assert.throws(()=>validatePolicy({...policy,paginationModules:['procurement']},workbenches),/pagination/);
   assert.throws(()=>validatePolicy(policy,[...workbenches,{id:'finance',entry:'src/FinanceWorkbench.tsx'}]),/profile/);
-  const increased=structuredClone(policy);increased.limits['bundle.initialJsKiB']++;
+  const from=policy.limits['bundle.initialJsKiB'],to=from+1;
+  const increased=structuredClone(policy);increased.limits['bundle.initialJsKiB']=to;
   assert.throws(()=>validateBudgetChanges(increased,policy),/relaxed/);
-  assert.throws(()=>validateBudgetChanges(increased,policy,[{metric:'bundle.initialJsKiB',from:160,to:161,reason:'ok',evidence:'old pass'}]),/relaxed/);
-  const record={metric:'bundle.initialJsKiB',from:160,to:161,reason:'A reviewed dependency requirement changes the bounded initial load.',evidence:'Current before/after measured byte sizes and both CI report links.'};
+  assert.throws(()=>validateBudgetChanges(increased,policy,[{metric:'bundle.initialJsKiB',from,to,reason:'ok',evidence:'old pass'}]),/relaxed/);
+  const record={metric:'bundle.initialJsKiB',from,to,reason:'A reviewed dependency requirement changes the bounded initial load.',evidence:'Current before/after measured byte sizes and both CI report links.'};
   validateBudgetChanges(increased,policy,currentBudgetRevisions([record]));
   assert.throws(()=>validateBudgetChanges(increased,policy,currentBudgetRevisions([{...record,extra:'unrelated metadata'}, {metric:'bundle.totalJsKiB',from:380,to:390,reason:record.reason,evidence:record.evidence}],[record])),/relaxed/);
   validateBudgetChanges(increased,policy,currentBudgetRevisions([{...record,evidence:record.evidence+' Updated candidate measurement.'}],[record]));

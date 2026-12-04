@@ -40,11 +40,11 @@ try {
     await page.getByRole('tab',{name:'工作',exact:true}).click();
     await page.getByLabel('输入工作要求',{exact:true}).fill('H03 synthetic first goal');
     await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
-    await page.locator('.conversation-entry').filter({hasText:'H03 synthetic first goal'}).waitFor();
+    await page.locator('.conversation-entry[id^="message-"]').filter({hasText:'H03 synthetic first goal'}).waitFor();
     const first=await get('api/tasks');assert.equal(first.length,1);
     await page.getByLabel('输入工作要求',{exact:true}).fill('H03 synthetic supplement');
     await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
-    await page.locator('.conversation-entry').filter({hasText:'H03 synthetic supplement'}).waitFor();
+    await page.locator('.conversation-entry[id^="message-"]').filter({hasText:'H03 synthetic supplement'}).waitFor();
     const tasks=await get('api/tasks');assert.equal(tasks.length,1);assert.equal(tasks[0].id,first[0].id);
     await page.waitForFunction(()=>document.querySelector('.composer__submit')?.getAttribute('aria-busy')==='false');
     await page.getByRole('button',{name:'任务面板',exact:true}).click();
@@ -106,7 +106,7 @@ try {
     assert.equal((await get('api/conversations')).find(row=>row.id===conv.id).project_id,null);
     assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H03 after conflict');
     await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
-    await page.locator('.conversation-entry').filter({hasText:'H03 after conflict'}).waitFor();
+    await page.locator('.conversation-entry[id^="message-"]').filter({hasText:'H03 after conflict'}).waitFor();
     const afterConflict=await get('api/tasks');assert.equal(afterConflict.length,1);assert.equal(afterConflict[0].id,first[0].id);
     assert.ok((await get(`api/conversations/${conv.id}/messages`)).every(message=>message.task_id===first[0].id));
 

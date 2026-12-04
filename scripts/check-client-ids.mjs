@@ -26,12 +26,12 @@ import '/src/styles.css';
 const product={id:'test',code:'测试产品',name:'测试产品',source:'research',department:'测试',latest_cost:'4.99',inventory_cost:'5.10',status:'ready',special_allocation:false,source_version:'test'};
 window.submissions=[];
 function DraftComposer(){
-  const draft=useMessageDraft('id-check',{conversationId:null,projectId:null,mode:'chat'},async value=>{
+  const draft=useMessageDraft('id-check',{conversationId:null,projectId:null,mode:'chat'},async (value,stored)=>{
     window.submissions.push({message:value.content,key:value.key});
     if(window.submissions.length===1)throw new Error('synthetic lost acknowledgement');
-    return {};
+    stored('accepted-conversation');
   },()=>false);
-  return h(Composer,{projects:[],projectSaving:false,compact:true,mode:'聊天',value:draft.value,onChange:draft.setValue,onSubmit:draft.submit,busy:draft.busy});
+  return h(Composer,{projects:[],projectSaving:false,compact:true,mode:'聊天',value:draft.value,onChange:draft.setValue,onSubmit:()=>draft.submit(()=>{}),busy:draft.busy});
 }
 createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).get('kind')==='composer'
   ? h(DraftComposer)
@@ -91,7 +91,7 @@ try {
     await page.locator("textarea").fill("下一条消息");
     await send.click();
     const submissions = await page.evaluate(() => window.submissions);
-    assert.equal(submissions.length, 3);
+    assert.deepEqual(submissions.map(row => row.message), ["重试同一条消息", "重试同一条消息", "下一条消息"]);
     submissions.forEach(row => assert.match(row.key, uuid));
     assert.equal(submissions[0].key, submissions[1].key);
     assert.notEqual(submissions[1].key, submissions[2].key);

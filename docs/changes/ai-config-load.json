@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "缩短管理员 AI 配置的首次读取与切回等待。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/main.py",
+    "src/api.ts",
+    "src/components/AIConfigSettings.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "consumers": [
+    "api/main.py",
+    "src/components/SettingsDialog.tsx",
+    "src/components/AIConfigSettings.tsx"
+  ],
+  "permissions": "配置由系统管理员读取，关闭弹窗或切换账号时释放快照。",
+  "data": "诊断复用文件属性未变化的校验结果，执行任务时完整校验。用户凭据仍由服务端保管。",
+  "lifecycle": "先显示设置分类，悬停或键盘聚焦可预读，同一弹窗短时间切回共用结果。保存和主动重读时清空快照。",
+  "exits": "读取失败可重试，配置保存冲突保留草稿。",
+  "compatibility": "原配置及运行状态接口字段保持兼容，无数据库迁移。",
+  "recovery": "恢复对应前后端版本即可回退。",
+  "verification": {
+    "api": [
+      "tests/test_ai_queue.py::test_admin_settings_are_private_revisioned_and_credentials_never_return",
+      "tests/test_ai_runtime.py::test_diagnostic_file_hash_reuse_and_replacement",
+      "tests/test_ai_runtime.py::test_os_recovery_failure_keeps_uncertain_state_and_business_reads",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "ai-config-budget-conflict-and-queue-draft",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}

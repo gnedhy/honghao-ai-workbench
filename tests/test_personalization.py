@@ -33,13 +33,17 @@ def test_rule_api(workspace):
     assert client.patch('/api/personalization',json={'revision':saved['revision'],'memory_enabled':None}).status_code==422
     project=client.post('/api/projects',json={'title':'专用项目'}).json();path=f"/api/projects/{project['id']}/instructions"
     assert client.get(path).json()['effective_content']=='个人规则'
-    assert store.snapshot(actor_id=actor,mode='chat')['instructions']==''
-    assert store.snapshot(actor_id=actor,mode='work')['instructions']=='个人规则'
+    for mode in ('chat','work'):
+        assert store.snapshot(actor_id=actor,mode=mode)['instructions']=='个人规则'
+        assert store.snapshot(actor_id=actor,mode=mode,project_id=project['id'])['instructions']=='个人规则'
     assert client.put(path,json={'revision':0,'content':'  '}).status_code==422
     assert client.put(path,json={'revision':0,'content':'项目规则'}).status_code==200
-    assert store.snapshot(actor_id=actor,mode='work',project_id=project['id'])['instructions']=='项目规则'
+    for mode in ('chat','work'):
+        assert store.snapshot(actor_id=actor,mode=mode,project_id=project['id'])['instructions']=='项目规则'
     assert client.put(path,json={'revision':0,'content':None}).status_code==409
     assert client.put(path,json={'revision':1,'content':None}).json()['effective_content']=='个人规则'
+    for mode in ('chat','work'):
+        assert store.snapshot(actor_id=actor,mode=mode,project_id=project['id'])['instructions']=='个人规则'
     for name in ('bob','test-admin'):
         login(client,name)
         assert client.get('/api/personalization').json()['instructions']==''
@@ -189,7 +193,7 @@ def test_rule_files(workspace):
     with pytest.raises(WorkspaceConflictError,match='校验失败'): store.snapshot(actor_id=actor,mode='work')
     current_path.unlink()
     with pytest.raises(WorkspaceConflictError,match='缺失'): store.get(actor)
-    assert store.snapshot(actor_id=actor,mode='chat')['instructions']==''
+    with pytest.raises(WorkspaceConflictError,match='缺失'): store.snapshot(actor_id=actor,mode='chat')
 
 
 @pytest.mark.parametrize('directory', ['memories', 'memories_v2'])

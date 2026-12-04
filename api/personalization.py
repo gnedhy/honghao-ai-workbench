@@ -175,7 +175,7 @@ class PersonalizationStore:
             row=self._settings(db,actor_id)
             instructions, revision, source = '',0,'none'
             relative,digest,scope=None,None,'personal'
-            if mode=='work':
+            if mode in ('chat', 'work'):
                 relative,digest,revision,source=row['instructions_path'],row['instructions_sha256'],row['revision'],'personal'
                 if project_id:
                     self._project(db,actor_id,project_id)

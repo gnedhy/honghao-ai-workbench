@@ -188,7 +188,7 @@ export function Sidebar({loadHelpContent,
     const pinLabel=row.pinned?'取消置顶':'置顶',pinIcon=row.pinned?<PinOff size={14}/>:<Pin size={14}/>;
     return <div className="sidebar-conversation" key={row.id}>
     <button className={`${project?'project-thread':'conversation-row'}${active?' is-active':''}`} aria-current={active?'page':undefined} type="button" onClick={()=>openConversation(row.id,project)}>
-      <ScrollingTitle>{row.title}</ScrollingTitle>{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
+      <ScrollingTitle>{row.title}</ScrollingTitle>{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="sidebar-running run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
     </button>
     {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu side="right" label={`${row.title}会话操作`} value={row.project_id??''} display={<MoreHorizontal size={15}/>} className="ai-project-menu sidebar-conversation-menu"
       disabled={busy!==null} options={[{value:'rename',label:'重命名',icon:<Pencil size={14}/>},{value:'pin',label:pinLabel,icon:pinIcon},
