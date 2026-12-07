@@ -8,8 +8,8 @@ article.page { height:100%; overflow:auto; }
 .page :global(.admin-form-actions) button { min-height:38px; }
 .cue { padding:10px; border-top:1px solid var(--border); }
 .cue button { min-height:28px; }
-.transcript { max-width:960px; }
-.transcript ~ .ledger { max-width:1280px; }
+.transcript { min-width:0; }
+.transcript :is(audio,.cue p) { max-width:960px; }
 @media(max-width:768px) { table.effects { min-width:1048px; } }
 .effects th:nth-child(2) { width:112px; }
 .ledger table { table-layout:fixed; }
@@ -36,4 +36,28 @@ article.page { height:100%; overflow:auto; }
  .ledger table { min-width:650px; }
  .ledger th:first-child { width:27%; }
  .twoCols { gap:16px; }
+}
+
+table.issued { min-width:0; table-layout:fixed; }
+.issued th:first-child { width:45%; }
+.issued :is(th,td) { padding:9px 6px; overflow-wrap:anywhere; }
+.issued button { white-space:normal; overflow-wrap:anywhere; text-align:left; }
+.advanced > summary { cursor:pointer; }
+.advanced[open] > div { margin-top:12px; }
+.form > * { flex-shrink:0; min-width:0; }
+.form footer { margin-inline:0; bottom:0; }
+.personalForm { align-items:start; }
+.personalForm > div:first-child { display:grid; gap:6px; }
+.personalForm > div:first-child > details { width:100%; }
+.personalActions { display:flex; justify-content:flex-end; gap:8px; grid-column:1/-1; }
+@media(min-width:761px) and (max-width:1024px) {
+ .ledger table { min-width:0; }
+ .ledger th:first-child { width:45%; }
+ .records :is(th,td):nth-child(3), .tasks :is(th,td):nth-child(4) { display:none; }
+ .tasks th:nth-child(2) { width:22%; }
+ .ledger table :is(th,td) { padding-inline:6px; overflow-wrap:anywhere; }
+ .ledger table button { white-space:normal; overflow-wrap:anywhere; text-align:left; }
+}
+@media(max-width:760px) {
+ .page header:has(> div > h2) { align-items:flex-start; }
 }

@@ -167,9 +167,6 @@ def transition(cur, row, actor, level, data):
     if row["status"] not in states:
         invalid("当前状态不支持此操作")
     reason = data.reason.strip()
-    needs_reason = action in {"return","reopen","adjust","reschedule","retain","blocked","correct_progress","correct_blocked"}
-    if (needs_reason or action == "complete" and row["reviewer_id"]) and not reason:
-        invalid("请填写说明")
     changes = {}
     if action in {"dispatch","reassign"}:
         owner = data.owner_id if action == "reassign" else row["owner_id"]
@@ -206,6 +203,9 @@ def transition(cur, row, actor, level, data):
         destination = "acceptance" if row["reviewer_id"] else "done"
     elif action.startswith("correct_") and row["reviewer_id"] or action == "reopen" and not row["reviewer_id"]:
         invalid("此类完成事项不支持此操作")
+    needs_reason = action in {"return","reopen","adjust","retain","blocked","correct_progress","correct_blocked"}
+    if (needs_reason or action == "complete" and row["reviewer_id"]) and not reason:
+        invalid("请填写说明")
     if data.helper_id:
         if action not in {"blocked","correct_blocked"}:
             invalid("受阻反馈可请求协助")

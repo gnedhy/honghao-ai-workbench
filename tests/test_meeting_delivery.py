@@ -347,15 +347,26 @@ def test_automatic_notices_and_actionable_work(pilot):
     p=pilot
     tid=draft(p,mode="direct",review=False,due="2030-01-01T18:00")
     advance(p,"org",tid,"dispatch","active")
-    advance(p,"owner",tid,"reschedule","active",due="2030-01-04T18:00",reason="累计刚好三天")
+    advance(p,"owner",tid,"reschedule","active",due="2030-01-04T18:00")
     view=get(p,"org","/overview")
     assert tid not in view["mine"]
     kinds={n["kind"] for n in view["notifications"] if not n["read_at"]}
     assert {"rescheduled","briefing_ready"}<=kinds
     assert view["unread"]==len([n for n in view["notifications"] if not n["read_at"]])
     from tests.test_meetings import act
+    assert act(p,"owner",tid,"reschedule",due="2030-01-04T19:00").status_code == 422
     assert act(p,"owner",tid,"reschedule",due="2030-01-04T19:00",reason="累计超过三天").is_success
     assert "approve" in get(p,"org","/overview")["mine"][tid]
+
+
+def test_reschedule_notifies_other_organizers_only(pilot):
+    p=pilot
+    tid=draft(p,mode="direct",review=False,owner_id=p.ids["org"],due="2030-01-01T18:00")
+    advance(p,"manager",tid,"dispatch","active")
+    advance(p,"org",tid,"reschedule","active",due="2030-01-02T18:00")
+    for role in ("org","manager","second"):
+        notices=get(p,role,"/notifications")["notifications"]
+        assert sum(n["kind"]=="rescheduled" and n["task_id"]==tid for n in notices)==int(role!="org")
 
 
 def test_withdraw_races_and_hidden_history(pilot):

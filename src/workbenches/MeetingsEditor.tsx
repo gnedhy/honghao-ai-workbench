@@ -10,7 +10,7 @@ import sales from "./SalesWorkbench.module.css";
 import css from "./Meetings.module.css";
 import {Status} from "./MeetingsLedger";
 import {MeetingsTranscript} from "./MeetingsTranscript";
-import {actionNames,base,save,type Action,type Meeting,type Task,type TaskEvent,type Workspace} from "./meetingsModel";
+import {actionNames,base,dueHours,save,type Action,type Meeting,type Task,type TaskEvent,type Workspace} from "./meetingsModel";
 
 export type Editor = {kind:"import"} | {kind:"draft";record:Meeting;seq:number|null;task?:Task;bulk?:boolean} | {kind:"item";record:Meeting;task:Task;history:TaskEvent[];actions:Action[]} | {kind:"dispatch";tasks:Task[]} | {kind:"deleteMeeting";record:Meeting};
 export function MeetingsEditor({editor,data,actor,onClose,onSaved,onEdit}:{editor:Editor;data:Workspace;actor:string;onClose:()=>void;onEdit:(task:Task)=>Promise<void>;onSaved:(id?:string)=>Promise<void>}) {
@@ -94,7 +94,12 @@ export function MeetingsEditor({editor,data,actor,onClose,onSaved,onEdit}:{edito
       {missing&&<button type="button" className="secondary-button" onClick={async()=>{if(await leave.request())await onEdit(t);}}><PenLine size={14}/>补全分工</button>}
     </div>;
   });
-  else if(editor.kind==="draft") fields=<><section className={sales.drawerSection}><h3>引用原话（选填）</h3>{!task&&<WorkbenchOptionMenu label="引用原话" value={String(cue??"")} onSelect={v=>{setCue(v?Number(v):null);setDirty(true);}} options={[{value:"",label:"不引用原话"},...editor.record.cues.map(c=>({value:String(c.seq),label:c.speaker_label+" · "+c.words.slice(0,50)}))]}/>}<MeetingsTranscript record={editor.record} seq={cue}/></section>{editor.bulk?<label>每行一条分工<textarea required rows={7} value={title} onChange={e=>setTitle(e.target.value)}/></label>:<label>事项标题<input value={title} required maxLength={100} onChange={e=>setTitle(e.target.value)}/></label>}<div className={sales.quoteOverview}>{people("负责人",owner,v=>{setOwner(v);if(v===reviewer)setReviewer("");})}{people("验收人",reviewer,setReviewer,owner)}</div>{deadline}<div className={research.ownerField}><span>承接方式</span><WorkbenchOptionMenu label="承接方式" value={mode} options={[{value:"confirm",label:"先确认承接"},{value:"direct",label:"直接执行"}]} onSelect={changeOption(setMode)}/></div></>;
+  else if(editor.kind==="draft") {
+    const advanced=<>{people("验收人",reviewer,setReviewer,owner)}<div className={research.ownerField}><span>承接方式</span><WorkbenchOptionMenu label="承接方式" value={mode} options={[{value:"confirm",label:"先确认承接"},{value:"direct",label:"直接执行"}]} onSelect={changeOption(setMode)}/></div></>;
+    fields=<>{editor.bulk?<label>每行一条分工<textarea required rows={7} value={title} onChange={e=>setTitle(e.target.value)}/></label>:<label>事项标题<input value={title} required maxLength={100} onChange={e=>setTitle(e.target.value)}/></label>}{people("负责人",owner,v=>{setOwner(v);if(v===reviewer)setReviewer("");})}{deadline}
+      {editor.bulk?<details className={css.advanced}><summary>更多选项</summary>{advanced}</details>:advanced}
+      <section className={sales.drawerSection}><h3>引用原话（选填）</h3>{!task&&<WorkbenchOptionMenu label="引用原话" value={String(cue??"")} onSelect={v=>{setCue(v?Number(v):null);setDirty(true);}} options={[{value:"",label:"不引用原话"},...editor.record.cues.map(c=>({value:String(c.seq),label:c.speaker_label+" · "+c.words.slice(0,50)}))]}/>}<MeetingsTranscript record={editor.record} seq={cue}/></section></>;
+  }
   else fields=<><div className={sales.quoteOverview}><div><span>事项状态</span><div><Status task={editor.task}/></div></div>{[
     ["负责人",editor.task.owner],["截止时间",editor.task.due?.slice(0,16).replace("T"," ")],["初始截止", (editor.task.initial_due?.slice(0,16).replace("T"," ")??"缺基准")+(editor.history.some(e=>e.kind==="approve"||e.kind==="reschedule")?" · 改过期":"")],["验收人",editor.task.reviewer],
     ["协助人",data.members.find(m=>m.id===editor.task.helper_id)?.display_name],["来源会议",editor.record.title]
@@ -104,7 +109,7 @@ export function MeetingsEditor({editor,data,actor,onClose,onSaved,onEdit}:{edito
     {editor.task.proposed_due&&<p>建议截止时间 {editor.task.proposed_due.replace("T"," ")}</p>}
     {action&&<><h3>{action==="correct_progress"?"重新打开":actionNames[action]}</h3>{action==="correct_progress"&&<WorkbenchOptionMenu label="重新打开为" value={reopenBlocked?"blocked":"active"} options={[{value:"active",label:"进行中"},{value:"blocked",label:"受阻"}]} onSelect={v=>{setReopenBlocked(v==="blocked");setDirty(true);}}/>}{action==="reassign" && people("新负责人",owner,setOwner,reviewer)}{changingDue&&deadline}
       {requestingHelp&&people("请人协助",helper,setHelper,actor)}
-      <label>说明{(action==="progress"||action==="complete"&&!task?.reviewer_id)?"（选填）":""}<textarea autoFocus value={reason} maxLength={1500} onChange={e=>setReason(e.target.value)}/></label></>}
+      <label>说明{(action==="progress"||action==="complete"&&!task?.reviewer_id||action==="reschedule"&&Math.abs(dueHours(task?.initial_due,due))<=72)?"（选填）":""}<textarea autoFocus required={action==="reschedule"&&!(Math.abs(dueHours(task?.initial_due,due))<=72)} value={reason} maxLength={1500} onChange={e=>setReason(e.target.value)}/></label></>}
   </>;
   const primary=editor.kind==="item"?["accept","approve","pass","complete","progress","reopen"].find(a=>editor.actions.includes(a as Action)):null;
   const actions=editor.kind==="item"?editor.actions.filter(a=>a!=="adjust"&&a!=="correct_blocked").sort((a,b)=>Number(a===primary)-Number(b===primary)):[];

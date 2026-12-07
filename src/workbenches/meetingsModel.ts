@@ -11,6 +11,11 @@ export type Member = {id:string;display_name:string;access_level:number};
 export type Task = {id:string;meeting_id:string;title:string;owner_id:string|null;reviewer_id:string|null;owner:string|null;reviewer:string|null;due:string|null;initial_due?:string|null;mode:"direct"|"confirm";status:keyof typeof statusNames;version:number;cue_seq:number|null;proposed_due:string|null;helper_id:string|null};
 export type Workspace = {meetings:RecordInfo[];members:Member[];tasks:Task[]};
 export type TaskEvent = {kind:string;actor:string;at:string;payload:{reason?:string;due?:string;status?:keyof typeof statusNames}};
+// Meeting deadlines are wall-clock values in the same business timezone.
+export function dueHours(initial:string|null|undefined,candidate:string|null|undefined) {
+  if (!initial || !candidate) return NaN;
+  return (Date.parse(candidate.slice(0,19)+"Z")-Date.parse(initial.slice(0,19)+"Z"))/3600000;
+}
 export function save(path:string, method:string, body:unknown) {
   return fetchJson(base+path,workspaceJson(method,body));
 }

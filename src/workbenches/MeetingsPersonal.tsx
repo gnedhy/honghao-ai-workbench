@@ -3,7 +3,7 @@ import {fetchJson} from "../api";
 import {DashboardPanel,PageState,WorkbenchLoading} from "../components/WorkbenchLayout";
 import {WorkbenchOptionMenu} from "../components/WorkbenchMenus";
 import {Heading} from "./MeetingsLedger";
-import {actionNames,base,save,statusNames,type Task,type Action} from "./meetingsModel";
+import {actionNames,base,dueHours,save,statusNames,type Task,type Action} from "./meetingsModel";
 import css from "./Meetings.module.css";
 import styles from "../components/WorkbenchSurface.module.css";
 
@@ -36,18 +36,23 @@ function OwnDetail({task,reload}:{task:OwnTask;reload:()=>Promise<void>}){
   const [action,setAction]=useState<Action>(actions.includes("complete")?"complete":actions[0]);
   const [reason,setReason]=useState(""),[due,setDue]=useState(task.due?.slice(0,16)??"");
   const [block,setBlock]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
-  const required=!(action==="progress"||action==="accept"||action==="complete"&&!task.needs_review);
+  const canDelay=actions.includes("reschedule");
+  const remaining=Math.max(0,72-dueHours(task.initial_due,task.due));
+  const delayHint=Number.isFinite(remaining)?"免审批还可推迟 "+Math.floor(remaining/24)+" 天"+(remaining%24?" "+remaining%24+" 小时":""):"缺少最初截止时间，改期需审批";
+  const instant=Math.abs(dueHours(task.initial_due,due))<=72;
+  const required=!(action==="reschedule"&&instant||action==="progress"||action==="accept"||action==="complete"&&!task.needs_review);
   async function submit(){
     setBusy(true);setError("");
     try{await save("/tasks/"+task.id+"/transition","POST",{version:task.version,action:action==="correct_progress"&&block?"correct_blocked":action,reason,...(action==="reschedule"?{due}:{})});await reload();}
     catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
-  return <DashboardPanel><Heading title={task.title}/><p>{statusNames[task.status]} · 截止 {task.due?.slice(0,16).replace("T"," ")}</p>{task.quote&&<blockquote>{task.quote}</blockquote>}
-    {actions.length>0&&<form className="admin-form-grid" onSubmit={e=>{e.preventDefault();void submit();}}>
-      <WorkbenchOptionMenu label="处理方式" value={action} onSelect={v=>setAction(v as Action)} options={actions.map(value=>({value,label:value==="correct_progress"?"重新打开":actionNames[value]}))}/>
+  return <DashboardPanel><Heading title={task.title}/><p>{statusNames[task.status]} · 截止 {task.due?.slice(0,16).replace("T"," ")}</p>{canDelay&&<p>{delayHint} · {task.needs_review?"完成后需验收":"完成后无需验收"}</p>}{task.quote&&<blockquote>{task.quote}</blockquote>}
+    {actions.length>0&&<form className={"admin-form-grid "+css.personalForm} onSubmit={e=>{e.preventDefault();void submit();}}>
+      {action!=="reschedule"&&<div><span>处理方式</span><WorkbenchOptionMenu label="处理方式" value={action} onSelect={v=>setAction(v as Action)} options={actions.filter(a=>a!=="reschedule").map(value=>({value,label:value==="correct_progress"?"重新打开":actionNames[value]}))}/></div>}
       {action==="correct_progress"&&<label>重新打开为<select value={block?"blocked":"active"} onChange={e=>setBlock(e.target.value==="blocked")}><option value="active">进行中</option><option value="blocked">受阻</option></select></label>}
-      {action==="reschedule"&&<label>新的截止时间<input type="datetime-local" required step={3600} value={due} onChange={e=>setDue(e.target.value)}/>最初截止 {task.initial_due?.slice(0,16).replace("T"," ")??"缺基准，需审批"}</label>}
+      {action==="reschedule"&&<label>新的截止时间<input type="datetime-local" required step={3600} value={due} onChange={e=>setDue(e.target.value)}/>最初截止 {task.initial_due?.slice(0,16).replace("T"," ")??"缺基准"} · {instant?"直接生效":"需要审批"}</label>}
       <label>说明{required?"":"（选填）"}<textarea maxLength={1500} required={required} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-      <button className="primary-button" disabled={busy}>{action==="correct_progress"?"重新打开":actionNames[action]}</button></form>}
+      <div className={css.personalActions}>{canDelay&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>setAction(action==="reschedule"?(actions.includes("complete")?"complete":actions[0]):"reschedule")}>{action==="reschedule"?"返回":"推迟"}</button>}
+      <button className="primary-button" disabled={busy}>{action==="reschedule"?(instant?"确认改期":"申请改期"):action==="correct_progress"?"重新打开":actionNames[action]}</button></div></form>}
     {error&&<p role="alert">{error} <button onClick={()=>void reload()}>重新加载</button></p>}</DashboardPanel>;
 }
