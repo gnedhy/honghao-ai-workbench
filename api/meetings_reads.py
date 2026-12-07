@@ -21,7 +21,7 @@ def access(url: str, request: Request, *, write=False, minimum=2):
     with transaction(url, write=write) as connection, connection.cursor(row_factory=dict_row) as cur:
         user = cur.execute("""
             SELECT u.is_active,u.disabled_workbenches,s.access_level FROM identity_users u
-            LEFT JOIN identity_user_scopes s ON s.user_id=u.id AND s.scope_id='meetings'
+            LEFT JOIN meeting_eligible_recipient s ON s.id=u.id
             WHERE u.id=%s""", (actor,)).fetchone()
         if not user or not user["is_active"]:
             raise HTTPException(401, "账号已停用")
@@ -41,21 +41,37 @@ def meeting(cur, meeting_id):
 
 
 def members(cur):
-    return cur.execute("SELECT id,display_name FROM meeting_eligible_recipient ORDER BY _order").fetchall()
+    return cur.execute("SELECT id,display_name,access_level FROM meeting_eligible_recipient ORDER BY _order").fetchall()
 
 
-def task(cur, task_id, level, *, version=None):
+def task(cur, task_id, level, *, actor=None, version=None):
     row = cur.execute("""
         SELECT t.*,m.project_id FROM meeting_task t JOIN meeting m ON m.id=t.meeting_id
         WHERE t.id=%s AND m.deleted_at IS NULL""", (task_id,)).fetchone()
     if not row:
         raise HTTPException(404, "事项不存在")
     require(row["project_id"] == PILOT and (row["status"] != "draft" or level >= 3))
+    if level == 1:
+        require(actor == row["owner_id"] and row["status"] != "draft")
     if row["deleted_at"] is not None:
         if version is not None and version != row["version"]:
             raise HTTPException(409, "草稿已删除，请重新加载")
         raise HTTPException(404, "事项不存在")
     return row
+
+
+def personal_tasks(cur, actor, tid=None):
+    from api.meetings_tasks import available_actions
+    rows = cur.execute("""SELECT t.id,t.title,t.status,t.due,t.initial_due,t.mode,t.version,t.owner_id,t.reviewer_id,
+            t.proposed_due,t.reviewer_id IS NOT NULL AS needs_review,c.words AS quote
+        FROM meeting_task t JOIN meeting m ON m.id=t.meeting_id
+        LEFT JOIN meeting_cue c ON (c.meeting_id,c.seq)=(t.cue_meeting_id,t.cue_seq)
+        WHERE m.project_id=%s AND m.deleted_at IS NULL AND t.deleted_at IS NULL
+          AND t.status<>'draft' AND t.owner_id=%s AND (%s::text IS NULL OR t.id=%s) ORDER BY t.due,t.id""",(PILOT,actor,tid,tid)).fetchall()
+    for row in rows:
+        row["actions"] = available_actions(row,actor,1)
+        del row["owner_id"], row["reviewer_id"]
+    return rows
 
 
 def history(cur, task_id):

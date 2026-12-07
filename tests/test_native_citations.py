@@ -15,3 +15,4 @@ def test_native_search_keeps_internal_and_offline_queries_out_of_web_tool():
     assert public_search('请联网搜索官方发布日')
     assert not public_search('查采购台账，不要联网搜索')
     assert not public_search('请联网查 CRM 客户资料')
+    assert not public_search('搜索官网并与我们的销售报价比较')

@@ -19,6 +19,20 @@ from mcp.client.streamable_http import streamable_http_client
 SERVERS = (("honghao-crm", "CRM", "客户业务信息"), ("honghao-mes", "MES", "生产执行信息"))
 
 
+class UpstreamHTTPError(Exception):
+    def __init__(self, status_code):
+        self.status_code = status_code
+        super().__init__(f'HTTP {status_code}')
+
+
+async def _check_post_response(response):
+    # Surface this POST's status before the MCP SDK replaces it with a generic JSON-RPC error.
+    # Event streams and session teardown are independent of the business read.
+    status = response.status_code
+    if response.request.method == 'POST' and (status in (401, 403) or 500 <= status <= 599):
+        raise UpstreamHTTPError(status)
+
+
 def configured_servers():
     path = os.environ.get("HONGHAO_MCP_CONFIG")
     try:
@@ -37,7 +51,8 @@ async def service_session(config):
         raise ValueError("Unsupported MCP transport")
     headers = {"Authorization": config["headers"]["Authorization"]}
     async with asyncio.timeout(12), httpx2.AsyncClient(
-        headers=headers, follow_redirects=False, trust_env=False, timeout=8
+        headers=headers, follow_redirects=False, trust_env=False, timeout=8,
+        event_hooks={'response': [_check_post_response]},
     ) as client:
         async with streamable_http_client(url, http_client=client) as (reader, writer):
             async with ClientSession(reader, writer) as session:

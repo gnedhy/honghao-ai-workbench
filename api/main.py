@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import ExitStack, asynccontextmanager, suppress
+from hashlib import sha256
 from pathlib import Path
 import psycopg
 from api.postgres import transaction
@@ -15,7 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from api.authorization import AuthorizationStore
+from api.authorization import AuthorizationStore, meeting_access_level
 from api.feedback import FeedbackStore, create_feedback_router
 from api.workspace_files import FileValidationError, create_files_router
 from api.mcp_connections import create_mcp_router
@@ -269,6 +270,7 @@ class ProjectSubmission(ProjectCreate):
     submission_key: UUID | None = None
     icon: ProjectIcon = 'folder'
     color: ProjectColor = 'blue'
+    instructions: str | None = Field(default=None, max_length=16000)
 
 
 class ProjectUpdate(ProjectCreate):
@@ -657,7 +659,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             if module_id == "workbench" and user:
                 scope = request.url.path.removeprefix("/api/workbenches/").split("/", 1)[0]
                 if scope == "meetings":
-                    if scope in user["disabled_workbenches"] or user["scope_levels"].get(scope, 0) < 2:
+                    if not meeting_access_level(user["scope_levels"], user["disabled_workbenches"]):
                         response = JSONResponse(status_code=403, content={"detail": "当前账号未获会议工作台使用权"})
                     elif runtime_settings.workbench_modes[scope] != "active" or runtime_settings.module_modes["workbench"] != "active":
                         return JSONResponse(status_code=404, content={"detail": "会议工作台未启用"})
@@ -1100,7 +1102,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         return [
             WorkbenchStatusResponse(id=workbench_id, mode=runtime_settings.workbench_modes[workbench_id])
             for workbench_id in WORKBENCH_IDS
-            if authorization.can_access_workbench(
+            if (workbench_id == "meetings" and meeting_access_level(user["scope_levels"], user["disabled_workbenches"])) or authorization.can_access_workbench(
                 user["is_system_admin"], user["scope_levels"], workbench_id, user["disabled_workbenches"]
             )
         ]
@@ -1242,7 +1244,15 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             module_id = module_for_api_path(request.url.path)
             if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method, ai_enabled=actor["ai_enabled"]):
                 raise HTTPException(status_code=403, detail="Permission denied")
-            return ProjectResponse(**request.app.state.database.create_project(project.title, actor_id=actor["id"], submission_key=str(project.submission_key) if project.submission_key else None, icon=project.icon, color=project.color))
+            instructions = project.instructions if project.instructions and project.instructions.strip() else None
+            created = request.app.state.database.create_project(
+                project.title, actor_id=actor["id"], submission_key=str(project.submission_key) if project.submission_key else None,
+                icon=project.icon, color=project.color,
+                instructions_digest=sha256(instructions.encode()).hexdigest() if instructions and project.submission_key else None,
+            )
+            if created['created_now'] and instructions:
+                ai_runtime.personalization.save_project(actor["id"], created['id'], 0, instructions)
+            return ProjectResponse(**created)
 
     @app.get("/api/projects", response_model=list[ProjectResponse])
     def list_projects(request: Request) -> list[ProjectResponse]:
@@ -1338,11 +1348,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         require_system_admin(request)
         from api.ai_control import MODELS, EFFORTS, MODEL_OUTPUT_WINDOW
         state = ai_runtime.control.config()
-        try:
-            config = ai_runtime._config()
-        except (RuntimeBlocked, OSError, ValueError):
-            config = {}
-        state.update(credential=ai_runtime.control.key_status(config.get('key_file')),runtime=ai_runtime.status(),model_capabilities=[
+        runtime_status, key_file = ai_runtime.inspect_configuration()
+        state.update(credential=ai_runtime.control.key_status(key_file),runtime=runtime_status,model_capabilities=[
             {'id':model,'name':'DeepSeek Flash' if model==MODELS[0] else 'DeepSeek Pro',
              'validated':model in state['models']['value']['validated_models'], 'context_window':1048576,
              'provider_max_output_tokens':MODEL_OUTPUT_WINDOW,'output_tokens':MODEL_OUTPUT_WINDOW,

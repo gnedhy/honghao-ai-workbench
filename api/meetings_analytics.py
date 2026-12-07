@@ -39,6 +39,8 @@ def task_history(row, events, cutoff):
         elif kind == "reassign":
             by_owner[owner]["reassignments"] += 1
             owner, due = data["owner_id"], data.get("due") or due
+        elif kind == "reschedule":
+            due = data["due"]
         elif kind == "adjust":
             by_owner[owner]["adjustments"] += 1
             proposed = data.get("due")

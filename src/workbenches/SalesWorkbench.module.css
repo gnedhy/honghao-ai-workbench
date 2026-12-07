@@ -222,3 +222,6 @@
  .editorRowMain { grid-template-columns:1fr; gap:8px; }
  .editorQuote { display:flex; align-items:center; justify-content:space-between; }
 }
+
+:global(.workbench-detail) .statusTag { padding:0; gap:5px; background:none; }
+.statusTag::before { content:""; width:6px; height:6px; flex:none; border-radius:50%; background:currentColor; }

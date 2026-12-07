@@ -71,7 +71,7 @@ def test_meeting_overview_visible_work(pilot, monkeypatch):
     pending, adjustment, blocked, acceptance, closed, shared = [draft(p) for _ in range(6)]
     for tid in (pending, adjustment, blocked, acceptance, closed):
         advance(p, "org", tid, "dispatch", "pending")
-    advance(p, "owner", adjustment, "adjust", "adjustment", due="2026-12-11T10:00", reason="合成调整")
+    advance(p, "owner", adjustment, "adjust", "adjustment", due="2026-12-15T10:00", reason="合成调整")
     for tid in (blocked, acceptance, closed):
         advance(p, "owner", tid, "accept", "active")
     advance(p, "owner", blocked, "blocked", "blocked", reason="待补资料", helper_id=p.ids["review"])
@@ -84,7 +84,7 @@ def test_meeting_overview_visible_work(pilot, monkeypatch):
     for actor, expected in {
         "org": {adjustment: ["approve"], shared: ["dispatch"]},
         "manager": {adjustment: ["approve"], shared: ["dispatch"]},
-        "owner": {pending: ["accept", "due_soon"], blocked: ["overdue"], acceptance: ["overdue"], adjustment: ["overdue"]},
+        "owner": {pending: ["accept", "due_soon"], blocked: ["overdue"]},
         "review": {blocked: ["help"], acceptance: ["pass"]},
     }.items():
         view = p.clients[actor].get(BASE+"/overview").json()
@@ -136,10 +136,11 @@ def test_meeting_state_matrix(pilot):
     tid=draft(p)
     advance(p,"org",tid,"dispatch","pending")
     assert p.clients["org"].delete(BASE+"/records/"+p.mid).status_code==422
-    advance(p,"owner",tid,"adjust","adjustment",due="2026-12-09T11:00",reason="需要复核")
+    advance(p,"owner",tid,"adjust","adjustment",due="2026-12-14T11:00",reason="需要复核")
     advance(p,"org",tid,"retain","pending",reason="保留原期")
-    advance(p,"owner",tid,"adjust","adjustment",due="2026-12-09T11:00",reason="需要复核")
-    assert advance(p,"org",tid,"approve","active")["due"].startswith("2026-12-09T11:00")
+    advance(p,"owner",tid,"adjust","adjustment",due="2026-12-14T11:00",reason="需要复核")
+    assert advance(p,"org",tid,"approve","pending")["due"].startswith("2026-12-14T11:00")
+    advance(p,"owner",tid,"accept","active")
     assert act(p,"owner",tid,"accept").status_code==422
     advance(p,"owner",tid,"blocked","blocked",reason="待资料",helper_id=p.ids["observer"])
     advance(p,"owner",tid,"progress","active",reason="已收到")
@@ -240,8 +241,8 @@ def test_adjustment_requires_another_organizer(pilot, owner):
     endpoint = BASE + "/tasks/" + tid
     advance(p, "org", tid, "dispatch", "pending")
     advance(p, owner, tid, "reassign", "pending", owner_id=p.ids[owner])
-    proposed = "2026-12-09T11:00"
-    for decision, destination in [("retain", "pending"), ("approve", "active")]:
+    proposed = "2026-12-14T11:00"
+    for decision, destination in [("retain", "pending"), ("approve", "pending")]:
         advance(p, owner, tid, "adjust", "adjustment", due=proposed, reason="调整截止时间")
         before = p.clients[owner].get(endpoint).json()
         assert {"approve", "retain"}.isdisjoint(before["actions"])
@@ -253,6 +254,7 @@ def test_adjustment_requires_another_organizer(pilot, owner):
         after = advance(p, "second", tid, decision, destination, reason="独立复核")
         assert after["due"] == (before["due"] if decision == "retain" else before["proposed_due"])
         assert after["proposed_due"] is None
+    advance(p, owner, tid, "accept", "active")
     advance(p, owner, tid, "progress", "active", reason="继续执行")
 
 
@@ -445,7 +447,7 @@ def test_meeting_analytics_six_histories(pilot):
 
 
 def test_meeting_legacy_dispatch_snapshot(pg_targets):
-    script=(Path(__file__).parents[1]/"api/migrations/postgresql/0056_meeting_dispatch_baseline.sql").read_text(encoding="utf-8")
+    script=(Path(__file__).parents[1]/"api/migrations/postgresql/0058_meeting_dispatch_baseline.sql").read_text(encoding="utf-8")
     with transaction(pg_targets[1],write=True) as db:
         # Shadow all three relations to execute the unmodified upgrade against pre-0056 shapes.
         db.execute("CREATE TEMP TABLE identity_users (id text PRIMARY KEY)")
@@ -491,3 +493,43 @@ def test_meeting_analytics_project_boundary_and_reopened_clock(pilot):
         if route=="tasks":
             s=resp.json()["project"]
             assert (s["issued"],s["closed"],s["eligible"],s["blocked"],s["blocked_seconds"])==(1,0,0,1,12*3600)
+
+
+def test_participant_scope_and_optional_sources(pilot):
+    p=pilot
+    org=p.clients["org"]
+    actor=p.clients["other"]
+    path=BASE+"/records/"+p.mid+"/drafts/batch"
+    items=[{"title":"准备清单","owner_id":p.ids["other"],"cue_seq":1},{"title":"登记反馈","owner_id":p.ids["other"]}]
+    before=len(org.get(BASE).json()["tasks"])
+    bad=org.post(path,json={"items":[items[0],{**items[1],"cue_seq":999}]})
+    assert bad.status_code==422 and "第 2 行" in bad.text
+    assert len(org.get(BASE).json()["tasks"])==before
+    response=org.post(path,json={"items":items})
+    assert response.is_success,response.text
+    ids=[r["id"] for r in response.json()["items"]]
+    assert actor.get(BASE+"/mine").json()["tasks"]==[]
+    assert org.post(BASE+"/drafts/dispatch",json=response.json()).is_success
+    mine=actor.get(BASE+"/mine").json()["tasks"]
+    assert {r["quote"] for r in mine}=={"落实交付",None}
+    row=actor.get(BASE+"/tasks/"+ids[0]).json()
+    assert row["due"]=="2026-12-06T18:00:00" and row["mode"]=="direct"
+    assert not {"meeting_id","history","owner_id","reviewer_id"} & row.keys()
+    for path in ("","/overview","/records/"+p.mid,"/records/"+p.mid+"/audio","/analytics/tasks","/analytics/tasks/people","/analytics/meetings","/briefings"):
+        assert_denied(p,"other","GET",BASE+path)
+    bid=org.get(BASE+"/briefings").json()["current_briefing_id"]
+    assert_denied(p,"other","GET",BASE+"/briefings/"+bid+"/evidence/0")
+    foreign=draft(p,mode="direct")
+    advance(p,"org",foreign,"dispatch","active")
+    assert_denied(p,"other","GET",BASE+"/tasks/"+foreign)
+    assert act(p,"other",ids[0],"complete").is_success
+    assert act(p,"other",ids[0],"correct_blocked",reason="需协助").is_success
+    assert act(p,"other",ids[0],"reschedule",due="2026-12-11T18:00",reason="待补资料").is_success
+    restored=advance(p,"org",ids[0],"approve","blocked")
+    assert restored["initial_due"]=="2026-12-06T18:00:00"
+    advance(p,"org",ids[0],"reassign","active",owner_id=p.ids["owner"])
+    assert_denied(p,"other","GET",BASE+"/tasks/"+ids[0])
+    assert all(n["task_id"]==ids[1] for n in actor.get(BASE+"/notifications").json()["notifications"])
+    with transaction(p.url,write=True) as db:
+        db.execute("UPDATE identity_users SET disabled_workbenches=ARRAY['sales'] WHERE id=%s",(p.ids["other"],))
+    assert_denied(p,"other","GET",BASE+"/mine")

@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, ChevronRight, Database, FlaskConical, ShieldCh
 import { useEffect } from "react";
 import { TopBar, type ScreenChromeProps } from "../components/TopBar";
 import { WorkbenchModuleSlot } from "../workbenches/WorkbenchModuleSlot";
+import {meetingLevel} from "../moduleAccess";
 import { MEETINGS_PAGE_LABELS, type MeetingsPage, PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, type ResearchPage, type SalesPage, type CurrentUser, type ProcurementPage, type WorkbenchId, type WorkbenchStatus } from "../types";
 
 
@@ -52,7 +53,7 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
 
   return (
     <main className="app-main">
-      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" title="返回工作台首页" onClick={() => onOpenedWorkbenchIdChange(null)}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : opened === "meetings" ? MEETINGS_PAGE_LABELS[meetingsPage] : subtitle} tabs={null} contextEnabled={false} />
+      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" title="返回工作台首页" onClick={() => onOpenedWorkbenchIdChange(null)}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : opened === "meetings" ? (meetingLevel(currentUser)===1?"我的事":MEETINGS_PAGE_LABELS[meetingsPage]) : subtitle} tabs={null} contextEnabled={false} />
       <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
         {!opened && <aside className="workspace-list-panel workbench-index">
           <div className="workspace-panel-title">

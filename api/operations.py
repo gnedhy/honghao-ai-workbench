@@ -145,7 +145,7 @@ def _table_evidence(db, source_path_map: dict[str, str] | None = None, *, includ
                 order_columns = {
                     'meeting_project': ('id',), 'meeting': ('id',), 'meeting_cue': ('meeting_id','seq'),
                     'meeting_notification': ('id',), 'meeting_briefing': ('id',),
-                    'meeting_task': ('id',), 'meeting_task_event': ('id',),
+                    'meeting_briefing_withdrawal': ('briefing_id',), 'meeting_task': ('id',), 'meeting_task_event': ('id',),
                     'ai_reply_work_contexts': ('conversation_id',),
                     'ai_reply_work_sources': ('conversation_id', 'query_id'),
                 }.get(table, ('_order',))

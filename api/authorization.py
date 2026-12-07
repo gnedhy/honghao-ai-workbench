@@ -24,6 +24,15 @@ FIELD_CATALOG: tuple[tuple[str, str, str, str], ...] = (
     ("management.operating_summary", "总经办", "经营汇总", "跨部门确认数据形成的经营汇总"),
 )
 
+def meeting_access_level(scopes, paused):
+    if "meetings" in paused:
+        return 0
+    if "meetings" in scopes:
+        return scopes["meetings"] if scopes["meetings"] >= 2 else 0
+    return int(any(scopes.get(k, 0) >= 2 and k not in paused
+                   for k in WORKBENCH_SCOPE_IDS if k != "meetings"))
+
+
 def can_use_mcp_service(scope_levels: dict[str, int], service: str) -> bool:
     return all(scope_levels.get(scope, 0) >= 2 for scope in ("plugins", "mcp", service))
 

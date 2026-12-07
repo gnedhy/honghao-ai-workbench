@@ -47,9 +47,9 @@ def test_deadline_rounds_and_recipients(pilot):
     for role in ("org","second","manager"):
         assert [n["kind"] for n in notifications(p,role,tid)]==["overdue_escalate"]
 
-    new_due = due+timedelta(days=3)
+    new_due = due+timedelta(days=4)
     advance(p,"owner",tid,"adjust","adjustment",due=new_due.replace(tzinfo=None).isoformat(),reason="调整")
-    advance(p,"org",tid,"approve","active")
+    advance(p,"org",tid,"approve","pending")
     assert parallel_scan(new_due-timedelta(days=1))==[0,1]
     advance(p,"org",tid,"reassign","pending",owner_id=p.ids["second"])
     assert parallel_scan(new_due)==[0,1]
@@ -109,7 +109,8 @@ def test_event_notifications_and_atomic_read(pilot, monkeypatch):
     tid = draft(p)
     advance(p,"org",tid,"dispatch","pending")
     advance(p,"owner",tid,"adjust","adjustment",due="2030-01-01T08:00",reason="调整")
-    advance(p,"org",tid,"approve","active")
+    advance(p,"org",tid,"approve","pending")
+    advance(p,"owner",tid,"accept","active")
     advance(p,"owner",tid,"blocked","blocked",helper_id=p.ids["observer"],reason="求助")
     advance(p,"owner",tid,"complete","acceptance",reason="提交")
     advance(p,"review",tid,"return","active",reason="补充")
@@ -217,6 +218,15 @@ def add_meeting(p, title):
     return response.json()
 
 
+def legacy_suggestion(p, source):
+    with transaction(p.url,write=True) as db:
+        bid=str(uuid4())
+        version=db.execute("""INSERT INTO meeting_briefing(id,project_id,version,window_from,window_to,sections,evidence,source_hash)
+          SELECT %s,project_id,(SELECT max(version)+1 FROM meeting_briefing),window_from,window_to,sections,evidence,%s
+          FROM meeting_briefing WHERE id=%s RETURNING version""",(bid,bid,source["id"])).fetchone()[0]
+        return {"id":bid,"version":version}
+
+
 def publish(p, role, proposal, expected):
     return p.clients[role].post(BASE+"/briefings/"+proposal["id"]+"/publish",
         json={"version":proposal["version"],"expected_current_version":expected})
@@ -225,17 +235,16 @@ def publish(p, role, proposal, expected):
 def test_briefing_sources_history_and_permissions(pilot):
     p = pilot
     first, = get(p,"org","/briefings")["briefings"]
-    assert first["version"] == 1 and first["status"] == "suggested"
-    assert get(p,"owner","/briefings")["briefings"] == []
-    for role in ("org","second","manager"):
+    assert first["version"] == 1 and first["status"] == "published"
+    assert get(p,"owner","/briefings")["briefings"] == [first]
+    for role in ("org","second","manager","owner"):
         assert [n["briefing_id"] for n in get(p,role,"/notifications")["notifications"]] == [first["id"]]
     endpoint = BASE+"/briefings/"+first["id"]
-    assert_denied(p,"owner","GET",endpoint)
-    assert_denied(p,"owner","GET",endpoint+"/evidence/0")
+    assert p.clients["owner"].get(endpoint+"/evidence/0").is_success
     assert_denied(p,"owner","POST",endpoint+"/discard",json={"version":1})
     assert_denied(p,"owner","POST",endpoint+"/publish",json={"version":1,"expected_current_version":0})
     assert_denied(p,"owner","POST",BASE+"/briefings/generate")
-    assert_denied(p,"other","GET",BASE+"/notifications")
+    assert get(p,"other","/notifications") == {"notifications":[],"unread":0}
     def generate(params=None):
         r = p.clients["org"].post(BASE+"/briefings/generate",params=params)
         assert r.is_success, r.text
@@ -247,10 +256,10 @@ def test_briefing_sources_history_and_permissions(pilot):
     advance(p,"owner",tid,"blocked","blocked",reason="待补资料")
     updated = generate()
     assert updated["version"] == 2 and not generate()["generated"]
-    assert publish(p,"org",updated,0).is_success
+    assert publish(p,"org",updated,0).status_code == 409
     current = get(p,"owner","/briefings")
     assert (current["current_briefing_id"],current["current_briefing_version"]) == (updated["id"],2)
-    assert [b["version"] for b in current["briefings"]] == [2]
+    assert [b["version"] for b in current["briefings"]] == [2,1]
     path = "/briefings/"+updated["id"]
     detail = get(p,"owner",path)
     assert set(detail["sections"]) == {"conclusions","progress","risks","actions"}
@@ -271,17 +280,17 @@ def test_briefing_sources_history_and_permissions(pilot):
 
 def test_briefing_concurrent_publish_and_immutable_history(pilot):
     p = pilot
-    a, = get(p,"org","/briefings")["briefings"]
-    b = add_meeting(p,"第二场")["briefing"]
+    initial, = get(p,"org","/briefings")["briefings"]
+    a,b = (legacy_suggestion(p,initial) for _ in range(2))
     with ThreadPoolExecutor(2) as pool:
-        responses = list(pool.map(lambda pair:publish(p,*pair,0),[("org",a),("second",b)]))
+        responses = list(pool.map(lambda pair:publish(p,*pair,1),[("org",a),("second",b)]))
     assert sorted(r.status_code for r in responses) == [200,409]
     winner, loser = (a,b) if responses[0].is_success else (b,a)
     assert get(p,"owner","/briefings")["current_briefing_id"] == winner["id"]
-    assert publish(p,"manager",loser,winner["version"]).is_success
-    assert [b["version"] for b in get(p,"owner","/briefings")["briefings"]] == [2,1]
+    assert publish(p,"manager",loser,2).is_success
+    assert [b["version"] for b in get(p,"owner","/briefings")["briefings"]] == [3,2,1]
     assert get(p,"owner","/briefings/"+winner["id"])["status"] == "published"
-    c = add_meeting(p,"第三场")["briefing"]
+    c = legacy_suggestion(p,initial)
     assert p.clients["second"].post(BASE+"/briefings/"+c["id"]+"/discard",json={"version":c["version"]}).is_success
     assert_denied(p,"owner","GET",BASE+"/briefings/"+c["id"])
     assert get(p,"org","/briefings/"+c["id"])["status"] == "discarded"
@@ -297,7 +306,7 @@ def test_briefing_generation_failure_and_source_isolation(pilot,monkeypatch):
     from psycopg.types.json import Jsonb
     p = pilot
     first, = get(p,"org","/briefings")["briefings"]
-    assert publish(p,"org",first,0).is_success
+    assert first["status"]=="published"
     def failed(*args):
         raise RuntimeError("合成汇总故障")
     with monkeypatch.context() as patch:
@@ -316,6 +325,7 @@ def test_briefing_generation_failure_and_source_isolation(pilot,monkeypatch):
     assert p.clients["manager"].get(BASE+"/briefings/foreign-brief").status_code == 404
     retried = p.clients["org"].post(BASE+"/briefings/generate").json()
     assert retried["generated"]
+    retried=legacy_suggestion(p,retried)
     draft_path = "/briefings/"+retried["id"]
     draft_view = get(p,"org",draft_path)
     assert "仅乙可见" not in str(draft_view)
@@ -331,3 +341,36 @@ def test_briefing_generation_failure_and_source_isolation(pilot,monkeypatch):
     assert publish(p,"org",retried,first["version"]).status_code == 409
     archived = get(p,"owner","/briefings/"+first["id"]+"/evidence/0")
     assert (archived["words"],archived["archived"]) == ("落实交付",True)
+
+
+def test_automatic_notices_and_actionable_work(pilot):
+    p=pilot
+    tid=draft(p,mode="direct",review=False,due="2030-01-01T18:00")
+    advance(p,"org",tid,"dispatch","active")
+    advance(p,"owner",tid,"reschedule","active",due="2030-01-04T18:00",reason="累计刚好三天")
+    view=get(p,"org","/overview")
+    assert tid not in view["mine"]
+    kinds={n["kind"] for n in view["notifications"] if not n["read_at"]}
+    assert {"rescheduled","briefing_ready"}<=kinds
+    assert view["unread"]==len([n for n in view["notifications"] if not n["read_at"]])
+    from tests.test_meetings import act
+    assert act(p,"owner",tid,"reschedule",due="2030-01-04T19:00",reason="累计超过三天").is_success
+    assert "approve" in get(p,"org","/overview")["mine"][tid]
+
+
+def test_withdraw_races_and_hidden_history(pilot):
+    p=pilot
+    first,=get(p,"org","/briefings")["briefings"]
+    second=add_meeting(p,"另一场会议")["briefing"]
+    def withdraw(role,item,revision):
+        return p.clients[role].post(BASE+"/briefings/"+item["id"]+"/withdraw",
+            json={"version":item["version"],"expected_current_version":revision})
+    with ThreadPoolExecutor(2) as pool:
+        replies=list(pool.map(lambda role:withdraw(role,second,2),("manager","org")))
+    assert sorted(r.status_code for r in replies)==[200,409]
+    assert get(p,"owner","/briefings")["current_briefing_id"]==first["id"]
+    assert_denied(p,"owner","GET",BASE+"/briefings/"+second["id"])
+    assert withdraw("org",first,1).status_code==409
+    assert withdraw("org",first,3).is_success
+    assert get(p,"owner","/briefings")["current_briefing_id"] is None
+    assert get(p,"owner","/notifications")["notifications"]==[]

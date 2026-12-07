@@ -48,3 +48,5 @@
 .feedback-answer-tabs .segmented-control__indicator{top:auto;bottom:-1px;height:2px;border-radius:0;background:var(--text);box-shadow:none}
 
 .feedback-body[data-view=detail]>h3{font-size:13px;font-weight:600;margin:24px 0 12px;padding-top:20px;border-top:1px solid #e9ebed;color:#66717d}.feedback-body[data-view=detail]>.feedback-text{line-height:1.8}.feedback-body[data-view=detail]>.feedback-meta{margin:6px 0 16px}
+
+.answer-evaluation form{display:grid;gap:8px;margin-top:18px}.answer-evaluation form button{justify-self:start}.answer-evaluation input{box-sizing:border-box;width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font:inherit;color:inherit}

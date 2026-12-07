@@ -135,7 +135,6 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       setSelectedConversationId(value.conversation.id);
       setProjectSelectionId(value.conversation.project_id ? value.conversation.id : null);
       setConversationView('existing');
-      if(assistantHost.current?.classList.contains('is-floating')&&!assistantHost.current.inert)setAssistant('modal');
     }
     if(value.task)setSelectedTaskId(value.task.id);
   },()=>onSessionInvalid?.());
@@ -160,7 +159,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const assistantAllowed=Boolean(activeWorkbenchId&&enabledModules.chat&&!workspace.denied);
   const assistantContext=activeWorkbenchId?workbenchContext(activeWorkbenchId,{procurement:procurementPage,research:researchPage,sales:salesPage}):'';
   useEffect(()=>{if(!assistantAllowed&&assistant!==null)setAssistant(null);},[assistantAllowed,assistant,setAssistant]);
-  const closeAssistant=()=>{resumeAssistant.current=assistant==='full'?'full':conversationView==='existing'?'modal':'floating';setAssistant('closed');requestAnimationFrame(()=>assistantLauncher.current?.focus({preventScroll:true}));};
+  const closeAssistant=()=>{resumeAssistant.current=assistant==='full'?'full':assistant==='modal'||conversationView==='existing'?'modal':'floating';setAssistant('closed');requestAnimationFrame(()=>assistantLauncher.current?.focus({preventScroll:true}));};
   const openAssistant=async()=>{
     if(!assistantAllowed)return;
     if(!assistant){if(!await confirmWorkbenchLeave())return;setReplyDraft(null);workspace.discardDraft();setSelectedConversationId(null);setConversationView('new');setSelectedTaskId(null);setCurrentProjectId(null);setConversationMode('聊天');}
