@@ -36,7 +36,7 @@ export function useModelSelection(owner:string,onAccessLost:()=>void) {
   const levels=Object.keys(effortLabels).filter(key=>catalog?.allowed_efforts.includes(key));
   const index=selection ? levels.indexOf(selection.effort) : -1;
   const control=(disabled:boolean,usage?:ReactNode)=><div className="conversation-model-controls">{usage}
-    {catalog&&selection?<><WorkbenchOptionMenu className={'conversation-reasoning-menu '+(models?'model-list':'effort-picker')} label="模型和推理强度" onClose={()=>setModels(false)}
+    {catalog&&selection?<><WorkbenchOptionMenu className={'conversation-reasoning-menu '+(models?'model-list':'effort-picker')} label="模型和推理强度" onOpen={()=>setModels(false)}
       value={models?selection.model:selection.effort} display={<><strong>{name}</strong><small>{effortName(selection.effort)}</small></>}
       header={models ? <header>选择模型<button type="button" data-option onClick={()=>setModels(false)}>返回推理强度</button></header>
         : <header className="effort-heading"><strong>{effortName(selection.effort)}</strong>
