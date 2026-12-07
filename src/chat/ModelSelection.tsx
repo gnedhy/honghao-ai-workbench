@@ -8,15 +8,19 @@ type Catalog={models:{id:string;name:string}[];allowed_efforts:string[];default_
 export function useModelSelection(owner:string,onAccessLost:()=>void) {
   const accessLost=useRef(onAccessLost);accessLost.current=onAccessLost;
   const [catalog,setCatalog]=useState<Catalog|null>(null);
-  const [selection,setSelection]=useState<{model:string;effort:string}|undefined>();
+  const [picked,setPicked]=useState<{model?:string;effort?:string}>({});
+  const selection=catalog?{
+    model:catalog.models.find(model=>model.id===picked.model)?.id??catalog.default_model,
+    effort:picked.effort&&catalog.allowed_efforts.includes(picked.effort)?picked.effort:catalog.default_effort,
+  }:undefined;
   const [error,setError]=useState('');
   const [retry,setRetry]=useState(0);
   const [models,setModels]=useState(false);
   useEffect(()=>{
-    const controller=new AbortController();setCatalog(null);setSelection(undefined);setError('');
+    const controller=new AbortController();setCatalog(null);setPicked({});setError('');
     const read=()=>fetchJson<Catalog>('/api/me/ai-models',{signal:controller.signal,headers:workspaceHeaders(owner)}).then(value=>{
       if(controller.signal.aborted)return;
-      setCatalog(value);setError('');setSelection(previous=>previous&&value.models.some(model=>model.id===previous.model)&&(previous.effort==='auto'||value.allowed_efforts.includes(previous.effort))?previous:{model:value.default_model,effort:'auto'});
+      setCatalog(value);setError('');
     }).catch(failure=>{
       if(controller.signal.aborted)return;
       if([401,403].includes(failure.status))accessLost.current();else setError('模型配置读取失败，请重试。');
@@ -32,8 +36,8 @@ export function useModelSelection(owner:string,onAccessLost:()=>void) {
     {catalog&&selection?<><WorkbenchOptionMenu className={'conversation-reasoning-menu '+(models?'model-list':'effort-picker')} label="模型和推理强度" onClose={()=>setModels(false)}
       value={models?selection.model:selection.effort} display={<><strong>{name}</strong><small>{effortName(selection.effort)}</small></>}
       header={<header><div>{models?'选择模型':'推理强度'}{catalog.quota.warning && <div role="status">{catalog.quota.reached ? '本月已达预算' : '本月预算占用已达 80%'}</div>}</div><button type="button" data-option aria-label={models?'返回推理强度':'选择模型'} onClick={()=>setModels(!models)}>{models?'返回':name}<ChevronRight size={13}/></button></header>}
-      options={models?catalog.models.map(model=>({value:model.id,label:model.name,disabled})):['auto',...catalog.allowed_efforts].map(effort=>({value:effort,label:effortName(effort),disabled}))}
-      onSelect={value=>setSelection({...selection,[models?'model':'effort']:value})}/>
+      options={models?catalog.models.map(model=>({value:model.id,label:model.name,disabled})):catalog.allowed_efforts.map(effort=>({value:effort,label:effortName(effort),disabled}))}
+      onSelect={value=>setPicked(previous=>({...previous,[models?'model':'effort']:value}))}/>
     </>:error?<button className="text-button" type="button" onClick={()=>setRetry(value=>value+1)}>{error}</button>:<span role="status">正在读取模型…</span>}
   </div>;
   return {selection,control,ready:!!catalog&&!!selection};

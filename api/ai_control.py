@@ -14,7 +14,7 @@ from api.postgres import transaction
 
 
 MODELS = ('deepseek-flash', 'deepseek-v4-pro')
-EFFORTS = ('low', 'high', 'max')
+EFFORTS = ('auto', 'low', 'high', 'max')
 PURPOSES = ('foreground', 'compaction', 'title', 'memory', 'test')
 CONTEXT_WINDOW = 1048576
 MODEL_OUTPUT_WINDOW = 393216
@@ -169,7 +169,12 @@ class AIControlStore:
             if model not in value['enabled_models'] or effort not in value['allowed_efforts']:
                 raise WorkspaceConflictError('模型或推理档位未获准使用')
             key = connection.execute('SELECT version FROM ai_credentials ORDER BY _order DESC LIMIT 1').fetchone()
-            return {'model': model, 'effort': effort, 'revision': row['revision'], 'price_revision': row['revision'],
+            # Auto is a workbench routing policy; the native Harness requires a concrete effort.
+            native_effort = effort
+            if effort == 'auto':
+                native_effort = value['default_effort'] if value['default_effort'] != 'auto' else 'high'
+            return {'model': model, 'effort': native_effort, 'selected_effort': effort, 'automatic_search': effort == 'auto',
+                    'revision': row['revision'], 'price_revision': row['revision'],
                     'prices': value['prices'][model].copy(), 'key_version': key[0] if key else None,
                     'context_window': CONTEXT_WINDOW, 'auto_compact_tokens': CONTEXT_WINDOW * 9 // 10, 'output_tokens': MODEL_OUTPUT_WINDOW,
                     'supports_images': model == MODELS[0]}

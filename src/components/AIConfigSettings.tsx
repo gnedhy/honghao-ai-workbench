@@ -11,7 +11,7 @@ import './AIConfigSettings.css';
 
 const pages = ['模型接入', '预算与用量', '运行监控'] as const;
 const sections: Record<typeof pages[number], AIConfigSection> = {'模型接入': 'models', '预算与用量': 'budget', '运行监控': 'concurrency'};
-const effortName: Record<string, string> = {low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高', none: '关闭推理'};
+const effortName: Record<string, string> = {auto: '自动', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高', none: '关闭推理'};
 type EditableConfig = Pick<AIConfigValues, 'budget' | 'models'>;
 const editableConfig = (config: AIConfig): EditableConfig => ({models: config.models.value, budget: config.budget.value});
 const count = (value: number) => Number(value).toLocaleString('zh-CN');
@@ -209,7 +209,7 @@ export function AIConfigSettings({reader, users, onBusy, onGuardChange}: {reader
             </Card>
           </>}
           {section === 'models' && detail === 'reasoning' && <Card icon={<Bot size={16}/>} title="默认与可选档位">
-              <div className="ai-config__row"><strong>默认推理档位</strong><WorkbenchOptionMenu label="默认推理档位" value={models.default_effort} options={models.allowed_efforts.map(value => ({value, label: effortName[value] ?? value}))} onSelect={value => setDraft({...draft, models: {...models, default_effort: value}})}/></div>
+              <div className="ai-config__row"><strong>默认推理档位</strong><WorkbenchOptionMenu label="默认推理档位" value={models.default_effort} options={efforts.map(value => ({value, label: effortName[value] ?? value}))} onSelect={value => setDraft({...draft, models: {...models, default_effort: value, allowed_efforts: efforts.filter(effort => effort === value || models.allowed_efforts.includes(effort))}})}/></div>
               <div className="ai-config__choices"><span>允许用户选择</span>{efforts.map(effort => <label key={effort}><input type="checkbox" checked={models.allowed_efforts.includes(effort)} disabled={models.default_effort === effort} onChange={event => setDraft({...draft, models: {...models, allowed_efforts: event.target.checked ? [...models.allowed_efforts, effort] : models.allowed_efforts.filter(value => value !== effort)}})}/>{effortName[effort] ?? effort}</label>)}</div>
           </Card>}
           {section === 'models' && detail === 'access' && <>

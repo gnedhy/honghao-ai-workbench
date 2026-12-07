@@ -132,6 +132,15 @@ def public_search(prompt):
     return bool(public_tools(public_question(prompt)))
 
 
+PUBLIC_ANSWER_FORMAT = (
+    '沿用用户、个人或项目明确指定的格式与详略。否则，单一事实用一两句话直接回答。'
+    '对于“有什么值得留意”等新闻速览，按重要性精选三至五件事，直接从第一件开始。'
+    '每件独立成段，使用“**具体事件短标题**　发生了什么。为何值得关注。”的结构，段间空一行。'
+    '每条正文以四十至八十个汉字为宜，重要数字、日期与不确定性就近写，事实后紧跟对应引用。'
+    '同类报道合并，不同事件分开；省去总览、重复小结、装饰性图标和追问。详尽的背景留给用户追问。'
+)
+
+
 def search_input(question, *, evidence_only=False):
     news = current_news(question)
     if news:

@@ -296,6 +296,9 @@ def test_public_search_only_sends_the_question_then_applies_private_rules(contro
             connection.request('POST','/responses', json.dumps({'model':config['model'], 'input':inputs}), {'Authorization':'Bearer loopback'})
             response = connection.getresponse(); response.read()
             assert response.status == 200
+        assert runtime.native_sources.PUBLIC_ANSWER_FORMAT in sent[-1]['instructions']
+        if len(sent) > 1:
+            assert runtime.native_sources.PUBLIC_ANSWER_FORMAT not in sent[0].get('instructions', '')
         if quick:
             assert len(sent) == 1 and sent[0]['input'][:-1] == inputs
             assert sent[0]['reasoning'] == {'effort':'none'} and sent[0]['tools'] == []

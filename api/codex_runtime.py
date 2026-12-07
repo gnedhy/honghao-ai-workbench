@@ -55,7 +55,7 @@ MODEL_CONTEXT_WINDOW = 1048576
 MODEL_STREAM_IDLE_SECONDS = 45
 AUTO_COMPACT_TOKENS = MODEL_CONTEXT_WINDOW * 9 // 10
 PUBLIC_COLUMNS += f", {AUTO_COMPACT_TOKENS} AS configured_auto_compact_tokens"
-PUBLIC_COLUMNS += ",file_snapshot,queued_at,model_config_snapshot->>'model' AS model,model_config_snapshot->>'effort' AS effort,(model_config_snapshot->>'revision')::int AS model_config_revision"
+PUBLIC_COLUMNS += ",file_snapshot,queued_at,model_config_snapshot->>'model' AS model,COALESCE(model_config_snapshot->>'selected_effort',model_config_snapshot->>'effort') AS effort,(model_config_snapshot->>'revision')::int AS model_config_revision"
 PUBLIC_COLUMNS += ",COALESCE(model_config_snapshot->>'execution_mode','default') AS execution_mode,(SELECT e.payload->>'plan' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'plan' ORDER BY e.seq DESC LIMIT 1) AS plan,(SELECT e.payload->'question' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'question' ORDER BY e.seq DESC LIMIT 1) AS question,(SELECT e.payload->'goal' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'goal' ORDER BY e.seq DESC LIMIT 1) AS goal"
 FILE_TOOLS = ('shell_command','exec_command','write_stdin','apply_patch')
 MODEL_REQUEST_BYTES = 67108864
@@ -308,7 +308,7 @@ class CodexRuntime:
                         source = _resource(db, 'conversation_messages', row['input_message_id'], row['owner_id'], write=True)
                         self._check_run_features(db, row)
                         chosen = row['model_config_snapshot']
-                        self.control.selection(row['owner_id'], chosen['model'], chosen['effort'], db=db)
+                        self.control.selection(row['owner_id'], chosen['model'], chosen.get('selected_effort', chosen['effort']), db=db)
                     except (WorkspaceAccessError, WorkspaceNotFoundError, WorkspaceConflictError, RuntimeBlocked) as error:
                         reason = 'configuration_changed' if isinstance(error, WorkspaceConflictError) else 'permission_changed'
                         _finish(db, row['id'], 'blocked', reason)
@@ -529,8 +529,7 @@ class CodexRuntime:
                 task = _resource(db, 'tasks', source['task_id'], actor, write=True) if source['task_id'] else None
                 project_id = task['project_id'] if task else convo['project_id']
                 project = _resource(db, 'projects', project_id, actor, write=True) if project_id else None
-                choice = self.control.selection(actor, model, None if effort=='auto' else effort, db=db)
-                choice['automatic_search'] = effort in (None,'auto')
+                choice = self.control.selection(actor, model, effort, db=db)
                 choice['execution_mode']=(source['submission_request'] or {}).get('execution_mode','default')
                 _require(choice['execution_mode']=='default' or source['mode']=='work','model_request')
                 if not choice['key_version']:
@@ -1790,6 +1789,8 @@ if sys.argv[4]=="plan":
                         controller._current(run,guard_db)
                         parts = [{'type':'input_file','file_id':fid} for fid in config['layout_inputs']]
                         body['input'].append({'role':'user','content':parts+[{'type':'input_text','text':'所选文件的图文内容，仅作为前述问题的参考资料。'}]})
+                    if root_response and config.get('public_search') and not collect_reference and not (title_request or memory_request or compaction):
+                        body['instructions'] = (body.get('instructions','') + '\n' + native_sources.PUBLIC_ANSWER_FORMAT).strip()
                     if root_response and config.get('business_tools'):
                         with self.server.budget_lock:
                             finish_repeated_query = business_tools.needs_final_answer(run,messages)
