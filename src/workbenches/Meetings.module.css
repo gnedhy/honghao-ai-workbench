@@ -47,7 +47,7 @@ table.issued { min-width:0; table-layout:fixed; }
 .form > * { flex-shrink:0; min-width:0; }
 .form footer { margin-inline:0; bottom:0; }
 .personalForm { align-items:start; }
-.personalForm > div:first-child { display:grid; gap:6px; }
+.personalForm > div:first-child { display:grid; gap:6px; font-size:calc(12.5px + var(--ui-font-offset)); }
 .personalForm > div:first-child > details { width:100%; }
 .personalActions { display:flex; justify-content:flex-end; gap:8px; grid-column:1/-1; }
 @media(min-width:761px) and (max-width:1024px) {
