@@ -13,14 +13,12 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import {useFadingScrollbars} from './Interaction';
-import {ConversationStatus} from '../chat/ConversationStatus';
+
 import { taskStatusLabel, taskTitle } from "../taskPresentation";
 import type { KnowledgeItem, Section, TaskItem } from "../types";
 
 type ContextSidebarProps = {
-  statusConversation?: string|null;
-  statusOwner?: string;
-  statusRevision?: string;
+  statusContent?: React.ReactNode;
   section: Section;
   conversationTitle: string;
   conversationMode: "聊天" | "工作";
@@ -40,7 +38,7 @@ type ContextSidebarProps = {
 type Feedback = { section: Section; message: string } | null;
 
 export function ContextSidebar({
-  statusConversation, statusOwner, statusRevision,
+  statusContent,
   section,
   conversationTitle,
   conversationMode,
@@ -77,7 +75,7 @@ export function ContextSidebar({
             <ToolSection title="当前会话">
               {(conversationMode === "工作" || projectTitle) && <PropertyRow icon={FolderClosed} label="会话项目" value={projectTitle??"未关联项目"}/>}
               <PropertyRow icon={FileText} label="提交模式" value={conversationMode}/>
-              {open && !closing && statusConversation && <ConversationStatus key={statusOwner+':'+statusConversation} conversation={statusConversation} revision={statusRevision}/>}
+              {open && !closing && statusContent}
             </ToolSection>
             {conversationMode === "工作" && conversationTask&&<ToolSection title="当前任务">
               <PropertyRow icon={FileText} label="目标" value={conversationTask.objective}/>
