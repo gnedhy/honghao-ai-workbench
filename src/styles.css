@@ -1552,16 +1552,43 @@ dialog.settings-dialog:not([open]) { display: none; }
 .conversation-model-controls .conversation-reasoning-menu > div {width:232px;max-width:calc(100vw - 24px);max-height:42dvh;overflow:auto;padding:8px;border-radius:14px}
 .conversation-reasoning-menu header {flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 8px;font-size:12px}
 .conversation-reasoning-menu header button {display:flex;align-items:center;gap:3px;background:none;color:var(--muted);font:inherit;cursor:pointer}
-.conversation-model-controls .effort-picker[open] > div {display:flex;flex-wrap:wrap;gap:3px}
-.conversation-reasoning-menu.effort-picker > div > button {flex:1;justify-content:center;background:var(--surface);border-radius:8px}
-.conversation-reasoning-menu.effort-picker > div > button[aria-pressed=true] {background:#eaf1fd;color:#244d88}
-.effort-picker > div > button svg {display:none}
-@media (hover:hover) and (pointer:fine) {
-  .effort-picker > div > button:enabled:hover {filter:brightness(.93)}
-}
+.conversation-model-controls .effort-picker > div {display:grid;gap:6px;padding:12px;}
+@property --effort-fill {syntax:"<percentage>";inherits:true;initial-value:0%;}
 @media (prefers-reduced-motion:no-preference) {
-  .effort-picker > div > button {transition:filter var(--motion-fast) var(--ease-out)}
+  @supports selector(::details-content) {
+    .conversation-reasoning-menu::details-content {transition:content-visibility var(--motion-exit) allow-discrete;}
+    .conversation-reasoning-menu > div {opacity:0;scale:.97;transform-origin:top right;transition:opacity var(--motion-exit) var(--ease-out),scale var(--motion-exit) var(--ease-out);}
+    .conversation-reasoning-menu[data-open-up="true"] > div {transform-origin:bottom right;}
+    .conversation-reasoning-menu[open] > div {opacity:1;scale:1;transition-duration:var(--motion-enter);}
+    .conversation-reasoning-menu:not([open]) > div {pointer-events:none;}
+    @starting-style {.conversation-reasoning-menu[open] > div {opacity:0;scale:.97;}}
+  }
+  .effort-track {transition:--effort-fill var(--motion-fast) var(--ease-out);}
+  .effort-track:active {transition-duration:75ms;}
 }
+.conversation-reasoning-menu .effort-heading {position:relative;display:grid;justify-items:center;justify-content:stretch;gap:2px;padding:0 28px;}
+.effort-heading > strong {font-size:14px;font-weight:600;color:var(--text);}
+.effort-heading button {padding:2px;}
+.effort-heading .effort-reset {position:absolute;right:0;top:0;padding:6px;}
+.effort-reset[aria-disabled="true"] {opacity:.45;cursor:default;}
+.effort-track {position:relative;height:34px;margin:0 4px;display:grid;align-items:center;}
+.effort-track::before {content:'';position:absolute;inset:6.5px 0;border-radius:999px;background:linear-gradient(to right,var(--primary) var(--effort-fill),var(--border) var(--effort-fill));}
+.effort-stops {position:absolute;inset:0 10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;}
+.effort-stops i {width:4px;height:4px;border-radius:50%;background:var(--muted);}
+.effort-track input {position:relative;height:34px;}
+.effort-track input::-webkit-slider-thumb {width:24px;height:24px;margin-top:-10px;border:1px solid var(--border);}
+.effort-track input::-moz-range-thumb {box-sizing:border-box;width:24px;height:24px;border:1px solid var(--border);}
+@media (forced-colors:none) and (prefers-reduced-motion:no-preference) {
+  .effort-stops::after {content:'';position:absolute;left:var(--effort-fill);top:50%;translate:-50% -50%;width:24px;height:24px;box-sizing:border-box;border-radius:50%;background:white;border:1px solid var(--border);box-shadow:0 1px 3px rgba(20,27,32,.18);pointer-events:none;}
+  .effort-stops {inset-inline:12px;}
+  .effort-track input {opacity:0;}
+  .effort-track:has(input:focus-visible) .effort-stops::after {outline:2px solid var(--focus-ring);outline-offset:2px;}
+}
+.effort-labels {display:flex;justify-content:space-between;margin-top:-9px;}
+.effort-labels button {width:32px;min-height:24px;padding:0;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;cursor:pointer;}
+.effort-labels button[aria-pressed="true"] {font-weight:600;color:var(--text);}
+.effort-track input::-webkit-slider-runnable-track {background:transparent;}
+.effort-track input::-moz-range-track,.effort-track input::-moz-range-progress {background:transparent;}
 .model-list > div > button[aria-pressed=true] {background:var(--surface)}
 @media(max-width:600px){.conversation-map ~ .work-thread .work-thread__messages {margin-inline:20px}.conversation-composer__context > :is(button,.composer-plan-preview),.conversation-composer__context .composer__project-picker > summary {min-height:44px;padding-inline:2px;gap:4px}}
 .conversation-reasoning-menu small {color:var(--muted);font-size:12px}
