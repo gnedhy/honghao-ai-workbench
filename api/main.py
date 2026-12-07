@@ -362,6 +362,8 @@ class TaskResponse(BaseModel):
     status: TaskStatus
     created_at: str
     latest_run: str | None
+    progress_label: str | None = None
+    needs_input: bool = False
 
 
 class TaskRunResponse(BaseModel):
@@ -1340,6 +1342,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.get('/api/admin/ai-queue')
     def admin_ai_queue(request: Request):
         return ai_runtime.queue_status(require_system_admin(request)['id'])
+
+    @app.get('/api/conversations/{conversation_id}/status')
+    def conversation_status(conversation_id: str, request: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        result = ai_runtime.conversation_status(conversation_id, current_user(request, revalidate=True)['id'])
+        checks = getattr(request.app.state, "mcp_checks", {})
+        return {**result, 'checks':{scope:checks[scope] for scope in result['scopes'] if scope in checks}}
 
     @app.get('/api/conversations/{conversation_id}/active-execution')
     def active_execution(conversation_id: str, request: Request):

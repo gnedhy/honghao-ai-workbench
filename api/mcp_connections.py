@@ -174,7 +174,12 @@ def create_mcp_router(require_system_admin, current_user):
         if not targets:
             raise HTTPException(404, "Unknown MCP service")
         servers = configured_servers()
-        return await asyncio.gather(*(connection_status(*item, servers) for item in targets))
+        results = await asyncio.gather(*(connection_status(*item, servers) for item in targets))
+        recent = getattr(request.app.state, "mcp_checks", {})
+        for result in results:
+            recent[result["name"].lower()] = {"state":result["state"], "checked_at":result["checked_at"]}
+        request.app.state.mcp_checks = recent
+        return results
 
     def authorized(user, name):
         return user["ai_enabled"] and can_use_mcp_service(user["scope_levels"], name.lower())

@@ -32,7 +32,7 @@ function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConvers
   return <article className={`task-card status-${task.status}`}>
     <button className="task-card-open" type="button" aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onOpenTask(task)}>
       <div className="card-topline"><span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
-      <h3>{taskTitle(task)}</h3><p className="task-card-body">{task.objective}</p><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small>
+      <h3>{taskTitle(task)}</h3><p className="task-card-body">{task.progress_label??task.objective}</p><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small>
     </button>
     <footer>
       {readonly?inspect('查看详情',Eye):
@@ -40,7 +40,7 @@ function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConvers
         task.status==='running'?<>{inspect('查看进度',Eye,'progress')}{inspect('停止任务',Square,'stop',!chatEnabled)}</>:
         task.status==='review'?<>{inspect('查看并验收',Eye,'result')}{resume('继续修改')}</>:
         task.status==='completed'?<>{inspect('查看结果',Eye,'result')}{resume('延伸任务',ArrowUpRight)}</>:
-        resume('继续处理')}
+        resume(task.needs_input?'补充信息':'继续处理')}
 
     </footer>
   </article>;

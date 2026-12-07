@@ -448,6 +448,9 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       {workspace.denied && <PageState error>授权已失效，正在清理当前工作区。</PageState>}
       {projectDialog!==undefined && enabledModules.chat && !workspace.denied && <ProjectDrawer project={projects.find(row=>row.id===projectDialog)??null} owner={currentUser.id} conversations={conversations} tasks={tasks} tasksReady={workspace.tasksAvailable&&workspace.taskState==='ready'} onSaved={project=>{workspace.projectSaved(project);if(projectDialog===null)setCurrentProjectId(project.id);}} onClose={()=>setProjectDialog(undefined)} onNewConversation={newConversation} onConversation={id=>openConversation(id,undefined,true)} onTask={openTask} onAccessLost={()=>workspace.handleLost({status:401})} /> }
       <ContextSidebar
+        statusConversation={conversationView==='existing'?selectedConversationId:null}
+        statusOwner={currentUser.id}
+        statusRevision={messages.at(-1)?.id}
         section={section}
         conversationTitle={conversationView === "new" ? (conversationMode === "聊天" ? "新聊天" : "新工作") : conversationTitle}
         conversationMode={conversationMode}
