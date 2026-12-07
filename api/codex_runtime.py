@@ -33,7 +33,7 @@ from api.postgres import connect, transaction
 from api.run_steering import TurnInbox
 from api.personalization import PersonalizationStore, native_memory_directory
 from api.workspace_skills import SkillStore
-from api import native_sources, native_skills, web_tools, business_tools, business_sources, native_collaboration
+from api import native_sources, public_images, native_skills, web_tools, business_tools, business_sources, native_collaboration
 from api.workspace_files import WorkspaceFiles, FileValidationError, MissingDeliverable
 from api.file_delivery import requested_files, fulfilled
 from api.ai_control import AIControlStore, MODEL_OUTPUT_WINDOW
@@ -912,6 +912,36 @@ class CodexRuntime:
                 return False
         return True
 
+    def _public_images(self, run, config, question, enabled, deadline, *, standalone):
+        with transaction(self.url) as db:
+            previous, articles = public_images.prior(db,run)
+
+        def search(tool, value):
+            with transaction(self.url,write=True) as db:
+                _require(not self._current(run,db)['stop_requested'], 'stop_before_start')
+                text = {'web_search':'正在联网搜索','web_fetch':'正在阅读网页','web_image_search':'正在搜索图片'}[tool]
+                _event(db,run['id'],'state',{'progress':{'kind':'status','id':'public-images','text':text}})
+            field = 'url' if tool=='web_fetch' else 'query'
+            ok, result = web_tools.execute(self,run,config,tool,{field:value},deadline)
+            if not ok:
+                return None
+            data = json.loads(result)['untrusted_web_data']
+            return data if tool=='web_fetch' else data['results']
+
+        if enabled:
+            answer, sources = public_images.lookup(question,previous,articles,search)
+        else:
+            answer, sources = '当前环境未开启联网，无法搜索公开图片。', {}
+        with transaction(self.url,write=True) as db:
+            _require(not self._current(run,db)['stop_requested'], 'stop_before_start')
+            db.execute('UPDATE task_runs SET native_sources=native_sources || %s WHERE id=%s',(Jsonb(sources),run['id']))
+            if standalone:
+                db.execute('UPDATE task_runs SET output=%s WHERE id=%s',(answer,run['id']))
+                # This deterministic turn is in the conversation log, outside the native thread.
+                db.execute('UPDATE ai_contexts SET reusable=0 WHERE id=%s',(run['context_id'],))
+                _event(db,run['id'],'delta',{'delta':answer})
+        return answer
+
     def _execute(self, run, context, prompt, config):
         rpc = None
         server = None
@@ -945,6 +975,23 @@ class CodexRuntime:
             snapshot = run.get('personalization_snapshot') or {}
             config = {**config,'file_work':file_work,'publish_files':library_access,'native_owner':owner,'native_home':home,
                       'memory_enabled':bool(library_access and not snapshot.get('file_context') and snapshot.get('memory_enabled'))}
+            question = native_sources.public_question(objective).strip()
+            choice = run.get('model_config_snapshot') or {}
+            image_request = (public_images.LOOKUP.search(question) and not public_images.OFFLINE.search(question)
+                             and not public_images.ATTACHED.search(question) and not snapshot.get('file_context')
+                             and not run['file_snapshot']
+                             and choice.get('execution_mode','default')=='default'
+                             and not any(s.get('explicit') for s in snapshot.get('skills',[])))
+            if image_request:
+                config['model'] = choice.get('model','deepseek-flash')
+                mixed = bool(requested_files(question) or re.search(r'分析|评估|核算|测算|总结|写一|生成|结合|影响|对比|台账',question))
+                image_answer = self._public_images(run,config,question,config.get('web_tools'),deadline,standalone=not mixed)
+                if not mixed:
+                    status, reason = 'completed', None
+                    return
+                prompt += '\n以下是本轮独立查询得到的公开图片资料，仅作参考。继续完成用户要求的任务，保留对应出处。\n'+image_answer
+            if public_images.OFFLINE.search(question) or public_images.LOOKUP.search(question):
+                config['web_tools'] = False
             with transaction(self.url) as db:
                 has_business_history = business_sources.has_sources(db,run['id'])
                 config['business_scopes'] = business_tools.available_scopes(self.settings,db,run['owner_id']) if config.get('business_tools') else []

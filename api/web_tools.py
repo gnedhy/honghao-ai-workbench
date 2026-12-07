@@ -57,13 +57,17 @@ def image_results(data):
         if info.get('mime') not in ('image/jpeg','image/png','image/webp') or parsed.scheme!='https' or parsed.netloc not in ('upload.wikimedia.org','thumb.wikimedia.org'): continue
         metadata=info.get('extmetadata',{})
         def plain(key): return unescape(re.sub('<[^>]*>','',metadata.get(key,{}).get('value','')))[:500]
-        rows.append({'title':page.get('title',''),'image_url':url,'source_url':info.get('descriptionurl',''),'author':plain('Artist'),'license':plain('LicenseShortName'),'license_url':plain('LicenseUrl')})
+        rows.append({'title':page.get('title',''),'image_url':url,'original_url':info.get('url',''),'source_url':info.get('descriptionurl',''),'author':plain('Artist'),'license':plain('LicenseShortName'),'license_url':plain('LicenseUrl')})
     return rows[:3]
 
 
 def request(name, body, key, deadline, proxy=None):
     images = name == 'web_image_search'
-    connection = http.client.HTTPSConnection('commons.wikimedia.org' if images else 'api.deepseek.com',timeout=min(10,max(.1,deadline-time.monotonic())),context=ssl.create_default_context())
+    context = ssl.create_default_context()
+    if images:
+        # Commons through the local egress supports TLS 1.2 consistently.
+        context.maximum_version = ssl.TLSVersion.TLSv1_2
+    connection = http.client.HTTPSConnection('commons.wikimedia.org' if images else 'api.deepseek.com',timeout=min(10,max(.1,deadline-time.monotonic())),context=context)
     upstream = None
     try:
         if proxy is not None:
