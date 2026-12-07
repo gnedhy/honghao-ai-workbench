@@ -32,6 +32,8 @@ TOOLS=[{'type':'function','name':'business_query',
 
 
 WORKBENCH_SCOPES = ('procurement', 'research', 'sales')
+ACCESS_DENIED = '当前账号没有该业务范围的查看权限。'
+ACCESS_CHANGED = '当前账号无权读取此范围，或来源权限已变化。'
 ANALYSIS_GUIDE = {
     'procurement': '采购 list 按编码查单项价格。analysis 覆盖原料全量，按单位给出两价齐全、仅缺行情价、仅缺库存价、两价均缺四类种数，以及正式行情价减库存价的价差排行。price_changes 用 start/end 查期间行情涨跌。',
     'research': '研发 analysis 统计全部可见在用产品的两种成本各自的六个价格区间，可按 department 筛选、按 owner 或 department 分组。product_summary 查数量和变化。',
@@ -412,7 +414,7 @@ def execute(controller,run,config,name,arguments,deadline):
             return False,'本轮已停止或请求预算不足，不能继续查询。'
         _actor(db, run['owner_id'])
         try: required = business_sources.access(db,run['owner_id'],query.scope)
-        except WorkspaceAccessError: return False,'当前账号没有该业务范围的查看权限。'
+        except WorkspaceAccessError: return False,ACCESS_DENIED
         revision = None if external else _read_revision(db)
         if revision is not None and previous==revision:
             return False,'同一查询已经失败，数据与授权版本均未变化。请调整条件或根据已有依据作答。'
@@ -452,11 +454,11 @@ def execute(controller,run,config,name,arguments,deadline):
             oversized = isinstance(error,ValueError) and str(error).startswith('查询结果过大')
             if not external and (missing or oversized):
                 if not business_sources.allowed(db,run['owner_id'],[(query.scope,required)]):
-                    return False,'当前账号无权读取此范围，或来源权限已变化。'
+                    return False,ACCESS_CHANGED
                 if revision==_read_revision(db):
                     failures[key]=revision
         if isinstance(error,(WorkspaceAccessError,PermissionError)) or isinstance(error,HTTPException) and error.status_code==403:
-            return False,'当前账号无权读取此范围，或来源权限已变化。'
+            return False,ACCESS_CHANGED
         if isinstance(error,mcp_business.McpReadError):
             return False,str(error)
         if isinstance(error,LookupError):

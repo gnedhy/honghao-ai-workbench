@@ -79,10 +79,34 @@ def test_feedback_evaluation_and_revocation_have_no_privacy_bypass(evidence_answ
         assert client.get(path+suffix).status_code==403
     assert client.put(path,json={'vote':'up'}).status_code==403
     assert client.get('/api/conversations/'+conversation+'/messages').status_code==403
+    assert client.get('/api/conversations/'+conversation+'/status').status_code==403
     IdentityStore(settings.database_url).update_user(owner,scope_levels={'tasks':2,'procurement':2})
     login(client,'alice')
     assert client.get(path+'/evidence').json()['state']=='complete'
     login(client,'test-admin');assert client.get(path+'/detail').json()['evaluation']['expected']=='库存4元/kg，价差1元/kg'
+
+
+def test_status_and_calls_distinguish_missing_records_from_unused_tools(evidence_answer):
+    settings,client,owner,conversation,run,message=evidence_answer
+    status_path=f'/api/conversations/{conversation}/status'
+    status=client.get(status_path)
+    assert status.status_code==200 and status.headers['cache-control']=='no-store'
+    assert status.json()['last_run'] is None  # Historical runs lack a native context.
+    assert status.json()['scopes']==[]  # The workspace fixture has no active business workbenches.
+    from api.answer_evidence import for_run
+    with transaction(settings.database_url,write=True) as db:
+        db.execute('DELETE FROM ai_business_sources WHERE run_id=%s',(run,))
+        db.execute('DELETE FROM ai_run_events WHERE run_id=%s',(run,))
+        assert not for_run(db,run)['no_business_calls']
+        _event(db,run,'state',{'business_trace_complete':True})
+        assert for_run(db,run)['no_business_calls']
+        _event(db,run,'state',{'progress':{'text':'业务查询未完成'}})
+        evidence=for_run(db,run)
+        assert evidence['failed_queries']==1 and not evidence['no_business_calls']
+        _event(db,run,'state',{'progress':{'text':'业务查询未完成','business_denied':True}})
+        assert for_run(db,run)['denied_queries']==1
+    login(client,'bob')
+    assert client.get(status_path).status_code==404
 
 
 @pytest.fixture

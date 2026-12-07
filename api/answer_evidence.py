@@ -212,5 +212,14 @@ def for_run(connection, run):
                 href=f'/api/ai-files/{fid}/preview?actor={actor}'
                 references[href]={'url':href,'title':f'{name} · v{version}'}
     complete = all(s['complete'] and s.get('coverage','complete') in ('complete','empty') for s in sources)
-    return {'references':list(references.values()),'sources':sources,'state':'none' if not sources else 'complete' if complete else 'incomplete'}
+    trace, failures, reads, denied = connection.execute("""SELECT
+        bool_or(payload->>'business_trace_complete'='true'),
+        count(*) FILTER (WHERE payload->'progress'->>'text'='业务查询未完成'),
+        count(*) FILTER (WHERE payload->'progress'->>'text'='已查询业务数据'),
+        count(*) FILTER (WHERE payload->'progress'->>'text'='业务查询未完成'
+            AND payload->'progress'->>'business_denied'='true')
+        FROM ai_run_events WHERE run_id=%s""", (run,)).fetchone()
+    return {'references':list(references.values()),'sources':sources,'state':'none' if not sources else 'complete' if complete else 'incomplete',
+            'failed_queries':failures-denied, 'denied_queries':denied,
+            'no_business_calls':bool(trace and not reads and not failures and not any(not s['inherited'] for s in sources))}
 
