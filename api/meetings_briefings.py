@@ -29,7 +29,7 @@ def briefing(cur, bid, level):
 
 
 def generate(cur, actor, start: date | None = None, end: date | None = None):
-    project = cur.execute("SELECT briefing_revision FROM meeting_project WHERE id=%s FOR UPDATE",(PILOT,)).fetchone()
+    project = cur.execute("SELECT briefing_revision FROM meeting_project WHERE id=%s FOR NO KEY UPDATE",(PILOT,)).fetchone()
     bounds = cur.execute("""SELECT min(date) AS first,max(date) AS last,now() AS now
         FROM meeting WHERE project_id=%s AND deleted_at IS NULL""",(PILOT,)).fetchone()
     now = bounds["now"].astimezone(SHANGHAI)
@@ -106,7 +106,7 @@ def sources(cur, row):
 
 
 def decide(cur, bid, actor, version, expected_current=None):
-    cur.execute("SELECT id FROM meeting_project WHERE id=%s FOR UPDATE",(PILOT,))
+    cur.execute("SELECT id FROM meeting_project WHERE id=%s FOR NO KEY UPDATE",(PILOT,))
     row = briefing(cur,bid,3)
     if row["version"] != version or row["status"] != "suggested":
         raise HTTPException(409,"建议版本已变更")
@@ -128,7 +128,7 @@ def decide(cur, bid, actor, version, expected_current=None):
 
 def withdraw(cur, bid, actor, expected_revision):
     project = cur.execute("""SELECT current_briefing_id,briefing_revision FROM meeting_project
-        WHERE id=%s FOR UPDATE""",(PILOT,)).fetchone()
+        WHERE id=%s FOR NO KEY UPDATE""",(PILOT,)).fetchone()
     if project["current_briefing_id"] != bid or project["briefing_revision"] != expected_revision:
         raise HTTPException(409,"生效简报已变化，请重新加载")
     cur.execute("INSERT INTO meeting_briefing_withdrawal(briefing_id,actor_id) VALUES (%s,%s)",(bid,actor))
