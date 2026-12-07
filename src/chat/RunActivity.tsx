@@ -6,6 +6,7 @@ import type {ConversationMessage} from '../types';
 import {taskStatusLabel} from '../taskPresentation';
 
 import MessageBody from './LazyMessageBody';
+import AnswerEvidence from './AnswerEvidence';
 const chevron=<ChevronRight size={13} className="run-activity__chevron" aria-hidden="true"/>;
 export function RunActivity({ownerId,message,liveRun,onAccessLost}:{ownerId:string;message:ConversationMessage;liveRun:ConversationExecution|null;onAccessLost:()=>void}) {
   const [loaded,setLoaded]=useState<ConversationExecution|null>(null);const [loading,setLoading]=useState(false);const [error,setError]=useState('');
@@ -19,7 +20,9 @@ export function RunActivity({ownerId,message,liveRun,onAccessLost}:{ownerId:stri
   const active=status==='queued'||status==='running'||status==='waiting';
   const elapsed=seconds===null?'':seconds<1?' 不到 1 秒':seconds<60?` ${seconds} 秒`:` ${Math.floor(seconds/60)} 分 ${seconds%60} 秒`;
   const compacting=active&&message.mode==='work'&&run?.context_compacting&&!run.stop_requested;
-  const label=status==='queued'?'排队中，可取消等待':active&&run?.stop_requested?'正在停止回复':status==='completed'?`用时${elapsed}`:status==='waiting'?'需要用户输入':active?run?.output?'正在回复':run?.thinking_started?'正在思考':run?.phase==='starting'?'准备回复':'正在处理':status?taskStatusLabel(status):'处理记录';
+  const webStep=run?.progress?.at(-1);
+  const webLabel=webStep?.id==='public-web'?webStep.text:undefined;
+  const label=status==='queued'?'排队中，可取消等待':active&&run?.stop_requested?'正在停止回复':status==='completed'?`用时${elapsed}`:status==='waiting'?'需要用户输入':active?run?.output?'正在回复':webLabel??(run?.thinking_started?'正在思考':run?.phase==='starting'?'准备回复':'正在处理'):status?taskStatusLabel(status):'处理记录';
   const progress:NonNullable<ConversationExecution['progress']>=[];
   for(const entry of run?.progress??[]){
     const last=entry.kind==='message'?progress.find(row=>row.kind==='message'&&row.id===entry.id):undefined;
@@ -33,7 +36,8 @@ export function RunActivity({ownerId,message,liveRun,onAccessLost}:{ownerId:stri
     finally{if(read.current===controller)setLoading(false);}
   };
   if(compacting)return <div className="conversation-retry conversation-compaction" role="status"><span><FileText size={14} aria-hidden="true"/>正在精简上下文</span></div>;
-  return <details className="run-activity" onToggle={event=>{if(event.currentTarget.open){if(!run&&!loading)void load();}else read.current?.abort();}}>
+  const references=active?Array.from(new Map((run?.progress??[]).flatMap(step=>step.references??[]).map(ref=>[ref.url,ref])).values()):[];
+  return <><details className="run-activity" onToggle={event=>{if(event.currentTarget.open){if(!run&&!loading)void load();}else read.current?.abort();}}>
     <summary>{active?<LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/>:null}<span>{label}</span>{chevron}</summary>
     <div className="run-activity__content">
       {loading&&!run&&<WorkbenchLoading compact title="正在读取处理记录…"/>}
@@ -45,5 +49,5 @@ export function RunActivity({ownerId,message,liveRun,onAccessLost}:{ownerId:stri
       </>}
 
     </div>
-  </details>;
+  </details>{references.length>0&&<AnswerEvidence initialOpen data={{state:'none',sources:[],references}}/>}</>;
 }

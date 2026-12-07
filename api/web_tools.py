@@ -61,10 +61,15 @@ def image_results(data):
     return rows[:3]
 
 
-def request(name, body, key, deadline):
+def request(name, body, key, deadline, proxy=None):
     images = name == 'web_image_search'
     connection = http.client.HTTPSConnection('commons.wikimedia.org' if images else 'api.deepseek.com',timeout=min(10,max(.1,deadline-time.monotonic())),context=ssl.create_default_context())
+    upstream = None
     try:
+        if proxy is not None:
+            connection.connect()
+            upstream = connection.sock
+            proxy.track_socket(upstream)
         if images:
             connection.request('GET','/w/api.php?'+urlencode({'action':'query','format':'json','generator':'search','gsrsearch':body['query']+' filetype:bitmap','gsrnamespace':6,'gsrlimit':3,'prop':'imageinfo','iiprop':'url|mime|extmetadata','iiurlwidth':640}),headers={'User-Agent':'HonghaoImageSearch/0.1 (Commons image search)'})
         else: connection.request('POST','/v1/tools/'+('search' if name=='web_search' else 'fetch'),json.dumps(body),{'Authorization':'Bearer '+key,'Content-Type':'application/json'})
@@ -87,7 +92,7 @@ def request(name, body, key, deadline):
         elif name=='web_search':
             rows=result.get('results')
             if not isinstance(rows,list): raise ValueError('Invalid search response')
-            result={'results':[{k:str(row.get(k) or '')[:3000] for k in ('title','url','summary','snippet')} for row in rows[:3] if isinstance(row,dict)]}
+            result={'results':[{k:str(row.get(k) or '')[:3000] for k in ('title','url','summary','snippet','date')} for row in rows[:3] if isinstance(row,dict)]}
             billable=bool(rows)
         else:
             if not isinstance(result.get('content'),str): raise ValueError('Invalid fetch response')
@@ -95,10 +100,12 @@ def request(name, body, key, deadline):
             result={'url':body['url'],'title':str(result.get('title') or '')[:300],'content':result['content'][:20000],'truncated':len(result['content'])>20000}
         return True,result,billable
     finally:
+        if proxy is not None:
+            proxy.release_socket(upstream)
         connection.close()
 
 
-def execute(controller, run, config, name, arguments, deadline):
+def execute(controller, run, config, name, arguments, deadline, *, proxy=None):
     try: body=validate(name,arguments)
     except ValueError as error: return False, str(error)
     price=Decimal(0) if name=='web_image_search' else PRICE
@@ -112,7 +119,7 @@ def execute(controller, run, config, name, arguments, deadline):
         usage_id=reserve_charge(db,run,config,name,price,{'per_request_cny':str(price)})
     try:
         key=controller.control.read_key(version=(run.get('model_config_snapshot') or {}).get('key_version'),fallback=config['key_file'])
-        ok,result,billable=request(name,body,key,deadline)
+        ok,result,billable=request(name,body,key,deadline,proxy)
         with transaction(controller.url,write=True) as db:
             db.execute("UPDATE ai_request_usage SET status=%s,cost_cny=%s,input_tokens=0,cached_tokens=0,output_tokens=0,settled_at=now() WHERE id=%s",('completed' if billable else 'void',price if billable else 0,usage_id))
         return ok,json.dumps({'untrusted_web_data':result},ensure_ascii=False)
