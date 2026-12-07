@@ -423,6 +423,8 @@ export type TaskItem = {
   status: TaskStatus;
   created_at: string;
   latest_run: string | null;
+  progress_label?: string|null;
+  needs_input?: boolean;
 };
 
 export type ResearchPage = "dashboard" | "materials" | "products" | "formulas" | "history";

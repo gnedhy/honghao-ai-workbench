@@ -27,7 +27,7 @@ from uuid import UUID, uuid4
 from weakref import WeakValueDictionary
 
 from psycopg.types.json import Jsonb
-from api.database import _actor, _one, _resource, _rows, _task, TASK_TITLE_SQL, WorkspaceAccessError, WorkspaceConflictError, WorkspaceNotFoundError
+from api.database import _actor, _one, _resource, _rows, _task, CONVERSATION_MODE_SQL, TASK_TITLE_SQL, WorkspaceAccessError, WorkspaceConflictError, WorkspaceNotFoundError
 from api.postgres import connect, transaction
 from api.run_steering import TurnInbox
 from api.personalization import PersonalizationStore, native_memory_directory
@@ -39,9 +39,9 @@ from api.ai_control import AIControlStore, MODEL_OUTPUT_WINDOW
 from api.authorization import AuthorizationStore
 from api.modules import effective_module_mode
 
-VERSION = '0.171.0'
-BINARY_HASH = 'b76a027d6b210f9a8da7aaf321dd235c700f0ef7a794d4a5314b9af6c134f0f0'
-BWRAP_HASH = '91a245ea678a7ae642f383a22576c3c476d0d6d3e2321a553f3ed8d4d487ed74'
+VERSION = '0.174.0'
+BINARY_HASH = '3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f'
+BWRAP_HASH = '512b7d47b27de10e13e86525a03d43c1a85422021b013bb15dc6384ae51f6425'
 CATALOG_HASH = '58d5ee5823efdd60cbba574c2dad3c3663c9933966fd1d1f0497875fa2753391'
 ACTIVE = ('queued', 'running', 'waiting')
 PUBLIC_COLUMNS = "id,task_id,conversation_id,input_message_id,status,phase,started_at,ended_at,stop_reason,stop_requested,output,runtime_version,event_seq,model_requests,model_tokens AS reported_model_tokens,model_network_ms,EXISTS(SELECT 1 FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.kind='state' AND e.payload->>'model_stream_started'='true') AS model_stream_started"
@@ -185,6 +185,8 @@ def _finish(db, run, status, reason=None):
         content = row['output'] if row['native_sources'].get('web_reference_only') else native_sources.annotate(row['output'],row['native_sources'].get('web', []))
         db.execute("INSERT INTO conversation_messages(id,conversation_id,owner_id,role,mode,content,created_at,task_id,run_id) VALUES(%s,%s,%s,'assistant',%s,%s,%s,%s,%s)", (str(uuid4()), row['conversation_id'], row['owner_id'], message[0], content, row['ended_at'], row['task_id'], run))
     terminal={'status':status,'phase':'ended','reason':reason}
+    if status == 'completed' and row['context_id']:
+        terminal['business_trace_complete'] = True
     mode=(row['model_config_snapshot'] or {}).get('execution_mode')
     if mode in ('plan','goal'):terminal['question']=None
     if mode=='goal':
@@ -582,6 +584,30 @@ class CodexRuntime:
         if (run.get('file_snapshot') or snapshot.get('file_context') or run['task_id'] and snapshot.get('library_access')) and 'library' not in features:
             raise WorkspaceAccessError('资料空间权限已停用')
         return features
+
+    def conversation_status(self, conversation, actor):
+        with transaction(self.url) as db:
+            _resource(db, 'conversations', conversation, actor, write=True)
+            latest = _one(db, """SELECT id, task_id, owner_id, file_snapshot,
+                    personalization_snapshot - 'instructions' - 'memory_refs' AS personalization_snapshot
+                FROM task_runs WHERE conversation_id=%s AND owner_id=%s AND context_id IS NOT NULL
+                ORDER BY _order DESC LIMIT 1""", (conversation, actor))
+            if latest:
+                self._check_run_features(db, latest)
+            else:
+                mode = db.execute(f'SELECT {CONVERSATION_MODE_SQL} FROM conversations c WHERE id=%s', (conversation,)).fetchone()[0]
+                self._check_mode(mode, self._features(db, actor))
+            scopes = business_tools.available_scopes(self.settings, db, actor)
+            if not latest:
+                return {'scopes':scopes, 'last_run':None}
+            snapshot = latest['personalization_snapshot'] or {}
+            usage = _one(db, """SELECT
+                sum(COALESCE(input_tokens+output_tokens,reported_total_tokens)) FILTER (WHERE status='completed') AS tokens,
+                count(*) FILTER (WHERE status IN ('inflight','pending')) AS unsettled
+                FROM ai_request_usage WHERE owner_id=%s AND run_id=%s AND status<>'void'""", (actor, latest['id']))
+            return {'scopes':scopes, 'last_run':{
+                'id':latest['id'], 'instructions':snapshot.get('instruction_source') if snapshot.get('instruction_sha256') else None,
+                'tokens':usage['tokens'], 'unsettled':bool(usage['unsettled'])}}
 
     def active(self, conversation, actor):
         with transaction(self.url) as db:
@@ -1171,6 +1197,7 @@ class CodexRuntime:
                     with transaction(self.url,write=True) as db:
                         _actor(db,run['owner_id'])
                         _event(db,run['id'],'state',{'progress':{'kind':'tool','id':params['callId'],
+                            **({'business_denied':True} if business and not ok and result in (business_tools.ACCESS_DENIED,business_tools.ACCESS_CHANGED) else {}),
                             **({'business_query_id':run.pop('business_query_id')} if business and ok and 'business_query_id' in run else {}),
                             'text':('已查询业务数据' if business else '已搜索图片' if name=='web_image_search' else '已搜索网页' if name=='web_search' else '已读取网页') if ok else '业务查询未完成' if business else '网页工具未完成','detail':json.dumps(arguments,ensure_ascii=False)+'\n'+result}})
                     rpc.send({'id':event['id'],'result':{'success':ok,'contentItems':[{'type':'inputText','text':result}]}})

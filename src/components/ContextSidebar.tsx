@@ -13,10 +13,12 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import {useFadingScrollbars} from './Interaction';
+
 import { taskStatusLabel, taskTitle } from "../taskPresentation";
 import type { KnowledgeItem, Section, TaskItem } from "../types";
 
 type ContextSidebarProps = {
+  statusContent?: React.ReactNode;
   section: Section;
   conversationTitle: string;
   conversationMode: "聊天" | "工作";
@@ -36,6 +38,7 @@ type ContextSidebarProps = {
 type Feedback = { section: Section; message: string } | null;
 
 export function ContextSidebar({
+  statusContent,
   section,
   conversationTitle,
   conversationMode,
@@ -54,7 +57,7 @@ export function ContextSidebar({
   const [feedback, setFeedback] = useState<Feedback>(null);
   const scrolling=useRef<HTMLElement>(null);useFadingScrollbars(scrolling);
 
-  const panelTitle = section === "chat" ? (conversationMode === "聊天" ? "对话上下文" : "执行控制") : section === "knowledge" ? "文档工具" : "任务详情";
+  const panelTitle = section === "chat" ? "会话状态" : section === "knowledge" ? "文档工具" : "任务详情";
   const panelSubtitle = section === "chat" ? conversationTitle : section === "knowledge" ? knowledgeItem.title : task ? taskTitle(task) : "未选择任务";
   const showFeedback = (message: string) => setFeedback({ section, message });
 
@@ -72,6 +75,7 @@ export function ContextSidebar({
             <ToolSection title="当前会话">
               {(conversationMode === "工作" || projectTitle) && <PropertyRow icon={FolderClosed} label="会话项目" value={projectTitle??"未关联项目"}/>}
               <PropertyRow icon={FileText} label="提交模式" value={conversationMode}/>
+              {open && !closing && statusContent}
             </ToolSection>
             {conversationMode === "工作" && conversationTask&&<ToolSection title="当前任务">
               <PropertyRow icon={FileText} label="目标" value={conversationTask.objective}/>
