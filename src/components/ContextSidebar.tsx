@@ -131,6 +131,6 @@ function ToolSection({ title, children }: { title: string; children: React.React
   return <section className="tool-section"><h2>{title}</h2><div>{children}</div></section>;
 }
 
-function PropertyRow({ icon: Icon, label, value }: { icon: typeof FileText; label: string; value: string }) {
-  return <div className="tool-property"><Icon size={16}/><span><small>{label}</small><strong>{value}</strong></span></div>;
+export function PropertyRow({ icon: Icon, label, value, multiline, children, className }: { icon: typeof FileText; label: string; value: string; multiline?: boolean; children?: React.ReactNode; className?: string }) {
+  return <div className={className ? `tool-property ${className}` : "tool-property"}><Icon size={16}/><div><small>{label}</small><strong className={multiline ? "tool-property__multiline" : undefined}>{value}</strong>{children}</div></div>;
 }

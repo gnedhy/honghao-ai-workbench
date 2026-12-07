@@ -190,7 +190,7 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
     finally{retryBusy.current=false;setRetrying(false);}
   };
   const reloadExecution=<button className="secondary-button" type="button" onClick={execution.reconcile}>重新读取执行状态</button>;
-  const context=execution.run?.context_usage;
+  const context=mode==='工作'?execution.run?.context_usage:null;
   const usedPercent=context?Math.min(100,Math.max(0,Math.round(context.used_tokens/context.window_tokens*1000)/10)):0;
   const contextInfo=context&&<details className="conversation-context-window"
     onPointerEnter={event=>{if(event.pointerType==='mouse')event.currentTarget.open=true;}}

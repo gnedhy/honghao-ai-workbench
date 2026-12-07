@@ -592,6 +592,8 @@ class CodexRuntime:
         with transaction(self.url) as db:
             _resource(db, 'conversations', conversation, actor, write=True)
             latest = _one(db, """SELECT id, task_id, owner_id, file_snapshot,
+                    (SELECT e.payload->'context_usage' FROM ai_run_events e WHERE e.run_id=task_runs.id
+                     AND e.payload ? 'context_usage' ORDER BY e.seq DESC LIMIT 1) AS context_usage,
                     personalization_snapshot - 'instructions' - 'memory_refs' AS personalization_snapshot
                 FROM task_runs WHERE conversation_id=%s AND owner_id=%s AND context_id IS NOT NULL
                 ORDER BY _order DESC LIMIT 1""", (conversation, actor))
@@ -610,7 +612,7 @@ class CodexRuntime:
                 FROM ai_request_usage WHERE owner_id=%s AND run_id=%s AND status<>'void'""", (actor, latest['id']))
             return {'scopes':scopes, 'last_run':{
                 'id':latest['id'], 'instructions':snapshot.get('instruction_source') if snapshot.get('instruction_sha256') else None,
-                'tokens':usage['tokens'], 'unsettled':bool(usage['unsettled'])}}
+                'tokens':usage['tokens'], 'unsettled':bool(usage['unsettled']), 'context_usage':latest['context_usage']}}
 
     def active(self, conversation, actor):
         with transaction(self.url) as db:
