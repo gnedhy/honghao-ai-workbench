@@ -6,7 +6,8 @@ import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
 import {Drawer} from './Drawer';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
-import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, type ResearchPage, type SalesPage, type Conversation, type CurrentUser, type ModuleVisibility, type ProcurementPage, type Project, type RuntimeEnvironment, type Section, type WorkbenchId } from "../types";
+import {meetingLevel} from "../moduleAccess";
+import { MEETINGS_PAGE_LABELS, type MeetingsPage, PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, type ResearchPage, type SalesPage, type Conversation, type CurrentUser, type ModuleVisibility, type ProcurementPage, type Project, type RuntimeEnvironment, type Section, type WorkbenchId } from "../types";
 
 type SidebarProps = {
   loadHelpContent:(url:string)=>Promise<typeof import("./helpContent.json")>;
@@ -26,6 +27,8 @@ type SidebarProps = {
   enabledModules: ModuleVisibility;
   environment: RuntimeEnvironment | null;
   openedWorkbenchId: WorkbenchId | null;
+  meetingsPage: MeetingsPage;
+  onMeetingsPageChange: (page: MeetingsPage) => void;
   salesPage: SalesPage;
   onSalesPageChange: (page: SalesPage) => void;
   researchPage: ResearchPage;
@@ -71,6 +74,7 @@ export function Sidebar({loadHelpContent,
   enabledModules,
   environment,
   openedWorkbenchId,
+  meetingsPage, onMeetingsPageChange,
   salesPage,
   onSalesPageChange,
   researchPage,
@@ -165,13 +169,20 @@ export function Sidebar({loadHelpContent,
     onMobileClose();
   };
 
+  const [meetingUnread,setMeetingUnread]=useState(0);
+  useEffect(()=>{
+    setMeetingUnread(0);
+    const update=(event:Event)=>setMeetingUnread((event as CustomEvent<number>).detail);
+    window.addEventListener("meetings-unread",update);
+    return ()=>window.removeEventListener("meetings-unread",update);
+  },[currentUser.id,openedWorkbenchId]);
   const navLink=(label:string,Icon:LucideIcon,active:boolean,select:()=>void,section=false)=>(
     <button key={label} type="button" className={(section?'workbench-page-row':'nav-row')+(active?' is-active':'')} aria-current={active?'page':undefined} onClick={select}>
-      <Icon size={section?15:18} strokeWidth={section&&openedWorkbenchId==='sales'?2:1.7} aria-hidden="true"/><span>{label}</span>
+      <Icon size={section?15:18} strokeWidth={section&&openedWorkbenchId==='sales'?2:1.7} aria-hidden="true"/><span>{label}</span>{label==="项目概览"&&openedWorkbenchId==="meetings"&&meetingUnread>0&&<small className="meetings-unread" aria-label={meetingUnread+" 条未读提醒"}>● {meetingUnread}</small>}
     </button>
   );
-  function workbenchGroup<T extends string>(title:string,pages:readonly {id:T;icon:LucideIcon}[],current:T,labels:Record<T,string>,select:(id:T)=>void) {
-    return <SidebarGroup title={title}>{pages.map(({id,icon})=>navLink(labels[id],icon,current===id,()=>{select(id);onMobileClose();},true))}</SidebarGroup>;
+  function workbenchGroup<T extends string>(title:string,pages:readonly {id:T;icon:LucideIcon;inactive?:boolean}[],current:T,labels:Record<T,string>,select:(id:T)=>void) {
+    return <SidebarGroup title={title}>{pages.map(({id,icon,inactive})=>navLink(labels[id]+(inactive?" · 未启用":""),icon,current===id,()=>{select(id);onMobileClose();},true))}</SidebarGroup>;
   }
 
   const recentConversations = conversations.filter(row=>!row.archived).reverse();
@@ -232,6 +243,7 @@ export function Sidebar({loadHelpContent,
           {activeSection==='workbench'&&<>
             {openedWorkbenchId==='procurement'&&workbenchGroup('采购工作台',procurementPages,procurementNavigationPage(procurementPage),PROCUREMENT_PAGE_LABELS,onProcurementPageChange)}
             {openedWorkbenchId==='research'&&workbenchGroup('研发工作台',workbenchPages.research,researchPage,RESEARCH_PAGE_LABELS,onResearchPageChange)}
+            {openedWorkbenchId==='meetings'&&workbenchGroup('会议助手',meetingLevel(currentUser)===1?workbenchPages.meetings.slice(0,1):workbenchPages.meetings,meetingsPage,{...MEETINGS_PAGE_LABELS,overview:meetingLevel(currentUser)===1?'我的事':'项目概览'},onMeetingsPageChange)}
             {openedWorkbenchId==='sales'&&workbenchGroup('销售工作台',workbenchPages.sales,salesPage,SALES_PAGE_LABELS,onSalesPageChange)}
           </>}
           {enabledModules.chat && !(activeSection==="workbench"&&openedWorkbenchId) && <>

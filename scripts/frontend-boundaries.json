@@ -2,7 +2,8 @@
   "entries": [
     "src/workbenches/ProcurementWorkbench.tsx",
     "src/workbenches/ResearchWorkbench.tsx",
-    "src/workbenches/SalesWorkbench.tsx"
+    "src/workbenches/SalesWorkbench.tsx",
+    "src/workbenches/MeetingsWorkbench.tsx"
   ],
   "businessComponents": {
     "src/components/SettingsDialog.tsx": {

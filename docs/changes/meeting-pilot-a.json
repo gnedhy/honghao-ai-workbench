@@ -1,0 +1,127 @@
+{
+  "permissions": "参与者只能处理自己的分工和引用的单句；项目成员、组织者和管理员按显式等级授权，拒绝写入审计。",
+  "data": "0057–0060 保存会议、派发基准、提醒和简报；0061 增加可选引用、改期来源状态、简报撤回记录与项目变更序号。",
+  "lifecycle": "按登录身份和页面读取；更新核对版本，批量派发只提交一次",
+  "exits": "抽屉和工作台导航共用未保存检查",
+  "compatibility": "默认关闭，保留其他工作台的开关和历史记录",
+  "recovery": "回退须保留会议数据，正式环境迁移另行审核",
+  "consumers": [
+    "src/workbenches/MeetingsWorkbench.tsx",
+    "src/screens/WorkbenchScreen.tsx",
+    "src/components/Sidebar.tsx"
+  ],
+  "schema": 1,
+  "kind": "business",
+  "summary": "会议助手三批交付：项目分工、统计、提醒、规则简报及参与者入口",
+  "modules": [
+    "meetings"
+  ],
+  "files": [
+    "api/authorization.py",
+    "api/identity.py",
+    "api/main.py",
+    "api/meetings.py",
+    "api/meetings_analytics.py",
+    "api/meetings_briefings.py",
+    "api/meetings_notifications.py",
+    "api/meetings_reads.py",
+    "api/meetings_tasks.py",
+    "api/migrations/postgresql/0057_meeting_pilot.sql",
+    "api/migrations/postgresql/0058_meeting_dispatch_baseline.sql",
+    "api/migrations/postgresql/0059_meeting_notifications_briefings.sql",
+    "api/migrations/postgresql/0060_meeting_briefing_restore.sql",
+    "api/migrations/postgresql/0061_meeting_simplifications.sql",
+    "api/operations.py",
+    "api/settings.py",
+    "api/workbenches.py",
+    "src/App.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/WorkbenchSurface.module.css",
+    "src/moduleAccess.ts",
+    "src/screens/WorkbenchScreen.tsx",
+    "src/styles.css",
+    "src/types.ts",
+    "src/workbenchRegistry.ts",
+    "src/workbenches/MeetingsPersonal.tsx",
+    "src/workbenches/MeetingsUpdates.tsx",
+    "src/workbenches/Meetings.module.css",
+    "src/workbenches/MeetingsAnalytics.tsx",
+    "src/workbenches/MeetingsEditor.tsx",
+    "src/workbenches/MeetingsLedger.tsx",
+    "src/workbenches/MeetingsOverview.tsx",
+    "src/workbenches/MeetingsTranscript.tsx",
+    "src/workbenches/MeetingsWorkbench.tsx",
+    "src/workbenches/SalesWorkbench.module.css",
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/workbenches/meetingsModel.ts"
+  ],
+  "verification": {
+    "api": [
+      "tests/test_meetings.py::test_meeting_state_matrix",
+      "tests/test_meetings.py::test_meeting_authorization_and_audit",
+      "tests/test_meetings.py::test_adjustment_requires_another_organizer[org]",
+      "tests/test_meetings.py::test_adjustment_requires_another_organizer[manager]",
+      "tests/test_meetings.py::test_meeting_deletion_records_one_actor[False]",
+      "tests/test_meetings.py::test_meeting_deletion_records_one_actor[True]",
+      "tests/test_meetings.py::test_meeting_deletion_rolls_back_with_audit",
+      "tests/test_meetings.py::test_meeting_dispatch_rollback_and_soft_delete",
+      "tests/test_meetings.py::test_browser_meeting_actual_consumers",
+      "tests/test_meetings.py::test_meeting_overview_visible_work",
+      "tests/test_meetings.py::test_meeting_analytics_six_histories",
+      "tests/test_meetings.py::test_meeting_output_counts_only_visible_tasks",
+      "tests/test_meetings.py::test_meeting_legacy_dispatch_snapshot",
+      "tests/test_meetings.py::test_meeting_analytics_project_boundary_and_reopened_clock",
+      "tests/test_meeting_delivery.py::test_deadline_rounds_and_recipients",
+      "tests/test_meeting_delivery.py::test_event_notifications_and_atomic_read",
+      "tests/test_meeting_delivery.py::test_scan_unavailable_closed_deleted_and_outside",
+      "tests/test_meeting_delivery.py::test_startup_sweep_and_shutdown",
+      "tests/test_meeting_delivery.py::test_exact_analytics_deadline",
+      "tests/test_meeting_delivery.py::test_briefing_sources_history_and_permissions",
+      "tests/test_meeting_delivery.py::test_briefing_concurrent_publish_and_immutable_history",
+      "tests/test_meeting_delivery.py::test_briefing_generation_failure_and_source_isolation",
+      "tests/test_meetings.py::test_participant_scope_and_optional_sources",
+      "tests/test_meeting_delivery.py::test_automatic_notices_and_actionable_work",
+      "tests/test_meeting_delivery.py::test_withdraw_races_and_hidden_history"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/cssModuleBindings.test.ts",
+        "id": "static module styles preserve runtime maps and lexical bindings"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-meetings.mjs",
+        "id": "meeting-import-cue-and-manual-drafts",
+        "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+      },
+      {
+        "file": "scripts/check-meetings.mjs",
+        "id": "meeting-two-organizers-conflict",
+        "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+      },
+      {
+        "file": "scripts/check-meetings.mjs",
+        "id": "meeting-stale-second-batch-rollback",
+        "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+      },
+      {
+        "file": "scripts/check-meetings.mjs",
+        "id": "meeting-mobile-feedback-and-discard",
+        "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+      },
+      {
+        "file": "scripts/check-meetings.mjs",
+        "id": "meeting-independent-acceptance",
+        "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+      },
+      {
+        "file": "scripts/check-meetings.mjs",
+        "id": "meeting-text-only-and-warm-reload",
+        "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+      }
+    ]
+  }
+}

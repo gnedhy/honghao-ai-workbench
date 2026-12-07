@@ -36,7 +36,7 @@ def test_each_scope_keeps_its_own_level_and_limits_visible_workbenches(tmp_path:
     assert created.json()["is_system_admin"] is False
     assert created.json()["scope_levels"] == {"research": 2, "sales": 4}
     assert login.status_code == 200
-    assert [item["id"] for item in workbenches.json()] == ["research", "sales"]
+    assert [item["id"] for item in workbenches.json()] == ["research", "sales", "meetings"]
 
 
 def test_unassigned_user_has_no_workbench_viewer_can_enter_and_system_admin_sees_all(tmp_path: Path) -> None:
@@ -61,7 +61,10 @@ def test_unassigned_user_has_no_workbench_viewer_can_enter_and_system_admin_sees
         all_workbenches = admin.get("/api/workbenches")
 
     assert basic.status_code == 200
-    assert basic.json() == [{"id": "procurement", "mode": "prototype"}]
+    assert basic.json() == [
+        {"id": "procurement", "mode": "prototype"},
+        {"id": "meetings", "mode": "off"},
+    ]
     assert [item["id"] for item in all_workbenches.json()] == [
         "management",
         "procurement",
@@ -241,6 +244,7 @@ def test_identity_v2_is_rejected_without_distributing_global_level(tmp_path: Pat
     settings = Settings.from_data_dir(tmp_path / "data")
     user = IdentityStore(settings.database_url).create_user(username='legacy-manager', display_name='旧范围负责人', department='采购部', password='Legacy-Manager-2026')
     with transaction(os.environ['HONGHAO_TEST_MIGRATION_URL'], write=True) as connection:
+        connection.execute("DROP VIEW meeting_eligible_recipient")
         connection.execute("DROP TABLE identity_user_scopes")
         connection.execute("CREATE TABLE identity_user_scopes (user_id TEXT NOT NULL REFERENCES identity_users(id) ON DELETE CASCADE,scope_id TEXT NOT NULL,PRIMARY KEY(user_id,scope_id))")
         connection.cursor().executemany("INSERT INTO identity_user_scopes (user_id,scope_id) VALUES (%s,%s)", [(user['id'],'procurement'),(user['id'],'research')])

@@ -1,8 +1,9 @@
 {
   "schema": 1,
-  "fixture": {"browserSamples": 5, "apiSamples": 9, "cpuSlowdown": 4, "procurementRows": 2000, "researchRows": 500, "salesProducts": 2000, "apiProducts": 200, "apiMaterials": 2000, "apiHistoryPerProduct": 20, "apiFormulaLines": 12, "apiCalculatorPanels": 12},
+  "fixture": {"meetingTasks": 200, "browserSamples": 5, "apiSamples": 9, "cpuSlowdown": 4, "procurementRows": 2000, "researchRows": 500, "salesProducts": 2000, "apiProducts": 200, "apiMaterials": 2000, "apiHistoryPerProduct": 20, "apiFormulaLines": 12, "apiCalculatorPanels": 12},
   "paginationModules": ["procurement", "research"],
   "apiProfiles": {
+    "meetingWorkspace": {"module":"meetings","test":"tests/test_performance_budget.py::test_critical_store_performance"},
     "procurementOverview": {"module":"procurement", "test":"tests/test_performance_budget.py::test_critical_store_performance"},
     "researchListing": {"module":"research", "test":"tests/test_performance_budget.py::test_critical_store_performance"},
     "salesCatalog": {"module":"sales", "test":"tests/test_performance_budget.py::test_critical_store_performance"},
@@ -16,6 +17,15 @@
     "bundle.totalCssKiB": 80
   },
   "limits": {
+    "api.meetingWorkspace.sqlCalls": 8,
+    "api.meetingWorkspace.maxMs": 400,
+    "api.meetingWorkspace.medianMs": 100,
+    "browser.meetings.requests": 1,
+    "browser.meetings.filterMaxMs": 400,
+    "browser.meetings.filterMedianMs": 150,
+    "browser.meetings.readyMaxMs": 3000,
+    "browser.meetings.readyMedianMs": 1500,
+    "bundle.meetings.incrementalJsKiB": 12,
     "bundle.initialJsKiB": 200,
     "bundle.initialCssKiB": 50,
     "bundle.totalJsKiB": 500,

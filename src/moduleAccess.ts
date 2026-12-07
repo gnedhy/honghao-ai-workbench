@@ -9,7 +9,17 @@ export const ModuleAccess = createContext<ModuleVisibility>({
   chat:false, tasks:false, knowledge:false, automation:false, workbench:false, library:false, plugins:false, skills:false, mcp:false,
 });
 
+export function meetingLevel(user: CurrentUser) {
+  const paused = user.disabled_workbenches ?? [];
+  if (paused.includes("meetings")) return 0;
+  const explicit = user.scope_levels.meetings;
+  if (explicit !== undefined) return explicit >= 2 ? explicit : 0;
+  return Number((["procurement","research","sales","management"] as const)
+    .some(id => !paused.includes(id) && (user.scope_levels[id] ?? 0) >= 2));
+}
+
 export function workbenchAllowed(user: CurrentUser, id: WorkbenchId) {
+  if (id === "meetings") return meetingLevel(user) > 0;
   return !user.disabled_workbenches?.includes(id) && (user.is_system_admin || (user.scope_levels[id] ?? 0) >= 2);
 }
 
@@ -20,7 +30,7 @@ export function moduleAccess(user: CurrentUser, modules: ModuleStatus[]): Module
   const plugins = chat && running('plugins') && allowed('plugins');
   return {
     chat, automation:false, knowledge:running('knowledge') && (user.is_system_admin || allowed('knowledge')),
-    workbench:running('workbench') && (['procurement','research','sales','management'] as const).some(id => workbenchAllowed(user,id)),
+    workbench:running('workbench') && (['procurement','research','sales','management','meetings'] as const).some(id => workbenchAllowed(user,id)),
     tasks:running('tasks') && !!user.ai_enabled && allowed('tasks'),
     library:chat && running('library') && allowed('library'),
     plugins, skills:plugins && running('skills') && allowed('skills'),

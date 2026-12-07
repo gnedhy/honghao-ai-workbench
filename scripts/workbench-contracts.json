@@ -164,6 +164,69 @@
           "apiTest": "tests/test_sales_calculator_ui.py::test_browser_sales_calculator"
         }
       ]
+    },
+    {
+      "id": "meetings",
+      "status": "implemented",
+      "entry": "src/workbenches/MeetingsWorkbench.tsx",
+      "pageType": "MeetingsPage",
+      "pageLabels": "MEETINGS_PAGE_LABELS",
+      "pages": ["overview", "records", "tasks", "analytics"],
+      "owner": "会议项目维护者",
+      "permissions": "独立会议等级、账号暂停与事项关系在服务端核验；拒绝在事务外审计",
+      "data": "0057 预设会议项目、录音、逐字稿、带版本的事项和只追加事件",
+      "lifecycle": "按登录身份和页面读取；更新核对版本，批量派发只提交一次",
+      "exits": "抽屉和工作台导航共用未保存检查",
+      "compatibility": "默认关闭，保留其他工作台的开关和历史记录",
+      "recovery": "回退须保留会议数据，正式环境迁移另行审核",
+      "consumers": [
+        "src/workbenches/MeetingsWorkbench.tsx",
+        "src/screens/WorkbenchScreen.tsx",
+        "src/components/Sidebar.tsx"
+      ],
+      "apiPatterns": [
+        "test_meetings.py",
+        "test_meeting_delivery.py",
+        "test_performance_budget.py"
+      ],
+      "apiTests": [
+        "tests/test_meetings.py::test_meeting_state_matrix",
+        "tests/test_meetings.py::test_meeting_authorization_and_audit",
+        "tests/test_meetings.py::test_meeting_dispatch_rollback_and_soft_delete",
+        "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+      ],
+      "browserTests": [
+        {
+          "file": "scripts/check-meetings.mjs",
+          "id": "meeting-import-cue-and-manual-drafts",
+          "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+        },
+        {
+          "file": "scripts/check-meetings.mjs",
+          "id": "meeting-two-organizers-conflict",
+          "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+        },
+        {
+          "file": "scripts/check-meetings.mjs",
+          "id": "meeting-stale-second-batch-rollback",
+          "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+        },
+        {
+          "file": "scripts/check-meetings.mjs",
+          "id": "meeting-mobile-feedback-and-discard",
+          "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+        },
+        {
+          "file": "scripts/check-meetings.mjs",
+          "id": "meeting-independent-acceptance",
+          "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+        },
+        {
+          "file": "scripts/check-meetings.mjs",
+          "id": "meeting-text-only-and-warm-reload",
+          "apiTest": "tests/test_meetings.py::test_browser_meeting_actual_consumers"
+        }
+      ]
     }
   ],
   "modules": [
