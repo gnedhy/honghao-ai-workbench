@@ -18,8 +18,42 @@ VISUAL = re.compile(r'图表|柱状图|条形图|折线图|趋势图|流程图|�
 PAGE_PRICE = Decimal('0.0015')
 
 
+# Only remove a UI-generated location. Keep the user's entire question for the privacy check.
+WORKBENCH_LOCATION = re.compile(
+    r'^当前工作台：(?:原料价格管理 / (?:采购看板|原料价格|数据分流|价格历史)|'
+    r'产品成本计算 / (?:研发看板|原料价格|产品成本|配方管理|价格历史)|'
+    r'产品报价管理 / (?:销售看板|产品报价|测算工具|报价历史))\r?\n\r?\n'
+)
+READ_LINK = re.compile(r'阅读|读一下|读取|打开|总结|概括|解读|看一下|看看|read|summarize', re.I)
+
+
+def public_question(prompt):
+    return WORKBENCH_LOCATION.sub('', prompt, count=1)
+
+
+def public_tools(question):
+    if PRIVATE_OR_OFFLINE.search(question):
+        return []
+    urls = re.findall(r'https?://[^\s<>「」]+', question, re.I)
+    tools = ['deepseek_web_search'] if WEB_REQUEST.search(question) else []
+    if urls:
+        from api.web_tools import validate
+        try:
+            for raw in urls:
+                url = raw.rstrip('。，、！？；.,;!)）')
+                validate('web_fetch', {'url':url})
+                parsed = urlsplit(url)
+                if parsed.query or parsed.fragment or '\\' in url or '%' in parsed.netloc:
+                    return []
+        except (ValueError, UnicodeError):
+            return []
+        if READ_LINK.search(question):
+            tools.append('deepseek_read_url')
+    return tools
+
+
 def public_search(prompt):
-    return bool(WEB_REQUEST.search(prompt) and not PRIVATE_OR_OFFLINE.search(prompt))
+    return bool(public_tools(public_question(prompt)))
 
 
 def citations(response):

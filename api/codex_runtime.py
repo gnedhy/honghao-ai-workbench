@@ -1732,10 +1732,10 @@ if sys.argv[4]=="plan":
                     native_search = bool(config.get('public_search') and root_response and not run.get('search_continuation'))
                     collect_reference = native_search and bool((run.get('personalization_snapshot') or {}).get('instructions','').strip())
                     if native_search:
-                        question = current['input_content']
+                        question = native_sources.public_question(current['input_content'])
                         deep = any(word in question for word in ('深度','深入','交叉核验','多来源'))
                         body = {'model':chosen_model, 'input':[{'role':'user','content':question}],
-                                'tools':[{'type':'deepseek_web_search'}], 'reasoning':{'effort':config['effort'] if deep else 'none'}}
+                                'tools':[{'type':name} for name in native_sources.public_tools(question)], 'reasoning':{'effort':config['effort'] if deep else 'none'}}
                     elif run.get('search_continuation') and root_response:
                         # Native search already ran. Finish the answer without replaying the hosted tool.
                         body.update(tools=[], tool_choice='none')
