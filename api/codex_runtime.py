@@ -1734,7 +1734,7 @@ if sys.argv[4]=="plan":
                     if native_search:
                         question = native_sources.public_question(current['input_content'])
                         deep = any(word in question for word in ('深度','深入','交叉核验','多来源'))
-                        body = {'model':chosen_model, 'input':[{'role':'user','content':question}],
+                        body = {'model':chosen_model, 'input':[{'role':'user','content':native_sources.search_input(question)}],
                                 'tools':[{'type':name} for name in native_sources.public_tools(question)], 'reasoning':{'effort':config['effort'] if deep else 'none'}}
                     elif run.get('search_continuation') and root_response:
                         # Native search already ran. Finish the answer without replaying the hosted tool.

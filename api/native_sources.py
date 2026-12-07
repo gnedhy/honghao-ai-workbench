@@ -3,6 +3,7 @@ import http.client
 import json
 import re
 import time
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from urllib.parse import quote, urlsplit
 from uuid import uuid4
@@ -31,11 +32,26 @@ def public_question(prompt):
     return WORKBENCH_LOCATION.sub('', prompt, count=1)
 
 
+# Only infer a public lookup from a self-contained request. Extra names, figures or
+# pasted business text must not be copied into an automatically selected web search.
+NEWS_SUBJECT = re.compile(r'新闻|要闻|热点|资讯|动态|新进展|大事')
+NEWS_WORDS = re.compile(
+    r'人工智能|大模型|半导体|机器人|新能源|化工|财经|科技|经济|国际|国内|全球|行业|领域|产业|AI|'
+    r'新闻|要闻|热点|资讯|动态|新进展|大事|最新|最近|近期|今天|今日|昨天|昨日|这几天|这周|本周|'
+    r'值得|留意|关注|重要|发生|有哪些|有什么|什么|哪些|怎么样|给我|帮我|请问|盘点|梳理|看看|'
+    r'汇总|介绍|一下|几条|目前|现在|有|新|的|了|吗|呢|请|[，。？！、,.?!\s]+', re.I
+)
+
+
+def current_news(question):
+    return bool(NEWS_SUBJECT.search(question) and not NEWS_WORDS.sub('', question))
+
+
 def public_tools(question):
     if PRIVATE_OR_OFFLINE.search(question):
         return []
     urls = re.findall(r'https?://[^\s<>「」]+', question, re.I)
-    tools = ['deepseek_web_search'] if WEB_REQUEST.search(question) else []
+    tools = ['deepseek_web_search'] if WEB_REQUEST.search(question) or current_news(question) else []
     if urls:
         from api.web_tools import validate
         try:
@@ -54,6 +70,13 @@ def public_tools(question):
 
 def public_search(prompt):
     return bool(public_tools(public_question(prompt)))
+
+
+def search_input(question):
+    if not current_news(question):
+        return question
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    return f'{question}\n当前北京时间日期为 {today}。请搜索公开来源，核对报道日期和事件日期；若所问时段内缺少可核验的新闻，请说明。'
 
 
 def citations(response):

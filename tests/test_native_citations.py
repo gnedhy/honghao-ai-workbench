@@ -28,3 +28,15 @@ def test_workbench_public_question_and_link_tools():
     assert public_tools('阅读 https://api-docs.deepseek.com/zh-cn/guides/web_tools/') == ['deepseek_read_url']
     for url in ('http://127.0.0.1/a', 'https://corp.internal/a', 'https://example.org/a?token=sample'):
         assert not public_search(header + '联网查询并阅读 ' + url)
+
+def test_current_public_news_in_chat_without_explicit_search_command():
+    from api.native_sources import public_question, public_tools, search_input
+    for q in ('今天有什么值得留意的AI行业新闻', '最近人工智能行业有哪些新进展？', '本周科技要闻', '今日有哪些国际新闻？'):
+        assert public_tools(q) == ['deepseek_web_search']
+        assert '北京时间日期' in search_input(q)
+    q = public_question('当前工作台：产品成本计算 / 研发看板\n\n今天有什么值得留意的AI行业新闻')
+    assert public_search(q)
+    for q in ('把今天的AI新闻改写成通知', '今天有什么内部新闻', '今天的研发材料 X771 有什么AI新闻',
+              '不联网，今天有什么AI新闻', '分析今天的采购台账', '128 + 64', '今天怎么样'):
+        assert not public_search(q)
+        assert search_input(q) == q
