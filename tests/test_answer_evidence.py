@@ -93,6 +93,7 @@ def test_status_and_calls_distinguish_missing_records_from_unused_tools(evidence
     assert status.status_code==200 and status.headers['cache-control']=='no-store'
     assert status.json()['last_run'] is None  # Historical runs lack a native context.
     assert status.json()['scopes']==[]  # The workspace fixture has no active business workbenches.
+    assert status.json()['referenced_scopes']==[]
     from api.answer_evidence import for_run
     with transaction(settings.database_url,write=True) as db:
         db.execute('DELETE FROM ai_business_sources WHERE run_id=%s',(run,))
@@ -107,6 +108,20 @@ def test_status_and_calls_distinguish_missing_records_from_unused_tools(evidence
         assert for_run(db,run)['denied_queries']==1
     login(client,'bob')
     assert client.get(status_path).status_code==404
+
+
+def test_status_lists_sources_linked_to_answers_in_this_conversation(evidence_answer, monkeypatch):
+    settings,client,owner,conversation,run,message=evidence_answer
+    from api import business_tools
+    monkeypatch.setattr(business_tools,'available_scopes',lambda *_:['procurement','research'])
+    path=f'/api/conversations/{conversation}/status'
+    assert client.get(path).json()['referenced_scopes']==['procurement']
+    other=submit(client,'采购台账')['conversation']['id']
+    assert other!=conversation
+    assert client.get(f'/api/conversations/{other}/status').json()['referenced_scopes']==[]
+    with transaction(settings.database_url,write=True) as db:
+        db.execute('DELETE FROM conversation_messages WHERE id=%s',(message,))
+    assert client.get(path).json()['referenced_scopes']==[]
 
 
 @pytest.fixture

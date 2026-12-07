@@ -7,6 +7,7 @@ import {PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
 const titles = {procurement:'采购台账',research:'研发工作台',sales:'销售工作台',crm:'CRM',mes:'MES'};
 type Snapshot = {
   scopes:(keyof typeof titles)[];
+  referenced_scopes:(keyof typeof titles)[];
   checks:Partial<Record<'crm'|'mes',{state:string;checked_at:string}>>;
   last_run: {id:string;instructions:'project'|'personal'|null;tokens:number|null;unsettled:boolean;context_usage?:ConversationExecution['context_usage']}|null;
 };
@@ -43,7 +44,14 @@ export function ConversationStatus({conversation,revision}:{conversation:string;
   ].join('\n');
   const percent=context && context.window_tokens>0 ? Math.min(100,100*context.used_tokens/context.window_tokens) : null;
   return <>
-    <PropertyRow icon={Database} label="当前授权数据源" value={status.scopes.map(scope=>titles[scope]).join('、')||'暂无授权'} multiline/>
+    <PropertyRow icon={Database} label="会话数据源" value={status.scopes.length ? undefined : '暂无授权数据源'}>
+      {status.scopes.length > 0 && <ul className="conversation-sources" aria-label="本会话的授权数据源">
+        {status.scopes.map(scope => {
+          const used = status.referenced_scopes?.includes(scope);
+          return <li key={scope}><span>{titles[scope]}</span><small data-used={used}>{used ? '已引用' : used === false ? '未引用' : '状态未知'}</small></li>;
+        })}
+      </ul>}
+    </PropertyRow>
     {connections.length>0&&<PropertyRow icon={Plug} label="连接检测" value={checks} multiline/>}
     {round&&<PropertyRow className="conversation-round" icon={History} label="最近一轮" value={round} multiline>
       {context && percent!==null && <details className="context-usage-detail">

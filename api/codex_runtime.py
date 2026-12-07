@@ -603,14 +603,21 @@ class CodexRuntime:
                 mode = db.execute(f'SELECT {CONVERSATION_MODE_SQL} FROM conversations c WHERE id=%s', (conversation,)).fetchone()[0]
                 self._check_mode(mode, self._features(db, actor))
             scopes = business_tools.available_scopes(self.settings, db, actor)
+            # Use the same persisted source links as answer evidence, including inherited reads.
+            referenced = db.execute("""SELECT DISTINCT q.scope FROM conversation_messages m
+                JOIN ai_business_sources s ON s.run_id=m.run_id
+                JOIN ai_business_queries q ON q.id=s.query_id
+                WHERE m.conversation_id=%s AND m.owner_id=%s AND m.role='assistant' AND q.scope=ANY(%s)
+                ORDER BY q.scope""", (conversation, actor, scopes)).fetchall() if scopes else []
+            sources = {'scopes':scopes, 'referenced_scopes':[scope for scope, in referenced]}
             if not latest:
-                return {'scopes':scopes, 'last_run':None}
+                return {**sources, 'last_run':None}
             snapshot = latest['personalization_snapshot'] or {}
             usage = _one(db, """SELECT
                 sum(COALESCE(input_tokens+output_tokens,reported_total_tokens)) FILTER (WHERE status='completed') AS tokens,
                 count(*) FILTER (WHERE status IN ('inflight','pending')) AS unsettled
                 FROM ai_request_usage WHERE owner_id=%s AND run_id=%s AND status<>'void'""", (actor, latest['id']))
-            return {'scopes':scopes, 'last_run':{
+            return {**sources, 'last_run':{
                 'id':latest['id'], 'instructions':snapshot.get('instruction_source') if snapshot.get('instruction_sha256') else None,
                 'tokens':usage['tokens'], 'unsettled':bool(usage['unsettled']), 'context_usage':latest['context_usage']}}
 
