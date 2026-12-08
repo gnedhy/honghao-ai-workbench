@@ -20,7 +20,7 @@ export function ResearchFormulaEditor(props: {onBusy:(busy:boolean)=>void;adjust
   const targets = [...detail.options.materials.filter(isDailyMaterial).map(item => ({ value: `material:${item.code}`, ref: item.code, code: item.code, kind: "material" as const })), ...detail.options.recipes.map(item => ({ value: `recipe:${item.id}`, ref: item.id, code: item.name, kind: "recipe" as const })), ...detail.options.composites.map(item => ({ value: `composite:${item.id}`, ref: item.id, code: item.name, kind: "composite" as const }))].filter(item => item.code !== "CF020C");
   const delta = (a: string | null, b: string | null) => { const left = priceCents(a), right = priceCents(b); return left == null || right == null ? "暂无对比" : `${left > right ? "+" : ""}${((left-right)/100).toFixed(2)} 元/kg`; };
   return <div className={s.editor}>
-    <div className={s.sectionHeading}><button className={s.back} onClick={() => onBack()} disabled={busy}><ArrowLeft size={15}/>返回产品详情</button><span>{formulaVersionLabel(detail.product)}{detail.draft ? ` · 草稿 r${revision}` : ""}</span></div>
+    <div className={s.sectionHeading}><button className={s.back} onClick={() => onBack()} disabled={busy}><ArrowLeft size={16}/>返回产品详情</button><span>{formulaVersionLabel(detail.product)}{detail.draft ? ` · 草稿 r${revision}` : ""}</span></div>
     <p className={s.explanation}>调整投料并试算，保存草稿后由有启用权的人员核对启用。原料价格由采购台账提供。</p>
     <fieldset disabled={busy || (saved && !dirty)} inert={busy || (saved && !dirty)} className={saved && !dirty ? s.lockedFields : undefined}>
     {!(detail.product.lifecycle === "draft" && detail.product.revision === 0) && <ReasonFields value={formula} onChange={value => update({...formula,...value})}/>}

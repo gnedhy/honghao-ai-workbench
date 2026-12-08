@@ -1,3 +1,4 @@
+import {readChartTheme} from "../chartTheme";
 import {useMemo, useState} from "react";
 import {CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
 import {HelpHint} from "../components/HelpHint";
@@ -13,6 +14,7 @@ import s from "./ResearchWorkbench.module.css";
 
 type Period = "14d" | "1m" | "3m" | {start:string;end:string};
 export function ResearchCostTrend({history=[], policy,productId,endDate,revision=0}: {history?:RecordRow[];policy:"latest"|"inventory";productId?:string;endDate?:string;revision?:number}) {
+  const chart = readChartTheme();
   const [period, setPeriod] = useState<Period>("3m");
   const end = endDate || (history.length ? history.map(recordDate).sort().at(-1)! : new Date().toISOString().slice(0,10));
   const range = typeof period === "string" ? moverDateRange(end,period) : period;
@@ -33,13 +35,13 @@ export function ResearchCostTrend({history=[], policy,productId,endDate,revision
     <div key={policy} className={p.materialPricePanel}>
       <div className={p.detailChart}>
         {productId&&remote.error?<div role="alert" className={s.chartEmpty}><span>{remote.error}</span><button className="secondary-button" onClick={remote.reload}>重试</button></div>:productId&&remote.loading&&!remote.data?<WorkbenchLoading local title="正在读取产品成本走势"/>:valid.length<2 ? <div className={s.chartEmpty}><strong>暂无走势</strong><span>{valid.length===1?"当前范围仅有一期有效成本记录。":"当前范围没有有效成本记录。"}</span><span>可调整日期范围查看。</span></div> : <ResponsiveContainer width="100%" height="100%"><LineChart data={points} accessibilityLayer margin={{top:12,right:16,bottom:8,left:0}}>
-          <CartesianGrid stroke="#edf0f1" vertical={false}/><XAxis dataKey="day" tickFormatter={value=>String(value).slice(5).replace("-","/")} tick={{fill:"#69747d",fontSize:11}} axisLine={false} tickLine={false} minTickGap={24}/>
-          <YAxis domain={axis.domain} ticks={axis.ticks} tickFormatter={value=>Number(value).toFixed(2)} tick={{fill:"#69747d",fontSize:11}} width={52} axisLine={false} tickLine={false}/>
+          <CartesianGrid stroke={chart.grid} vertical={false}/><XAxis dataKey="day" tickFormatter={value=>String(value).slice(5).replace("-","/")} tick={chart.tick} axisLine={false} tickLine={false} minTickGap={24}/>
+          <YAxis domain={axis.domain} ticks={axis.ticks} tickFormatter={value=>Number(value).toFixed(2)} tick={chart.tick} width={52} axisLine={false} tickLine={false}/>
           <Tooltip filterNull={false} content={({active,payload})=>{
             const point=payload?.[0]?.payload as typeof points[number] | undefined;
             return active&&point ? <div className={s.chartTooltip}><strong>{point.day} · {point.record_type==="backfill"?"历史回算":"正式成本"}{point.purchase_version!=null&&` · 采购 v${point.purchase_version}`}</strong><span>{label} <Money value={point.raw}/></span><small>{point.reason||"成本核算"}</small><small>记录时间：{date(point.recorded_at)}</small>{point.value==null&&<small>{missingText(point)}；曲线保留断点。</small>}</div> : null;
           }}/>
-          <Line dataKey="value" name={`${label}（元/kg）`} type="monotone" stroke={policy==="latest"?"#2f3337":"#708ba4"} strokeWidth={2} dot={{r:2.5,fill:"#fff"}} activeDot={{r:4}} connectNulls={false} isAnimationActive={false}/>
+          <Line dataKey="value" name={`${label}（元/kg）`} type="monotone" stroke={policy==="latest"?chart.line:chart.emphasis} strokeWidth={2} dot={{r:2.5,fill:chart.point}} activeDot={{r:4}} connectNulls={false} isAnimationActive={false}/>
           <Line dataKey={point=>point.value==null?axis.domain[0]:null} stroke="none" activeDot={false} isAnimationActive={false} dot={({cx,cy,payload})=>payload.value!=null?<g/>:<g className={s.gapMarker} role="img" tabIndex={0} aria-label={`${payload.day} ${missingText(payload)}`}><title>{`${payload.day} ${missingText(payload)}`}</title><circle cx={cx} cy={cy} r={6}/><text x={cx} y={cy} dy=".35em" textAnchor="middle">!</text></g>}/>
         </LineChart></ResponsiveContainer>}
       </div>
