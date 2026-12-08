@@ -161,7 +161,7 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
     <summary aria-label={`背景信息窗口：${usedPercent}% 已用`} aria-describedby="context-window-info" onClick={event=>{
       if('pointerType' in event.nativeEvent?event.nativeEvent.pointerType==='mouse':event.detail>0&&window.matchMedia('(hover: hover)').matches)event.preventDefault();
     }}>
-      <i aria-hidden="true" style={{backgroundImage:`conic-gradient(currentColor ${usedPercent}%,var(--border) 0)`}}/>
+      <i aria-hidden="true" style={{backgroundImage:`conic-gradient(currentColor ${usedPercent}%,rgb(var(--c-outline-variant)) 0)`}}/>
     </summary>
     <div id="context-window-info" role="tooltip"><strong>背景信息窗口：</strong><span>{usedPercent}% 已用</span><span>已用 {contextTokens(context.used_tokens)} 标记，共 {contextTokens(context.window_tokens)}</span></div>
   </details>;

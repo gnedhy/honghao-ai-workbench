@@ -237,6 +237,20 @@ dialog.file-reader[open]:has(.preview-expand[aria-pressed=true]){width:100%;max-
 .workspace-file-library .workspace-file-downloads small {font:var(--type-mono-sm);font-variant-numeric:tabular-nums;}
 
 @media (pointer: coarse), (max-width: 560px) {
-  :is(.composer-plan-close,.execution-questions__close,.execution-questions__send,.workspace-file-downloads summary) { position: relative; margin-block: var(--space-1_5); }
-  :is(.composer-plan-close,.execution-questions__close,.execution-questions__send,.workspace-file-downloads summary)::after { content: ""; position: absolute; inset: calc(-1 * var(--space-1_5)) 0; }
+  .execution-questions__body { display: grid; align-content: start; }
+  .run-activity > summary { min-height: var(--control-md); }
+  :is(.run-activity > summary, .execution-questions__option, .composer-plan-close,
+      .execution-questions__close, .execution-questions__send, .workspace-file-downloads summary) {
+    position: relative;
+    margin-block: var(--space-1_5);
+  }
+  :is(.run-activity > summary, .execution-questions__option, .composer-plan-close,
+      .execution-questions__close, .execution-questions__send, .workspace-file-downloads summary)::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--space-1_5));
+  }
+  .execution-questions footer input, .workspace-file-check, .upload-guide summary {
+    min-height: calc(var(--control-md) + 2 * var(--space-1_5));
+  }
 }
