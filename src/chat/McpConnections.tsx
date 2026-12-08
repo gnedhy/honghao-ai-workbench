@@ -62,7 +62,7 @@ function ServiceDirectory({owner}:{owner:string}){
   const state=error?<PageState error onRetry={()=>retry(n=>n+1)}>{error}</PageState>:loading?<WorkbenchLoading local title="正在读取连接…"/>:null;
   return <><header className="skills-header"><h2>MCP 服务</h2></header>
     {!selected&&state||<div className="plugin-connections">{rows.map(row=><button key={row.name} className="skills-row" onClick={()=>{setContent('');setError('');setLoading(true);setSelected(row.name);}}>
-      <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description}</small></span><ChevronRight size={15}/></button>)}</div>}
+      <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description}</small></span><ChevronRight size={16}/></button>)}</div>}
     {selected&&<Drawer title={selected+' 只读目录'} onClose={()=>setSelected('')}>{state||<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{content}</pre>}</Drawer>}
   </>;
 }
@@ -128,11 +128,11 @@ function McpDiagnostics({owner}:{owner:string}) {
       : <div className="plugin-connections">{visible.map(row => {
           const Icon = row.name === 'CRM' ? UserRound : PanelsTopLeft;
           return <button className="skills-row" key={row.name} onClick={() => setDetail(row.name)}>
-            <span className="skills-icon"><Icon size={22} aria-hidden="true"/></span>
+            <span className="skills-icon"><Icon size={20} aria-hidden="true"/></span>
             <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description} · {new Date(row.checked_at).toLocaleTimeString()}</small></span>
             <span className="plugin-prepare">{row.tools && row.tools.length + ' 个工具'}</span>
             <Status text={checking(row) ? '检测中' : states[row.state]}/>
-            <ChevronRight size={15} aria-hidden="true"/>
+            <ChevronRight size={16} aria-hidden="true"/>
           </button>;
         })}</div>}
     {detail && <Drawer title={detail.name + ' 连接详情'} className="skill-detail" onClose={() => setDetail(null)}>
@@ -142,7 +142,7 @@ function McpDiagnostics({owner}:{owner:string}) {
       </div>
       <section className="skill-package mcp-tests">
         <details key={failed} open={!!failed}>
-          <summary>连接测试<ChevronRight size={15} aria-hidden="true"/></summary>
+          <summary>连接测试<ChevronRight size={16} aria-hidden="true"/></summary>
           <ol>{detail.steps.map((step, index) => <li key={step.label} ref={failed === step.label ? failedRow : undefined} data-failed={step.status === '失败'}>
             <span>{step.label}{step.detail && <small>{index === 0 && 'MCP 协议版本 '}{step.detail}</small>}</span>
             <Status text={step.status}/><small>{step.ms !== undefined ? step.ms + ' ms' : '—'}</small>

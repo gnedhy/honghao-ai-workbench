@@ -51,7 +51,7 @@ export default function FileLibrary({owner,projects,upload,workEnabled,onUse,onA
   };
   return <main className="app-main conversation-screen">
     <TopBar {...chrome} title={project?.title??'资料空间'}
-      leading={folder&&<button ref={back} className="icon-button" title="返回上一级" aria-label="返回上一级" onClick={()=>enter(kind,null)}><ArrowLeft size={17}/></button>} tabs={<div className="module-tabs"><SegmentedControl value={kind} options={kinds} label="文件分类" idPrefix="library-" onChange={setKind}
+      leading={folder&&<button ref={back} className="icon-button" title="返回上一级" aria-label="返回上一级" onClick={()=>enter(kind,null)}><ArrowLeft size={18}/></button>} tabs={<div className="module-tabs"><SegmentedControl value={kind} options={kinds} label="文件分类" idPrefix="library-" onChange={setKind}
         renderOption={v=>labels[v]}/></div>} contextEnabled={false} action={<HeaderCreate label="上传文件" disabled={project?.removed} onClick={()=>upload.openForProject(folder)}/>}/>
     <section className="workspace-file-library">
       <div className="library-tools">
