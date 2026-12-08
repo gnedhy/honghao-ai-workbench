@@ -76,7 +76,7 @@ export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,stee
   const text=value.trim();
   const canSubmit=text.length>0&&text.length<=maxLength&&!busy&&(steering||(!onStop&&!disabled&&!projectSaving));
   const sendLabel=steering?'发送本轮补充':work?'交给智能体执行':'发送消息';
-  const input=<GrowingDraft aria-label={work?'输入工作要求':'输入聊天消息'} placeholder={steering?'补充本轮要求…':work?empty?'描述任务目标和交付要求…':'补充信息，或输入下一步要求…':'向宏昊 AI 发送消息'} rows={compact?1:2}
+  const input=<GrowingDraft aria-label={work?'输入工作要求':'输入聊天消息'} placeholder={steering?'补充本轮要求…':work?empty?'描述任务目标和交付要求…':'补充信息，或输入下一步要求…':'向 AI小组 发送消息'} rows={compact?1:2}
       value={value} readOnly={readOnly} maxLength={maxLength} onChange={event=>onChange(event.target.value)} onKeyDown={event=>{
         if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();if(canSubmit)onSubmit();}
       }} />;

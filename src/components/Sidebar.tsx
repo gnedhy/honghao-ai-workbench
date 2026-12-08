@@ -1,3 +1,4 @@
+import {BrandMark} from "./BrandMark";
 import {sectionNavigation,workbenchPages,procurementNavigationPage} from "../workbenchRegistry";
 import { LoaderCircle, Archive, Puzzle, Files, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, type ComponentType, useEffect, useRef, useState } from "react";
@@ -200,7 +201,7 @@ export function Sidebar({loadHelpContent,
         <div className="sidebar__brand">
           <div className="brand-button">
             <BrandMark />
-            <span className="brand-button__label">宏昊化工</span>
+            <span className="brand-button__label">AI小组</span>
             {environment === "test" && <span className="environment-badge">测试</span>}
           </div>
           <div className="sidebar__brand-actions">
@@ -303,14 +304,6 @@ export function Sidebar({loadHelpContent,
       {renameLeave.confirmation}
       {helpOpen && HelpDialog && <HelpDialog onClose={() => setHelpOpen(false)} />}
     </>
-  );
-}
-
-export function BrandMark() {
-  return (
-    <span className="brand-mark" aria-hidden="true">
-      <img src="/brand-gold-20261022.svg" alt="" width="32" height="32" />
-    </span>
   );
 }
 

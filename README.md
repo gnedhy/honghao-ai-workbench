@@ -1,4 +1,4 @@
-<h1 align="center">宏昊 AI 工作台</h1>
+<h1 align="center">AI小组</h1>
 
 <p align="center">从采购录价、研发核算到销售报价，在同一套台账和权限下完成工作。</p>
 

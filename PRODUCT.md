@@ -1,4 +1,4 @@
-# 宏昊 AI 职能工作台
+# AI小组
 
 <!-- impeccable:product-schema 1 -->
 

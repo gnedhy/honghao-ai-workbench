@@ -554,7 +554,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     with suppress(asyncio.CancelledError):
                         await scheduler_task
 
-    app = FastAPI(title="Honghao AI API", version=API_VERSION, lifespan=lifespan)
+    app = FastAPI(title="AI小组 API", version=API_VERSION, lifespan=lifespan)
 
     @app.exception_handler(RuntimeBlocked)
     async def ai_execution_error(request: Request, error: RuntimeBlocked):
@@ -1535,7 +1535,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
 
 def create_unready_app(static_dir: Path | None = None) -> FastAPI:
-    app = FastAPI(title="Honghao AI API", version=API_VERSION)
+    app = FastAPI(title="AI小组 API", version=API_VERSION)
 
     @app.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:

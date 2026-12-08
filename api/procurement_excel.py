@@ -38,7 +38,7 @@ def import_template(price_date: date) -> bytes:
         cell.font = Font(name="微软雅黑", size=11, bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="344054")
         cell.alignment = Alignment(vertical="center")
-        cell.comment = Comment(description, "宏昊工作台")
+        cell.comment = Comment(description, "AI小组")
         sheet.column_dimensions[cell.column_letter].width = 25
     sheet.row_dimensions[1].height = 30
     sheet.freeze_panes = "A2"

@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {BrandMark} from "../../src/components/BrandMark";
 import {createRoot} from 'react-dom/client';
 import {ArrowLeft,BookOpen,ChevronRight,Factory,Files,FileText,FolderKanban,PanelsTopLeft,Plus,Presentation,Puzzle,Search,ShieldCheck,SquarePen,Upload,UsersRound,WandSparkles,X} from 'lucide-react';
 import {Drawer} from '../../src/components/Drawer';
@@ -27,7 +28,7 @@ function Preview(){
  function switchTab(value:'技能'|'MCP'){setTab(value);setQuery('');setDetail(null);setNotice('')}
  return <div className="plugin-preview">
   <aside className={`plugin-nav${nav?' is-open':''}`} aria-label="导航预览">
-   <div className="plugin-brand"><img src="/brand-gold-20261022.svg" alt=""/><strong>宏昊化工</strong><span>预览</span><button className="icon-button plugin-nav-close" aria-label="关闭导航" onClick={()=>setNav(false)}><X size={18}/></button></div>
+   <div className="plugin-brand"><BrandMark/><strong>AI小组</strong><span>预览</span><button className="icon-button plugin-nav-close" aria-label="关闭导航" onClick={()=>setNav(false)}><X size={18}/></button></div>
    <a className="nav-row" href="/"><SquarePen size={18}/>新聊天</a><button className="nav-row is-active" aria-current="page" onClick={()=>setNav(false)}><Puzzle size={18}/>插件</button>
    <a className="nav-row" href="/"><PanelsTopLeft size={18}/>工作台</a><a className="nav-row" href="/"><Files size={18}/>资料空间</a><a className="nav-row" href="/"><FolderKanban size={18}/>任务面板</a>
    <div className="plugin-nav-note"><p>导航位置保持不变</p><p>原“技能”入口归入“插件”</p></div><a className="plugin-return" href="/"><ArrowLeft size={16}/>返回当前系统</a>

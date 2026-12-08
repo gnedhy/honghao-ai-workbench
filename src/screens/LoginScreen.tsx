@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
-import { BrandMark } from "../components/Sidebar";
+import { BrandMark } from "../components/BrandMark";
 import type { RuntimeEnvironment } from "../types";
 
 type LoginScreenProps = {
@@ -27,8 +27,8 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
 
   return (
     <main className="login-screen">
-      <section className="login-card" aria-label="登录工作台">
-        <div className="login-brand"><BrandMark /><strong>宏昊化工</strong>{environment === "test" && <span className="environment-badge">测试</span>}</div>
+      <section className="login-card" aria-label="登录 AI小组">
+        <div className="login-brand"><BrandMark /><strong>登录 AI小组</strong>{environment === "test" && <span className="environment-badge">测试</span>}</div>
         {notice && <p className="login-help" role="status">{notice}</p>}
         <form onSubmit={submit}>
           <label><span>用户名</span><input name="username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} disabled={environment === null} autoFocus /></label>

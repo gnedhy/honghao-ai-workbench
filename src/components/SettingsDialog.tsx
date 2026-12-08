@@ -395,7 +395,7 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
   return <section className="settings-about">
     <h2>关于系统</h2>
     <div className="settings-about-info">
-      <div><strong>宏昊化工 · 工作台</strong></div>
+      <div><strong>AI小组</strong></div>
       <div><strong>系统版本</strong><span>{health?.api_version ?? "版本暂不可用"} · {environment}</span></div>
       <div><strong>AI Harness</strong><span>{harnessVersion}</span></div>
     </div>

@@ -125,7 +125,7 @@ def test_production_app_serves_static_assets_and_spa_routes(tmp_path: Path) -> N
     settings = Settings.from_data_dir(tmp_path / "data")
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
-    (dist / "index.html").write_text("<main>宏昊 AI</main>", encoding="utf-8")
+    (dist / "index.html").write_text("<main>AI小组</main>", encoding="utf-8")
     (dist / "assets" / "app.js").write_text("window.ready = true", encoding="utf-8")
 
     with TestClient(create_app(settings, static_dir=dist)) as client:
@@ -135,8 +135,8 @@ def test_production_app_serves_static_assets_and_spa_routes(tmp_path: Path) -> N
         missing_api = client.get("/api/not-found")
 
     assert home.status_code == 200
-    assert "宏昊 AI" in home.text
+    assert "AI小组" in home.text
     assert nested.status_code == 200
-    assert "宏昊 AI" in nested.text
+    assert "AI小组" in nested.text
     assert asset.text == "window.ready = true"
     assert missing_api.status_code == 401
