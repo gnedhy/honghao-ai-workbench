@@ -1,0 +1,292 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>账号登录 — AI小组</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/* AI小组 design system — generated from tokens.json */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': 'rgb(var(--c-primary) / <alpha-value>)',
+        'on-primary': 'rgb(var(--c-on-primary) / <alpha-value>)',
+        'primary-container': 'rgb(var(--c-primary-container) / <alpha-value>)',
+        'on-primary-container': 'rgb(var(--c-on-primary-container) / <alpha-value>)',
+        'primary-tint': 'rgb(var(--c-primary-tint) / <alpha-value>)',
+        'on-primary-tint': 'rgb(var(--c-on-primary-tint) / <alpha-value>)',
+        'secondary': 'rgb(var(--c-secondary) / <alpha-value>)',
+        'on-secondary': 'rgb(var(--c-on-secondary) / <alpha-value>)',
+        'secondary-container': 'rgb(var(--c-secondary-container) / <alpha-value>)',
+        'on-secondary-container': 'rgb(var(--c-on-secondary-container) / <alpha-value>)',
+        'error': 'rgb(var(--c-error) / <alpha-value>)',
+        'on-error': 'rgb(var(--c-on-error) / <alpha-value>)',
+        'error-container': 'rgb(var(--c-error-container) / <alpha-value>)',
+        'on-error-container': 'rgb(var(--c-on-error-container) / <alpha-value>)',
+        'warning': 'rgb(var(--c-warning) / <alpha-value>)',
+        'on-warning': 'rgb(var(--c-on-warning) / <alpha-value>)',
+        'warning-container': 'rgb(var(--c-warning-container) / <alpha-value>)',
+        'on-warning-container': 'rgb(var(--c-on-warning-container) / <alpha-value>)',
+        'success': 'rgb(var(--c-success) / <alpha-value>)',
+        'on-success': 'rgb(var(--c-on-success) / <alpha-value>)',
+        'success-container': 'rgb(var(--c-success-container) / <alpha-value>)',
+        'on-success-container': 'rgb(var(--c-on-success-container) / <alpha-value>)',
+        'background': 'rgb(var(--c-background) / <alpha-value>)',
+        'on-background': 'rgb(var(--c-on-background) / <alpha-value>)',
+        'surface': 'rgb(var(--c-surface) / <alpha-value>)',
+        'surface-dim': 'rgb(var(--c-surface-dim) / <alpha-value>)',
+        'surface-bright': 'rgb(var(--c-surface-bright) / <alpha-value>)',
+        'surface-container-lowest': 'rgb(var(--c-surface-container-lowest) / <alpha-value>)',
+        'surface-container-low': 'rgb(var(--c-surface-container-low) / <alpha-value>)',
+        'surface-container': 'rgb(var(--c-surface-container) / <alpha-value>)',
+        'surface-container-high': 'rgb(var(--c-surface-container-high) / <alpha-value>)',
+        'surface-container-highest': 'rgb(var(--c-surface-container-highest) / <alpha-value>)',
+        'on-surface': 'rgb(var(--c-on-surface) / <alpha-value>)',
+        'surface-variant': 'rgb(var(--c-surface-variant) / <alpha-value>)',
+        'on-surface-variant': 'rgb(var(--c-on-surface-variant) / <alpha-value>)',
+        'outline': 'rgb(var(--c-outline) / <alpha-value>)',
+        'outline-variant': 'rgb(var(--c-outline-variant) / <alpha-value>)',
+        'inverse-surface': 'rgb(var(--c-inverse-surface) / <alpha-value>)',
+        'inverse-on-surface': 'rgb(var(--c-inverse-on-surface) / <alpha-value>)',
+        'inverse-primary': 'rgb(var(--c-inverse-primary) / <alpha-value>)',
+        'brand-ink-top': 'rgb(var(--c-brand-ink-top) / <alpha-value>)',
+        'brand-ink-bottom': 'rgb(var(--c-brand-ink-bottom) / <alpha-value>)',
+        'brand-gold-light': 'rgb(var(--c-brand-gold-light) / <alpha-value>)',
+        'brand-gold': 'rgb(var(--c-brand-gold) / <alpha-value>)',
+        'brand-gold-deep': 'rgb(var(--c-brand-gold-deep) / <alpha-value>)',
+        'ai-orb-cyan': 'rgb(var(--c-ai-orb-cyan) / <alpha-value>)',
+        'ai-orb-indigo': 'rgb(var(--c-ai-orb-indigo) / <alpha-value>)',
+        'ai-orb-pink': 'rgb(var(--c-ai-orb-pink) / <alpha-value>)'
+      },
+      borderRadius: { 'sm': '6px', 'DEFAULT': '8px', 'md': '12px', 'lg': '16px', 'xl': '24px', 'full': '9999px' },
+      spacing: {
+        '0.5': '2px',
+        '1': '4px',
+        '1.5': '6px',
+        '2': '8px',
+        '2.5': '10px',
+        '3': '12px',
+        '3.5': '14px',
+        '4': '16px',
+        '5': '20px',
+        '6': '24px',
+        '7': '28px',
+        '8': '32px'
+      },
+      boxShadow: {
+        'card': 'var(--shadow-card)',
+        'chrome': 'var(--shadow-chrome)',
+        'sidebar-edge': 'var(--shadow-sidebar-edge)',
+        'nav-active': 'var(--shadow-nav-active)',
+        'primary-rim': 'var(--shadow-primary-rim)',
+        'control': 'var(--shadow-control)',
+        'ai-orb': 'var(--shadow-ai-orb)',
+        'ai-orb-hover': 'var(--shadow-ai-orb-hover)',
+        'overlay': 'var(--shadow-overlay)',
+        'brand-mark': 'var(--shadow-brand-mark)'
+      },
+      fontFamily: {
+        'display': ['"Schibsted Grotesk"', 'sans-serif'],
+        'headline': ['"Schibsted Grotesk"', 'sans-serif'],
+        'title': ['"Schibsted Grotesk"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'caption': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }]
+      },
+      transitionDuration: { 'state-change': '120ms', 'surface-enter': '220ms' },
+      transitionDelay: { 'state-change': '0ms', 'surface-enter': '0ms' },
+      transitionTimingFunction: { 'state-change': 'ease-out', 'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)' },
+    },
+  },
+};
+</script>
+  <style id="ds-tokens">/* AI小组 design system tokens — generated from tokens.json */
+:root{color-scheme:light;--c-primary:250 204 21;--c-on-primary:17 24 39;--c-primary-container:234 179 8;--c-on-primary-container:17 24 39;--c-primary-tint:254 252 232;--c-on-primary-tint:133 77 14;--c-secondary:71 85 105;--c-on-secondary:255 255 255;--c-secondary-container:226 232 240;--c-on-secondary-container:30 41 59;--c-error:185 28 28;--c-on-error:255 255 255;--c-error-container:254 242 242;--c-on-error-container:153 27 27;--c-warning:180 83 9;--c-on-warning:255 255 255;--c-warning-container:255 251 235;--c-on-warning-container:146 64 14;--c-success:21 128 61;--c-on-success:255 255 255;--c-success-container:240 253 244;--c-on-success-container:22 101 52;--c-background:247 248 250;--c-on-background:17 24 39;--c-surface:250 250 251;--c-surface-dim:226 229 235;--c-surface-bright:255 255 255;--c-surface-container-lowest:255 255 255;--c-surface-container-low:244 245 247;--c-surface-container:236 238 242;--c-surface-container-high:228 231 236;--c-surface-container-highest:216 220 227;--c-on-surface:17 24 39;--c-surface-variant:229 231 235;--c-on-surface-variant:75 85 99;--c-outline:107 114 128;--c-outline-variant:226 229 235;--c-inverse-surface:31 41 55;--c-inverse-on-surface:249 250 251;--c-inverse-primary:250 204 21;--c-brand-ink-top:31 41 55;--c-brand-ink-bottom:11 15 23;--c-brand-gold-light:253 224 71;--c-brand-gold:234 179 8;--c-brand-gold-deep:202 138 4;--c-ai-orb-cyan:103 232 249;--c-ai-orb-indigo:129 140 248;--c-ai-orb-pink:240 171 252;--shadow-card:0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -4px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 3px rgba(15,23,42,0.03);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.65);--shadow-nav-active:0 1px 3px rgba(234,179,8,0.14), inset 0 1px 0 rgba(255,255,255,0.75);--shadow-primary-rim:0 1px 2px rgba(202,138,4,0.28), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.9);--shadow-ai-orb:0 1px 3px rgba(15,23,42,0.06), 0 4px 12px rgba(129,140,248,0.14), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-ai-orb-hover:0 2px 6px rgba(15,23,42,0.08), 0 6px 16px rgba(129,140,248,0.22);--shadow-overlay:0 24px 60px -12px rgba(17,24,39,0.18), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-brand-mark:0 1px 2px rgba(17,24,39,0.12);}
+:root.dark{color-scheme:dark;--c-primary-container:253 224 71;--c-primary-tint:42 36 16;--c-on-primary-tint:253 224 71;--c-secondary:148 163 184;--c-on-secondary:15 23 42;--c-secondary-container:51 65 85;--c-on-secondary-container:226 232 240;--c-error:248 113 113;--c-on-error:69 10 10;--c-error-container:58 20 22;--c-on-error-container:254 202 202;--c-warning:251 146 60;--c-on-warning:67 20 7;--c-warning-container:58 34 16;--c-on-warning-container:254 215 170;--c-success:74 222 128;--c-on-success:5 46 22;--c-success-container:16 41 26;--c-on-success-container:187 247 208;--c-background:11 15 23;--c-on-background:243 244 246;--c-surface:17 22 31;--c-surface-dim:11 15 23;--c-surface-bright:42 48 59;--c-surface-container-lowest:23 28 38;--c-surface-container-low:15 20 28;--c-surface-container:31 37 48;--c-surface-container-high:40 46 58;--c-surface-container-highest:51 58 71;--c-on-surface:243 244 246;--c-surface-variant:37 43 54;--c-on-surface-variant:161 168 181;--c-outline:124 132 148;--c-outline-variant:42 48 59;--c-inverse-surface:243 244 246;--c-inverse-on-surface:17 24 39;--c-inverse-primary:133 77 14;--shadow-card:0 1px 2px rgba(0,0,0,0.4), 0 8px 24px -4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.04);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.05), 0 1px 3px rgba(0,0,0,0.3);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.04);--shadow-nav-active:0 1px 3px rgba(250,204,21,0.10), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-primary-rim:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb:0 1px 3px rgba(0,0,0,0.4), 0 4px 12px rgba(129,140,248,0.22), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb-hover:0 2px 6px rgba(0,0,0,0.5), 0 6px 16px rgba(129,140,248,0.32);--shadow-overlay:0 24px 60px -12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-brand-mark:0 1px 2px rgba(0,0,0,0.5);}
+html{background-color:rgb(var(--c-background))}
+</style>
+  <script id="ds-theme">(function(){var t=null;try{t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("ai-theme")}catch(e){}var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);window.setAiTheme=function(m){try{localStorage.setItem("ai-theme",m)}catch(e){}document.documentElement.classList.toggle("dark",m==="dark")};})();</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&amp;family=Schibsted+Grotesk:wght@600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20; }</style>
+</head>
+<body class="bg-inverse-surface text-on-background font-body antialiased selection:bg-primary/25">
+
+  <main class="relative min-h-[1024px] w-full overflow-hidden flex flex-col justify-between" style="background: radial-gradient(120% 90% at 50% 0%, #1B2230 0%, #0D111A 52%, #07090E 100%);" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Apple-Inspired Studio-Lit Silk Aurora & Soft Volumetric Light Folds -->
+    <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+      <!-- Primary Warm Champagne-Gold Volumetric Bloom Behind Card -->
+      <div class="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 w-[920px] h-[640px] rounded-full blur-[120px] opacity-80" style="background: radial-gradient(circle at 50% 50%, rgba(250, 204, 21, 0.22) 0%, rgba(234, 179, 8, 0.08) 42%, transparent 72%);"></div>
+
+      <!-- Asymmetric Silk Light Fold (Top-Left Cool Titanium Sheen) -->
+      <div class="absolute -left-[12%] -top-[18%] w-[780px] h-[780px] rounded-full blur-[130px] opacity-60" style="background: radial-gradient(circle at 40% 40%, rgba(148, 163, 184, 0.18) 0%, rgba(71, 85, 105, 0.06) 48%, transparent 74%);"></div>
+
+      <!-- Asymmetric Silk Light Fold (Bottom-Right Warm Amber Reflection) -->
+      <div class="absolute -right-[10%] -bottom-[22%] w-[720px] h-[720px] rounded-full blur-[140px] opacity-55" style="background: radial-gradient(circle at 60% 60%, rgba(234, 179, 8, 0.16) 0%, rgba(161, 98, 7, 0.05) 45%, transparent 74%);"></div>
+
+      <!-- Subtle Flowing Silk Ribbon Curves (Organic, Softly Diffused) -->
+      <svg class="absolute inset-0 w-full h-full opacity-45" viewBox="0 0 1440 960" fill="none" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="silk-fold-1" x1="0" y1="260" x2="1440" y2="680" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"></stop>
+            <stop offset="35%" stop-color="#FEF08A" stop-opacity="0.14"></stop>
+            <stop offset="65%" stop-color="#FACC15" stop-opacity="0.08"></stop>
+            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"></stop>
+          </linearGradient>
+          <linearGradient id="silk-fold-2" x1="1440" y1="180" x2="0" y2="760" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"></stop>
+            <stop offset="45%" stop-color="#E2E8F0" stop-opacity="0.10"></stop>
+            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"></stop>
+          </linearGradient>
+          <filter id="silk-blur" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="28"></feGaussianBlur>
+          </filter>
+        </defs>
+        <path d="M-120 560 C 260 320, 620 680, 1020 410 C 1220 275, 1380 310, 1560 400" stroke="url(#silk-fold-1)" stroke-width="110" stroke-linecap="round" filter="url(#silk-blur)"></path>
+        <path d="M-120 340 C 340 520, 740 200, 1140 480 C 1310 600, 1440 540, 1560 470" stroke="url(#silk-fold-2)" stroke-width="90" stroke-linecap="round" filter="url(#silk-blur)"></path>
+      </svg>
+    </div>
+
+    <!-- Whisper-Quiet Top Spacer / Minimal Brand Mark -->
+    <header class="relative z-10 w-full px-8 pt-7 flex items-center justify-between">
+      <div class="flex items-center gap-2.5 opacity-80">
+        <span class="font-headline text-label-lg text-white tracking-tight" data-design-text-token="label-lg">AI小组</span>
+      </div>
+      <span class="font-body text-body-sm text-white/60" data-design-text-token="body-sm">企业智能运营工作台</span>
+    </header>
+
+    <!-- Center Stage: Apple-Grade Frosted Elevated Card -->
+    <section aria-label="账号登录" class="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-8">
+      <div class="w-full max-w-[400px] rounded-xl bg-surface-container-lowest/95 backdrop-blur-2xl border border-white/70 ring-1 ring-black/5 shadow-[0_40px_100px_-20px_rgba(0,0,0,0.65),0_8px_30px_-8px_rgba(0,0,0,0.25)] px-8 pt-9 pb-8 flex flex-col gap-7">
+
+        <!-- Centered Apple-Style Brand Lockup -->
+        <div class="flex flex-col items-center text-center gap-3.5">
+          <svg width="56" height="56" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-14 h-14 shrink-0 drop-shadow-[0_10px_24px_rgba(17,24,39,0.22)]" aria-label="AI小组">
+            <defs>
+              <linearGradient id="hh-apple-bg" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#263042"></stop>
+                <stop offset="1" stop-color="#0B0F17"></stop>
+              </linearGradient>
+              <linearGradient id="hh-apple-top" x1="32" y1="14" x2="32" y2="37" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FEF08A"></stop>
+                <stop offset="1" stop-color="#EAB308"></stop>
+              </linearGradient>
+              <linearGradient id="hh-apple-bot" x1="32" y1="35" x2="32" y2="50" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#EAB308"></stop>
+                <stop offset="1" stop-color="#CA8A04"></stop>
+              </linearGradient>
+            </defs>
+            <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="url(#hh-apple-bg)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1"></path>
+            <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="url(#hh-apple-top)"></path>
+            <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="url(#hh-apple-bot)" fill-opacity="0.88"></path>
+          </svg>
+          <div class="flex flex-col gap-1">
+            <h1 class="font-headline text-headline-lg text-on-surface tracking-tight" data-design-text-token="headline-lg">登录 AI小组</h1>
+            <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">使用企业账号访问智能运营工作台</p>
+          </div>
+        </div>
+
+        <!-- Clean Apple-Style Form -->
+        <form onsubmit="handleLogin(event)" class="flex flex-col gap-3.5">
+          <div class="flex flex-col gap-1.5">
+            <label for="username" class="sr-only">用户名</label>
+            <input id="username" type="text" autocomplete="username" oninput="updateSubmitState()" placeholder="用户名或企业邮箱" class="w-full h-12 px-4 rounded-md bg-surface-container-low/80 border border-outline-variant/80 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:bg-surface-container-lowest focus:border-primary focus:ring-2 focus:ring-primary/30 transition-all">
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label for="password" class="sr-only">密码</label>
+            <div class="relative flex items-center">
+              <input id="password" type="password" autocomplete="current-password" oninput="updateSubmitState()" placeholder="密码" class="w-full h-12 pl-4 pr-11 rounded-md bg-surface-container-low/80 border border-outline-variant/80 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:bg-surface-container-lowest focus:border-primary focus:ring-2 focus:ring-primary/30 transition-all">
+              <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="显示或隐藏密码" onclick="togglePwd()" class="absolute right-2 w-8 h-8 rounded inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span id="pwd-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <button id="login-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="mt-2 w-full h-12 rounded-md bg-primary text-on-primary hover:bg-primary-container transition-all duration-state-change ease-state-change shadow-sm inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:scale-[0.99]">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">继续</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+          </button>
+        </form>
+
+        <!-- Quiet Trust Note -->
+        <div class="pt-4 border-t border-outline-variant/50 flex items-center justify-center gap-2 text-on-surface-variant">
+          <span class="material-symbols-outlined text-[16px] text-on-primary-tint" aria-hidden="true">lock</span>
+          <span class="font-body text-body-sm" data-design-text-token="body-sm">内部安全连接 · 账号由管理员分配</span>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Whisper-Quiet Bottom Footer -->
+    <footer class="relative z-10 w-full px-8 pb-6 flex items-center justify-center">
+      <span class="font-body text-body-sm text-white/60" data-design-text-token="body-sm">AI小组 · 统一运营平台</span>
+    </footer>
+
+  </main>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 px-4 py-3 rounded bg-inverse-surface text-inverse-on-surface shadow-lg" role="status" aria-live="polite">
+    <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">info</span>
+    <span id="toast-message" class="font-body text-body-sm" data-design-text-token="body-sm">操作已触发</span>
+  </div>
+
+  <script>
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      toast.classList.remove('hidden'); toast.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2600);
+    }
+    function togglePwd() {
+      const inp = document.getElementById('password');
+      const icon = document.getElementById('pwd-icon');
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        icon.textContent = 'visibility_off';
+      } else {
+        inp.type = 'password';
+        icon.textContent = 'visibility';
+      }
+    }
+    function updateSubmitState() {
+      const u = document.getElementById('username').value.trim();
+      const p = document.getElementById('password').value.trim();
+      const btn = document.getElementById('login-btn');
+      if (u && p) {
+        btn.classList.add('shadow-md');
+      } else {
+        btn.classList.remove('shadow-md');
+      }
+    }
+    function handleLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('username').value.trim();
+      const p = document.getElementById('password').value.trim();
+      if (!u || !p) {
+        showToast('请输入用户名和密码');
+        return;
+      }
+      showToast('正在登录AI小组工作台…');
+    }
+  </script>
+
+
+</body></html>

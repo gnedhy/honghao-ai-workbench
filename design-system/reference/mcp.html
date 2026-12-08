@@ -1,0 +1,485 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>插件与 MCP — AI小组</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/* AI小组 design system — generated from tokens.json */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': 'rgb(var(--c-primary) / <alpha-value>)',
+        'on-primary': 'rgb(var(--c-on-primary) / <alpha-value>)',
+        'primary-container': 'rgb(var(--c-primary-container) / <alpha-value>)',
+        'on-primary-container': 'rgb(var(--c-on-primary-container) / <alpha-value>)',
+        'primary-tint': 'rgb(var(--c-primary-tint) / <alpha-value>)',
+        'on-primary-tint': 'rgb(var(--c-on-primary-tint) / <alpha-value>)',
+        'secondary': 'rgb(var(--c-secondary) / <alpha-value>)',
+        'on-secondary': 'rgb(var(--c-on-secondary) / <alpha-value>)',
+        'secondary-container': 'rgb(var(--c-secondary-container) / <alpha-value>)',
+        'on-secondary-container': 'rgb(var(--c-on-secondary-container) / <alpha-value>)',
+        'error': 'rgb(var(--c-error) / <alpha-value>)',
+        'on-error': 'rgb(var(--c-on-error) / <alpha-value>)',
+        'error-container': 'rgb(var(--c-error-container) / <alpha-value>)',
+        'on-error-container': 'rgb(var(--c-on-error-container) / <alpha-value>)',
+        'warning': 'rgb(var(--c-warning) / <alpha-value>)',
+        'on-warning': 'rgb(var(--c-on-warning) / <alpha-value>)',
+        'warning-container': 'rgb(var(--c-warning-container) / <alpha-value>)',
+        'on-warning-container': 'rgb(var(--c-on-warning-container) / <alpha-value>)',
+        'success': 'rgb(var(--c-success) / <alpha-value>)',
+        'on-success': 'rgb(var(--c-on-success) / <alpha-value>)',
+        'success-container': 'rgb(var(--c-success-container) / <alpha-value>)',
+        'on-success-container': 'rgb(var(--c-on-success-container) / <alpha-value>)',
+        'background': 'rgb(var(--c-background) / <alpha-value>)',
+        'on-background': 'rgb(var(--c-on-background) / <alpha-value>)',
+        'surface': 'rgb(var(--c-surface) / <alpha-value>)',
+        'surface-dim': 'rgb(var(--c-surface-dim) / <alpha-value>)',
+        'surface-bright': 'rgb(var(--c-surface-bright) / <alpha-value>)',
+        'surface-container-lowest': 'rgb(var(--c-surface-container-lowest) / <alpha-value>)',
+        'surface-container-low': 'rgb(var(--c-surface-container-low) / <alpha-value>)',
+        'surface-container': 'rgb(var(--c-surface-container) / <alpha-value>)',
+        'surface-container-high': 'rgb(var(--c-surface-container-high) / <alpha-value>)',
+        'surface-container-highest': 'rgb(var(--c-surface-container-highest) / <alpha-value>)',
+        'on-surface': 'rgb(var(--c-on-surface) / <alpha-value>)',
+        'surface-variant': 'rgb(var(--c-surface-variant) / <alpha-value>)',
+        'on-surface-variant': 'rgb(var(--c-on-surface-variant) / <alpha-value>)',
+        'outline': 'rgb(var(--c-outline) / <alpha-value>)',
+        'outline-variant': 'rgb(var(--c-outline-variant) / <alpha-value>)',
+        'inverse-surface': 'rgb(var(--c-inverse-surface) / <alpha-value>)',
+        'inverse-on-surface': 'rgb(var(--c-inverse-on-surface) / <alpha-value>)',
+        'inverse-primary': 'rgb(var(--c-inverse-primary) / <alpha-value>)',
+        'brand-ink-top': 'rgb(var(--c-brand-ink-top) / <alpha-value>)',
+        'brand-ink-bottom': 'rgb(var(--c-brand-ink-bottom) / <alpha-value>)',
+        'brand-gold-light': 'rgb(var(--c-brand-gold-light) / <alpha-value>)',
+        'brand-gold': 'rgb(var(--c-brand-gold) / <alpha-value>)',
+        'brand-gold-deep': 'rgb(var(--c-brand-gold-deep) / <alpha-value>)',
+        'ai-orb-cyan': 'rgb(var(--c-ai-orb-cyan) / <alpha-value>)',
+        'ai-orb-indigo': 'rgb(var(--c-ai-orb-indigo) / <alpha-value>)',
+        'ai-orb-pink': 'rgb(var(--c-ai-orb-pink) / <alpha-value>)'
+      },
+      borderRadius: { 'sm': '6px', 'DEFAULT': '8px', 'md': '12px', 'lg': '16px', 'xl': '24px', 'full': '9999px' },
+      spacing: {
+        '0.5': '2px',
+        '1': '4px',
+        '1.5': '6px',
+        '2': '8px',
+        '2.5': '10px',
+        '3': '12px',
+        '3.5': '14px',
+        '4': '16px',
+        '5': '20px',
+        '6': '24px',
+        '7': '28px',
+        '8': '32px'
+      },
+      boxShadow: {
+        'card': 'var(--shadow-card)',
+        'chrome': 'var(--shadow-chrome)',
+        'sidebar-edge': 'var(--shadow-sidebar-edge)',
+        'nav-active': 'var(--shadow-nav-active)',
+        'primary-rim': 'var(--shadow-primary-rim)',
+        'control': 'var(--shadow-control)',
+        'ai-orb': 'var(--shadow-ai-orb)',
+        'ai-orb-hover': 'var(--shadow-ai-orb-hover)',
+        'overlay': 'var(--shadow-overlay)',
+        'brand-mark': 'var(--shadow-brand-mark)'
+      },
+      fontFamily: {
+        'display': ['"Schibsted Grotesk"', 'sans-serif'],
+        'headline': ['"Schibsted Grotesk"', 'sans-serif'],
+        'title': ['"Schibsted Grotesk"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'caption': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }]
+      },
+      transitionDuration: { 'state-change': '120ms', 'surface-enter': '220ms' },
+      transitionDelay: { 'state-change': '0ms', 'surface-enter': '0ms' },
+      transitionTimingFunction: { 'state-change': 'ease-out', 'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)' },
+    },
+  },
+};
+</script>
+  <style id="ds-tokens">/* AI小组 design system tokens — generated from tokens.json */
+:root{color-scheme:light;--c-primary:250 204 21;--c-on-primary:17 24 39;--c-primary-container:234 179 8;--c-on-primary-container:17 24 39;--c-primary-tint:254 252 232;--c-on-primary-tint:133 77 14;--c-secondary:71 85 105;--c-on-secondary:255 255 255;--c-secondary-container:226 232 240;--c-on-secondary-container:30 41 59;--c-error:185 28 28;--c-on-error:255 255 255;--c-error-container:254 242 242;--c-on-error-container:153 27 27;--c-warning:180 83 9;--c-on-warning:255 255 255;--c-warning-container:255 251 235;--c-on-warning-container:146 64 14;--c-success:21 128 61;--c-on-success:255 255 255;--c-success-container:240 253 244;--c-on-success-container:22 101 52;--c-background:247 248 250;--c-on-background:17 24 39;--c-surface:250 250 251;--c-surface-dim:226 229 235;--c-surface-bright:255 255 255;--c-surface-container-lowest:255 255 255;--c-surface-container-low:244 245 247;--c-surface-container:236 238 242;--c-surface-container-high:228 231 236;--c-surface-container-highest:216 220 227;--c-on-surface:17 24 39;--c-surface-variant:229 231 235;--c-on-surface-variant:75 85 99;--c-outline:107 114 128;--c-outline-variant:226 229 235;--c-inverse-surface:31 41 55;--c-inverse-on-surface:249 250 251;--c-inverse-primary:250 204 21;--c-brand-ink-top:31 41 55;--c-brand-ink-bottom:11 15 23;--c-brand-gold-light:253 224 71;--c-brand-gold:234 179 8;--c-brand-gold-deep:202 138 4;--c-ai-orb-cyan:103 232 249;--c-ai-orb-indigo:129 140 248;--c-ai-orb-pink:240 171 252;--shadow-card:0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -4px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 3px rgba(15,23,42,0.03);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.65);--shadow-nav-active:0 1px 3px rgba(234,179,8,0.14), inset 0 1px 0 rgba(255,255,255,0.75);--shadow-primary-rim:0 1px 2px rgba(202,138,4,0.28), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.9);--shadow-ai-orb:0 1px 3px rgba(15,23,42,0.06), 0 4px 12px rgba(129,140,248,0.14), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-ai-orb-hover:0 2px 6px rgba(15,23,42,0.08), 0 6px 16px rgba(129,140,248,0.22);--shadow-overlay:0 24px 60px -12px rgba(17,24,39,0.18), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-brand-mark:0 1px 2px rgba(17,24,39,0.12);}
+:root.dark{color-scheme:dark;--c-primary-container:253 224 71;--c-primary-tint:42 36 16;--c-on-primary-tint:253 224 71;--c-secondary:148 163 184;--c-on-secondary:15 23 42;--c-secondary-container:51 65 85;--c-on-secondary-container:226 232 240;--c-error:248 113 113;--c-on-error:69 10 10;--c-error-container:58 20 22;--c-on-error-container:254 202 202;--c-warning:251 146 60;--c-on-warning:67 20 7;--c-warning-container:58 34 16;--c-on-warning-container:254 215 170;--c-success:74 222 128;--c-on-success:5 46 22;--c-success-container:16 41 26;--c-on-success-container:187 247 208;--c-background:11 15 23;--c-on-background:243 244 246;--c-surface:17 22 31;--c-surface-dim:11 15 23;--c-surface-bright:42 48 59;--c-surface-container-lowest:23 28 38;--c-surface-container-low:15 20 28;--c-surface-container:31 37 48;--c-surface-container-high:40 46 58;--c-surface-container-highest:51 58 71;--c-on-surface:243 244 246;--c-surface-variant:37 43 54;--c-on-surface-variant:161 168 181;--c-outline:124 132 148;--c-outline-variant:42 48 59;--c-inverse-surface:243 244 246;--c-inverse-on-surface:17 24 39;--c-inverse-primary:133 77 14;--shadow-card:0 1px 2px rgba(0,0,0,0.4), 0 8px 24px -4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.04);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.05), 0 1px 3px rgba(0,0,0,0.3);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.04);--shadow-nav-active:0 1px 3px rgba(250,204,21,0.10), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-primary-rim:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb:0 1px 3px rgba(0,0,0,0.4), 0 4px 12px rgba(129,140,248,0.22), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb-hover:0 2px 6px rgba(0,0,0,0.5), 0 6px 16px rgba(129,140,248,0.32);--shadow-overlay:0 24px 60px -12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-brand-mark:0 1px 2px rgba(0,0,0,0.5);}
+html{background-color:rgb(var(--c-background))}
+</style>
+  <script id="ds-theme">(function(){var t=null;try{t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("ai-theme")}catch(e){}var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);window.setAiTheme=function(m){try{localStorage.setItem("ai-theme",m)}catch(e){}document.documentElement.classList.toggle("dark",m==="dark")};})();</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&amp;family=Schibsted+Grotesk:wght@600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary/25">
+
+  <div class="min-h-[1024px] lg:h-[1024px] lg:overflow-hidden flex flex-col lg:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen|||lg:h-[1024px]===lg:h-screen">
+
+    <!-- macOS Translucent Source List Sidebar -->
+    <aside class="w-full lg:w-60 lg:h-full shrink-0 bg-surface-container-low/80 backdrop-blur-2xl border-b lg:border-b-0 lg:border-r border-outline-variant/60 shadow-sidebar-edge flex flex-col justify-between">
+      <div class="p-4 flex flex-col gap-5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <svg width="32" height="32" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 shrink-0 drop-shadow-[0_1px_2px_rgba(17,24,39,0.12)]" aria-label="AI小组">
+              <defs>
+                <linearGradient id="hh-brand-bg" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#1F2937"></stop>
+                  <stop offset="1" stop-color="#0B0F17"></stop>
+                </linearGradient>
+                <linearGradient id="hh-brand-top" x1="32" y1="14" x2="32" y2="37" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FDE047"></stop>
+                  <stop offset="1" stop-color="#EAB308"></stop>
+                </linearGradient>
+                <linearGradient id="hh-brand-bot" x1="32" y1="35" x2="32" y2="50" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#EAB308"></stop>
+                  <stop offset="1" stop-color="#CA8A04"></stop>
+                </linearGradient>
+              </defs>
+              <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="url(#hh-brand-bg)" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1"></path>
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="url(#hh-brand-top)"></path>
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="url(#hh-brand-bot)" fill-opacity="0.88"></path>
+            </svg>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="font-headline text-title-md text-on-surface shrink-0" data-design-text-token="title-md">AI小组</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" aria-label="全局搜索" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+            </button>
+            <button type="button" aria-label="消息通知" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">notifications</span>
+            </button>
+          </div>
+        </div>
+
+        <nav aria-label="全局导航" class="flex flex-col gap-1">
+          <a href="#chat" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chat_bubble_outline</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">新聊天</span>
+          </a>
+          <a href="#plugins" aria-current="page" class="flex items-center gap-2.5 px-3 py-2 rounded bg-gradient-to-b from-primary-tint to-primary-tint/75 text-on-primary-tint shadow-nav-active ring-1 ring-primary/25 transition-all">
+            <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">extension</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">插件</span>
+          </a>
+          <a href="#workspace" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_view</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">工作台</span>
+          </a>
+          <a href="#files" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">资料空间</span>
+          </a>
+          <a href="#tasks" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">view_kanban</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">任务面板</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Account Footer -->
+      <div class="relative p-3 border-t border-outline-variant flex items-center justify-between gap-2 shrink-0">
+        <div id="account-menu" class="hidden absolute bottom-full left-3 right-3 mb-2 bg-surface-container-lowest/95 backdrop-blur-xl border border-outline-variant rounded-md shadow-xl p-1.5 flex-col gap-0.5 z-30">
+          <button type="button" onclick="toggleAccountMenu(); showToast(&#39;已打开系统设置&#39;)" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface hover:bg-surface-container-low font-body text-body-sm text-left transition-colors">
+            <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">settings</span>
+            <span data-design-text-token="body-sm">系统设置</span>
+          </button>
+          <button type="button" onclick="toggleAccountMenu(); showToast(&#39;已退出登录&#39;)" class="flex items-center gap-2.5 px-3 py-2 rounded text-error hover:bg-error-container/60 font-body text-body-sm text-left transition-colors">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">logout</span>
+            <span data-design-text-token="body-sm">退出登录</span>
+          </button>
+        </div>
+
+        <button type="button" onclick="toggleAccountMenu()" class="flex-1 flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-surface-container transition-colors text-left min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">演</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span class="font-label text-label-lg text-on-surface truncate" data-design-text-token="label-lg">演示用户</span>
+              <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">业务协同组</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0" aria-hidden="true">keyboard_arrow_up</span>
+        </button>
+
+        <button type="button" aria-label="帮助与文档" onclick="showToast(&#39;已打开帮助文档&#39;)" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">help_outline</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Plugins & MCP Workspace -->
+    <div class="flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-hidden">
+
+      <!-- Top Contextual Bar -->
+      <header class="bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/60 shadow-chrome px-6 py-2.5 flex items-center justify-between gap-4 shrink-0 z-20">
+        <div class="flex items-center gap-3">
+          <h1 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">插件</h1>
+        </div>
+
+        <div class="inline-flex items-center p-0.5 rounded bg-surface-container-low border border-outline-variant gap-0.5" role="tablist" aria-label="插件视图切换">
+          <button type="button" role="tab" aria-selected="true" onclick="switchPluginTab(&#39;skills&#39;, this)" class="plugin-tab px-3.5 py-1 rounded-sm font-label text-label-sm bg-surface-container-lowest text-on-surface shadow-sm">技能</button>
+          <button type="button" role="tab" aria-selected="false" onclick="switchPluginTab(&#39;mcp&#39;, this)" class="plugin-tab px-3.5 py-1 rounded-sm font-label text-label-sm text-on-surface-variant hover:text-on-surface transition-colors">MCP</button>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" onclick="showToast(&#39;已打开上传技能弹窗&#39;)" class="inline-flex items-center gap-1.5 px-3 h-8 rounded bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label text-label-lg transition-colors" data-design-text-token="label-lg">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">upload</span>
+            <span>上传技能</span>
+          </button>
+          <button type="button" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" onclick="showToast(&#39;已打开创建技能向导&#39;)" class="inline-flex items-center gap-1.5 px-3.5 h-8 rounded bg-primary text-on-primary hover:bg-primary-container font-label text-label-lg shadow-primary-rim transition-colors active:scale-[0.98]" data-design-text-token="label-lg">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+            <span>创建技能</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="flex-1 p-6 lg:overflow-y-auto max-w-[1280px] w-full mx-auto flex flex-col gap-5">
+
+        <!-- Tab 1: 我的技能 -->
+        <div id="view-skills" class="flex flex-col gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-col gap-0.5">
+              <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">我的技能</h2>
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">把常用的工作方法交给 AI，支持在对话与任务中自动调用。</span>
+            </div>
+            <div class="relative w-64">
+              <span class="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+              <input type="search" placeholder="搜索技能" class="w-full pl-8 pr-3 h-8 rounded bg-surface-container-lowest border border-outline-variant/80 font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <article onclick="showToast(&#39;查看技能：Skill Creator&#39;)" class="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-4 shadow-sm hover:border-outline/60 hover:bg-surface-bright cursor-pointer flex items-center justify-between gap-3 transition-colors">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 rounded-md bg-surface-container-low flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px] text-on-surface-variant" aria-hidden="true">menu_book</span>
+                </div>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Skill Creator</span>
+                  <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">通过对话创建和完善可重复使用的技能。</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-variant shrink-0" data-design-text-token="label-sm">默认启用 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span></span>
+            </article>
+
+            <article onclick="showToast(&#39;查看技能：PDF&#39;)" class="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-4 shadow-sm hover:border-outline/60 hover:bg-surface-bright cursor-pointer flex items-center justify-between gap-3 transition-colors">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 flex items-center justify-center shrink-0">
+                  <svg class="w-8 h-10 drop-shadow-[0_1px_3px_rgba(17,24,39,0.08)]" viewBox="0 0 46 54" fill="none" aria-hidden="true">
+                    <path d="M9 3C6.79086 3 5 4.79086 5 7V47C5 49.2091 6.79086 51 9 51H39C41.2091 51 43 49.2091 43 47V14L32 3H9Z" fill="#FFFFFF" stroke="#D8DCE3" stroke-width="1.3"></path>
+                    <path d="M32 3V11C32 12.6569 33.3431 14 35 14H43L32 3Z" fill="#ECEEF2"></path>
+                    <rect x="13" y="18" width="16" height="2" rx="1" fill="#FCA5A5"></rect>
+                    <rect x="13" y="23" width="22" height="2" rx="1" fill="#E4E7EC"></rect>
+                    <rect x="1" y="33" width="26" height="12" rx="3" fill="#B91C1C"></rect>
+                    <text x="14" y="41.5" text-anchor="middle" fill="#FFFFFF" font-family="Source Code Pro, monospace" font-size="7.5" font-weight="600">PDF</text>
+                  </svg>
+                </div>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">PDF</span>
+                  <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">读取、生成和检查 PDF，关注页面排版与渲染效果。</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-variant shrink-0" data-design-text-token="label-sm">默认启用 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span></span>
+            </article>
+
+            <article onclick="showToast(&#39;查看技能：Documents&#39;)" class="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-4 shadow-sm hover:border-outline/60 hover:bg-surface-bright cursor-pointer flex items-center justify-between gap-3 transition-colors">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 flex items-center justify-center shrink-0">
+                  <svg class="w-8 h-10 drop-shadow-[0_1px_3px_rgba(17,24,39,0.08)]" viewBox="0 0 46 54" fill="none" aria-hidden="true">
+                    <path d="M9 3C6.79086 3 5 4.79086 5 7V47C5 49.2091 6.79086 51 9 51H39C41.2091 51 43 49.2091 43 47V14L32 3H9Z" fill="#FFFFFF" stroke="#D8DCE3" stroke-width="1.3"></path>
+                    <path d="M32 3V11C32 12.6569 33.3431 14 35 14H43L32 3Z" fill="#ECEEF2"></path>
+                    <rect x="13" y="18" width="18" height="2" rx="1" fill="#93C5FD"></rect>
+                    <rect x="13" y="23" width="22" height="2" rx="1" fill="#E4E7EC"></rect>
+                    <rect x="1" y="33" width="29" height="12" rx="3" fill="#1D4ED8"></rect>
+                    <text x="15.5" y="41.5" text-anchor="middle" fill="#FFFFFF" font-family="Source Code Pro, monospace" font-size="7.5" font-weight="600">DOCX</text>
+                  </svg>
+                </div>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Documents</span>
+                  <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">创建、编辑和检查 Word 文档。</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-variant shrink-0" data-design-text-token="label-sm">默认启用 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span></span>
+            </article>
+
+            <article onclick="showToast(&#39;查看技能：Presentations&#39;)" class="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-4 shadow-sm hover:border-outline/60 hover:bg-surface-bright cursor-pointer flex items-center justify-between gap-3 transition-colors">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 flex items-center justify-center shrink-0">
+                  <svg class="w-8 h-10 drop-shadow-[0_1px_3px_rgba(17,24,39,0.08)]" viewBox="0 0 46 54" fill="none" aria-hidden="true">
+                    <path d="M9 3C6.79086 3 5 4.79086 5 7V47C5 49.2091 6.79086 51 9 51H39C41.2091 51 43 49.2091 43 47V14L32 3H9Z" fill="#FFFFFF" stroke="#D8DCE3" stroke-width="1.3"></path>
+                    <path d="M32 3V11C32 12.6569 33.3431 14 35 14H43L32 3Z" fill="#ECEEF2"></path>
+                    <rect x="13" y="17" width="22" height="12" rx="2" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1"></rect>
+                    <rect x="1" y="33" width="29" height="12" rx="3" fill="#C2410C"></rect>
+                    <text x="15.5" y="41.5" text-anchor="middle" fill="#FFFFFF" font-family="Source Code Pro, monospace" font-size="7.5" font-weight="600">PPTX</text>
+                  </svg>
+                </div>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Presentations</span>
+                  <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">创建、编辑和检查演示文稿。</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-variant shrink-0" data-design-text-token="label-sm">默认启用 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span></span>
+            </article>
+
+            <article onclick="showToast(&#39;查看技能：验收记录核对&#39;)" class="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-4 shadow-sm hover:border-outline/60 hover:bg-surface-bright cursor-pointer flex items-center justify-between gap-3 transition-colors">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 rounded-md bg-surface-container-low flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px] text-on-surface-variant" aria-hidden="true">fact_check</span>
+                </div>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">验收记录核对</span>
+                  <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">汇总到货与验收记录，列出待补凭证。</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-sm text-success shrink-0" data-design-text-token="label-sm">已启用 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span></span>
+            </article>
+          </div>
+        </div>
+
+        <!-- Tab 2: MCP 连接列表 (10 插件 · MCP 连接检测) -->
+        <div id="view-mcp" class="hidden flex-col gap-4">
+          <div class="flex flex-col gap-0.5">
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">MCP 连接</h2>
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">页面打开时每分钟自动检测一次连接状态与工具清单。</span>
+          </div>
+
+          <div class="bg-surface-container-lowest/95 backdrop-blur-md border border-outline-variant/80 rounded-md divide-y divide-outline-variant shadow-card">
+            <div onclick="openMcpDrawer(&#39;CRM&#39;)" class="p-4 flex items-center justify-between gap-3 hover:bg-surface-container-low cursor-pointer transition-colors">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-md bg-surface-container-low border border-outline-variant flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[20px] text-on-surface-variant" aria-hidden="true">person_search</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">CRM</span>
+                  <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">客户业务信息 · 10:30:00</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1 font-label text-label-sm text-success" data-design-text-token="label-sm"><span class="w-1.5 h-1.5 rounded-full bg-success"></span>运行正常</span>
+                <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
+              </div>
+            </div>
+
+            <div onclick="openMcpDrawer(&#39;MES&#39;)" class="p-4 flex items-center justify-between gap-3 hover:bg-surface-container-low cursor-pointer transition-colors">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-md bg-surface-container-low border border-outline-variant flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[20px] text-on-surface-variant" aria-hidden="true">precision_manufacturing</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">MES</span>
+                  <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">生产执行信息 · 10:30:00</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1 font-label text-label-sm text-success" data-design-text-token="label-sm"><span class="w-1.5 h-1.5 rounded-full bg-success"></span>运行正常</span>
+                <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Slide-Over MCP Connection Health Drawer -->
+  <div id="mcp-backdrop" class="fixed inset-0 bg-on-surface/15 backdrop-blur-sm z-40 hidden" onclick="closeMcpDrawer()"></div>
+  <aside id="mcp-drawer" class="fixed top-4 right-4 bottom-4 w-full max-w-md bg-surface-container-lowest/95 backdrop-blur-xl border border-outline-variant rounded-lg shadow-xl z-50 hidden flex-col p-6 gap-5 overflow-y-auto" aria-label="MCP 连接详情">
+    <header class="flex items-center justify-between pb-4 border-b border-outline-variant">
+      <h3 id="mcp-title" class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">CRM 连接详情</h3>
+      <button type="button" onclick="closeMcpDrawer()" aria-label="关闭" class="w-8 h-8 rounded-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container inline-flex items-center justify-center"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+    </header>
+
+    <div class="p-4 rounded-md bg-success-container/60 border border-success/20 flex items-center justify-between gap-3">
+      <div class="flex flex-col gap-0.5">
+        <span class="inline-flex items-center gap-1.5 font-label text-label-lg text-on-success-container" data-design-text-token="label-lg"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>运行正常</span>
+        <span class="font-mono text-mono-sm text-on-success-container tabular-nums" data-design-text-token="mono-sm">上次检测 2026/12/8 10:30:00</span>
+      </div>
+      <button type="button" onclick="showToast(&#39;正在重新检测 MCP 连接…&#39;)" class="px-3 py-1.5 rounded bg-surface-container-lowest border border-outline-variant font-label text-label-sm text-on-surface hover:bg-surface-container-low" data-design-text-token="label-sm">重新测试</button>
+    </div>
+
+    <div class="flex flex-col gap-2.5">
+      <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">连接测试</span>
+      <div class="divide-y divide-outline-variant border border-outline-variant rounded-md px-4">
+        <div class="py-2.5 flex items-center justify-between font-body text-body-sm" data-design-text-token="body-sm"><span>建立连接 (MCP 2025-11-25)</span><span class="font-mono text-success tabular-nums">通过 · 24 ms</span></div>
+        <div class="py-2.5 flex items-center justify-between font-body text-body-sm" data-design-text-token="body-sm"><span>服务心跳</span><span class="font-mono text-success tabular-nums">通过 · 13 ms</span></div>
+        <div class="py-2.5 flex items-center justify-between font-body text-body-sm" data-design-text-token="body-sm"><span>读取工具清单 (8 个工具)</span><span class="font-mono text-success tabular-nums">通过 · 16 ms</span></div>
+        <div class="py-2.5 flex items-center justify-between font-body text-body-sm" data-design-text-token="body-sm"><span>只读调用 (crm_list_tables)</span><span class="font-mono text-success tabular-nums">通过 · 29 ms</span></div>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">工具检测 · 8 项</span>
+      <div class="flex flex-col gap-1.5 font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">
+        <div class="flex justify-between"><span>crm_list_tables</span><span class="text-success">调用通过</span></div>
+        <div class="flex justify-between"><span>crm_describe_table</span><span class="text-success">定义通过</span></div>
+        <div class="flex justify-between"><span>crm_get_account_profile</span><span class="text-success">定义通过</span></div>
+        <div class="flex justify-between"><span>crm_get_customer_orders</span><span class="text-success">定义通过</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 px-4 py-3 rounded bg-inverse-surface text-inverse-on-surface shadow-lg" role="status" aria-live="polite">
+    <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">info</span>
+    <span id="toast-message" class="font-body text-body-sm" data-design-text-token="body-sm">操作已触发</span>
+  </div>
+
+  <script>
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      toast.classList.remove('hidden'); toast.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2600);
+    }
+    function toggleAccountMenu() {
+      const m = document.getElementById('account-menu');
+      m.classList.toggle('hidden'); m.classList.toggle('flex');
+    }
+    function switchPluginTab(tab, btn) {
+      document.querySelectorAll('.plugin-tab').forEach(t => {
+        t.setAttribute('aria-selected', 'false');
+        t.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+        t.classList.add('text-on-surface-variant');
+      });
+      btn.setAttribute('aria-selected', 'true');
+      btn.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+      btn.classList.remove('text-on-surface-variant');
+      document.getElementById('view-skills').classList.toggle('hidden', tab !== 'skills');
+      document.getElementById('view-skills').classList.toggle('flex', tab === 'skills');
+      document.getElementById('view-mcp').classList.toggle('hidden', tab !== 'mcp');
+      document.getElementById('view-mcp').classList.toggle('flex', tab === 'mcp');
+    }
+    function openMcpDrawer(name) {
+      document.getElementById('mcp-title').textContent = name + ' 连接详情';
+      document.getElementById('mcp-backdrop').classList.remove('hidden');
+      const d = document.getElementById('mcp-drawer');
+      d.classList.remove('hidden'); d.classList.add('flex');
+    }
+    function closeMcpDrawer() {
+      document.getElementById('mcp-backdrop').classList.add('hidden');
+      const d = document.getElementById('mcp-drawer');
+      d.classList.add('hidden'); d.classList.remove('flex');
+    }
+  </script>
+
+
+</body></html>

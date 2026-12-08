@@ -2,6 +2,8 @@
 
 管理员 AI 配置使用 `src/components/AIConfigSettings.tsx`，复用设置页卡片、菜单、确认弹窗和固定底部操作区；模型接入和预算分别保存，运行监控只读。用户模型选择的请求与权限保留在 `src/chat/ModelSelection.tsx`，通过 Composer 的 `modelControl` 插槽呈现（模型与推理强度合并，背景信息紧邻模型；新建工作在输入框下方提供项目、文件和插件，续聊的项目入口在工具栏），不把业务请求放入公共输入组件。当前隔离实现与验收见 [管理员 AI 配置](business/管理员AI配置.md)。
 
+视觉（颜色、字号、间距、圆角、阴影、图标尺寸）以 [设计系统](../design-system/README.md) 为准；本文件管实现入口、行为与动效。
+
 新增或调整界面前，先查下表，复用现有入口并在隔离示例验证。已有设计与行为直接适配；只有确实无法覆盖的新业务行为或可见效果才需要重新确认。
 
 资料空间、技能、会话管理、任务运行、反馈详情、账号资料及系统设置的 AI 配置、个性化、用户管理和审计首次加载复用 `WorkbenchLayout.tsx` 的 `WorkbenchLoading local`，在所属内容区域居中显示；已有内容的局部刷新保留原布局，通过 `compact` 显示行内旋转提示；按钮、字段值与侧栏小提示保留紧凑文字，错误使用 `PageState` 的错误与重试状态。
@@ -28,8 +30,6 @@
 | 任务列表与运行记录展示 | `src/tasks/TaskPanelRows.tsx` | 复用任务面板的字号、状态图标、灰色表头及渐隐滚动；窄容器重排字段。请求、选择与详情出口仍在TaskBoardScreen；`previews/components/task-panel.html`以只读样例复用同一展示，不请求API或写入任务 |
 | 折叠与滚动 | `Interaction.tsx` → `SettingsGroup`、`useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
 | 图文使用说明 | `HelpDialog.tsx`、`HelpDialog.module.css` | 一级入口复用 SettingsGroup 原有展开动效，工作台展开列出二级入口，点击进入具体说明；测算工具归属销售工作台，返回保留阅读位置；静态示意不加载业务数据，实际入口以账号权限为准。隔离回归 `scripts/check-help-guide.mjs` |
-| 单选菜单、搜索单选与日期 | `src/components/WorkbenchMenus.tsx` | 普通单选、可选删除、搜索候选、日期区间；采购／研发看板、销售测算。部门树与多选继续使用 `OrganizationControls.tsx` |
-| 折叠与滚动 | `Interaction.tsx` → `SettingsGroup`、`useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录 |
 | 单选菜单、搜索单选与日期 | `src/components/WorkbenchMenus.tsx` | 普通单选、禁用状态、可选删除、搜索候选、日期区间；采购／研发看板、销售测算。部门树与多选继续使用 `OrganizationControls.tsx` |
 | 开关 | `src/components/Switch.tsx` | 受控选中、禁用、忙碌；设置、授权、配方自动换算。确认及提交由业务提供 |
 | 数字输入 | `src/components/DecimalInput.tsx` | 保留输入字符串、单位由外层展示；采购编辑、研发比例／投料、销售费用／系数。精度与校验不在组件内处理 |
@@ -62,7 +62,7 @@ W7 研发编辑会话按产品 ID 挂载，后台刷新不重新初始化填写�
 
 ## 操作与展示
 
-- 走势图坐标轴沿用紧凑字号：看板 10px、详情 11px；横纵轴显式设置，避免回退到正文默认字号。原料分页历史的共用入口为 `ProcurementMaterialHistory.tsx`，采购详情与研发原料穿透共用；旧详情与产品成本详情保持相同 11px。
+- 走势图坐标轴统一 11px（设计系统最小字号 `caption`，2026-12-08 起看板由 10px 改为 11px），颜色从共用图表主题取 token；横纵轴显式设置，避免回退到正文默认字号。原料分页历史的共用入口为 `ProcurementMaterialHistory.tsx`，采购详情与研发原料穿透共用；旧详情与产品成本详情保持相同 11px。
 - 标题区放业务动作；工具栏左侧搜索／筛选，右侧显示设置。筛选、显示等操作菜单保留前置图标，不加尾箭头；负责人、部门等单选菜单保留尾箭头。台账显示菜单统一提供连续／分页及每页条数，勾选框使用深色选中态；批量选择按业务需要接入。
 - 输入紧凑，单位紧邻；只读显示文字，锁定输入置灰。零不等于缺失；金额、百分比及原始精度遵循各自计算规则。
 - 确认左取消右确认，危险操作红色。开关展示实际生效状态；授权确认失败时不提前变更。

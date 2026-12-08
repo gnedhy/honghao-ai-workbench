@@ -1,0 +1,514 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>原料价格管理 — AI小组 · 采购工作台</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/* AI小组 design system — generated from tokens.json */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': 'rgb(var(--c-primary) / <alpha-value>)',
+        'on-primary': 'rgb(var(--c-on-primary) / <alpha-value>)',
+        'primary-container': 'rgb(var(--c-primary-container) / <alpha-value>)',
+        'on-primary-container': 'rgb(var(--c-on-primary-container) / <alpha-value>)',
+        'primary-tint': 'rgb(var(--c-primary-tint) / <alpha-value>)',
+        'on-primary-tint': 'rgb(var(--c-on-primary-tint) / <alpha-value>)',
+        'secondary': 'rgb(var(--c-secondary) / <alpha-value>)',
+        'on-secondary': 'rgb(var(--c-on-secondary) / <alpha-value>)',
+        'secondary-container': 'rgb(var(--c-secondary-container) / <alpha-value>)',
+        'on-secondary-container': 'rgb(var(--c-on-secondary-container) / <alpha-value>)',
+        'error': 'rgb(var(--c-error) / <alpha-value>)',
+        'on-error': 'rgb(var(--c-on-error) / <alpha-value>)',
+        'error-container': 'rgb(var(--c-error-container) / <alpha-value>)',
+        'on-error-container': 'rgb(var(--c-on-error-container) / <alpha-value>)',
+        'warning': 'rgb(var(--c-warning) / <alpha-value>)',
+        'on-warning': 'rgb(var(--c-on-warning) / <alpha-value>)',
+        'warning-container': 'rgb(var(--c-warning-container) / <alpha-value>)',
+        'on-warning-container': 'rgb(var(--c-on-warning-container) / <alpha-value>)',
+        'success': 'rgb(var(--c-success) / <alpha-value>)',
+        'on-success': 'rgb(var(--c-on-success) / <alpha-value>)',
+        'success-container': 'rgb(var(--c-success-container) / <alpha-value>)',
+        'on-success-container': 'rgb(var(--c-on-success-container) / <alpha-value>)',
+        'background': 'rgb(var(--c-background) / <alpha-value>)',
+        'on-background': 'rgb(var(--c-on-background) / <alpha-value>)',
+        'surface': 'rgb(var(--c-surface) / <alpha-value>)',
+        'surface-dim': 'rgb(var(--c-surface-dim) / <alpha-value>)',
+        'surface-bright': 'rgb(var(--c-surface-bright) / <alpha-value>)',
+        'surface-container-lowest': 'rgb(var(--c-surface-container-lowest) / <alpha-value>)',
+        'surface-container-low': 'rgb(var(--c-surface-container-low) / <alpha-value>)',
+        'surface-container': 'rgb(var(--c-surface-container) / <alpha-value>)',
+        'surface-container-high': 'rgb(var(--c-surface-container-high) / <alpha-value>)',
+        'surface-container-highest': 'rgb(var(--c-surface-container-highest) / <alpha-value>)',
+        'on-surface': 'rgb(var(--c-on-surface) / <alpha-value>)',
+        'surface-variant': 'rgb(var(--c-surface-variant) / <alpha-value>)',
+        'on-surface-variant': 'rgb(var(--c-on-surface-variant) / <alpha-value>)',
+        'outline': 'rgb(var(--c-outline) / <alpha-value>)',
+        'outline-variant': 'rgb(var(--c-outline-variant) / <alpha-value>)',
+        'inverse-surface': 'rgb(var(--c-inverse-surface) / <alpha-value>)',
+        'inverse-on-surface': 'rgb(var(--c-inverse-on-surface) / <alpha-value>)',
+        'inverse-primary': 'rgb(var(--c-inverse-primary) / <alpha-value>)',
+        'brand-ink-top': 'rgb(var(--c-brand-ink-top) / <alpha-value>)',
+        'brand-ink-bottom': 'rgb(var(--c-brand-ink-bottom) / <alpha-value>)',
+        'brand-gold-light': 'rgb(var(--c-brand-gold-light) / <alpha-value>)',
+        'brand-gold': 'rgb(var(--c-brand-gold) / <alpha-value>)',
+        'brand-gold-deep': 'rgb(var(--c-brand-gold-deep) / <alpha-value>)',
+        'ai-orb-cyan': 'rgb(var(--c-ai-orb-cyan) / <alpha-value>)',
+        'ai-orb-indigo': 'rgb(var(--c-ai-orb-indigo) / <alpha-value>)',
+        'ai-orb-pink': 'rgb(var(--c-ai-orb-pink) / <alpha-value>)'
+      },
+      borderRadius: { 'sm': '6px', 'DEFAULT': '8px', 'md': '12px', 'lg': '16px', 'xl': '24px', 'full': '9999px' },
+      spacing: {
+        '0.5': '2px',
+        '1': '4px',
+        '1.5': '6px',
+        '2': '8px',
+        '2.5': '10px',
+        '3': '12px',
+        '3.5': '14px',
+        '4': '16px',
+        '5': '20px',
+        '6': '24px',
+        '7': '28px',
+        '8': '32px'
+      },
+      boxShadow: {
+        'card': 'var(--shadow-card)',
+        'chrome': 'var(--shadow-chrome)',
+        'sidebar-edge': 'var(--shadow-sidebar-edge)',
+        'nav-active': 'var(--shadow-nav-active)',
+        'primary-rim': 'var(--shadow-primary-rim)',
+        'control': 'var(--shadow-control)',
+        'ai-orb': 'var(--shadow-ai-orb)',
+        'ai-orb-hover': 'var(--shadow-ai-orb-hover)',
+        'overlay': 'var(--shadow-overlay)',
+        'brand-mark': 'var(--shadow-brand-mark)'
+      },
+      fontFamily: {
+        'display': ['"Schibsted Grotesk"', 'sans-serif'],
+        'headline': ['"Schibsted Grotesk"', 'sans-serif'],
+        'title': ['"Schibsted Grotesk"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'caption': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }]
+      },
+      transitionDuration: { 'state-change': '120ms', 'surface-enter': '220ms' },
+      transitionDelay: { 'state-change': '0ms', 'surface-enter': '0ms' },
+      transitionTimingFunction: { 'state-change': 'ease-out', 'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)' },
+    },
+  },
+};
+</script>
+  <style id="ds-tokens">/* AI小组 design system tokens — generated from tokens.json */
+:root{color-scheme:light;--c-primary:250 204 21;--c-on-primary:17 24 39;--c-primary-container:234 179 8;--c-on-primary-container:17 24 39;--c-primary-tint:254 252 232;--c-on-primary-tint:133 77 14;--c-secondary:71 85 105;--c-on-secondary:255 255 255;--c-secondary-container:226 232 240;--c-on-secondary-container:30 41 59;--c-error:185 28 28;--c-on-error:255 255 255;--c-error-container:254 242 242;--c-on-error-container:153 27 27;--c-warning:180 83 9;--c-on-warning:255 255 255;--c-warning-container:255 251 235;--c-on-warning-container:146 64 14;--c-success:21 128 61;--c-on-success:255 255 255;--c-success-container:240 253 244;--c-on-success-container:22 101 52;--c-background:247 248 250;--c-on-background:17 24 39;--c-surface:250 250 251;--c-surface-dim:226 229 235;--c-surface-bright:255 255 255;--c-surface-container-lowest:255 255 255;--c-surface-container-low:244 245 247;--c-surface-container:236 238 242;--c-surface-container-high:228 231 236;--c-surface-container-highest:216 220 227;--c-on-surface:17 24 39;--c-surface-variant:229 231 235;--c-on-surface-variant:75 85 99;--c-outline:107 114 128;--c-outline-variant:226 229 235;--c-inverse-surface:31 41 55;--c-inverse-on-surface:249 250 251;--c-inverse-primary:250 204 21;--c-brand-ink-top:31 41 55;--c-brand-ink-bottom:11 15 23;--c-brand-gold-light:253 224 71;--c-brand-gold:234 179 8;--c-brand-gold-deep:202 138 4;--c-ai-orb-cyan:103 232 249;--c-ai-orb-indigo:129 140 248;--c-ai-orb-pink:240 171 252;--shadow-card:0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -4px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 3px rgba(15,23,42,0.03);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.65);--shadow-nav-active:0 1px 3px rgba(234,179,8,0.14), inset 0 1px 0 rgba(255,255,255,0.75);--shadow-primary-rim:0 1px 2px rgba(202,138,4,0.28), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.9);--shadow-ai-orb:0 1px 3px rgba(15,23,42,0.06), 0 4px 12px rgba(129,140,248,0.14), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-ai-orb-hover:0 2px 6px rgba(15,23,42,0.08), 0 6px 16px rgba(129,140,248,0.22);--shadow-overlay:0 24px 60px -12px rgba(17,24,39,0.18), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-brand-mark:0 1px 2px rgba(17,24,39,0.12);}
+:root.dark{color-scheme:dark;--c-primary-container:253 224 71;--c-primary-tint:42 36 16;--c-on-primary-tint:253 224 71;--c-secondary:148 163 184;--c-on-secondary:15 23 42;--c-secondary-container:51 65 85;--c-on-secondary-container:226 232 240;--c-error:248 113 113;--c-on-error:69 10 10;--c-error-container:58 20 22;--c-on-error-container:254 202 202;--c-warning:251 146 60;--c-on-warning:67 20 7;--c-warning-container:58 34 16;--c-on-warning-container:254 215 170;--c-success:74 222 128;--c-on-success:5 46 22;--c-success-container:16 41 26;--c-on-success-container:187 247 208;--c-background:11 15 23;--c-on-background:243 244 246;--c-surface:17 22 31;--c-surface-dim:11 15 23;--c-surface-bright:42 48 59;--c-surface-container-lowest:23 28 38;--c-surface-container-low:15 20 28;--c-surface-container:31 37 48;--c-surface-container-high:40 46 58;--c-surface-container-highest:51 58 71;--c-on-surface:243 244 246;--c-surface-variant:37 43 54;--c-on-surface-variant:161 168 181;--c-outline:124 132 148;--c-outline-variant:42 48 59;--c-inverse-surface:243 244 246;--c-inverse-on-surface:17 24 39;--c-inverse-primary:133 77 14;--shadow-card:0 1px 2px rgba(0,0,0,0.4), 0 8px 24px -4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.04);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.05), 0 1px 3px rgba(0,0,0,0.3);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.04);--shadow-nav-active:0 1px 3px rgba(250,204,21,0.10), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-primary-rim:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb:0 1px 3px rgba(0,0,0,0.4), 0 4px 12px rgba(129,140,248,0.22), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb-hover:0 2px 6px rgba(0,0,0,0.5), 0 6px 16px rgba(129,140,248,0.32);--shadow-overlay:0 24px 60px -12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-brand-mark:0 1px 2px rgba(0,0,0,0.5);}
+html{background-color:rgb(var(--c-background))}
+</style>
+  <script id="ds-theme">(function(){var t=null;try{t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("ai-theme")}catch(e){}var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);window.setAiTheme=function(m){try{localStorage.setItem("ai-theme",m)}catch(e){}document.documentElement.classList.toggle("dark",m==="dark")};})();</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&amp;family=Schibsted+Grotesk:wght@600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary/25">
+
+  <div class="min-h-[1024px] lg:h-[1024px] lg:overflow-hidden flex flex-col lg:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen|||lg:h-[1024px]===lg:h-screen">
+
+    <!-- macOS Translucent Source List Sidebar -->
+    <aside class="w-full lg:w-60 lg:h-full shrink-0 bg-surface-container-low/80 backdrop-blur-2xl border-b lg:border-b-0 lg:border-r border-outline-variant/60 shadow-sidebar-edge flex flex-col justify-between">
+      <div class="p-4 flex flex-col gap-5">
+        <!-- Brand & Global Utility Row -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <svg width="32" height="32" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 shrink-0 drop-shadow-[0_1px_2px_rgba(17,24,39,0.12)]" aria-label="AI小组">
+              <defs>
+                <linearGradient id="hh-brand-bg" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#1F2937"></stop>
+                  <stop offset="1" stop-color="#0B0F17"></stop>
+                </linearGradient>
+                <linearGradient id="hh-brand-top" x1="32" y1="14" x2="32" y2="37" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FDE047"></stop>
+                  <stop offset="1" stop-color="#EAB308"></stop>
+                </linearGradient>
+                <linearGradient id="hh-brand-bot" x1="32" y1="35" x2="32" y2="50" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#EAB308"></stop>
+                  <stop offset="1" stop-color="#CA8A04"></stop>
+                </linearGradient>
+              </defs>
+              <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="url(#hh-brand-bg)" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1"></path>
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="url(#hh-brand-top)"></path>
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="url(#hh-brand-bot)" fill-opacity="0.88"></path>
+            </svg>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="font-headline text-title-md text-on-surface shrink-0" data-design-text-token="title-md">AI小组</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" aria-label="全局搜索" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container-lowest/80 hover:text-on-surface hover:shadow-control transition-all">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+            </button>
+            <button type="button" aria-label="消息通知" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container-lowest/80 hover:text-on-surface hover:shadow-control transition-all">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">notifications</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Global Modules -->
+        <nav aria-label="全局导航" class="flex flex-col gap-1">
+          <a href="#chat" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-lowest/65 hover:text-on-surface transition-all">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chat_bubble_outline</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">新聊天</span>
+          </a>
+          <a href="#plugins" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-lowest/65 hover:text-on-surface transition-all">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">extension</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">插件</span>
+          </a>
+          <a href="#workspace" class="flex items-center gap-2.5 px-3 py-2 rounded bg-surface-container-lowest/90 text-on-surface shadow-control ring-1 ring-outline-variant/60 transition-all">
+            <span class="material-symbols-outlined text-[18px] text-on-surface" aria-hidden="true">grid_view</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">工作台</span>
+          </a>
+          <a href="#files" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-lowest/65 hover:text-on-surface transition-all">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">资料空间</span>
+          </a>
+          <a href="#tasks" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-lowest/65 hover:text-on-surface transition-all">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">view_kanban</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">任务面板</span>
+          </a>
+        </nav>
+
+        <!-- Procurement Workbench Sub-Nav -->
+        <div class="flex flex-col gap-1.5">
+          <span class="px-3 font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">采购工作台</span>
+          <nav aria-label="采购工作台导航" class="flex flex-col gap-1">
+            <a href="#board" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-lowest/65 hover:text-on-surface transition-all">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dashboard</span>
+              <span class="font-body text-body-md" data-design-text-token="body-md">采购看板</span>
+            </a>
+            <a href="#prices" aria-current="page" class="flex items-center gap-2.5 px-3 py-2 rounded bg-gradient-to-b from-primary-tint to-primary-tint/75 text-on-primary-tint shadow-nav-active ring-1 ring-primary/25 transition-all">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">payments</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">原料价格</span>
+            </a>
+            <a href="#split" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-lowest/65 hover:text-on-surface transition-all">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">hub</span>
+              <span class="font-body text-body-md" data-design-text-token="body-md">数据分流</span>
+            </a>
+            <a href="#history" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-lowest/65 hover:text-on-surface transition-all">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">history</span>
+              <span class="font-body text-body-md" data-design-text-token="body-md">价格历史</span>
+            </a>
+          </nav>
+        </div>
+      </div>
+
+      <!-- Bottom Account Footer -->
+      <div class="relative p-3 border-t border-outline-variant flex items-center justify-between gap-2 shrink-0">
+        <div id="account-menu" class="hidden absolute bottom-full left-3 right-3 mb-2 bg-surface-container-lowest/95 backdrop-blur-xl border border-outline-variant rounded-md shadow-xl p-1.5 flex-col gap-0.5 z-30">
+          <button type="button" onclick="toggleAccountMenu(); showToast(&#39;已打开系统设置&#39;)" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface hover:bg-surface-container-low font-body text-body-sm text-left transition-colors">
+            <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">settings</span>
+            <span data-design-text-token="body-sm">系统设置</span>
+          </button>
+          <button type="button" onclick="toggleAccountMenu(); showToast(&#39;已打开个人偏好&#39;)" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface hover:bg-surface-container-low font-body text-body-sm text-left transition-colors">
+            <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">tune</span>
+            <span data-design-text-token="body-sm">个人偏好</span>
+          </button>
+          <div class="my-1 border-t border-outline-variant/70"></div>
+          <button type="button" onclick="toggleAccountMenu(); showToast(&#39;已退出登录&#39;)" class="flex items-center gap-2.5 px-3 py-2 rounded text-error hover:bg-error-container/60 font-body text-body-sm text-left transition-colors">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">logout</span>
+            <span data-design-text-token="body-sm">退出登录</span>
+          </button>
+        </div>
+
+        <button type="button" onclick="toggleAccountMenu()" class="flex-1 flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-surface-container transition-colors text-left min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">测</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span class="font-label text-label-lg text-on-surface truncate" data-design-text-token="label-lg">测试管理员</span>
+              <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">系统管理员</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0" aria-hidden="true">keyboard_arrow_up</span>
+        </button>
+
+        <button type="button" aria-label="帮助与文档" onclick="showToast(&#39;已打开帮助文档&#39;)" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">help_outline</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-hidden">
+
+      <!-- Top Contextual Bar -->
+      <header class="bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/60 shadow-chrome px-6 py-2.5 flex items-center justify-between gap-4 shrink-0 z-20">
+        <div class="flex items-center gap-3">
+          <button type="button" aria-label="返回工作台" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container/80 hover:text-on-surface transition-all">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+          </button>
+          <div class="flex items-center gap-2">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">采购工作台</span>
+            <span class="text-outline" aria-hidden="true">/</span>
+            <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">原料价格管理</span>
+            <span class="hidden sm:inline-flex items-center gap-1.5 ml-1 px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container ring-1 ring-inset ring-success/15">
+              <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">采购部 · 已启用</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <button type="button" onclick="showToast(&#39;已开启台账行内编辑模式&#39;)" class="inline-flex items-center gap-1.5 px-3 h-8 rounded bg-surface-container-lowest text-on-surface border border-outline-variant/80 shadow-control hover:bg-surface-container-low transition-all">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">编辑价格</span>
+          </button>
+          <button type="button" data-component-id="button-ai-orb" data-component-type="button" data-component-variant="ai-orb" onclick="showToast(&#39;已呼出问 AI 助手&#39;)" class="inline-flex items-center gap-2 pl-2 pr-3.5 h-8 rounded-full bg-surface-container-lowest border border-outline-variant/80 shadow-ai-orb hover:shadow-ai-orb-hover text-on-surface hover:bg-surface-container-low/60 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" class="w-5 h-5 shrink-0" aria-hidden="true">
+              <defs>
+                <linearGradient id="ai-orb-base" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#67E8F9"></stop>
+                  <stop offset="48%" stop-color="#818CF8"></stop>
+                  <stop offset="100%" stop-color="#F0ABFC"></stop>
+                </linearGradient>
+                <radialGradient id="ai-orb-glow" cx="0.32" cy="0.28" r="0.68">
+                  <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"></stop>
+                  <stop offset="35%" stop-color="#E0F2FE" stop-opacity="0.45"></stop>
+                  <stop offset="100%" stop-color="#C084FC" stop-opacity="0"></stop>
+                </radialGradient>
+              </defs>
+              <circle cx="12" cy="12" r="10.5" fill="url(#ai-orb-base)"></circle>
+              <circle cx="12" cy="12" r="10.5" fill="url(#ai-orb-glow)"></circle>
+            </svg>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">问 AI</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Ledger Content -->
+      <main class="flex-1 p-5 flex flex-col lg:overflow-hidden min-h-0 max-w-[1440px] w-full mx-auto gap-4">
+
+        <!-- Release / Batch Update Banner -->
+        <section aria-label="本轮价格更新" class="bg-surface-container-lowest/95 backdrop-blur-md border border-outline-variant/80 rounded-md px-4 py-3.5 shadow-card flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-md bg-gradient-to-b from-primary-tint to-primary-tint/70 text-on-primary-tint ring-1 ring-inset ring-primary/20 shadow-control flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">price_check</span>
+            </div>
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">本轮更新 · 2026.12.08</span>
+                <span class="font-label text-label-sm bg-surface-container text-on-surface-variant px-2 py-0.5 rounded-full ring-1 ring-inset ring-on-surface/[0.04] tabular-nums" data-design-text-token="label-sm">2 项涉及待发布</span>
+                <span class="inline-flex items-center gap-1 font-label text-label-sm text-success" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+                  <span>价格问题已处理</span>
+                </span>
+              </div>
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">归集采购价格，确认异常波动后启用可追溯的原料成本基线；启用前行情价格保持不变。</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="showToast(&#39;已取消本轮待发布更新&#39;)" class="px-3 h-8 rounded bg-surface-container-lowest border border-outline-variant/80 shadow-control text-on-surface hover:bg-surface-container-low font-label text-label-lg transition-all" data-design-text-token="label-lg">取消更新</button>
+            <button type="button" onclick="showToast(&#39;已启用本轮价格并更新成本基线&#39;)" class="inline-flex items-center gap-1.5 px-3.5 h-8 rounded bg-primary text-on-primary hover:bg-primary-container font-label text-label-lg shadow-primary-rim transition-all active:scale-[0.98]" data-design-text-token="label-lg">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">publish</span>
+              <span>启用价格</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Main Data Table Card -->
+        <section aria-label="价格台账" class="bg-surface-container-lowest/95 backdrop-blur-md border border-outline-variant/80 rounded-md p-4 shadow-card flex flex-col gap-3 flex-1 min-h-0">
+          <!-- Toolbar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-2.5">
+              <h1 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">价格台账</h1>
+              <span class="font-label text-label-sm bg-surface-container text-on-surface-variant px-2 py-0.5 rounded-full ring-1 ring-inset ring-on-surface/[0.04] tabular-nums" data-design-text-token="label-sm">10 / 10 条</span>
+              <div class="relative w-60 ml-1">
+                <span class="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+                <input type="search" placeholder="搜索原料编号" oninput="filterMaterials(this.value)" class="w-full pl-8 pr-3 h-8 rounded bg-surface-container-low/90 border border-outline-variant/80 font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:bg-surface-container-lowest focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus:border-primary transition-all">
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="showToast(&#39;筛选：全部人员&#39;)" class="inline-flex items-center gap-1 px-2.5 h-8 rounded bg-surface-container-low/80 border border-outline-variant/50 font-label text-label-sm text-on-surface hover:bg-surface-container transition-all">
+                <span data-design-text-token="label-sm">全部人员</span>
+                <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">expand_more</span>
+              </button>
+              <button type="button" onclick="showToast(&#39;已打开筛选条件&#39;)" class="inline-flex items-center gap-1 px-2.5 h-8 rounded bg-surface-container-low/80 border border-outline-variant/50 font-label text-label-sm text-on-surface hover:bg-surface-container transition-all">
+                <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">tune</span>
+                <span data-design-text-token="label-sm">筛选</span>
+              </button>
+              <button type="button" onclick="showToast(&#39;已打开列显示设置&#39;)" class="inline-flex items-center gap-1 px-2.5 h-8 rounded bg-surface-container-low/80 border border-outline-variant/50 font-label text-label-sm text-on-surface hover:bg-surface-container transition-all">
+                <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">view_column</span>
+                <span data-design-text-token="label-sm">显示</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Sticky Table -->
+          <div class="flex-1 overflow-auto min-h-0">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 bg-surface-container-lowest/90 backdrop-blur-md z-10">
+                <tr class="border-b border-outline-variant/80 text-on-surface-variant">
+                  <th class="py-2.5 pr-4 font-label text-label-sm" data-design-text-token="label-sm">原料编号</th>
+                  <th class="py-2.5 px-3 font-label text-label-sm" data-design-text-token="label-sm">单位</th>
+                  <th class="py-2.5 px-3 font-label text-label-sm" data-design-text-token="label-sm">行情价格</th>
+                  <th class="py-2.5 px-3 font-label text-label-sm" data-design-text-token="label-sm">待发布价</th>
+                  <th class="py-2.5 px-3 font-label text-label-sm" data-design-text-token="label-sm">价格变化</th>
+                  <th class="py-2.5 px-3 font-label text-label-sm" data-design-text-token="label-sm">修改人</th>
+                  <th class="py-2.5 pl-3 font-label text-label-sm" data-design-text-token="label-sm">处理状态</th>
+                </tr>
+              </thead>
+              <tbody id="material-table-body" class="divide-y divide-outline-variant/60">
+                <tr class="bg-primary-tint/35 hover:bg-primary-tint/60 transition-colors" data-code="CF026">
+                  <td class="py-2.5 pr-4 font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">CF026</td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">kg</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥12.07</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥12.20</td>
+                  <td class="py-2.5 px-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full bg-error-container text-on-error-container ring-1 ring-inset ring-on-surface/[0.04] font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">↑ +1.1%</span></td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">测试管理员</td>
+                  <td class="py-2.5 pl-3"><span class="inline-flex items-center gap-1.5 text-on-warning-container"><span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span><span class="font-label text-label-sm" data-design-text-token="label-sm">待发布</span></span></td>
+                </tr>
+
+                <tr class="bg-primary-tint/35 hover:bg-primary-tint/60 transition-colors" data-code="A">
+                  <td class="py-2.5 pr-4 font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">A</td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">kg</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥31.07</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥31.00</td>
+                  <td class="py-2.5 px-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-on-success-container ring-1 ring-inset ring-on-surface/[0.04] font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">↓ -0.2%</span></td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">测试管理员</td>
+                  <td class="py-2.5 pl-3"><span class="inline-flex items-center gap-1.5 text-on-warning-container"><span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span><span class="font-label text-label-sm" data-design-text-token="label-sm">待发布</span></span></td>
+                </tr>
+
+                <tr class="hover:bg-surface-container-low transition-colors" data-code="CF007B">
+                  <td class="py-2.5 pr-4 font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">CF007B</td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">kg</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥5.00</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">—</td>
+                  <td class="py-2.5 px-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant ring-1 ring-inset ring-on-surface/[0.04] font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">— 0.0%</span></td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">未记录</td>
+                  <td class="py-2.5 pl-3 font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">未录入</td>
+                </tr>
+
+                <tr class="hover:bg-surface-container-low transition-colors" data-code="CF063A">
+                  <td class="py-2.5 pr-4 font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">CF063A</td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">kg</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥2.50</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">—</td>
+                  <td class="py-2.5 px-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant ring-1 ring-inset ring-on-surface/[0.04] font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">— 0.0%</span></td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">未记录</td>
+                  <td class="py-2.5 pl-3 font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">未录入</td>
+                </tr>
+
+                <tr class="hover:bg-surface-container-low transition-colors" data-code="纯水">
+                  <td class="py-2.5 pr-4 font-title text-title-md text-on-surface" data-design-text-token="title-md">纯水</td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">kg</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥0.00</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">—</td>
+                  <td class="py-2.5 px-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant ring-1 ring-inset ring-on-surface/[0.04] font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">— 0.0%</span></td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">未记录</td>
+                  <td class="py-2.5 pl-3 font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">未录入</td>
+                </tr>
+
+                <tr class="hover:bg-surface-container-low transition-colors" data-code="CF026K">
+                  <td class="py-2.5 pr-4 font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">CF026K</td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">kg</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥13.07</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">—</td>
+                  <td class="py-2.5 px-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-on-success-container ring-1 ring-inset ring-on-surface/[0.04] font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">↓ -0.5%</span></td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">测试管理员</td>
+                  <td class="py-2.5 pl-3 font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">未录入</td>
+                </tr>
+
+                <tr class="hover:bg-surface-container-low transition-colors" data-code="CF401B">
+                  <td class="py-2.5 pr-4 font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">CF401B</td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">kg</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥13.07</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">—</td>
+                  <td class="py-2.5 px-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-on-success-container ring-1 ring-inset ring-on-surface/[0.04] font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">↓ -0.5%</span></td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">测试管理员</td>
+                  <td class="py-2.5 pl-3 font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">未录入</td>
+                </tr>
+
+                <tr class="hover:bg-surface-container-low transition-colors" data-code="CF020D">
+                  <td class="py-2.5 pr-4 font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">CF020D</td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">kg</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">¥9.07</td>
+                  <td class="py-2.5 px-3 font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">—</td>
+                  <td class="py-2.5 px-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-on-success-container ring-1 ring-inset ring-on-surface/[0.04] font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">↓ -0.8%</span></td>
+                  <td class="py-2.5 px-3 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">测试管理员</td>
+                  <td class="py-2.5 pl-3 font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">未录入</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pinned Pagination Footer -->
+          <footer class="pt-3 border-t border-outline-variant flex items-center justify-between gap-3 shrink-0">
+            <span class="font-body text-body-sm text-on-surface-variant tabular-nums" data-design-text-token="body-sm">1–10 条，共 10 条</span>
+            <div class="flex items-center gap-2">
+              <button type="button" disabled class="px-3 py-1.5 rounded bg-surface-container-low border border-outline-variant font-label text-label-sm text-on-surface-variant cursor-not-allowed">上一页</button>
+              <span class="font-mono text-mono-sm text-on-surface tabular-nums px-1.5" data-design-text-token="mono-sm">第 1 / 1 页</span>
+              <button type="button" disabled class="px-3 py-1.5 rounded bg-surface-container-low border border-outline-variant font-label text-label-sm text-on-surface-variant cursor-not-allowed">下一页</button>
+            </div>
+          </footer>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Lightweight Interactive Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 px-4 py-3 rounded bg-inverse-surface text-inverse-on-surface shadow-lg transition-opacity duration-surface-enter ease-surface-enter" role="status" aria-live="polite">
+    <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">info</span>
+    <span id="toast-message" class="font-body text-body-sm" data-design-text-token="body-sm">操作已触发</span>
+  </div>
+
+  <script>
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toast-message');
+      if (!toast || !msgEl) return;
+      msgEl.textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2600);
+    }
+
+    function filterMaterials(query) {
+      const q = (query || '').trim().toLowerCase();
+      document.querySelectorAll('#material-table-body > tr').forEach(row => {
+        const code = (row.getAttribute('data-code') || '').toLowerCase();
+        row.classList.toggle('hidden', q && !code.includes(q));
+      });
+    }
+
+    function toggleAccountMenu() {
+      const menu = document.getElementById('account-menu');
+      if (!menu) return;
+      menu.classList.toggle('hidden');
+      menu.classList.toggle('flex');
+    }
+  </script>
+
+
+</body></html>

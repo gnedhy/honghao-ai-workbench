@@ -1,0 +1,458 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>产品成本计算 — AI小组 · 研发看板</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/* AI小组 design system — generated from tokens.json */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': 'rgb(var(--c-primary) / <alpha-value>)',
+        'on-primary': 'rgb(var(--c-on-primary) / <alpha-value>)',
+        'primary-container': 'rgb(var(--c-primary-container) / <alpha-value>)',
+        'on-primary-container': 'rgb(var(--c-on-primary-container) / <alpha-value>)',
+        'primary-tint': 'rgb(var(--c-primary-tint) / <alpha-value>)',
+        'on-primary-tint': 'rgb(var(--c-on-primary-tint) / <alpha-value>)',
+        'secondary': 'rgb(var(--c-secondary) / <alpha-value>)',
+        'on-secondary': 'rgb(var(--c-on-secondary) / <alpha-value>)',
+        'secondary-container': 'rgb(var(--c-secondary-container) / <alpha-value>)',
+        'on-secondary-container': 'rgb(var(--c-on-secondary-container) / <alpha-value>)',
+        'error': 'rgb(var(--c-error) / <alpha-value>)',
+        'on-error': 'rgb(var(--c-on-error) / <alpha-value>)',
+        'error-container': 'rgb(var(--c-error-container) / <alpha-value>)',
+        'on-error-container': 'rgb(var(--c-on-error-container) / <alpha-value>)',
+        'warning': 'rgb(var(--c-warning) / <alpha-value>)',
+        'on-warning': 'rgb(var(--c-on-warning) / <alpha-value>)',
+        'warning-container': 'rgb(var(--c-warning-container) / <alpha-value>)',
+        'on-warning-container': 'rgb(var(--c-on-warning-container) / <alpha-value>)',
+        'success': 'rgb(var(--c-success) / <alpha-value>)',
+        'on-success': 'rgb(var(--c-on-success) / <alpha-value>)',
+        'success-container': 'rgb(var(--c-success-container) / <alpha-value>)',
+        'on-success-container': 'rgb(var(--c-on-success-container) / <alpha-value>)',
+        'background': 'rgb(var(--c-background) / <alpha-value>)',
+        'on-background': 'rgb(var(--c-on-background) / <alpha-value>)',
+        'surface': 'rgb(var(--c-surface) / <alpha-value>)',
+        'surface-dim': 'rgb(var(--c-surface-dim) / <alpha-value>)',
+        'surface-bright': 'rgb(var(--c-surface-bright) / <alpha-value>)',
+        'surface-container-lowest': 'rgb(var(--c-surface-container-lowest) / <alpha-value>)',
+        'surface-container-low': 'rgb(var(--c-surface-container-low) / <alpha-value>)',
+        'surface-container': 'rgb(var(--c-surface-container) / <alpha-value>)',
+        'surface-container-high': 'rgb(var(--c-surface-container-high) / <alpha-value>)',
+        'surface-container-highest': 'rgb(var(--c-surface-container-highest) / <alpha-value>)',
+        'on-surface': 'rgb(var(--c-on-surface) / <alpha-value>)',
+        'surface-variant': 'rgb(var(--c-surface-variant) / <alpha-value>)',
+        'on-surface-variant': 'rgb(var(--c-on-surface-variant) / <alpha-value>)',
+        'outline': 'rgb(var(--c-outline) / <alpha-value>)',
+        'outline-variant': 'rgb(var(--c-outline-variant) / <alpha-value>)',
+        'inverse-surface': 'rgb(var(--c-inverse-surface) / <alpha-value>)',
+        'inverse-on-surface': 'rgb(var(--c-inverse-on-surface) / <alpha-value>)',
+        'inverse-primary': 'rgb(var(--c-inverse-primary) / <alpha-value>)',
+        'brand-ink-top': 'rgb(var(--c-brand-ink-top) / <alpha-value>)',
+        'brand-ink-bottom': 'rgb(var(--c-brand-ink-bottom) / <alpha-value>)',
+        'brand-gold-light': 'rgb(var(--c-brand-gold-light) / <alpha-value>)',
+        'brand-gold': 'rgb(var(--c-brand-gold) / <alpha-value>)',
+        'brand-gold-deep': 'rgb(var(--c-brand-gold-deep) / <alpha-value>)',
+        'ai-orb-cyan': 'rgb(var(--c-ai-orb-cyan) / <alpha-value>)',
+        'ai-orb-indigo': 'rgb(var(--c-ai-orb-indigo) / <alpha-value>)',
+        'ai-orb-pink': 'rgb(var(--c-ai-orb-pink) / <alpha-value>)'
+      },
+      borderRadius: { 'sm': '6px', 'DEFAULT': '8px', 'md': '12px', 'lg': '16px', 'xl': '24px', 'full': '9999px' },
+      spacing: {
+        '0.5': '2px',
+        '1': '4px',
+        '1.5': '6px',
+        '2': '8px',
+        '2.5': '10px',
+        '3': '12px',
+        '3.5': '14px',
+        '4': '16px',
+        '5': '20px',
+        '6': '24px',
+        '7': '28px',
+        '8': '32px'
+      },
+      boxShadow: {
+        'card': 'var(--shadow-card)',
+        'chrome': 'var(--shadow-chrome)',
+        'sidebar-edge': 'var(--shadow-sidebar-edge)',
+        'nav-active': 'var(--shadow-nav-active)',
+        'primary-rim': 'var(--shadow-primary-rim)',
+        'control': 'var(--shadow-control)',
+        'ai-orb': 'var(--shadow-ai-orb)',
+        'ai-orb-hover': 'var(--shadow-ai-orb-hover)',
+        'overlay': 'var(--shadow-overlay)',
+        'brand-mark': 'var(--shadow-brand-mark)'
+      },
+      fontFamily: {
+        'display': ['"Schibsted Grotesk"', 'sans-serif'],
+        'headline': ['"Schibsted Grotesk"', 'sans-serif'],
+        'title': ['"Schibsted Grotesk"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'caption': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }]
+      },
+      transitionDuration: { 'state-change': '120ms', 'surface-enter': '220ms' },
+      transitionDelay: { 'state-change': '0ms', 'surface-enter': '0ms' },
+      transitionTimingFunction: { 'state-change': 'ease-out', 'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)' },
+    },
+  },
+};
+</script>
+  <style id="ds-tokens">/* AI小组 design system tokens — generated from tokens.json */
+:root{color-scheme:light;--c-primary:250 204 21;--c-on-primary:17 24 39;--c-primary-container:234 179 8;--c-on-primary-container:17 24 39;--c-primary-tint:254 252 232;--c-on-primary-tint:133 77 14;--c-secondary:71 85 105;--c-on-secondary:255 255 255;--c-secondary-container:226 232 240;--c-on-secondary-container:30 41 59;--c-error:185 28 28;--c-on-error:255 255 255;--c-error-container:254 242 242;--c-on-error-container:153 27 27;--c-warning:180 83 9;--c-on-warning:255 255 255;--c-warning-container:255 251 235;--c-on-warning-container:146 64 14;--c-success:21 128 61;--c-on-success:255 255 255;--c-success-container:240 253 244;--c-on-success-container:22 101 52;--c-background:247 248 250;--c-on-background:17 24 39;--c-surface:250 250 251;--c-surface-dim:226 229 235;--c-surface-bright:255 255 255;--c-surface-container-lowest:255 255 255;--c-surface-container-low:244 245 247;--c-surface-container:236 238 242;--c-surface-container-high:228 231 236;--c-surface-container-highest:216 220 227;--c-on-surface:17 24 39;--c-surface-variant:229 231 235;--c-on-surface-variant:75 85 99;--c-outline:107 114 128;--c-outline-variant:226 229 235;--c-inverse-surface:31 41 55;--c-inverse-on-surface:249 250 251;--c-inverse-primary:250 204 21;--c-brand-ink-top:31 41 55;--c-brand-ink-bottom:11 15 23;--c-brand-gold-light:253 224 71;--c-brand-gold:234 179 8;--c-brand-gold-deep:202 138 4;--c-ai-orb-cyan:103 232 249;--c-ai-orb-indigo:129 140 248;--c-ai-orb-pink:240 171 252;--shadow-card:0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -4px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 3px rgba(15,23,42,0.03);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.65);--shadow-nav-active:0 1px 3px rgba(234,179,8,0.14), inset 0 1px 0 rgba(255,255,255,0.75);--shadow-primary-rim:0 1px 2px rgba(202,138,4,0.28), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.9);--shadow-ai-orb:0 1px 3px rgba(15,23,42,0.06), 0 4px 12px rgba(129,140,248,0.14), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-ai-orb-hover:0 2px 6px rgba(15,23,42,0.08), 0 6px 16px rgba(129,140,248,0.22);--shadow-overlay:0 24px 60px -12px rgba(17,24,39,0.18), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-brand-mark:0 1px 2px rgba(17,24,39,0.12);}
+:root.dark{color-scheme:dark;--c-primary-container:253 224 71;--c-primary-tint:42 36 16;--c-on-primary-tint:253 224 71;--c-secondary:148 163 184;--c-on-secondary:15 23 42;--c-secondary-container:51 65 85;--c-on-secondary-container:226 232 240;--c-error:248 113 113;--c-on-error:69 10 10;--c-error-container:58 20 22;--c-on-error-container:254 202 202;--c-warning:251 146 60;--c-on-warning:67 20 7;--c-warning-container:58 34 16;--c-on-warning-container:254 215 170;--c-success:74 222 128;--c-on-success:5 46 22;--c-success-container:16 41 26;--c-on-success-container:187 247 208;--c-background:11 15 23;--c-on-background:243 244 246;--c-surface:17 22 31;--c-surface-dim:11 15 23;--c-surface-bright:42 48 59;--c-surface-container-lowest:23 28 38;--c-surface-container-low:15 20 28;--c-surface-container:31 37 48;--c-surface-container-high:40 46 58;--c-surface-container-highest:51 58 71;--c-on-surface:243 244 246;--c-surface-variant:37 43 54;--c-on-surface-variant:161 168 181;--c-outline:124 132 148;--c-outline-variant:42 48 59;--c-inverse-surface:243 244 246;--c-inverse-on-surface:17 24 39;--c-inverse-primary:133 77 14;--shadow-card:0 1px 2px rgba(0,0,0,0.4), 0 8px 24px -4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.04);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.05), 0 1px 3px rgba(0,0,0,0.3);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.04);--shadow-nav-active:0 1px 3px rgba(250,204,21,0.10), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-primary-rim:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb:0 1px 3px rgba(0,0,0,0.4), 0 4px 12px rgba(129,140,248,0.22), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb-hover:0 2px 6px rgba(0,0,0,0.5), 0 6px 16px rgba(129,140,248,0.32);--shadow-overlay:0 24px 60px -12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-brand-mark:0 1px 2px rgba(0,0,0,0.5);}
+html{background-color:rgb(var(--c-background))}
+</style>
+  <script id="ds-theme">(function(){var t=null;try{t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("ai-theme")}catch(e){}var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);window.setAiTheme=function(m){try{localStorage.setItem("ai-theme",m)}catch(e){}document.documentElement.classList.toggle("dark",m==="dark")};})();</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&amp;family=Schibsted+Grotesk:wght@600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary/25">
+
+  <div class="min-h-[1024px] lg:h-[1024px] lg:overflow-hidden flex flex-col lg:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen|||lg:h-[1024px]===lg:h-screen">
+
+    <!-- macOS Translucent Source List Sidebar -->
+    <aside class="w-full lg:w-60 lg:h-full shrink-0 bg-surface-container-low/80 backdrop-blur-2xl border-b lg:border-b-0 lg:border-r border-outline-variant/60 shadow-sidebar-edge flex flex-col justify-between">
+      <div class="p-4 flex flex-col gap-5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <svg width="32" height="32" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 shrink-0 drop-shadow-[0_1px_2px_rgba(17,24,39,0.12)]" aria-label="AI小组">
+              <defs>
+                <linearGradient id="hh-brand-bg" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#1F2937"></stop>
+                  <stop offset="1" stop-color="#0B0F17"></stop>
+                </linearGradient>
+                <linearGradient id="hh-brand-top" x1="32" y1="14" x2="32" y2="37" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FDE047"></stop>
+                  <stop offset="1" stop-color="#EAB308"></stop>
+                </linearGradient>
+                <linearGradient id="hh-brand-bot" x1="32" y1="35" x2="32" y2="50" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#EAB308"></stop>
+                  <stop offset="1" stop-color="#CA8A04"></stop>
+                </linearGradient>
+              </defs>
+              <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="url(#hh-brand-bg)" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1"></path>
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="url(#hh-brand-top)"></path>
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="url(#hh-brand-bot)" fill-opacity="0.88"></path>
+            </svg>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="font-headline text-title-md text-on-surface shrink-0" data-design-text-token="title-md">AI小组</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" aria-label="全局搜索" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+            </button>
+            <button type="button" aria-label="消息通知" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">notifications</span>
+            </button>
+          </div>
+        </div>
+
+        <nav aria-label="全局导航" class="flex flex-col gap-1">
+          <a href="#chat" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chat_bubble_outline</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">新聊天</span>
+          </a>
+          <a href="#plugins" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">extension</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">插件</span>
+          </a>
+          <a href="#workspace" class="flex items-center gap-2.5 px-3 py-2 rounded bg-surface-container-lowest/90 text-on-surface shadow-control ring-1 ring-outline-variant/60 transition-all">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_view</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">工作台</span>
+          </a>
+          <a href="#files" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">资料空间</span>
+          </a>
+          <a href="#tasks" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">view_kanban</span>
+            <span class="font-body text-body-md" data-design-text-token="body-md">任务面板</span>
+          </a>
+        </nav>
+
+        <div class="flex flex-col gap-1.5">
+          <span class="px-3 font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">研发工作台</span>
+          <nav aria-label="研发工作台导航" class="flex flex-col gap-1">
+            <a href="#rd-board" aria-current="page" class="flex items-center gap-2.5 px-3 py-2 rounded bg-gradient-to-b from-primary-tint to-primary-tint/75 text-on-primary-tint shadow-nav-active ring-1 ring-primary/25 transition-all">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">dashboard</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">研发看板</span>
+            </a>
+            <a href="#rd-materials" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">science</span>
+              <span class="font-body text-body-md" data-design-text-token="body-md">原料价格</span>
+            </a>
+            <a href="#rd-cost" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">calculate</span>
+              <span class="font-body text-body-md" data-design-text-token="body-md">产品成本</span>
+            </a>
+            <a href="#rd-formula" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
+              <span class="font-body text-body-md" data-design-text-token="body-md">配方管理</span>
+            </a>
+            <a href="#rd-history" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">history</span>
+              <span class="font-body text-body-md" data-design-text-token="body-md">价格历史</span>
+            </a>
+          </nav>
+        </div>
+      </div>
+
+      <!-- Bottom Account Footer -->
+      <div class="relative p-3 border-t border-outline-variant flex items-center justify-between gap-2 shrink-0">
+        <div id="account-menu" class="hidden absolute bottom-full left-3 right-3 mb-2 bg-surface-container-lowest/95 backdrop-blur-xl border border-outline-variant rounded-md shadow-xl p-1.5 flex-col gap-0.5 z-30">
+          <button type="button" onclick="toggleAccountMenu(); showToast(&#39;已打开系统设置&#39;)" class="flex items-center gap-2.5 px-3 py-2 rounded text-on-surface hover:bg-surface-container-low font-body text-body-sm text-left transition-colors">
+            <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">settings</span>
+            <span data-design-text-token="body-sm">系统设置</span>
+          </button>
+          <button type="button" onclick="toggleAccountMenu(); showToast(&#39;已退出登录&#39;)" class="flex items-center gap-2.5 px-3 py-2 rounded text-error hover:bg-error-container/60 font-body text-body-sm text-left transition-colors">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">logout</span>
+            <span data-design-text-token="body-sm">退出登录</span>
+          </button>
+        </div>
+
+        <button type="button" onclick="toggleAccountMenu()" class="flex-1 flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-surface-container transition-colors text-left min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">测</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span class="font-label text-label-lg text-on-surface truncate" data-design-text-token="label-lg">测试管理员</span>
+              <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">系统管理员</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0" aria-hidden="true">keyboard_arrow_up</span>
+        </button>
+
+        <button type="button" aria-label="帮助与文档" onclick="showToast(&#39;已打开帮助文档&#39;)" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">help_outline</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-hidden">
+
+      <!-- Top Contextual Bar -->
+      <header class="bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/60 shadow-chrome px-6 py-2.5 flex items-center justify-between gap-4 shrink-0 z-20">
+        <div class="flex items-center gap-3">
+          <button type="button" aria-label="返回工作台" class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+          </button>
+          <div class="flex items-center gap-2">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">研发工作台</span>
+            <span class="text-outline" aria-hidden="true">/</span>
+            <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">产品成本计算</span>
+            <span class="hidden sm:inline-flex items-center gap-1.5 ml-1 px-2 py-0.5 rounded-full bg-success-container text-on-success-container">
+              <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">研发工作台 · 已启用</span>
+            </span>
+          </div>
+        </div>
+
+        <button type="button" data-component-id="button-ai-orb" data-component-type="button" data-component-variant="ai-orb" onclick="showToast(&#39;已呼出问 AI 助手&#39;)" class="inline-flex items-center gap-2 pl-2 pr-3.5 h-8 rounded-full bg-surface-container-lowest border border-outline-variant/80 shadow-ai-orb hover:shadow-ai-orb-hover text-on-surface hover:bg-surface-container-low/60 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" class="w-5 h-5 shrink-0" aria-hidden="true">
+            <defs>
+              <linearGradient id="ai-orb-base" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#67E8F9"></stop>
+                <stop offset="48%" stop-color="#818CF8"></stop>
+                <stop offset="100%" stop-color="#F0ABFC"></stop>
+              </linearGradient>
+              <radialGradient id="ai-orb-glow" cx="0.32" cy="0.28" r="0.68">
+                <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"></stop>
+                <stop offset="35%" stop-color="#E0F2FE" stop-opacity="0.45"></stop>
+                <stop offset="100%" stop-color="#C084FC" stop-opacity="0"></stop>
+              </radialGradient>
+            </defs>
+            <circle cx="12" cy="12" r="10.5" fill="url(#ai-orb-base)"></circle>
+            <circle cx="12" cy="12" r="10.5" fill="url(#ai-orb-glow)"></circle>
+          </svg>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">问 AI</span>
+        </button>
+      </header>
+
+      <!-- Main R&D Cost Bento -->
+      <main class="flex-1 p-5 lg:overflow-y-auto max-w-[1440px] w-full mx-auto flex flex-col gap-3.5">
+
+        <!-- 4-Col KPI Strip -->
+        <section aria-label="研发成本核心指标" class="grid grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch shrink-0">
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-3.5 flex flex-col justify-between gap-1.5 h-full">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">在用产品</span>
+            <span class="font-display text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">2</span>
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">各部门在用产品内编</span>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-3.5 flex flex-col justify-between gap-1.5 h-full">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">本期成本变动</span>
+            <span class="font-display text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">0 涨 / 2 降</span>
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">与最近一次不同价格比较</span>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-3.5 flex flex-col justify-between gap-1.5 h-full">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">待处理事项</span>
+            <span class="font-display text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">0</span>
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">缺价、收率核对及草稿</span>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-3.5 flex flex-col justify-between gap-1.5 h-full">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">最近核算</span>
+            <span class="font-display text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">6 期</span>
+            <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">2026/12/8 11:08:48</span>
+          </article>
+        </section>
+
+        <!-- Middle Row: Cost Trend Chart (8 cols) + Pending Checks (4 cols) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+          <section aria-label="产品成本趋势" class="lg:col-span-8 bg-surface-container-lowest/95 backdrop-blur-md border border-outline-variant/80 rounded-md p-4 shadow-card flex flex-col gap-3">
+            <header class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">产品成本记录 · 含历史回算</span>
+                <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">产品成本趋势</h2>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="showToast(&#39;已切换周期：近三个月&#39;)" class="px-2.5 h-8 rounded bg-surface-container-low border border-outline-variant font-label text-label-sm text-on-surface" data-design-text-token="label-sm">近三个月</button>
+                <button type="button" onclick="showToast(&#39;已切换产品：K172-C&#39;)" class="px-2.5 h-8 rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">K172-C</button>
+              </div>
+            </header>
+
+            <!-- Crisp SVG Dual-Line Chart -->
+            <div class="w-full h-48 flex items-center justify-center">
+              <svg viewBox="0 0 640 164" class="w-full h-full" aria-hidden="true">
+                <defs>
+                  <linearGradient id="amberArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#EAB308" stop-opacity="0.22"></stop>
+                    <stop offset="100%" stop-color="#EAB308" stop-opacity="0.0"></stop>
+                  </linearGradient>
+                </defs>
+                <line x1="48" y1="20" x2="620" y2="20" stroke="#E2E5EB" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="48" y1="70" x2="620" y2="70" stroke="#E2E5EB" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="48" y1="120" x2="620" y2="120" stroke="#E2E5EB" stroke-width="1"></line>
+                <text x="6" y="24" fill="#4B5563" font-size="11">25.00</text>
+                <text x="6" y="74" fill="#4B5563" font-size="11">17.50</text>
+                <text x="6" y="124" fill="#4B5563" font-size="11">10.00</text>
+                <!-- X-axis dates -->
+                <text x="50" y="148" fill="#4B5563" font-size="10">09/25</text>
+                <text x="155" y="148" fill="#4B5563" font-size="10">10/12</text>
+                <text x="265" y="148" fill="#4B5563" font-size="10">10/28</text>
+                <text x="375" y="148" fill="#4B5563" font-size="10">11/10</text>
+                <text x="485" y="148" fill="#4B5563" font-size="10">11/24</text>
+                <text x="590" y="148" fill="#4B5563" font-size="10">12/08</text>
+                <!-- Area fill under 行情优先 -->
+                <polygon fill="url(#amberArea)" points="50,42 160,46 270,48 380,50 490,52 600,55 600,120 50,120"></polygon>
+                <!-- 行情优先 (Amber Yellow) -->
+                <polyline fill="none" stroke="#EAB308" stroke-width="2.5" points="50,42 160,46 270,48 380,50 490,52 600,55"></polyline>
+                <circle cx="50" cy="42" r="3.5" fill="#EAB308"></circle><circle cx="160" cy="46" r="3.5" fill="#EAB308"></circle><circle cx="270" cy="48" r="3.5" fill="#EAB308"></circle><circle cx="380" cy="50" r="3.5" fill="#EAB308"></circle><circle cx="490" cy="52" r="3.5" fill="#EAB308"></circle><circle cx="600" cy="55" r="4" fill="#EAB308" stroke="#FFFFFF" stroke-width="1.5"></circle>
+                <!-- 库存优先 (Slate) -->
+                <polyline fill="none" stroke="#475569" stroke-width="2" points="50,110 160,110 270,110 380,110 490,110 600,110"></polyline>
+                <circle cx="50" cy="110" r="3" fill="#475569"></circle><circle cx="600" cy="110" r="3" fill="#475569"></circle>
+              </svg>
+            </div>
+            <div class="flex items-center justify-center gap-6 font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-primary inline-block"></span>行情优先 (元/kg)</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-secondary inline-block"></span>库存优先 (元/kg)</span>
+            </div>
+          </section>
+
+          <section aria-label="待处理事项" class="lg:col-span-4 bg-surface-container-lowest/95 backdrop-blur-md border border-outline-variant/80 rounded-md p-4 shadow-card flex flex-col gap-3">
+            <div class="flex flex-col">
+              <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">核算与配方</span>
+              <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">待处理事项</h2>
+            </div>
+            <ul class="divide-y divide-outline-variant flex-1 flex flex-col justify-center">
+              <li class="py-3 flex items-center justify-between gap-2">
+                <div class="flex flex-col"><span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">缺少核算价格</span><span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">补齐后自动重新核算</span></div>
+                <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">0 ›</span>
+              </li>
+              <li class="py-3 flex items-center justify-between gap-2">
+                <div class="flex flex-col"><span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">收率待核对</span><span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">核对超过 100% 的收率</span></div>
+                <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">0 ›</span>
+              </li>
+              <li class="py-3 flex items-center justify-between gap-2">
+                <div class="flex flex-col"><span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">待启用草稿</span><span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">由有启用权的人员核对后启用</span></div>
+                <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">0 ›</span>
+              </li>
+            </ul>
+          </section>
+        </div>
+
+        <!-- Bottom Row: Ranking + Dual Cost Diff -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch flex-1 min-h-0">
+          <section aria-label="产品成本涨跌排行" class="lg:col-span-7 bg-surface-container-lowest/95 backdrop-blur-md border border-outline-variant/80 rounded-md p-4 shadow-card flex flex-col justify-between">
+            <header class="flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">区间首尾 · 行情优先成本</span>
+                <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">产品成本涨跌排行</h2>
+              </div>
+              <div class="inline-flex items-center p-0.5 rounded bg-surface-container-low border border-outline-variant gap-0.5">
+                <button type="button" class="px-2.5 py-1 rounded-sm font-label text-label-sm bg-surface-container-lowest text-on-surface shadow-sm">涨幅</button>
+                <button type="button" onclick="showToast(&#39;已切换至跌幅排行&#39;)" class="px-2.5 py-1 rounded-sm font-label text-label-sm text-on-surface-variant">跌幅</button>
+              </div>
+            </header>
+            <div class="flex-1 flex flex-col items-center justify-center py-6 text-center gap-1">
+              <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">当前范围没有可比较的上涨记录。</span>
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">可调整日期范围查看其它记录。</span>
+            </div>
+          </section>
+
+          <section aria-label="双成本差异排行" class="lg:col-span-5 bg-surface-container-lowest/95 backdrop-blur-md border border-outline-variant/80 rounded-md p-4 shadow-card flex flex-col gap-3">
+            <header class="flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">行情优先与库存优先差额</span>
+                <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">双成本差异排行</h2>
+              </div>
+            </header>
+            <ul class="divide-y divide-outline-variant">
+              <li class="py-2.5 flex items-center justify-between gap-2">
+                <div class="flex flex-col"><span class="font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">K172-C</span><span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">行情 ¥19.23 · 库存 ¥11.50</span></div>
+                <span class="font-mono text-mono-sm text-on-primary-tint tabular-nums" data-design-text-token="mono-sm">+¥7.73/kg</span>
+              </li>
+              <li class="py-2.5 flex items-center justify-between gap-2">
+                <div class="flex flex-col"><span class="font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">RH-1A</span><span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">行情 ¥4.81 · 库存 ¥2.88</span></div>
+                <span class="font-mono text-mono-sm text-on-primary-tint tabular-nums" data-design-text-token="mono-sm">+¥1.93/kg</span>
+              </li>
+            </ul>
+          </section>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 px-4 py-3 rounded bg-inverse-surface text-inverse-on-surface shadow-lg" role="status" aria-live="polite">
+    <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">info</span>
+    <span id="toast-message" class="font-body text-body-sm" data-design-text-token="body-sm">操作已触发</span>
+  </div>
+
+  <script>
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      toast.classList.remove('hidden'); toast.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2600);
+    }
+    function toggleAccountMenu() {
+      const m = document.getElementById('account-menu');
+      m.classList.toggle('hidden'); m.classList.toggle('flex');
+    }
+  </script>
+
+
+</body></html>
