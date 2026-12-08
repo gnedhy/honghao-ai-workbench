@@ -173,7 +173,7 @@ export function ProcurementMaterials({ onRequestEdit,department, onOpenDepartmen
     <div className={styles.ledgerEditHint} data-open={Boolean(edit)} aria-hidden={!edit}><div><div className={styles.ledgerEditBar}><small>已修改 {edits.length} 项 · 保存包含其他页的修改；清空输入仅撤回本次修改。</small></div></div></div>
     {edit && saveOpen && <dialog ref={saveDialog} className={`${styles.confirmDialog} ${styles.saveDialog}`} aria-labelledby="ledger-save-title" onCancel={event => { event.preventDefault(); closeSave(); }}>
       <form onSubmit={event => { event.preventDefault(); void saveEdits(); }}>
-        <div className={styles.panelHeading}><h2 id="ledger-save-title">保存价格修改</h2><button className="icon-button" type="button" aria-label="关闭保存确认" disabled={busy} onClick={closeSave}><X size={17} /></button></div>
+        <div className={styles.panelHeading}><h2 id="ledger-save-title">保存价格修改</h2><button className="icon-button" type="button" aria-label="关闭保存确认" disabled={busy} onClick={closeSave}><X size={18} /></button></div>
         <p>本次修改 {edits.length} 项原料，保存后待启用。</p>
         <div className={styles.ledgerEditBar}>
           {edit.update_id ? <div className={styles.savedPriceDate}><span>价格日期</span><strong>{formatPriceDate(editDate)}</strong><small>沿用本轮日期</small></div> : <label>价格日期<input type="date" required value={editDate} disabled={busy} onChange={event => session.actions.changeDate(event.target.value)} /></label>}
@@ -185,7 +185,7 @@ export function ProcurementMaterials({ onRequestEdit,department, onOpenDepartmen
         <div className={styles.panelActions}><button className="secondary-button" type="button" disabled={busy} onClick={closeSave}>返回编辑</button><button className="primary-button" type="submit" disabled={busy || !dirty || !validEdits || !editDate || !resolveReason(editReason) || !pricePreview.data}>{busy ? "正在保存" : "确认并保存"}</button></div>
       </form>
     </dialog>}
-    {!department && data.scheduled_update && <div className={styles.ledgerSchedule}><Clock3 size={15} /><span>等待启用：{formatPriceDate(data.scheduled_update.price_date)} · {formatShanghaiDateTime(data.scheduled_update.activate_at)}，行情价格未改变。</span><button type="button" disabled={Boolean(edit)} onClick={() => onPageChange("batches")}>查看排期</button></div>}
+    {!department && data.scheduled_update && <div className={styles.ledgerSchedule}><Clock3 size={16} /><span>等待启用：{formatPriceDate(data.scheduled_update.price_date)} · {formatShanghaiDateTime(data.scheduled_update.activate_at)}，行情价格未改变。</span><button type="button" disabled={Boolean(edit)} onClick={() => onPageChange("batches")}>查看排期</button></div>}
     {current && !edit && <div ref={summary} className={styles.ledgerUpdate} aria-label="本轮更新摘要">
       <div><strong>本轮更新 · {formatPriceDate(current.price_date)}</strong><small>{current.source_name} · {current.status === "revalidation_required" ? "需要重新确认，原排期不会自动启用" : updateStatusLabel(current.status)}</small></div>
       <div className={styles.ledgerTaskCounts}><button type="button" onClick={() => filterTasks("involved")}>{data.read_page?.task_counts?.involved??current.input_items.length} 项涉及</button>{errors > 0 && <button type="button" onClick={() => filterTasks("missing")}>{errors} 项待补价</button>}{risks > 0 && <button type="button" onClick={() => filterTasks("risk")}>{risks} 项待确认</button>}</div>
@@ -195,7 +195,7 @@ export function ProcurementMaterials({ onRequestEdit,department, onOpenDepartmen
     </div>}
     <div className={styles.ledgerTableFrame}>
     <div ref={toolbar} className={styles.toolbar} onBlur={event => { event.currentTarget.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(menu => { if (!menu.contains(event.relatedTarget)) menu.open = false; }); }} onKeyDown={event => { if (event.key === "Escape") { const menu = (event.target as HTMLElement).closest("details"); menu?.removeAttribute("open"); menu?.querySelector("summary")?.focus(); } }}>
-      <label className={styles.searchField}><Search size={15} /><input ref={searchInput} aria-label="搜索原料" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索原料编号" /></label>
+      <label className={styles.searchField}><Search size={16} /><input ref={searchInput} aria-label="搜索原料" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索原料编号" /></label>
       <WorkbenchOptionMenu label="人员" value={editor} display={selectedPerson || "全部人员"}
         options={[{value:"",label:"全部人员"},...editors.map(person=>({value:person.id,label:person.name}))]} onSelect={setEditor}/>
       <details className={`${styles.columnMenu} ${styles.filterMenu}`}><summary><SlidersHorizontal size={14} />筛选{activeFilterCount > 0 && <em>{activeFilterCount}</em>}</summary><div>
@@ -212,13 +212,13 @@ export function ProcurementMaterials({ onRequestEdit,department, onOpenDepartmen
     </div>
     {department?.notice}
     {(query || editor || activeFilterCount > 0) && <div className={styles.filterTags} aria-label="当前筛选"><span>筛选结果 {total} 项</span>{query && <span>搜索：{query}</span>}
-      {source !== "all" && <span>来源：{source}<button type="button" aria-label="清除来源筛选" onClick={() => setSource("all")}><X size={13} /></button></span>}
-      {editor && <span>人员：{selectedPerson}<button type="button" aria-label="清除人员筛选" onClick={() => setEditor("")}><X size={13} /></button></span>}
-      {movement !== "all" && <span>价格 · {movementLabels[movement]}<button type="button" aria-label="清除价格筛选" onClick={() => setMovement("all")}><X size={13} /></button></span>}
-      {current && scope !== "all" && <span>待发布 · {scopeLabels[scope]}<button type="button" aria-label="清除待发布筛选" onClick={() => setScope("all")}><X size={13} /></button></span>}
+      {source !== "all" && <span>来源：{source}<button type="button" aria-label="清除来源筛选" onClick={() => setSource("all")}><X size={14} /></button></span>}
+      {editor && <span>人员：{selectedPerson}<button type="button" aria-label="清除人员筛选" onClick={() => setEditor("")}><X size={14} /></button></span>}
+      {movement !== "all" && <span>价格 · {movementLabels[movement]}<button type="button" aria-label="清除价格筛选" onClick={() => setMovement("all")}><X size={14} /></button></span>}
+      {current && scope !== "all" && <span>待发布 · {scopeLabels[scope]}<button type="button" aria-label="清除待发布筛选" onClick={() => setScope("all")}><X size={14} /></button></span>}
       <button className={styles.clearFilters} type="button" onClick={() => { setQuery(""); setEditor(""); setMovement("all"); setScope("all"); setSource("all"); }}>清除筛选</button>
     </div>}
-    {filterNotice && <div role="status" className={styles.comparisonHelp}>{filterNotice}<button type="button" aria-label="关闭筛选提示" onClick={() => setFilterNotice("")}><X size={13} /></button></div>}
+    {filterNotice && <div role="status" className={styles.comparisonHelp}>{filterNotice}<button type="button" aria-label="关闭筛选提示" onClick={() => setFilterNotice("")}><X size={14} /></button></div>}
     {loading&&rows.length>0&&<WorkbenchLoading local title="正在读取原料台账"/>}
     {loading&&!rows.length?<WorkbenchLoading local title="正在读取原料台账"/>:loadError?<p role="alert">{loadError}<button type="button" onClick={()=>void onRefresh()}>重新读取</button></p>:!rows.length ? <Empty title={editor && current && scope !== "all" ? "该人员暂无符合条件的待发布修改" : data.materials.length ? "没有符合条件的原料" : "暂无原料"} detail={data.materials.length ? "可调整筛选条件或清除筛选。" : undefined} /> : <div aria-busy={loading} className={`${styles.tableWrap} ${styles.ledgerTableWrap}`}><table className={`${styles.table} ${styles.stickyTable} ${styles.decisionTable}`} style={{ minWidth: `${tableWidth}px` }}><colgroup>{department?.selection && <col style={{ width: 56 }} />}<col style={{ width: MATERIAL_COLUMN_WIDTH }} />{columns.map(id => <col key={id} style={{ width: columnWidth(id) }} />)}</colgroup><thead><tr>{department?.selection && <th data-column="selection">选择</th>}{sortHeader("code", "原料编号")}{columns.map(id => sortHeader(id, columnOptions.find(([column]) => column === id)?.[1] ?? id))}</tr></thead><tbody>{renderedRows}</tbody></table></div>}
     {serverMode&&ledgerView==="scroll"&&visibleRows.length<total&&<button type="button" className="secondary-button" onClick={()=>setPage(safePage+1)}>加载更多原料</button>}

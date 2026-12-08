@@ -20,7 +20,7 @@ button.card { cursor:pointer; transition:border-color var(--motion-fast) var(--e
 button.card:hover:not(:disabled) { border-color:rgb(var(--c-outline) / .7); }
 button.card[aria-selected="true"] { border-color:rgb(var(--c-on-surface)); }
 button.card[aria-selected="true"] .label { color:rgb(var(--c-on-surface)); font:var(--type-label-lg); }
-button.card:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline:2px solid var(--focus-ring); outline-offset:2px; }
+button.card:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline:2px solid rgb(var(--c-on-primary-tint)); outline-offset:2px; }
 button.card:disabled { cursor:default; }
 .label { grid-column:1/-1; color:rgb(var(--c-on-surface-variant)); font:var(--type-label-sm); }
 .amount { font:var(--type-mono-sm); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }

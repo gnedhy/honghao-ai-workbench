@@ -1,3 +1,4 @@
+import {readChartTheme} from "../chartTheme";
 import {LedgerPagination} from "../components/LedgerPagination";
 import {fetchProcurementOverviewCompact,fetchProcurementSummary} from "./procurementReads";
 import {fetchProcurementMaterialCompact} from "./procurementReads";
@@ -108,7 +109,7 @@ export function ProcurementWorkbench({ userId, accessLevel, view, page, onPageCh
       </header>
       {catalogOpen && <CreateMaterialDialog data={data} onClose={() => setCatalogOpen(false)} onCreated={(code, hasPrice) => { setCatalogOpen(false); setLocateCode(code); setNotice(hasPrice ? "原料已新增，价格已保存为待发布价；启用后生效。" : "原料已新增，尚未定价。"); void load(); }} />}
 
-      {notice && <div className={styles.notice}><Check size={14} />{notice}<button type="button" aria-label="关闭提示" onClick={() => setNotice("")}><X size={13} /></button></div>}
+      {notice && <div className={styles.notice}><Check size={14} />{notice}<button type="button" aria-label="关闭提示" onClick={() => setNotice("")}><X size={14} /></button></div>}
 
       {page === "dashboard" && <Dashboard userId={userId} data={dailyData} newsCache={newsCache} onOpenUpdate={() => { setEditFromDashboard(true); onPageChange("materials"); }} />}
       {(page === "materials" || page === "updates") && renderLedger(data)}
@@ -145,7 +146,7 @@ export function PriceDistributionRing({data,comparable}:{data:{name:string;value
 }
 
 function ModuleState({ title, retry }: { title: string; retry?: () => void }) {
-  return <article className="workbench-detail workspace-detail-empty"><RefreshCw size={22} /><strong>{title}</strong>{retry && <button className="secondary-button" type="button" onClick={retry}>重新加载</button>}</article>;
+  return <article className="workbench-detail workspace-detail-empty"><RefreshCw size={20} /><strong>{title}</strong>{retry && <button className="secondary-button" type="button" onClick={retry}>重新加载</button>}</article>;
 }
 
 function ProcurementMetrics({ data, movement }: { data: ProcurementOverview; movement: ReturnType<typeof buildPublishedPriceMovement> }) {
@@ -165,7 +166,7 @@ function ProcurementPreview({ userId, data, onEnter }: { userId:string; data: Pr
   return <article className={`workbench-detail ${styles.root} ${styles.summaryPage}`}>
     <header className={styles.header}>
       <div><span className={styles.eyebrow}>采购部 · 已启用</span><h1>原料价格管理</h1><p>快速查看采购价格、异常和最新成本基线，需要处理业务时再进入完整工作台。</p></div>
-      <button className="primary-button" type="button" onClick={onEnter}>进入工作台<ArrowRight size={15} /></button>
+      <button className="primary-button" type="button" onClick={onEnter}>进入工作台<ArrowRight size={16} /></button>
     </header>
     <ProcurementMetrics data={data} movement={movement} />
     <PriceTrendPanel userId={userId} data={data} className={styles.previewTrend} />
@@ -174,6 +175,7 @@ function ProcurementPreview({ userId, data, onEnter }: { userId:string; data: Pr
 }
 
 function PriceTrendPanel({ userId, data, className = "" }: { userId:string; data: ProcurementOverview; className?: string }) {
+  const chart = readChartTheme();
   const { period, range, setPeriod } = usePriceDateRange(data.batches, "3m");
   const [options,setOptions]=useState<ProcurementOverview|null>(null);
   const [search,setSearch]=useState("");
@@ -199,7 +201,7 @@ function PriceTrendPanel({ userId, data, className = "" }: { userId:string; data
 
   return <DashboardPanel className={`${styles.dashboardPanel} ${styles.trendPanel}${className ? ` ${className}` : ""}`}>
     <div className={styles.panelHeading}><div><span>历史价格记录</span><h2>原料价格走势</h2></div><div className={styles.chartActions}><PriceDateRangeMenu label="走势日期范围" period={period} range={range} onChange={setPeriod} /><TrendMaterialMenu materials={candidates} selected={selectedMaterial} onSelect={setSelectedMaterial} onSearch={setSearch} loading={!options&&!optionError} error={optionError} onRetry={()=>setRetryOptions(value=>value+1)} /></div></div>
-    {options!==null&&!candidates.length ? <ChartEmpty title="当前没有可查看的原料" detail="新增原料或调整可见范围后可再查看。" /> : failed||optionError ? <ChartEmpty error title="价格历史暂时不可用" detail="稍后重新进入该页面。" /> : waiting || history === null ? <WorkbenchLoading local title="正在读取采购价格趋势" /> : trend.length < 2 ? <ChartEmpty title="暂无可比较周期" detail="至少需要两期单值价格才会生成趋势线。" /> : <div className={styles.lineChart} aria-label={`${selectedMaterial}价格趋势`}><ResponsiveContainer width="100%" height="100%"><LineChart data={trend} accessibilityLayer margin={{ top: 8, right: 12,bottom:4,left:0 }}><CartesianGrid stroke="#edf0f1" vertical={false} /><XAxis dataKey="recordedAt" tickFormatter={shortDate} tick={{ fill: "#858d94", fontSize: 10 }} axisLine={false} tickLine={false} /><YAxis domain={axis.domain} ticks={axis.ticks} interval="preserveStartEnd" minTickGap={6} tickFormatter={value => Number(value).toFixed(2)} tick={{ fill: "#858d94", fontSize: 10 }} axisLine={false} tickLine={false} width={52} /><Tooltip labelFormatter={(value) => formatPriceDate(String(value))} formatter={(value) => [price(String(value)), "行情价格"]} /><Line type="monotone" dataKey="value" stroke="#2f3337" strokeWidth={2} dot={{ r: 3, fill: "#fff", strokeWidth: 2 }} activeDot={{ r: 4 }} /></LineChart></ResponsiveContainer></div>}
+    {options!==null&&!candidates.length ? <ChartEmpty title="当前没有可查看的原料" detail="新增原料或调整可见范围后可再查看。" /> : failed||optionError ? <ChartEmpty error title="价格历史暂时不可用" detail="稍后重新进入该页面。" /> : waiting || history === null ? <WorkbenchLoading local title="正在读取采购价格趋势" /> : trend.length < 2 ? <ChartEmpty title="暂无可比较周期" detail="至少需要两期单值价格才会生成趋势线。" /> : <div className={styles.lineChart} aria-label={`${selectedMaterial}价格趋势`}><ResponsiveContainer width="100%" height="100%"><LineChart data={trend} accessibilityLayer margin={{ top: 8, right: 12,bottom:4,left:0 }}><CartesianGrid stroke={chart.grid} vertical={false} /><XAxis dataKey="recordedAt" tickFormatter={shortDate} tick={chart.tick} axisLine={false} tickLine={false} /><YAxis domain={axis.domain} ticks={axis.ticks} interval="preserveStartEnd" minTickGap={6} tickFormatter={value => Number(value).toFixed(2)} tick={chart.tick} axisLine={false} tickLine={false} width={52} /><Tooltip labelFormatter={(value) => formatPriceDate(String(value))} formatter={(value) => [price(String(value)), "行情价格"]} /><Line type="monotone" dataKey="value" stroke={chart.line} strokeWidth={2} dot={{ r: 3, fill: chart.point, strokeWidth: 2 }} activeDot={{ r: 4 }} /></LineChart></ResponsiveContainer></div>}
   </DashboardPanel>;
 }
 
@@ -210,7 +212,7 @@ function Dashboard({ userId, data, newsCache, onOpenUpdate }: { userId:string; d
   return <>
     <section className={styles.taskCard}>
       <div><span>价格更新提醒</span><h2>及时更新采购价格</h2><p>收到最新报价后，请及时更新价格台账。</p></div>
-      <button className="primary-button" type="button" onClick={onOpenUpdate}>{editable ? "更新价格" : "查看台账"}<ArrowRight size={15} /></button>
+      <button className="primary-button" type="button" onClick={onOpenUpdate}>{editable ? "更新价格" : "查看台账"}<ArrowRight size={16} /></button>
     </section>
     <ProcurementMetrics data={data} movement={movement} />
     <div className={styles.dashboardGrid}>
@@ -235,13 +237,13 @@ function PriceDistributionPanel({ data }: { data: ProcurementOverview }) {
   },[range.start,range.end,data.batches]);
   const surgeCount=movement?.surge??0;
   const pieData = [
-    { name: "大幅上涨", value: surgeCount, color: "#d03730" },
-    { name: "上涨", value: (movement?.counts.rising ?? 0) - surgeCount, color: "#c97732" },
-    { name: "下降", value: movement?.counts.falling ?? 0, color: "#3f7d68" },
-    { name: "持平", value: movement?.counts.stable ?? 0, color: "var(--price-stable)" },
-    { name: "无期初价", value: movement?.counts.first ?? 0, color: "#8b99a6" },
-    { name: "缺价", value: movement?.counts.unavailable ?? 0, color: "#d7dbde" },
-    { name: "不可比较", value: movement?.counts.incomparable ?? 0, color: "#a8a1ab" },
+    { name: "大幅上涨", value: surgeCount, color: "#d03730" }, // ds-allow: 保留采购分布图的分类色。
+    { name: "上涨", value: (movement?.counts.rising ?? 0) - surgeCount, color: "#c97732" }, // ds-allow: 保留采购分布图的分类色。
+    { name: "下降", value: movement?.counts.falling ?? 0, color: "#3f7d68" }, // ds-allow: 保留采购分布图的分类色。
+    { name: "持平", value: movement?.counts.stable ?? 0, color: "#587694" }, // ds-allow: 保留采购分布图的分类色。
+    { name: "无期初价", value: movement?.counts.first ?? 0, color: "#8b99a6" }, // ds-allow: 保留采购分布图的分类色。
+    { name: "缺价", value: movement?.counts.unavailable ?? 0, color: "#d7dbde" }, // ds-allow: 保留采购分布图的分类色。
+    { name: "不可比较", value: movement?.counts.incomparable ?? 0, color: "#a8a1ab" }, // ds-allow: 保留采购分布图的分类色。
   ].filter(item => item.value > 0);
   return <DashboardPanel className={styles.dashboardPanel}>
         <div className={styles.panelHeading}><div><span>原料数量占比</span><h2>价格变动分布</h2></div><PriceDateRangeMenu label="分布日期范围" period={period} range={range} onChange={setPeriod} /></div>
@@ -279,7 +281,7 @@ function PriceMovers({ batches, compact = false }: { batches: ProcurementOvervie
     {failed && history === null ? <div className={styles.chartEmpty}><strong>价格排行读取失败</strong><button type="button" className="secondary-button" onClick={reload}>重新加载</button></div> : rows === null ? <WorkbenchLoading local title="正在读取采购价格排行" /> : !rankedRows.length ? <ChartEmpty title={ranking === "up" ? "暂无涨价原料" : "暂无降价原料"} detail="该范围内暂无符合条件的原料；缺少期初价格不参与排行。" /> : <>
       <div key={`${ranking}-${range.start}-${range.end}`} className={styles.moverPages} data-instant={instant || reduced} aria-live={rotating ? "off" : "polite"}>
         {Array.from({ length: pages }, (_, index) => <div key={index} data-active={page === index} data-retiring={previousPage === index} aria-hidden={page !== index} inert={page !== index} className={styles.moverList} role="group" aria-roledescription={compact ? undefined : "排行页"} aria-label={compact ? "排行结果" : `第 ${index + 1} 页，共 ${pages} 页`}>
-          {rankedRows.slice(index * pageSize, (index + 1) * pageSize).map((row, rowIndex) => { const Icon = row.changePercent > 0 ? TrendingUp : TrendingDown; return <div key={`${row.batchId}-${row.materialId}`} style={{ transitionDelay: `${Math.floor(rowIndex / 2) * 30}ms` }}><Icon size={16} /><span><span className={styles.moverLine}><strong><button type="button" className={styles.materialLink} onClick={event => { materialTrigger.current = event.currentTarget; setSelectedMaterial(row.materialId); }}><strong title={row.item.code}>{row.item.code}</strong></button></strong><span className={styles.moverPrices} title={`比较日期：${formatPriceDate(row.previousDate)} → ${formatPriceDate(row.date)}`}><span>{price(row.previous)}</span><ArrowRight size={12} /><b>{price(row.item.latest_price)}</b><Movement value={row.changePercent} /></span></span><small className={styles.moverVersions}><span>v{row.version}</span>{" · "}<span>{formatPriceDate(row.date)}</span></small></span></div>; })}
+          {rankedRows.slice(index * pageSize, (index + 1) * pageSize).map((row, rowIndex) => { const Icon = row.changePercent > 0 ? TrendingUp : TrendingDown; return <div key={`${row.batchId}-${row.materialId}`} style={{ transitionDelay: `${Math.floor(rowIndex / 2) * 30}ms` }}><Icon size={16} /><span><span className={styles.moverLine}><strong><button type="button" className={styles.materialLink} onClick={event => { materialTrigger.current = event.currentTarget; setSelectedMaterial(row.materialId); }}><strong title={row.item.code}>{row.item.code}</strong></button></strong><span className={styles.moverPrices} title={`比较日期：${formatPriceDate(row.previousDate)} → ${formatPriceDate(row.date)}`}><span>{price(row.previous)}</span><ArrowRight size={14} /><b>{price(row.item.latest_price)}</b><Movement value={row.changePercent} /></span></span><small className={styles.moverVersions}><span>v{row.version}</span>{" · "}<span>{formatPriceDate(row.date)}</span></small></span></div>; })}
         </div>)}
       </div>
       <footer className={styles.moverCaption}><span>本期{ranking === "up" ? "上涨" : "下降"} {matchingTotal} 项{compact && matchingTotal > rankedRows.length && ` · 显示前 ${rankedRows.length} 项`}</span>{controls}</footer>
@@ -403,7 +405,7 @@ function PriceHistory({ published }: { published: ProcurementOverview["batches"]
         <span className={styles.historyDate}><strong>{row.price_date ? formatPriceDate(row.price_date) : "日期未记录"}</strong>{row.status === "active" && <em>当前生效</em>}</span>
         <span className={styles.historySource}><strong>v{row.version}{row.revision_note ? " · 库存资料已修订" : ""}</strong><small>{row.comparison?.added_material_ids?.length ? `补充 ${row.comparison.added_material_ids.length} 项原料价格` : `覆盖 ${row.item_count} 项`} · {row.status === "active" ? "当前生效" : "历史版本"} · {row.provenance ? "历史迁入 · 原表未记录启用时间" : `启用 ${formatShanghaiDateTime(row.activated_at ?? row.published_at)} · ${row.published_by_name ?? "未记录启用人"}`}</small>{row.provenance && <small>本期已报 {row.provenance.reported_count} · 本期未报 {row.item_count-row.provenance.reported_count}（此前有价则沿用）</small>}</span>
         <VersionSummary comparison={row.comparison} />
-        <ChevronRight size={17} aria-hidden="true" />
+        <ChevronRight size={18} aria-hidden="true" />
       </button>
     </li>)}</ol>
     {(read?.total??0)>10&&<LedgerPagination total={read!.total} page={page} pageSize={10} onPageChange={setPage}/>}
@@ -445,10 +447,10 @@ function Batches({ data, onRefresh, onNotice, onOpenUpdate }: { data: Procuremen
     finally { setBusy(false); }
   };
   return <section className={`${styles.section} ${styles.subpageSection}`}><div className={`${styles.sectionHeading} ${styles.ledgerHeading}`}><div><h2>价格历史</h2><p className={styles.sectionDescription}>查看价格版本，以及各版本的价格变化与修改过程。</p></div></div>
-    {data.current_update?.status === "revalidation_required" && <div className={styles.ledgerSchedule}><AlertTriangle size={15} /><span>{formatPriceDate(data.current_update.price_date)} 排期需要重新确认，暂不自动启用。</span><button type="button" onClick={onOpenUpdate}>前往台账重新确认</button></div>}
-    {scheduled && <div className={styles.ledgerSchedule}><Clock3 size={15} /><span>待启用 · 价格日期 {formatPriceDate(scheduled.price_date)} · 将于 {formatShanghaiDateTime(scheduled.activate_at)} 启用</span><button ref={scheduleTrigger} type="button" onClick={() => setScheduleOpen(true)}>查看排期</button></div>}
+    {data.current_update?.status === "revalidation_required" && <div className={styles.ledgerSchedule}><AlertTriangle size={16} /><span>{formatPriceDate(data.current_update.price_date)} 排期需要重新确认，暂不自动启用。</span><button type="button" onClick={onOpenUpdate}>前往台账重新确认</button></div>}
+    {scheduled && <div className={styles.ledgerSchedule}><Clock3 size={16} /><span>待启用 · 价格日期 {formatPriceDate(scheduled.price_date)} · 将于 {formatShanghaiDateTime(scheduled.activate_at)} 启用</span><button ref={scheduleTrigger} type="button" onClick={() => setScheduleOpen(true)}>查看排期</button></div>}
     <PriceHistory published={data.batches} />
-    {scheduleOpen && scheduled && <div className={`${styles.drawerLayer} ${scheduleClosing ? styles.closing : ""}`} onKeyDown={recordDialogKeys} onMouseDown={event => { if (event.target === event.currentTarget) closeSchedule(); }}><aside className={styles.drawer} role="dialog" aria-modal="true" aria-label="待启用排期"><header className={styles.drawerHeader}><h2>待启用排期</h2><button ref={focusWithoutScroll} className="icon-button" type="button" aria-label="关闭详情" onClick={closeSchedule}><X size={17} /></button></header><div className={styles.drawerBody}><p>启用前，行情价格保持不变。</p>
+    {scheduleOpen && scheduled && <div className={`${styles.drawerLayer} ${scheduleClosing ? styles.closing : ""}`} onKeyDown={recordDialogKeys} onMouseDown={event => { if (event.target === event.currentTarget) closeSchedule(); }}><aside className={styles.drawer} role="dialog" aria-modal="true" aria-label="待启用排期"><header className={styles.drawerHeader}><h2>待启用排期</h2><button ref={focusWithoutScroll} className="icon-button" type="button" aria-label="关闭详情" onClick={closeSchedule}><X size={18} /></button></header><div className={styles.drawerBody}><p>启用前，行情价格保持不变。</p>
     {scheduled && <div className={styles.scheduledCard}><Clock3 size={18} /><span><strong>待启用：{formatPriceDate(scheduled.price_date)}</strong><small>{formatShanghaiDateTime(scheduled.activate_at)} · {scheduled.summary.coverage_count} 项原料</small></span><em>定时启用</em>{data.capabilities?.can_activate && <label><input value={cancelReason} maxLength={200} onChange={(event) => setCancelReason(event.target.value)} placeholder="撤销原因（4–200字）" /><button className="secondary-button" type="button" disabled={busy || cancelReason.trim().length < 4} onClick={() => void cancel(false)}>撤销排期</button><button className="secondary-button" type="button" disabled={busy || cancelReason.trim().length < 4} onClick={() => void cancel(true)}>撤销并复制草稿</button></label>}</div>}
     </div></aside></div>}
   </section>;
@@ -458,7 +460,7 @@ function PublishedBatchDrawer({ batchId, onClose }: { batchId: string; onClose: 
   const [sort, setSort] = useState("change");
   const [direction, setDirection] = useState<"ascending" | "descending">("descending");
   useEffect(() => { setSort("change"); setDirection("descending"); }, [batchId]);
-  const header = (column: string, label: string) => <th key={column} aria-sort={sort === column ? direction : undefined}><button type="button" className={styles.sortHeading} onClick={() => { setSort(column); setDirection(sort === column ? direction === "ascending" ? "descending" : "ascending" : column === "code" ? "ascending" : "descending"); }}>{label}{sort === column && (direction === "ascending" ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}</button></th>;
+  const header = (column: string, label: string) => <th key={column} aria-sort={sort === column ? direction : undefined}><button type="button" className={styles.sortHeading} onClick={() => { setSort(column); setDirection(sort === column ? direction === "ascending" ? "descending" : "ascending" : column === "code" ? "ascending" : "descending"); }}>{label}{sort === column && (direction === "ascending" ? <ArrowUp size={14} /> : <ArrowDown size={14} />)}</button></th>;
   const [detail, setDetail] = useState<ProcurementBatchDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState<"prices" | "changes">("prices");
@@ -615,11 +617,11 @@ function ImportPanel({ current, onClose, onImported }: { current: ProcurementUpd
     finally { busyRef.current=false;if(alive.current)setBusy(false); }
   };
   return <dialog ref={dialog} className={`settings-dialog ${styles.materialCreate} ${styles.importPanel}`} data-has-file={!!source} aria-labelledby="import-title" onCancel={event => { event.preventDefault(); close(); }} onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}>
-    <header><h2 id="import-title">导入价格</h2><button className="icon-button" type="button" aria-label="关闭导入" disabled={busy} onClick={close}><X size={17} /></button></header>
+    <header><h2 id="import-title">导入价格</h2><button className="icon-button" type="button" aria-label="关闭导入" disabled={busy} onClick={close}><X size={18} /></button></header>
     <div className={styles.importBody}>
       <input ref={fileInput} hidden type="file" accept=".xlsx,.csv,.txt" disabled={busy} onChange={event => {void readFile(event.target.files?.[0]);event.target.value="";}} />
       {!source ? <div className={styles.importEmpty}>
-        <FileUp size={28} aria-hidden="true" />
+        <FileUp size={20} aria-hidden="true" />
         <p>选择报表，自动识别库存数量、库存价格和行情价格。</p>
         <div className={styles.importEmptyActions}><button className="primary-button" type="button" onClick={()=>fileInput.current?.click()}>选择文件</button><button className="secondary-button" type="button" disabled={downloading} onClick={()=>void downloadTemplate()}><Download size={14}/>{downloading ? "正在下载…" : "下载 Excel 模板"}</button></div>
         <small>支持 Excel（.xlsx）、CSV、TXT</small>
@@ -629,7 +631,7 @@ function ImportPanel({ current, onClose, onImported }: { current: ProcurementUpd
       <div className={styles.importFileRow}><FileText size={16} aria-hidden="true" /><span className={styles.importFileName} title={source}>{source}</span><button className={styles.filePicker} type="button" disabled={busy} onClick={()=>fileInput.current?.click()}><FileUp size={14} />更换文件</button></div>
       <div className={styles.importFields}>
         {excel && <div className={styles.importField}><span>工作表</span><WorkbenchOptionMenu label="工作表" disabled={busy} value={sheet} options={excel.sheets.map(item=>({value:item.name,label:item.name}))} onSelect={name=>void changeSelection(name,excel.sheets.find(item=>item.name===name)?.dates.at(-1) ?? "")} /></div>}
-        {excel ? <div className={styles.importField}><span>表内价格日期</span><WorkbenchOptionMenu label="表内价格日期" disabled={busy} value={effectiveDate} options={(excel.sheets.find(item=>item.name===sheet)?.dates ?? []).map(value=>({value,label:value}))} onSelect={date=>void changeSelection(sheet,date)} /></div> : <label>价格日期<div className={styles.dateField}><input type="date" disabled={busy} value={effectiveDate} onChange={event=>{setEffectiveDate(event.target.value);setPreview(null);}} /><CalendarDays size={15} /></div></label>}
+        {excel ? <div className={styles.importField}><span>表内价格日期</span><WorkbenchOptionMenu label="表内价格日期" disabled={busy} value={effectiveDate} options={(excel.sheets.find(item=>item.name===sheet)?.dates ?? []).map(value=>({value,label:value}))} onSelect={date=>void changeSelection(sheet,date)} /></div> : <label>价格日期<div className={styles.dateField}><input type="date" disabled={busy} value={effectiveDate} onChange={event=>{setEffectiveDate(event.target.value);setPreview(null);}} /><CalendarDays size={16} /></div></label>}
       </div>
 
       {error && <p className={styles.error} role="alert">{error}<button type="button" disabled={busy || checking} onClick={()=>{if(excelFile && !rows){if(excel)void changeSelection(sheet,effectiveDate);else void readFile(excelFile);}else setRetry(value=>value+1);}}>重新识别</button></p>}
@@ -661,7 +663,7 @@ function PublishConfirm({ update, publishing, onClose, onConfirm }: { update: Pr
   const risks = update.issues.filter(issue => issue.kind === "price_spike" && issue.status !== "resolved");
   return <div className={styles.confirmLayer} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !publishing) void close(); }}>
     <section onKeyDown={event => {if(event.key === "Escape" && !publishing)void close();else recordDialogKeys(event);}} className={`${styles.confirmDialog} ${styles.publishDialog}`} role="dialog" aria-modal="true" aria-labelledby="publish-confirm-title">
-      <div className={styles.panelHeading}><h2 id="publish-confirm-title">启用价格</h2><button className="icon-button" type="button" aria-label="关闭启用确认" ref={focusWithoutScroll} disabled={publishing} onClick={() => void close()}><X size={17} /></button></div>
+      <div className={styles.panelHeading}><h2 id="publish-confirm-title">启用价格</h2><button className="icon-button" type="button" aria-label="关闭启用确认" ref={focusWithoutScroll} disabled={publishing} onClick={() => void close()}><X size={18} /></button></div>
       <p>价格日期：{formatPriceDate(update.price_date)} · 来源：{update.source_name}</p>
       <div className={styles.publishOverview}>
         <strong>本次调整 {update.input_items.length} 项</strong>

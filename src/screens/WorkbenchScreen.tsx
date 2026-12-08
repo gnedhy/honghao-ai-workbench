@@ -73,20 +73,20 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
                   onClick={() => onSelectedIdChange(item.id)}
                   aria-pressed={selected.id === item.id}
                 >
-                  <Icon size={17} />
+                  <Icon size={18} />
                   <span>
                     <small>{item.department}</small>
                     <strong>{item.title}</strong>
                     <em>{item.summary}</em>
                   </span>
-                  <ChevronRight size={15} />
+                  <ChevronRight size={16} />
                 </button>
               );
             })}
           </div>
         </aside>}
         {dataState === "loading" ? <WorkbenchLoading /> : dataState !== "ready" || !selected
-          ? <article className="workbench-detail workspace-detail-empty"><ShieldCheck size={22} /><strong>职能工作台未加载</strong></article>
+          ? <article className="workbench-detail workspace-detail-empty"><ShieldCheck size={20} /><strong>职能工作台未加载</strong></article>
           : modes.get(selected.id) === "active"
             ? <WorkbenchModuleSlot
                 workbenchId={selected.id}
@@ -151,15 +151,15 @@ function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition 
         <section className="workbench-section">
           <div className="workbench-section__heading"><div><span>功能范围</span><h2>核心模块</h2></div></div>
           <ul className="workbench-module-list">
-            {selected.modules.map((module) => <li key={module}><CheckCircle2 size={15} /><span>{module}</span></li>)}
+            {selected.modules.map((module) => <li key={module}><CheckCircle2 size={16} /><span>{module}</span></li>)}
           </ul>
         </section>
         <section className="workbench-section workbench-boundary">
           <div className="workbench-section__heading"><div><span>迁移准备</span><h2>数据与确认边界</h2></div></div>
           <dl>
-            <div><Database size={15} /><dt>数据来源</dt><dd>{selected.source}</dd></div>
-            <div><ShieldCheck size={15} /><dt>形成结果</dt><dd>{selected.output}</dd></div>
-            <div><CheckCircle2 size={15} /><dt>最终确认</dt><dd>{example.owner}</dd></div>
+            <div><Database size={16} /><dt>数据来源</dt><dd>{selected.source}</dd></div>
+            <div><ShieldCheck size={16} /><dt>形成结果</dt><dd>{selected.output}</dd></div>
+            <div><CheckCircle2 size={16} /><dt>最终确认</dt><dd>{example.owner}</dd></div>
           </dl>
         </section>
       </div>

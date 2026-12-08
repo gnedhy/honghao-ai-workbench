@@ -55,7 +55,7 @@ function NewsDrawer({onClose}:{onClose:()=>void}){
     const rect=event.currentTarget.getBoundingClientRect();
     if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)close();
   }}>
-    <header className={styles.drawerHeader}><h2 id="news-title">采购资讯</h2><button autoFocus type="button" className="icon-button" aria-label="关闭采购资讯" onClick={close}><X size={17}/></button></header>
+    <header className={styles.drawerHeader}><h2 id="news-title">采购资讯</h2><button autoFocus type="button" className="icon-button" aria-label="关闭采购资讯" onClick={close}><X size={18}/></button></header>
     <div className={styles.newsFilters}><span>最近30天</span><label>信源 <select value={source} onChange={event=>{setSource(event.target.value);setPage(1);}}><option value="all">全部</option>{['生意社','隆众资讯','商务部'].map(name=><option key={name}>{name}</option>)}</select></label></div>
     <details className={styles.newsSources}><summary>来源更新状态</summary>{data?.sources.map(s=><p key={s.name}>{s.name} · {s.status==='ok'?'正常':s.status==='pending'?'等待首次更新':'更新延迟'}{s.last_success?` · ${updateTime(s.last_success)}`:''}</p>)}</details>
     <div className={styles.newsScroll}>{failed?<div className={styles.newsEmpty}>资讯读取失败 <button className="secondary-button" onClick={()=>setRetry(x=>x+1)}>重新加载</button></div>:!data?<WorkbenchLoading local title="正在读取采购资讯"/>:data.items.length?<ul className={styles.newsList}>{data.items.map(item=><NewsRow key={item.url} item={item}/>)}</ul>:<EmptyState icon={Newspaper} className={styles.newsEmpty} title="最近30天暂无资讯"/>}</div>

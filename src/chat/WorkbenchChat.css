@@ -17,30 +17,30 @@
 .workbench-chat-slot{height:100%;overflow:hidden}
 .workbench-chat-slot.is-covered,.workbench-chat-host.is-closed>.conversation-screen{visibility:hidden}
 .workbench-chat-host{z-index:22;pointer-events:none;--panel-width:min(610px,calc(100% - 24px));--panel-height:fit-content}
-.workbench-chat-host:before{content:"";position:fixed;inset:0;background:#15253538;opacity:0;transition:opacity .24s;pointer-events:none}
+.workbench-chat-host:before{content:"";position:fixed;inset:0;background:rgb(var(--c-on-surface) / 0.22);opacity:0;transition:opacity .24s;pointer-events:none}
 .workbench-chat-host.is-modal:not(.is-closed):before{opacity:1;pointer-events:auto}
-.workbench-chat-host>.conversation-screen{position:absolute;pointer-events:auto;right:calc((100% - var(--panel-width))/2);bottom:18px;width:var(--panel-width);height:var(--panel-height);min-height:0;border-radius:16px;box-shadow:-4px 0 16px #65dcf625,4px 0 16px #a28af730,0 12px 40px #15253522,0 0 0 1px #a28af755}
+.workbench-chat-host>.conversation-screen{position:absolute;pointer-events:auto;right:calc((100% - var(--panel-width))/2);bottom:18px;width:var(--panel-width);height:var(--panel-height);min-height:0;border-radius:var(--radius-lg);box-shadow:var(--shadow-overlay)}
 .workbench-chat-host.is-modal{--panel-width:min(840px,calc(100vw - 24px));--panel-height:min(680px,calc(100% - 36px))}
 .workbench-chat-host.is-modal>.conversation-screen{right:calc((100vw - var(--panel-width))/2);bottom:calc((100% - var(--panel-height))/2)}
 .workbench-chat-host.is-full>.conversation-screen{width:100%;height:100%;right:0;bottom:0;border-radius:0;box-shadow:none}
-.workbench-chat-header{display:flex;align-items:center;gap:6px;padding:10px 14px;border-bottom:1px solid var(--border);flex:none}
-.workbench-chat-title{display:grid;min-width:0;margin-right:auto;row-gap:2px;font-size:calc(13px + var(--ui-font-offset))}.workbench-chat-title small,.workbench-recent button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.workbench-chat-title small{color:var(--muted);font-size:11px}
+.workbench-chat-header{display:flex;align-items:center;gap:var(--space-1_5);padding:var(--space-2_5) var(--space-3_5);border-bottom:1px solid rgb(var(--c-outline-variant));flex:none}
+.workbench-chat-title{display:grid;min-width:0;margin-right:auto;row-gap:var(--space-0_5);font:var(--type-body-sm)}.workbench-chat-title small,.workbench-recent button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.workbench-chat-title small{color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm)}
 .workbench-chat-title strong{font-weight:600}
 .workbench-new,.workbench-chat-suggestions button{display:flex;align-items:center;gap:var(--space-1_5);border-radius:var(--radius-default);padding:var(--space-1_5) var(--space-2_5);cursor:pointer}
-.workbench-new{font-size:13px;background:transparent}.workbench-new:disabled{opacity:.45;cursor:default}.workbench-new:enabled:hover,.workbench-chat-suggestions button:hover{background:var(--surface-hover)}
+.workbench-new{font:var(--type-body-sm);background:transparent}.workbench-new:disabled{opacity:.45;cursor:default}.workbench-new:enabled:hover,.workbench-chat-suggestions button:hover{background:rgb(var(--c-surface-container))}
 .workbench-chat-header .segmented-control__item { min-width: 48px; padding-inline: var(--space-2); }
-.workbench-chat-suggestions{display:flex;flex-wrap:wrap;gap:6px}.workbench-chat-suggestions button{background:var(--surface);font-size:13px}
-.workbench-recent{width:100%;text-align:left;color:var(--muted);font-size:13px}
+.workbench-chat-suggestions{display:flex;flex-wrap:wrap;gap:var(--space-1_5)}.workbench-chat-suggestions button{background:rgb(var(--c-surface-container-low));font:var(--type-body-sm)}
+.workbench-recent{width:100%;text-align:left;color:rgb(var(--c-on-surface-variant));font:var(--type-body-sm)}
 .workbench-recent summary{width:max-content;cursor:pointer}
-.workbench-recent>div{display:grid;max-height:135px;overflow:auto;margin-top:4px}
-.workbench-recent button{text-align:left;font:inherit;padding:5px 8px;border-radius:6px;background:transparent;cursor:pointer}
-.workbench-recent button:is(:hover,:focus-visible){background:var(--surface);color:var(--text)}
+.workbench-recent>div{display:grid;max-height:135px;overflow:auto;margin-top:var(--space-1)}
+.workbench-recent button{text-align:left;font:inherit;padding:var(--space-1) var(--space-2);border-radius:var(--radius-default);background:transparent;cursor:pointer}
+.workbench-recent button:is(:hover,:focus-visible){background:rgb(var(--c-surface-container-low));color:rgb(var(--c-on-surface))}
 .is-floating>.conversation-screen{max-height:calc(100% - 36px)}
-.ask-start{display:grid;gap:14px;padding:16px 20px;overflow:auto}
+.ask-start{display:grid;gap:var(--space-3_5);padding:var(--space-4) var(--space-5);overflow:auto}
 .ask-start>div{width:100%}
-.ask-start .new-conversation-empty__content{align-items:flex-start;gap:10px}
-.ask-start h1{margin:0;font-size:calc(16px + var(--ui-font-offset));line-height:1.4}
+.ask-start .new-conversation-empty__content{align-items:flex-start;gap:var(--space-2_5)}
+.ask-start h1{margin:0;font:var(--type-title-md)}
 .workbench-chat-host.is-modal .work-thread{width:min(740px,calc(100% - 32px))}
 .workbench-chat-host.is-modal .conversation-map{display:none}
-@media(max-width:760px){.workbench-chat-slot{grid-column:1}.workbench-chat-host{position:fixed;inset:0 0 var(--workbench-keyboard-offset,0px);height:var(--workbench-visible-height,100dvh)}.workbench-chat-launcher{right:18px;bottom:20px}.workbench-chat-header{padding:8px}.workbench-chat-header .icon-button{margin:var(--space-1_5)}.workbench-new span{display:none}}
+@media(max-width:760px){.workbench-chat-slot{grid-column:1}.workbench-chat-host{position:fixed;inset:0 0 var(--workbench-keyboard-offset,0px);height:var(--workbench-visible-height,100dvh)}.workbench-chat-launcher{right:18px;bottom:20px}.workbench-chat-header{padding:var(--space-2)}.workbench-chat-header .icon-button{margin:var(--space-1_5)}.workbench-new span{display:none}}
 @media(prefers-reduced-motion:reduce){.workbench-chat-host:before,.workbench-chat-launcher{transition:none}.workbench-chat-launcher:is(:hover,:focus-visible) .workbench-ai-orb{animation:none}}

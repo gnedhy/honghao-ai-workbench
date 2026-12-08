@@ -102,7 +102,7 @@ export function PriceDateRangeMenu({ period, range, onChange, allSelected = fals
       panel.style.transform = `translateX(${left - bounds.left}px)`;
     }
   } }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); } }}>
-    <summary aria-label={label} title={`${range.start} — ${range.end}`}><CalendarDays size={14} /><span>{allSelected ? "全部日期" : typeof period === "string" ? labels[period] : "自定义日期"}</span><ChevronRight size={13} className={styles.moverDateChevron} /></summary>
+    <summary aria-label={label} title={`${range.start} — ${range.end}`}><CalendarDays size={14} /><span>{allSelected ? "全部日期" : typeof period === "string" ? labels[period] : "自定义日期"}</span><ChevronRight size={14} className={styles.moverDateChevron} /></summary>
     <div><div className={styles.filterGroup}>
       {onAll && <button type="button" aria-pressed={allSelected} onClick={()=>{onAll();close(true);}}>全部日期{allSelected && <Check size={14}/>}</button>}
       {(["14d", "1m", "3m"] as const).map(value => <button type="button" key={value} aria-pressed={!allSelected && period === value} onClick={event => { event.preventDefault(); apply(value); }}>{labels[value]}{!allSelected && period === value && <Check size={14} />}</button>)}
@@ -209,7 +209,7 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
       if (event.key === "Escape" && menu.current?.open) { event.preventDefault(); event.stopPropagation(); close(); }
       if (menu.current?.open) moveMenuFocus(event,"button[data-option]");
     }}>
-    <summary aria-label={label} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={event => { if (disabled) event.preventDefault(); }}><span>{display ?? options.find(option => option.value === value)?.label ?? "请选择"}</span><ChevronRight size={13} /></summary>
+    <summary aria-label={label} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={event => { if (disabled) event.preventDefault(); }}><span>{display ?? options.find(option => option.value === value)?.label ?? "请选择"}</span><ChevronRight size={14} /></summary>
     <div popover={side?'auto':undefined} onToggle={side?event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}:undefined}>{header}{options.length ? (inline?[parent,...parent.children!]:options).map(option => {
       const choose = <button type="button" key={option.value} data-option disabled={disabled || option.disabled} title={option.title}
         aria-pressed={option.children?undefined:value===option.value} aria-expanded={option.children?option===parent:undefined}
