@@ -87,3 +87,69 @@ def test_specific_article_with_external_picture_keeps_original_link():
         return {'content':'![公开照片](https://example.com/report.jpg)'} if tool=='web_fetch' else []
     text,_ = public_images.lookup('上面第二篇报道有原图吗？',['黄金'],[{'url':'https://example.com/one','title':'一'},{'url':ARTICLE,'title':'二'}],search)
     assert calls[0]==('web_fetch',ARTICLE) and '去原文看图' in text and '![' not in text
+
+
+@pytest.mark.parametrize(('question','expected'),[
+    ('搜一下熊猫的图片发给我','giant panda'),
+    ('只要是熊猫的图片就可以了','giant panda'),
+    ('只要是小熊猫的照片就行','red panda'),
+])
+def test_panda_requests_reach_image_search(question, expected):
+    assert public_images.LOOKUP.search(question)
+    calls = []
+    text, receipt = public_images.lookup(question,[],[],lambda tool, value: calls.append((tool,value)))
+    assert calls == [('web_image_search',expected)]
+    assert '打开图库搜索' in text and expected.replace(' ','%20') in text
+    assert not receipt['web'] and '![' not in text
+
+@pytest.mark.parametrize('question',[
+    '搜一下熊猫的图片发给我','只要是熊猫的图片就可以了','给我来张图','帮我找几张老虎的高清照片',
+    '郁金香的照片','上面第二篇有原图吗？','哪篇报道里有照片可以看看','熊猫长什么样','想看看海豚长什么样',
+])
+def test_requests_for_images(question):
+    assert public_images.explicitly_requests(question)
+
+@pytest.mark.parametrize('question',[
+    '不要联网搜图','帮我分析这张图片','画一张熊猫的图','请给我生成一张熊猫图片','不要再发照片',
+    '提供本季度销售走势图','请放大刚才的图片','帮我裁剪这张照片','图片上传失败怎么办','改成表格',
+])
+def test_operations_that_must_not_trigger_public_images(question):
+    assert not public_images.explicitly_requests(question)
+    assert not public_images.contextual_request(question)
+
+@pytest.mark.parametrize(('question','query','page'),[
+    ('再来几张','giant panda',2),('换一张','giant panda',2),('还有吗？','giant panda',2),
+    ('换成海豚','dolphin',1),('给我一张老虎的照片','tiger',1),('郁金香的照片','tulip',1),
+    ('发我一张吗','giant panda',1),
+])
+def test_image_continuation_and_replacement(question,query,page):
+    assert public_images.contextual_request(question) or public_images.explicitly_requests(question)
+    calls = []
+    _, receipt = public_images.lookup(question,['大熊猫'],[],lambda tool,value,**kw: calls.append((value,kw.get('page',1))),1)
+    assert calls == [(query,page)]
+    assert receipt['image_page']==page
+
+def test_source_license_and_media_host_are_bound():
+    from api import image_catalogues
+    photo = {'id':12,'url':'https://inaturalist-open-data.s3.amazonaws.com/photos/12/square.jpg',
+             'license_code':'cc-by','attribution':'A. Photographer (CC BY)'}
+    data = {'results':[{'photos':[photo],'taxon':{'name':'Animal'}}]}
+    item, = image_catalogues.nature_rows(data)
+    card,_ = public_images.image_card(item)
+    assert 'medium.jpg' in card and 'A. Photographer' in card
+    assert '![' not in public_images.image_card(dict(item,image_url=IMAGE))[0]
+    photo['license_code']='cc-by-nc'
+    assert image_catalogues.nature_rows(data)==[]
+    assert image_catalogues.museum_rows({'data':[{'share_license_status':'Copyright'}]})==[]
+
+def test_museum_fallback_uses_gold_as_illustration(monkeypatch):
+    calls=[]
+    def fetch(name,body,key,deadline,proxy,provider,has_alternative):
+        calls.append((provider,key))
+        if provider=='commons':
+            raise TimeoutError()
+        return True,{'results':[{'title':'馆藏金币'}]},False
+    monkeypatch.setattr(web_tools,'_request',fetch)
+    ok,result,charged=web_tools.request('web_image_search',{'query':'gold bullion US dollar'},'private key',time.monotonic()+10)
+    assert calls==[('commons',''),('museum','')]
+    assert ok and result['results'] and not charged

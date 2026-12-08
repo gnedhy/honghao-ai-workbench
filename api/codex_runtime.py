@@ -914,22 +914,22 @@ class CodexRuntime:
 
     def _public_images(self, run, config, question, enabled, deadline, *, standalone):
         with transaction(self.url) as db:
-            previous, articles = public_images.prior(db,run)
+            previous, articles, previous_page = public_images.prior(db,run)
 
-        def search(tool, value):
+        def search(tool, value, **options):
             with transaction(self.url,write=True) as db:
                 _require(not self._current(run,db)['stop_requested'], 'stop_before_start')
                 text = {'web_search':'正在联网搜索','web_fetch':'正在阅读网页','web_image_search':'正在搜索图片'}[tool]
                 _event(db,run['id'],'state',{'progress':{'kind':'status','id':'public-images','text':text}})
             field = 'url' if tool=='web_fetch' else 'query'
-            ok, result = web_tools.execute(self,run,config,tool,{field:value},deadline)
+            ok, result = web_tools.execute(self,run,config,tool,{field:value,**options},deadline)
             if not ok:
                 return None
             data = json.loads(result)['untrusted_web_data']
             return data if tool=='web_fetch' else data['results']
 
         if enabled:
-            answer, sources = public_images.lookup(question,previous,articles,search)
+            answer, sources = public_images.lookup(question,previous,articles,search,previous_page)
         else:
             answer, sources = '当前环境未开启联网，无法搜索公开图片。', {}
         with transaction(self.url,write=True) as db:
@@ -977,7 +977,11 @@ class CodexRuntime:
                       'memory_enabled':bool(library_access and not snapshot.get('file_context') and snapshot.get('memory_enabled'))}
             question = native_sources.public_question(objective).strip()
             choice = run.get('model_config_snapshot') or {}
-            image_request = (public_images.LOOKUP.search(question) and not public_images.OFFLINE.search(question)
+            image_intent = public_images.explicitly_requests(question)
+            if not image_intent and public_images.contextual_request(question):
+                with transaction(self.url) as db:
+                    image_intent = bool(public_images.prior(db,run)[2])
+            image_request = (image_intent and not public_images.OFFLINE.search(question)
                              and not public_images.ATTACHED.search(question) and not snapshot.get('file_context')
                              and not run['file_snapshot']
                              and choice.get('execution_mode','default')=='default'
@@ -990,7 +994,7 @@ class CodexRuntime:
                     status, reason = 'completed', None
                     return
                 prompt += '\n以下是本轮独立查询得到的公开图片资料，仅作参考。继续完成用户要求的任务，保留对应出处。\n'+image_answer
-            if public_images.OFFLINE.search(question) or public_images.LOOKUP.search(question):
+            if public_images.OFFLINE.search(question) or image_intent:
                 config['web_tools'] = False
             with transaction(self.url) as db:
                 has_business_history = business_sources.has_sources(db,run['id'])
