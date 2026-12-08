@@ -197,8 +197,6 @@
  .dashboardGrid { grid-template-columns:1fr; }
  .trendPanel { grid-column:auto; }
  .root :global(.workbench-metrics) { grid-template-columns:repeat(2,minmax(0,1fr)); }
- .root :global(.workbench-metrics) > div:nth-child(3) { grid-column:auto; padding-left:0; border-left:0; border-top:1px solid rgb(var(--c-outline-variant)); }
- .root :global(.workbench-metrics) > div:nth-child(4) { border-top:1px solid rgb(var(--c-outline-variant)); }
  .customerGrid,.fieldGrid { grid-template-columns:1fr 1fr; }
  .quoteOverview { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .quoteOverview > .statusTag { justify-self:start; }

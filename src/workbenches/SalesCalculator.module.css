@@ -73,7 +73,7 @@
 .direction button { font: var(--type-caption); }
 .target { margin-top: var(--space-3); }
 .target input { max-width: 190px; }
-.result { box-sizing: border-box; margin-top: var(--space-3_5); padding-top: var(--space-3_5); border-top: 1px solid rgb(var(--c-outline-variant)); }
+.result { box-sizing: border-box; margin-top: var(--space-3_5); padding: var(--space-4); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-low) / .8); }
 .resultHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--control-sm); }
 .resultHead > span { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
 .resultHead button { display: inline-flex; align-items: center; gap: var(--space-0_5); min-height: var(--control-sm); padding: var(--space-0_5) 0 var(--space-0_5) var(--space-1); border: 0; background: transparent; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); white-space: nowrap; }
