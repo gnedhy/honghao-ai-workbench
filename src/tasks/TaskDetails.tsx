@@ -87,7 +87,7 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
   },[action,shownRun?.id]);
   const conversationAction=!ownTask?'查看来源会话':task.status==='completed'?'延伸任务':task.status==='review'?'继续修改':task.status==='created'?'查看来源会话':task.status==='running'?'查看对话':'继续处理';
   const actionButton=(Icon:typeof Play,label:string,disabled:boolean,onClick:()=>void)=>
-    <button className="tool-action" type="button" disabled={disabled} onClick={onClick}><Icon size={16}/><span><strong>{label}</strong></span></button>;
+    <button className="tool-action" type="button" disabled={disabled} onClick={onClick}><Icon size={16} strokeWidth={1.75}/><span><strong>{label}</strong></span></button>;
   return <section className="task-panel-detail">
     <h2 className="sr-only" ref={title} tabIndex={-1}>{taskTitle(task)}</h2>
     <div className="task-detail-status"><span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span><small title={projectTitle}>{projectTitle}</small></div>
@@ -104,7 +104,7 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     {!chatEnabled&&<p className="task-panel-caption">聊天模块当前不可用，任务详情仍可查看。</p>}
     {execution.error&&<PageState error onRetry={execution.reconcile}>{execution.error}</PageState>}
     <details className="task-detail-fold">
-      <summary aria-label="任务信息"><span>任务信息</span><ChevronRight size={14}/></summary>
+      <summary aria-label="任务信息"><span>任务信息</span><ChevronRight size={14} strokeWidth={1.75}/></summary>
       <dl className="ai-run-properties"><dt>项目</dt><dd>{projectTitle}</dd><dt>来源会话</dt><dd>{conversationTitle}</dd><dt>创建时间</dt><dd>{taskDate(task.created_at)}</dd></dl>
       <h3>任务目标</h3><Suspense fallback={<WorkbenchLoading local title="正在加载内容…"/>}><MessageBody content={task.objective}/></Suspense>
     </details>
@@ -114,13 +114,13 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     {runs.length>1&&<WorkbenchOptionMenu label="查看任务运行" className="task-detail-run-menu" value={shownRun?.id??''} options={[...runs].reverse().map((row,index)=>({value:row.id,label:`第 ${runs.length-index} 次 · ${taskStatusLabel(row.status)} · ${taskDate(row.started_at)}`}))} onSelect={onRunChange}/>}
     {shownRun&&<>
       <details className="task-detail-fold" ref={progress}>
-        <summary aria-label="运行详情"><span>运行详情</span><small>{taskStatusLabel(shownRun.status)}</small><ChevronRight size={14}/></summary>
+        <summary aria-label="运行详情"><span>运行详情</span><small>{taskStatusLabel(shownRun.status)}</small><ChevronRight size={14} strokeWidth={1.75}/></summary>
         <dl className="ai-run-properties"><dt>本次状态</dt><dd>{taskStatusLabel(shownRun.status)}</dd><dt>开始</dt><dd>{taskDate(shownRun.started_at)}</dd><dt>结束</dt><dd>{shownRun.ended_at?taskDate(shownRun.ended_at):'执行中'}</dd></dl>
         {shownRun.accepted_at&&<p className="task-panel-run-note">本人验收通过 · {taskDate(shownRun.accepted_at)}</p>}
         {shownRun.stop_reason&&<p className="task-panel-run-note">{reason(shownRun.stop_reason)}</p>}
       </details>
       <details className="task-detail-fold" ref={result}>
-        <summary aria-label="本次回复"><span>本次回复</span><small>{shownRun.phase!=='ended'?shownRun.output?'正在回复…':'准备回复…':shownRun.output?'已保存回复':'没有正文'}</small><ChevronRight size={14}/></summary>
+        <summary aria-label="本次回复"><span>本次回复</span><small>{shownRun.phase!=='ended'?shownRun.output?'正在回复…':'准备回复…':shownRun.output?'已保存回复':'没有正文'}</small><ChevronRight size={14} strokeWidth={1.75}/></summary>
         {shownRun.output?<Suspense fallback={<WorkbenchLoading local title="正在加载回复…"/>}><MessageBody content={shownRun.output} pending={shownRun.phase!=='ended'}/></Suspense>:<p>{shownRun.phase==='ended'?'没有已保存的正文。':'正在准备回复…'}</p>}
       </details>
     </>}

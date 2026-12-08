@@ -28,13 +28,13 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
   return (
     <main className="login-screen">
       <section className="login-card" aria-label="登录 AI小组">
-        <div className="login-brand"><BrandMark /><strong>登录 AI小组</strong>{environment === "test" && <span className="environment-badge">测试</span>}</div>
+        <div className="login-brand"><BrandMark /><h1>登录 AI小组</h1>{environment === "test" && <span className="environment-badge">测试</span>}</div>
         {notice && <p className="login-help" role="status">{notice}</p>}
         <form onSubmit={submit}>
           <label><span>用户名</span><input name="username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} disabled={environment === null} autoFocus /></label>
           <label><span>密码</span><input name="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} disabled={environment === null} /></label>
           {environment === null ? <p className="login-error" role="alert">请检查服务启动状态后刷新页面。</p> : error && <p className="login-error" role="alert">用户名或密码不正确，或账号已停用。</p>}
-          <button type="submit" disabled={environment === null || !username.trim() || !password || submitting}><span>{environment === null ? "服务未就绪" : submitting ? "正在登录" : "登录"}</span><ArrowRight size={16} /></button>
+          <button className="primary-button" type="submit" disabled={environment === null || !username.trim() || !password || submitting}><span>{environment === null ? "服务未就绪" : submitting ? "正在登录" : "登录"}</span><ArrowRight size={16} strokeWidth={1.75} /></button>
         </form>
         <p className="login-help">账号由管理员分配</p>
       </section>
