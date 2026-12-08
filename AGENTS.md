@@ -30,7 +30,8 @@
 - 圆角：控件 `--radius-default`（8px），卡片与菜单面板 `--radius-md`（12px），浮层 `--radius-lg`（16px），登录卡 `--radius-xl`。阴影只用 `--shadow-*`。
 - 控件高度只有 28/32/40px（40px 仅登录等独立表单）；lucide 图标只用 14/16/18/20，`strokeWidth={1.75}`；间距按 `--space-*` 的 4px 步进。
 - 不引入 Tailwind 和 Material Symbols；深色主题在全部界面迁移完成前不开放。
-- 只改表现层，不改业务逻辑、接口、路由、数据结构和文案含义；不修改 `design-system/` 内的规范文件，缺口在汇报中列出。会议、待办类界面不在本次范围，不新建。
+- 产品名统一为「AI小组」（取代「宏昊化工」「宏昊 AI 工作台」），标志用 `design-system/assets/` 的黑金晶体标志；改名范围与不改的业务名称见 `design-system/IMPLEMENTATION.md` 第 9 节。
+- 只改表现层，不改业务逻辑、接口、路由、数据结构和文案含义（产品名除外）；不修改 `design-system/` 内的规范文件，缺口在汇报中列出。会议、待办类界面不在本次范围，不新建。
 - 每批改完运行 `node design-system/check-ui.mjs <改动文件>`（应为 0 处，例外按 IMPLEMENTATION.md 第 7 节标注），并照常完成本仓库的构建、前端检查与受影响消费者验证；汇报列出改动文件、对应参考页、自查输出和无法套用规范之处。
 
 ## 界面复用

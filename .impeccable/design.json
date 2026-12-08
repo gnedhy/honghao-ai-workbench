@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "updatedAt": "2026-12-08",
   "designDoc": "DESIGN.md",
-  "designDocSha256": "cd2aaedb4cfacd7733eb605f715da0e948149203c867fbc84314f34f20d61a1c",
+  "designDocSha256": "166001c3eb0768b9c5d2b070ee61552c1a94f29e256f57101d23863f5caa1b7f",
   "authority": {
     "source": "user-approved research workbench annotations",
     "approvedAt": "2026-09-12",

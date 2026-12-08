@@ -1,6 +1,6 @@
 # AI小组
 
-企业智能运营工作台的设计系统，服务采购、研发、销售与项目执行等跨部门团队。界面以「企业 / 现代」的严谨为底，用清晰的层级让关键指标、待审批事项和 AI 辅助流程一眼可见。
+「AI小组」既是本系统的产品名（2026-12-08 起取代「宏昊化工」「宏昊 AI 工作台」），也是这套设计系统的名字。企业智能运营工作台的设计系统，服务采购、研发、销售与项目执行等跨部门团队。界面以「企业 / 现代」的严谨为底，用清晰的层级让关键指标、待审批事项和 AI 辅助流程一眼可见。
 
 - **品牌性格**：可靠、果断、结构化、清晰。
 - **主题**：浅色优先，另有一套以琥珀为主色的深色主题（Dark · 琥珀）。冷调岩灰表面分隔导航、画布与卡片，靠色阶而不是粗边框。
@@ -132,6 +132,8 @@
 
 ## 品牌标志
 
+产品名统一为「AI小组」，标志统一为下面的黑金晶体标志（取代现有 `public/brand-gold-20261022.svg`）。命名与替换范围见 IMPLEMENTATION.md「产品名与标志」。
+
 文件见 `assets/ai-xiaozu-mark.svg`，用法见 `assets/README.md`。**阳极氧化黑色方圆**（`brand-ink-top` → `brand-ink-bottom`，1px 10% 白色高光边，Apple 连续曲率）中央放**两层棱面金色晶体**（上棱面 `brand-gold-light` → `brand-gold`，下棱面 `brand-gold` → `brand-gold-deep`，88% 不透明），位于 58% 的光学安全区内。
 
 - 侧边栏：32×32 标志 + `title-md` 字标「AI小组」。
@@ -160,3 +162,11 @@ AI 入口是唯一允许出现彩色渐变的地方：白色胶囊（`radius-ful
 | 7 | 控件高度三档 28/32/40px；40px 只用于登录等独立表单 | `--control-sm`、`--control-md`、`--control-lg`；不要 34、36、38、42px |
 | 8 | 删除 `tertiary` 色 | 不存在 `--c-*tertiary*` |
 | 9 | 最小字号 `caption` 11px | `font: var(--type-caption)` |
+| 10 | 产品名改为「AI小组」，标志改为黑金晶体标志 | 见 IMPLEMENTATION.md 第 9 节 |
+| 11 | 焦点环用 `on-primary-tint`，不用琥珀 `primary`（琥珀在白底上约 1.5:1，看不清） | `outline: 2px solid rgb(var(--c-on-primary-tint))` |
+| 12 | 菜单与下拉面板圆角统一 12px（含原 14px 的上传加号菜单） | `var(--radius-md)` |
+| 13 | 手机触控区保留 44px，看得见的控件仍按 28/32/40px | 用透明扩展点击区，不放大控件本身 |
+| 14 | 开关开启态用深色 `on-surface`（照参考页 `5.html`），轨道只用一档尺寸 | 见 COMPONENTS.md「Switch」 |
+| 15 | 项目颜色（蓝、绿、琥珀、紫、玫红、岩灰六种）是用户保存的数据色，不受「无蓝色」限制 | 列为例外，见 IMPLEMENTATION.md 第 7 节 |
+| 16 | 任务状态按含义归入四类状态色 | 见 COMPONENTS.md「Badge」 |
+| 17 | 分段控件、单选、按钮保留各自现有的无障碍语义，只换外观 | 见 COMPONENTS.md「SegmentedControl」 |

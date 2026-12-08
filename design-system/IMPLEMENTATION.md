@@ -19,7 +19,7 @@
 | `--text` | `rgb(var(--c-on-surface))` |
 | `--muted` | `rgb(var(--c-on-surface-variant))` |
 | `--disabled` | `rgb(var(--c-outline))` |
-| `--focus-ring` | `rgb(var(--c-primary))` |
+| `--focus-ring` | `rgb(var(--c-on-primary-tint))`（不用琥珀 `primary`，对比度不够） |
 | `--green` / `--amber` / `--danger` | `rgb(var(--c-success))` / `rgb(var(--c-warning))` / `rgb(var(--c-error))` |
 | `--shadow-soft` | `var(--shadow-overlay)` |
 | `--shadow-composer` | `var(--shadow-card)` |
@@ -43,7 +43,7 @@
 | `backdrop-blur-md` | `backdrop-filter: blur(12px);`（毛玻璃模糊半径不是 token，照参考页面取 12/24/40px） |
 | `duration-state-change ease-state-change` | `transition: … var(--motion-fast) var(--ease-out);` |
 | `active:scale-[0.98]` | `:active:not(:disabled) { transform: scale(.98); }` |
-| `focus-visible:ring-2 ring-primary` | 沿用现有 `:focus-visible` 规则（含 `data-input-modality` 判断），只把颜色换成 `--focus-ring` |
+| `focus-visible:ring-2 ring-primary` | 沿用现有 `:focus-visible` 规则（含 `data-input-modality` 判断），颜色用 `--focus-ring`（即 `on-primary-tint`），不用琥珀 |
 
 卡片配方：`background: rgb(var(--c-surface-container-lowest) / .95); border: 1px solid rgb(var(--c-outline-variant) / .8); border-radius: var(--radius-md); box-shadow: var(--shadow-card);`，hover 只把边框换成 `rgb(var(--c-outline) / .7)`。
 
@@ -59,6 +59,8 @@ recharts 的 `stroke` / `fill` / `tick` 属性里写不了 `var()`。新建一�
 
 - 左侧栏保留 292px、右侧上下文栏保留 320px（要放项目、会话和任务详情，比参考页面内容多）；窄屏规则不动。只改它们的表面、间距、导航项样式。
 - 顶栏、内容区内边距照参考页面（顶栏水平 `space-6`）。
+- 手机上现有 44px 的工具行、菜单项和触控入口保留 44px 点击区域；看得见的控件仍按 28/32/40px，用透明内边距或伪元素扩展点击区，不把控件本身放大。
+- 菜单与下拉面板外框统一 `--radius-md`（12px），原上传加号菜单的 14px 一并改掉；菜单项 8px 不变。
 
 ## 6. 深色主题
 
@@ -72,9 +74,18 @@ recharts 的 `stroke` / `fill` / `tick` 属性里写不了 `var()`。新建一�
 - 登录页（参考 `_6`）的黑金背景区：两种主题下都是深色，白字、白边与大投影照参考页面。
 - 空状态插画图标（48px）。
 - 图表分类色（见第 4 节）。
+- 项目颜色：`ProjectColor` 的六种值（含蓝、紫、玫红）是用户为项目保存的数据，保留原值与含义；把色值集中到一处（如 `ProjectMark` 的样式）并标注 `ds-allow`。
 - 布局尺寸（宽度、`grid-template-columns`、大于 32px 的间距）不受间距档位限制。
 
-## 8. 自查
+## 8. 自查与验收口径
+
+`src/styles.css`、`WorkbenchSurface.module.css` 等共用大文件同时承载后续批次的界面，不要求每批整份清零：
+
+- 每批对本批迁移到的规则和文件做到零命中；
+- 共用大文件每批照常跑完整检查并记下剩余基线，命中数只能减少、不能增加；
+- 最后一批执行全量清零（例外须有 `ds-allow` 原因），并附旧变量 `rg` 结果和 `previews/` 的核对，因为检查器不扫预览、普通 `.ts` 和 SVG。
+
+
 
 ```bash
 node design-system/check-ui.mjs <改动的 css/tsx 文件或目录>   # 应为 0 处
@@ -84,3 +95,22 @@ node design-system/check-ui.mjs --summary                       # 全量现状�
 检查项：写死颜色、任意字号、圆角/阴影未用 token、34/36/38/42px 控件高、非 4px 步进间距、lucide 尺寸不在四档、`tertiary`。脚本按行判断，压缩成一行的 CSS 会把多处算作一处。需要人工确认：`--radius-lg` 只用在浮层上；琥珀 `primary` 只用于主按钮、当前导航、进度条。
 
 之后照常跑项目自己的门禁：`npm run build`、`npm run check:frontend`、`npm run test:frontend`，以及受影响界面的隔离预览与实际消费者检查（见 `docs/components.md`）。
+
+## 9. 产品名与标志
+
+2026-12-08 起本系统更名为「AI小组」，标志改为 `design-system/assets/ai-xiaozu-mark.svg`。这是本次升级中唯一允许改动的文案。
+
+**要改**（产品名、产品标志出现的地方）：
+
+- 界面：`index.html` 的 `<title>` 与 favicon、`Sidebar.tsx` 字标、`LoginScreen.tsx`（写作「登录 AI小组」，照参考页 `6.html`）、`SettingsDialog.tsx` 关于页、`Composer.tsx` 的占位文字（「向 AI小组 发送消息」）、`previews/` 里的同类字标。
+- 标志：`BrandMark` 与 favicon 改用新标志（尺寸与安全区见 `assets/README.md` 和参考页 `logo.html`）；`public/brand-gold-20261022.svg` 在没有引用后删除。
+- 运维与导出里显示给人看的产品名：`api/cli.py` 启动横幅、`scripts/operations-monitor.py` 页面标题、`api/procurement_excel.py` 批注作者「宏昊工作台」。
+- 文档标题与产品描述：`README.md`、`PRODUCT.md`、`CONTEXT.md` 开头的产品名。
+
+**不改**（这些是公司、部门、仓库或历史记录，不是产品名）：
+
+- 部门与仓库等业务数据：「宏昊生物」「宏昊原料仓」「宏昊成品仓」等。
+- 测试夹具和示例数据里的项目名（如 `宏昊 AI 中台`），除非对应断言检查的就是产品名；`tests/test_health.py` 的页面文字断言随 `index.html` 一起改。
+- `docs/history/`、`docs/adr/`、`docs/releases/` 等历史记录。
+
+改名单独一批提交（建议放在第 1 批之后），汇报里列出每处改动和保留项。
