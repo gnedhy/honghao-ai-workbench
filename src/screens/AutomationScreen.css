@@ -3,9 +3,9 @@
 .skill-section h2 { margin-top: 0; }
 .workspace-layout--skills, .workspace-layout--workflows { grid-template-columns: minmax(310px, 360px) minmax(0, 1fr); }
 
-.skill-list-item, .workflow-list-item { min-height: 76px; align-items: flex-start; padding: 11px 9px; }
-.skill-list-item__icon, .workflow-list-item__icon { margin-top: 2px; flex: none; color: #4f5960; }
-.skill-list-item__copy, .workflow-list-item__copy { gap: 5px; }
+.skill-list-item, .workflow-list-item { min-height: 76px; align-items: flex-start; }
+.skill-list-item__icon, .workflow-list-item__icon { margin-top: var(--space-0_5); flex: none; color: rgb(var(--c-on-surface-variant)); }
+.skill-list-item__copy, .workflow-list-item__copy { gap: var(--space-1); }
 .skill-list-item__copy small, .workflow-list-item__copy small { display: -webkit-box; overflow: hidden; line-height: 1.45; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .skill-list-item__meta, .workflow-list-item__meta { display: flex; width: 54px; flex: none; align-items: flex-end; gap: 5px; flex-direction: column; }
 .skill-list-item__meta em, .workflow-list-item__meta em, .skill-status { display: inline-flex; align-items: center; gap: 5px; color: #6f777e; font-size: calc(11px + var(--ui-font-offset)); font-style: normal; white-space: nowrap; }

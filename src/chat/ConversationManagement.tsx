@@ -56,7 +56,7 @@ export function ConversationManagement({ownerId,conversations,projects,state,onU
   return <section className="admin-settings-section conversation-management" aria-label="会话管理">
     <div className="admin-section-heading"><div><h2 ref={heading} tabIndex={-1}>会话管理</h2><p>查看或恢复归档会话，也可永久删除。</p></div></div>
     <div className="audit-toolbar">
-      {!current&&<SearchField className="search-field--compact search-field--short" iconSize={15} label="搜索会话名称" value={query} disabled={saving} onValue={setQuery}/>}
+      {!current&&<SearchField className="search-field--compact search-field--short" label="搜索会话名称" value={query} disabled={saving} onValue={setQuery}/>}
       <span className="audit-filter-count">{current?'只读预览':`${visible.length} 个会话`}</span>
       <button className="icon-button" type="button" aria-label="刷新会话列表" title="刷新" disabled={saving||state==='loading'} onClick={()=>void onRetry().catch(()=>{})}><RefreshCw size={15}/></button>
     </div>

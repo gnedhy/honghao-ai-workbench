@@ -169,11 +169,11 @@
 .root .historyDateMenu input[type=date] { box-sizing:border-box; width:100%; min-width:0; min-height:34px; }
 .historyDateMenu > div > button { justify-self:start; padding:4px 0; border:0; background:transparent; color:#53616a; font:inherit; cursor:pointer; }
 .counts { color:#58646c; font-size:calc(11px + var(--ui-font-offset)); white-space:nowrap; }
-.statusTag { display:inline-flex; align-items:center; padding:4px 8px; border-radius:5px; font-size:calc(10px + var(--ui-font-offset)); white-space:nowrap; }
-.status_pending { color:#8a642d; background:#fbf1df; }
-.status_partial { color:#425d76; background:#eaf0f5; }
-.status_adopted { color:#287867; background:#e7f4ef; }
-.status_void { color:#68747b; background:#f0f2f3; }
+.statusTag { composes: ui-status-badge from global; }
+.status_pending { composes: ui-badge-warning from global; }
+.status_partial { composes: ui-status-badge from global; }
+.status_adopted { composes: ui-badge-success from global; }
+.status_void { composes: ui-status-badge from global; }
 .quoteOverview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 16px; }
 .quoteOverview > .statusTag { grid-column:1 / -1; justify-self:start; }
 .quoteOverview > div { display:grid; gap:5px; }

@@ -3,6 +3,12 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { fetchCurrentUser, fetchServiceHealth, login, logout } from "./api";
 import { LoginScreen } from "./screens/LoginScreen";
+import "@fontsource/commissioner/400.css";
+import "@fontsource/commissioner/500.css";
+import "@fontsource/commissioner/600.css";
+import "@fontsource/schibsted-grotesk/600.css";
+import "@fontsource/schibsted-grotesk/700.css";
+import "@fontsource/source-code-pro/500.css";
 import "./styles.css";
 import type { CurrentUser, RuntimeEnvironment } from "./types";
 

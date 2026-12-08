@@ -36,7 +36,6 @@ dialog.personalization-instructions { inset: 0; margin: auto; width: min(1020px,
 .personalization-editor__status { display: flex; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; font-size: calc(12px + var(--ui-font-offset, 0px)); line-height: 1.65; color: #747b85; }
 .personalization-editor__footer { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
 .personalization-editor__footer > span { flex: 1; }
-.personalization-editor__footer button { min-height: 40px; }
 .personalization-editor__notice { flex: none; max-height: 35%; overflow: auto; overscroll-behavior: contain; }
 .personalization-baseline { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; font: inherit; }
 .personalization-project { border: 1px solid #e1e5eb; border-radius: 12px; padding: 0 14px; margin: 20px 0 4px; }
@@ -68,7 +67,7 @@ dialog.personalization-instructions { inset: 0; margin: auto; width: min(1020px,
   .personalization-editor__content { gap: 16px; padding: 0 20px 20px; }
   .personalization-editor__field textarea { padding: 20px; }
   .personalization-editor__dock { padding: 12px 20px max(16px, env(safe-area-inset-bottom)); }
-  .personalization-editor__footer button { min-height: 44px; }
+  .personalization-editor__footer button { margin-block:var(--space-1_5); }
 }
 
 @media (max-width: 760px) {

@@ -38,7 +38,7 @@ export function TopBar({
     <header className={minimal ? "screen-header screen-header--minimal" : "screen-header"} style={leading && !tabs ? { gridTemplateColumns: "1fr auto auto" } : undefined}>
       <div className="screen-header__identity">
         <button className="icon-button mobile-nav-trigger" type="button" onClick={onOpenNavigation} aria-label="打开导航">
-          <Menu size={19} />
+          <Menu size={16} strokeWidth={1.75} />
         </button>
         {leading}
         <div className="screen-header__title">
@@ -59,7 +59,7 @@ export function TopBar({
             aria-hidden={contextOpen}
             tabIndex={contextOpen ? -1 : 0}
           >
-            <PanelRightOpen size={18} />
+            <PanelRightOpen size={16} strokeWidth={1.75} />
           </button>
         )}
       </div>
@@ -68,5 +68,5 @@ export function TopBar({
 }
 
 export function HeaderCreate({label,onClick,disabled,title=label}:{label:string;onClick:()=>void;disabled?:boolean;title?:string}) {
-  return <button type="button" className="secondary-button header-create" aria-label={label} title={title} disabled={disabled} onClick={onClick}><Plus size={15}/><span>{label}</span></button>;
+  return <button type="button" className="primary-button header-create" aria-label={label} title={title} disabled={disabled} onClick={onClick}><Plus size={16} strokeWidth={1.75}/><span>{label}</span></button>;
 }

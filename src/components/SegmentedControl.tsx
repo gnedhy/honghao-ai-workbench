@@ -1,4 +1,4 @@
-import type {KeyboardEvent,ReactNode} from 'react';
+import type {CSSProperties,KeyboardEvent,ReactNode} from 'react';
 type SegmentedControlProps<T extends string> = {
   value: T;
   options: readonly T[];
@@ -26,8 +26,8 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
   const count = options.length;
 
   return (
-    <div className="segmented-control" role="tablist" onKeyDown={navigateTabs} aria-label={label} data-active-index={activeIndex} style={{gridTemplateColumns:`repeat(${count}, minmax(0, 1fr))`}}>
-      <span className="segmented-control__indicator" aria-hidden="true" style={{width:`calc((100% - ${6+2*(count-1)}px) / ${count})`,transform:`translateX(calc(${activeIndex*100}% + ${activeIndex*2}px))`}}/>
+    <div className="segmented-control" role="tablist" onKeyDown={navigateTabs} aria-label={label} data-active-index={activeIndex} style={{'--segment-count': count, '--segment-index': activeIndex} as CSSProperties}>
+      <span className="segmented-control__indicator" aria-hidden="true"/>
       {options.map((option) => (
         <button
           className={option === value ? "segmented-control__item is-active" : "segmented-control__item"}

@@ -66,7 +66,7 @@ export function TaskBoardScreen({ownerId,tasks,projects,conversations,dataState,
   return <main ref={scrolling} className="app-main task-panel-screen fading-scrollbar"><TopBar {...chrome} title="任务面板" subtitle={`${!isHistory&&filtering?`${visible.length} / `:''}${tasks.length} 个任务`} tabs={<div className="module-tabs"><SegmentedControl value={tab} options={['任务','运行记录'] as const} onChange={setTab} label="任务面板视图"/></div>} action={<HeaderCreate label="创建任务" disabled={!chatEnabled} title={!chatEnabled?'聊天模块当前不可用':undefined} onClick={()=>onNewTask(projectFilter==='all'||projectFilter==='none'?null:projectFilter)}/>}/>
     <section className="task-board task-panel">
       {!isHistory&&<div className="task-panel-toolbar">
-          <SearchField className="search-field--short" iconSize={15} label="搜索任务" placeholder="搜索任务、项目或会话" value={query} onValue={setQuery}/>
+          <SearchField className="search-field--short" label="搜索任务" placeholder="搜索任务、项目或会话" value={query} onValue={setQuery}/>
           <button type="button" className="secondary-button task-filter-toggle" popoverTarget="task-filters">筛选{count>0&&` · ${count}`}</button>
           <div id="task-filters" className="task-panel-filters" popover={mobile?'auto':undefined}>
           <WorkbenchOptionMenu label="筛选任务项目" value={projectFilter} className="task-panel-menu" options={[{value:'all',label:'全部项目'},{value:'none',label:'未关联项目'},...projects.map(row=>({value:row.id,label:row.title}))]} onSelect={setProjectFilter}/>

@@ -16,7 +16,7 @@ type Props={
 };
 export function BoardColumn({group:{id,label,icon:Icon},tasks,project,...actions}:Props) {
   return <section className={`board-column status-${id}`} aria-labelledby={`column-${id}`}>
-    <header className="column-header"><div className="column-heading"><Icon size={15}/><h2 id={`column-${id}`}>{label}</h2><span>{tasks.length}</span></div></header>
+    <header className="column-header"><div className="column-heading"><Icon size={16} strokeWidth={1.75}/><h2 id={`column-${id}`}>{label}</h2><span>{tasks.length} 项</span></div></header>
     <div className="column-list fading-scrollbar" tabIndex={0} role="region" aria-label={`${label}任务列表`}>
       {tasks.map(task=><TaskCard key={task.id} task={task} projectName={project(task.project_id)} {...actions}/>)}
       {!tasks.length&&<EmptyState icon={emptyGlyphs+'#'+id} className="column-empty" title={`暂无${label}任务`}/>}
@@ -26,13 +26,13 @@ export function BoardColumn({group:{id,label,icon:Icon},tasks,project,...actions
 
 function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConversation}:Omit<Props,'group'|'tasks'|'project'>&{task:TaskItem;projectName:string}) {
   const readonly=task.owner_id!==ownerId;
-  const action=(label:string,Icon:typeof Eye,click:()=>void,disabled=false)=><button type="button" onClick={click} disabled={disabled}><Icon size={14}/>{label}</button>;
+  const action=(label:string,Icon:typeof Eye,click:()=>void,disabled=false)=><button type="button" onClick={click} disabled={disabled}><Icon size={14} strokeWidth={1.75}/>{label}</button>;
   const inspect=(label:string,Icon:typeof Eye,kind?:TaskDetailAction,disabled=false)=>action(label,Icon,()=>onOpenTask(task,kind),disabled);
   const resume=(label:string,Icon=MessageCircle)=>action(label,Icon,()=>onOpenConversation(task),!chatEnabled);
   return <article className={`task-card status-${task.status}`}>
     <button className="task-card-open" type="button" aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onOpenTask(task)}>
-      <div className="card-topline"><span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
-      <h3>{taskTitle(task)}</h3><p className="task-card-body">{task.objective}</p><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small>
+      <div className="card-topline"><span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span></div>
+      <h3>{taskTitle(task)}</h3><p className="task-card-body">{task.objective}</p><div className="task-card-meta"><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
     </button>
     <footer>
       {readonly?inspect('查看详情',Eye):

@@ -25,7 +25,7 @@ export function Movement({ change, comparisonBasis }: { change: Product["change"
   const comparisonLabel = comparisonBasis ? `；比较基准：${comparisonBasis.record_type === "backfill" ? `历史回算${comparisonBasis.purchase_version ? ` · 采购 v${comparisonBasis.purchase_version}` : ""}` : "正式成本记录"} ${comparisonBasis.effective_date || ""} · ${cost(comparisonBasis.latest_cost)} 元/kg` : "";
   return <span className={`${s.movement} ${value == null ? s.muted : value > 0 ? s.up : value < 0 ? s.down : s.stable}`} title={`${change?.reason?.replaceAll("最新优先", "行情优先") || "行情优先成本与最近一次不同价格比较，金额先四舍五入到两位；相同价格延续上次变化"}${comparisonLabel}${value == null ? "" : `；变化 ${value}%`}`}>{value == null ? "暂无对比" : value !== 0 && Math.abs(value) < 0.01 ? `${value > 0 ? "+" : "-"}<0.01%` : `${value > 0 ? "+" : ""}${value.toFixed(2)}%`}</span>;
 }
-export function Status({ row }: { row: Product }) { return <span className={`${s.status} ${row.status !== "ready" ? s.attention : ""}`}>{({ ready: "可核算", missing: "成本待完善", updating: "更新中", failed: "更新失败" } as Record<string, string>)[row.status] ?? row.status}{row.has_draft ? " · 有草稿" : ""}</span>; }
+export function Status({ row }: { row: Product }) { return <span className={s.status} data-state={row.status}>{({ ready: "可核算", missing: "成本待完善", updating: "更新中", failed: "更新失败" } as Record<string, string>)[row.status] ?? row.status}{row.has_draft ? " · 有草稿" : ""}</span>; }
 
 export function Menu({ title, icon, children, className = "", chevron = true, count = 0 }: { title: string; icon?: ReactNode; children: ReactNode; className?: string; chevron?: boolean; count?: number }) {
   const menu = useRef<HTMLDetailsElement>(null);

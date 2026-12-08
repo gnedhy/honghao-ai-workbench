@@ -35,7 +35,7 @@ function GrowingDraft(props:ComponentProps<'textarea'> & {value:string;maxLength
     <div ref={contentRef} aria-hidden="true">{props.value}</div>
     <textarea {...props} ref={inline} style={{overflowY:chat && probe.height < 2 ? 'hidden' : undefined}}/>
   </div>
-  {(chat?probe.height>1:height>72)&&<button type="button" className="icon-button draft-expand" title="展开编辑" onClick={()=>setEditing(true)}><LibraryIcon name="expand" size={16}/></button>}
+  {(chat?probe.height>1:height>72)&&<button type="button" className="icon-button draft-expand" aria-label="展开编辑" title="展开编辑" onClick={()=>setEditing(true)}><LibraryIcon name="expand" size={16}/></button>}
   {editing&&<Drawer title="编辑草稿" className="draft-editor" closeIcon="shrink" closeLabel="收起编辑" restoreFocus={()=>inline.current} onClose={finish}>
     <textarea {...props} ref={editor} onKeyDown={undefined}/>
     <small data-near={length>=props.maxLength*.9||undefined}>{length.toLocaleString()} / {props.maxLength.toLocaleString()}</small>
@@ -45,7 +45,7 @@ function GrowingDraft(props:ComponentProps<'textarea'> & {value:string;maxLength
 export function RemovableTag({label,action,icon,disabled,onRemove,busy,description}: {
   label:string;action:string;icon:ReactNode;disabled:boolean;onRemove:()=>void;busy?:boolean;description?:string;
 }) {
-  const glyph=<><span className="composer__project-icon-default">{icon}</span><span className="composer__project-icon-remove"><X size={10}/></span></>;
+  const glyph=<><span className="composer__project-icon-default">{icon}</span><span className="composer__project-icon-remove"><X size={14} strokeWidth={1.75}/></span></>;
   const text=<span>{label}</span>;
   const props={type:'button' as const,disabled,'aria-label':action,onClick:onRemove};
   if(description)return <span className="composer__project composer-plan-preview" title={description}>
@@ -80,12 +80,12 @@ export function Composer({compact,empty,mode,value,onChange,onSubmit,onStop,stee
       value={value} readOnly={readOnly} maxLength={maxLength} onChange={event=>onChange(event.target.value)} onKeyDown={event=>{
         if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();if(canSubmit)onSubmit();}
       }} />;
-  const sendIcon=<ArrowUp size={16}/>;
-  const submit=<div className="draft-actions">{steering&&text&&<button className="icon-button" type="button" disabled={!canSubmit} title={sendLabel} onClick={onSubmit}>{sendIcon}</button>}
+  const sendIcon=<ArrowUp size={16} strokeWidth={1.75}/>;
+  const submit=<div className="draft-actions">{steering&&text&&<button className="icon-button" type="button" disabled={!canSubmit} aria-label={sendLabel} title={sendLabel} onClick={onSubmit}>{sendIcon}</button>}
     <button className="round-action composer__submit" type="button" aria-busy={busy}
     aria-label={onStop?'停止执行':sendLabel} title={onStop?'停止回复':undefined}
     disabled={onStop?readOnly||stopDisabled:!canSubmit} onClick={onStop??onSubmit}>
-    {busy&&(!onStop||stopDisabled)?<LoaderCircle size={16} className="composer__busy"/>:onStop?<Square size={12} fill="currentColor"/>:sendIcon}
+    {busy&&(!onStop||stopDisabled)?<LoaderCircle size={16} strokeWidth={1.75} className="composer__busy"/>:onStop?<Square size={16} strokeWidth={1.75} fill="currentColor"/>:sendIcon}
   </button></div>;
   return <div className="conversation-composer">
     {fileChips}

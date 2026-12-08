@@ -6,8 +6,8 @@
 .ledgerPage > header, .ledgerPage > .notice { flex: none; }
 .dashboardGrid { container-type: inline-size; }
 .comparisonGrid { grid-column: 1/-1; min-width: 0; }
-.gapSwitch { display: inline-flex; flex: none; max-width: 100%; margin-left: auto; }
-.gapSwitch button { padding-inline: 8px; white-space: nowrap; }
+.gapSwitch { flex: none; max-width: 100%; margin-left: auto; }
+.gapSwitch button { padding-inline: var(--space-2); white-space: nowrap; }
 .gapRows > button { display: grid; gap: 8px; width: 100%; padding: 8px 0; align-content: center; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; text-align: left; }
 .gapRows > button:hover { background: #fafbfc; }
 .gapHeading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: calc(13px + var(--ui-font-offset)); }
@@ -57,8 +57,19 @@
 .down { color: #27786a; background: #e4f1ed; }
 .stable { color: #637d96; background: #edf2f7; }
 .muted { color: #899198; background: #f0f2f4; }
-.status { display: inline-flex; border-radius: 5px; padding: 3px 7px; color: #258270; background: #edf7f3; white-space: nowrap; font-size: calc(11px + var(--ui-font-offset)); }
-.attention { color: #9b6d30; background: #fbf3e6; }
+.status { composes: ui-status-badge from global; }
+.status[data-state="ready"], .status[data-state="active"] {
+  color: rgb(var(--c-on-success-container)); background: rgb(var(--c-success-container));
+  &::before { background: rgb(var(--c-success)); }
+}
+.status[data-state="missing"], .status[data-state="draft"] {
+  color: rgb(var(--c-on-warning-container)); background: rgb(var(--c-warning-container));
+  &::before { background: rgb(var(--c-warning)); }
+}
+.status[data-state="failed"] {
+  color: rgb(var(--c-on-error-container)); background: rgb(var(--c-error-container));
+  &::before { background: rgb(var(--c-error)); }
+}
 .filterBar { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; color: var(--muted); font-size: calc(12px + var(--ui-font-offset)); border-bottom: 1px solid var(--border); }
 .filterBar button { font: inherit; color: var(--muted); background: transparent; cursor: pointer; }
 .empty { display: grid; min-height: 150px; place-content: center; gap: 12px; color: var(--muted); text-align: center; }

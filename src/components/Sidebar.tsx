@@ -167,7 +167,7 @@ export function Sidebar({loadHelpContent,
 
   const navLink=(label:string,Icon:LucideIcon,active:boolean,select:()=>void,section=false)=>(
     <button key={label} type="button" className={(section?'workbench-page-row':'nav-row')+(active?' is-active':'')} aria-current={active?'page':undefined} onClick={select}>
-      <Icon size={section?15:18} strokeWidth={section&&openedWorkbenchId==='sales'?2:1.7} aria-hidden="true"/><span>{label}</span>
+      <Icon size={18} strokeWidth={active ? 2 : 1.75} aria-hidden="true"/><span>{label}</span>
     </button>
   );
   function workbenchGroup<T extends string>(title:string,pages:readonly {id:T;icon:LucideIcon}[],current:T,labels:Record<T,string>,select:(id:T)=>void) {
@@ -177,7 +177,7 @@ export function Sidebar({loadHelpContent,
   const recentConversations = [...conversations].reverse().filter(row=>!row.archived);
   const pinnedConversations = recentConversations.filter(row=>row.pinned);
   const filteredRecent = recentConversations.filter(row=>!row.pinned&&(recentFilter==='all'||row.mode===recentFilter));
-  const filterMenu=<WorkbenchOptionMenu side="right" label="会话筛选" value={recentFilter} display={<ListFilter size={15}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'all',label:'全部'},{value:'chat',label:'聊天'},{value:'work',label:'工作'}]} onSelect={setRecentFilter}/>;
+  const filterMenu=<WorkbenchOptionMenu side="right" label="会话筛选" value={recentFilter} display={<ListFilter size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'all',label:'全部'},{value:'chat',label:'聊天'},{value:'work',label:'工作'}]} onSelect={setRecentFilter}/>;
 
   const conversationRow=(row:Conversation,project=false)=>{
     const active=!skillsOpen&&!fileLibraryOpen&&activeSection==='chat'&&selectedConversationId===row.id&&selectedInProject===project;
@@ -185,7 +185,7 @@ export function Sidebar({loadHelpContent,
     <button className={`${project?'project-thread':'conversation-row'}${active?' is-active':''}`} aria-current={active?'page':undefined} type="button" onClick={()=>openConversation(row.id,project)}>
       <ScrollingTitle>{row.title}</ScrollingTitle>{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
     </button>
-    {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu side="right" label={`${row.title}会话操作`} value="" display={<MoreHorizontal size={15}/>} className="ai-project-menu sidebar-conversation-menu"
+    {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu side="right" label={`${row.title}会话操作`} value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-conversation-menu"
       options={[{value:'rename',label:'重命名',icon:<Pencil size={14}/>,disabled:busy!==null},{value:'pin',label:row.pinned?'取消置顶':'置顶',icon:row.pinned?<PinOff size={14}/>:<Pin size={14}/>,disabled:busy!==null},{value:'archive',label:'归档',icon:<Archive size={14}/>,disabled:busy!==null}]}
       onSelect={value=>{if(value==='rename'){setRenaming(row);setName(row.title);setActionError('');}else void update(row,value==='pin'?{pinned:!row.pinned}:{archived:true});}}/>
       <button className="sidebar-conversation-pin" type="button" aria-label={`${row.pinned?'取消置顶':'置顶'}会话：${row.title}`} title={row.pinned?'取消置顶':'置顶'} aria-pressed={Boolean(row.pinned)} disabled={busy!==null} onClick={()=>void update(row,{pinned:!row.pinned})}>{row.pinned?<PinOff size={14}/>:<Pin size={14}/>}</button>
@@ -205,7 +205,7 @@ export function Sidebar({loadHelpContent,
           </div>
           <div className="sidebar__brand-actions">
             <button className="icon-button sidebar__search" type="button" aria-label="全局搜索" onClick={onSearchOpen}><Search size={18} /></button>
-            <button className="icon-button sidebar-feedback" type="button" title={feedbackUnread === null ? "意见反馈 · 未读状态暂不可用" : "意见反馈"} aria-label={`意见反馈${feedbackUnread ? `，${feedbackUnread} 条未读` : ""}`} onClick={onFeedbackOpen}><MessageCircle size={18} />{feedbackUnread !== null && feedbackUnread > 0 && <span className="feedback-badge">{feedbackUnread > 99 ? "99+" : feedbackUnread}</span>}</button>
+            <button className="icon-button sidebar-feedback" type="button" title={feedbackUnread === null ? "意见反馈 · 未读状态暂不可用" : "意见反馈"} aria-label={`意见反馈${feedbackUnread ? `，${feedbackUnread} 条未读` : ""}`} onClick={onFeedbackOpen}><MessageCircle size={18} />{feedbackUnread !== null && feedbackUnread > 0 && <span className="feedback-badge" role="status" aria-label={`${feedbackUnread} 条未读`}>{feedbackUnread > 99 ? "99+" : feedbackUnread}</span>}</button>
             <button className="icon-button sidebar__close" type="button" aria-label="关闭导航" onClick={onMobileClose}><X size={18} /></button>
           </div>
         </div>
@@ -226,7 +226,7 @@ export function Sidebar({loadHelpContent,
           </>}
           {enabledModules.chat && !(activeSection==="workbench"&&openedWorkbenchId) && <>
             {pinnedConversations.length>0&&<SidebarGroup title="置顶">{pinnedConversations.map(row=>conversationRow(row))}</SidebarGroup>}
-            <SidebarGroup title="项目" expanded={projectsOpen} onToggle={()=>setProjectsOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu label="项目列表操作" value="" display={<MoreHorizontal size={15}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'expand',label:'展开全部项目'},{value:'collapse',label:'收起全部项目'}]} onSelect={value=>{setProjectsOpen(true);setCollapsedProjects(value==='collapse'?projects.map(project=>project.id):[]);}}/><button className="sidebar-group__action" type="button" aria-label="新建项目" onClick={onProjectCreate}><Plus size={14} /></button></div>}>
+            <SidebarGroup title="项目" expanded={projectsOpen} onToggle={()=>setProjectsOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu label="项目列表操作" value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'expand',label:'展开全部项目'},{value:'collapse',label:'收起全部项目'}]} onSelect={value=>{setProjectsOpen(true);setCollapsedProjects(value==='collapse'?projects.map(project=>project.id):[]);}}/><button className="sidebar-group__action" type="button" aria-label="新建项目" onClick={onProjectCreate}><Plus size={14} /></button></div>}>
             {dataState === "loading" && !projects.length && <p className="sidebar-empty">正在加载项目…</p>}
             {dataState === "error" && <p className="sidebar-empty sidebar-empty--error">项目刷新失败<button type="button" className="secondary-button" onClick={onDataRetry}>重试项目列表</button></p>}
             {dataState === "ready" && projects.length === 0 && <p className="sidebar-empty">暂无项目</p>}
@@ -238,7 +238,7 @@ export function Sidebar({loadHelpContent,
                 <div className="project-entry" key={project.id}>
                   <div className="ai-project-nav-row">
                   <button className={expanded ? "project-row is-expanded" : "project-row"} type="button" aria-expanded={expanded} onClick={() => setCollapsedProjects(current=>expanded?[...current,project.id]:current.filter(id=>id!==project.id))}>
-                    <ProjectMark icon={project.icon} color={project.color}/>
+                    <ProjectMark icon={project.icon} color={project.color} size={18}/>
                     <ScrollingTitle>{project.title}</ScrollingTitle>
                   </button>
                   <div className="ai-project-nav-actions">
@@ -248,7 +248,7 @@ export function Sidebar({loadHelpContent,
                           {Boolean(projectSummaries[project.id]?.runningCount)&&` · ${projectSummaries[project.id].runningCount} 个运行中`}</p></div>}
                       options={[{value:'details',label:project.owner_id===currentUser.id?'编辑项目':'项目详情'}]} onSelect={()=>{onProjectOpen(project.id);onMobileClose();}}/>
                     {project.owner_id===currentUser.id&&<button className="sidebar-group__action" type="button" aria-label={`在${project.title}中新建会话`} title="新建会话"
-                      onClick={()=>{onProjectNewConversation(project.id);onMobileClose();}}><SquarePen size={15}/></button>}
+                      onClick={()=>{onProjectNewConversation(project.id);onMobileClose();}}><SquarePen size={16}/></button>}
                   </div>
                   </div>
                   {expanded && (
@@ -262,7 +262,7 @@ export function Sidebar({loadHelpContent,
               );
             })}
             </SidebarGroup>
-            <SidebarGroup title="最近" expanded={recentOpen} onToggle={()=>setRecentOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu side="right" label="最近列表操作" value="" display={<MoreHorizontal size={15}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'archived',label:'已归档会话'}]} onSelect={onOpenArchived}/>{filterMenu}<button className="sidebar-group__action" type="button" aria-label="开启新聊天" title="新聊天" onClick={onNewConversation}><SquarePen size={15}/></button></div>}>
+            <SidebarGroup title="最近" expanded={recentOpen} onToggle={()=>setRecentOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu side="right" label="最近列表操作" value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'archived',label:'已归档会话'}]} onSelect={onOpenArchived}/>{filterMenu}<button className="sidebar-group__action" type="button" aria-label="开启新聊天" title="新聊天" onClick={onNewConversation}><SquarePen size={16}/></button></div>}>
             {dataState === "ready" && filteredRecent.length === 0 && <p className="sidebar-empty">{recentFilter==='chat'?'暂无聊天会话':recentFilter==='work'?'暂无工作会话':'暂无会话'}</p>}
             {filteredRecent.map(row=>conversationRow(row))}
             {actionError&&!renaming&&<p role="alert" className="sidebar-empty sidebar-empty--error">{actionError}</p>}
@@ -289,8 +289,8 @@ export function Sidebar({loadHelpContent,
           <div className="profile-footer-actions"><button ref={profileTrigger} className="profile-trigger" type="button" aria-haspopup="menu" onClick={()=>onProfileChange(!profileOpen)} aria-expanded={profileOpen}>
             <span className="avatar" aria-hidden="true">{Array.from(currentUser.display_name)[0]}</span>
             <span className="profile-trigger__copy"><strong>{currentUser.display_name}</strong><small>{currentUser.department ?? (currentUser.is_system_admin ? "系统管理员" : "企业用户")}</small></span>
-            {profileOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-          </button><button className="icon-button help-trigger" type="button" aria-label="使用说明" aria-busy={helpLoading} title="使用说明" onClick={() => { if (profileOpen) onProfileChange(false); setHelpOpen(true); }}><CircleHelp size={17} /></button></div>
+            {profileOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+          </button><button className="icon-button help-trigger" type="button" aria-label="使用说明" aria-busy={helpLoading} title="使用说明" onClick={() => { if (profileOpen) onProfileChange(false); setHelpOpen(true); }}><CircleHelp size={18} /></button></div>
         </div>
       </aside>
       {renaming&&<Drawer title="重命名会话" busy={busy!==null} beforeClose={renameLeave.request} onClose={()=>setRenaming(null)}>
@@ -317,7 +317,7 @@ export function BrandMark() {
 function SidebarGroup({ title, children, action, expanded=true, onToggle }: { title: string; children: React.ReactNode; action?: React.ReactNode; expanded?:boolean; onToggle?:()=>void }) {
   return (
     <section className="sidebar-group">
-      <header><h2>{onToggle?<button className="sidebar-group__toggle" type="button" aria-label={`${expanded?'收起':'展开'}${title}`} aria-expanded={expanded} onClick={onToggle}>{title}<ChevronDown size={13}/></button>:title}</h2>{action}</header>
+      <header><h2>{onToggle?<button className="sidebar-group__toggle" type="button" aria-label={`${expanded?'收起':'展开'}${title}`} aria-expanded={expanded} onClick={onToggle}>{title}<ChevronDown size={14}/></button>:title}</h2>{action}</header>
       <div hidden={!expanded}>{children}</div>
     </section>
   );
