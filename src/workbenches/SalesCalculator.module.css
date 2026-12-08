@@ -172,7 +172,7 @@
 .templateMenu > div { top: calc(100% + 4px); left: 0; right: auto; z-index: 30; width: min(260px, calc(100vw - 48px)); }
 .templateActions button { min-height: var(--control-md); }
 .templateSaveWrap { position: relative; }
-.templateSavePopover { position: absolute; z-index: 30; right: 0; bottom: calc(100% + 6px); display: grid; gap: var(--space-3); box-sizing: border-box; width: min(290px, calc(100vw - 48px)); padding: var(--space-3); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-soft); }
+.templateSavePopover { position: absolute; z-index: 30; right: 0; bottom: calc(100% + 6px); display: grid; gap: var(--space-3); box-sizing: border-box; width: min(290px, calc(100vw - 48px)); padding: var(--space-3); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); }
 .templateSavePopover label { display: grid; gap: var(--space-1_5); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
 .templateSavePopover input { width: 100%; min-width: 0; }
 .templateSavePopover > div { display: flex; justify-content: flex-end; gap: var(--space-1_5); }
