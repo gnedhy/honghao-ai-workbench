@@ -31,7 +31,7 @@ export function useModelSelection(owner:string,onAccessLost:()=>void) {
   const control=(disabled:boolean,usage?:ReactNode)=><div className="conversation-model-controls">{usage}
     {catalog&&selection?<><WorkbenchOptionMenu className={'conversation-reasoning-menu '+(models?'model-list':'effort-picker')} label="模型和推理强度" onClose={()=>setModels(false)}
       value={models?selection.model:selection.effort} display={<><strong>{name}</strong><small>{effortName(selection.effort)}</small></>}
-      header={<header><div>{models?'选择模型':'推理强度'}{catalog.quota.warning && <div role="status">{catalog.quota.reached ? '本月已达预算' : '本月预算占用已达 80%'}</div>}</div><button type="button" data-option aria-label={models?'返回推理强度':'选择模型'} onClick={()=>setModels(!models)}>{models?'返回':name}<ChevronRight size={13}/></button></header>}
+      header={<header><div>{models?'选择模型':'推理强度'}{catalog.quota.warning && <div role="status">{catalog.quota.reached ? '本月已达预算' : '本月预算占用已达 80%'}</div>}</div><button type="button" data-option aria-label={models?'返回推理强度':'选择模型'} onClick={()=>setModels(!models)}>{models?'返回':name}<ChevronRight size={14}/></button></header>}
       options={models?catalog.models.map(model=>({value:model.id,label:model.name,disabled})):catalog.allowed_efforts.map(effort=>({value:effort,label:effortName(effort),disabled}))}
       onSelect={value=>setSelection({...selection,[models?'model':'effort']:value})}/>
     </>:error?<button className="text-button" type="button" onClick={()=>setRetry(value=>value+1)}>{error}</button>:<span role="status">正在读取模型…</span>}

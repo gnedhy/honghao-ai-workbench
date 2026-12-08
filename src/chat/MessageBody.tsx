@@ -22,6 +22,7 @@ export default memo(function MessageBody({content,pending=false,children,message
   const [preview,setPreview]=useState<{src:string;alt:string}|null>(null);
   const components=useMemo<NonNullable<import('react-markdown').Options['components']>>(()=>({
       table:({children})=><div className="message-body__table" role="region" aria-label="回复表格" tabIndex={0}><table>{children}</table></div>,
+      td:({children,node:_,...cell})=><td {...cell} className={typeof children==='string'&&/^[+-]?\d[\d\s.,:/％%年月日时分秒-]*$/.test(children.trim())?'message-body__number':undefined}>{children}</td>,
       a:({children,href})=>href?<a href={href} target={href.startsWith('#')?undefined:'_blank'} rel="noreferrer noopener">{children}</a>:<span>{children}</span>,
       img:({src,alt})=><ReplyImage key={src} src={src} alt={alt} onPreview={()=>setPreview({src:src!,alt:alt||'搜索结果图片'})}/>
     }),[]);

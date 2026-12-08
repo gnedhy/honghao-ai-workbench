@@ -6,7 +6,7 @@ import type {ConversationMessage} from '../types';
 import {taskStatusLabel} from '../taskPresentation';
 
 import MessageBody from './LazyMessageBody';
-const chevron=<ChevronRight size={13} className="run-activity__chevron" aria-hidden="true"/>;
+const chevron=<ChevronRight size={14} className="run-activity__chevron" aria-hidden="true"/>;
 export function RunActivity({ownerId,message,liveRun,onAccessLost}:{ownerId:string;message:ConversationMessage;liveRun:ConversationExecution|null;onAccessLost:()=>void}) {
   const [loaded,setLoaded]=useState<ConversationExecution|null>(null);const [loading,setLoading]=useState(false);const [error,setError]=useState('');
   const read=useRef<AbortController|null>(null);
