@@ -81,7 +81,7 @@ export function SalesProductPicker({ products, selected, basis, cost, add = fals
       }
     }}>
     <summary aria-label={add ? "添加产品" : "选择产品及成本口径"}>
-      {add ? <><Plus size={15} /><strong>添加产品</strong></> : <>
+      {add ? <><Plus size={16} /><strong>添加产品</strong></> : <>
         <strong>{selected?.code ?? "选择产品"}</strong>
         {selected && <><span>{basisLabel(basis ?? "latest")}</span><b>{amount(cost)} <small>元/kg</small></b></>}
       </>}
@@ -107,7 +107,7 @@ export function SalesProductPicker({ products, selected, basis, cost, add = fals
             return <button key={option} data-cost-option type="button" disabled={price == null} aria-pressed={checked}
               aria-label={`${product.code} ${basisLabel(option)} ${price == null ? "暂无成本" : `${amount(price)} 元每千克`}`}
               onClick={() => { onSelect(product, option); close(true); }}>
-              <span>{basisLabel(option)}</span><b>{amount(price)}</b>{checked && <Check size={12} />}
+              <span>{basisLabel(option)}</span><b>{amount(price)}</b>{checked && <Check size={14} />}
             </button>;
           })}
         </div>)}
