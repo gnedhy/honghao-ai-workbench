@@ -37,7 +37,7 @@ export function KnowledgeScreen({ contextOpen, onOpenNavigation, onToggleContext
           <SearchField label="搜索知识" placeholder="搜索标题或标签" value={query} onValue={setQuery}/>
           <div className="workspace-list-summary"><span>{visibleItems.length} 条结果</span><span>按更新时间排序</span></div>
           <div className="item-list knowledge-item-list">
-            {visibleItems.map((item) => <button className={activeItem?.title === item.title ? "list-item knowledge-list-item is-active" : "list-item knowledge-list-item"} type="button" key={item.title} onClick={() => onSelectedTitleChange(item.title)}><FileText className="knowledge-list-item__icon" size={17} /><span className="knowledge-list-item__copy"><strong>{item.title}</strong><small><time>{item.updated}</time><span>{item.tags[0]}</span></small></span></button>)}
+            {visibleItems.map((item) => <button className={activeItem?.title === item.title ? "list-item knowledge-list-item is-active" : "list-item knowledge-list-item"} type="button" key={item.title} onClick={() => onSelectedTitleChange(item.title)}><FileText className="knowledge-list-item__icon" size={18} /><span className="knowledge-list-item__copy"><strong>{item.title}</strong><small><time>{item.updated}</time><span>{item.tags[0]}</span></small></span></button>)}
             {visibleItems.length === 0 && <EmptyState icon={Search} className="workspace-empty" title="没有匹配内容"/>}
           </div>
         </aside>
@@ -48,7 +48,7 @@ export function KnowledgeScreen({ contextOpen, onOpenNavigation, onToggleContext
             <div className="document-body document-body--knowledge">
               <section id="knowledge-overview" className="knowledge-lead"><BookOpen size={18} /><div><h2>适用范围</h2><p>{activeContent.overview}</p></div></section>
               <section id="knowledge-structure" className="knowledge-section"><div className="knowledge-section__heading"><span>结构</span><h2>知识结构</h2></div><ol className="knowledge-structure">{activeContent.structure.map(([title, body], index) => <li key={title}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{title}</strong><p>{body}</p></div></li>)}</ol></section>
-              <section id="knowledge-source" className="knowledge-source"><div><ShieldCheck size={17} /><span><strong>来源说明</strong><p>{activeContent.source}</p></span></div><div className="knowledge-tags"><Tags size={15} />{activeItem.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></section>
+              <section id="knowledge-source" className="knowledge-source"><div><ShieldCheck size={18} /><span><strong>来源说明</strong><p>{activeContent.source}</p></span></div><div className="knowledge-tags"><Tags size={16} />{activeItem.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></section>
             </div>
           </div>
         </article> : <EmptyState icon={BookOpen} className="workspace-detail-empty" title="选择知识开始阅读"/>}

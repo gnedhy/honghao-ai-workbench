@@ -608,7 +608,7 @@ function GlobalSearchDialog({
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && visibleResults[0]) chooseResult(visibleResults[0]); }}
           />
-          <button className="icon-button" type="button" aria-label="关闭全局搜索" onClick={onClose}><X size={17} /></button>
+          <button className="icon-button" type="button" aria-label="关闭全局搜索" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="global-search__scope-row">
           <div className="global-search__scopes" role="group" aria-label="搜索范围">

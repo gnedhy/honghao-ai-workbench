@@ -1,6 +1,7 @@
-.component-preview { max-width: 980px; margin: 40px auto; padding: 0 20px; color: var(--text); }
-.component-preview h1 { font-size: 24px; }.component-preview h2 { font-size: 16px; }
-.component-preview p { color: var(--muted); line-height: 1.7; }
-.preview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px 0; }
-.component-preview input { width: 110px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
-.component-preview > section { margin-top: 20px; }
+.component-preview { max-width: 980px; margin: 40px auto; padding: 0 var(--space-5); color: rgb(var(--c-on-surface)); }
+.component-preview h1 { font: var(--type-headline-lg); }
+.component-preview h2 { font: var(--type-title-md); }
+.component-preview p { color: rgb(var(--c-on-surface-variant)); line-height: 1.7; }
+.preview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-4) 0; }
+.component-preview input { width: 110px; padding: var(--space-1_5) var(--space-2); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); }
+.component-preview > section { margin-top: var(--space-5); }

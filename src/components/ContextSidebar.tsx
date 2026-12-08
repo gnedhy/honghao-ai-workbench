@@ -90,7 +90,7 @@ export function ContextSidebar({
             : <div className="tool-safety-note"><History size={16} /><p>选择一个任务后，这里会显示它的来源与项目快照。</p></div>
           )}
 
-          {feedback?.section === section && <p className="tool-feedback"><CheckCircle2 size={15} />{feedback.message}</p>}
+          {feedback?.section === section && <p className="tool-feedback"><CheckCircle2 size={16} />{feedback.message}</p>}
         </div>
       </aside>
     </>

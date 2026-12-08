@@ -4,13 +4,13 @@ import styles from "./HelpDialog.module.css";
 import { SettingsGroup, useFadingScrollbars, useExitTransition } from "./Interaction";
 
 function HelpFlow({caption,steps,icons}:{caption:string;steps:{title:string;detail:string}[];icons:LucideIcon[]}) {
-  return <figure className={styles.figure}><figcaption>{caption} · 操作示意</figcaption><ol className={styles.flow}>{steps.map(({title,detail},index)=>{const Icon=icons[index];return <li key={title}><Icon size={24} aria-hidden="true"/><strong>{title}</strong><span>{detail}</span>{index<steps.length-1&&<ArrowRight className={styles.arrow} size={18} aria-hidden="true"/>}</li>})}</ol></figure>;
+  return <figure className={styles.figure}><figcaption>{caption} · 操作示意</figcaption><ol className={styles.flow}>{steps.map(({title,detail},index)=>{const Icon=icons[index];return <li key={title}><Icon size={20} aria-hidden="true"/><strong>{title}</strong><span>{detail}</span>{index<steps.length-1&&<ArrowRight className={styles.arrow} size={18} aria-hidden="true"/>}</li>})}</ol></figure>;
 }
 
 export const helpContentUrl = new URL('./helpContent.json', import.meta.url).href;
 function HelpItems({items}:{items:string[][]}) {return items.map(([title,body])=><li key={title}><strong>{title}</strong><p>{body}</p></li>);}
 function HelpFigure({figure,calculator=false}:{figure:{caption:string;columns:string[][];linked?:string[];note:string};calculator?:boolean}) {
-  return <figure className={styles.figure}><figcaption>{figure.caption}</figcaption><div className={styles.costs}>{figure.columns.map(([title,detail])=><div key={title}>{calculator&&<Calculator size={22} aria-hidden="true"/>}<strong>{title}</strong><span>{detail}</span></div>)}</div>{figure.linked&&<div className={styles.linked}><MousePointer2 size={18} aria-hidden="true"/><span>{figure.linked[0]}</span><ArrowRight size={16} aria-hidden="true"/><span>{figure.linked[1]}</span></div>}<p>{figure.note}</p></figure>;
+  return <figure className={styles.figure}><figcaption>{figure.caption}</figcaption><div className={styles.costs}>{figure.columns.map(([title,detail])=><div key={title}>{calculator&&<Calculator size={20} aria-hidden="true"/>}<strong>{title}</strong><span>{detail}</span></div>)}</div>{figure.linked&&<div className={styles.linked}><MousePointer2 size={18} aria-hidden="true"/><span>{figure.linked[0]}</span><ArrowRight size={16} aria-hidden="true"/><span>{figure.linked[1]}</span></div>}<p>{figure.note}</p></figure>;
 }
 const helpIcons={procurement:Boxes,research:FlaskConical,sales:BadgeDollarSign};
 type HelpPage = "home" | "procurement" | "research" | "sales";
@@ -99,7 +99,7 @@ return function HelpDialog({ onClose }: { onClose: () => void }) {
         </div>
         {page !== "home" && <div key={page} className={styles.page}>
         <h2 ref={heading} tabIndex={-1} className={styles.pageTitle}>{helpPages[page].title}</h2>
-        {page === "sales" && <a className={styles.jump} href="#help-calculator">查看测算工具说明<ArrowRight size={15} aria-hidden="true"/></a>}
+        {page === "sales" && <a className={styles.jump} href="#help-calculator">查看测算工具说明<ArrowRight size={16} aria-hidden="true"/></a>}
         <article id={`help-${page}-content`}>
           {page==='research'?<HelpFigure figure={content.figures.research}/>:<HelpFlow {...content.flows[page]} icons={page==='procurement'?[FilePenLine,History,ShieldCheck]:[Search,FilePenLine,ShieldCheck]}/>}
           <ul><HelpItems items={content.items[page]}/></ul>
