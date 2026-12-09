@@ -1194,7 +1194,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:rgb(var(--c-on-surface))
 .workbench-metrics > div { min-width: 0; padding: var(--space-4) var(--space-3_5) var(--space-4) 0; }
 .workbench-metrics > div + div { padding-left: var(--space-4); border-left: 1px solid rgb(var(--c-outline-variant)); }
 .workbench-metrics small, .workbench-metrics span { display: block; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
-.workbench-metrics strong { display: block; margin: var(--space-1_5) 0 var(--space-1); font: var(--type-mono-sm); font-variant-numeric: tabular-nums; }
+.workbench-metrics strong { display: block; margin: var(--space-1_5) 0 var(--space-1); font: var(--type-headline-md); font-variant-numeric: tabular-nums; }
 .workbench-section { min-width: 0; }
 .workbench-section__heading { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-5); }
 .workbench-section__heading span, .workbench-section__heading > small { color: rgb(var(--c-outline)); font: var(--type-caption); }
