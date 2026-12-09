@@ -332,7 +332,7 @@ def test_file_backup_restores_versions_workcopies_and_cost_ledger(controlled,tmp
 def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(second_pg,tmp_path,monkeypatch):
     from api import postgres
     files=postgres._migration_files();url=second_pg['migration_url'];canonical=postgres.MIGRATIONS
-    assert len(files) == 54
+    assert len(files) == 56
     # Protect the names, order and bytes recorded in the deployed 22-entry ledger.
     import hashlib
     history_bytes = ''.join(f'{v}:{name}:{digest}\n' for v, name, digest, _ in files[:22]).encode()
@@ -346,7 +346,7 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
         '0045_ai_feature_scopes.sql', '0046_plugin_gates.sql', '0047_admin_ai_grants.sql',
         '0048_account_workbench_switches.sql', '0049_native_sources.sql', '0050_mcp_query_sources.sql',
         '0051_reply_work_sources.sql', '0052_reply_work_context.sql', '0053_reply_handoff_summary.sql',
-        '0054_handoff_revision.sql',
+        '0054_handoff_revision.sql', '0055_feedback_evaluation_run.sql', '0056_project_creation_instructions.sql',
     ]
     formal = tmp_path / 'formal-twenty-two'
     formal.mkdir()
@@ -370,8 +370,9 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
     assert postgres.migrate(url,'test')==len(files) and postgres.migrate(url,'test')==len(files)
     with transaction(url) as db:
         assert db.execute("SELECT data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='answer_feedback' AND column_name='evaluation'").fetchone()==('jsonb',)
+        assert db.execute("SELECT data_type, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='answer_feedback' AND column_name='evaluation_run_id'").fetchone() == ('text', 'YES')
         assert db.execute('SELECT * FROM research_cost_records').fetchall()==before
-        assert db.execute("SELECT owner_id,title FROM projects WHERE id='main-old-project'").fetchone()==(None,'保留的历史项目')
+        assert db.execute("SELECT owner_id,title,creation_instructions_sha256 FROM projects WHERE id='main-old-project'").fetchone()==(None,'保留的历史项目',None)
         assert db.execute("SELECT owner_id,status,objective FROM tasks WHERE id='formal-task'").fetchone()==(None,'created','keep legacy objective')
         assert db.execute("SELECT task_id,content FROM conversation_messages WHERE id='formal-input'").fetchone()==('formal-task','keep legacy objective')
         assert db.execute("SELECT value FROM schema_metadata WHERE key='schema_version'").fetchone()==(18,)

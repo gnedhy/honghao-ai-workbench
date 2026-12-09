@@ -14,7 +14,7 @@
     "security:check": "uv --cache-dir .uv-cache run python -m api.security_gate",
     "test:count": "uv --cache-dir .uv-cache run python -m api.test_count_gate",
     "test:api": "uv --cache-dir .uv-cache run python -m pytest",
-    "test:api:prepare-native": "npm install --prefix .scratch/test-native --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @openai/codex@0.171.0",
+    "test:api:prepare-native": "npm install --prefix .scratch/test-native --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @openai/codex@0.174.0",
     "test:frontend": "node --test tests_ui/*.test.ts",
     "verify": "node scripts/verify.mjs",
     "check:frontend": "node scripts/check-frontend-quality.mjs",
@@ -47,7 +47,7 @@
     "oxlint": "1.86.0",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",
-    "terser": "5.51.2",
+    "terser": "5.51.4",
     "typescript": "7.0.2",
     "vite": "8.2.4"
   },

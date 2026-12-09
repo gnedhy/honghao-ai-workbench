@@ -68,9 +68,23 @@ def _revision(row, revision):
         raise WorkspaceConflictError('Version changed; refresh before saving')
 
 
+TASK_LATEST_JOIN = """LEFT JOIN LATERAL (
+    SELECT id,phase,waiting_reason FROM task_runs WHERE task_id=t.id ORDER BY _order DESC LIMIT 1
+) recent ON true"""
+TASK_LATEST_COLUMNS = """recent.id AS latest_run,
+    CASE WHEN t.status IN ('running','waiting') THEN COALESCE((
+        SELECT e.payload->'progress'->>'text' FROM ai_run_events e
+        WHERE e.run_id=recent.id AND e.payload->'progress'->>'text' IN
+            ('已查询业务数据','业务查询未完成','已搜索网页','已读取网页')
+        ORDER BY e.seq DESC LIMIT 1
+    ), CASE recent.phase WHEN 'starting' THEN '正在准备执行' WHEN 'generating' THEN '正在处理请求' END)
+    END AS progress_label,
+    (t.status='waiting' AND recent.waiting_reason='user_input') IS TRUE AS needs_input"""
+
+
 def _task(db, row):
     if row is not None:
-        metadata = _one(db, f'SELECT (SELECT id FROM task_runs WHERE task_id=t.id ORDER BY _order DESC LIMIT 1) AS latest_run,{TASK_TITLE_SQL} AS title FROM tasks t WHERE t.id=%s', (row['id'],))
+        metadata = _one(db, f'SELECT {TASK_LATEST_COLUMNS},{TASK_TITLE_SQL} AS title FROM tasks t {TASK_LATEST_JOIN} WHERE t.id=%s', (row['id'],))
         row = {**row, **metadata}
     return row
 
@@ -148,16 +162,18 @@ class Database:
             activity = sorted(by_date.values(),key=lambda item:item['date'])
         return {**summary,'today':today.isoformat(),'activity':activity}
 
-    def create_project(self, title, *, actor_id, submission_key=None, icon='folder', color='blue'):
+    def create_project(self, title, *, actor_id, submission_key=None, icon='folder', color='blue', instructions_digest=None):
         with transaction(self.url, write=True) as db:
             _actor(db, actor_id)
             if submission_key:
                 existing = _one(db, 'SELECT * FROM projects WHERE owner_id=%s AND creation_key=%s', (actor_id, submission_key))
                 if existing:
-                    if (existing['creation_title'], existing['creation_icon'], existing['creation_color']) != (title, icon, color):
+                    if (existing['creation_title'], existing['creation_icon'], existing['creation_color'], existing['creation_instructions_sha256']) != (title, icon, color, instructions_digest):
                         raise WorkspaceConflictError('Creation request differs from accepted request')
-                    return existing
-            return _one(db, 'INSERT INTO projects(id,title,owner_id,creation_key,creation_title,icon,color,creation_icon,creation_color) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *', (str(uuid4()), title, actor_id, submission_key, title if submission_key else None, icon, color, icon if submission_key else None, color if submission_key else None))
+                    return existing | {'created_now': False}
+            return _one(db, '''INSERT INTO projects(id,title,owner_id,creation_key,creation_title,icon,color,creation_icon,creation_color,creation_instructions_sha256)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *,true AS created_now''',
+                (str(uuid4()), title, actor_id, submission_key, title if submission_key else None, icon, color, icon if submission_key else None, color if submission_key else None, instructions_digest))
 
     def list_projects(self, *, actor_id):
         with transaction(self.url) as db:
@@ -373,12 +389,12 @@ class Database:
     def list_messages(self, conversation_id, *, actor_id):
         with transaction(self.url) as db:
             _resource(db, 'conversations', conversation_id, actor_id)
-            return _rows(db, "SELECT m.id,m.conversation_id,m.owner_id,m.role,m.mode,m.content,m.created_at,m.task_id,m.run_id,r.id AS execution_run_id,m.file_ids,(EXISTS(SELECT 1 FROM ai_business_sources s WHERE s.run_id=m.run_id) OR EXISTS(SELECT 1 FROM task_runs nr WHERE nr.id=m.run_id AND (COALESCE(jsonb_array_length(nr.native_sources->'web'),0)>0 OR nr.native_sources ? 'files'))) AS business_evidence,(SELECT jsonb_build_object('vote',f.vote,'reason',f.reason,'note',f.note) FROM answer_feedback f WHERE f.message_id=m.id AND f.owner_id=m.owner_id) AS answer_rating,COALESCE(m.submission_request->'skill_ids','[]'::jsonb) AS skill_ids,COALESCE(m.submission_request->>'execution_mode','default') AS execution_mode,t.status AS task_status,r.status AS execution_status,r.started_at AS execution_started_at,r.ended_at AS execution_ended_at FROM conversation_messages m LEFT JOIN tasks t ON t.id=m.task_id LEFT JOIN task_runs r ON r.input_message_id=m.id AND r.context_id IS NOT NULL WHERE m.conversation_id=%s ORDER BY m._order", (conversation_id,))
+            return _rows(db, "SELECT m.id,m.conversation_id,m.owner_id,m.role,m.mode,m.content,m.created_at,m.task_id,m.run_id,r.id AS execution_run_id,m.file_ids,(EXISTS(SELECT 1 FROM ai_business_sources s WHERE s.run_id=m.run_id) OR EXISTS(SELECT 1 FROM task_runs nr WHERE nr.id=m.run_id AND (COALESCE(jsonb_array_length(nr.native_sources->'web'),0)>0 OR nr.native_sources ? 'files')) OR EXISTS(SELECT 1 FROM ai_run_events ev WHERE ev.run_id=m.run_id AND (ev.payload->>'business_trace_complete'='true' OR ev.payload->'progress'->>'text'='业务查询未完成'))) AS business_evidence,(SELECT jsonb_build_object('vote',f.vote,'reason',f.reason,'note',f.note) FROM answer_feedback f WHERE f.message_id=m.id AND f.owner_id=m.owner_id) AS answer_rating,COALESCE(m.submission_request->'skill_ids','[]'::jsonb) AS skill_ids,COALESCE(m.submission_request->>'execution_mode','default') AS execution_mode,t.status AS task_status,r.status AS execution_status,r.started_at AS execution_started_at,r.ended_at AS execution_ended_at FROM conversation_messages m LEFT JOIN tasks t ON t.id=m.task_id LEFT JOIN task_runs r ON r.input_message_id=m.id AND r.context_id IS NOT NULL WHERE m.conversation_id=%s ORDER BY m._order", (conversation_id,))
 
     def list_tasks(self, *, actor_id):
         with transaction(self.url) as db:
             admin = _actor(db, actor_id)
-            rows=_rows(db, f'SELECT t.*, (SELECT id FROM task_runs r WHERE r.task_id=t.id ORDER BY r._order DESC LIMIT 1) AS latest_run,{TASK_TITLE_SQL} AS title FROM tasks t JOIN conversations c ON c.id=t.conversation_id WHERE NOT c.archived AND (t.owner_id=%s OR (%s AND t.owner_id IS NULL)) ORDER BY t._order', (actor_id, admin))
+            rows=_rows(db, f'SELECT t.*, {TASK_LATEST_COLUMNS},{TASK_TITLE_SQL} AS title FROM tasks t {TASK_LATEST_JOIN} JOIN conversations c ON c.id=t.conversation_id WHERE NOT c.archived AND (t.owner_id=%s OR (%s AND t.owner_id IS NULL)) ORDER BY t._order', (actor_id, admin))
             from api.business_sources import visible_conversations
             visible=visible_conversations(db,actor_id,[r['conversation_id'] for r in rows])
             return [r for r in rows if r['conversation_id'] in visible]

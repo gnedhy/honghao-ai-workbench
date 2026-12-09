@@ -27,6 +27,45 @@ def login(client, name):
     return response.json()
 
 
+def test_project_creation_with_instructions_is_atomic_and_replayable(workspace, monkeypatch):
+    from api.personalization import PersonalizationStore
+    _, client, _ = workspace
+    login(client, 'alice')
+    endpoint = '/api/projects'
+    request = {'title':'规则测试', 'submission_key':str(uuid4()), 'instructions':'# 项目约定\n保留数量单位。'}
+
+    def fail_write(*args):
+        raise WorkspaceConflictError('Instruction storage unavailable')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(PersonalizationStore, '_write', fail_write)
+        assert client.post(endpoint, json=request).status_code == 409
+    assert client.get(endpoint).json() == []
+    assert client.post(endpoint, json={**request, 'instructions':'x'*16001}).status_code == 422
+    assert client.get(endpoint).json() == []
+
+    created = client.post(endpoint, json=request)
+    assert created.status_code == 201
+    path = f"{endpoint}/{created.json()['id']}/instructions"
+    saved = client.get(path).json()
+    assert (saved['source'], saved['content'], saved['revision']) == ('project', request['instructions'], 1)
+    updated = client.put(path, json={'revision':1, 'content':'已修改的约定'}).json()
+    assert client.post(endpoint, json=request).json() == created.json()
+    assert client.post(endpoint, json={**request, 'instructions':None}).status_code == 409
+    assert client.get(path).json() == updated
+    assert len(client.get(endpoint).json()) == 1
+
+    personal = client.get('/api/personalization').json()
+    client.patch('/api/personalization', json={'revision':personal['revision'], 'instructions':'个人约定'}).raise_for_status()
+    blank = {**request, 'title':'沿用个人指令', 'submission_key':str(uuid4()), 'instructions':'  \n'}
+    inherited = client.post(endpoint, json=blank).json()
+    assert client.post(endpoint, json={**blank, 'instructions':None}).json() == inherited
+    defaults = client.get(f"{endpoint}/{inherited['id']}/instructions").json()
+    assert (defaults['source'], defaults['effective_content'], defaults['revision']) == ('personal', '个人约定', 0)
+    login(client, 'bob')
+    assert client.get(path).status_code == 404
+
+
 def submit(client, content='synthetic', **extra):
     response = client.post('/api/conversation-submissions', json={
         'title':'synthetic goal', 'mode':'work', 'content':content, 'submission_key':str(uuid4()), **extra})

@@ -59,7 +59,13 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     if(!mounted.current||revoked.current||!binding.current.tasksEnabled||binding.current.owner!==row.owner_id)return;
     taskReadGeneration.current++;setTasks(current=>mergeTasks(current,[row]));
   },[]);
-  const projectAssociation=useConversationProject(conversationSaved,values=>{if(!revoked.current&&binding.current.chat)setConversations(current=>mergeConversations(current,values));},handleLost,owner);
+  const readConversations=useCallback(async(signal?:AbortSignal)=>{
+    const rows=await fetchConversations(signal,owner);
+    if(signal?.aborted||!mounted.current||revoked.current||!binding.current.chat||binding.current.owner!==owner)return;
+    setConversations(current=>mergeConversations(current,rows,true));
+    return rows;
+  },[owner]);
+  const projectAssociation=useConversationProject(conversationSaved,readConversations,handleLost,owner,conversationId);
 
   const reload=useCallback(async()=>{
     executionTasksRead.current?.abort();const taskGeneration=++taskReadGeneration.current;
@@ -109,14 +115,13 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
       try{
         while(dirty && !controller.signal.aborted){
           dirty=false;
-          const rows=await fetchConversations(controller.signal,owner);
-          if(!controller.signal.aborted && !revoked.current)setConversations(current=>mergeConversations(current,rows,true));
+          await readConversations(controller.signal);
         }
       }catch(error){if(!controller.signal.aborted)handleLost(error);}
       finally{reading=false;}
     };
     return ()=>{stream.close();controller.abort();};
-  },[chat,online,owner,accessKey,handleLost]);
+  },[chat,online,owner,accessKey,handleLost,readConversations]);
 
   const owned=conversations.find(row=>row.id===conversationId)?.owner_id===owner;
   const readMessages=useCallback(async()=>{
@@ -166,40 +171,40 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     }catch(error){
       if(mounted.current&&!handleLost(error)){
         try{
-          const rows=await fetchConversations(undefined,owner);
-          if(mounted.current&&!revoked.current&&binding.current.chat&&binding.current.owner===owner){
-            setConversations(current=>mergeConversations(current,rows,true));
-            if(!rows.some(value=>value.id===row.id)){setTasks(current=>current.filter(value=>value.conversation_id!==row.id));return;}
-          }
+          const rows=await readConversations();
+          if(rows&&!rows.some(value=>value.id===row.id)){setTasks(current=>current.filter(value=>value.conversation_id!==row.id));return;}
         }catch(readError){handleLost(readError);}
       }
       throw error;
     }
   };
-  const accept=async(request:Submission)=>{
-    await projectAssociation.wait();
-    if(!mounted.current||revoked.current||!binding.current.chat||request.mode==='work'&&!binding.current.tasksEnabled)throw new Error('Workspace access changed');
+  const accept=async(request:Submission,stored?:(conversationId:string)=>void)=>{
+    const allowed=()=>mounted.current&&!revoked.current&&binding.current.owner===owner&&binding.current.chat&&(request.mode!=='work'||binding.current.tasksEnabled);
+    await projectAssociation.wait(request.conversationId);
+    if(!allowed())throw new Error('Workspace access changed');
     if(request.steerRun){
-      if(binding.current.owner!==owner || !request.conversationId || binding.current.conversationId!==request.conversationId)throw new Error('Conversation changed');
+      if(!request.conversationId || binding.current.conversationId!==request.conversationId)throw new Error('Conversation changed');
       await steerExecution(request.conversationId,request.steerRun,request.content,request.key,owner);
-      if(mounted.current && binding.current.conversationId===request.conversationId && binding.current.owner===owner && !revoked.current)await readMessages().catch(()=>{});
+      if(allowed()&&binding.current.conversationId===request.conversationId){
+        await readMessages().catch(()=>{});stored?.(request.conversationId);
+      }
       return;
     }
     const content=request.sourceContext?`当前工作台：${request.sourceContext}\n\n${request.content}`:request.content;
     const receipt:Acceptance=request.conversationId
       ? await submitConversation(request.conversationId,request.mode,content,request.key,request.taskId,owner,request.fileIds,request.executionMode,request.skillIds)
       : await createConversationSubmission(request.content.length>28?request.content.slice(0,28)+'…':request.content,request.projectId,request.mode,content,request.key,owner,request.fileIds,request.executionMode,request.skillIds,request.sourceAnswer);
-    if(!mounted.current||revoked.current||!binding.current.chat||request.mode==='work'&&!binding.current.tasksEnabled||binding.current.owner!==owner)return receipt;
-    if(request.conversationId&&binding.current.conversationId!==request.conversationId)return receipt;
+    if(!allowed()||request.conversationId&&binding.current.conversationId!==request.conversationId)return receipt;
     if(receipt.conversation){listsRead.current?.abort();conversationSaved({...receipt.conversation,mode:receipt.message.mode});}
     else if(receipt.message.mode==='work')setConversations(current=>current.map(row=>row.id===receipt.message.conversation_id?{...row,mode:'work'}:row));
     if(receipt.task){taskReadGeneration.current++;setTasks(current=>mergeTasks(current,[receipt.task!]));}
     messageGeneration.current++;
     if(binding.current.conversationId===request.conversationId)setMessages(current=>current.some(row=>row.id===receipt.message.id)?current:[...current,receipt.message]);
+    stored?.(receipt.message.conversation_id);
     callbacks.current.onAccepted(receipt);setMessagesState('ready');setStartIssue('');
     try{
       const run=await startExecution(receipt.message.conversation_id,receipt.message.id,owner,request.selection);
-      if(mounted.current && !revoked.current && binding.current.owner===owner && binding.current.chat)
+      if(allowed())
         setConversations(current=>current.map(row=>row.id===run.conversation_id?{...row,is_running:run.status==='running'||run.status==='queued',needs_input:run.status==='waiting'}:row));
     }
     catch(error){if(mounted.current&&!handleLost(error))setStartIssue([402,429].includes((error as {status?:number}).status??0)?(error as Error).message:'消息已接受，执行启动需要确认；请核对执行状态。');}

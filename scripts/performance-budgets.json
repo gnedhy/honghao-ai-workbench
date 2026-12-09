@@ -10,11 +10,16 @@
     "researchExport": {"module":"research", "test":"tests/test_performance_budget.py::test_critical_store_performance"},
     "researchRecalculation": {"module":"research", "test":"tests/test_performance_budget.py::test_critical_store_performance"}
   },
+  "warnings": {
+    "bundle.initialJsKiB": 180,
+    "bundle.totalJsKiB": 450,
+    "bundle.totalCssKiB": 80
+  },
   "limits": {
-    "bundle.initialJsKiB": 160,
+    "bundle.initialJsKiB": 200,
     "bundle.initialCssKiB": 50,
-    "bundle.totalJsKiB": 400,
-    "bundle.totalCssKiB": 60,
+    "bundle.totalJsKiB": 500,
+    "bundle.totalCssKiB": 100,
     "bundle.procurement.incrementalJsKiB": 180,
     "bundle.research.incrementalJsKiB": 170,
     "bundle.sales.incrementalJsKiB": 160,

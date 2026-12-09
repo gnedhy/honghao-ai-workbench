@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import ExitStack, asynccontextmanager, suppress
+from hashlib import sha256
 from pathlib import Path
 import psycopg
 from api.postgres import transaction
@@ -266,6 +267,7 @@ class ProjectSubmission(ProjectCreate):
     submission_key: UUID | None = None
     icon: ProjectIcon = 'folder'
     color: ProjectColor = 'blue'
+    instructions: str | None = Field(default=None, max_length=16000)
 
 
 class ProjectUpdate(ProjectCreate):
@@ -360,6 +362,8 @@ class TaskResponse(BaseModel):
     status: TaskStatus
     created_at: str
     latest_run: str | None
+    progress_label: str | None = None
+    needs_input: bool = False
 
 
 class TaskRunResponse(BaseModel):
@@ -1196,7 +1200,15 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             module_id = module_for_api_path(request.url.path)
             if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method, ai_enabled=actor["ai_enabled"]):
                 raise HTTPException(status_code=403, detail="Permission denied")
-            return ProjectResponse(**request.app.state.database.create_project(project.title, actor_id=actor["id"], submission_key=str(project.submission_key) if project.submission_key else None, icon=project.icon, color=project.color))
+            instructions = project.instructions if project.instructions and project.instructions.strip() else None
+            created = request.app.state.database.create_project(
+                project.title, actor_id=actor["id"], submission_key=str(project.submission_key) if project.submission_key else None,
+                icon=project.icon, color=project.color,
+                instructions_digest=sha256(instructions.encode()).hexdigest() if instructions and project.submission_key else None,
+            )
+            if created['created_now'] and instructions:
+                ai_runtime.personalization.save_project(actor["id"], created['id'], 0, instructions)
+            return ProjectResponse(**created)
 
     @app.get("/api/projects", response_model=list[ProjectResponse])
     def list_projects(request: Request) -> list[ProjectResponse]:
@@ -1290,16 +1302,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.get('/api/admin/ai-config')
     def ai_configuration(request: Request):
         require_system_admin(request)
-        from api.ai_control import MODELS, EFFORTS
+        from api.ai_control import MODELS, EFFORTS, MODEL_OUTPUT_WINDOW
         state = ai_runtime.control.config()
-        try:
-            config = ai_runtime._config()
-        except (RuntimeBlocked, OSError, ValueError):
-            config = {}
-        state.update(credential=ai_runtime.control.key_status(config.get('key_file')),runtime=ai_runtime.status(),model_capabilities=[
+        runtime_status, key_file = ai_runtime.inspect_configuration()
+        state.update(credential=ai_runtime.control.key_status(key_file),runtime=runtime_status,model_capabilities=[
             {'id':model,'name':'DeepSeek Flash' if model==MODELS[0] else 'DeepSeek Pro',
              'validated':model in state['models']['value']['validated_models'], 'context_window':1048576,
-             'provider_max_output_tokens':393216,'output_tokens':config.get('output_tokens',4096),
+             'provider_max_output_tokens':MODEL_OUTPUT_WINDOW,'output_tokens':MODEL_OUTPUT_WINDOW,
              'auto_compact_tokens':943718,'supports_images':model==MODELS[0],'efforts':list(EFFORTS)} for model in MODELS])
         return state
 
@@ -1333,6 +1342,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.get('/api/admin/ai-queue')
     def admin_ai_queue(request: Request):
         return ai_runtime.queue_status(require_system_admin(request)['id'])
+
+    @app.get('/api/conversations/{conversation_id}/status')
+    def conversation_status(conversation_id: str, request: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        result = ai_runtime.conversation_status(conversation_id, current_user(request, revalidate=True)['id'])
+        checks = getattr(request.app.state, "mcp_checks", {})
+        return {**result, 'checks':{scope:checks[scope] for scope in result['scopes'] if scope in checks}}
 
     @app.get('/api/conversations/{conversation_id}/active-execution')
     def active_execution(conversation_id: str, request: Request):

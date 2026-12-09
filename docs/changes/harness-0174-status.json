@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "升级 Harness 至 0.174.0，在任务面板展示执行进度和待补充信息，在会话工具栏核对数据源和最近一轮用量。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/answer_evidence.py",
+    "api/business_tools.py",
+    "api/codex_runtime.py",
+    "api/database.py",
+    "api/main.py",
+    "api/mcp_connections.py",
+    "src/App.tsx",
+    "src/chat/AnswerEvidence.tsx",
+    "src/chat/ConversationStatus.tsx",
+    "src/components/ContextSidebar.tsx",
+    "src/styles.css",
+    "src/tasks/BoardColumn.tsx",
+    "src/tasks/TaskPanelRows.tsx",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/tasks/BoardColumn.tsx",
+    "src/tasks/TaskPanelRows.tsx",
+    "src/components/ContextSidebar.tsx",
+    "src/chat/AnswerEvidence.tsx"
+  ],
+  "permissions": "读取状态和依据时复核当前用户的会话访问与业务权限。",
+  "data": "状态读取已有运行记录、业务查询回执和结算记录。",
+  "lifecycle": "从任务进入会话，查看当前可用范围与最近一轮执行状态。",
+  "exits": "撤权后限制访问，尚未结算或缺少回执时单独标明。",
+  "compatibility": "历史会话允许缺少新字段，无数据库迁移。",
+  "recovery": "成对恢复原程序与 0.171.0 运行时配置。",
+  "verification": {
+    "api": [
+      "tests/test_answer_evidence.py::test_status_and_calls_distinguish_missing_records_from_unused_tools",
+      "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-workspace.mjs",
+        "id": "h03-actual-app-task-continuity",
+        "apiTest": "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers"
+      },
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

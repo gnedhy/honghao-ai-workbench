@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
+from unittest.mock import Mock
 from uuid import uuid4
 
 from api.codex_runtime import CodexRuntime, _finish
@@ -20,7 +21,7 @@ def wait_for(predicate, seconds=20):
     raise AssertionError('Queue condition did not settle')
 
 
-def test_admin_settings_are_private_revisioned_and_credentials_never_return(controlled):
+def test_admin_settings_are_private_revisioned_and_credentials_never_return(controlled, monkeypatch):
     settings,client,users,_=controlled
     assert client.get('/api/admin/ai-config').status_code==403
     assert client.get('/api/admin/ai-usage').status_code==403
@@ -28,8 +29,16 @@ def test_admin_settings_are_private_revisioned_and_credentials_never_return(cont
     catalog=client.get('/api/me/ai-models').json()
     assert catalog['default_effort']=='high' and catalog['models'][0]['id']=='deepseek-flash'
     login(client,'test-admin')
-    initial=client.get('/api/admin/ai-config').json()
+    runtime = client.app.state.ai_runtime
+    with monkeypatch.context() as patch:
+        inspect = Mock(wraps=runtime._config)
+        patch.setattr(runtime, '_config', inspect)
+        initial=client.get('/api/admin/ai-config').json()
+        inspect.assert_called_once_with(diagnostic=True)
+    assert initial['runtime']['status'] == 'configured' and initial['credential']['configured']
     assert initial['models']['value']['enabled_models']==['deepseek-flash']
+    assert all(model['output_tokens'] == model['provider_max_output_tokens'] > 4096
+               for model in initial['model_capabilities'])
     value={**initial['models']['value'],'default_effort':'max'}
     result=client.put('/api/admin/ai-config/models',json={'revision':initial['models']['revision'],'value':value})
     assert result.status_code==200

@@ -9,8 +9,9 @@ import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMe
 import { Switch } from "./Switch";
 import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition, useMeasuredContent, useUnloadGuard } from "./Interaction";
 import { Puzzle, Archive, Check, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, X,  } from "lucide-react";
-import { type CSSProperties, type ReactNode, useId, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
 import {
+  createAIConfigReader,
   createUser,
   fetchAdminModuleSettings,
   fetchPersonalProfile,
@@ -133,6 +134,9 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const scrollBody = useRef<HTMLDivElement>(null);
   useFadingScrollbars(scrollBody);
   const isAdmin = currentUser.is_system_admin;
+  const aiConfigReader = useMemo(createAIConfigReader, [currentUser.id, isAdmin]);
+  useEffect(() => () => aiConfigReader.clear(), [aiConfigReader]);
+  const preloadAIConfig = () => {void aiConfigReader.read().catch(() => {});};
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [loadState, setLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [users, setUsers] = useState<ManagedUser[]>([]);
@@ -340,7 +344,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
             {notice && <div className="settings-notice" role="status"><Check size={14} />{notice}</div>}
             {tab === "general" && <><FontSizeSetting value={uiFontSize} onChange={onUiFontSizeChange} /><GeneralSettings serviceCopy={serviceCopy} environment={runtimeEnvironment} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} isAdmin={isAdmin} adminModuleSettings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice} canManageGrants={canManageGrants} canManageResearchGrants={canManageResearchGrants} onGrantsChanged={() => showNotice("授权已更新")} /></>}
             {tab === 'personalization' && (moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取个性化设置…"/> : !personalizationNotice ? <PersonalizationSettingsPanel key={currentUser.id} ownerId={currentUser.id} onBusy={value=>{busy.current=value;setSaving(value);}}/> : <EmptyState icon={PenLine} className="settings-state" title="个性化">{personalizationNotice}</EmptyState>)}
-            {tab === 'ai-config' && isAdmin && <AIConfigSettings key={currentUser.id} users={users} onBusy={value => {busy.current=value;setSaving(value);}} onGuardChange={guard => {aiLeaveGuard.current=guard;}}/>}
+            {tab === 'ai-config' && isAdmin && <AIConfigSettings reader={aiConfigReader} key={currentUser.id} users={users} onBusy={value => {busy.current=value;setSaving(value);}} onGuardChange={guard => {aiLeaveGuard.current=guard;}}/>}
             {tab === 'conversations' && (conversationManagement?<ConversationManagement {...conversationManagement} ownerId={currentUser.id} onBusy={value=>{busy.current=value;setSaving(value);}}/>:<PageState>会话模块当前不可用。</PageState>)}
             {(tab === "accounts" || tab === "audit") && loadState === "loading" && <WorkbenchLoading local title="正在读取管理数据…" />}
             {(tab === "accounts" || tab === "audit") && loadState === "error" && <PageState error className="settings-state is-error">管理数据暂时无法读取，请稍后重试。</PageState>}

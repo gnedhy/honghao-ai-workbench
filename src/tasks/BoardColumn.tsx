@@ -42,7 +42,7 @@ function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConvers
         task.status==='running'?<>{inspect('查看进度',Eye,'progress')}{inspect('停止任务',Square,'stop',!chatEnabled)}</>:
         task.status==='review'?<>{inspect('查看并验收',Eye,'result')}{resume('继续修改')}</>:
         task.status==='completed'?<>{inspect('查看结果',Eye,'result')}{resume('延伸任务',ArrowUpRight)}</>:
-        resume('继续处理')}
+        resume(task.needs_input?'补充信息':'继续处理')}
 
     </footer>
   </article>;

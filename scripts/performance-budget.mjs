@@ -30,6 +30,9 @@ export function validatePolicy(policy, workbenches) {
   for (const id of implemented) assert.ok(Object.values(policy.apiProfiles).some(profile => profile.module === id), `${id}: no API performance profile`);
   assert.deepEqual(Object.keys(policy.limits).sort(), expected.sort(), 'Missing or unknown performance budgets');
   for (const [id, limit] of Object.entries(policy.limits)) assert.ok(Number.isFinite(limit) && limit >= 0 && (id.endsWith('.requests') || limit > 0), `Invalid performance limit: ${id}`);
+  for (const [id, warning] of Object.entries(policy.warnings ?? {})) {
+    assert.ok(id.startsWith('bundle.') && Number.isFinite(warning) && warning > 0 && warning < policy.limits[id], `Invalid bundle warning: ${id}`);
+  }
 }
 export function validateBudgetChanges(policy, previous, revisions = []) {
   for (const id of previous.paginationModules) assert.ok(policy.paginationModules.includes(id), 'Protected pagination profile removed');
@@ -64,6 +67,8 @@ export function enforceMetrics(metrics, policy, prefix) {
     const tolerance = id.startsWith('browser.') && id.endsWith('Ms') ? Math.min(limit * 0.1, 50) : 0;
     assert.ok(metrics[id] <= limit + tolerance, `${id}: ${metrics[id].toFixed(2)} exceeds ${limit} + ${tolerance} tolerance`);
     if (metrics[id] > limit) console.warn(`WARNING ${id}: ${metrics[id].toFixed(2)} exceeds target ${limit}, within timing tolerance`);
+    const warning = policy.warnings?.[id];
+    if (warning !== undefined && metrics[id] >= warning) console.warn(`WARNING ${id}: ${metrics[id].toFixed(2)} KiB reached warning threshold ${warning} KiB (limit ${limit} KiB)`);
   }
 }
 export function bundleMetrics(manifest, readAsset, workbenches, emittedAssets) {

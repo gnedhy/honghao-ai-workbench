@@ -1,0 +1,27 @@
+.skill-text-field {
+  outline: none;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inline-skill {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 2px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgb(var(--c-on-surface));
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.inline-skill[data-slug=documents] {color: #235bb3;} /* ds-allow: Documents 技能品牌色 */
+.inline-skill[data-slug=pdf] {color: rgb(var(--c-error));}
+.inline-skill[data-slug=presentations] {color: #97620e;} /* ds-allow: Presentations 技能品牌色 */
+.inline-skill .composer__project-icon,
+.inline-skill img {width: 14px; height: 14px; object-fit: contain;}
+.inline-skill .composer__project-icon-remove {inset: 0;}
+.inline-skill > span + span {overflow: hidden; text-overflow: ellipsis;}

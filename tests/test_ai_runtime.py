@@ -24,6 +24,7 @@ from tests.test_tasks import chat_and_task_settings
 
 ORIGINAL_PROXY = runtime.CodexRuntime._proxy
 ORIGINAL_STOP_SCOPE = runtime.CodexRuntime._stop_scope
+ORIGINAL_RPC = runtime._Rpc
 
 
 def test_native_context_policy_is_independent_of_run_budget(tmp_path):
@@ -53,7 +54,7 @@ def controlled(tmp_path, monkeypatch):
     config.update(binary=Path(sys.executable), catalog=Path('scripts/fixtures/codex-h01-models.json').resolve(),
                   key_file=key, runtime_root=root, fingerprint='synthetic')
     rpc = runtime._Rpc
-    monkeypatch.setattr(runtime.CodexRuntime, '_config', lambda self: config.copy())
+    monkeypatch.setattr(runtime.CodexRuntime, '_config', lambda self, *, diagnostic=False: config.copy())
     monkeypatch.setattr(runtime.CodexRuntime, '_sandbox', lambda *args: None)
     monkeypatch.setattr(runtime.CodexRuntime, '_native_background', lambda *args: None)
     monkeypatch.setattr(runtime.CodexRuntime, '_stop_scope', lambda *args: True)
@@ -84,6 +85,26 @@ def controlled(tmp_path, monkeypatch):
 
 def endpoint(value):
     return f'/api/conversations/{value["message"]["conversation_id"]}/messages/{value["message"]["id"]}/execution'
+
+
+def test_diagnostic_file_hash_reuse_and_replacement(tmp_path, monkeypatch):
+    binary = tmp_path / 'codex'
+    binary.write_bytes(b'valid')
+    expected = runtime.hashlib.sha256(b'valid').hexdigest()
+    digest = Mock(wraps=runtime.hashlib.file_digest)
+    monkeypatch.setattr(runtime.hashlib, 'file_digest', digest)
+    verified = {}
+    runtime._verify_file_hash(binary, expected, verified)
+    runtime._verify_file_hash(binary, expected, verified)
+    assert digest.call_count == 1
+    runtime._verify_file_hash(binary, expected)
+    assert digest.call_count == 2
+    replacement = tmp_path / 'replacement'
+    replacement.write_bytes(b'other')
+    replacement.replace(binary)
+    with pytest.raises(runtime.RuntimeBlocked, match='runtime_version'):
+        runtime._verify_file_hash(binary, expected, verified)
+    assert digest.call_count == 3
 
 
 def ended(client, path):
@@ -203,6 +224,88 @@ def test_chat_has_no_task_and_cancel_preserves_partial_text(controlled):
     assert done['task_id'] is None and client.get('/api/tasks').json() == []
     assert client.post(stop, json={}).json()['status'] == 'stopped'
     assert client.post(path, json={}).json()['id'] == done['id']
+
+
+@pytest.mark.parametrize('outcome', ['continued', 'exhausted', 'echo_only', 'short_text', 'stopped'])
+def test_chat_resumes_truncated_output_in_one_answer(controlled, monkeypatch, outcome):
+    settings, client, _, config = controlled
+    exhausted = outcome == 'exhausted'
+    config.update(output_tokens=128, requests=1 if exhausted else 8)  # Existing installation's legacy setting.
+    first_part = '表格一行。' * 14000 + '最后核对库存与价格。'
+    ending = '各项合计与台账一致。'
+    calls = []
+    entered, release = threading.Event(), threading.Event()
+    if outcome == 'stopped':
+        native_next = ORIGINAL_RPC.next
+        def observe_delta(rpc, timeout):
+            event = native_next(rpc, timeout)
+            if event and event.get('method') == 'item/agentMessage/delta' and event['params']['turnId'] == 'turn-resumed':
+                entered.set()
+            return event
+        monkeypatch.setattr(ORIGINAL_RPC, 'next', observe_delta)
+
+    class PausedStream(io.BytesIO):
+        def readline(self, size=-1):
+            if self.tell(): assert release.wait(8)
+            return super().readline(size)
+    def upstream(*args, **kwargs):
+        connection = Mock(sock=None)
+        def response():
+            body = json.loads(connection.request.call_args.args[2])
+            calls.append(body)
+            assert body['max_output_tokens'] == runtime.MODEL_OUTPUT_WINDOW
+            truncated = len(calls) == 1
+            suffix = first_part[-160:]
+            if truncated:
+                parts = [first_part[:35000], first_part[35000:]]
+            else:
+                assert suffix in body['input'][-1]['content']
+                parts = [suffix[:7], suffix[7:] + ending]
+                if outcome == 'echo_only': parts = [suffix]
+                if outcome in ('short_text', 'stopped'): parts = [suffix[:3]]
+            events = [{'type':'response.output_text.delta','delta':part} for part in parts]
+            tokens = runtime.MODEL_OUTPUT_WINDOW if truncated else 180
+            result = {'usage':{'input_tokens':400,'output_tokens':tokens,'total_tokens':400+tokens}}
+            if truncated: result['incomplete_details'] = {'reason':'max_output_tokens'}
+            events.append({'type':'response.incomplete' if truncated else 'response.completed','response':result})
+            stream_cls = PausedStream if outcome == 'stopped' and not truncated else io.BytesIO
+            stream = stream_cls(''.join('data: '+json.dumps(e)+'\n\n' for e in events).encode())
+            stream.status = 200
+            return stream
+        connection.getresponse.side_effect = response
+        return connection
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', upstream)
+    monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
+    monkeypatch.setattr(runtime.CodexRuntime, '_title', lambda *args: None)
+    submission = submit(client, mode='chat', content='CHAT_TRUNCATION')
+    path = endpoint(submission)
+    started = client.post(path, json={})
+    assert started.status_code == 200
+    if outcome == 'stopped':
+        assert entered.wait(8)
+        run = started.json()
+        try:
+            stop = f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/stop'
+            assert client.post(stop, json={}).json()['stop_requested'] == 1
+        finally:
+            release.set()
+    done = ended(client, path)
+    if exhausted:
+        assert (done['status'], done['stop_reason'], len(calls)) == ('blocked', 'model_budget', 1)
+    elif outcome == 'echo_only':
+        assert (done['status'], done['stop_reason'], len(calls)) == ('blocked', 'output_limit', 2)
+    elif outcome == 'stopped':
+        assert (done['status'], done['stop_reason'], len(calls)) == ('stopped', 'user_stop', 2)
+    else:
+        assert (done['status'], done['stop_reason'], len(calls)) == ('completed', None, 2)
+    remainder = ending if outcome == 'continued' else first_part[-160:-157] if outcome in ('short_text','stopped') else ''
+    assert done['output'] == first_part + remainder
+    with transaction(settings.database_url) as db:
+        assert db.execute("SELECT content FROM conversation_messages WHERE run_id=%s", (done['id'],)).fetchall() == [(done['output'],)]
+        entries = db.execute("SELECT status,output_tokens FROM ai_request_usage WHERE run_id=%s AND purpose='foreground' ORDER BY created_at",(done['id'],)).fetchall()
+        assert len(entries) == len(calls) and entries[0] == ('completed',runtime.MODEL_OUTPUT_WINDOW)
+        if not exhausted and outcome != 'stopped':
+            assert entries[1] == ('completed',180)
 
 
 @pytest.mark.parametrize(('mode', 'budget_field'), [('chat', 'company_monthly_cny'), ('work', 'user_monthly_cny')])
@@ -346,6 +449,7 @@ def test_continuation_uses_owned_product_history_after_native_context_loss(contr
     assert final['status'] == 'completed', final['stop_reason']
     assert len(sent) == 2, 'Recovery replayed a model request'
     assert 'Analyze selected reference data' in sent[-1]['instructions']
+    assert '当前账号本轮没有可读取的内部业务来源' in sent[-1]['instructions']
     history = sent[-1]['input']
     assert history[-1]['role']=='user' and history[-1]['content'].endswith(follow['message']['content'])
     assert any(item['role']=='user' and 'pineapple' in item['content'] for item in history)
@@ -407,8 +511,10 @@ def test_model_context_is_bounded_without_truncating_current_input(controlled, m
 
 @pytest.mark.parametrize('prompt,reason', [('EOF','protocol_eof'), ('MALFORMED','protocol_eof'),
     ('TOOL','tool_unavailable'), ('DSML','tool_unavailable'), ('OUTPUT_BUDGET','output_budget'),('RPC_ERROR','protocol_error')])
-def test_native_protocol_failures_keep_input_and_never_fake_success(controlled, prompt, reason,caplog):
+def test_native_protocol_failures_keep_input_and_never_fake_success(controlled, prompt, reason,caplog,monkeypatch):
     _, client, _, _ = controlled
+    if prompt == 'OUTPUT_BUDGET':
+        monkeypatch.setattr(runtime, 'MODEL_REQUEST_BYTES', 65536)
     first = submit(client, content=prompt)
     path = endpoint(first)
     client.post(path, json={})
@@ -813,6 +919,9 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
     failed=False;rename=None;hold=threading.Event();body_sent.clear();config.update(file_work=False,requests=8,tokens=runtime.MODEL_CONTEXT_WINDOW+1024)
     first=submit(client,mode='chat',content='x'*3000,title='x'*28+'…')
     run=client.post(endpoint(first),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
+    # Only a partial model window remains. The foreground reserves all of it, so naming must wait.
+    with transaction(settings.database_url, write=True) as db:
+        db.execute('UPDATE task_runs SET model_tokens=%s WHERE id=%s', (config['tokens'] - runtime.MODEL_OUTPUT_WINDOW, run['id']))
     server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key');before=len(sent)
     try:
         with ThreadPoolExecutor(max_workers=1) as pool:
@@ -966,7 +1075,7 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
     controller=runtime.CodexRuntime(settings);server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key')
     def request(inputs):
         with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=5)) as connection:
-            business=runtime.business_tools.TOOLS[0]
+            business=runtime.business_tools.definitions(False, ['procurement', 'research'])[0]
             tools=[{'type':'function','name':business['name'],'description':business['description'],'parameters':business['inputSchema']},*({'type':'function','name':name} for name in ('exec_command','web_search'))]
             body={'model':'deepseek-flash','input':inputs,'tools':tools}
             connection.request('POST','/responses',json.dumps(body),{'Authorization':'Bearer private-token'})
@@ -976,7 +1085,9 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
         assert request([user])==200
         assert [tool['name'] for tool in sent[0]['tools']]==(['business_query'] if mode=='chat' else ['business_query','exec_command','web_search'])
         schema=sent[0]['tools'][0]['parameters']['properties']
-        assert 'research product costs use list' in schema['resource']['description']
+        assert schema['scope']['enum'] == ['procurement', 'research']
+        assert {'product_summary','analysis','price_changes'} <= set(schema['resource']['enum'])
+        assert 'get_account_profile' not in schema['resource']['enum']
         assert 'never substitute a business code' in schema['id']['description']
         assert 'Business code or product name' in schema['search']['description']
         assert sent[0]['tool_choice']=='auto'
@@ -984,11 +1095,8 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
             return next(item['content'] for item in request['input']
                         if item.get('role') == 'developer' and runtime.BUSINESS_INSTRUCTIONS in item['content'])
         guide = business_guide(sent[0])
-        if mode == 'work':
-            assert '直接用这些数据计算' in guide and '当前授权范围内' in guide
-            assert runtime.CHAT_BUSINESS_LOOKUP not in guide
-        else:
-            assert 'authorized workbench data' in guide
+        assert runtime.BUSINESS_LOOKUP in guide
+        if mode == 'chat':
             assert '2 model requests remain' in sent[0]['input'][-1]['content']
         assert '行情价' in guide and '元/{unit}' in guide
         assert '是产品双成本' in guide and '空列表不提供可用 id' in guide
@@ -1010,5 +1118,70 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
             else:
                 assert all('model requests remain' not in item.get('content', '') for item in sent[2]['input'])
         assert len(client.get('/api/tasks').json())==(1 if mode=='work' else 0)
+    finally:
+        server.shutdown();server.server_close()
+
+
+@pytest.mark.parametrize('mode',['chat','work'])
+def test_repeated_failed_model_decisions_allow_alternatives_then_bound_paid_final(controlled,monkeypatch,mode):
+    settings,client,users,config=controlled
+    monkeypatch.setattr(runtime.CodexRuntime,'_execute',lambda *args:None)
+    submitted=submit(client,mode=mode,content='合成测试：核对两项来源')
+    run=client.post(endpoint(submitted),json={}).json()
+    run.update(owner_id=users[0]['id'],proxy_failure=None)
+    config.update(file_work=mode=='work',business_tools=True,requests=16)
+    sent=[]
+    class Provider:
+        sock=None
+        def __init__(self,*args,**kwargs): pass
+        def connect(self): pass
+        def request(self,method,path,body,headers): sent.append(json.loads(body))
+        def getresponse(self):
+            class Result(io.BytesIO): status=200
+            return Result(b'data: {"type":"response.completed","response":{"output":[],"usage":{"total_tokens":10}}}\n\n')
+        def close(self): pass
+    monkeypatch.setattr(runtime.http.client,'HTTPSConnection',Provider)
+    controller=runtime.CodexRuntime(settings)
+    server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key')
+    history=[{'role':'user','content':'核对两项来源'}]
+    tools=[{'type':'function','name':'business_query','parameters':{'type':'object'}}]
+    def forward():
+        with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=5)) as connection:
+            connection.request('POST','/responses',json.dumps({'model':'deepseek-flash','input':history,'tools':tools}),
+                               {'Authorization':'Bearer private-token'})
+            response=connection.getresponse();response.read();return response.status
+    original={'scope':'crm','resource':'list_views'}
+    def result(args,error=None):
+        ident='call-'+str(len(history))
+        history.append({'type':'function_call','name':'business_query','call_id':ident,'arguments':json.dumps(args)})
+        history.append({'type':'function_call_output','call_id':ident,'output':error or '合成成功回执'})
+        if error:
+            runtime.business_tools.note_failed_call(run,ident,'business_query',args,error)
+    error='上游服务查询失败，本次没有可用统计结果。'
+    try:
+        assert forward()==200
+        for _ in range(2):
+            result(original,error)
+            assert forward()==200 and sent[-1]['tool_choice']=='auto'
+        # One batch includes repeated CRM failures and a productive second source.
+        result(original,error);result({'scope':'mes','resource':'tools'})
+        assert forward()==200 and sent[-1]['tool_choice']=='auto'
+        # A corrected input is still available, and an upstream recovery at the same input breaks the loop.
+        result({**original,'arguments':{'new':True}},error)
+        assert forward()==200 and sent[-1]['tool_choice']=='auto'
+        result(original)
+        assert forward()==200 and sent[-1]['tool_choice']=='auto'
+        for n in range(3):
+            result(original,error);result(original,error)
+            assert forward()==200
+            assert sent[-1]['tool_choice']==('none' if n==2 else 'auto')
+        assert sent[-1]['tools']==[]
+        before=len(sent)
+        assert forward()==409 and len(sent)==before
+        with transaction(settings.database_url) as db:
+            assert db.execute("SELECT count(*) FROM ai_request_usage WHERE run_id=%s AND purpose='foreground'",
+                              (run['id'],)).fetchone()[0]==before
+        history.append({'role':'user','content':'新的补充：请查另一个来源'})
+        assert forward()==200 and sent[-1]['tool_choice']=='auto'
     finally:
         server.shutdown();server.server_close()

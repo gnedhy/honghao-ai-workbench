@@ -24,7 +24,7 @@ export function TaskListRows({tasks,ownerId,project,conversation,selectedId,empt
   return <div className="task-table-wrap task-panel-rows fading-scrollbar" tabIndex={0} role="region" aria-label="任务列表">
     <table className="task-table task-list-table" aria-label="任务列表"><TableHead labels={['任务','状态','项目','来源会话','创建时间']}/>
       <tbody>{tasks.map(task=><tr key={task.id} className={selectedId===task.id?'is-active':undefined}>
-        <td><button className="ai-task-open task-row-title" type="button" title={task.title??task.objective} aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onInspect(task)}>{taskTitle(task)}</button><small title={task.objective}>{task.owner_id!==ownerId?'历史只读':task.objective}</small></td>
+        <td><button className="ai-task-open task-row-title" type="button" title={task.title??task.objective} aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onInspect(task)}>{taskTitle(task)}</button><small title={task.objective}>{task.owner_id!==ownerId?'历史只读':task.needs_input?'需要补充信息':task.progress_label??task.objective}</small></td>
         <td><Status status={task.status}/></td><td><span className="task-row-truncate" title={project(task.project_id)}>{project(task.project_id)}</span></td>
         <td><button className="ai-task-open task-row-truncate" type="button" title={conversation(task)} disabled={!chatEnabled||task.owner_id!==ownerId} onClick={()=>onOpenConversation(task)}>{conversation(task)}</button></td><td><time dateTime={task.created_at}>{taskDate(task.created_at)}</time></td>
       </tr>)}</tbody>

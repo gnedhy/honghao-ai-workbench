@@ -175,18 +175,23 @@ export function Sidebar({loadHelpContent,
     return <SidebarGroup title={title}>{pages.map(({id,icon})=>navLink(labels[id],icon,current===id,()=>{select(id);onMobileClose();},true))}</SidebarGroup>;
   }
 
-  const recentConversations = [...conversations].reverse().filter(row=>!row.archived);
+  const recentConversations = conversations.filter(row=>!row.archived).reverse();
   const pinnedConversations = recentConversations.filter(row=>row.pinned);
   // 已在「项目」下列出的会话不在「最近」重复；项目不可见（已移除或无权限）时仍留在这里。
   const listedProjects=new Set(projects.map(project=>project.id));
   const filteredRecent = recentConversations.filter(row=>!row.pinned&&!(row.project_id&&listedProjects.has(row.project_id))&&(recentFilter==='all'||row.mode===recentFilter));
+  const projectOptions=projects.filter(project=>!project.removed&&project.owner_id===currentUser.id).map(project=>({
+    value:project.id,label:project.title,title:project.title,icon:<ProjectMark icon={project.icon} color={project.color}/>
+  }));
   const filterMenu=<WorkbenchOptionMenu side="right" label="会话筛选" value={recentFilter} display={<ListFilter size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'all',label:'全部'},{value:'chat',label:'聊天'},{value:'work',label:'工作'}]} onSelect={setRecentFilter}/>;
 
   const conversationRow=(row:Conversation,project=false)=>{
     const active=!skillsOpen&&!fileLibraryOpen&&activeSection==='chat'&&selectedConversationId===row.id&&selectedInProject===project;
+    const targets=row.project_id?[...projectOptions,{value:'remove-project',label:'移出当前项目',icon:<LogOut size={14}/>}]:projectOptions;
+    const pinLabel=row.pinned?'取消置顶':'置顶',pinIcon=row.pinned?<PinOff size={14}/>:<Pin size={14}/>;
     return <div className="sidebar-conversation" key={row.id}>
     <button className={`${project?'project-thread':'conversation-row'}${active?' is-active':''}`} aria-current={active?'page':undefined} type="button" onClick={()=>openConversation(row.id,project)}>
-      <ScrollingTitle>{row.title}</ScrollingTitle>{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
+      <ScrollingTitle>{row.title}</ScrollingTitle>{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="sidebar-running run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
     </button>
     {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu side="right" label={`${row.title}会话操作`} value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-conversation-menu"
       options={[{value:'rename',label:'重命名',icon:<Pencil size={14}/>,disabled:busy!==null},{value:'pin',label:row.pinned?'取消置顶':'置顶',icon:row.pinned?<PinOff size={14}/>:<Pin size={14}/>,disabled:busy!==null},{value:'archive',label:'归档',icon:<Archive size={14}/>,disabled:busy!==null}]}
@@ -268,8 +273,8 @@ export function Sidebar({loadHelpContent,
             <SidebarGroup title="最近" expanded={recentOpen} onToggle={()=>setRecentOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu side="right" label="最近列表操作" value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'archived',label:'已归档会话'}]} onSelect={onOpenArchived}/>{filterMenu}<button className="sidebar-group__action" type="button" aria-label="开启新聊天" title="新聊天" onClick={onNewConversation}><SquarePen size={16}/></button></div>}>
             {dataState === "ready" && filteredRecent.length === 0 && <p className="sidebar-empty">{recentFilter==='chat'?'暂无聊天会话':recentFilter==='work'?'暂无工作会话':'暂无会话'}</p>}
             {filteredRecent.map(row=>conversationRow(row))}
-            {actionError&&!renaming&&<p role="alert" className="sidebar-empty sidebar-empty--error">{actionError}</p>}
             </SidebarGroup>
+            {actionError&&!renaming&&<p role="alert" className="sidebar-empty sidebar-empty--error">{actionError}</p>}
           </>}
         </div>
 

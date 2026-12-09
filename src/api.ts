@@ -24,6 +24,27 @@ export type {AIAdminUsage, AIUsageTotals} from './types';
 type AIRunSummary = {id:string; owner_name:string; title:string|null; work:boolean; status:TaskItem['status']; phase:string; native_status:string|null; stop_requested:number; queued_at:string|null; started_at:string|null; ended_at:string|null};
 export type AIQueueState = {running:number; queued:number; waiting:number; items:AIRunSummary[]; recent:AIRunSummary[]};
 export const fetchAdminAIConfig = (signal?: AbortSignal) => fetchJson<AIConfig>("/api/admin/ai-config", {signal});
+// This reader lives only as long as one administrator's settings dialog.
+export function createAIConfigReader() {
+  let entry: {request: Promise<AIConfig>; controller: AbortController; value?: AIConfig; expires: number} | undefined;
+  const snapshot = () => entry && Date.now() < entry.expires ? entry.value : undefined;
+  return {
+    snapshot,
+    read() {
+      if (entry && Date.now() < entry.expires) return entry.request;
+      const controller = new AbortController();
+      const request = fetchAdminAIConfig(controller.signal);
+      entry = {request, controller, expires: Infinity};
+      void request.then(value => {
+        if (entry?.request !== request) return;
+        entry.value = value;
+        entry.expires = Date.now() + 30_000;
+      }, () => {if (entry?.request === request) entry = undefined;});
+      return request;
+    },
+    clear() {entry?.controller.abort(); entry = undefined;},
+  };
+}
 export const saveAdminAIConfig = <K extends AIConfigSection>(section: K, revision: number, value: AIConfigValues[K]) => fetchJson<AIConfig[K]>(`/api/admin/ai-config/${section}`, workspaceJson('PUT', {revision, value}));
 export const saveAICredential = (key: string) => fetchJson<AIConfig['credential']>("/api/admin/ai-config/credential", workspaceJson('POST', {key}));
 export const testAIConnection = (model: string) => fetchJson<{ok: boolean; model: string}>("/api/admin/ai-config/test", workspaceJson('POST', {model}));
@@ -346,8 +367,8 @@ export function fetchMessages(conversationId: string, signal?: AbortSignal, acto
   return fetchJson<ConversationMessage[]>(`/api/conversations/${conversationId}/messages`, workspaceRead(signal, actor));
 }
 
-export function createProject(title: string, submissionKey?: string, actor?:string, appearance:Pick<Project,'icon'|'color'>={}): Promise<Project> {
-  return fetchJson<Project>("/api/projects", workspaceJson('POST', { title, submission_key: submissionKey, ...appearance }, actor));
+export function createProject(title: string, submissionKey?: string, actor?:string, options:Pick<Project,'icon'|'color'>&{instructions?:string}={}): Promise<Project> {
+  return fetchJson<Project>("/api/projects", workspaceJson('POST', { title, submission_key: submissionKey, ...options }, actor));
 }
 
 export function createConversation(
@@ -386,15 +407,6 @@ export function deleteConversation(conversation:Conversation,actor:string):Promi
 }
 export function updateConversation(conversation:Conversation,changes:ConversationUpdate,actor:string):Promise<Conversation> {
   return fetchJson(`/api/conversations/${conversation.id}`,workspaceJson('PATCH', {...changes,revision:conversation.revision}, actor));
-}
-
-export function setConversationProject(
-  conversationId: string,
-  projectId: string | null,
-  revision: number,
-  actor?:string,
-): Promise<Conversation> {
-  return fetchJson<Conversation>(`/api/conversations/${conversationId}`, workspaceJson('PATCH', { project_id: projectId, revision }, actor));
 }
 
 export function submitConversation(

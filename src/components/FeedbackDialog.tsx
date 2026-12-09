@@ -9,10 +9,12 @@ import { DiscardChangesDialog, useExitTransition, useUnloadGuard } from "./Inter
 import {WorkbenchOptionMenu} from "./WorkbenchMenus";
 import {SegmentedControl} from "./SegmentedControl";
 
+import {fetchJson,workspaceJson} from "../api";
+type Retest = {run_id:string;ended_at:string;answer:string;status_label:string;rules:string;evidence:Evidence};
 type Feedback = {
   id: string; owner_id: string; owner_name: string; kind: string; text: string;
   context: string; version: string; created_at: string; status: string; result: string;
-  evidence?:Evidence;evaluation?:Evaluation|null;
+  evidence?:Evidence;evaluation?:Evaluation|null;retest?:Retest|null;
   message_id?:string;answer?:string;question?:string;run_id?:string;files?:{id:string;path:string}[];
   result_at: string | null; revision: number; unread: boolean; has_image: boolean;
 };
@@ -20,12 +22,8 @@ type Feedback = {
 const statuses = ["待处理", "处理中", "已处理"];
 import {emptyFeedbackDraft,type FeedbackDraft} from "../appFeedback";
 const date = (value: string) => new Date(value).toLocaleString("zh-CN", { hour12: false });
-class FeedbackError extends Error { constructor(message: string, readonly status: number) { super(message); } }
-async function request<T>(path = "", method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/feedback${path}`, { method, signal, ...(body !== undefined ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) throw new FeedbackError(typeof data?.detail === "string" ? data.detail : "操作未完成，请稍后重试。", response.status);
-  return data as T;
+function request<T>(path = "", method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  return fetchJson<T>("/api/feedback"+path, {signal,...(body===undefined?{method}:workspaceJson(method,body))});
 }
 
 export function FeedbackDialog({ currentUser, chatEnabled, context, version, onClose, onUnreadChanged, draft, onDraftChange }: {
@@ -104,7 +102,7 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
   async function open(row: Feedback) {
     if (busyRef.current) return;
     const sequence = ++readSequence.current;
-    setExpected(row.evaluation?.expected??'');setSelected(answerTab?{...row,answer:undefined,question:undefined,evidence:undefined,files:undefined}:row); setStatus(row.status); setResult(row.result || ""); setError(""); setNotice(""); setView("detail");
+    setExpected('');setSelected(row); setStatus(row.status); setResult(row.result || ""); setError(""); setNotice(""); setView("detail");
     if(answerTab){try{const detail=await request<Feedback>(`/answers/${row.id}/detail`,"GET",undefined,lifetime.current?.signal);if(alive()&&sequence===readSequence.current){setSelected({...row,...detail});setExpected(detail.evaluation?.expected??'');}}catch(e){if(alive()&&sequence===readSequence.current){setSelected(null);setError((e as Error).message)}}return;}
     if (!row.unread) return;
     try {
@@ -115,13 +113,21 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
     } catch { if (alive() && sequence === readSequence.current) setError("未能标记已读，消息提醒已保留。"); }
   }
   useEffect(()=>{if(!answerTab||view!=="detail"||!selected)return;const id=selected.id,controller=new AbortController();
-    const recheck=()=>{void request<Feedback>(`/answers/${id}/detail`,"GET",undefined,controller.signal).catch(e=>{if(!controller.signal.aborted&&alive()&&e instanceof FeedbackError&&[401,403,404].includes(e.status)){setSelected(null);setRecords([]);setExpected('');setError(e.message);}})};
+    const recheck=()=>{void request<Feedback>(`/answers/${id}/detail`,"GET",undefined,controller.signal).catch(e=>{if(!controller.signal.aborted&&alive()&&[401,403,404].includes(e.status)){setSelected(null);setRecords([]);setExpected('');setError(e.message);}})};
     window.addEventListener('focus',recheck);return()=>{controller.abort();window.removeEventListener('focus',recheck)};
   },[answerTab,view,selected,alive]);
-  async function includeEvaluation(){
+  async function saveEvaluation(runId?:string){
     if(!selected||busyRef.current)return;busyRef.current=true;setBusy(true);setError('');
-    try{const value=await request<Evaluation>(`/answers/${selected.id}/evaluation`,'PUT',{expected},lifetime.current?.signal);if(alive()){setSelected({...selected,evaluation:value});setNotice('已纳入评测，尚未执行或判定通过。');}}
-    catch(e){if(alive()){if(e instanceof FeedbackError&&[401,403,404].includes(e.status)){setSelected(null);setExpected('');}setError((e as Error).message)}}
+    const path=`/answers/${selected.id}/evaluation`;
+    try{
+      if(runId){
+        const retest=await request<Retest>(path+'/run','PUT',{run_id:runId,included_at:selected.evaluation?.included_at},lifetime.current?.signal);
+        if(alive()){setSelected({...selected,retest});setNotice('已关联复测运行。');}
+      }else{
+        const value=await request<Evaluation>(path,'PUT',{expected},lifetime.current?.signal);
+        if(alive()){setSelected({...selected,evaluation:value,retest:null});setNotice('评测标准已保存。');}
+      }
+    }catch(e){if(alive()){if(([401,403].includes((e as {status:number}).status)||(!runId&&(e as {status:number}).status===404))){setSelected(null);setRecords([]);setExpected('');}setError((e as Error).message)}}
     finally{busyRef.current=false;if(alive())setBusy(false)}
   }
   async function chooseImage(file?: File) {
@@ -158,7 +164,7 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
       await refresh().catch(() => { if (alive()) setError("已保存，但列表刷新失败，请返回列表重试。"); });
     } catch (e) {
       if (!alive()) return;
-      if (e instanceof FeedbackError && e.status === 409 && selected) {
+      if ((e as {status?:number}).status === 409 && selected) {
         try { const rows = await refresh(); const latest = rows.find(row => row.id === selected.id); if (alive() && latest) setSelected(latest); } catch { /* Keep the original revision so another save cannot overwrite newer data. */ }
         if (!alive()) return;
         setError("该反馈已被其他管理员更新。你的输入已保留，请核对最新状态后再保存。");
@@ -201,7 +207,17 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
         {view === "detail" && selected && <>
           <div className="feedback-detail-heading"><strong>{selected.kind}</strong><span className="feedback-status" data-state={selected.status}>{selected.status}</span></div>
           <p className="feedback-meta">{selected.owner_name} · {date(selected.created_at)}</p><p className="feedback-text">{selected.text}</p>
-          {answerTab&&(selected.question==null||selected.answer==null?!error&&<WorkbenchLoading local title="正在读取回答…"/>:<><h3>对应问题</h3><p className="feedback-text">{selected.question}</p><h3>模型回答</h3><Suspense fallback={<p className="feedback-text">{selected.answer}</p>}><MessageBody content={selected.answer}/></Suspense>{selected.evidence&&<AnswerEvidence data={selected.evidence}/>}<form className="answer-evaluation" onSubmit={e=>{e.preventDefault();void includeEvaluation()}}><h3>业务评测</h3><p>{selected.evidence?.state==='complete'?'已有完整业务读取依据':'业务依据不完整，需人工核对'} · 回答正确性待复核</p><label htmlFor="evaluation-expected">期望答案或验收标准</label><textarea id="evaluation-expected" value={expected} disabled={busy} maxLength={2000} placeholder="填写应得到的结果与口径，不直接将差评当作标准答案。" onChange={e=>setExpected(e.target.value)}/><small>沿用本条反馈与原始回答，不新增数据访问权限。</small><button className="primary-button" disabled={busy||!expected.trim()||expected===selected.evaluation?.expected}>{busy?'正在保存…':selected.evaluation?'更新评测标准':'纳入评测'}</button>{selected.evaluation&&<small>已纳入评测 · 尚未执行</small>}</form>{selected.files?.length? <><h3>交付物</h3>{selected.files.map(f=><p key={f.id} className="feedback-context">{f.path}</p>)}</>:null}</>)}
+          {answerTab&&(selected.question==null||selected.answer==null?!error&&<WorkbenchLoading local title="正在读取回答…"/>:<><h3>对应问题</h3><p className="feedback-text">{selected.question}</p><h3>模型回答</h3><Suspense fallback={<p className="feedback-text">{selected.answer}</p>}><MessageBody content={selected.answer}/></Suspense>{selected.evidence&&<AnswerEvidence data={selected.evidence}/>}<form className="answer-evaluation" onSubmit={e=>{e.preventDefault();void saveEvaluation()}}><h3>业务评测</h3><p>{selected.evidence?.state==='complete'?'已有完整业务读取依据':'业务依据不完整，需人工核对'} · 回答正确性待复核</p><label htmlFor="evaluation-expected">期望答案或验收标准</label><textarea id="evaluation-expected" value={expected} disabled={busy} maxLength={2000} placeholder="写明期望结果、单位和口径。" onChange={e=>setExpected(e.target.value)}/><button className="primary-button" disabled={busy||!expected.trim()||expected===selected.evaluation?.expected}>{busy?'正在保存…':selected.evaluation?'更新评测标准':'纳入评测'}</button></form>
+          {selected.evaluation&&<section className="answer-evaluation"><h3>复测结果</h3>
+            {selected.retest?<><strong>{selected.retest.status_label}</strong><p>复测时间 {date(selected.retest.ended_at)}</p>
+              <small>运行编号 {selected.retest.run_id}</small><p className="feedback-text">{selected.retest.answer||'本次运行没有最终回答。'}</p>
+              <details><summary>核对规则明细</summary><p className="feedback-text">{selected.retest.rules}</p></details>
+              <AnswerEvidence data={selected.retest.evidence}/></>:<p>当前标准尚未关联复测运行。</p>}
+            <form onSubmit={e=>{e.preventDefault();const id=String(new FormData(e.currentTarget).get('run')??'').trim();if(id)void saveEvaluation(id)}}>
+              <label htmlFor="evaluation-run">授权执行记录中的复测运行编号</label>
+              <input id="evaluation-run" name="run" maxLength={100} required disabled={busy} />
+              <button className="secondary-button" disabled={busy||dirty}>核对并关联</button>
+            </form></section>}{selected.files?.length? <><h3>交付物</h3>{selected.files.map(f=><p key={f.id} className="feedback-context">{f.path}</p>)}</>:null}</>)}
           {selected.has_image && <a className="feedback-attachment" href={`/api/feedback/${encodeURIComponent(selected.id)}/image`} target="_blank" rel="noreferrer"><img src={`/api/feedback/${encodeURIComponent(selected.id)}/image`} alt="反馈截图" /></a>}
           <p className="feedback-context">{selected.context}{!answerTab && <> · 版本 {selected.version}</>}</p>
           {selected.result && <section className="feedback-result"><strong>处理结果</strong><p className="feedback-text">{selected.result}</p>{selected.result_at && <small>{date(selected.result_at)}</small>}</section>}

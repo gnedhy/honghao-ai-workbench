@@ -18,6 +18,7 @@ import { taskTitle } from "../taskPresentation";
 import type { KnowledgeItem, Section, TaskItem } from "../types";
 
 type ContextSidebarProps = {
+  statusContent?: React.ReactNode;
   section: Section;
   conversationTitle: string;
   onOpenNavigation?: () => void;
@@ -35,6 +36,7 @@ type ContextSidebarProps = {
 type Feedback = { section: Section; message: string } | null;
 
 export function ContextSidebar({
+  statusContent,
   section,
   conversationTitle,
   onOpenNavigation,
