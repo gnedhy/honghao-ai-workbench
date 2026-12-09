@@ -5,7 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from time import perf_counter
+from time import monotonic, perf_counter
 
 import httpx2
 from mcp_types import PaginatedRequestParams
@@ -150,6 +150,30 @@ async def connection_status(key: str, name: str, description: str, servers: dict
 
 def create_mcp_router(require_system_admin, current_user):
     router = APIRouter()
+    ttl = int(os.environ.get("HONGHAO_MCP_STATUS_TTL_SECONDS", "120"))
+    if ttl < 0:
+        raise ValueError("HONGHAO_MCP_STATUS_TTL_SECONDS must be non-negative")
+    cached: dict[str, tuple[float, dict]] = {}
+    probes: dict[str, asyncio.Task] = {}
+
+    async def refresh_employee_status(key, name, description, servers):
+        try:
+            result = await connection_status(key, name, description, servers)
+            public = {field: result[field] for field in ("name", "description", "state", "checked_at")}
+            cached[key] = (monotonic() + ttl, public)
+            return public
+        finally:
+            probes.pop(key, None)
+
+    async def employee_status(key, name, description):
+        previous = cached.get(key)
+        if previous and monotonic() < previous[0]:
+            return previous[1]
+        if key not in probes:
+            servers = configured_servers()
+            probes[key] = asyncio.create_task(refresh_employee_status(key, name, description, servers))
+        # A disconnected request must not cancel a probe shared with other employees.
+        return await asyncio.shield(probes[key])
 
     @router.get("/api/admin/mcp-connections")
     async def connections(request: Request, response: Response, service: str | None = None):
@@ -171,11 +195,9 @@ def create_mcp_router(require_system_admin, current_user):
         targets = [item for item in SERVERS if authorized(user, item[1])]
         if not status or not targets:
             return [{"name": name, "description": description} for _, name, description in targets]
-        servers = configured_servers()
-        results = await asyncio.gather(*(connection_status(*item, servers) for item in targets))
-        user = current_user(request)
-        return [{field: row[field] for field in ("name", "description", "state", "checked_at")}
-                for row in results if authorized(user, row["name"])]
+        results = await asyncio.gather(*(employee_status(*item) for item in targets))
+        user = current_user(request, revalidate=True)
+        return [row for row in results if authorized(user, row["name"])]
 
     @router.get("/api/mcp-connections/{service}/tables")
     async def tables(request: Request, response: Response, service: str):
