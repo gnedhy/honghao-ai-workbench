@@ -1,3 +1,4 @@
+import {formatDateTime} from "../formatDateTime";
 import {pollVisible} from '../pollVisible';
 import {useEffect, useRef, useState} from 'react';
 import {Check, ChevronRight, Circle, CircleAlert, LoaderCircle, PanelsTopLeft, UserRound} from 'lucide-react';
@@ -129,7 +130,7 @@ function McpDiagnostics({owner}:{owner:string}) {
           const Icon = row.name === 'CRM' ? UserRound : PanelsTopLeft;
           return <button className="skills-row" key={row.name} onClick={() => setDetail(row.name)}>
             <span className="skills-icon"><Icon size={20} aria-hidden="true"/></span>
-            <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description} · {new Date(row.checked_at).toLocaleTimeString()}</small></span>
+            <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description} · {formatDateTime(row.checked_at)}</small></span>
             <span className="plugin-prepare">{row.tools && row.tools.length + ' 个工具'}</span>
             <Status text={checking(row) ? '检测中' : states[row.state]}/>
             <ChevronRight size={16} aria-hidden="true"/>
@@ -138,7 +139,7 @@ function McpDiagnostics({owner}:{owner:string}) {
     {detail && <Drawer title={detail.name + ' 连接详情'} className="skill-detail" onClose={() => setDetail(null)}>
       <div className="skills-heading"><div className="mcp-heading"><h2><Status text={checking(detail) ? '检测中' : states[detail.state]}/></h2>
           <button className="secondary-button" disabled={!!loading} onClick={() => run.current(detail.name)}>重新测试</button></div>
-        <p>{detail.message}</p><p>上次检测 {new Date(detail.checked_at).toLocaleString()}</p>
+        <p>{detail.message}</p><p>上次检测 {formatDateTime(detail.checked_at)}</p>
       </div>
       <section className="skill-package mcp-tests">
         <details key={failed} open={!!failed}>

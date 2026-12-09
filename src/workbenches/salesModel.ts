@@ -1,3 +1,4 @@
+import {formatDateTime} from "../formatDateTime.ts";
 export type Mode = "domestic_direct" | "domestic_intermediary" | "export_direct" | "export_intermediary";
 export const modes: Record<Mode,string> = {domestic_direct:"国内直接厂",domestic_intermediary:"国内中间商",export_direct:"外贸直接厂",export_intermediary:"外贸中间商"};
 export const reasons = ["客户现用价格","产品功能溢价","高浓／开稀价格对照","其他客户常规售价","客户议价","其他"];
@@ -53,7 +54,7 @@ export function quoteTrendPoints(records: Quote[], productId: string, mode: Mode
  return records.filter(row => row.product_id === productId && row.mode === mode && row.created_at.slice(0, 10) >= start && row.created_at.slice(0, 10) <= end)
   .sort((a, b) => a.created_at.localeCompare(b.created_at))
   .map(row => ({
-   date: new Date(row.created_at).toLocaleString("zh-CN", {month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}),
+   date: formatDateTime(row.created_at),
    reference: price(row.item.result?.normal_price),
    adopted: price(row.item.final_price),
   }))

@@ -1,3 +1,4 @@
+import {formatDateTime} from "../formatDateTime.ts";
 import {selectedSalesProducts} from "./salesReads";
 import { useEffect, useRef, useState } from "react";
 import { fetchJson } from "../api";
@@ -67,7 +68,7 @@ export function useSalesQuoteSession({products,catalog,existing,accessLevel,onCh
     const pending=pendingWrite.current;current=await write(pending);
     if(pending.stage==="calculate"&&pending.fingerprint===fingerprint){await finishSave(current);return;}
    }
-   if(!current) current=await write({path:"/batches",body:{request_id:createClientId(),name:`${customer.name.trim()} 报价 ${new Date().toLocaleString("zh-CN",{hour12:false})}`,mode},method:"POST",fingerprint,stage:"create"});
+   if(!current) current=await write({path:"/batches",body:{request_id:createClientId(),name:`${customer.name.trim()} 报价 ${formatDateTime(new Date())}`,mode},method:"POST",fingerprint,stage:"create"});
    const prior=savedDraft.current;
    const saved=prior?.id===current.id&&prior.revision===current.revision&&prior.fingerprint===fingerprint?current:await write({path:`/batches/${current.id}/draft`,body:{request_id:createClientId(),revision:current.revision,name:current.name,mode,customer_name:customer.name,customer_code:customer.code.trim(),uncoded:!customer.code.trim(),salesperson:customer.salesperson,items:quoteDraftItems(current.items,items)},method:"PUT",fingerprint,stage:"draft"});
    const ids=pendingProductIds(items);

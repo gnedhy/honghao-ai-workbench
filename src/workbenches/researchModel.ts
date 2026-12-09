@@ -19,7 +19,7 @@ export const request = <T,>(url: string, method: string, body: unknown) => fetch
 export const cost = (value: string | null | undefined) => { const text = numberText(value); return text === "—" ? text : `¥${text}`; };
 export {numberText, yieldValue, yieldText} from "./researchAnalytics";
 export const yieldBasis: Record<string,string> = {user_confirmed:"业务确认指定",manual_edit:"编辑时调整",bom_ratio_sum:"BOM明细比例合计"};
-export const date = (value?: string) => value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
+export {formatDateTime as date} from "../formatDateTime.ts";
 export const formulaVersionLabel = (row: Product) => row.lifecycle === "draft" || !row.revision ? "新配方 · 尚未启用" : `${row.lifecycle === "inactive" ? "已停用 · " : ""}配方 v${row.revision}`;
 export const lineCount = (row: Product) => Array.isArray(row.lines) ? row.lines.length : row.lines;
 export const errorText = (error: unknown) => error instanceof Error ? error.name === "TimeoutError" ? "数据读取超过15秒，请重试。" : error.message : "操作未完成，请重试。";
