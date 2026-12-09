@@ -23,7 +23,7 @@ button.card[aria-selected="true"] .label { color:rgb(var(--c-on-surface)); font:
 button.card:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline:2px solid rgb(var(--c-on-primary-tint)); outline-offset:2px; }
 button.card:disabled { cursor:default; }
 .label { grid-column:1/-1; color:rgb(var(--c-on-surface-variant)); font:var(--type-label-sm); }
-.amount { font:var(--type-mono-sm); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.amount { font:var(--type-headline-lg); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .amount :is(strong,span) { color:inherit; font:inherit; }
 .unit { align-self:end; color:rgb(var(--c-on-surface-variant)); font:var(--type-label-sm); white-space:nowrap; }
 .description { margin-top:var(--space-2); font:var(--type-body-sm); }

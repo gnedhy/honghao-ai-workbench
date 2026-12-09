@@ -81,7 +81,7 @@
 .resultHead button svg { transition: transform 120ms ease-out; }
 .resultHead button[aria-expanded="true"] svg { transform: rotate(180deg); }
 .resultValueRow { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--space-1_5) var(--space-3); margin-top:var(--space-1); }
-.result > strong, .resultValueRow > strong { display: block; margin-top: var(--space-1); font: var(--type-mono-sm); font-variant-numeric: tabular-nums; }
+.result > strong, .resultValueRow > strong { display: block; margin-top: var(--space-1); font: var(--type-display-md); font-variant-numeric: tabular-nums; }
 .resultValueRow > strong { margin-top:0; }
 .result > strong small, .resultValueRow > strong small { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
 .resultDifference { display:inline-flex; align-items:baseline; gap:var(--space-1); min-width:0; max-width:100%; margin-left:auto; color:rgb(var(--c-on-surface-variant)); font:var(--type-label-sm); }

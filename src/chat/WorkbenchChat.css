@@ -29,7 +29,7 @@
 .workbench-new,.workbench-chat-suggestions button{display:flex;align-items:center;gap:var(--space-1_5);border-radius:var(--radius-default);padding:var(--space-1_5) var(--space-2_5);cursor:pointer}
 .workbench-new{font:var(--type-body-sm);background:transparent}.workbench-new:disabled{opacity:.45;cursor:default}.workbench-new:enabled:hover,.workbench-chat-suggestions button:hover{background:rgb(var(--c-surface-container))}
 .workbench-chat-header .segmented-control__item { min-width: 48px; padding-inline: var(--space-2); }
-.workbench-chat-suggestions{display:flex;flex-wrap:wrap;gap:var(--space-1_5)}.workbench-chat-suggestions button{background:rgb(var(--c-surface-container-low));font:var(--type-body-sm)}
+.workbench-chat-suggestions{display:flex;flex-wrap:wrap;gap:var(--space-1_5)}.workbench-chat-suggestions button{min-height:var(--control-md);height:var(--control-md);padding-block:0;background:rgb(var(--c-surface-container-low));font:var(--type-body-sm)}
 .workbench-recent{width:100%;text-align:left;color:rgb(var(--c-on-surface-variant));font:var(--type-body-sm)}
 .workbench-recent summary{width:max-content;cursor:pointer}
 .workbench-recent>div{display:grid;max-height:135px;overflow:auto;margin-top:var(--space-1)}
