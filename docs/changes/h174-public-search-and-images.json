@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "服务器现役版本 h174-licensed-image-search：聊天公开联网检索与链接读取、回答前显示来源、对话中查找和追问公开图片、推理强度拖动条、发送后即时反馈、会话侧栏标明已引用数据源。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/ai_control.py",
+    "api/answer_evidence.py",
+    "api/codex_runtime.py",
+    "api/image_catalogues.py",
+    "api/main.py",
+    "api/native_sources.py",
+    "api/public_images.py",
+    "api/web_tools.py",
+    "src/api.ts",
+    "src/chat/AnswerEvidence.tsx",
+    "src/chat/ConversationStatus.tsx",
+    "src/chat/MessageBody.tsx",
+    "src/chat/ModelSelection.tsx",
+    "src/chat/RunActivity.tsx",
+    "src/components/AIConfigSettings.tsx",
+    "src/components/ContextSidebar.tsx",
+    "src/components/WorkbenchMenus.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx",
+    "src/chat/ModelSelection.tsx",
+    "src/chat/AnswerEvidence.tsx",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "公开联网与图片检索只读取公开网页；推理档位仍受管理员授权范围限制，员工与管理员同一规则。",
+  "data": "不写业务数据；公开图片保留原始链接、来源与授权信息，不存储图片本体。",
+  "lifecycle": "提问时按需检索公开新闻或图片，回答前列出来源，可连续追问或替换图片。",
+  "exits": "检索失败、无授权或无合适结果时明确说明，不猜测图片或来源。",
+  "compatibility": "无数据库迁移；历史消息缺少联网引用字段时按原样展示。",
+  "recovery": "回滚到 3441fa3 对应程序即可，无需处理数据。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_public_images.py::test_public_image_wire_data_and_followup",
+      "tests/test_public_images.py::test_source_license_and_media_host_are_bound",
+      "tests/test_public_images.py::test_empty_failure_and_missing_rights"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-chat-work-draft-and-real-history",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      },
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "ai-config-budget-conflict-and-queue-draft",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}
