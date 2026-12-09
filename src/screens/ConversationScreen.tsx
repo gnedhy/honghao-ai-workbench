@@ -1,5 +1,6 @@
 import {createPortal} from 'react-dom';
 import {SessionStatus,ProjectDetails,type WorkInspectorControls} from '../chat/WorkInspector';
+import {useAnswerSourceCache} from '../chat/useAnswerSourceCache';
 import {useReplyContext} from '../chat/useHandoff';
 import {ReplySource} from '../chat/ReplySource';
 import {ModuleAccess} from '../moduleAccess';
@@ -44,6 +45,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   workspace:ReturnType<typeof useChatWorkspace>;task:TaskItem|null;tasks:TaskItem[];tasksEnabled:boolean;onTaskChange:(id:string)=>void;onAccessLost:()=>void;
 }) {
   const access=useContext(ModuleAccess);
+  const sourceCache=useAnswerSourceCache(ownerId,conversationId,grantKey,inspector?.scopes,workspace.handleLost);
   const {messagesState,projectAssociation}=workspace;
   const panel=useRef<HTMLElement>(null);
   const presentation=workbenchChat?.presentation;
@@ -186,7 +188,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
       tabs={view==='new'?<SegmentedControl value={mode} options={tasksEnabled?['聊天','工作']:['聊天']} disabled={changing||messagesState!=='ready'} onChange={onModeChange} label="会话模式"/>:undefined}/>}
     {inspector?.target&&createPortal(<div className="work-inspector" key={grantKey+ownerId+conversationId} role="region" aria-label={inspector.tab+'内容'}>
       <div className="inspector-mobile-tabs"><SegmentedControl label="右栏页签" value={chrome.contextOpen?inspector.tab:null} options={['会话状态','项目详情'] as const} onChange={inspector.select}/></div>
-      {inspector.tab==='会话状态'?<SessionStatus mode={mode} owner={ownerId} messages={messages} messageState={messagesState} scopes={inspector.scopes} mcp={access.mcp}
+      {inspector.tab==='会话状态'?<SessionStatus mode={mode} sourceCache={sourceCache} owner={ownerId} messages={messages} messageState={messagesState} scopes={inspector.scopes} mcp={access.mcp}
         task={task} project={projectTitle} taskProject={frozenTitle} context={context} percent={usedPercent}/>:
         <ProjectDetails owner={ownerId} projects={projects} projectId={projectId} tasks={workspace.tasks} tasksReady={tasksEnabled&&workspace.taskState==='ready'}
           locked={readonly||projectAssociation.busy||changing} onProject={onProjectChange} onTask={inspector.onTask} onCreate={inspector.onCreate}/>}

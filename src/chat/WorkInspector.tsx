@@ -8,6 +8,7 @@ import {formatDateTime} from '../formatDateTime';
 import {taskStatusLabel} from '../taskPresentation';
 import type {ConversationMessage,Project,TaskItem} from '../types';
 import type {Evidence} from './AnswerEvidence';
+import type {AnswerSourceCache} from './useAnswerSourceCache';
 import {Status,states} from './McpStatus';
 import './WorkInspector.css';
 
@@ -28,29 +29,18 @@ function TaskState({task}:{task:TaskItem}){
   return <span className={'task-status task-status--'+task.status}>{taskStatusLabel(task.status)}</span>;
 }
 
-function Sources({owner,ids,scopes,messageState}:{owner:string;ids:string;scopes:Scope[];messageState:string}){
-  const [result,setResult]=useState<{ids:string;scopes:Set<Scope>;failed:boolean}|null>(null);
+function Sources({cache,ids,scopes,messageState}:{cache:AnswerSourceCache;ids:string;scopes:Scope[];messageState:string}){
+  const available=messageState==='ready'&&scopes.length>0;
+  const [result,setResult]=useState<{cache:AnswerSourceCache;ids:string;scopes:Set<Scope>;failed:boolean}|null>(null);
   useEffect(()=>{
-    if(!ids)return;
+    if(!ids||!available)return;
     const controller=new AbortController();
-    async function read(){
-      const scopes=new Set<Scope>();
-      let failed=false;
-      const answers:string[]=JSON.parse(ids);
-      for(let i=0;i<answers.length&&!controller.signal.aborted;i+=4){
-        await Promise.all(answers.slice(i,i+4).map(async id=>{
-          try{
-            const data=await fetchJson<Evidence>('/api/feedback/answers/'+encodeURIComponent(id)+'/evidence',{signal:controller.signal,headers:workspaceHeaders(owner)});
-            for(const source of data.sources)scopes.add(source.scope);
-          }catch{failed=true;}
-        }));
-      }
-      if(!controller.signal.aborted)setResult({ids,scopes,failed});
-    }
-    void read();
+    void cache.summarize(JSON.parse(ids),controller.signal).then(summary=>{
+      if(!controller.signal.aborted)setResult({cache,ids,...summary});
+    });
     return ()=>controller.abort();
-  },[ids,owner]);
-  const current=result?.ids===ids?result:null;
+  },[ids,cache,available]);
+  const current=available&&result?.ids===ids&&result.cache===cache?result:null;
   return <Card title="会话数据源">{scopes.length?scopes.map(scope=>{
     const used=current?.scopes.has(scope);
     const label=used?'已引用':messageState==='error'||current?.failed?'暂时无法读取':messageState!=='ready'||ids&&!current?'正在读取…':'未引用';
@@ -73,8 +63,8 @@ function Connections({owner}:{owner:string}){
     <time dateTime={row.checked_at}>{formatDateTime(row.checked_at)}</time>
   </div>):<p>{failed?'暂时无法检测':rows?'暂无可用连接':'正在检测…'}</p>}</Card>;
 }
-export function SessionStatus({mode,owner,messages,messageState,scopes,mcp,task,project,taskProject,context,percent}:{
-  mode:'工作'|'聊天';owner:string;messages:ConversationMessage[];messageState:string;scopes:Scope[];mcp:boolean;task:TaskItem|null;
+export function SessionStatus({mode,owner,sourceCache,messages,messageState,scopes,mcp,task,project,taskProject,context,percent}:{
+  mode:'工作'|'聊天';owner:string;sourceCache:AnswerSourceCache;messages:ConversationMessage[];messageState:string;scopes:Scope[];mcp:boolean;task:TaskItem|null;
   project?:string;taskProject?:string;context:ConversationExecution['context_usage'];percent:number;
 }){
   const answers=messages.filter(row=>row.role==='assistant'&&row.business_evidence).map(row=>row.id);
@@ -82,7 +72,7 @@ export function SessionStatus({mode,owner,messages,messageState,scopes,mcp,task,
     <Card title="当前会话"><Row label="会话项目">{project??'未关联项目'}</Row><Row label="提交模式">{mode}</Row></Card>
     {mode==='工作'&&<Card title="当前任务">{task?<><Row label="目标">{task.objective}</Row><Row label="状态"><TaskState task={task}/></Row>
       <Row label="任务归属">{taskProject??'未关联项目'}</Row><Row label="最近运行">{task.latest_run?<span className="inspector-run">已有运行记录</span>:'尚未运行'}</Row></>:<p>暂无任务</p>}</Card>}
-    <Sources owner={owner} ids={answers.length?JSON.stringify(answers):''} messageState={messageState} scopes={scopes}/>
+    <Sources cache={sourceCache} ids={answers.length?JSON.stringify(answers):''} messageState={messageState} scopes={scopes}/>
     {mcp&&<Connections owner={owner}/>}
     <Card title="上下文用量">{context&&context.window_tokens>0?<><span className="inspector-usage">{context.used_tokens.toLocaleString('zh-CN')} Token · {percent}%</span>
       <progress max={100} value={percent} aria-label="上下文用量"/></>:<p>尚无运行</p>}</Card>
