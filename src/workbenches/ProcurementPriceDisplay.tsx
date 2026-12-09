@@ -14,6 +14,6 @@ export function Price({ value, strong = false }: { value?: string | null; strong
   const numeric = value.trim() !== "" && Number.isFinite(Number(value));
   return <Tag title={numeric ? price(value) : value}>{numeric ? `¥${priceFormatter.format(Number(value))}` : value}</Tag>;
 }
-export function formatPriceDate(value: string) { return value.slice(0, 10).replaceAll("-", "."); }
+export function formatPriceDate(value: string) { return value.slice(0, 10); }
 
-export function shortDate(value: string) { return new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" }).format(new Date(value)); }
+export const shortDate = formatPriceDate;

@@ -1,3 +1,5 @@
+import {PrimaryTrendArea} from "../components/PrimaryTrendArea";
+import {formatDateTime} from "../formatDateTime.ts";
 import {readChartTheme} from "../chartTheme";
 import {LedgerPagination} from "../components/LedgerPagination";
 import {fetchProcurementOverviewCompact,fetchProcurementSummary} from "./procurementReads";
@@ -7,7 +9,7 @@ import {dailyProcurementOverview, isDailyMaterial} from "../materialVisibility";
 import { ProcurementMaterials } from "./ProcurementMaterials";
 import { useUnsavedChanges } from "../components/Interaction";
 import { ProcurementMaterialDrawer } from "./ProcurementMaterialDrawer";
-import { ReadOnlyMaterialDrawer, ChartEmpty, ChangePrices, Price, price, formatDate, formatShanghaiDateTime, formatPriceDate, shortDate, focusWithoutScroll, recordDialogKeys, updateEventLabel} from "./ProcurementMaterialView";
+import { ReadOnlyMaterialDrawer, ChartEmpty, ChangePrices, Price, price, formatPriceDate, shortDate, focusWithoutScroll, recordDialogKeys, updateEventLabel} from "./ProcurementMaterialView";
 import { ReasonSelect } from "./procurementPriceEditing";
 import {EmptyState,  DashboardPanel, WorkbenchLoading } from "../components/WorkbenchLayout";
 import { DecimalInput } from "../components/DecimalInput";
@@ -19,7 +21,7 @@ import { RecordFilters } from "../components/RecordFilters";
 import { createPortal } from "react-dom";
 import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Clock3, Download, FileText, FileUp, History, PackageCheck, RefreshCw, TrendingDown, TrendingUp, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fetchJson, createProcurementMaterial, cancelProcurementSchedule, confirmProcurementImport, fetchProcurementBatch, previewProcurementImport, publishProcurementUpdate} from "../api";
 import type { ProcurementBatchDetail, ProcurementImportPreview, ProcurementOverview, ProcurementPage, ProcurementUpdate} from "../types";
 import { type PriceSeries, buildRangeDistribution, buildPublishedPriceMovement, buildVersionMovers, focusedTrendAxis, moverDateRange, sortBatchPrices } from "./procurementAnalytics";
@@ -201,7 +203,7 @@ function PriceTrendPanel({ userId, data, className = "" }: { userId:string; data
 
   return <DashboardPanel className={`${styles.dashboardPanel} ${styles.trendPanel}${className ? ` ${className}` : ""}`}>
     <div className={styles.panelHeading}><div><span>历史价格记录</span><h2>原料价格走势</h2></div><div className={styles.chartActions}><PriceDateRangeMenu label="走势日期范围" period={period} range={range} onChange={setPeriod} /><TrendMaterialMenu materials={candidates} selected={selectedMaterial} onSelect={setSelectedMaterial} onSearch={setSearch} loading={!options&&!optionError} error={optionError} onRetry={()=>setRetryOptions(value=>value+1)} /></div></div>
-    {options!==null&&!candidates.length ? <ChartEmpty title="当前没有可查看的原料" detail="新增原料或调整可见范围后可再查看。" /> : failed||optionError ? <ChartEmpty error title="价格历史暂时不可用" detail="稍后重新进入该页面。" /> : waiting || history === null ? <WorkbenchLoading local title="正在读取采购价格趋势" /> : trend.length < 2 ? <ChartEmpty title="暂无可比较周期" detail="至少需要两期单值价格才会生成趋势线。" /> : <div className={styles.lineChart} aria-label={`${selectedMaterial}价格趋势`}><ResponsiveContainer width="100%" height="100%"><LineChart data={trend} accessibilityLayer margin={{ top: 8, right: 12,bottom:4,left:0 }}><CartesianGrid stroke={chart.grid} vertical={false} /><XAxis dataKey="recordedAt" tickFormatter={shortDate} tick={chart.tick} axisLine={false} tickLine={false} /><YAxis domain={axis.domain} ticks={axis.ticks} interval="preserveStartEnd" minTickGap={6} tickFormatter={value => Number(value).toFixed(2)} tick={chart.tick} axisLine={false} tickLine={false} width={52} /><Tooltip labelFormatter={(value) => formatPriceDate(String(value))} formatter={(value) => [price(String(value)), "行情价格"]} /><Line type="monotone" dataKey="value" stroke={chart.line} strokeWidth={2} dot={{ r: 3, fill: chart.point, strokeWidth: 2 }} activeDot={{ r: 4 }} /></LineChart></ResponsiveContainer></div>}
+    {options!==null&&!candidates.length ? <ChartEmpty title="当前没有可查看的原料" detail="新增原料或调整可见范围后可再查看。" /> : failed||optionError ? <ChartEmpty error title="价格历史暂时不可用" detail="稍后重新进入该页面。" /> : waiting || history === null ? <WorkbenchLoading local title="正在读取采购价格趋势" /> : trend.length < 2 ? <ChartEmpty title="暂无可比较周期" detail="至少需要两期单值价格才会生成趋势线。" /> : <div className={styles.lineChart} aria-label={`${selectedMaterial}价格趋势`}><ResponsiveContainer width="100%" height="100%"><ComposedChart data={trend} accessibilityLayer margin={{ top: 8, right: 12,bottom:4,left:0 }}><CartesianGrid stroke={chart.grid} vertical={false} /><XAxis dataKey="recordedAt" tickFormatter={shortDate} tick={chart.tick} axisLine={false} tickLine={false} /><YAxis domain={axis.domain} ticks={axis.ticks} interval="preserveStartEnd" minTickGap={6} tickFormatter={value => Number(value).toFixed(2)} tick={chart.tick} axisLine={false} tickLine={false} width={52} /><Tooltip labelFormatter={(value) => formatPriceDate(String(value))} formatter={(value) => [price(String(value)), "行情价格"]} /><PrimaryTrendArea type="monotone" dataKey="value" stroke={chart.primary} strokeWidth={2} dot={{ r: 3, fill: chart.point, strokeWidth: 2 }} activeDot={{ r: 4 }} /></ComposedChart></ResponsiveContainer></div>}
   </DashboardPanel>;
 }
 
@@ -227,6 +229,7 @@ function Dashboard({ userId, data, newsCache, onOpenUpdate }: { userId:string; d
 
 
 function PriceDistributionPanel({ data }: { data: ProcurementOverview }) {
+  const chart = readChartTheme();
   const { period, range, setPeriod } = usePriceDateRange(data.batches);
   const [movement,setMovement]=useState<(Omit<NonNullable<ReturnType<typeof buildRangeDistribution>>,"ranked">&{surge:number})|null>(null);
   const [loading,setLoading]=useState(true),[failed,setFailed]=useState(false);
@@ -237,9 +240,9 @@ function PriceDistributionPanel({ data }: { data: ProcurementOverview }) {
   },[range.start,range.end,data.batches]);
   const surgeCount=movement?.surge??0;
   const pieData = [
-    { name: "大幅上涨", value: surgeCount, color: "#d03730" }, // ds-allow: 保留采购分布图的分类色。
-    { name: "上涨", value: (movement?.counts.rising ?? 0) - surgeCount, color: "#c97732" }, // ds-allow: 保留采购分布图的分类色。
-    { name: "下降", value: movement?.counts.falling ?? 0, color: "#3f7d68" }, // ds-allow: 保留采购分布图的分类色。
+    { name: "大幅上涨", value: surgeCount, color: chart.rise },
+    { name: "上涨", value: (movement?.counts.rising ?? 0) - surgeCount, color: `color-mix(in srgb, ${chart.rise} 65%, transparent)` },
+    { name: "下降", value: movement?.counts.falling ?? 0, color: chart.fall },
     { name: "持平", value: movement?.counts.stable ?? 0, color: "#587694" }, // ds-allow: 保留采购分布图的分类色。
     { name: "无期初价", value: movement?.counts.first ?? 0, color: "#8b99a6" }, // ds-allow: 保留采购分布图的分类色。
     { name: "缺价", value: movement?.counts.unavailable ?? 0, color: "#d7dbde" }, // ds-allow: 保留采购分布图的分类色。
@@ -403,7 +406,7 @@ function PriceHistory({ published }: { published: ProcurementOverview["batches"]
       <i aria-hidden="true" />
       <button type="button" aria-label={`v${row.version} · 价格日期 ${row.price_date || "未记录"}`} onClick={event => { trigger.current = event.currentTarget; setSelected(row.id); }}>
         <span className={styles.historyDate}><strong>{row.price_date ? formatPriceDate(row.price_date) : "日期未记录"}</strong>{row.status === "active" && <em>当前生效</em>}</span>
-        <span className={styles.historySource}><strong>v{row.version}{row.revision_note ? " · 库存资料已修订" : ""}</strong><small>{row.comparison?.added_material_ids?.length ? `补充 ${row.comparison.added_material_ids.length} 项原料价格` : `覆盖 ${row.item_count} 项`} · {row.status === "active" ? "当前生效" : "历史版本"} · {row.provenance ? "历史迁入 · 原表未记录启用时间" : `启用 ${formatShanghaiDateTime(row.activated_at ?? row.published_at)} · ${row.published_by_name ?? "未记录启用人"}`}</small>{row.provenance && <small>本期已报 {row.provenance.reported_count} · 本期未报 {row.item_count-row.provenance.reported_count}（此前有价则沿用）</small>}</span>
+        <span className={styles.historySource}><strong>v{row.version}{row.revision_note ? " · 库存资料已修订" : ""}</strong><small>{row.comparison?.added_material_ids?.length ? `补充 ${row.comparison.added_material_ids.length} 项原料价格` : `覆盖 ${row.item_count} 项`} · {row.status === "active" ? "当前生效" : "历史版本"} · {row.provenance ? "历史迁入 · 原表未记录启用时间" : `启用 ${formatDateTime(row.activated_at ?? row.published_at)} · ${row.published_by_name ?? "未记录启用人"}`}</small>{row.provenance && <small>本期已报 {row.provenance.reported_count} · 本期未报 {row.item_count-row.provenance.reported_count}（此前有价则沿用）</small>}</span>
         <VersionSummary comparison={row.comparison} />
         <ChevronRight size={18} aria-hidden="true" />
       </button>
@@ -448,10 +451,10 @@ function Batches({ data, onRefresh, onNotice, onOpenUpdate }: { data: Procuremen
   };
   return <section className={`${styles.section} ${styles.subpageSection}`}><div className={`${styles.sectionHeading} ${styles.ledgerHeading}`}><div><h2>价格历史</h2><p className={styles.sectionDescription}>查看价格版本，以及各版本的价格变化与修改过程。</p></div></div>
     {data.current_update?.status === "revalidation_required" && <div className={styles.ledgerSchedule}><AlertTriangle size={16} /><span>{formatPriceDate(data.current_update.price_date)} 排期需要重新确认，暂不自动启用。</span><button type="button" onClick={onOpenUpdate}>前往台账重新确认</button></div>}
-    {scheduled && <div className={styles.ledgerSchedule}><Clock3 size={16} /><span>待启用 · 价格日期 {formatPriceDate(scheduled.price_date)} · 将于 {formatShanghaiDateTime(scheduled.activate_at)} 启用</span><button ref={scheduleTrigger} type="button" onClick={() => setScheduleOpen(true)}>查看排期</button></div>}
+    {scheduled && <div className={styles.ledgerSchedule}><Clock3 size={16} /><span>待启用 · 价格日期 {formatPriceDate(scheduled.price_date)} · 将于 {formatDateTime(scheduled.activate_at)} 启用</span><button ref={scheduleTrigger} type="button" onClick={() => setScheduleOpen(true)}>查看排期</button></div>}
     <PriceHistory published={data.batches} />
     {scheduleOpen && scheduled && <div className={`${styles.drawerLayer} ${scheduleClosing ? styles.closing : ""}`} onKeyDown={recordDialogKeys} onMouseDown={event => { if (event.target === event.currentTarget) closeSchedule(); }}><aside className={styles.drawer} role="dialog" aria-modal="true" aria-label="待启用排期"><header className={styles.drawerHeader}><h2>待启用排期</h2><button ref={focusWithoutScroll} className="icon-button" type="button" aria-label="关闭详情" onClick={closeSchedule}><X size={18} /></button></header><div className={styles.drawerBody}><p>启用前，行情价格保持不变。</p>
-    {scheduled && <div className={styles.scheduledCard}><Clock3 size={18} /><span><strong>待启用：{formatPriceDate(scheduled.price_date)}</strong><small>{formatShanghaiDateTime(scheduled.activate_at)} · {scheduled.summary.coverage_count} 项原料</small></span><em>定时启用</em>{data.capabilities?.can_activate && <label><input value={cancelReason} maxLength={200} onChange={(event) => setCancelReason(event.target.value)} placeholder="撤销原因（4–200字）" /><button className="secondary-button" type="button" disabled={busy || cancelReason.trim().length < 4} onClick={() => void cancel(false)}>撤销排期</button><button className="secondary-button" type="button" disabled={busy || cancelReason.trim().length < 4} onClick={() => void cancel(true)}>撤销并复制草稿</button></label>}</div>}
+    {scheduled && <div className={styles.scheduledCard}><Clock3 size={18} /><span><strong>待启用：{formatPriceDate(scheduled.price_date)}</strong><small>{formatDateTime(scheduled.activate_at)} · {scheduled.summary.coverage_count} 项原料</small></span><em>定时启用</em>{data.capabilities?.can_activate && <label><input value={cancelReason} maxLength={200} onChange={(event) => setCancelReason(event.target.value)} placeholder="撤销原因（4–200字）" /><button className="secondary-button" type="button" disabled={busy || cancelReason.trim().length < 4} onClick={() => void cancel(false)}>撤销排期</button><button className="secondary-button" type="button" disabled={busy || cancelReason.trim().length < 4} onClick={() => void cancel(true)}>撤销并复制草稿</button></label>}</div>}
     </div></aside></div>}
   </section>;
 }
@@ -475,8 +478,8 @@ function PublishedBatchDrawer({ batchId, onClose }: { batchId: string; onClose: 
   return <PriceRecordDrawer fixedBody title={detail ? `价格基线 v${detail.version}` : "价格基线详情"} label="价格基线详情" loading={!detail} failed={failed} onClose={onClose}>
     {detail && <>
       <div className={styles.versionOverview}><VersionSummary comparison={detail.comparison} hideZeroFirst /></div>
-      <div className={styles.detailMetrics}><div><span>价格日期</span><strong>{detail.price_date ? formatPriceDate(detail.price_date) : "—"}</strong></div><div><span>启用时间</span><strong>{detail.provenance ? "原表未记录" : formatDate(detail.activated_at ?? detail.published_at)}</strong></div><div><span>{additions?.length ? "本次补充" : "原料数量"}</span><strong>{additions?.length || detail.item_count}</strong></div><div><span>版本状态</span><strong>{detail.status === "active" ? "当前生效" : "历史版本"}</strong></div></div>
-      <p className={styles.batchMeta}>{detail.provenance ? `历史迁入 · ${detail.provenance.filename} · 迁入操作人 ${detail.provenance.imported_by} · 迁入时间 ${formatShanghaiDateTime(detail.provenance.imported_at)}；原表未记录历史启用人及逐次修改。` : `${detail.source_name ?? "未记录来源"} · 启用人 ${detail.published_by_name ?? "未记录"}${detail.activation_mode === "scheduled" ? " · 系统定时启用" : ""}`}</p>
+      <div className={styles.detailMetrics}><div><span>价格日期</span><strong>{detail.price_date ? formatPriceDate(detail.price_date) : "—"}</strong></div><div><span>启用时间</span><strong>{detail.provenance ? "原表未记录" : formatDateTime(detail.activated_at ?? detail.published_at)}</strong></div><div><span>{additions?.length ? "本次补充" : "原料数量"}</span><strong>{additions?.length || detail.item_count}</strong></div><div><span>版本状态</span><strong>{detail.status === "active" ? "当前生效" : "历史版本"}</strong></div></div>
+      <p className={styles.batchMeta}>{detail.provenance ? `历史迁入 · ${detail.provenance.filename} · 迁入操作人 ${detail.provenance.imported_by} · 迁入时间 ${formatDateTime(detail.provenance.imported_at)}；原表未记录历史启用人及逐次修改。` : `${detail.source_name ?? "未记录来源"} · 启用人 ${detail.published_by_name ?? "未记录"}${detail.activation_mode === "scheduled" ? " · 系统定时启用" : ""}`}</p>
       {detail.revision_note && <p className={styles.batchMeta}>{detail.revision_note}</p>}
       {detail.provenance && <p className={styles.batchMeta}>本期已报 {detail.provenance.reported_count} 项 · 本期未报 {detail.item_count-detail.provenance.reported_count} 项（此前有价则沿用，不代表价格未变）</p>}
       <div className={styles.versionTabs} role="tablist" aria-label="版本内容">
@@ -486,7 +489,7 @@ function PublishedBatchDrawer({ batchId, onClose }: { batchId: string; onClose: 
       <div className={styles.changePrices}><table className={styles.table}><thead><tr>{header("code", "原料编号 / 来源")}{header("previous", "上版价格")}{header("current", "本版价格")}{header("change", "涨跌变化")}</tr></thead><tbody>{priceItems.map(item => { const comparison = detail.comparison?.items[item.material_id]; const source=detail.snapshot_sources?.[item.material_id]; return <tr key={item.material_id}><td><strong>{item.code} · {item.unit}</strong><span>{source?.price_date ?? "未定价"}{source?.sheet ? ` · ${source.sheet}!${source.cell ?? "—"}` : ""}</span></td><td>{<Price value={comparison?.previous_raw ?? comparison?.previous}/>}</td><td><strong>{<Price value={source?.raw_price ?? item.latest_price}/>}</strong>{source && source.price_kind!=="number" && source.price_kind!=="missing" && <small>原文异常，不参与精确涨跌</small>}</td><td><Movement value={comparison?.change == null ? null : comparison.change * 100} /></td></tr>; })}</tbody></table></div>
       </div>
       <div className={styles.versionPane} id="version-panel-changes" role="tabpanel" aria-labelledby="version-tab-changes" tabIndex={0} hidden={tab !== "changes"}>
-        {!detail.changes?.length ? <EmptyState compact icon={History} title="暂无关联修改记录"/> : <ol className={styles.changeTimeline}>{detail.changes.map(change => <li key={change.id}><div><strong>{updateEventLabel(change.event)}</strong><time>{formatShanghaiDateTime(change.created_at)}</time></div><p>{change.actor}</p>{change.reason && <p>{change.reason}</p>}<ChangePrices items={change.items ?? []} /></li>)}</ol>}
+        {!detail.changes?.length ? <EmptyState compact icon={History} title="暂无关联修改记录"/> : <ol className={styles.changeTimeline}>{detail.changes.map(change => <li key={change.id}><div><strong>{updateEventLabel(change.event)}</strong><time>{formatDateTime(change.created_at)}</time></div><p>{change.actor}</p>{change.reason && <p>{change.reason}</p>}<ChangePrices items={change.items ?? []} /></li>)}</ol>}
       </div>
     </>}
   </PriceRecordDrawer>;

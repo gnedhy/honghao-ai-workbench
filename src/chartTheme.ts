@@ -4,8 +4,10 @@ export function readChartTheme() {
   return {
     grid: color("outline-variant"),
     tick: { fill: color("on-surface-variant"), style: { font: "var(--type-caption)" } },
-    line: color("on-surface"),
-    emphasis: color("primary-container"),
+    primary: color("primary"),
+    comparison: color("on-surface"),
+    rise: color("error"),
+    fall: color("success"),
     point: color("surface-container-lowest"),
   };
 }

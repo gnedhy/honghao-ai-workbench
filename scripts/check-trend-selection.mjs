@@ -25,7 +25,7 @@ const versions=Object.entries(dates).flatMap(([id,days])=>days.map(date=>({id:id
 const batches=[...new Set(Object.values(dates).flat())].sort().reverse().map((date,i)=>({id:'batch-'+date,version:10-i,price_date:date,published_at:date+'T00:00:00Z',comparison:{up:0,down:0,unchanged:0,first:0,missing:0,items:{}},items:Object.entries(dates).filter(([,days])=>days.includes(date)).map(([id])=>({material_id:id,code:id,latest_price:'0'}))}));
 let browser;
 async function waitForCurves(page){
- await expect.poll(()=>page.locator('.recharts-line-curve').evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>!node.hasAttribute('stroke-dasharray')))).toBe(true);
+ await expect.poll(()=>page.locator('.recharts-line-curve, .recharts-area-curve').evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>!node.hasAttribute('stroke-dasharray')))).toBe(true);
 }
 try{
  await server.listen();
