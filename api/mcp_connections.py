@@ -165,10 +165,17 @@ def create_mcp_router(require_system_admin, current_user):
         return user["ai_enabled"] and can_use_mcp_service(user["scope_levels"], name.lower())
 
     @router.get("/api/mcp-connections")
-    def available(request: Request, response: Response):
+    async def available(request: Request, response: Response, status: bool = False):
         user = current_user(request)
         response.headers["Cache-Control"] = "no-store"
-        return [{"name": name, "description": description} for _, name, description in SERVERS if authorized(user, name)]
+        targets = [item for item in SERVERS if authorized(user, item[1])]
+        if not status or not targets:
+            return [{"name": name, "description": description} for _, name, description in targets]
+        servers = configured_servers()
+        results = await asyncio.gather(*(connection_status(*item, servers) for item in targets))
+        user = current_user(request)
+        return [{field: row[field] for field in ("name", "description", "state", "checked_at")}
+                for row in results if authorized(user, row["name"])]
 
     @router.get("/api/mcp-connections/{service}/tables")
     async def tables(request: Request, response: Response, service: str):

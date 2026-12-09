@@ -127,6 +127,15 @@ def test_employee_directories_respect_each_service_and_recheck_after_the_call(mo
     app.include_router(mcp_connections.create_mcp_router(lambda _: None, lambda _, **kw: user))
     with TestClient(app) as client:
         assert [r["name"] for r in client.get("/api/mcp-connections").json()] == ["CRM"]
+        async def check(config, tool):
+            assert tool == "crm_list_tables"
+            return {"state": "connected", "tools": ["private diagnostic detail"]}
+
+        monkeypatch.setattr(mcp_connections, "check_service", check)
+        status = client.get("/api/mcp-connections", params={"status": True}).json()
+        assert len(status) == 1 and status[0]["name"] == "CRM"
+        assert status[0]["state"] == "connected" and status[0]["checked_at"]
+        assert set(status[0]) == {"name", "description", "state", "checked_at"}
         assert client.get("/api/mcp-connections/MES/tables").status_code == 403
         result = client.get("/api/mcp-connections/CRM/tables")
         assert result.json() == {"name": "CRM", "content": "table A"}
