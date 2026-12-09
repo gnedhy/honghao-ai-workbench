@@ -29,6 +29,7 @@ html[data-font-size="5"] { --ui-font-offset: 3px; }
 .login-screen {
   display: grid;
   height: 100dvh;
+  grid-template-rows: auto minmax(min-content, 1fr);
   place-items: safe center;
   padding: var(--space-6);
   overflow: auto;
@@ -38,6 +39,12 @@ html[data-font-size="5"] { --ui-font-offset: 3px; }
     radial-gradient(ellipse at 95% 95%, rgb(var(--c-brand-gold-deep) / .12), transparent 45%),
     rgb(var(--c-brand-ink-bottom));
 }
+.login-masthead { display: flex; align-items: center; justify-content: space-between; align-self: start; width: 100%; padding-bottom: var(--space-4); color: rgb(var(--c-inverse-on-surface)); font: var(--type-label-lg); }
+.login-masthead span { color: rgb(var(--c-inverse-on-surface) / .72); font: var(--type-body-sm); }
+.login-password { display: grid; gap: var(--space-1_5); }
+.login-password__field { position: relative; }
+.login-card .login-password__field input { padding-inline-end: calc(var(--control-md) + var(--space-2)); }
+.login-password__field .icon-button { position: absolute; inset-inline-end: var(--space-1); inset-block: 0; margin-block: auto; }
 .login-card { width: min(100%, 400px); padding: var(--space-8); border: 1px solid rgb(var(--c-surface-container-lowest) / .7); border-radius: var(--radius-xl); background: rgb(var(--c-surface-container-lowest) / .95); box-shadow: var(--shadow-overlay); backdrop-filter: blur(40px); }
 .login-brand { display: flex; flex-direction: column; align-items: center; gap: var(--space-3_5); margin-bottom: var(--space-7); }
 .login-brand h1 { margin: 0; font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }

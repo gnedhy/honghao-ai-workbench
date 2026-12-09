@@ -638,5 +638,5 @@ function ResearchGrantStatus({user}: {user:ManagedUser}) {
   useEffect(() => { let active=true; const refresh=()=>{setState("loading");void fetchActivationGrants("research").then(data=>{if(active){setGrant(data.users.find(item=>item.id===user.id)??null);setState("ready");}}).catch(()=>{if(active)setState("error");});}; refresh();window.addEventListener("activation-grants-changed",refresh);return()=>{active=false;window.removeEventListener("activation-grants-changed",refresh);}; },[user]);
   const manager=user.is_system_admin || (user.scope_levels.research??0)>=4;
   const eligible=user.is_active && !user.disabled_workbenches?.includes("research") && (user.is_system_admin || (user.scope_levels.research??0)>=3);
-  return <p>研发成本启用：{!eligible ? "不可用（账号或编辑权限不足）" : manager ? "管理权限已包含启用权" : state === "loading" ? "正在读取授权…" : state === "error" ? "授权状态暂时无法读取" : grant?.granted ? "独立授权" : "未授权"}{grant?.manager && " · 启用授权管理人员"}。独立授权在设置的研发工作台中调整。</p>;
+  return <p className="settings-availability-note">研发成本启用：{!eligible ? "不可用（账号或编辑权限不足）" : manager ? "管理权限已包含启用权" : state === "loading" ? "正在读取授权…" : state === "error" ? "授权状态暂时无法读取" : grant?.granted ? "独立授权" : "未授权"}{grant?.manager && " · 启用授权管理人员"}。独立授权在设置的研发工作台中调整。</p>;
 }
