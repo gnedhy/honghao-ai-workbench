@@ -1,6 +1,6 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {fetchJson,workspaceHeaders,type ConversationExecution} from '../api';
-import {ClipboardList,Database,FolderKanban,Gauge,Plus,Server,Unlink} from 'lucide-react';
+import {ClipboardList,Database,FolderKanban,Gauge,History,Plus,Server,Unlink} from 'lucide-react';
 import {ProjectMark} from '../components/ProjectMark';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {ProjectInstructionsEntry} from '../personalization/Personalization';
@@ -84,9 +84,30 @@ function Connections({rows,failed}:ConnectionState){
     <span className="inspector-state" data-tone={connectionTone[row.state]} title={'检测于 '+formatDateTime(row.checked_at)}>{states[row.state]}</span>
   </Row>):null}</Card>;
 }
-export function SessionStatus({mode,sourceCache,messages,messageState,scopes,connections,task,projectControl,taskProject,context,percent}:{
+type LastRun={id:string;instructions:'project'|'personal'|null;tokens:number|null;unsettled:boolean}|null;
+// 最近一轮使用的指令来源与 Token 回执，来自服务端会话状态快照。
+function LastRunCard({conversation,owner,revision}:{conversation:string;owner:string;revision?:string}){
+  const [run,setRun]=useState<LastRun|undefined>();
+  const [error,setError]=useState(false);
+  const [reload,setReload]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const refresh=()=>setReload(value=>value+1);
+    setError(false);
+    fetchJson<{last_run:LastRun}>(`/api/conversations/${encodeURIComponent(conversation)}/status`,{signal:controller.signal,headers:workspaceHeaders(owner)})
+      .then(value=>{if(!controller.signal.aborted)setRun(value.last_run)})
+      .catch(()=>{if(!controller.signal.aborted)setError(true)});
+    window.addEventListener('focus',refresh);
+    return ()=>{controller.abort();window.removeEventListener('focus',refresh)};
+  },[conversation,owner,revision,reload]);
+  const meta=error?<button type="button" className="source-link" onClick={()=>setReload(value=>value+1)}>重新读取</button>:run===undefined?'读取中':run===null?'尚无运行':undefined;
+  return <Card title="最近一轮" icon={<History size={16}/>} meta={meta}>{!error&&run&&<>
+    <Row label="使用指令">{run.instructions==='project'?'项目指令':run.instructions==='personal'?'个人指令':'无已记录的指令'}</Row>
+    <Row label="用量">{run.tokens===null?(run.unsettled?'待核算':'暂无回执'):`${Number(run.tokens).toLocaleString('zh-CN')} Token${run.unsettled?' · 部分待核算':''}`}</Row></>}</Card>;
+}
+export function SessionStatus({mode,sourceCache,messages,messageState,scopes,connections,task,projectControl,taskProject,context,percent,conversation,owner}:{
   mode:'工作'|'聊天';sourceCache:AnswerSourceCache;messages:ConversationMessage[];messageState:string;scopes:Scope[];connections:ConnectionState|null;task:TaskItem|null;
-  projectControl:ReactNode;taskProject?:string;context:ConversationExecution['context_usage'];percent:number;
+  projectControl:ReactNode;taskProject?:string;context:ConversationExecution['context_usage'];percent:number;conversation?:string|null;owner:string;
 }){
   const answers=messages.filter(row=>row.role==='assistant'&&row.business_evidence).map(row=>row.id);
   return <>
@@ -99,6 +120,8 @@ export function SessionStatus({mode,sourceCache,messages,messageState,scopes,con
     <Card title="上下文用量" icon={<Gauge size={16}/>} meta={context&&context.window_tokens>0?<span className="inspector-usage">{percent}%</span>:'尚无运行'}>{context&&context.window_tokens>0&&<>
       <progress max={100} value={percent} aria-label="上下文用量"/>
       <p className="inspector-usage-detail">{context.used_tokens.toLocaleString('zh-CN')} / {context.window_tokens.toLocaleString('zh-CN')} Token</p></>}</Card>
+
+    {conversation&&<LastRunCard key={owner+':'+conversation} conversation={conversation} owner={owner} revision={messages.at(-1)?.id}/>}
   </>;
 }
 const UNLINK='__unlink',CREATE='__create';

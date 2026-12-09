@@ -34,7 +34,7 @@ function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConvers
   return <article className={`task-card status-${task.status}`}>
     <button className="task-card-open" type="button" aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onOpenTask(task)}>
       <div className="card-topline">{!columnStatuses.has(task.status)&&<span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span>}</div>
-      <h3>{task.title??task.objective}</h3>{task.title&&task.title!==task.objective&&<p className="task-card-body">{task.objective}</p>}<div className="task-card-meta"><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
+      <h3>{task.title??task.objective}</h3>{(task.progress_label||(task.title&&task.title!==task.objective))&&<p className="task-card-body">{task.progress_label??task.objective}</p>}<div className="task-card-meta"><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
     </button>
     <footer>
       {readonly?inspect('查看详情',Eye):

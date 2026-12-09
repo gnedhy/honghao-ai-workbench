@@ -220,13 +220,8 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
       if (menu.current?.open) moveMenuFocus(event,"button[data-option]");
     }}>
     <summary aria-label={label} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={event => { if (disabled) event.preventDefault(); }}><span>{display ?? options.find(option => option.value === value)?.label ?? "请选择"}</span><ChevronRight size={14} /></summary>
-    <div popover={side?'auto':undefined} onToggle={side?event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}:undefined}>{header}{options.length ? (inline?[parent,...parent.children!]:options).map(option => {
-      const choose = <button type="button" key={option.value} data-option disabled={disabled || option.disabled} title={option.title}
-        aria-pressed={option.children?undefined:value===option.value} aria-expanded={option.children?option===parent:undefined}
-        onPointerEnter={event=>{if(event.pointerType==='mouse'&&!inline){if(option.children&&!option.disabled)expand(option,event.currentTarget);else if(parent)setBranch(null);}}}
-        onKeyDown={option.children?event=>{if(event.key==='ArrowRight'){event.preventDefault();expand(option,event.currentTarget);requestAnimationFrame(()=>menu.current?.querySelector<HTMLButtonElement>('[popover="manual"] button,button[aria-expanded="true"] + button')?.focus());}}:undefined}
-        onClick={event => { if(option.children){if(inline)setBranch(null);else expand(option,event.currentTarget);return;}onSelect(option.value);close(); }}>
-        {option.icon?<span className="workbench-option-label">{option.icon}<span>{option.label}{option.description&&<small className="workbench-option-description">{option.description}</small>}</span></span>:inline&&option===parent?'返回':option.label}{option.children?<ChevronRight size={14} style={inline?{transform:'rotate(180deg)'}:undefined}/>:value===option.value&&<Check size={14}/>}</button>;
+    <div popover={side?'auto':undefined} data-inline={inline||undefined} onToggle={side?event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}:undefined}>{header}{options.length ? (inline?[parent,...parent.children!]:options).map(option => {
+      const choose=optionButton(option);
       return onDelete ? <div className={styles.optionRow} key={option.value}>{choose}
         <button type="button" className={styles.optionDelete} disabled={disabled} aria-label={`删除“${option.label}”`}
           onClick={() => { close(); onDelete(option.value); }}><Trash2 size={14} /></button></div>

@@ -1,6 +1,6 @@
 import {BrandMark} from "./BrandMark";
 import {sectionNavigation,workbenchPages,procurementNavigationPage} from "../workbenchRegistry";
-import { LoaderCircle, Archive, Puzzle, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
+import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, type ComponentType, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
@@ -193,10 +193,15 @@ export function Sidebar({loadHelpContent,
     <button className={`${project?'project-thread':'conversation-row'}${active?' is-active':''}`} aria-current={active?'page':undefined} type="button" onClick={()=>openConversation(row.id,project)}>
       <ScrollingTitle>{row.title}</ScrollingTitle>{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="sidebar-running run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
     </button>
-    {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu side="right" label={`${row.title}会话操作`} value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-conversation-menu"
-      options={[{value:'rename',label:'重命名',icon:<Pencil size={14}/>,disabled:busy!==null},{value:'pin',label:row.pinned?'取消置顶':'置顶',icon:row.pinned?<PinOff size={14}/>:<Pin size={14}/>,disabled:busy!==null},{value:'archive',label:'归档',icon:<Archive size={14}/>,disabled:busy!==null}]}
-      onSelect={value=>{if(value==='rename'){setRenaming(row);setName(row.title);setActionError('');}else void update(row,value==='pin'?{pinned:!row.pinned}:{archived:true});}}/>
-      <button className="sidebar-conversation-pin" type="button" aria-label={`${row.pinned?'取消置顶':'置顶'}会话：${row.title}`} title={row.pinned?'取消置顶':'置顶'} aria-pressed={Boolean(row.pinned)} disabled={busy!==null} onClick={()=>void update(row,{pinned:!row.pinned})}>{row.pinned?<PinOff size={14}/>:<Pin size={14}/>}</button>
+    {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu side="right" label={`${row.title}会话操作`} value={row.project_id??''} display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-conversation-menu"
+      disabled={busy!==null} options={[{value:'rename',label:'重命名',icon:<Pencil size={14}/>},{value:'pin',label:pinLabel,icon:pinIcon},
+        {value:'projects',label:'项目',icon:<FolderClosed size={14}/>,children:targets,disabled:!targets.length||row.is_running||row.needs_input,title:row.is_running||row.needs_input?'工作结束后可以移动会话':undefined},
+        {value:'archive',label:'归档',icon:<Archive size={14}/>} ]}
+      onSelect={value=>{
+        if(value==='rename'){setRenaming(row);setName(row.title);setActionError('');}
+        else if(value!==row.project_id)void update(row,value==='pin'?{pinned:!row.pinned}:value==='archive'?{archived:true}:{project_id:value==='remove-project'?null:value});
+      }}/>
+      <button className="sidebar-conversation-pin" type="button" aria-label={`${pinLabel}会话：${row.title}`} title={pinLabel} aria-pressed={Boolean(row.pinned)} disabled={busy!==null} onClick={()=>void update(row,{pinned:!row.pinned})}>{pinIcon}</button>
     </div>}
   </div>;
   };

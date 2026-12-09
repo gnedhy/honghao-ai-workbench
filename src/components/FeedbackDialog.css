@@ -123,3 +123,5 @@ to{opacity:0;transform:translateY(4px) scale(.99);}}
 .feedback-body[data-view=detail]>h3{font:var(--type-label-lg);margin:var(--space-6) 0 var(--space-3);padding-top:var(--space-5);border-top:1px solid rgb(var(--c-outline-variant));color:rgb(var(--c-on-surface-variant));}
 .feedback-body[data-view=detail]>.feedback-text{line-height: 1.6;}
 .feedback-body[data-view=detail]>.feedback-meta{margin:var(--space-1_5) 0 var(--space-4);}
+
+.answer-evaluation form{display:grid;gap:var(--space-2);margin-top:var(--space-4)}.answer-evaluation form button{justify-self:start}.answer-evaluation input{box-sizing:border-box;width:100%;padding:var(--space-2) var(--space-3);border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-default);font:inherit;color:inherit}
