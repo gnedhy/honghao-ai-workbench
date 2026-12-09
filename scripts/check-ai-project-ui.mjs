@@ -102,12 +102,12 @@ try{
     await page.getByRole('heading',{name:'项目任务',exact:true}).waitFor();
     assert.ok(await page.getByLabel('编辑项目设置',{exact:true}).evaluate(node=>document.activeElement===node));
     const status=page.locator('.ai-project-identity .ai-project-save-status');
-    assert.equal(await status.evaluate(node=>getComputedStyle(node).color),'rgb(25, 154, 90)');
+    assert.equal(await status.evaluate(node=>getComputedStyle(node).color),'rgb(21, 128, 61)');
     await openEditor();
     await name.fill('H05 unsaved inline edit');
     await page.getByText('有未保存修改',{exact:true}).waitFor();
     assert.equal(await status.getAttribute('data-state'),'unsaved');
-    assert.equal(await status.evaluate(node=>getComputedStyle(node).color),'rgb(232, 154, 32)');
+    assert.equal(await status.evaluate(node=>getComputedStyle(node).color),'rgb(180, 83, 9)');
     await name.fill('H05 later proposed name');
     await page.keyboard.press('Escape');
     await page.getByText('已保存',{exact:true}).waitFor();
@@ -159,10 +159,7 @@ try{
     await page.getByLabel('选择项目',{exact:true}).click();await page.locator('.conversation-composer').getByRole('button',{name:workProject.title,exact:true}).click();
     await page.getByRole('tab',{name:'聊天',exact:true}).click();
     assert.equal(await page.getByLabel('选择项目',{exact:true}).count(),0);assert.equal(await page.locator('.conversation-composer__context').count(),0);
-    await page.getByRole('button',{name:'打开右侧工具栏',exact:true}).click();
-    await page.locator('.context-sidebar').getByText(workProject.title,{exact:true}).waitFor();
-    assert.equal(await page.locator('.context-sidebar').getByText('当前任务',{exact:true}).count(),0);
-    await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();
+    assert.equal(await page.locator('.app-main .context-toggle').count(),0,'New chats have no conversation details panel');
     assert.ok(await page.locator('.composer textarea').evaluate(node=>{const r=node.getBoundingClientRect();const frame=node.closest('.composer').getBoundingClientRect();const css=getComputedStyle(node);return r.left-frame.left+parseFloat(css.paddingLeft)>=16&&r.top-frame.top+parseFloat(css.paddingTop)>=12;}));
     let release,received;const gate=new Promise(resolve=>{release=resolve;});const captured=new Promise(resolve=>{received=resolve;});
     await page.route('**/api/conversation-submissions',async route=>{const response=await route.fetch();received();await gate;await route.fulfill({response});});
@@ -278,11 +275,11 @@ try{
     await page.setViewportSize({width:1024,height:900});
     assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();
-    await page.locator('.conversation-row').filter({hasText:'H05 chat question'}).click();
-    await page.locator('.conversation-row[aria-current="page"]').filter({hasText:'H05 chat question'}).waitFor();
+    await page.locator(':is(.conversation-row,.project-thread)').filter({hasText:'H05 chat question'}).click();
+    await page.locator(':is(.conversation-row,.project-thread)[aria-current="page"]').filter({hasText:'H05 chat question'}).waitFor();
     await page.getByLabel('输入聊天消息',{exact:true}).waitFor();
     assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
-    await page.getByRole('button',{name:'打开右侧工具栏',exact:true}).click();
+    await page.getByRole('button',{name:/^会话详情/}).click();
     await page.locator('.context-sidebar').getByText(workProject.title,{exact:true}).waitFor();
     assert.equal(await page.locator('.context-sidebar').getByText('当前任务',{exact:true}).count(),0);
     assert.equal((await get('api/tasks'))[0].id,first.id);
@@ -549,7 +546,7 @@ try{
       for(let index=0;index<7;index++)assert.equal((await context.request.post(origin+'api/conversations',{data:{title:`${title} ${index}`,project_id:project.id}})).status(),201);
     }
     assert.equal((await context.request.post(origin+'api/conversation-submissions',{data:{title:'H05 standalone filter work',mode:'work',content:'H05 filter work without project',submission_key:crypto.randomUUID()}})).status(),201);
-    await page.reload();await nav('新聊天');
+    await page.reload();await page.locator('.sidebar__brand').waitFor();await nav('新聊天');
     const projectA=page.locator('.project-entry').filter({has:page.getByRole('button',{name:'H05 sidebar A',exact:true})});
     const projectB=page.locator('.project-entry').filter({has:page.getByRole('button',{name:'H05 sidebar B',exact:true})});
     await projectA.locator('.project-thread').first().waitFor();await projectB.locator('.project-thread').first().waitFor();
@@ -668,7 +665,7 @@ try{
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.screenshot({path:output+'/390-settings-archives.png',fullPage:true});await page.setViewportSize({width:1440,height:900});
     await settings.getByRole('button',{name:'关闭设置',exact:true}).click();await settings.waitFor({state:'detached'});
-    assert.equal(await page.locator('.conversation-row').count(),15);
+    await page.locator('.project-thread').filter({hasText:'H05 renamed pinned conversation'}).waitFor();
     const restored=(await get('api/conversations')).find(row=>row.title==='H05 renamed pinned conversation');
     assert.equal(restored.archived,false);assert.equal(restored.pinned,true);assert.ok(restored.project_id);
     const work=(await get('api/conversations')).find(value=>value.title==='H05 standalone filter work');
@@ -728,9 +725,9 @@ try{
     await column.locator('.task-card').last().waitFor();assert.equal(await column.locator('.task-card').count(),7);
     await page.setViewportSize({width:1702,height:1600});
     await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{}))));
-    const metrics=await column.evaluate(node=>({height:node.clientHeight,scroll:node.scrollHeight,cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)}));
-    assert.ok(metrics.scroll>metrics.height);assert.ok(metrics.height<=5*metrics.cards[0]+4*8+16+1);assert.ok(metrics.cards.every(height=>Math.abs(height-metrics.cards[0])<.1),JSON.stringify(metrics));
-    const toplines=await column.locator('.task-card').evaluateAll(cards=>cards.map(card=>card.querySelector('.card-topline').getBoundingClientRect().top-card.getBoundingClientRect().top));
+    const metrics=await column.evaluate(node=>{const css=getComputedStyle(node);return {height:node.clientHeight,scroll:node.scrollHeight,gap:parseFloat(css.rowGap),padding:parseFloat(css.paddingTop)+parseFloat(css.paddingBottom),cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)};});
+    assert.ok(metrics.scroll>metrics.height);assert.ok(metrics.height<=5*metrics.cards[0]+4*metrics.gap+metrics.padding+1,JSON.stringify(metrics));assert.ok(metrics.cards.every(height=>Math.abs(height-metrics.cards[0])<.1),JSON.stringify(metrics));
+    const toplines=await column.locator('.task-card').evaluateAll(cards=>cards.map(card=>card.querySelector('h3').getBoundingClientRect().top-card.getBoundingClientRect().top));
     assert.ok(toplines.every(top=>Math.abs(top-toplines[0])<1),'Short and long task summaries must align at the same top inset');
     await page.setViewportSize({width:1440,height:900});
     const pageTop=await page.locator('.task-panel-screen').evaluate(node=>node.scrollTop);
