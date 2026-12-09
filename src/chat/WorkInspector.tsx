@@ -5,7 +5,7 @@ import {ProjectMark} from '../components/ProjectMark';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {ProjectInstructionsEntry} from '../personalization/Personalization';
 import {formatDateTime} from '../formatDateTime';
-import {taskStatusLabel,taskTitle} from '../taskPresentation';
+import {taskStatusLabel} from '../taskPresentation';
 import type {ConversationMessage,Project,TaskItem} from '../types';
 import type {Evidence} from './AnswerEvidence';
 import {Status,states} from './McpStatus';
@@ -73,15 +73,15 @@ function Connections({owner}:{owner:string}){
     <time dateTime={row.checked_at}>{formatDateTime(row.checked_at)}</time>
   </div>):<p>{failed?'暂时无法检测':rows?'暂无可用连接':'正在检测…'}</p>}</Card>;
 }
-export function SessionStatus({owner,messages,messageState,scopes,mcp,task,project,taskProject,context,percent}:{
-  owner:string;messages:ConversationMessage[];messageState:string;scopes:Scope[];mcp:boolean;task:TaskItem|null;
+export function SessionStatus({mode,owner,messages,messageState,scopes,mcp,task,project,taskProject,context,percent}:{
+  mode:'工作'|'聊天';owner:string;messages:ConversationMessage[];messageState:string;scopes:Scope[];mcp:boolean;task:TaskItem|null;
   project?:string;taskProject?:string;context:ConversationExecution['context_usage'];percent:number;
 }){
   const answers=messages.filter(row=>row.role==='assistant'&&row.business_evidence).map(row=>row.id);
   return <>
-    <Card title="当前会话"><Row label="会话项目">{project??'未关联项目'}</Row><Row label="提交模式">工作</Row></Card>
-    <Card title="当前任务">{task?<><Row label="目标">{task.objective}</Row><Row label="状态"><TaskState task={task}/></Row>
-      <Row label="任务归属">{taskProject??'未关联项目'}</Row><Row label="最近运行">{task.latest_run?<span className="inspector-run">已有运行记录</span>:'尚未运行'}</Row></>:<p>暂无任务</p>}</Card>
+    <Card title="当前会话"><Row label="会话项目">{project??'未关联项目'}</Row><Row label="提交模式">{mode}</Row></Card>
+    {mode==='工作'&&<Card title="当前任务">{task?<><Row label="目标">{task.objective}</Row><Row label="状态"><TaskState task={task}/></Row>
+      <Row label="任务归属">{taskProject??'未关联项目'}</Row><Row label="最近运行">{task.latest_run?<span className="inspector-run">已有运行记录</span>:'尚未运行'}</Row></>:<p>暂无任务</p>}</Card>}
     <Sources owner={owner} ids={answers.length?JSON.stringify(answers):''} messageState={messageState} scopes={scopes}/>
     {mcp&&<Connections owner={owner}/>}
     <Card title="上下文用量">{context&&context.window_tokens>0?<><span className="inspector-usage">{context.used_tokens.toLocaleString('zh-CN')} Token · {percent}%</span>
@@ -97,7 +97,7 @@ export function ProjectDetails({owner,projects,projectId,tasks,tasksReady,locked
     const options=projects.filter(row=>row.owner_id===owner&&!row.removed).map(row=>({value:row.id,label:row.title}));
     return <Card title={projectId?'项目暂不可用':'未关联项目'}>{!projectId&&(options.length?
       <WorkbenchOptionMenu label="关联项目" value="" display="关联项目" options={options} disabled={locked} onSelect={onProject}/>:
-      <button className="secondary-button" disabled={locked} onClick={onCreate}>新建项目</button>)}</Card>;
+      <button className="secondary-button" disabled={locked} title="新建并关联项目" onClick={onCreate}>关联项目</button>)}</Card>;
   }
   const personal=project.owner_id===owner&&!project.removed;
   const related=tasks.filter(row=>row.project_id===projectId);
@@ -106,6 +106,6 @@ export function ProjectDetails({owner,projects,projectId,tasks,tasksReady,locked
     <CheckCircle2 aria-label="已保存" size={16} strokeWidth={1.75}/></div>
     {personal&&<ProjectInstructionsEntry key={project.id} projectId={project.id} ownerId={owner}/>}
     <Card title={tasksReady?'项目任务 · '+related.length:'项目任务'}>{!tasksReady?<p>任务当前不可用</p>:related.length?related.map(task=>
-      <button type="button" className="inspector-task" key={task.id} title={task.objective} onClick={()=>onTask(task)}><span>{taskTitle(task)}</span><TaskState task={task}/></button>):<p>暂无项目任务</p>}</Card>
+      <button type="button" className="inspector-task" key={task.id} title={task.title&&task.title!==task.objective?task.title+'\n'+task.objective:task.objective} onClick={()=>onTask(task)}><span>{task.title??task.objective}</span><TaskState task={task}/></button>):<p>暂无项目任务</p>}</Card>
   </>;
 }

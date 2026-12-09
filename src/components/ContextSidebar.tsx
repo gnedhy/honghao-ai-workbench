@@ -6,6 +6,7 @@ import {
   FileText,
   FolderClosed,
   History,
+  Menu,
   PanelRightClose,
   Rocket,
   ShieldCheck,
@@ -19,7 +20,8 @@ import type { KnowledgeItem, Section, TaskItem } from "../types";
 type ContextSidebarProps = {
   section: Section;
   conversationTitle: string;
-  conversationMode: "聊天" | "工作";
+  projectTitle?: string;
+  onOpenNavigation?: () => void;
   open: boolean;
   closing: boolean;
   onClose: () => void;
@@ -36,7 +38,8 @@ type Feedback = { section: Section; message: string } | null;
 export function ContextSidebar({
   section,
   conversationTitle,
-  conversationMode,
+  projectTitle,
+  onOpenNavigation,
   open,
   closing,
   onClose,
@@ -48,8 +51,8 @@ export function ContextSidebar({
   const [feedback, setFeedback] = useState<Feedback>(null);
   const scrolling=useRef<HTMLElement>(null);useFadingScrollbars(scrolling);
 
-  const panelTitle = section === "chat" ? (conversationMode === "聊天" ? "对话上下文" : workTab) : section === "knowledge" ? "文档工具" : "任务详情";
-  const panelSubtitle = section === "chat" ? conversationTitle : section === "knowledge" ? knowledgeItem.title : task ? taskTitle(task) : "未选择任务";
+  const panelTitle = section === "chat" ? workTab : section === "knowledge" ? "文档工具" : "任务详情";
+  const panelSubtitle = section === "chat" ? (workTab==='项目详情'?projectTitle??'未关联项目':conversationTitle) : section === "knowledge" ? knowledgeItem.title : task ? taskTitle(task) : "未选择任务";
   const showFeedback = (message: string) => setFeedback({ section, message });
 
   return (
@@ -57,15 +60,15 @@ export function ContextSidebar({
       {open && <button className={closing ? "context-backdrop is-closing" : "context-backdrop"} type="button" aria-label="关闭右侧工具栏" onClick={onClose} />}
       <aside ref={scrolling} className={`context-sidebar${section==='tasks' ? " task-context" : ""}${open ? " is-open" : ""}${closing ? " is-closing" : ""}`} aria-label={panelTitle} aria-hidden={!open} inert={!open||closing}>
         <header className="context-sidebar__header">
-          {section==='chat'&&conversationMode==='工作'
+          {section==='chat'&&onOpenNavigation&&<button type="button" className="mobile-nav-trigger icon-button" aria-label="打开会话导航" onClick={onOpenNavigation}><Menu size={16} strokeWidth={1.75}/></button>}
+          {section==='chat'
             ? <div><strong>{panelTitle}</strong><span>{panelSubtitle}</span></div>
             : <div><span>{panelTitle}</span><strong title={section==='tasks'&&task?task.title??task.objective:panelSubtitle}>{panelSubtitle}</strong></div>}
           <button className="icon-button" type="button" onClick={onClose} aria-label="收起右侧工具栏"><PanelRightClose size={18} /></button>
         </header>
 
         <div className="context-sidebar__body fading-scrollbar">
-          {section === "chat" && (conversationMode === "工作" ? <div ref={workContentRef}/> :
-            <ToolSection title="当前会话"><PropertyRow icon={FileText} label="提交模式" value={conversationMode}/></ToolSection>)}
+          {section === "chat" && <div ref={workContentRef}/>}
           {section === "knowledge" && knowledgeCopy && (
             <KnowledgeStatusTools state={knowledgeCopy} item={knowledgeItem} onFeedback={showFeedback} />
           )}

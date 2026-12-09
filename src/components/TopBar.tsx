@@ -44,10 +44,9 @@ export function TopBar({
         </button>
         {leading}
         <div className="screen-header__title">
-          <strong>{title}{environment === "test" && <span className="mobile-environment-badge">测试</span>}</strong>
+          <div className="screen-header__headline"><strong title={title}>{title}{environment === "test" && <span className="mobile-environment-badge">测试</span>}</strong>{titleBadge}</div>
           {(subtitle || moduleMode === "prototype") && <span>{moduleMode === "prototype" ? `功能原型 · 演示数据${subtitle ? ` · ${subtitle}` : ""}` : subtitle}</span>}
         </div>
-        {titleBadge}
       </div>
       <div className="screen-header__tabs">{tabs}</div>
       <div className="screen-header__actions">
