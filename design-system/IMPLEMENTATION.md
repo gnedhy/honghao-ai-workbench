@@ -53,7 +53,7 @@
 
 ## 4. 图表（recharts）
 
-recharts 的 `stroke` / `fill` / `tick` 属性里写不了 `var()`。新建一个共用的图表主题模块（例如 `src/chartTheme.ts`），用 `getComputedStyle(document.documentElement)` 读出 `--c-*` 并拼成 `rgb(r g b)` 字符串，所有图表从这里取色：网格 `outline-variant`，坐标轴文字 `on-surface-variant`、11px（`caption`，规范最小字号；原看板 10px 一并改为 11px），主线 `on-surface`，强调 `primary-container`。分类色板规范里还没有，现有分类配色先保留并加 `ds-allow` 注释，在汇报里列为设计缺口。
+recharts 的 `stroke` / `fill` / `tick` 属性里写不了 `var()`。新建一个共用的图表主题模块（例如 `src/chartTheme.ts`），用 `getComputedStyle(document.documentElement)` 读出 `--c-*` 并拼成 `rgb(r g b)` 字符串，所有图表从这里取色：网格 `outline-variant`，坐标轴文字 `on-surface-variant`、11px（`caption`，规范最小字号；原看板 10px 一并改为 11px），主序列用 `primary` 并加浅面积填充，对比序列用 `on-surface`。分类色板规范里还没有，现有分类配色先保留并加 `ds-allow` 注释，在汇报里列为设计缺口。
 
 ## 5. 布局
 
@@ -92,7 +92,7 @@ node design-system/check-ui.mjs <改动的 css/tsx 文件或目录>   # 应为 0
 node design-system/check-ui.mjs --summary                       # 全量现状，按文件排序
 ```
 
-检查项：写死颜色、任意字号、圆角/阴影未用 token、34/36/38/42px 控件高、非 4px 步进间距、lucide 尺寸不在四档、`tertiary`。脚本按行判断，压缩成一行的 CSS 会把多处算作一处。需要人工确认：`--radius-lg` 只用在浮层上；琥珀 `primary` 只用于主按钮、当前导航、进度条。
+检查项：写死颜色、任意字号、圆角/阴影未用 token、34/36/38/42px 控件高、非 4px 步进间距、lucide 尺寸不在四档、`tertiary`。脚本按行判断，压缩成一行的 CSS 会把多处算作一处。需要人工确认：`--radius-lg` 只用在浮层上；琥珀 `primary` 的使用范围见 DESIGN_SYSTEM.md「颜色」。
 
 之后照常跑项目自己的门禁：`npm run build`、`npm run check:frontend`、`npm run test:frontend`，以及受影响界面的隔离预览与实际消费者检查（见 `docs/components.md`）。
 

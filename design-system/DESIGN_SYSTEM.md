@@ -11,7 +11,7 @@
 
 - **语气**：直接、可执行、无歧义。按钮用主动动词：`去处理`、`整理分工`、`导入会议`、`查看简报`、`创建任务`、`更新价格 →`，不用「确定」「提交」这类泛称。
 - **日期**：`YYYY-MM-DD HH:mm`（如 `2026-12-09 14:00`）；日历块用 `MM月DD日`。
-- **数字**：计数、百分比、金额一律 `tabular-nums`，表格数字用 `mono-sm`。计数胶囊写量词：`4 个任务`、`2 项`。
+- **数字**：计数、百分比、金额一律 `tabular-nums`，表格、行内和元数据中的数字、日期及 ID 用 `mono-sm`。指标卡数值、价格卡金额、测算结果及编辑中的价格从 `headline-md` 起，主结果用 `headline-lg` 或 `display-md`，均加 `tabular-nums`。计数胶囊写量词：`4 个任务`、`2 项`。
 - **状态词**：短、名词化：`待执行`、`待承接`、`受阻`、`已启用`。
 - **Toast**：过去时陈述结果：`已切换至列表视图`、`已打开系统设置`。
 
@@ -21,10 +21,13 @@
 
 90% 以上的界面是白、冷岩灰与深炭墨：画布 `background`，卡片 `surface-container-lowest`，发丝线 `outline-variant`，文字 `on-surface` / `on-surface-variant`。
 
-- **琥珀黄 `primary`** 只出现在三处：主按钮、当前导航、进度条。主按钮上的文字是 `on-primary`（深炭墨），hover 换 `primary-container`。
+- **琥珀黄 `primary`** 用于主按钮、当前导航、进度条、执行耗时圆点与图表主序列。主按钮上的文字是 `on-primary`（深炭墨），hover 换 `primary-container`。
 - **白底上的品牌色文字**用 `on-primary-tint`，绝不用 `primary`（琥珀黄在白底上对比度只有约 1.5:1）。
 - **当前导航项**：`primary-tint` 底 + `on-primary-tint` 字 + `shadow-nav-active`，图标改为填充态。
 - **状态色**是「低声」的淡底胶囊：`success-container`/`on-success-container`、`warning-container`/`on-warning-container`、`error-container`/`on-error-container`，前置 6px 实心状态点（`success`/`warning`/`error`/`outline`）。只用于状态胶囊与风险提示，**不做装饰性图标底**。
+
+- **趋势图**：主序列（如行情优先）用 `primary` 并加浅面积填充，对比序列（如库存优先）用 `on-surface`。
+- **涨跌**：涨价用 `error`，胶囊用 `error-container` 底与 `on-error-container` 字；跌价对应 `success`、`success-container` 与 `on-success-container`。
 
 ### 深色主题（Dark · 琥珀）
 

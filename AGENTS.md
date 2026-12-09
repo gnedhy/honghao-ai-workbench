@@ -25,8 +25,8 @@
 
 视觉以 [design-system/](design-system/README.md) 为准（2026-12 起，替代原来的灰黑配色与系统字体）：颜色、字体、字号、间距、圆角、阴影、图标尺寸只用其中的 token，写法见 `design-system/IMPLEMENTATION.md`，规范没写到的外观细节照 `design-system/reference/` 的参考页面。组件入口、交互行为、动效时长和无障碍仍以 [组件索引](docs/components.md) 为准；两边冲突时停下来问，不要自行取舍。
 
-- 不写死颜色（十六进制、数值 `rgb()`、命名色），只用 `rgb(var(--c-*))`；不新建 token，不存在 `tertiary`。琥珀 `primary` 只用于主按钮、当前导航、进度条，白底上的品牌色文字用 `on-primary-tint`。
-- 文字只用 `font: var(--type-*)`，不写 px 字号；数字、日期、ID 用 `--type-mono-sm` + `tabular-nums`。
+- 不写死颜色（十六进制、数值 `rgb()`、命名色），只用 `rgb(var(--c-*))`；不新建 token，不存在 `tertiary`。琥珀 `primary` 用于主按钮、当前导航、进度条、执行耗时圆点与图表主序列，白底上的品牌色文字用 `on-primary-tint`。
+- 文字只用 `font: var(--type-*)`，不写 px 字号；表格、行内及元数据中的数字、日期、ID 用 `--type-mono-sm` + `tabular-nums`。指标卡数值、价格卡金额、测算结果及编辑中的价格从 `--type-headline-md` 起，主结果用 `--type-headline-lg` 或 `--type-display-md`，均加 `tabular-nums`。
 - 圆角：控件 `--radius-default`（8px），卡片与菜单面板 `--radius-md`（12px），浮层 `--radius-lg`（16px），登录卡 `--radius-xl`。阴影只用 `--shadow-*`。
 - 控件高度只有 28/32/40px（40px 仅登录等独立表单）；lucide 图标只用 14/16/18/20，`strokeWidth={1.75}`；间距按 `--space-*` 的 4px 步进。
 - 不引入 Tailwind 和 Material Symbols；深色主题在全部界面迁移完成前不开放。
