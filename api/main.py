@@ -421,7 +421,7 @@ class ExecutionAnswer(ExecutionAction):
 
 class ExecutionSelection(ExecutionAction):
     model: Literal['deepseek-flash','deepseek-v4-pro'] | None = None
-    effort: Literal['low','high','max'] | None = None
+    effort: Literal['auto','low','high','max'] | None = None
 
 
 class AIConfigUpdate(BaseModel):

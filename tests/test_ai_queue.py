@@ -37,6 +37,7 @@ def test_admin_settings_are_private_revisioned_and_credentials_never_return(cont
         inspect.assert_called_once_with(diagnostic=True)
     assert initial['runtime']['status'] == 'configured' and initial['credential']['configured']
     assert initial['models']['value']['enabled_models']==['deepseek-flash']
+    assert all('auto' in model['efforts'] for model in initial['model_capabilities'])
     assert all(model['output_tokens'] == model['provider_max_output_tokens'] > 4096
                for model in initial['model_capabilities'])
     value={**initial['models']['value'],'default_effort':'max'}

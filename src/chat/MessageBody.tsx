@@ -13,7 +13,7 @@ import ImagePreview from './ImagePreview';
 function ReplyImage({src,alt,onPreview}:{src?:string;alt?:string;onPreview:()=>void}) {
   const [failed,setFailed]=useState(false);
   let allowed=false;
-  try {const url=new URL(src||'');allowed=url.protocol==='https:'&&['upload.wikimedia.org','thumb.wikimedia.org'].includes(url.hostname)&&!url.username&&!url.password&&!url.port;} catch { /* Invalid model URL stays text. */ }
+  try {const url=new URL(src||'');allowed=url.protocol==='https:'&&['upload.wikimedia.org','thumb.wikimedia.org','inaturalist-open-data.s3.amazonaws.com','openaccess-cdn.clevelandart.org'].includes(url.hostname)&&!url.username&&!url.password&&!url.port;} catch { /* Invalid model URL stays text. */ }
   if(!allowed||failed)return <span>{alt||'图片'}{failed?'（加载失败，请查看来源）':''}</span>;
   return <><button type="button" aria-label={`放大预览：${alt||'图片'}`} onClick={onPreview} className="reply-image"><img src={src} alt={alt||'搜索结果图片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/></button></>;
 }

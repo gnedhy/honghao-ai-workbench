@@ -3,6 +3,7 @@ import http.client
 import json
 import re
 import time
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from urllib.parse import quote, urlsplit
 from uuid import uuid4
@@ -18,8 +19,170 @@ VISUAL = re.compile(r'图表|柱状图|条形图|折线图|趋势图|流程图|�
 PAGE_PRICE = Decimal('0.0015')
 
 
+# Only remove a UI-generated location. Keep the user's entire question for the privacy check.
+WORKBENCH_LOCATION = re.compile(
+    r'^当前工作台：(?:原料价格管理 / (?:采购看板|原料价格|数据分流|价格历史)|'
+    r'产品成本计算 / (?:研发看板|原料价格|产品成本|配方管理|价格历史)|'
+    r'产品报价管理 / (?:销售看板|产品报价|测算工具|报价历史))\r?\n\r?\n'
+)
+READ_LINK = re.compile(r'阅读|读一下|读取|打开|总结|概括|解读|看一下|看看|read|summarize', re.I)
+
+
+def public_question(prompt):
+    return WORKBENCH_LOCATION.sub('', prompt, count=1)
+
+
+# Only infer a public lookup from a self-contained request. Extra names, figures or
+# pasted business text must not be copied into an automatically selected web search.
+NEWS_SUBJECT = re.compile(r'新闻|要闻|热点|资讯|动态|新进展|大事')
+NEWS_WORDS = re.compile(
+    r'人工智能|大模型|半导体|机器人|新能源|化工|财经|科技|经济|国际|国内|全球|行业|领域|产业|AI|'
+    r'新闻|要闻|热点|资讯|动态|新进展|大事|最新|最近|近期|今天|今日|昨天|昨日|这几天|这周|本周|'
+    r'值得|留意|关注|重要|发生|有哪些|有什么|什么|哪些|怎么样|给我|帮我|请问|盘点|梳理|看看|'
+    r'汇总|介绍|一下|几条|目前|现在|有|新|的|了|吗|呢|请|[，。？！、,.?!\s]+', re.I
+)
+
+
+def current_news(question):
+    return bool(NEWS_SUBJECT.search(question) and not NEWS_WORDS.sub('', question))
+
+
+PUBLIC_RELEASE = re.compile(
+    r'(?:请|帮我)?(?:联网)?(?:搜一下|搜索|查一下|查询)?[ ]*(?P<family>GLM|GPT|DeepSeek|Claude|Gemini|Qwen)'
+    r'[ -]?(?P<version>[0-9]+(?:[.-][0-9]+){0,2})[ ]*(?:是)?(?:什么时候|哪天|何时)发布(?:的)?[？?。]?', re.I)
+
+def quick_query(prompt):
+    question = public_question(prompt).strip()
+    if not question or len(question)>96 or any(ord(c)<32 for c in question):
+        return None
+    if PUBLIC_RELEASE.fullmatch(question):
+        return question
+    if not current_news(question):
+        return None
+    if '今天' in question or '今日' in question:
+        today = datetime.now(timezone(timedelta(hours=8))).date()
+        query = f'{question} {today} after:{today-timedelta(days=1)} before:{today+timedelta(days=1)}'
+        return query if len(query)<=128 else None
+    return question
+
+
+def matching_news_rows(question, rows):
+    release = PUBLIC_RELEASE.fullmatch(question)
+    if not release:
+        return rows
+    model = re.compile(re.escape(release['family']) + r'[ -]?' + re.escape(release['version']) + r'(?![.\d])', re.I)
+    return [row for row in rows if model.search(' '.join(row.get(k,'') for k in ('title','snippet','summary')))]
+
+
+def publication_date(value):
+    if not value:
+        return ''
+    try:
+        stamp = datetime.fromisoformat(value)
+        if stamp.tzinfo:
+            stamp = stamp.astimezone(timezone(timedelta(hours=8)))
+        return stamp.date().isoformat()
+    except ValueError:
+        return ''
+
+
+def display_sources(rows):
+    from api.web_tools import validate
+    sources = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        url = row.get('url')
+        if not citation_host(url):
+            continue
+        try:
+            validate('web_fetch', {'url':url})
+        except (ValueError, UnicodeError):
+            continue
+        date = str(row.get('date') or row.get('published_at') or '')[:40]
+        sources.setdefault(url, {'url':url,'title':str(row.get('title') or citation_host(url))[:180],
+                                 'site':citation_host(url),'date':date})
+        if len(sources)>=8:
+            break
+    return list(sources.values())
+
+
+def public_tools(question):
+    if PRIVATE_OR_OFFLINE.search(question):
+        return []
+    urls = re.findall(r'https?://[^\s<>「」]+', question, re.I)
+    tools = ['deepseek_web_search'] if WEB_REQUEST.search(question) or current_news(question) or PUBLIC_RELEASE.fullmatch(question) else []
+    if urls:
+        from api.web_tools import validate
+        try:
+            for raw in urls:
+                url = raw.rstrip('。，、！？；.,;!)）')
+                validate('web_fetch', {'url':url})
+                parsed = urlsplit(url)
+                if parsed.query or parsed.fragment or '\\' in url or '%' in parsed.netloc:
+                    return []
+        except (ValueError, UnicodeError):
+            return []
+        if READ_LINK.search(question):
+            tools.append('deepseek_read_url')
+    return tools
+
+
 def public_search(prompt):
-    return bool(WEB_REQUEST.search(prompt) and not PRIVATE_OR_OFFLINE.search(prompt))
+    return bool(public_tools(public_question(prompt)))
+
+
+PUBLIC_ANSWER_FORMAT = (
+    '沿用用户、个人或项目明确指定的格式与详略。否则，单一事实用一两句话直接回答。'
+    '对于“有什么值得留意”等新闻速览，按重要性精选三至五件事，直接从第一件开始。'
+    '每件独立成段，使用“**具体事件短标题**　发生了什么。为何值得关注。”的结构，段间空一行。'
+    '每条正文以四十至八十个汉字为宜，重要数字、日期与不确定性就近写，事实后紧跟对应引用。'
+    '同类报道合并，不同事件分开；省去总览、重复小结、装饰性图标和追问。详尽的背景留给用户追问。'
+)
+
+
+def search_input(question, *, evidence_only=False):
+    news = current_news(question)
+    if news:
+        today = datetime.now(timezone(timedelta(hours=8))).date()
+        question += f'\n当前北京时间日期为 {today}。请核对报道日期和事件日期；没有当期可靠来源时请说明。'
+    if evidence_only:
+        question += ('\n本轮仅为后续回答取证。每项一行：事实｜事件日期（报道日期不同则另列）｜原文引用。'
+                     '优先一手来源，同一事实去重。缺少日期或仅为转述时注明；不写导语、分析、建议或结语。')
+        if news:
+            question += '精选三项，每项一句短事实，使用原生引用标注来源，避免重复抄写标题或长网址。'
+    return question
+
+
+def web_progress(event, calls):
+    item = event.get('item') or {}
+    if item.get('type') != 'web_search_call':
+        return None
+    index = event.get('output_index')
+    before = next(reversed(calls.values()), None)
+    if event.get('type') == 'response.output_item.added':
+        action = (item.get('action') or {}).get('type')
+        if action == 'search':
+            calls[index] = '正在联网搜索'
+        elif action in ('open_page', 'find_in_page'):
+            calls[index] = '正在阅读网页'
+    elif event.get('type') == 'response.output_item.done':
+        calls.pop(index, None)
+    after = next(reversed(calls.values()), None)
+    if after != before:
+        return after or '联网步骤已结束'
+    return None
+
+
+def citation_host(url):
+    if not isinstance(url, str) or len(url) > 2048 or '\\' in url or any(ord(c) <= 32 for c in url):
+        return None
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme in ('https', 'http') and not parsed.username and not parsed.password:
+            return parsed.hostname
+    except ValueError:
+        return None
 
 
 def citations(response):
@@ -31,18 +194,35 @@ def citations(response):
                 if a.get('type') != 'url_citation':
                     continue
                 url = a.get('url', '')
-                try:
-                    parsed = urlsplit(url)
-                    if parsed.scheme not in ('https', 'http') or not parsed.hostname or parsed.username or parsed.password:
-                        continue
-                except ValueError:
-                    continue
-                if len(url) > 2048 or '\\' in url or any(ord(c) <= 32 for c in url):
+                host = citation_host(url)
+                if not host:
                     continue
                 start, end = a.get('start_index'), a.get('end_index')
                 excerpt = text[start:end] if type(start) is int and type(end) is int and 0 <= start < end <= len(text) else ''
-                links.append({'url': url, 'title': (a.get('title') or parsed.hostname)[:300], 'excerpt': excerpt, 'end': end})
+                links.append({'url': url, 'title': (a.get('title') or host)[:300], 'excerpt': excerpt, 'end': end})
+    # A successful direct read can return the page only on the tool item, without text annotations.
+    seen = {link['url'] for link in links}
+    for item in response.get('output', []):
+        if item.get('type') != 'web_search_call' or item.get('status') != 'completed' or item.get('kind') != 'read_link':
+            continue
+        action = item.get('action') or {}
+        page = item.get('page') or action.get('page') or {}
+        url = page.get('url') or (action.get('url') if item.get('signature') else None)
+        host = citation_host(url)
+        if host and url not in seen:
+            links.append({'url':url, 'title':(page.get('title') or host)[:300], 'excerpt':'', 'end':None})
+            seen.add(url)
     return links[:64]
+
+
+def link_numbered_sources(text, sources):
+    def link(match):
+        index = int(match[1]) - 1
+        if 0 <= index < len(sources):
+            url = quote(sources[index]['url'], safe=":/?&=%+#@;,-._~")
+            return f'[[{index + 1}]]({url})'
+        return ''
+    return re.sub(r'【来源([0-9]{1,2})】', link, text)
 
 
 def annotate(text, links):

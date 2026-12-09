@@ -100,6 +100,8 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   },workspace.accept,workspace.handleLost,{dirty:files.dirty||libraryUpload.pending,busy:files.busy||libraryUpload.busy,pending:files.pending||libraryUpload.pending},replyDraft?.value??savedDraft?.draft);
   const outgoing=!readonly&&(mode!=='工作'||tasksEnabled)?draft.outgoing:null;
   const welcome=view==='new'&&!outgoing;
+  const startingReply=eligible&&!outgoing&&!hasReply&&!execution.run&&!input?.execution_status&&!execution.error&&!workspace.startIssue&&(draft.busy||!execution.confirmed);
+  const pendingLabel=outgoing?'正在发送…':startingReply?'已接收，正在准备回复…':null;
   useEffect(()=>{
     if(replyDraft){const field=panel.current?.querySelector<HTMLTextAreaElement>('.composer textarea');field?.focus();field?.setSelectionRange(field.value.length,field.value.length);}
   },[replyDraft]);
@@ -198,7 +200,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   const usedPercent=context&&context.window_tokens>0?Math.min(100,Math.max(0,Math.round(context.used_tokens/context.window_tokens*1000)/10)):0;
   const connections=useConnections(ownerId,Boolean(inspector)&&access.mcp,chrome.contextOpen);
   const inspectorAlert=[access.mcp&&connectionAlert(connections),usedPercent>=80&&`上下文已用 ${usedPercent}%`].filter(Boolean).join('；')||undefined;
-  const contextInfo=context&&<details className="conversation-context-window"
+  const contextInfo=mode==='工作'&&context&&<details className="conversation-context-window"
     onPointerEnter={event=>{if(event.pointerType==='mouse')event.currentTarget.open=true;}}
     onPointerLeave={event=>{if(event.pointerType==='mouse')event.currentTarget.open=false;}}
     onBlur={event=>{event.currentTarget.open=false;}}
@@ -327,7 +329,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
         </div>;})}
         {eligible&&execution.run?.goal&&<p className="conversation-state" role="status">目标：{({active:'进行中',complete:'已完成',paused:'已暂停',blocked:'等待处理',budgetLimited:'已达目标 Token 上限',usageLimited:'达到用量限制'} as Record<string,string>)[execution.run.goal.status]??'已停止'}</p>}
         {tasksEnabled&&inputAllowed&&eligible&&execution.confirmed&&execution.run?.phase==='ended'&&input?.id===latestInput?.id&&((execution.run.execution_mode==='plan'&&execution.run.status==='completed'&&execution.run.plan)||(execution.run.execution_mode==='goal'&&execution.run.goal&&execution.run.goal.status!=='complete'))&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing||draft.unknown} onClick={()=>void continueRun()}>{execution.run.execution_mode==='plan'?'确认计划并执行':'继续目标'}</button></div>}
-        {eligible&&(!hasReply||execution.run||execution.confirmed)&&<div className={`ai-run-state conversation-state${!execution.run&&execution.confirmed&&!changing&&messagesState==='ready'?'':' sr-only'}`} aria-live="polite">
+        {!pendingLabel&&eligible&&(!hasReply||execution.run||execution.confirmed)&&<div className={`ai-run-state conversation-state${!execution.run&&execution.confirmed&&!changing&&messagesState==='ready'?'':' sr-only'}`} aria-live="polite">
           <span>{execution.run?.phase==='ended'?taskStatusLabel(execution.run.status):execution.active?execution.run?.stop_requested?'正在停止回复…':execution.run?.output?'正在回复…':'正在准备回复…':execution.confirmed?execution.ready?'消息已接受，回复尚未开始。':execution.availability:'正在读取回复状态…'}</span>
           {!execution.run&&execution.confirmed&&!changing&&messagesState==='ready'&&!execution.ready&&!execution.error&&reloadExecution}
         </div>}
@@ -335,6 +337,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
         {execution.run?.phase==='ended'&&execution.run.status!=='completed'&&<p className="conversation-state">{execution.run.stop_reason==='output_limit'?'单次输出达到上限，本轮已停止。':execution.run.status==='stopped'?'回复已停止。':'本次回复未完成。'}{execution.run.output?'已生成的内容已保留。':'你的消息已保留。'}{task?'可以继续补充当前任务。':'可以继续发送消息。'}</p>}
         {inputAllowed&&eligible&&execution.confirmed&&(failed||!execution.run&&execution.ready&&!changing)&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing} aria-busy={retrying||execution.busy} onClick={failed?()=>void retry():execution.start}><RotateCw size={14}/>{retrying?'正在重试…':'重试'}</button></div>}
         {outgoing&&<div className="conversation-entry conversation-entry--user" aria-label="正在发送"><div className="chat-turn chat-turn--user"><p>{outgoing}</p></div></div>}
+        {pendingLabel&&<div className="ai-run-state conversation-state" role="status"><LoaderCircle className="run-activity__spinner" size={14} aria-hidden="true"/><span>{pendingLabel}</span></div>}
         {retryError&&<p className="conversation-state" role="alert">{retryError}</p>}
         {execution.error&&<PageState error>{execution.error}{reloadExecution}</PageState>}
         {workspace.startIssue&&!execution.active&&!execution.run&&<PageState error onRetry={execution.reconcile}>{workspace.startIssue}</PageState>}

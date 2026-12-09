@@ -206,7 +206,7 @@ def for_run(connection, run):
     if native:
         data,actor=native
         for ref in data.get('web',[]):
-            references.setdefault(ref['url'],{'url':ref['url'],'title':ref['title'],'site':urlsplit(ref['url']).hostname})
+            references.setdefault(ref['url'],{'url':ref['url'],'title':ref['title'],'site':urlsplit(ref['url']).hostname,**({'date':ref['date']} if ref.get('date') else {})})
         if data.get('files'):
             for fid,name,version in connection.execute('SELECT id,path,version FROM workspace_files WHERE owner_id=%s AND id=ANY(%s)',(actor,data['files'])):
                 href=f'/api/ai-files/{fid}/preview?actor={actor}'

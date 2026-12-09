@@ -233,7 +233,7 @@ def test_chat_proxy_keeps_native_rules_distinct_from_memory_and_uploads(controll
 
 
 @pytest.mark.parametrize('rule,partial,unexpected_tool', [
-    ('',False,False), ('private-format',False,False), ('private-format',True,False), ('private-format',False,True),
+    ('',False,False), ('private-format',False,False), ('private-format',True,False), ('private-format',False,True), ('private-news',False,False),
 ])
 def test_public_search_only_sends_the_question_then_applies_private_rules(controlled, monkeypatch, rule, partial, unexpected_tool):
     from tests.test_ai_runtime import ORIGINAL_PROXY
@@ -241,7 +241,8 @@ def test_public_search_only_sends_the_question_then_applies_private_rules(contro
     controller = runtime.CodexRuntime(settings)
     if rule:
         controller.personalization.update(users[0]['id'], 1, {'instructions':rule})
-    question = '请联网搜索公开公告。'
+    quick = rule == 'private-news'
+    question = '今天有什么值得留意的AI行业新闻' if quick else '请联网搜索公开公告。'
     monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
     receipt = submit(client, mode='chat', content=question)
     started = client.post(endpoint(receipt), json={}).json()
@@ -253,6 +254,14 @@ def test_public_search_only_sends_the_question_then_applies_private_rules(contro
     sent = []
     search_tool = [{'type':'deepseek_web_search'}]
     url = 'https://example.org/official'
+    if quick:
+        config['quick_query'] = runtime.native_sources.quick_query(question)
+        def search(name, query, *_):
+            assert name == 'web_search' and query['query'] == config['quick_query']
+            assert 'private' not in query['query']
+            return True, {'results':[{'url':url,'title':'Notice','snippet':'Public Q1','date':'2026-12-07'}]}, True
+        monkeypatch.setattr(runtime.web_tools, 'request', search)
+
     class Provider:
         sock = None
         def __init__(self, *args, **kwargs): pass
@@ -287,20 +296,34 @@ def test_public_search_only_sends_the_question_then_applies_private_rules(contro
             connection.request('POST','/responses', json.dumps({'model':config['model'], 'input':inputs}), {'Authorization':'Bearer loopback'})
             response = connection.getresponse(); response.read()
             assert response.status == 200
-        assert len(sent) == (2 if rule else 1)
-        assert sent[0]['input'] == [{'role':'user','content':question}]
-        assert sent[0]['tools'] == search_tool and 'private' not in str(sent[0])
-        if rule:
-            assert sent[1]['input'][:len(inputs)] == inputs and sent[1]['tools'] == []
-            evidence = json.loads(next(item['content'] for item in sent[1]['input'] if item['content'].startswith('{"public_search_result"')))
-            assert evidence['partial'] == partial and evidence['sources'][0]['url'] == url
-            assert evidence['public_search_result'] == 'Published Q1'
+        assert runtime.native_sources.PUBLIC_ANSWER_FORMAT in sent[-1]['instructions']
+        if len(sent) > 1:
+            assert runtime.native_sources.PUBLIC_ANSWER_FORMAT not in sent[0].get('instructions', '')
+        if quick:
+            assert len(sent) == 1 and sent[0]['input'][:-1] == inputs
+            assert sent[0]['reasoning'] == {'effort':'none'} and sent[0]['tools'] == []
+            assert json.loads(sent[0]['input'][-1]['content'])['sources'][0]['excerpt'] == 'Public Q1'
+        else:
+            assert len(sent) == (2 if rule else 1)
+            public_input = sent[0]['input']
+            assert len(public_input) == 1 and public_input[0]['role'] == 'user'
+            public_text = public_input[0]['content']
+            if rule:
+                assert public_text.startswith(question + '\n') and '后续回答取证' in public_text
+            else:
+                assert public_text == question
+            assert sent[0]['tools'] == search_tool and 'private' not in str(sent[0])
+            if rule:
+                assert sent[1]['input'][:len(inputs)] == inputs and sent[1]['tools'] == []
+                evidence = json.loads(next(item['content'] for item in sent[1]['input'] if item['content'].startswith('{"public_search_result"')))
+                assert evidence['partial'] == partial and evidence['sources'][0]['url'] == url
+                assert evidence['public_search_result'] == 'Published Q1'
         assert run.get('proxy_failure') == ('tool_unavailable' if unexpected_tool else None)
         assert not run.get('output_truncated')
         with transaction(settings.database_url) as db:
             usage = db.execute('SELECT status,input_tokens,output_tokens FROM ai_request_usage WHERE run_id=%s',(run['id'],)).fetchall()
             links = db.execute("SELECT native_sources->'web' FROM task_runs WHERE id=%s",(run['id'],)).fetchone()[0]
-        assert usage == [('completed',7,3)] * len(sent)
+        assert sorted(usage) == ([('completed',0,0)] if quick else []) + [('completed',7,3)] * len(sent)
         assert links[0]['url'] == url
         if not unexpected_tool:
             with transaction(settings.database_url, write=True) as db:
@@ -320,7 +343,12 @@ def test_public_reference_exits_while_provider_is_silent_or_settles_received_usa
     controller.personalization.update(users[0]['id'], 1, {'instructions':'private-format'})
     config.update(web_tools=True, seconds=2 if end=='timeout' else 15)
     monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
-    waiting, closed = threading.Event(), threading.Event()
+    waiting, closed, preparing = threading.Event(), threading.Event(), threading.Event()
+    environment = controller._native_environment
+    def prepare(*args):
+        preparing.set()
+        return environment(*args)
+    monkeypatch.setattr(controller, '_native_environment', prepare)
     class Provider:
         def __init__(self, *args, **kwargs): self.sock = self
         def connect(self): pass
@@ -345,6 +373,7 @@ def test_public_reference_exits_while_provider_is_silent_or_settles_received_usa
     run = client.post(path, json={}).json()
     assert waiting.wait(5)
     if end=='stop':
+        assert preparing.wait(5)  # Harness setup proceeds while the search provider is silent.
         assert client.post(f"/api/conversations/{run['conversation_id']}/executions/{run['id']}/stop",json={}).is_success
     done = ended(client, path)
     assert done['stop_reason'] == ('time_budget' if end=='timeout' else 'user_stop')

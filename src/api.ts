@@ -72,7 +72,7 @@ export type ConversationExecution = {
   started_at:string|null; queued_at?:string|null; model?:string;effort?:string; ended_at:string|null;
   conversation?:Conversation;
   task_title?:string|null;
-  progress?:{seq:number;kind:'message'|'tool'|'status';id?:string;text:string;detail?:string;replace?:boolean}[];
+  progress?:{seq:number;kind:'message'|'tool'|'status';id?:string;text:string;detail?:string;references?:import('./types').WebReference[];replace?:boolean}[];
   thinking_summary?:string; thinking_started?:boolean;
   context_usage?:{used_tokens:number;window_tokens:number;auto_compact_tokens:number}|null;
   configured_auto_compact_tokens?:number;

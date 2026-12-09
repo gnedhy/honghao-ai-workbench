@@ -47,6 +47,25 @@ def settle(store, request, input_tokens=1000, cached_tokens=0, output_tokens=100
         'output_tokens': output_tokens, 'output_tokens_details': {'reasoning_tokens': output_tokens}})
 
 
+def test_automatic_effort_respects_admin_default_and_allowed_choices(control):
+    store, (admin, alice, _) = control
+    assert store.selection(alice)['automatic_search'] is False
+    with pytest.raises(WorkspaceConflictError):
+        store.selection(alice, effort='auto')
+    save(store, admin, 'models', allowed_efforts=['auto', 'high', 'max'], default_effort='auto')
+    assert store.catalog(alice)['default_effort'] == 'auto'
+    automatic = store.selection(alice)
+    assert automatic['automatic_search'] and automatic['selected_effort'] == 'auto'
+    assert automatic['effort'] == 'high'
+    assert store.selection(alice, effort='max')['automatic_search'] is False
+    save(store, admin, 'models', default_effort='max')
+    assert store.selection(alice)['effort'] == 'max' and not store.selection(alice)['automatic_search']
+    assert store.selection(alice, effort='auto')['effort'] == 'max'
+    save(store, admin, 'models', allowed_efforts=['max'])
+    with pytest.raises(WorkspaceConflictError):
+        store.selection(alice, effort='auto')
+
+
 def test_settings_authorization_conflicts_and_capacity(control):
     store, (admin, alice, _) = control
     original = store.config()['models']

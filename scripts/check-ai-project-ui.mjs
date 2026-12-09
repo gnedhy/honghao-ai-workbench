@@ -183,7 +183,7 @@ try{
     releaseMessages();
     await startCapture;
     assert.equal(await page.getByRole('button',{name:'重试',exact:true}).count(),0,'Automatic start must not flash the retry button');
-    assert.ok(await page.locator('.ai-run-state').evaluate(node=>node.classList.contains('sr-only')));
+    assert.ok(await page.locator('.ai-run-state').evaluate(node=>node.classList.contains('sr-only')||node.textContent==='已接收，正在准备回复…'),'Automatic start shows only the pending receipt');
     assert.equal(await page.getByLabel('选择待执行消息',{exact:true}).count(),0,'Automatic start must not flash the old pending-input selector');
     releaseStart();
     await page.locator('.composer').getByRole('button',{name:'停止执行',exact:true}).waitFor();
@@ -195,7 +195,7 @@ try{
     await page.locator('.conversation-state').filter({hasText:'已完成'}).waitFor();
     assert.equal(await input.inputValue(),'H05 later draft while accepting');
     assert.deepEqual(await get('api/tasks'),[]);
-    await page.locator('.composer .conversation-context-window').waitFor();
+    assert.equal(await page.locator('.composer .conversation-context-window').count(),0,'Chat mode shows context usage in the details panel, not the composer');
     assert.equal((await get('api/conversations'))[0].project_id,workProject.id);
     await page.locator('.project-thread[aria-current="page"]').filter({hasText:'H05 chat question'}).waitFor();
     assert.equal(await page.locator('.conversation-row[aria-current="page"]').count(),0);
