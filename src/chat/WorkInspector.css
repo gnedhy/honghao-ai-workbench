@@ -1,0 +1,51 @@
+.work-mode-badge {
+  flex: none; padding: var(--space-0_5) var(--space-2); border-radius: var(--radius-full);
+  background: rgb(var(--c-primary-tint)); color: rgb(var(--c-on-primary-tint)); font: var(--type-label-sm);
+}
+.work-inspector { display: grid; gap: var(--space-3); }
+.inspector-mobile-tabs { display: none; }
+.inspector-card, .work-inspector .personalization-entry {
+  min-width: 0; padding: var(--space-4); border: 1px solid rgb(var(--c-outline-variant));
+  border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card);
+}
+.inspector-card h2, .inspector-project h2 { margin: 0; font: var(--type-title-md); color: rgb(var(--c-on-surface)); }
+.inspector-card h2 { margin-bottom: var(--space-3); }
+.inspector-card p, .inspector-project p, .inspector-muted { margin: 0; font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.inspector-row, .inspector-task {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3);
+  font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant));
+}
+.inspector-row + .inspector-row, .inspector-connection + .inspector-connection { margin-top: var(--space-2); }
+.inspector-row > span { flex: none; }
+.inspector-row > div { min-width: 0; overflow-wrap: anywhere; text-align: right; font: var(--type-label-sm); color: rgb(var(--c-on-surface)); }
+.inspector-run { color: rgb(var(--c-on-primary-tint)); }
+.inspector-referenced { color: rgb(var(--c-on-success-container)); }
+.inspector-referenced::before { content: ""; display: inline-block; width: var(--space-1_5); height: var(--space-1_5); border-radius: var(--radius-full); background: rgb(var(--c-success)); margin-right: var(--space-1); }
+.inspector-connection time, .inspector-usage { font: var(--type-mono-sm); font-variant-numeric: tabular-nums; }
+.inspector-connection time { display: block; color: rgb(var(--c-on-surface-variant)); text-align: right; }
+.inspector-card progress {
+  display: block; appearance: none; width: 100%; height: var(--space-1_5); margin-top: var(--space-2); overflow: hidden;
+  border: 0; border-radius: var(--radius-full); background: rgb(var(--c-surface-container)); color: rgb(var(--c-primary));
+}
+.inspector-card progress::-webkit-progress-bar { background: rgb(var(--c-surface-container)); }
+.inspector-card progress::-webkit-progress-value { background: rgb(var(--c-primary)); }
+.inspector-card progress::-moz-progress-bar { background: rgb(var(--c-primary)); }
+.inspector-project { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--space-2); align-items: center; }
+.inspector-project h2 { overflow-wrap: anywhere; }
+.inspector-project > svg { color: rgb(var(--c-on-surface-variant)); }
+.inspector-mark { display: grid; place-items: center; width: calc(var(--space-8) + var(--space-1)); aspect-ratio: 1; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); }
+.work-inspector .personalization-project { margin: 0; }
+.work-inspector .personalization-entry { width: 100%; }
+.inspector-task { width: 100%; align-items: center; padding: var(--space-2) 0; background: transparent; border: 0; text-align: left; color: rgb(var(--c-on-surface)); }
+.inspector-task > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.inspector-task + .inspector-task { border-top: 1px solid rgb(var(--c-outline-variant)); }
+@media (max-width: 600px) {
+  .inspector-mobile-tabs { display: flex; }
+  .conversation-screen .screen-header:has(.work-mode-badge) { grid-template-columns: minmax(0,1fr) auto; }
+  .conversation-screen .screen-header:has(.work-mode-badge) .screen-header__identity { min-width: 0; }
+  .conversation-screen .screen-header:has(.work-mode-badge) .screen-header__tabs:empty { display: none; }
+  .conversation-screen .screen-header:has(.work-mode-badge) .screen-header__actions { display: flex; grid-column: 2; }
+  .conversation-screen .screen-header:has(.work-mode-badge):has(.screen-header__tabs:not(:empty)) .screen-header__identity { grid-column: 1 / -1; }
+  .conversation-screen .screen-header:has(.work-mode-badge) .screen-header__tabs:not(:empty) { grid-column: 1; grid-row: 2; justify-content: flex-start; }
+  .conversation-screen .screen-header:has(.work-mode-badge) .screen-header__tabs:not(:empty) + .screen-header__actions { grid-row: 2; }
+}

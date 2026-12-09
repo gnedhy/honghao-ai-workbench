@@ -13,24 +13,22 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import {useFadingScrollbars} from './Interaction';
-import { taskStatusLabel, taskTitle } from "../taskPresentation";
+import { taskTitle } from "../taskPresentation";
 import type { KnowledgeItem, Section, TaskItem } from "../types";
 
 type ContextSidebarProps = {
   section: Section;
   conversationTitle: string;
   conversationMode: "聊天" | "工作";
-  conversationView: "new" | "existing";
-  projectTitle: string | null;
-  taskProjectTitle: string | null;
   open: boolean;
   closing: boolean;
   onClose: () => void;
+  workTab: string;
+  workContentRef: React.Ref<HTMLDivElement>;
   taskContentRef: React.Ref<HTMLDivElement>;
   knowledgeItem: KnowledgeItem;
   knowledgeCopy?: KnowledgeCopy;
   task: TaskItem | null;
-  conversationTask: TaskItem | null;
 };
 
 type Feedback = { section: Section; message: string } | null;
@@ -39,22 +37,18 @@ export function ContextSidebar({
   section,
   conversationTitle,
   conversationMode,
-  conversationView,
-  projectTitle,
-  taskProjectTitle,
   open,
   closing,
   onClose,
-  taskContentRef,
+  workTab, workContentRef, taskContentRef,
   knowledgeItem,
   knowledgeCopy,
   task,
-  conversationTask,
 }: ContextSidebarProps) {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const scrolling=useRef<HTMLElement>(null);useFadingScrollbars(scrolling);
 
-  const panelTitle = section === "chat" ? (conversationMode === "聊天" ? "对话上下文" : "执行控制") : section === "knowledge" ? "文档工具" : "任务详情";
+  const panelTitle = section === "chat" ? (conversationMode === "聊天" ? "对话上下文" : workTab) : section === "knowledge" ? "文档工具" : "任务详情";
   const panelSubtitle = section === "chat" ? conversationTitle : section === "knowledge" ? knowledgeItem.title : task ? taskTitle(task) : "未选择任务";
   const showFeedback = (message: string) => setFeedback({ section, message });
 
@@ -63,24 +57,15 @@ export function ContextSidebar({
       {open && <button className={closing ? "context-backdrop is-closing" : "context-backdrop"} type="button" aria-label="关闭右侧工具栏" onClick={onClose} />}
       <aside ref={scrolling} className={`context-sidebar${section==='tasks' ? " task-context" : ""}${open ? " is-open" : ""}${closing ? " is-closing" : ""}`} aria-label={panelTitle} aria-hidden={!open} inert={!open||closing}>
         <header className="context-sidebar__header">
-          <div><span>{panelTitle}</span><strong title={section==='tasks'&&task?task.title??task.objective:panelSubtitle}>{panelSubtitle}</strong></div>
+          {section==='chat'&&conversationMode==='工作'
+            ? <div><strong>{panelTitle}</strong><span>{panelSubtitle}</span></div>
+            : <div><span>{panelTitle}</span><strong title={section==='tasks'&&task?task.title??task.objective:panelSubtitle}>{panelSubtitle}</strong></div>}
           <button className="icon-button" type="button" onClick={onClose} aria-label="收起右侧工具栏"><PanelRightClose size={18} /></button>
         </header>
 
         <div className="context-sidebar__body fading-scrollbar">
-          {section === "chat" && <>
-            <ToolSection title="当前会话">
-              {conversationMode === "工作" && <PropertyRow icon={FolderClosed} label="会话项目" value={projectTitle??"未关联项目"}/>}
-              <PropertyRow icon={FileText} label="提交模式" value={conversationMode}/>
-            </ToolSection>
-            {conversationMode === "工作" && conversationTask&&<ToolSection title="当前任务">
-              <PropertyRow icon={FileText} label="目标" value={conversationTask.objective}/>
-              <PropertyRow icon={CheckCircle2} label="状态" value={taskStatusLabel(conversationTask.status)}/>
-              <PropertyRow icon={FolderClosed} label="任务归属" value={taskProjectTitle??"未关联项目"}/>
-              <PropertyRow icon={History} label="最近运行" value={conversationTask.latest_run?"已有运行记录":"尚未运行"}/>
-            </ToolSection>}
-          </>}
-
+          {section === "chat" && (conversationMode === "工作" ? <div ref={workContentRef}/> :
+            <ToolSection title="当前会话"><PropertyRow icon={FileText} label="提交模式" value={conversationMode}/></ToolSection>)}
           {section === "knowledge" && knowledgeCopy && (
             <KnowledgeStatusTools state={knowledgeCopy} item={knowledgeItem} onFeedback={showFeedback} />
           )}

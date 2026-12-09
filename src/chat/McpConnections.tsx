@@ -1,13 +1,13 @@
 import {formatDateTime} from "../formatDateTime";
 import {pollVisible} from '../pollVisible';
 import {useEffect, useRef, useState} from 'react';
-import {Check, ChevronRight, Circle, CircleAlert, LoaderCircle, PanelsTopLeft, UserRound} from 'lucide-react';
+import {ChevronRight, PanelsTopLeft, UserRound} from 'lucide-react';
 import {fetchJson, workspaceHeaders} from '../api';
 import {Drawer} from '../components/Drawer';
 import {PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
 import {SearchField} from '../components/SearchField';
 
-const states = {connected: '运行正常', degraded: '工具异常', unavailable: '连接异常', unconfigured: '待配置'};
+import {states, Status} from './McpStatus';
 type Connection = {
   name: string;
   description: string;
@@ -19,15 +19,6 @@ type Connection = {
   tool_checks?: {name: string; status: string; reason?: string}[];
   steps: {label: string; status: string; detail?: string; ms?: number}[];
 };
-
-function Status({text}: {text: string}) {
-  const pending = ['待配置','未执行'].includes(text);
-  const error = /异常|失败/.test(text);
-  const Icon = text === '检测中' ? LoaderCircle : error ? CircleAlert : pending ? Circle : Check;
-  return <span className="mcp-status" data-tone={error ? 'error' : pending || text === '检测中' || text === '定义通过' ? undefined : 'ok'}>
-    <Icon className={Icon === LoaderCircle ? 'run-activity__spinner' : undefined} size={14} aria-hidden="true"/>{text}
-  </span>;
-}
 
 export default function McpConnections({owner,admin}: {owner:string;admin:boolean}) {
   return admin?<McpDiagnostics owner={owner}/>:<ServiceDirectory owner={owner}/>;

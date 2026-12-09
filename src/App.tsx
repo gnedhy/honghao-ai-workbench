@@ -1,5 +1,5 @@
 import {useStaticJson} from './useStaticJson';
-import {ModuleAccess,moduleAccess,workbenchAllowed} from './moduleAccess';
+import {ModuleAccess,mcpScopes,moduleAccess,workbenchAllowed} from './moduleAccess';
 import {pollVisible} from './pollVisible';
 import {useMeasuredContent} from './components/Interaction';
 import "./components/FeedbackDialog.css";
@@ -120,6 +120,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [selectedKnowledgeTitle, setSelectedKnowledgeTitle] = useState(knowledgeItems[0].title);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [selectedTaskRunId, setSelectedTaskRunId] = useState<string | null>(null);
+  const [workTab,setWorkTab]=useState<'会话状态'|'项目详情'>('会话状态');
+  const [workContent,setWorkContent]=useState<HTMLDivElement|null>(null);
   const [taskDetailsContainer, setTaskDetailsContainer] = useState<HTMLDivElement | null>(null);
   const [projectDialog, setProjectDialog] = useState<string | null | undefined>(undefined);
   const [serviceConnection, setServiceConnection] = useState<ServiceConnection>({ state: "checking" });
@@ -171,7 +173,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const conversationTask=conversationTasks.find(task=>task.id===selectedTaskId)??(conversationTasks.length===1?conversationTasks[0]:null);
   const conversationTitle = selectedConversation?.title ?? "新聊天";
   const conversationProjectId = conversationView === "existing" ? selectedConversation?.project_id ?? null : currentProjectId;
-  const conversationProjectTitle = projects.find((project) => project.id === conversationProjectId)?.title ?? null;
+
 
   useLayoutEffect(() => {
     document.documentElement.dataset.fontSize = String(uiFontSize);
@@ -401,6 +403,13 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       {(moduleRegistryState === "ready" || moduleRegistryState === "error" && moduleStatuses.length > 0) && !MODULE_IDS.some(id => enabledModules[id]) && <main className="app-main"><EmptyState icon={ShieldCheck} className="workspace-detail-empty" title="暂无可用模块">请联系管理员确认访问范围。</EmptyState></main>}
       {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div ref={assistantHost} onClick={event=>{if(assistant==='modal'&&event.target===event.currentTarget)closeAssistant();}} role={assistant==='modal'?'dialog':undefined} aria-modal={assistant==='modal'||undefined} aria-label={assistant==='modal'?'工作台问答':undefined} className={section==='workbench'?`workbench-chat-host is-${assistant}${assistant==='closed'?' is-'+resumeAssistant.current:''}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} grantKey={permissions} admin={currentUser.is_system_admin}
         replyDraft={replyDraft?.access===permissions&&conversationView==='new'&&conversationMode==='工作'&&enabledModules.tasks?replyDraft:null}
+        inspector={section==='chat'&&conversationMode==='工作'?{
+          tab:workTab, target:contextOpen?workContent:null,
+          select:tab=>{setWorkTab(tab);openContext();},
+          scopes:[...visibleWorkbenchStatuses.filter(row=>enabledModules.workbench&&row.mode==='active'&&row.id!=='management').map(row=>row.id),
+            ...mcpScopes.filter(scope=>enabledModules.mcp&&currentUser.scope_levels[scope])],
+          onTask:afterLeave(openTask),onCreate:()=>openProject(null)
+        }:undefined}
         onNewReplyWork={afterLeave(seed=>{
           const saved=previousReply.current;
           newConversation(conversationProjectId);setConversationMode('工作');
@@ -442,9 +451,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         section={section}
         conversationTitle={conversationView === "new" ? (conversationMode === "聊天" ? "新聊天" : "新工作") : conversationTitle}
         conversationMode={conversationMode}
-        conversationView={conversationView}
-        projectTitle={conversationProjectTitle}
-        taskProjectTitle={projects.find(row=>row.id===(section==='chat'?conversationTask:selectedTask)?.project_id)?.title??null}
+        workTab={workTab}
+        workContentRef={setWorkContent}
         open={contextOpen&&!skillsOpen}
         closing={contextClosing&&!skillsOpen}
         onClose={closeContext}
@@ -452,7 +460,6 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         knowledgeCopy={knowledgeCopy}
         knowledgeItem={knowledgeItems.find((item) => item.title === selectedKnowledgeTitle) ?? knowledgeItems[0]}
         task={selectedTask}
-        conversationTask={conversationTask}
       />
       </div>
       <GlobalSearchDialog

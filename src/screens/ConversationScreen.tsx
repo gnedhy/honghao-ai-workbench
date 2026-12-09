@@ -1,3 +1,5 @@
+import {createPortal} from 'react-dom';
+import {SessionStatus,ProjectDetails,type WorkInspectorControls} from '../chat/WorkInspector';
 import {useReplyContext} from '../chat/useHandoff';
 import {ReplySource} from '../chat/ReplySource';
 import {ModuleAccess} from '../moduleAccess';
@@ -28,7 +30,8 @@ const scrollBehavior=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?
 const contextTokens=(value:number)=>`${Number((value/1000).toPrecision(3))}K`;
 
 export type ReplyDraft={answer:string;conversation:string;title:string;value:string;access:string;count:number;long:boolean};
-export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onReturnToChat,admin=false,grantKey,onOpenSource,workbenchChat,view,conversationId,conversationTitle,mode,onModeChange,onEntryMode,projects,projectId,onProjectChange,ownerId,workspace,task,tasks,tasksEnabled,onTaskChange,onAccessLost,skillsOpen,creationSkill,onCreateSkill,onCreationConsumed,fileLibraryOpen,libraryFiles,onLibraryFilesConsumed,onLibraryNew,...chrome}: ScreenChromeProps & {
+export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWork,onReturnToChat,admin=false,grantKey,onOpenSource,workbenchChat,view,conversationId,conversationTitle,mode,onModeChange,onEntryMode,projects,projectId,onProjectChange,ownerId,workspace,task,tasks,tasksEnabled,onTaskChange,onAccessLost,skillsOpen,creationSkill,onCreateSkill,onCreationConsumed,fileLibraryOpen,libraryFiles,onLibraryFilesConsumed,onLibraryNew,...chrome}: ScreenChromeProps & {
+  inspector?:WorkInspectorControls;
   admin?:boolean;grantKey:string;
   replyDraft:ReplyDraft|null;onNewReplyWork:(seed:ReplyDraft)=>void;onReturnToChat:(value:string,otherChanges:boolean)=>void;
   onOpenSource?:(scope:import('../types').WorkbenchId)=>void;
@@ -152,7 +155,7 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
   };
   const reloadExecution=<button className="secondary-button" type="button" onClick={execution.reconcile}>重新读取执行状态</button>;
   const context=execution.run?.context_usage;
-  const usedPercent=context?Math.min(100,Math.max(0,Math.round(context.used_tokens/context.window_tokens*1000)/10)):0;
+  const usedPercent=context&&context.window_tokens>0?Math.min(100,Math.max(0,Math.round(context.used_tokens/context.window_tokens*1000)/10)):0;
   const contextInfo=context&&<details className="conversation-context-window"
     onPointerEnter={event=>{if(event.pointerType==='mouse')event.currentTarget.open=true;}}
     onPointerLeave={event=>{if(event.pointerType==='mouse')event.currentTarget.open=false;}}
@@ -179,8 +182,15 @@ export function ConversationScreen({savedDraft,replyDraft,onNewReplyWork,onRetur
   if(fileLibraryOpen)return <><FileLibrary key={ownerId} {...chrome} projects={projects} owner={ownerId} upload={libraryUpload} onAccessLost={workspace.handleLost}
     workEnabled={tasksEnabled} onUse={onLibraryNew}/>{draft.confirmation}</>;
   return <main ref={panel} className="app-main conversation-screen" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented&&workbenchChat&&presentation!=='session'&&!document.querySelector('dialog[open],[popover]:popover-open')){event.preventDefault();if(presentation==='full')workbenchChat.restore();else workbenchChat.close();}}}>
-    {workbenchChat&&presentation!=='session'?<WorkbenchChatHeader started={view==='existing'} onNew={startQuestion} blocked={blockNew} context={workbenchChat} mode={mode} onModeChange={onModeChange} locked={view!=='new'||changing||messagesState!=='ready'} workEnabled={tasksEnabled}/>:<TopBar {...chrome} contextEnabled action={workbenchChat&&<button className="workbench-new" title="新会话" aria-label="新会话" disabled={blockNew} onClick={startQuestion}>新会话</button>} leading={replyDraft?<button className="icon-button" aria-label="返回原聊天" title="返回原聊天" disabled={draft.busy||files.busy||draft.unknown} onClick={()=>onReturnToChat(draft.value,files.dirty||libraryUpload.pending||skills.length>0||executionMode!=='default')}><ArrowLeft size={18}/></button>:workbenchChat?<button className="icon-button" title="返回工作台" aria-label="返回工作台" onClick={workbenchChat.restore}><ArrowLeft size={18}/></button>:undefined} title={replyDraft?'新工作':view==='new'?'新聊天':conversationTitle} subtitle={mode==='工作'&&task?`任务：${taskTitle(task)}`:mode==='工作'?'新工作':'聊天问答'}
+    {workbenchChat&&presentation!=='session'?<WorkbenchChatHeader started={view==='existing'} onNew={startQuestion} blocked={blockNew} context={workbenchChat} mode={mode} onModeChange={onModeChange} locked={view!=='new'||changing||messagesState!=='ready'} workEnabled={tasksEnabled}/>:<TopBar {...chrome} titleBadge={inspector&&<span className="work-mode-badge">工作模式</span>} contextEnabled={!inspector} action={<>{inspector&&<SegmentedControl label="工作会话工具" value={inspector.tab} options={['会话状态','项目详情'] as const} onChange={inspector.select}/>} {workbenchChat&&<button className="workbench-new" title="新会话" aria-label="新会话" disabled={blockNew} onClick={startQuestion}>新会话</button>}</>} leading={replyDraft?<button className="icon-button" aria-label="返回原聊天" title="返回原聊天" disabled={draft.busy||files.busy||draft.unknown} onClick={()=>onReturnToChat(draft.value,files.dirty||libraryUpload.pending||skills.length>0||executionMode!=='default')}><ArrowLeft size={18}/></button>:workbenchChat?<button className="icon-button" title="返回工作台" aria-label="返回工作台" onClick={workbenchChat.restore}><ArrowLeft size={18}/></button>:undefined} title={replyDraft?'新工作':view==='new'?'新聊天':conversationTitle} subtitle={mode==='工作'&&task?`任务：${taskTitle(task)}`:mode==='工作'?'新工作':'聊天问答'}
       tabs={view==='new'?<SegmentedControl value={mode} options={tasksEnabled?['聊天','工作']:['聊天']} disabled={changing||messagesState!=='ready'} onChange={onModeChange} label="会话模式"/>:undefined}/>}
+    {inspector?.target&&createPortal(<div className="work-inspector" key={grantKey+ownerId+conversationId} role="region" aria-label={inspector.tab+'内容'}>
+      <div className="inspector-mobile-tabs"><SegmentedControl label="右栏页签" value={inspector.tab} options={['会话状态','项目详情'] as const} onChange={inspector.select}/></div>
+      {inspector.tab==='会话状态'?<SessionStatus owner={ownerId} messages={messages} messageState={messagesState} scopes={inspector.scopes} mcp={access.mcp}
+        task={task} project={projectTitle} taskProject={frozenTitle} context={context} percent={usedPercent}/>:
+        <ProjectDetails owner={ownerId} projects={projects} projectId={projectId} tasks={workspace.tasks} tasksReady={tasksEnabled&&workspace.taskState==='ready'}
+          locked={readonly||projectAssociation.busy||changing} onProject={onProjectChange} onTask={inspector.onTask} onCreate={inspector.onCreate}/>}
+    </div>,inspector.target)}
     {mode==='工作'&&(Boolean(task&&task.project_id!==projectId)||tasks.length>1)&&<div className="ai-conversation-source">
       {task&&task.project_id!==projectId&&<span>当前任务归属：{frozenTitle??'未关联项目'} · {taskStatusLabel(task.status)}</span>}
       {tasks.length>1&&<WorkbenchOptionMenu label="选择继续任务" value={task?.id??''} options={tasks.map(row=>({value:row.id,label:taskTitle(row),disabled:changing}))} onSelect={onTaskChange}/>}
