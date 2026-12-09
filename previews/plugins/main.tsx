@@ -5,6 +5,7 @@ import {ArrowLeft,BookOpen,ChevronRight,Factory,Files,FileText,FolderKanban,Pane
 import {Drawer} from '../../src/components/Drawer';
 import {SegmentedControl} from '../../src/components/SegmentedControl';
 import {Switch} from '../../src/components/Switch';
+import {SearchField} from '../../src/components/SearchField';
 import {TopBar} from '../../src/components/TopBar';
 import '../../src/styles.css';
 import '../../src/chat/skills.css';
@@ -39,8 +40,8 @@ function Preview(){
    <div className="plugin-page">
     <header className="plugin-heading"><h1>插件</h1><p>管理常用技能与外部系统连接。</p></header>
     <div className="plugin-tabs"><SegmentedControl label="插件类型" value={tab} options={['技能','MCP'] as const} onChange={switchTab}/></div>
-    <div className="plugin-section-heading"><div><h2>{tab==='技能'?'我的技能':'MCP 连接'}</h2><p>{tab==='技能'?'把常用工作方法交给 AI，沿用已有的技能和创建流程。':admin?'管理员配置服务并分配可用范围，用户在授权范围内启用。':'由管理员配置并授权后，可以在这里启用连接。'}</p></div></div>
-    <div className="skills-toolbar plugin-toolbar"><label className="skills-search"><Search size={16}/><input aria-label={tab==='技能'?'搜索技能':'搜索 MCP'} placeholder={tab==='技能'?'搜索技能':'搜索 MCP'} value={query} onChange={e=>setQuery(e.target.value)}/></label>{tab==='技能'&&<><button className="secondary-button" onClick={()=>setNotice('上传技能沿用现有 .md / .zip 上传流程，本预览不提交文件。')}><Upload size={16}/>上传技能</button><button className="primary-button" onClick={()=>setNotice('创建技能沿用现有工作会话和 Skill Creator，本预览不调用模型。')}><Plus size={16}/>创建技能</button></>}</div>
+    <div className="plugin-section-heading"><div><h2>{tab==='技能'?'我的技能':'MCP 连接'}</h2><p>{tab==='技能'?'把常用工作方法交给 AI，沿用已有的技能和创建流程。':admin?'管理员配置服务并分配可用范围，用户在授权范围内启用。':'由管理员配置并授权后，可以在这里启用连接。'}</p></div><SearchField className="skills-search" label={tab==='技能'?'搜索技能':'搜索 MCP'} value={query} onValue={setQuery}/></div>
+    <div className="skills-toolbar plugin-toolbar">{tab==='技能'&&<><button className="secondary-button" onClick={()=>setNotice('上传技能沿用现有 .md / .zip 上传流程，本预览不提交文件。')}><Upload size={16}/>上传技能</button><button className="primary-button" onClick={()=>setNotice('创建技能沿用现有工作会话和 Skill Creator，本预览不调用模型。')}><Plus size={16}/>创建技能</button></>}</div>
     {tab==='MCP'&&<div className="plugin-status-note"><ShieldCheck size={16}/><p>{admin?'CRM 和 MES 为首批候选，目前尚未接入。完成隔离测试后再发布给获授权用户。':'当前没有已授权且完成测试的 MCP 服务。CRM 和 MES 仍在接入准备阶段。'}</p></div>}
     {tab==='技能'?<div className="skills-list">{skills.map((skill,index)=>skill.name.toLowerCase().includes(query.toLowerCase())&&<button className="skills-row" key={skill.name} onClick={()=>setDetail(index)}><span className="skills-icon"><skill.icon size={20}/></span><span className="skills-row-text"><strong>{skill.name}</strong><small>{skill.description}</small></span><small className="skills-status">默认启用</small><ChevronRight size={16}/></button>)}</div>:admin?<div className="plugin-connections">{services.map((service,index)=>service.name.toLowerCase().includes(query.toLowerCase())&&<button className="plugin-connection" key={service.name} onClick={()=>setDetail(index)}><span className="skills-icon"><service.icon size={20}/></span><span><strong>{service.name}</strong><small>{service.description}</small></span><span className="plugin-pending">待接入</span><span className="plugin-detail-link">接入准备<ChevronRight size={16}/></span></button>)}</div>:<div className="plugin-empty"><Puzzle size={20}/><h3>暂无可用连接</h3><p>服务测试完成并获得授权后，会显示在这里。</p></div>}
     {(tab==='技能'||admin)&&!records.some(item=>item.name.toLowerCase().includes(query.toLowerCase()))&&<div className="plugin-empty"><Search size={20}/><h3>没有匹配结果</h3><p>试试其他名称。</p></div>}

@@ -16,7 +16,8 @@
 .plugin-tabs .segmented-control{width:180px}
 .plugin-section-heading h2{font:var(--type-title-md);font-weight:600;margin:0 0 var(--space-2)}
 .plugin-toolbar{margin:var(--space-6) 0 var(--space-4)}
-.plugin-toolbar .skills-search{flex:1;max-width:340px}
+.plugin-section-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3)}
+.plugin-section-heading .skills-search{width:min(240px,100%);min-width:0;flex:0 1 240px}
 .plugin-status-note{display:flex;align-items:flex-start;gap:var(--space-2_5);color:rgb(var(--c-on-surface-variant));font:var(--type-body-sm);line-height:1.8;margin:var(--space-6) 0}
 .plugin-status-note svg{flex-shrink:0;margin-top:var(--space-1)}
 .plugin-status-note p{margin:0}
@@ -61,7 +62,7 @@
 .plugin-page{padding:var(--space-6) var(--space-5)}
 .plugin-tabs{margin:var(--space-6) 0}
 .plugin-toolbar{flex-wrap:wrap}
-.plugin-toolbar .skills-search{max-width:none;flex-basis:100%;min-height:var(--control-md)}
+.plugin-section-heading .skills-search{max-width:none;flex-basis:100%;min-height:var(--control-md)}
 .plugin-toolbar button{min-height:var(--control-md)}
 .plugin-connection{grid-template-columns:40px 1fr auto;gap:var(--space-3);padding:var(--space-5) var(--space-0_5)}
 .plugin-detail-link{grid-column:2 / -1;margin-left:0}

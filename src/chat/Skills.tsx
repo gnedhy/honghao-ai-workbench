@@ -20,6 +20,10 @@ import './skills.css';
 export type Skill={id:string;title:string;project_id:string|null;revision:number;enabled:boolean;official?:boolean;builtin?:boolean;adapted?:boolean;description?:string;requirements?:string;source?:string;icon_url?:string;slug?:string};
 type Detail=Skill&{content:string;files:string[]};
 function usageLabel(skill:Skill){return skill.enabled?(skill.builtin?'默认启用':'已启用'):'未启用';}
+function SkillStatus({skill}:{skill:Skill}){
+  const className=skill.builtin&&skill.enabled?'skills-status':skill.enabled?'ui-status-badge ui-badge-success':'ui-status-badge';
+  return <span className={className}>{usageLabel(skill)}</span>;
+}
 function SkillIcon({skill}:{skill:Skill}){return <span className="skills-icon">{skill.icon_url?<img src={skill.icon_url} alt=""/>:<BookOpen size={20} aria-hidden="true"/>}</span>;}
 function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;projectId:string|null;onPick?:(skill:Skill)=>void;onCreate?:(skill:Skill)=>void;children?:ReactNode}){
   const [rows,setRows]=useState<Skill[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[search,setSearch]=useState(''),[reload,setReload]=useState(0),[detail,setDetail]=useState<Detail|null>(null),[remove,setRemove]=useState(false),[busy,setBusy]=useState(false);
@@ -46,14 +50,14 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
         }}>
           <SkillIcon skill={row}/>
           <span className="skills-row-text"><strong>{row.title}</strong><small>{row.description||(row.project_id?'项目专用技能':'个人技能')}</small></span>
-          {!onPick&&<><span className={row.enabled?'ui-status-badge ui-badge-success':'ui-status-badge'}>{usageLabel(row)}</span><ChevronRight size={16} aria-hidden="true"/></>}
+          {!onPick&&<><SkillStatus skill={row}/><ChevronRight size={16} aria-hidden="true"/></>}
         </button>
       ))}</div>
     )}
     {detail&&<Drawer title="技能详情" className="skill-detail" bodyClassName="skill-detail-body" restoreFocus={()=>opener.current?.isConnected&&!opener.current.disabled?opener.current:searchInput.current} busy={busy} onClose={()=>setDetail(null)}>
       <section className="skill-detail-heading"><SkillIcon skill={detail}/><div><h2>{detail.title}</h2><span>{detail.adapted?'内置技能':detail.official?'OpenAI 官方':detail.project_id?'项目专用技能':'个人技能'}</span></div></section>
       {detail.description&&<p className="skill-description">{detail.description}</p>}
-      <div className="skills-detail-toggle"><div><strong>在工作中使用</strong><p>{detail.builtin?'系统内置，按需使用。':'在工作中按需使用或手动选择。'}</p></div>{detail.builtin?<span className={detail.enabled?'ui-status-badge ui-badge-success':'ui-status-badge'}>{usageLabel(detail)}</span>:<Switch aria-label="启用技能" aria-checked={detail.enabled} disabled={busy} onClick={()=>void change(!detail.enabled)}/>}</div>
+      <div className="skills-detail-toggle"><div><strong>在工作中使用</strong><p>{detail.builtin?'系统内置，按需使用。':'在工作中按需使用或手动选择。'}</p></div>{detail.builtin?<SkillStatus skill={detail}/>:<Switch aria-label="启用技能" aria-checked={detail.enabled} disabled={busy} onClick={()=>void change(!detail.enabled)}/>}</div>
       {detail.requirements&&<p className="skill-requirements">{detail.requirements}</p>}
       <details className="skill-instructions"><summary>技能说明</summary><Suspense fallback={<WorkbenchLoading local title="正在读取说明…"/>}><MessageBody content={detail.adapted?instructions.replace(/^\s*# [^\r\n]+(?:\r?\n|$)/,''):instructions} pending/></Suspense></details>
       <details className="skill-package"><summary>包内文件 · {detail.files.length}</summary><ul>{detail.files.map(name=><li key={name}><FileText size={14} aria-hidden="true"/>{name}</li>)}</ul></details>
