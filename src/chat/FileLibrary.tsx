@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import {Drawer} from '../components/Drawer';
 import {SearchField} from "../components/SearchField";
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -18,6 +19,7 @@ export default function FileLibrary({owner,projects,upload,workEnabled,onUse,onA
   owner:string;projects:Project[];upload:ReturnType<typeof useWorkspaceFiles>;workEnabled:boolean;
   onUse:(files:FileVersion[],target:FileTarget)=>Promise<void>;onAccessLost:(error:unknown)=>unknown;
 }) {
+  const [countSlot,setCountSlot]=useState<HTMLSpanElement|null>(null);
   const [kind,setKind]=useState<Kind>('original');
   const [dirs,setDirs]=useState<Record<Kind,string|null>>({original:null,artifact:null});
   const folder=dirs[kind];
@@ -50,7 +52,7 @@ export default function FileLibrary({owner,projects,upload,workEnabled,onUse,onA
     finally{request.current=null;if(!controller.signal.aborted)setBusy(false);}
   };
   return <main className="app-main conversation-screen">
-    <TopBar {...chrome} title={project?.title??'资料空间'}
+    <TopBar {...chrome} title={project?.title??'资料空间'} titleBadge={<span className="library-count-slot" ref={setCountSlot}/>}
       leading={folder&&<button ref={back} className="icon-button" title="返回上一级" aria-label="返回上一级" onClick={()=>enter(kind,null)}><ArrowLeft size={18}/></button>} tabs={<div className="module-tabs"><SegmentedControl value={kind} options={kinds} label="文件分类" idPrefix="library-" onChange={setKind}
         renderOption={v=>labels[v]}/></div>} contextEnabled={false} action={<HeaderCreate label="上传文件" disabled={project?.removed} onClick={()=>upload.openForProject(folder)}/>}/>
     <section className="workspace-file-library">
@@ -58,7 +60,7 @@ export default function FileLibrary({owner,projects,upload,workEnabled,onUse,onA
       <SearchField className="catalog-search" label="搜索文件" type="search" enterKeyHint="search" maxLength={200} placeholder="搜索" value={queries[kind]} onValue={value=>setQueries({...queries,[kind]:value})} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&(e.key==='Enter'||e.key==='Escape'))e.currentTarget.blur();}}/>
         <ViewButtons list={list} onChange={view} labels={['平铺视图','列表视图']}/>
       </div>
-      {kinds.map(value=><LibraryBrowser key={value} kind={value} active={value===kind}
+      {kinds.map(value=><LibraryBrowser key={value} kind={value} active={value===kind} countSlot={countSlot}
         owner={owner} projects={projects} folder={dirs[value]} enter={id=>enter(value,id)} query={queries[value]}
         list={list} revision={upload.revision} workEnabled={workEnabled} onSelect={choose}
         selectionDisabled={busy||upload.pending||!upload.limits} onAccessLost={onAccessLost}/>)}
@@ -72,6 +74,7 @@ export default function FileLibrary({owner,projects,upload,workEnabled,onUse,onA
 
 
 type BrowserProps={
+  countSlot:HTMLSpanElement|null;
   owner:string;projects:Project[];kind:Kind;active:boolean;folder:string|null;enter:(id:string|null)=>void;
   list:boolean;query:string;revision:number;workEnabled:boolean;onSelect:(file:FileVersion,target:FileTarget)=>void;
   selectionDisabled:boolean;onAccessLost:(error:unknown)=>unknown;
@@ -164,6 +167,7 @@ function LibraryPage({scope,kind,list,term,hidden,revision,refresh,names,childre
     return true;
   });
   return <div hidden={hidden} className="workspace-file-library__scroll" aria-busy={loading}>
+    {actions.active&&!hidden&&!historyOf&&!error&&visible&&actions.countSlot&&createPortal(<span className="library-file-count">{more?'已显示 ':''}{visible.length} 个文件</span>,actions.countSlot)}
     {folderError}
     <FileVersions {...actions} compact={!list} onHistory={onHistory} folders={children} files={visible??[]} projectNames={term&&!scope?names:undefined}/>
     {loading?<WorkbenchLoading local compact={!!rows?.length||!!children} title="正在读取文件…"/>:error?<p role="alert">{error} <button onClick={()=>void read()}>重试</button></p>:

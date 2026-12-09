@@ -14,9 +14,9 @@ type Props={
   group:(typeof taskBoardGroups)[number];tasks:TaskItem[];project:(id:string|null)=>string;
   ownerId:string;chatEnabled:boolean;onOpenTask:(task:TaskItem,action?:TaskDetailAction)=>void;onOpenConversation:(task:TaskItem)=>void;
 };
-export function BoardColumn({group:{id,label,icon:Icon},tasks,project,...actions}:Props) {
+export function BoardColumn({group:{id,label},tasks,project,...actions}:Props) {
   return <section className={`board-column status-${id}`} aria-labelledby={`column-${id}`}>
-    <header className="column-header"><div className="column-heading"><Icon size={16} strokeWidth={1.75}/><h2 id={`column-${id}`}>{label}</h2><span>{tasks.length} 项</span></div></header>
+    <header className="column-header"><div className="column-heading"><h2 id={`column-${id}`}>{label}</h2><span>{tasks.length} 项</span></div></header>
     <div className="column-list fading-scrollbar" tabIndex={0} role="region" aria-label={`${label}任务列表`}>
       {tasks.map(task=><TaskCard key={task.id} task={task} projectName={project(task.project_id)} {...actions}/>)}
       {!tasks.length&&<EmptyState icon={emptyGlyphs+'#'+id} className="column-empty" title={`暂无${label}任务`}/>}
