@@ -1,5 +1,5 @@
 import {createPortal} from 'react-dom';
-import {SessionStatus,ProjectDetails,type WorkInspectorControls} from '../chat/WorkInspector';
+import {SessionStatus,ProjectDetails,ProjectControl,useConnections,connectionAlert,type WorkInspectorControls} from '../chat/WorkInspector';
 import {useAnswerSourceCache} from '../chat/useAnswerSourceCache';
 import {useReplyContext} from '../chat/useHandoff';
 import {ReplySource} from '../chat/ReplySource';
@@ -45,6 +45,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   workspace:ReturnType<typeof useChatWorkspace>;task:TaskItem|null;tasks:TaskItem[];tasksEnabled:boolean;onTaskChange:(id:string)=>void;onAccessLost:()=>void;
 }) {
   const access=useContext(ModuleAccess);
+  const inspectorTab=projectId?inspector?.tab??'会话状态':'会话状态';
   const sourceCache=useAnswerSourceCache(ownerId,conversationId,grantKey,inspector?.scopes,workspace.handleLost);
   const {messagesState,projectAssociation}=workspace;
   const panel=useRef<HTMLElement>(null);
@@ -158,6 +159,8 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   const reloadExecution=<button className="secondary-button" type="button" onClick={execution.reconcile}>重新读取执行状态</button>;
   const context=execution.run?.context_usage;
   const usedPercent=context&&context.window_tokens>0?Math.min(100,Math.max(0,Math.round(context.used_tokens/context.window_tokens*1000)/10)):0;
+  const connections=useConnections(ownerId,Boolean(inspector)&&access.mcp,chrome.contextOpen);
+  const inspectorAlert=[access.mcp&&connectionAlert(connections),usedPercent>=80&&`上下文已用 ${usedPercent}%`].filter(Boolean).join('；')||undefined;
   const contextInfo=context&&<details className="conversation-context-window"
     onPointerEnter={event=>{if(event.pointerType==='mouse')event.currentTarget.open=true;}}
     onPointerLeave={event=>{if(event.pointerType==='mouse')event.currentTarget.open=false;}}
@@ -184,12 +187,13 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   if(fileLibraryOpen)return <><FileLibrary key={ownerId} {...chrome} projects={projects} owner={ownerId} upload={libraryUpload} onAccessLost={workspace.handleLost}
     workEnabled={tasksEnabled} onUse={onLibraryNew}/>{draft.confirmation}</>;
   return <main ref={panel} className="app-main conversation-screen" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented&&workbenchChat&&presentation!=='session'&&!document.querySelector('dialog[open],[popover]:popover-open')){event.preventDefault();if(presentation==='full')workbenchChat.restore();else workbenchChat.close();}}}>
-    {workbenchChat&&presentation!=='session'?<WorkbenchChatHeader started={view==='existing'} onNew={startQuestion} blocked={blockNew} context={workbenchChat} mode={mode} onModeChange={onModeChange} locked={view!=='new'||changing||messagesState!=='ready'} workEnabled={tasksEnabled}/>:<TopBar {...chrome} titleBadge={inspector&&mode==='工作'&&<span className="work-mode-badge">工作模式</span>} contextEnabled={!inspector} action={<>{inspector&&<SegmentedControl label="会话工具" value={chrome.contextOpen?inspector.tab:null} options={['会话状态','项目详情'] as const} onChange={inspector.select}/>} {workbenchChat&&<button className="workbench-new" title="新会话" aria-label="新会话" disabled={blockNew} onClick={startQuestion}>新会话</button>}</>} leading={replyDraft?<button className="icon-button" aria-label="返回原聊天" title="返回原聊天" disabled={draft.busy||files.busy||draft.unknown} onClick={()=>onReturnToChat(draft.value,files.dirty||libraryUpload.pending||skills.length>0||executionMode!=='default')}><ArrowLeft size={18}/></button>:workbenchChat?<button className="icon-button" title="返回工作台" aria-label="返回工作台" onClick={workbenchChat.restore}><ArrowLeft size={18}/></button>:undefined} title={replyDraft?'新工作':view==='new'?(mode==='工作'?'新工作':'新聊天'):conversationTitle} subtitle={mode==='工作'&&task?`任务：${taskTitle(task)}`:mode==='工作'?'新工作':'聊天问答'}
+    {workbenchChat&&presentation!=='session'?<WorkbenchChatHeader started={view==='existing'} onNew={startQuestion} blocked={blockNew} context={workbenchChat} mode={mode} onModeChange={onModeChange} locked={view!=='new'||changing||messagesState!=='ready'} workEnabled={tasksEnabled}/>:<TopBar {...chrome} contextEnabled={view!=='new'} contextLabel={inspector?'会话详情':undefined} contextAlert={inspector?inspectorAlert:undefined} titleBadge={inspector&&mode==='工作'&&<span className="work-mode-badge">工作模式</span>} action={<>{workbenchChat&&<button className="workbench-new" title="新会话" aria-label="新会话" disabled={blockNew} onClick={startQuestion}>新会话</button>}</>} leading={replyDraft?<button className="icon-button" aria-label="返回原聊天" title="返回原聊天" disabled={draft.busy||files.busy||draft.unknown} onClick={()=>onReturnToChat(draft.value,files.dirty||libraryUpload.pending||skills.length>0||executionMode!=='default')}><ArrowLeft size={18}/></button>:workbenchChat?<button className="icon-button" title="返回工作台" aria-label="返回工作台" onClick={workbenchChat.restore}><ArrowLeft size={18}/></button>:undefined} title={replyDraft?'新工作':view==='new'?(mode==='工作'?'新工作':'新聊天'):conversationTitle} subtitle={mode==='工作'&&task?`任务：${taskTitle(task)}`:undefined}
       tabs={view==='new'?<SegmentedControl value={mode} options={tasksEnabled?['聊天','工作']:['聊天']} disabled={changing||messagesState!=='ready'} onChange={onModeChange} label="会话模式"/>:undefined}/>}
-    {inspector?.target&&createPortal(<div className="work-inspector" key={grantKey+ownerId+conversationId} role="region" aria-label={inspector.tab+'内容'}>
-      <div className="inspector-mobile-tabs"><SegmentedControl label="右栏页签" value={chrome.contextOpen?inspector.tab:null} options={['会话状态','项目详情'] as const} onChange={inspector.select}/></div>
-      {inspector.tab==='会话状态'?<SessionStatus mode={mode} sourceCache={sourceCache} owner={ownerId} messages={messages} messageState={messagesState} scopes={inspector.scopes} mcp={access.mcp}
-        task={task} project={projectTitle} taskProject={frozenTitle} context={context} percent={usedPercent}/>:
+    {inspector?.target&&createPortal(<div className="work-inspector" key={grantKey+ownerId+conversationId} role="region" aria-label={inspectorTab+'内容'}>
+      {projectId&&<div className="inspector-tabs"><SegmentedControl label="会话详情页签" value={inspectorTab} options={['会话状态','项目详情'] as const} onChange={inspector.select}/></div>}
+      {inspectorTab==='会话状态'?<SessionStatus mode={mode} sourceCache={sourceCache} messages={messages} messageState={messagesState} scopes={inspector.scopes} connections={access.mcp?connections:null}
+        task={task} taskProject={frozenTitle} context={context} percent={usedPercent}
+        projectControl={<ProjectControl mode={mode} owner={ownerId} projects={projects} projectId={projectId} locked={readonly||projectAssociation.busy||changing} onProject={onProjectChange} onCreate={inspector.onCreate}/>}/>:
         <ProjectDetails owner={ownerId} projects={projects} projectId={projectId} tasks={workspace.tasks} tasksReady={tasksEnabled&&workspace.taskState==='ready'}
           locked={readonly||projectAssociation.busy||changing} onProject={onProjectChange} onTask={inspector.onTask} onCreate={inspector.onCreate}/>}
     </div>,inspector.target)}
@@ -232,9 +236,8 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
           const artifacts=access.library&&runId&&terminal&&<FileVersions key={`${ownerId}/${runId}/artifacts`} owner={ownerId} runId={runId} terminal onAccessLost={workspace.handleLost}/>;
           const attachments=access.library&&Boolean(message.file_ids?.length)&&<FileVersions key={`${ownerId}/${message.id}/files`} owner={ownerId} ids={message.file_ids} onAccessLost={workspace.handleLost}/>;
           return <div className={`conversation-entry conversation-entry--${assistant?'assistant':'user'}`} key={message.id} id={`message-${message.id}`}>
-          {message.role==='user'&&attachments&&<div style={{justifySelf:'end',maxWidth:'80%'}}>{attachments}</div>}
           <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{message.content}</p>}><MessageBody content={message.content} onNewWork={newWork} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
-          {assistant&&attachments}
+          {assistant?attachments:attachments&&<div className="user-attachments">{attachments}</div>}
         {message.role==='user'&&((currentInput&&execution.run)||message.execution_status)&&!readonly&&<RunActivity ownerId={ownerId} key={`${ownerId}/${message.id}`} message={message} liveRun={currentInput?execution.run:null} onAccessLost={onAccessLost}/>}
           {message.id===liveAnchor&&execution.run?.output&&!messages.some(row=>row.role==='assistant'&&row.run_id===execution.run?.id)&&<div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{execution.run.output}</p>}><MessageBody content={execution.run.output} pending={execution.active}>{artifacts}</MessageBody></Suspense></div>}
           {message.role==='user'&&!messages.some(row=>row.role==='assistant'&&row.run_id===runId)&&!(currentInput&&execution.run?.output)&&artifacts}

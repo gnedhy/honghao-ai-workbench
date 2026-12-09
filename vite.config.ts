@@ -62,7 +62,7 @@ export default defineConfig({
     load(id) {
       if (id === "\0react-bindings") return `import React from "react";
         export default React;
-        export const { Component, Fragment, StrictMode, Suspense, createContext, forwardRef, lazy, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, useReducer, createElement, startTransition } = React;`;
+        export const { Component, Fragment, StrictMode, Suspense, createContext, forwardRef, lazy, memo, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, useReducer, createElement, startTransition } = React;`;
       if (id === "\0jsx-runtime-bindings") return `import runtime from "react/jsx-runtime";
         export const { Fragment, jsx } = runtime;
         ${require("react/jsx-runtime").jsx === require("react/jsx-runtime").jsxs ? "export { jsx as jsxs };" : "export const jsxs = runtime.jsxs;"}

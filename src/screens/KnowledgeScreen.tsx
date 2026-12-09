@@ -6,6 +6,7 @@ import { TopBar, type ScreenChromeProps } from "../components/TopBar";
 import {EmptyState,PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import { knowledgeItems } from "../data";
 import {useStaticJson} from "../useStaticJson";
+import {LibraryTabs,useLibraryNav} from "../components/LibraryTabs";
 
 const scopeByTab = { "个人": "个人知识", "公共": "公共知识" } as const;
 
@@ -20,7 +21,10 @@ type KnowledgeContent=typeof import('./knowledgeContent.json');
 
 
 export function KnowledgeScreen({ contextOpen, onOpenNavigation, onToggleContext, moduleMode, environment, scopeTab, onScopeTabChange, selectedTitle, onSelectedTitleChange }: KnowledgeScreenProps) {
-  const [query, setQuery] = useState("");
+  const nav = useLibraryNav();
+  const [localQuery, setLocalQuery] = useState("");
+  const query = nav ? nav.query : localQuery;
+  const setQuery = nav ? nav.setQuery : setLocalQuery;
   const [knowledgeContent,error,retry]=useStaticJson<KnowledgeContent>(new URL('./knowledgeContent.json?no-inline',import.meta.url).href);
   const scope = scopeByTab[scopeTab];
   const normalizedQuery = query.trim().toLowerCase();
@@ -30,10 +34,10 @@ export function KnowledgeScreen({ contextOpen, onOpenNavigation, onToggleContext
 
   return (
     <main className="app-main">
-      <TopBar title="知识库" subtitle={`${knowledgeItems.filter((item) => item.scope === scope).length} 条内容`} tabs={<SegmentedControl value={scopeTab} options={["个人", "公共"] as const} onChange={(value) => { onScopeTabChange(value); setQuery(""); onSelectedTitleChange(knowledgeItems.find((item) => item.scope === scopeByTab[value])?.title ?? ""); }} label="知识范围" />} action={<button className="primary-button header-action" type="button"><Plus size={16} /><span>新建知识</span></button>} contextOpen={contextOpen} onOpenNavigation={onOpenNavigation} onToggleContext={onToggleContext} moduleMode={moduleMode} environment={environment} />
+      <TopBar title="资料库" titleBadge={<span className="header-count">{knowledgeItems.filter((item) => item.scope === scope).length} 条知识</span>} tabs={<LibraryTabs/>} action={<button className="primary-button header-action" type="button"><Plus size={16} /><span>新建知识</span></button>} contextOpen={contextOpen} onOpenNavigation={onOpenNavigation} onToggleContext={onToggleContext} moduleMode={moduleMode} environment={environment} />
       <section className="workspace-layout workspace-layout--knowledge">
         <aside className="workspace-list-panel knowledge-index">
-          <div className="workspace-panel-title"><div><h1>知识目录</h1><p>{scope === "个人知识" ? "只对你可见的沉淀" : "经审查发布的企业知识"}</p></div></div>
+          <div className="workspace-panel-title knowledge-index__title"><div><h1>知识目录</h1><p>{scope === "个人知识" ? "只对你可见的沉淀" : "经审查发布的企业知识"}</p></div><div className="knowledge-scope"><SegmentedControl value={scopeTab} options={["个人", "公共"] as const} onChange={(value) => { onScopeTabChange(value); setQuery(""); onSelectedTitleChange(knowledgeItems.find((item) => item.scope === scopeByTab[value])?.title ?? ""); }} label="知识范围" /></div></div>
           <SearchField label="搜索知识" placeholder="搜索标题或标签" value={query} onValue={setQuery}/>
           <div className="workspace-list-summary"><span>{visibleItems.length} 条结果</span><span>按更新时间排序</span></div>
           <div className="item-list knowledge-item-list">

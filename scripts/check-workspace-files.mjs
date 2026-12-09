@@ -29,7 +29,7 @@ try{
      assert.ok(direction==='enter'?moving[0].opacity<moving.at(-1).opacity:moving[0].opacity>moving.at(-1).opacity,`${name} moves in the expected direction`);
      if(name==='dialog-enter')assert.ok(frames.every(frame=>!frame.menuVisible),'opening the dialog never retains the file menu on top');
    };
-   const library=async()=>{if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'资料空间',exact:true}).click();await page.getByRole('button',{name:'列表视图',exact:true}).click();};
+   const library=async()=>{if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'资料库',exact:true}).click();{const raw=page.getByRole('tab',{name:'原始文件',exact:true});if(await raw.count())await raw.click();}await page.getByRole('button',{name:'列表视图',exact:true}).click();};
    const useSaved=async label=>{
      await page.locator('.workspace-file-library__scroll:visible').getByLabel('选用 AGENTS.md v1',{exact:true}).click();
      await page.getByRole('button',{name:label,exact:true}).click();
@@ -75,7 +75,7 @@ try{
      await page.unroute('**/api/ai-files/limits');
    }
    await page.goto(origin);await page.locator('.sidebar__brand').waitFor();await nav();
-   const primary=await page.locator('.primary-nav button').allTextContents();assert.deepEqual(primary.slice(0,4),['新聊天','插件','资料空间','任务面板']);
+   const primary=await page.locator('.primary-nav button').allTextContents();assert.deepEqual(primary.slice(0,4),['新聊天','插件','资料库','任务面板']);
    await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
    const composer=page.locator('.composer'),position=await composer.boundingBox();
    await recordMotion('chat-menu-enter','.workspace-file-menu>div',()=>add.click(),'enter');assert.equal(await dialog.count(),0,'plus opens a menu');

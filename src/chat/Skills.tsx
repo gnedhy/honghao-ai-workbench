@@ -15,6 +15,7 @@ import {DiscardChangesDialog,useUnsavedChanges} from '../components/Interaction'
 import {PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import type {Project} from '../types';
 import MessageBody from './LazyMessageBody';
+import {PluginActions,PluginCount,PluginSlots,usePluginSlots} from './pluginSlots';
 import './skills.css';
 
 export type Skill={id:string;title:string;project_id:string|null;revision:number;enabled:boolean;official?:boolean;builtin?:boolean;adapted?:boolean;description?:string;requirements?:string;source?:string;icon_url?:string;slug?:string};
@@ -39,7 +40,15 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
   const instructions=detail?.content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,'')??'';
   const creator=rows.find(row=>row.slug==='skill-creator'&&row.enabled);
   const visible=rows.filter(row=>(!onPick||row.enabled)&&row.title.toLowerCase().includes(search.toLowerCase()));
-  return <><header className="skills-header">{!onPick&&<div className="skills-heading"><h2>我的技能</h2><p>把常用的工作方法交给 AI。</p></div>}<div className="skills-toolbar"><SearchField className="catalog-search" ref={searchInput} label="搜索技能" value={search} onValue={setSearch}/>{!onPick&&<button className="secondary-button" disabled={busy} onClick={()=>input.current?.click()}><Upload size={16} aria-hidden="true"/>上传技能</button>}{onCreate&&<button className="primary-button" disabled={busy||!creator} onClick={async()=>{if(creator&&await confirmWorkbenchLeave())onCreate(creator);}}><Plus size={16} aria-hidden="true"/>创建技能</button>}<input hidden ref={input} type="file" accept=".md,.zip" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void perform(async()=>{if(file.size>1048576)throw Error('技能包不能超过 1 MB');const query=new URLSearchParams({title:file.name.replace(/\.(md|zip)$/i,''),filename:file.name});if(projectId)query.set('project_id',projectId);await fetchJson('/api/skills?'+query,{method:'POST',headers:workspaceHeaders(owner),body:file});setReload(v=>v+1);});}}/></div></header>{children}
+  const inPluginPage=Boolean(usePluginSlots());
+  const page=!onPick&&inPluginPage;
+  const upload=!onPick&&<button className="secondary-button header-action" aria-label="上传技能" title="上传技能" disabled={busy} onClick={()=>input.current?.click()}><Upload size={16} aria-hidden="true"/><span>上传技能</span></button>;
+  const create=onCreate&&<button className="primary-button header-action" aria-label="创建技能" title="创建技能" disabled={busy||!creator} onClick={async()=>{if(creator&&await confirmWorkbenchLeave())onCreate(creator);}}><Plus size={16} aria-hidden="true"/><span>创建技能</span></button>;
+  const search_=<SearchField className="catalog-search" ref={searchInput} label="搜索技能" value={search} onValue={setSearch}/>;
+  return <>{page?<><PluginActions>{upload}{create}</PluginActions>{!loading&&<PluginCount>{rows.length} 个技能</PluginCount>}
+    <header className="skills-header">{children}<div className="skills-toolbar">{search_}</div></header></>
+    :<><header className="skills-header">{!onPick&&<div className="skills-heading"><h2>我的技能</h2><p>把常用的工作方法交给 AI。</p></div>}<div className="skills-toolbar">{search_}{upload}{create}</div></header>{children}</>}
+    <input hidden ref={input} type="file" accept=".md,.zip" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void perform(async()=>{if(file.size>1048576)throw Error('技能包不能超过 1 MB');const query=new URLSearchParams({title:file.name.replace(/\.(md|zip)$/i,''),filename:file.name});if(projectId)query.set('project_id',projectId);await fetchJson('/api/skills?'+query,{method:'POST',headers:workspaceHeaders(owner),body:file});setReload(v=>v+1);});}}/>
     {error&&<PageState error>{error}<button className="secondary-button" disabled={busy} onClick={()=>setReload(v=>v+1)}>重新读取</button></PageState>}
     {loading&&rows.length>0&&<WorkbenchLoading compact title="正在更新技能…"/>}{loading&&!rows.length?<WorkbenchLoading local title="正在读取技能…"/>:!visible.length?<PageState>{search?'没有匹配的技能':onPick?'暂无已启用技能，请先到插件的技能页添加并启用。':'暂无技能。添加 SKILL.md 或包含脚本、模板的 ZIP 技能包。'}</PageState>:(
       <div className="skills-list">{visible.map(row=>(
@@ -49,7 +58,7 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
           void perform(async()=>setDetail(await fetchJson<Detail>('/api/skills/'+row.id,{headers:workspaceHeaders(owner)})));
         }}>
           <SkillIcon skill={row}/>
-          <span className="skills-row-text"><strong>{row.title}</strong><small>{row.description||(row.project_id?'项目专用技能':'个人技能')}</small></span>
+          <span className="skills-row-text"><strong>{row.title}</strong><small title={row.description||undefined}>{row.description||(row.project_id?'项目专用技能':'个人技能')}</small></span>
           {!onPick&&<><SkillStatus skill={row}/><ChevronRight size={16} aria-hidden="true"/></>}
         </button>
       ))}</div>
@@ -76,9 +85,10 @@ export default function Skills({owner,projects,onCreate,admin=false,grantKey,...
   if(access.mcp)options.push('MCP');
   const [scope,setScope]=useState(''),[selected,setTab]=useState<'技能'|'MCP'>('技能');
   const tab=options.includes(selected)?selected:options[0];
-  return <main className="app-main">
-    <TopBar {...chrome} title="插件" contextEnabled={false} tabs={options.length>1&&
+  const [countSlot,setCountSlot]=useState<HTMLElement|null>(null),[actionSlot,setActionSlot]=useState<HTMLElement|null>(null);
+  return <main className="app-main"><PluginSlots.Provider value={{count:countSlot,action:actionSlot}}>
+    <TopBar {...chrome} title="插件" contextEnabled={false} titleBadge={<span className="plugin-count-slot" ref={setCountSlot}/>} action={<span className="plugin-actions" ref={setActionSlot}/>} tabs={options.length>1&&
       <div className="module-tabs"><SegmentedControl label="插件类型" options={options} value={tab} onChange={async value=>{if(await confirmWorkbenchLeave())setTab(value);}}/></div>
     }/>
-    <div className="plugins-page"><section role="tabpanel" aria-label={tab}>{tab==='技能'?<SkillList key={owner+'/'+scope} owner={owner} projectId={scope||null} onCreate={onCreate}><div className="skills-filter"><WorkbenchOptionMenu label="技能适用范围" value={scope} options={[{value:'',label:'我的技能'},...projects.filter(p=>!p.removed).map(p=>({value:p.id,label:p.title}))]} onSelect={async value=>{if(await confirmWorkbenchLeave())setScope(value);}}/></div></SkillList>:<McpConnections key={grantKey} owner={owner} admin={admin}/>}</section></div></main>;
+    <div className="plugins-page"><section role="tabpanel" aria-label={tab}>{tab==='技能'?<SkillList key={owner+'/'+scope} owner={owner} projectId={scope||null} onCreate={onCreate}><div className="skills-filter"><WorkbenchOptionMenu label="技能适用范围" value={scope} options={[{value:'',label:'我的技能'},...projects.filter(p=>!p.removed).map(p=>({value:p.id,label:p.title}))]} onSelect={async value=>{if(await confirmWorkbenchLeave())setScope(value);}}/></div></SkillList>:<McpConnections key={grantKey} owner={owner} admin={admin}/>}</section></div></PluginSlots.Provider></main>;
 }

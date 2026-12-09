@@ -9,6 +9,8 @@ import {EmptyState} from '../components/WorkbenchLayout';
 
 const emptyGlyphs = new URL('./board-empty.svg?no-inline',import.meta.url).href;
 const cardDate = new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric'});
+// 与所在列同名的状态不在卡片上重复；同一列里有区分意义的状态（排队中、失败、受阻等）仍显示。
+const columnStatuses=new Set<TaskItem['status']>(['created','running','review','completed']);
 
 type Props={
   group:(typeof taskBoardGroups)[number];tasks:TaskItem[];project:(id:string|null)=>string;
@@ -31,8 +33,8 @@ function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConvers
   const resume=(label:string,Icon=MessageCircle)=>action(label,Icon,()=>onOpenConversation(task),!chatEnabled);
   return <article className={`task-card status-${task.status}`}>
     <button className="task-card-open" type="button" aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onOpenTask(task)}>
-      <div className="card-topline"><span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span></div>
-      <h3>{taskTitle(task)}</h3><p className="task-card-body">{task.objective}</p><div className="task-card-meta"><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
+      <div className="card-topline">{!columnStatuses.has(task.status)&&<span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span>}</div>
+      <h3>{task.title??task.objective}</h3>{task.title&&task.title!==task.objective&&<p className="task-card-body">{task.objective}</p>}<div className="task-card-meta"><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
     </button>
     <footer>
       {readonly?inspect('查看详情',Eye):

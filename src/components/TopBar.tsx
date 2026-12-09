@@ -19,6 +19,8 @@ type TopBarProps = ScreenChromeProps & {
   leading?: ReactNode;
   minimal?: boolean;
   contextEnabled?: boolean;
+  contextLabel?: string;
+  contextAlert?: string;
 };
 
 export function TopBar({
@@ -30,6 +32,8 @@ export function TopBar({
   leading,
   minimal = false,
   contextEnabled = true,
+  contextLabel = "打开右侧工具栏",
+  contextAlert,
   contextOpen,
   onOpenNavigation,
   onToggleContext,
@@ -56,7 +60,9 @@ export function TopBar({
             className={`icon-button context-toggle${contextOpen ? " is-context-open" : ""}`}
             type="button"
             onClick={onToggleContext}
-            aria-label="打开右侧工具栏"
+            aria-label={contextAlert ? `${contextLabel}（${contextAlert}）` : contextLabel}
+            title={contextAlert ? `${contextLabel}：${contextAlert}` : contextLabel}
+            data-alert={contextAlert ? "" : undefined}
             aria-expanded={contextOpen}
             aria-hidden={contextOpen}
             tabIndex={contextOpen ? -1 : 0}

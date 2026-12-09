@@ -4,7 +4,7 @@
 .skills-header { margin-bottom: var(--space-3); }
 .skills-toolbar .catalog-search { flex: 1; }
 .skills-heading h2,.skill-detail-heading h2 { margin: 0; font: var(--type-headline-lg); font-weight: 600; }
-.skills-heading p,.skills-row small,.skill-detail-heading span,.skill-requirements,.skills-status,.skill-source,.skills-detail-toggle p { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); line-height: 1.6; }
+.skills-heading p,.skills-row small,.skill-detail-heading span,.skill-requirements,.skills-status,.skill-source,.skills-detail-toggle p { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm);  }
 .skills-heading p,.skills-detail-toggle p { margin: var(--space-2) 0 0; }
 .skills-filter { display: flex; margin-bottom: var(--space-5); }
 .skills-filter>details { flex: none; width: auto; max-width: 100%; }
@@ -25,11 +25,11 @@
 .skill-detail-body { padding: var(--space-7); }
 .skill-detail-heading { gap: var(--space-4); }
 .skill-detail-heading h2 { font: var(--type-headline-md); overflow-wrap: anywhere; margin-bottom: var(--space-1); }
-.skill-description { margin: var(--space-5) 0; line-height: 1.7; }
+.skill-description { margin: var(--space-5) 0; line-height: 1.6; }
 .skills-detail-toggle { margin: var(--space-6) 0; padding: var(--space-5) 0; border-block: 1px solid rgb(var(--c-outline-variant)); }
 .skill-instructions,.skill-package,.skill-detail-footer { margin-top: var(--space-6); }
 .skill-instructions>summary,.skill-package>summary { cursor: pointer; padding-block: var(--space-3); }
-.skill-instructions .message-body { margin-top: var(--space-3); font-size: inherit; line-height: 1.8; }
+.skill-instructions .message-body { margin-top: var(--space-3); font-size: inherit; line-height: 1.6; }
 .skill-package,.skill-detail-footer { border-top: 1px solid rgb(var(--c-outline-variant)); padding-top: var(--space-4); }
 .skill-package ul { list-style: none; padding: 0; }
 .skill-package li { display: flex; gap: var(--space-2); padding-block: var(--space-1_5); overflow-wrap: anywhere; }
@@ -42,6 +42,7 @@
 .skills-toolbar .catalog-search { flex-basis: 100%; }
 .skills-toolbar button { margin-block:var(--space-1_5); } }
 .module-tabs { display:grid; width:180px; }
+.module-tabs:has([role=tab]:nth-child(4)) { width:276px; }
 .module-tabs [role=tab] { min-width:0; padding-inline:var(--space-1); white-space:nowrap; }
 .plugins-page .skills-heading h2 { font:var(--type-title-md); }
 .plugins-page .skills-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-4); margin-bottom:var(--space-5); }
@@ -53,8 +54,6 @@
 .plugin-connections .skills-row+.skills-row { border-top:1px solid rgb(var(--c-outline-variant)); }
 .plugin-prepare { font:var(--type-label-sm); color:rgb(var(--c-on-surface-variant)); }
 @media(max-width:600px) {
-.module-tabs { width:124px; }
-.module-tabs [role=tab] { padding-inline:0; }
 .plugins-page .skills-toolbar { gap:var(--space-1_5); }
 .plugins-page .skills-toolbar button { padding-inline:var(--space-2); }
 .plugin-prepare { display:none; } }
@@ -81,3 +80,16 @@
 .skill-package details[open]>summary>svg { transform:rotate(90deg); }
 .plugins-page .skills-list .skills-row:hover { border-color: rgb(var(--c-outline) / .7); }
 .mcp-status[data-tone=ok] { background: rgb(var(--c-success-container)); color: rgb(var(--c-on-success-container)); }
+
+/* 插件页：数量放在标题旁，操作按钮放在顶栏右侧 */
+.plugin-count-slot:empty, .plugin-actions:empty { display: none; }
+.plugin-actions { display: inline-flex; align-items: center; gap: var(--space-2); }
+.plugins-page .skills-header > .skills-filter { margin-bottom: 0; }
+.plugins-page .skills-header > .plugins-note { flex-basis: 100%; margin: calc(-1 * var(--space-2)) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+@media (max-width: 760px) {
+  .screen-header__actions .plugin-actions .header-action { display: inline-flex; justify-content: center; width: var(--control-md); padding: 0; }
+  .plugin-actions .header-action span { display: none; }
+}
+/* 技能卡片说明只占一行，避免个别卡片因换行变高；完整说明在 title 和详情里。 */
+.plugins-page .skills-list .skills-row-text { min-width: 0; }
+.plugins-page .skills-list .skills-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

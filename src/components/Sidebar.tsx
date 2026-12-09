@@ -1,6 +1,6 @@
 import {BrandMark} from "./BrandMark";
 import {sectionNavigation,workbenchPages,procurementNavigationPage} from "../workbenchRegistry";
-import { LoaderCircle, Archive, Puzzle, Files, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
+import { LoaderCircle, Archive, Puzzle, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, type ComponentType, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
@@ -16,7 +16,7 @@ type SidebarProps = {
   skillsOpen?:boolean;
   onSkillsOpen?:()=>void;
   fileLibraryOpen:boolean;
-  onFileLibraryOpen:()=>void;
+  onLibraryOpen:()=>void;
   selectedConversationId: string | null;
   selectedInProject: boolean;
   currentProjectId: string | null;
@@ -61,7 +61,7 @@ export function Sidebar({loadHelpContent,
   currentUser,
   activeSection,
   fileLibraryOpen,skillsOpen,onSkillsOpen,
-  onFileLibraryOpen,
+  onLibraryOpen,
   selectedConversationId,
   selectedInProject,
   currentProjectId,
@@ -177,7 +177,9 @@ export function Sidebar({loadHelpContent,
 
   const recentConversations = [...conversations].reverse().filter(row=>!row.archived);
   const pinnedConversations = recentConversations.filter(row=>row.pinned);
-  const filteredRecent = recentConversations.filter(row=>!row.pinned&&(recentFilter==='all'||row.mode===recentFilter));
+  // 已在「项目」下列出的会话不在「最近」重复；项目不可见（已移除或无权限）时仍留在这里。
+  const listedProjects=new Set(projects.map(project=>project.id));
+  const filteredRecent = recentConversations.filter(row=>!row.pinned&&!(row.project_id&&listedProjects.has(row.project_id))&&(recentFilter==='all'||row.mode===recentFilter));
   const filterMenu=<WorkbenchOptionMenu side="right" label="会话筛选" value={recentFilter} display={<ListFilter size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'all',label:'全部'},{value:'chat',label:'聊天'},{value:'work',label:'工作'}]} onSelect={setRecentFilter}/>;
 
   const conversationRow=(row:Conversation,project=false)=>{
@@ -213,8 +215,8 @@ export function Sidebar({loadHelpContent,
 
         <nav className="primary-nav" aria-label="主要导航">
           {navItems.map(({id,label,icon})=><Fragment key={id}>
-            {id==='tasks'&&enabledModules.library&&navLink('资料空间',Files,fileLibraryOpen,onFileLibraryOpen)}
-            {enabledModules[id]&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id&&id!=='chat',()=>id==='chat'?onNewConversation():selectSection(id))}
+            {id==='knowledge'?(enabledModules.knowledge||enabledModules.library)&&navLink('资料库',icon,fileLibraryOpen||!skillsOpen&&activeSection==='knowledge',onLibraryOpen)
+            :enabledModules[id]&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id&&id!=='chat',()=>id==='chat'?onNewConversation():selectSection(id))}
             {id==='chat'&&(enabledModules.skills||enabledModules.mcp)&&onSkillsOpen&&navLink('插件',Puzzle,Boolean(skillsOpen),onSkillsOpen)}
           </Fragment>)}
         </nav>

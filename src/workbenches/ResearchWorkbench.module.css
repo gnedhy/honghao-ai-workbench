@@ -117,7 +117,7 @@
 .heading > div:last-child { min-width: 0; }
 .chartTooltip { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-3_5); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-control); font: var(--type-label-sm); }
 .chartTooltip > span { display: flex; justify-content: space-between; gap: var(--space-5); }
-.chartTooltip > small { max-width: 260px; font-size: inherit; line-height: 1.6; color: rgb(var(--c-on-surface-variant)); }
+.chartTooltip > small { max-width: 260px; font-size: inherit;  color: rgb(var(--c-on-surface-variant)); }
 .detailTrend { margin: var(--space-6) 0 var(--space-7); }
 .detailTrendTitle { display: flex; align-items: center; gap: var(--space-2); }
 .detailTrend .sectionHeading { flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3); }

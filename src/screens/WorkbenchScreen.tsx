@@ -53,12 +53,6 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
       <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" title="返回工作台首页" onClick={() => onOpenedWorkbenchIdChange(null)}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : subtitle} tabs={null} contextEnabled={false} />
       <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
         {!opened && <aside className="workspace-list-panel workbench-index">
-          <div className="workspace-panel-title">
-            <div>
-              <h1>职能工作台</h1>
-              <p>按部门进入日常业务工具</p>
-            </div>
-          </div>
           <div className="workbench-list" role="list" aria-label="职能工作台">
             {dataState === "loading" && <WorkbenchState title="正在载入工作台" detail="正在确认各职能模块的运行状态。" />}
             {dataState === "error" && <div><WorkbenchState title="模块状态不可用" detail="未能读取工作台状态，请重新加载页面后重试。" /><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></div>}

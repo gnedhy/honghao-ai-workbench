@@ -100,21 +100,25 @@
   --tracking-display-md-mobile: -0.25px;
   --type-headline-lg: 700 calc(24px + var(--type-delta))/calc(32px + var(--type-delta)) var(--font-display);
   --tracking-headline-lg: -0.25px;
+  --type-headline-sm: 600 calc(20px + var(--type-delta))/calc(28px + var(--type-delta)) var(--font-display);
+  --tracking-headline-sm: -0.1px;
   --type-headline-md: 600 calc(18px + var(--type-delta))/calc(26px + var(--type-delta)) var(--font-display);
   --tracking-headline-md: -0.1px;
-  --type-title-md: 600 calc(15px + var(--type-delta))/calc(22px + var(--type-delta)) var(--font-display);
+  --type-title-md: 600 calc(16px + var(--type-delta))/calc(22px + var(--type-delta)) var(--font-display);
   --tracking-title-md: 0px;
-  --type-body-md: 400 calc(14px + var(--type-delta))/calc(21px + var(--type-delta)) var(--font-body);
+  --type-body-md: 400 calc(15px + var(--type-delta))/calc(22px + var(--type-delta)) var(--font-body);
   --tracking-body-md: 0px;
-  --type-body-sm: 400 calc(13px + var(--type-delta))/calc(19px + var(--type-delta)) var(--font-body);
+  --type-body-sm: 400 calc(14px + var(--type-delta))/calc(20px + var(--type-delta)) var(--font-body);
   --tracking-body-sm: 0px;
-  --type-label-lg: 600 calc(13px + var(--type-delta))/calc(18px + var(--type-delta)) var(--font-body);
+  --type-label-md: 500 calc(15px + var(--type-delta))/calc(22px + var(--type-delta)) var(--font-body);
+  --tracking-label-md: 0px;
+  --type-label-lg: 600 calc(14px + var(--type-delta))/calc(20px + var(--type-delta)) var(--font-body);
   --tracking-label-lg: 0.1px;
-  --type-label-sm: 500 calc(12px + var(--type-delta))/calc(16px + var(--type-delta)) var(--font-body);
+  --type-label-sm: 500 calc(13px + var(--type-delta))/calc(18px + var(--type-delta)) var(--font-body);
   --tracking-label-sm: 0.1px;
-  --type-caption: 400 calc(11px + var(--type-delta))/calc(14px + var(--type-delta)) var(--font-body);
+  --type-caption: 400 calc(12px + var(--type-delta))/calc(16px + var(--type-delta)) var(--font-body);
   --tracking-caption: 0.2px;
-  --type-mono-sm: 500 calc(12px + var(--type-delta))/calc(16px + var(--type-delta)) var(--font-mono);
+  --type-mono-sm: 500 calc(13px + var(--type-delta))/calc(18px + var(--type-delta)) var(--font-mono);
   --tracking-mono-sm: 0px;
 }
 

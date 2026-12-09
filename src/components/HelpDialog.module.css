@@ -1,8 +1,8 @@
 .dialog:global(.help-dialog) { width: min(740px, calc(100vw - 32px)); height: min(820px, calc(100dvh - 48px)); max-height: calc(100dvh - 48px); }
 .dialog:global(.help-dialog) > header { padding-bottom: var(--space-4); }
 .dialog:global(.help-dialog) > header h1 { font: var(--type-headline-md); letter-spacing: -.02em; }
-.dialog :global(.help-intro) { line-height: 1.75; text-wrap: pretty; margin-bottom: var(--space-3); }
-.dialog :global(.help-content) :is(ol, ul):not(.flow) { max-width: 66ch; margin-top: var(--space-5); font: var(--type-body-md); line-height: 1.85; }
+.dialog :global(.help-intro) { line-height: 1.6; text-wrap: pretty; margin-bottom: var(--space-3); }
+.dialog :global(.help-content) :is(ol, ul):not(.flow) { max-width: 66ch; margin-top: var(--space-5); font: var(--type-body-md); line-height: 1.6; }
 .dialog :global(.help-content) :is(ol, ul):not(.flow) li + li { margin-top: var(--space-4); }
 .dialog :global(.help-content) li p { margin-top: var(--space-1_5); }
 .navigation { display: flex; align-items: center; gap: var(--space-4); padding-bottom: var(--space-5); color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
@@ -16,7 +16,7 @@
 .entry > svg:last-child { margin-left: auto; }
 .entry > span { display: grid; gap: var(--space-2); }
 .entry strong { font: var(--type-title-md); }
-.entry span span { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); line-height: 1.7; }
+.entry span span { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); line-height: 1.6; }
 .entry:last-child { border-bottom: 0; }
 .jump { display: inline-flex; align-items: center; gap: var(--space-2); color: rgb(var(--c-on-surface)); font: var(--type-body-sm); text-underline-offset: 4px; }
 .calculator { margin-top: var(--space-8); padding-top: var(--space-6); border-top: 1px solid rgb(var(--c-outline-variant)); scroll-margin-top: 12px; }
@@ -34,7 +34,7 @@
 .costs > div { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); }
 .linked { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); font: var(--type-body-sm); }
 .linked svg { flex: none; }
-.figure p { margin: var(--space-3) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); line-height: 1.7; }
+.figure p { margin: var(--space-3) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); line-height: 1.6; }
 @media (max-width: 560px) {
   .dialog:global(.help-dialog) { width: calc(100vw - 24px); height: calc(100dvh - 24px); max-height: calc(100dvh - 24px); }
   .dialog:global(.help-dialog) > header { padding: var(--space-5) var(--space-5) var(--space-3); }

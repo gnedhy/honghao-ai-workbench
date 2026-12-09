@@ -14,7 +14,7 @@
 .ledgerPage > .header, .ledgerPage > .notice { flex: none; }
 .summaryPage:global(.workbench-detail) { display: flex; min-height: 100%; flex-direction: column; padding-bottom: var(--space-7); }
 .summaryPage > :not(.compactMovers) { flex-shrink: 0; }
-.summaryPage > .compactMovers { flex: 1 0 auto; }
+.summaryPage > .compactMovers { flex: none; }
 .summaryPage .moverLine { flex-wrap: nowrap; gap: var(--space-1) var(--space-2); }
 .summaryPage .moverLine > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summaryPage .moverLine > strong > button { display: flex; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -167,7 +167,7 @@
 .newsFilters select { padding: var(--space-2) var(--space-3); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); color: rgb(var(--c-on-surface)); background: rgb(var(--c-surface-container-lowest)); font: inherit; }
 .newsSources { margin: 0 var(--space-6) var(--space-2); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
 .newsSources summary { cursor: pointer; padding: var(--space-2) 0; }
-.newsSources p { line-height: 1.6; }
+
 .newsScroll { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--space-6); overscroll-behavior: contain; }
 .newsScroll .newsRow { border-top: 1px solid rgb(var(--c-outline-variant)); }
 .newsPagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2_5); padding: var(--space-4) var(--space-6); border-top: 1px solid rgb(var(--c-outline-variant)); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
@@ -221,9 +221,9 @@
 .moverPages[data-instant="true"] .moverList > div { transition: none !important; }
 .moverPages .moverList strong { overflow-wrap: anywhere; }
 .moverPages .moverList small { color: rgb(var(--c-on-surface-variant)); overflow-wrap: anywhere; }
-.compactMovers .moverPages { flex: 1; }
-.compactMovers .moverList { grid-template-rows: repeat(5, minmax(60px, 1fr)); }
-.compactMovers > .chartEmpty { flex: 1; min-height: 190px; }
+.compactMovers .moverPages { flex: none; }
+.compactMovers .moverList { grid-template-rows: repeat(5, auto); }
+.compactMovers > .chartEmpty { flex: none; min-height: 190px; }
 .moverLine { display: flex; flex-wrap: nowrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3_5); }
 .moverPrices { display: inline-flex; flex: none; align-items: center; gap: var(--space-1_5); color: rgb(var(--c-on-surface-variant)); font: var(--type-mono-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .moverPrices b { color: rgb(var(--c-on-surface)); font-size: inherit; font-weight: 550; }
@@ -592,7 +592,7 @@ dialog.drawer:not([open]) { display: none; }
 .materialChanges > article + article { padding-top: var(--space-4); border-top: 1px solid rgb(var(--c-outline-variant)); }
 .changeByline { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1_5) var(--space-3); }
 .changeByline time, .materialChanges .cancelledChange { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
-.materialChanges > article > p { margin: var(--space-2) 0; line-height: 1.6; }
+.materialChanges > article > p { margin: var(--space-2) 0;  }
 .sourceFile { padding: 0 0 var(--space-4); font: var(--type-label-sm); }
 .sourceFile > p { margin: 0 0 var(--space-2); overflow-wrap: anywhere; color: rgb(var(--c-on-surface-variant)); }
 .sourceFile > ul { list-style: none; padding: 0; margin: 0; }
@@ -661,7 +661,7 @@ dialog.drawer:not([open]) { display: none; }
 dialog.importPanel { position: fixed; inset: 0; margin: auto; padding: 0; width: min(860px, calc(100% - 32px)); height: fit-content; max-height: calc(100dvh - 40px); }
 dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px)); }
 .importEmpty { display: grid; justify-items: center; gap: var(--space-5); padding: var(--space-7) var(--space-4); border: 1px dashed rgb(var(--c-outline-variant)); border-radius: var(--radius-default); color: rgb(var(--c-on-surface-variant)); text-align: center; font: var(--type-label-sm); }
-.importEmpty p { margin: 0; line-height: 1.6; }
+.importEmpty p { margin: 0;  }
 .importEmpty small { font-size: inherit; }
 .importEmptyActions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
 .importBody { display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; overflow: hidden; padding: 0 var(--space-7) var(--space-5); }
@@ -698,7 +698,7 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
 .importTable tr[data-invalid="true"] td:last-child { color: rgb(var(--c-error)); }
 .importTable :is(th, td):nth-child(n+3):nth-child(-n+6) { text-align: right; }
 .importTable :is(th, td):last-child { text-align: left; }
-.importNote { margin: 0; line-height: 1.6; }
+.importNote { margin: 0;  }
 .importNote span { display: block; }
 .importPanel .importActions { margin: 0; padding: var(--space-4) var(--space-7); border-top: 1px solid rgb(var(--c-outline-variant)); align-items: center; }
 .importReason { margin-right: auto; width: 240px; min-width: 160px; max-width: 45%; font: var(--type-label-sm); }
@@ -742,7 +742,7 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
 .saveDialog .ledgerEditBar { background: transparent; padding: 0; }
 .saveDialog .ledgerEditBar label { width: 100%; }
 .priceReview { min-width: 0; margin: var(--space-3) 0; font: var(--type-label-sm); }
-.priceReview p { line-height: 1.6; }
+
 .priceReview .tableWrap { max-height: 220px; overflow: auto; }
 .priceReview .table { min-width: 460px; table-layout: auto; }
 .priceReview .table :is(th, td) { padding: var(--space-2_5) var(--space-3); text-align: center; white-space: nowrap; }
@@ -757,7 +757,7 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
 .publishDialog .panelHeading { flex-direction: row; align-items: center; }
 .publishOverview { padding: var(--space-3_5) 0; border-block: 1px solid rgb(var(--c-outline-variant)); font: var(--type-label-sm); }
 .publishOverview > strong { font: var(--type-title-md); }
-.publishOverview p { margin: var(--space-2) 0; line-height: 1.6; }
+.publishOverview p { margin: var(--space-2) 0;  }
 .publishDetails summary { width: fit-content; padding: var(--space-1) 0; color: rgb(var(--c-on-surface-variant)); cursor: pointer; }
 .publishDetails summary:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: 2px; }
 .publishDetails .tableWrap { max-height: 200px; overflow: auto; margin-top: var(--space-2); }
@@ -772,10 +772,10 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
   .summaryPage > .metrics { margin-bottom: var(--space-3); }
   .summaryPage > .metrics > div { padding-block: var(--space-2); }
   .summaryPage > .previewTrend { margin-bottom: var(--space-3); padding: var(--space-2_5) var(--space-4); }
-  .summaryPage .lineChart { height: clamp(80px, calc(100dvh - 780px), 150px); margin-top: var(--space-2); }
+  .summaryPage .lineChart { height: 200px; margin-top: var(--space-2); }
   .summaryPage > .compactMovers { padding: var(--space-2_5) var(--space-4); }
   .summaryPage .compactMovers .panelHeading { min-height: var(--control-md); }
-  .summaryPage .compactMovers .moverList { grid-template-rows: repeat(5,minmax(44px,1fr)); column-gap: var(--space-5); }
+  .summaryPage .compactMovers .moverList { grid-template-rows: repeat(5,auto); column-gap: var(--space-5); }
   .summaryPage .compactMovers .moverList > div { min-height: calc(var(--control-md) + var(--space-3)); padding-block: var(--space-0_5); }
   .summaryPage .compactMovers .moverList > div > span { gap: var(--space-0_5); }
   .summaryPage .compactMovers :is(.moverPrices,.moverVersions) { line-height: 1.2; }
@@ -791,7 +791,7 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
   .summaryPage > .metrics { margin-bottom: var(--space-2); }
   .summaryPage > .metrics > div { padding-block: var(--space-1_5); }
   .summaryPage > .previewTrend { padding-block: var(--space-2); margin-bottom: var(--space-2); }
-  .summaryPage .lineChart { height: 120px; }
+  .summaryPage .lineChart { height: 170px; }
   .summaryPage > .compactMovers { padding-block: var(--space-2); }
   .summaryPage .compactMovers .panelHeading { min-height: var(--control-md); }
   .summaryPage .compactMovers .moverCaption { min-height: 22px; }
@@ -894,8 +894,8 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
   .summaryPage .compactMovers .moverList > div > span { gap: 0; }
 }
 @media (min-width: 1001px) and (max-width: 1450px) and (max-height: 1000px) {
-  .summaryPage .lineChart { height: 64px; }
-  .summaryPage .compactMovers .moverList { grid-template-rows: repeat(5,minmax(54px,1fr)); }
+  .summaryPage .lineChart { height: 180px; }
+  .summaryPage .compactMovers .moverList { grid-template-rows: repeat(5,auto); }
 }
 
 .moverLine > strong { min-width: 0; flex: 1; }
@@ -981,3 +981,13 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
 
 .ringTooltip { position: absolute; top: 14px; right: 8px; pointer-events: none; }
 .pieChart circle:focus-visible { outline: none; filter: drop-shadow(0 0 3px rgb(var(--c-on-surface))); }
+
+/* 工作台首页预览按自身宽度适配：窗口不宽、左侧有列表时，指标卡两列，排行单列，标题与按钮上下排列。 */
+.summaryPage:global(.workbench-detail) { container: workbench-summary / inline-size; }
+@container workbench-summary (max-width: 620px) {
+  .summaryPage > .header { flex-direction: column; align-items: stretch; gap: var(--space-3); }
+  .summaryPage > .header > button { align-self: flex-start; }
+  .summaryPage .metrics:global(.workbench-metrics) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summaryPage .moverPages .moverList { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: auto; }
+  .summaryPage .panelHeading { flex-wrap: wrap; }
+}

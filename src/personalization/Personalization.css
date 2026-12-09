@@ -2,14 +2,14 @@
 .personalization > h2 { margin-bottom: var(--space-8); }
 .personalization > section + section { margin-top: 36px; }
 .personalization h3 { font: var(--type-title-md); margin: 0 0 var(--space-3); }
-.personalization-help { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); line-height: 1.75; margin: var(--space-2) 0 var(--space-4); }
+.personalization-help { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm);  margin: var(--space-2) 0 var(--space-4); }
 .personalization-card { border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); padding: 0 var(--space-4); overflow: hidden; }
 .personalization-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; width: 100%; padding: var(--space-4) 0; text-align: left; font: var(--type-body-sm); }
 .personalization-row > .module-setting-row__icon { flex: 0 0 30px; }
 .personalization-row + .personalization-row { border-top: 1px solid rgb(var(--c-outline-variant)); }
 .personalization-row > div, .personalization-row > span:not(.module-setting-row__icon) { flex: 1; min-width: 0; }
 .personalization-row strong { display: block; font: var(--type-label-lg); }
-.personalization-row p, .personalization-row small { display: block; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); line-height: 1.65; margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
+.personalization-row p, .personalization-row small { display: block; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm);  margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
 .personalization-row strong small { display: inline; margin-left: var(--space-1_5); font-weight: 400; }
 .personalization-entry { background: transparent; border: 0; color: inherit; cursor: pointer; }
 .personalization-entry:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: -3px; border-radius: var(--radius-default); }
@@ -30,10 +30,10 @@ dialog.personalization-instructions { inset: 0; margin: auto; width: min(1020px,
 .personalization-editor__intro .personalization-help { margin: 0; }
 .personalization-editor__content { display: flex; flex-direction: column; gap: var(--space-5); flex: 1; min-height: 0; min-width: 0; padding: 0 var(--space-8) var(--space-6); overflow: hidden; }
 .personalization-editor__field { display: flex; flex-direction: column; gap: var(--space-3); flex: 1; min-height: 0; font: var(--type-body-sm); }
-.personalization-editor__field textarea { box-sizing: border-box; flex: 1; width: 100%; min-height: 0; resize: none; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); padding: var(--space-6); font: inherit; line-height: 1.95; color: inherit; background: rgb(var(--c-surface-container-lowest)); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.personalization-editor__field textarea { box-sizing: border-box; flex: 1; width: 100%; min-height: 0; resize: none; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); padding: var(--space-6); font: inherit; line-height: 1.6; color: inherit; background: rgb(var(--c-surface-container-lowest)); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .personalization-editor__field textarea:focus-visible { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: -2px; }
 .personalization-editor__dock { flex: none; border-top: 1px solid rgb(var(--c-outline-variant)); padding: var(--space-4) var(--space-8) max(var(--space-5), env(safe-area-inset-bottom)); background: rgb(var(--c-surface-container-lowest)); }
-.personalization-editor__status { display: flex; justify-content: space-between; gap: var(--space-2) var(--space-4); flex-wrap: wrap; font: var(--type-label-sm); line-height: 1.65; color: rgb(var(--c-on-surface-variant)); }
+.personalization-editor__status { display: flex; justify-content: space-between; gap: var(--space-2) var(--space-4); flex-wrap: wrap; font: var(--type-label-sm);  color: rgb(var(--c-on-surface-variant)); }
 .personalization-editor__footer { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; margin-top: var(--space-3); }
 .personalization-editor__footer > span { flex: 1; }
 .personalization-editor__notice { flex: none; max-height: 35%; overflow: auto; overscroll-behavior: contain; }
@@ -51,7 +51,7 @@ dialog.personalization-instructions { inset: 0; margin: auto; width: min(1020px,
 .personalization-reader { min-width: 0; min-height: 0; flex: 1; padding: var(--space-1) var(--space-2) var(--space-4) 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .personalization-reader:has(> .ui-empty-state) { display: flex; flex-direction: column; padding-block: 0; }
 .personalization-reader > .ui-empty-state { flex: 1; }
-.personalization-reader .message-body__text { font: var(--type-body-sm); line-height: 1.9; }
+.personalization-reader .message-body__text { font: var(--type-body-sm); line-height: 1.6; }
 .personalization-reader .message-body__text :is(h1,h2,h3,h4,h5,h6) { margin: var(--space-6) 0 var(--space-3); }
 .personalization-reader .message-body__text > :first-child { margin-top: 0; }
 .personalization-reader .message-body__text :is(ul,ol) { margin: var(--space-3) 0 var(--space-6); padding-left: var(--space-6); }
@@ -84,5 +84,5 @@ dialog.personalization-instructions { inset: 0; margin: auto; width: min(1020px,
 .personalization-markdown > section + section { margin-top: 36px; padding-top: var(--space-7); border-top: 1px solid rgb(var(--c-outline-variant)); }
 .personalization-native-memory .personalization-editor__dock { justify-content: flex-end; }
 .personalization-native-memory .personalization-editor__content { padding-top: var(--space-6); }
-.personalization-native-memory .personalization-memory-empty { min-height: 0; padding: var(--space-6) var(--space-4); line-height: 1.75; }
+.personalization-native-memory .personalization-memory-empty { min-height: 0; padding: var(--space-6) var(--space-4);  }
 .personalization-memory-empty p { max-width: 36ch; }

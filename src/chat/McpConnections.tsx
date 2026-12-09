@@ -1,13 +1,14 @@
 import {formatDateTime} from "../formatDateTime";
 import {pollVisible} from '../pollVisible';
 import {useEffect, useRef, useState} from 'react';
-import {ChevronRight, PanelsTopLeft, UserRound} from 'lucide-react';
+import {ChevronRight, PanelsTopLeft, RefreshCw, UserRound} from 'lucide-react';
 import {fetchJson, workspaceHeaders} from '../api';
 import {Drawer} from '../components/Drawer';
 import {PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
 import {SearchField} from '../components/SearchField';
 
 import {states, Status} from './McpStatus';
+import {PluginActions,PluginCount,usePluginSlots} from './pluginSlots';
 type Connection = {
   name: string;
   description: string;
@@ -103,16 +104,20 @@ function McpDiagnostics({owner}:{owner:string}) {
   const checking = (row: Connection) => loading === '*' || loading === row.name;
   const failed = detail?.steps.find(step => step.status === '失败')?.label;
   const failedRow = useRef<HTMLLIElement>(null);
+  const slots = usePluginSlots();
   useEffect(() => {
     if (failed) failedRow.current?.scrollIntoView({block:'nearest'});
   }, [selected, failed]);
   return <>
+    {slots?<><PluginActions><button className="secondary-button header-action" aria-label="重新检测" title="重新检测" disabled={!!loading} onClick={refresh}><RefreshCw size={16} aria-hidden="true"/><span>重新检测</span></button></PluginActions>
+      {rows&&<PluginCount>{rows.length} 个连接</PluginCount>}</>:null}
     <header className="skills-header">
-      <div className="skills-heading"><h2>MCP 连接</h2><p>页面打开时每分钟检测一次。</p></div>
+      {!slots&&<div className="skills-heading"><h2>MCP 连接</h2><p>页面打开时每分钟检测一次。</p></div>}
       <div className="skills-toolbar">
         <SearchField className="catalog-search" label="搜索 MCP" placeholder="搜索连接名称或描述" type="search" value={search} onValue={setSearch}/>
-        <button className="secondary-button" disabled={!!loading} onClick={refresh}>重新检测</button>
+        {!slots&&<button className="secondary-button" disabled={!!loading} onClick={refresh}>重新检测</button>}
       </div>
+      {slots&&<p className="plugins-note">页面打开时每分钟检测一次。</p>}
     </header>
     {!rows ? <PageState error onRetry={refresh}>无法读取连接状态。</PageState>
       : loading && !rows.length ? <WorkbenchLoading local title="正在检测连接…"/>

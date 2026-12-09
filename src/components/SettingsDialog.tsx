@@ -73,11 +73,18 @@ const UI_FONT_SIZES: { id: UiFontSize; label: string }[] = [
   { id: 5, label: "大" },
 ];
 
-const MODULE_OPTIONS = [...sectionNavigation,
-  {id:'library',label:'资料空间',description:'文件上传、搜索、预览及下载',icon:Archive},
+// 顺序与左侧导航一致：新聊天、插件（技能、MCP）、资料库（文件、知识）、工作台、任务面板。
+// 自动化页面目前在前端固定关闭（见 moduleAccess），这里不提供无效开关。
+const navigationItem=(id:typeof sectionNavigation[number]['id'])=>sectionNavigation.find(item=>item.id===id)!;
+const MODULE_OPTIONS = [
+  navigationItem('chat'),
   {id:'plugins',label:'插件',description:'统一控制技能和 MCP，关闭时保留子项设置。',icon:Puzzle},
   {id:'skills',label:'技能',description:'技能管理和工作调用',icon:ClipboardList},
   {id:'mcp',label:'MCP',description:'外部服务连接与只读调用',icon:Server},
+  {id:'library',label:'资料库 · 文件',description:'资料库的原始文件和生成成果：上传、搜索、预览及下载',icon:Archive},
+  {...navigationItem('knowledge'),label:'资料库 · 知识',description:'资料库的知识页签，目前为演示页面'},
+  navigationItem('workbench'),
+  navigationItem('tasks'),
 ] as const;
 const WORKBENCH_OPTIONS = workbenchSettings;
 type SettingId = ModuleId | WorkbenchId;
@@ -326,7 +333,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
       event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestLeave(exit.close); }}>
         <header><div><h1 id="settings-title">系统设置</h1><p>{isAdmin ? "管理账号、访问边界和安全记录。" : "查看当前系统运行状态。"}</p></div><button className="icon-button" type="button" aria-label="关闭设置" disabled={saving} onClick={() => requestLeave(exit.close)}><X size={18} /></button></header>
         <div className="settings-dialog__body" ref={scrollBody}>
-          <nav aria-label="设置分类">{navItems.map(({ id, label, icon: Icon }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); }); }}><span><Icon size={16} />{label}</span><ChevronRight size={16} /></button>)}</nav>
+          <nav aria-label="设置分类">{navItems.map(({ id, label, icon: Icon }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); }); }}><span><Icon size={16} />{label}</span></button>)}</nav>
           <article className={tab === "ai-config" ? "settings-ai-content" : tab === "accounts" ? "settings-accounts-content" : tab === "audit" || tab === "about" || tab === "conversations" ? "settings-log-content" : undefined}>
             {departmentToDelete && <DiscardChangesDialog title="删除部门？" description={<>将删除“{departments.find(d => d.id === departmentToDelete)?.name}”。仅可删除没有人员或子部门的空部门。{departmentError && <span role="alert" className="login-error">{departmentError}</span>}</>} cancelLabel="取消" confirmLabel="删除部门" disabled={saving} onCancel={() => { if (!busy.current) { setDepartmentToDelete(null); setDepartmentError(""); } }} onDiscard={async () => { if (busy.current) return; busy.current = true; setSaving(true); setDepartmentError(""); try { await deleteDepartment(departmentToDelete); setDepartmentToDelete(null); showNotice("部门已删除"); try { await refreshOrganization(); } catch { showNotice("部门已删除，列表刷新失败，请重新打开设置"); } } catch (error) { setDepartmentError(error instanceof Error ? error.message : "删除失败，请重试"); } finally { busy.current = false; setSaving(false); } }} />}
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}
@@ -511,11 +518,11 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
   return <fieldset className="scope-access-editor" data-admin={isSystemAdmin}>
       <legend className="scope-access-help">访问权限</legend>
       <label className="system-admin-option" data-selected={isSystemAdmin}><input type="checkbox" checked={isSystemAdmin} disabled={disabledAdmin} onChange={event => onAdminChange(event.target.checked)} /><span><strong>系统管理</strong><small>可管理账号、模块配置与审计。</small></span></label>
-      <SettingsGroup id={id + "-modules"} title="功能模块" description="仅对当前账号生效。工作、资料空间和插件需先授权聊天。" summary={summary(["tasks","library","plugins"], Number(aiEnabled) + Number(showKnowledge && !!scopeLevels.knowledge))}>
+      <SettingsGroup id={id + "-modules"} title="功能模块" description="仅对当前账号生效。工作、资料库文件和插件需先授权聊天。" summary={summary(["tasks","library","plugins"], Number(aiEnabled) + Number(showKnowledge && !!scopeLevels.knowledge))}>
         <div className="scope-access-list">{aiRow('chat')}{aiRow('tasks')}{aiRow('library')}{aiRow('plugins', <>
           {aiRow('skills')}{aiRow('mcp', mcpScopes.map(scope => aiRow(scope)))}
         </>)}
-          {showKnowledge && <div className="permission-toggle-row">知识库{!isSystemAdmin && levelMenu("knowledge")}</div>}
+          {showKnowledge && <div className="permission-toggle-row">资料库 · 知识{!isSystemAdmin && levelMenu("knowledge")}</div>}
         </div>
       </SettingsGroup>
       <SettingsGroup id={id + "-workbenches"} title="职能工作台" description="各工作台独立授权，未运行时保留原有配置。" summary={`已授权 ${WORKBENCH_OPTIONS.filter(item=>enabled(item.id)).length} 个范围`}>
@@ -533,7 +540,7 @@ function AccessPolicyHelp() {
 function FontSizeSetting({ value, onChange }: { value: UiFontSize; onChange: (size: UiFontSize) => void }) {
   const selected = UI_FONT_SIZES[value - 1];
   const sliderStyle = { "--ui-font-progress": `${(value - 1) * 25}%` } as CSSProperties;
-  return <section className="ui-preferences"><h2>常规设置</h2><div className="ui-font-setting"><div><strong id="ui-font-size-title">界面字号</strong><p>调整导航、正文、表格和表单文字大小。</p></div><div className="ui-font-control"><div className="ui-font-current" aria-live="polite"><span>当前</span><strong>{selected.label}</strong></div><input className="ui-font-range" type="range" min="1" max="5" step="1" value={value} aria-labelledby="ui-font-size-title" aria-valuetext={selected.label} style={sliderStyle} onChange={(event) => onChange(Number(event.currentTarget.value) as UiFontSize)} /><div className="ui-font-ticks" role="group" aria-label="字号档位">{UI_FONT_SIZES.map((option) => <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}>{option.label}</button>)}</div></div></div></section>;
+  return <section className="ui-preferences"><h2>常规设置</h2><div className="ui-font-setting"><div><strong id="ui-font-size-title">界面字号</strong><p>调整导航、正文、表格和表单文字大小。</p></div><div className="ui-font-control"><input className="ui-font-range" type="range" min="1" max="5" step="1" value={value} aria-labelledby="ui-font-size-title" aria-valuetext={selected.label} style={sliderStyle} onChange={(event) => onChange(Number(event.currentTarget.value) as UiFontSize)} /><div className="ui-font-ticks" role="group" aria-label="字号档位">{UI_FONT_SIZES.map((option) => <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}>{option.label}</button>)}</div></div></div></section>;
 }
 
 
@@ -557,7 +564,8 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
   const pendingCount = adminModuleSettings ? [...adminModuleSettings.modules, ...adminModuleSettings.workbenches].filter((item) => item.current_mode !== item.pending_mode).length : 0;
   const visibleModules = MODULE_OPTIONS.filter((item) => isAdmin || (moduleRegistryState === "ready" && moduleStatuses.some((module) => module.id === item.id && module.mode === "active")));
   const visibleWorkbenches = WORKBENCH_OPTIONS.filter((item) => isAdmin || (workbenchRegistryState === "ready" && visibleModules.some((module) => module.id === "workbench") && workbenchStatuses.some((workbench) => workbench.id === item.id && workbench.mode === "active")));
-  const enabledCount = moduleStatuses.filter((module) => isAdmin ? module.mode !== "off" : module.mode === "active").length;
+  // 只统计设置里列出的模块，避免把已隐藏的自动化也算进去。
+  const enabledCount = moduleStatuses.filter((module) => MODULE_OPTIONS.some(item => item.id === module.id) && (isAdmin ? module.mode !== "off" : module.mode === "active")).length;
   const modeLabel = (mode: ModuleMode) => mode === "active" ? "启用" : mode === "prototype" ? "原型" : "关闭";
   const [changingMode, setChangingMode] = useState(false);
   const modeBusy = useRef(false);

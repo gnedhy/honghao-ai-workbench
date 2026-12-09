@@ -2,7 +2,7 @@ import {createContext} from 'react';
 import type {AccessScope, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, WorkbenchId} from './types';
 
 export const aiScopes = {
-  tasks: '工作与任务面板', library: '资料空间', plugins: '插件', skills: '技能', mcp: 'MCP', crm: 'CRM', mes: 'MES',
+  tasks: '工作与任务面板', library: '资料库 · 文件', plugins: '插件', skills: '技能', mcp: 'MCP', crm: 'CRM', mes: 'MES',
 } as const;
 export const mcpScopes = ['crm', 'mes'] as const;
 export const ModuleAccess = createContext<ModuleVisibility>({

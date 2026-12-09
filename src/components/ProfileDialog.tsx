@@ -8,7 +8,7 @@ import type { AIUsage, CurrentUser, PersonalProfile, WorkbenchId } from "../type
 import {AIUsageView} from './AIUsageView';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
 
-const SCOPE_NAMES: Record<string, string> = { ...aiScopes, procurement: "采购工作台", research: "研发工作台", sales: "销售工作台", management: "总经办工作台", knowledge: "知识库" };
+const SCOPE_NAMES: Record<string, string> = { ...aiScopes, procurement: "采购工作台", research: "研发工作台", sales: "销售工作台", management: "总经办工作台", knowledge: "资料库 · 知识" };
 const LEVEL_NAMES: Record<number, string> = { 2: "查看", 3: "编辑", 4: "管理" };
 
 function PasswordInput({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {

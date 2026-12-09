@@ -297,7 +297,7 @@ try {
     assert.equal(await page.evaluate(() => window.w2Leave()), true);
     assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), true);
     await page.getByRole('button', { name: '返回工作台首页', exact: true }).click();
-    await page.getByRole('heading', { name: '职能工作台', exact: true }).waitFor();
+    await page.getByRole('list', { name: '职能工作台', exact: true }).waitFor();
     await page.getByRole('button', { name: /采购部.*原料价格管理/ }).click();
     await page.getByRole('heading', { name: '原料价格管理', exact: true }).waitFor();
   }, true);

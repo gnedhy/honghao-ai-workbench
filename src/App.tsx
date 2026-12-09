@@ -29,6 +29,7 @@ import {ProjectDrawer} from "./chat/ProjectDrawer";
 import {useAppFeedback} from "./appFeedback";
 import {taskTitle} from "./taskPresentation";
 import { EmptyState, PageState, WorkbenchLoading } from "./components/WorkbenchLayout";
+import {LibraryNav,type LibraryView} from "./components/LibraryTabs";
 
 type AppProps = {
   currentUser: CurrentUser;
@@ -85,6 +86,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [selectedSection, setSection] = useState<Section | null>(null);
   const section = selectedSection ?? (enabledModules.chat ? "chat" : "workbench");
   const [fileLibraryOpen,setFileLibraryOpen]=useState(false);
+  const [libraryView,setLibraryView]=useState<LibraryView>("original");
+  const [libraryQuery,setLibraryQuery]=useState("");
   const [skillsOpen,setSkillsOpen]=useState(false);
   const [creationSkill,setCreationSkill]=useState<import('./chat/Skills').Skill|null>(null);
   const [replyDraft,setReplyDraft]=useState<ReplyDraft|null>(null);
@@ -299,6 +302,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
 
   const closeNavigation = useCallback(()=>setMobileOpen(false),[]);
   const inConversation=section==='chat'&&!skillsOpen&&!fileLibraryOpen;
+  // 只有会话、知识和任务面板有右侧内容；其他页面不显示切换按钮，也不显示面板。
+  const contextSection=!skillsOpen&&!fileLibraryOpen&&(section==='chat'||section==='knowledge'||section==='tasks');
   const openNavigation = () => {
     if(!inConversation)void closeContext();
     setMobileOpen(true);
@@ -311,7 +316,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     setContextLayoutOpen(true);
     setContextOpen(true);
   };
-  const toggleContext = () => { if (contextOpen) void closeContext(); else openContext(); };
+  const [contextFocus,setContextFocus]=useState(0);
+  const toggleContext = () => { if (contextOpen) void closeContext(); else {openContext();setContextFocus(n=>n+1);} };
 
   const runtimeEnvironment = serviceConnection.state === "online" ? serviceConnection.health.environment : null;
   const screenChrome = {
@@ -323,7 +329,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   };
 
   const openConversation=(id:string,taskId?:string,fromProject=false)=>{showSection('chat',inConversation);setConversationView('existing');setSelectedConversationId(id);setProjectSelectionId(fromProject?id:null);setSelectedTaskId(taskId??null);setConversationMode(taskId||conversations.find(row=>row.id===id)?.mode==='work'?'工作':'聊天');};
-  const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat',inConversation);setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode(projectId?'工作':'聊天');};
+  const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode(projectId?'工作':'聊天');};
   const openTask=(task:TaskItem)=>openConversation(task.conversation_id,task.id);
   const changeConversation=async(row:Conversation,changes:ConversationUpdate)=>{
     if(changes.archived&&(row.id===selectedConversationId||section==='tasks'&&contextOpen&&row.id===selectedTask?.conversation_id)&&!await confirmWorkbenchLeave())return false;
@@ -354,14 +360,26 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     return afterLeave((page:Page)=>{setAssistant(null);change(page);});
   }
   const openProject=afterLeave((id:string|null)=>{workspace.discardDraft();setProjectDialog(id);});
+  // 资料库：原始文件、生成成果（library 模块）与知识（knowledge 模块）共用一个入口和页签。
+  const openLibrary=async(target?:LibraryView)=>{
+    let next=target??libraryView;
+    if(next==='knowledge'&&!enabledModules.knowledge)next='original';
+    if(next!=='knowledge'&&!enabledModules.library)next='knowledge';
+    const inside=(fileLibraryOpen&&!skillsOpen)||section==='knowledge';
+    if(!inside&&section!=='chat'&&!await confirmWorkbenchLeave())return;
+    setLibraryView(next);
+    if(next==='knowledge'){if(section!=='knowledge')showSection('knowledge');}
+    else if(!fileLibraryOpen||section!=='chat'){showSection('chat');setFileLibraryOpen(true);}
+  };
+  const libraryNav={view:libraryView,knowledge:enabledModules.knowledge,files:enabledModules.library,query:libraryQuery,setQuery:setLibraryQuery,go:(view:LibraryView)=>void openLibrary(view)};
   return (
-    <ModuleAccess.Provider value={enabledModules}><div className={contextLayoutOpen && !skillsOpen && !fileLibraryOpen ? "app-shell has-context" : "app-shell"}>
+    <ModuleAccess.Provider value={enabledModules}><LibraryNav.Provider value={libraryNav}><div className={contextLayoutOpen && !skillsOpen && !fileLibraryOpen ? "app-shell has-context" : "app-shell"}>
       <div style={{display:"contents"}} inert={assistant==='modal'}><Sidebar loadHelpContent={fetchJson}
         currentUser={currentUser}
         activeSection={section}
         skillsOpen={skillsOpen} onSkillsOpen={async()=>{if(section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setSkillsOpen(true);}}
         fileLibraryOpen={fileLibraryOpen&&enabledModules.library}
-        onFileLibraryOpen={async()=>{if(fileLibraryOpen||section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setFileLibraryOpen(true);}}
+        onLibraryOpen={()=>void openLibrary()}
         selectedConversationId={conversationView === "existing" ? selectedConversationId : null}
         selectedInProject={projectSelectionId!==null && projectSelectionId===selectedConversationId}
         currentProjectId={currentProjectId}
@@ -406,7 +424,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         replyDraft={replyDraft?.access===permissions&&conversationView==='new'&&conversationMode==='工作'&&enabledModules.tasks?replyDraft:null}
         inspector={inConversation?{
           tab:workTab, target:contextOpen?workContent:null,
-          select:tab=>{if(contextLayoutOpen&&workTab===tab){void closeContext();return;}setWorkTab(tab);openContext();},
+          select:setWorkTab,
           scopes:[...visibleWorkbenchStatuses.filter(row=>enabledModules.workbench&&row.mode==='active'&&row.id!=='management').map(row=>row.id),
             ...mcpScopes.filter(scope=>enabledModules.mcp&&currentUser.scope_levels[scope])],
           onTask:afterLeave(openTask),onCreate:afterLeave(()=>{workspace.discardDraft();setProjectDialog(selectedConversation?{associateWith:selectedConversation.id}:null);})
@@ -451,17 +469,16 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       <ContextSidebar
         section={section}
         conversationTitle={conversationView === "new" ? (conversationMode === "聊天" ? "新聊天" : "新工作") : conversationTitle}
-        projectTitle={projects.find(row=>row.id===conversationProjectId)?.title}
         onOpenNavigation={openNavigation}
-        workTab={workTab}
         workContentRef={setWorkContent}
-        open={contextOpen&&!skillsOpen&&!fileLibraryOpen&&!mobileOpen}
-        closing={contextClosing&&!skillsOpen&&!fileLibraryOpen&&!mobileOpen}
+        open={contextOpen&&contextSection&&!mobileOpen}
+        closing={contextClosing&&contextSection&&!mobileOpen}
         onClose={closeContext}
         taskContentRef={setTaskDetailsContainer}
         knowledgeCopy={knowledgeCopy}
         knowledgeItem={knowledgeItems.find((item) => item.title === selectedKnowledgeTitle) ?? knowledgeItems[0]}
         task={selectedTask}
+        focusRequest={contextFocus}
       />
       </div>
       <GlobalSearchDialog
@@ -484,6 +501,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
           } else if (result.kind === "knowledge") {
             const item = knowledgeItems.find((knowledgeItem) => knowledgeItem.title === result.sourceId);
             setKnowledgeScope(item?.scope === "公共知识" ? "公共" : "个人");
+            setLibraryView("knowledge");
             showSection("knowledge");
             setSelectedKnowledgeTitle(result.sourceId);
           } else if (result.kind === "workbench") {
@@ -501,7 +519,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       {settingsOpen && <SettingsDialog initialTab={settingsOpen} conversationManagement={enabledModules.chat&&!workspace.denied?{conversations,projects,state:workbenchDataState,onUpdate:changeConversation,onDelete:removeConversation,onRetry:workspace.reload,onAccessLost:workspace.handleLost}:undefined} currentUser={currentUser} onUserChanged={onUserChanged} serviceConnection={serviceConnection} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} uiFontSize={uiFontSize} onUiFontSizeChange={setUiFontSize} onClose={() => setSettingsOpen(null)} onOpenProfile={() => { setSettingsOpen(null); setPersonalProfileOpen(true); }} />}
       {feedbackOpen && <FeedbackDialog key={feedbackAccess.revision} chatEnabled={enabledModules.chat} draft={feedbackDraft} onDraftChange={setFeedbackDraft} currentUser={currentUser} context={activeWorkbenchId ? assistantContext : sectionNavigation.find(item=>item.id===section)?.label??"工作台"} version={serviceConnection.state === "online" ? serviceConnection.health.api_version : "未知"} onClose={closeFeedback} onUnreadChanged={refreshUnread} />}
       {personalProfileOpen && <ProfileDialog onClose={() => setPersonalProfileOpen(false)} onUserChanged={onUserChanged} onPasswordChanged={onPasswordChanged} beforePasswordChange={confirmWorkbenchLeave} />}
-    </div></ModuleAccess.Provider>
+    </div></LibraryNav.Provider></ModuleAccess.Provider>
   );
 }
 

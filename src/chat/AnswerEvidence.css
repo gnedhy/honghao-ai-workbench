@@ -1,4 +1,4 @@
-.answer-evidence{margin:var(--space-5) 0 var(--space-3_5);font:var(--type-body-sm);line-height:1.8}
+.answer-evidence{margin:var(--space-5) 0 var(--space-3_5);font:var(--type-body-sm);}
 .answer-evidence summary{display:flex;align-items:center;gap:var(--space-2);width:fit-content;cursor:pointer;color:rgb(var(--c-on-surface-variant));list-style:none}
 .message-body__actions > .answer-evidence { margin: 0 var(--space-1) 0 0; }
 .message-body__actions > .answer-evidence[open] { flex-basis: 100%; margin-bottom: var(--space-2); }
@@ -23,7 +23,7 @@
 .answer-evidence dt{flex-shrink:0}
 .answer-evidence dd{margin:0;overflow-wrap:anywhere}
 .answer-evaluation{margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid rgb(var(--c-outline-variant));font:var(--type-body-sm)}
-.answer-evaluation p{line-height:1.8}
+
 .answer-evaluation small{display:block;color:rgb(var(--c-on-surface-variant));margin:var(--space-2_5) 0}
 .answer-evaluation textarea{margin:var(--space-3) 0}
 .answer-evaluation .primary-button{margin-top:var(--space-2)}

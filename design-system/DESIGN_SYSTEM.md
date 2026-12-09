@@ -50,7 +50,20 @@
 | Body | Commissioner 400/500/600 | 正文、元数据、表单、按钮 |
 | Mono | Source Code Pro 500 | 会议 ID、时间戳、表格数字 |
 
-最小字号是 `caption`（11px），只用于图注、尺寸标注这类次级说明，颜色不浅于 `outline`。
+最小字号是 `caption`（12px），只用于图注、尺寸标注这类次级说明，颜色不浅于 `outline`。
+
+字号以 main 分支默认档的实测值为基准收敛成整数档，只用下面几档，不再单独写 12.5、13.5、14.5 这类中间值：
+
+| 档位 | 变量 | 用于 |
+| --- | --- | --- |
+| 12px | `caption` | 徽标、计数、时间、卡片附注 |
+| 13px | `label-sm` / `mono-sm` | 次要说明、表头、行内元数据、紧凑切换（`sliding-segments`） |
+| 14px | `body-sm` / `label-lg` | 密集正文、列表标题、卡片小标题 |
+| 15px | `body-md` / `label-md` | 正文、侧栏导航与会话行、按钮、分段页签、设置菜单 |
+| 16px | `title-md` | 卡片与区块标题 |
+| 18px 及以上 | `headline-*` / `display-*` | 页面与弹窗标题（弹窗标题用 20px `headline-sm`）、KPI |
+
+可点击控件统一用 `label-md`（15px）；导航选中态只加粗，不换字号。
 
 三者在本项目通过 `@fontsource/*` 打包到本地（内网与国内网络不依赖 Google Fonts），中文回落到原有系统字体栈（Segoe UI Variable / Microsoft YaHei UI / PingFang SC）。字号随「设置 → 字号」档位联动，默认档等于规范值。实际使用频率：`label-sm` > `body-sm` > `mono-sm` > `title-md` > `label-lg` > `body-md`，这是一个「小字号、高密度」的工作台。
 
@@ -164,7 +177,7 @@ AI 入口是唯一允许出现彩色渐变的地方：白色胶囊（`radius-ful
 | 6 | 图标四档 14/16/18/20px | lucide `size` 只取 14、16、18、20 |
 | 7 | 控件高度三档 28/32/40px；40px 只用于登录等独立表单 | `--control-sm`、`--control-md`、`--control-lg`；不要 34、36、38、42px |
 | 8 | 删除 `tertiary` 色 | 不存在 `--c-*tertiary*` |
-| 9 | 最小字号 `caption` 11px | `font: var(--type-caption)` |
+| 9 | 最小字号 `caption` 12px | `font: var(--type-caption)` |
 | 10 | 产品名改为「AI小组」，标志改为黑金晶体标志 | 见 IMPLEMENTATION.md 第 9 节 |
 | 11 | 焦点环用 `on-primary-tint`，不用琥珀 `primary`（琥珀在白底上约 1.5:1，看不清） | `outline: 2px solid rgb(var(--c-on-primary-tint))` |
 | 12 | 菜单与下拉面板圆角统一 12px（含原 14px 的上传加号菜单） | `var(--radius-md)` |

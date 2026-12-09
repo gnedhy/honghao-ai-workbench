@@ -238,7 +238,7 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
     const project=projectNames&&((file.project_id&&projectNames.get(file.project_id))||'未关联项目');
     return <li key={file.id} data-format={format}>
       {compact?<Tile className="library-tile" title={`${file.path} · ${versionLabel(file)}`} onClick={Tile==='button'?openPreview:undefined}>
-        {glyph}<span>{file.path.slice(0,file.path.length-suffix.length)}</span><small>{suffix}{file.version>1&&` · v${file.version}`}</small>{project&&<small>{project}</small>}
+        {glyph}<span>{file.path}</span>{(file.version>1||project)&&<small>{[file.version>1&&`v${file.version}`,project].filter(Boolean).join(' · ')}</small>}
       </Tile>:<><i className="file-type-icon" aria-hidden="true">{glyph}</i>
       <span title={file.path}>{file.path}<small>{versionLabel(file)}{project&&` · ${project}`}{files&&<time dateTime={file.created_at}> · {new Date(file.created_at).toLocaleString('zh-CN')}</time>}</small></span></>}
       {compact?<WorkbenchOptionMenu className="workspace-file-menu" side="right" label={`更多操作：${fileLabel}`} value=""

@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Tags,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {useFadingScrollbars} from './Interaction';
 import { taskTitle } from "../taskPresentation";
 import type { KnowledgeItem, Section, TaskItem } from "../types";
@@ -20,17 +20,16 @@ import type { KnowledgeItem, Section, TaskItem } from "../types";
 type ContextSidebarProps = {
   section: Section;
   conversationTitle: string;
-  projectTitle?: string;
   onOpenNavigation?: () => void;
   open: boolean;
   closing: boolean;
   onClose: () => void;
-  workTab: string;
   workContentRef: React.Ref<HTMLDivElement>;
   taskContentRef: React.Ref<HTMLDivElement>;
   knowledgeItem: KnowledgeItem;
   knowledgeCopy?: KnowledgeCopy;
   task: TaskItem | null;
+  focusRequest?: number;
 };
 
 type Feedback = { section: Section; message: string } | null;
@@ -38,21 +37,33 @@ type Feedback = { section: Section; message: string } | null;
 export function ContextSidebar({
   section,
   conversationTitle,
-  projectTitle,
   onOpenNavigation,
   open,
   closing,
   onClose,
-  workTab, workContentRef, taskContentRef,
+  workContentRef, taskContentRef,
   knowledgeItem,
   knowledgeCopy,
   task,
+  focusRequest=0,
 }: ContextSidebarProps) {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const scrolling=useRef<HTMLElement>(null);useFadingScrollbars(scrolling);
+  const closer=useRef<HTMLButtonElement>(null);
+  // 从顶栏按钮打开时把焦点移进面板（focusRequest 递增）；收起后焦点若留在面板里或丢失，就还给顶栏按钮。
+  useEffect(()=>{
+    if(!focusRequest)return;
+    const frame=requestAnimationFrame(()=>closer.current?.focus());
+    return()=>cancelAnimationFrame(frame);
+  },[focusRequest]);
+  useEffect(()=>{
+    if(open||closing)return;
+    const active=document.activeElement;
+    if(!active||active===document.body||scrolling.current?.contains(active))document.querySelector<HTMLElement>('.app-main .context-toggle')?.focus();
+  },[open,closing]);
 
-  const panelTitle = section === "chat" ? workTab : section === "knowledge" ? "文档工具" : "任务详情";
-  const panelSubtitle = section === "chat" ? (workTab==='项目详情'?projectTitle??'未关联项目':conversationTitle) : section === "knowledge" ? knowledgeItem.title : task ? taskTitle(task) : "未选择任务";
+  const panelTitle = section === "chat" ? "会话详情" : section === "knowledge" ? "文档工具" : "任务详情";
+  const panelSubtitle = section === "chat" ? conversationTitle : section === "knowledge" ? knowledgeItem.title : task ? taskTitle(task) : "未选择任务";
   const showFeedback = (message: string) => setFeedback({ section, message });
 
   return (
@@ -64,7 +75,7 @@ export function ContextSidebar({
           {section==='chat'
             ? <div><strong>{panelTitle}</strong><span>{panelSubtitle}</span></div>
             : <div><span>{panelTitle}</span><strong title={section==='tasks'&&task?task.title??task.objective:panelSubtitle}>{panelSubtitle}</strong></div>}
-          <button className="icon-button" type="button" onClick={onClose} aria-label="收起右侧工具栏"><PanelRightClose size={18} /></button>
+          <button ref={closer} className="icon-button" type="button" onClick={onClose} aria-label="收起右侧工具栏"><PanelRightClose size={18} /></button>
         </header>
 
         <div className="context-sidebar__body fading-scrollbar">

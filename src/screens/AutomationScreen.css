@@ -18,7 +18,7 @@
 .skill-console__eyebrow > span + span { padding-left: var(--space-2); border-left: 1px solid rgb(var(--c-outline-variant)); }
 .skill-console__title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-6); margin-top: var(--space-3); }
 .skill-console__title-row h1 { margin: 0; font: var(--type-display-md); letter-spacing: -.025em; }
-.skill-console__title-row p { max-width: 570px; margin: var(--space-1_5) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); line-height: 1.65; }
+.skill-console__title-row p { max-width: 570px; margin: var(--space-1_5) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm);  }
 .skill-console__test { min-height: var(--control-md); flex: none; padding: var(--space-1_5) var(--space-2_5); font: var(--type-body-sm); }
 .skill-console__updated { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-3_5); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
 .skill-metrics { display: grid; grid-template-columns: .75fr 1fr 1.15fr; margin: 0 0 var(--space-7); border-bottom: 1px solid rgb(var(--c-outline-variant)); }
