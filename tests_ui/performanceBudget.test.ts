@@ -55,7 +55,7 @@ test('bundle warnings start at the threshold and a hard limit fails only above i
     assert.throws(()=>measure(policy.limits[id]+1/1024),/exceeds/);
   }
   warn.mock.resetCalls();
-  enforceMetrics({...metrics,'bundle.initialCssKiB':policy.limits['bundle.initialCssKiB']},policy,'bundle.');
+  enforceMetrics({...metrics,'bundle.sales.incrementalJsKiB':policy.limits['bundle.sales.incrementalJsKiB']},policy,'bundle.');
   assert.equal(warn.mock.callCount(),0);
 });
 

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "revisions": [
+    {
+      "metric": "bundle.initialCssKiB",
+      "from": 50,
+      "to": 70,
+      "reason": "2026-12-09 批准为界面升级后的首页样式预留空间：硬编码颜色、间距统一为设计 token 后首页 CSS 增长，在 60 KiB 提醒检查已被取代的旧样式。",
+      "evidence": "design/ui-upgrade 合并 main 后（271c004）生产构建测得首页 CSS 为 58.0 KiB，同期 origin/main 为 49.0 KiB；首页 JS 164.9、全站 JS 408.2、全站 CSS 68.8 KiB，均在现有上限内。"
+    }
+  ]
+}
