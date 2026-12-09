@@ -1,5 +1,16 @@
 .answer-evidence{margin:var(--space-5) 0 var(--space-3_5);font:var(--type-body-sm);line-height:1.8}
 .answer-evidence summary{display:flex;align-items:center;gap:var(--space-2);width:fit-content;cursor:pointer;color:rgb(var(--c-on-surface-variant));list-style:none}
+.message-body__actions > .answer-evidence { margin: 0 var(--space-1) 0 0; }
+.message-body__actions > .answer-evidence[open] { flex-basis: 100%; margin-bottom: var(--space-2); }
+.message-body__actions > .answer-evidence > summary {
+  min-height: var(--control-sm); padding: var(--space-1) var(--space-2_5);
+  border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-full);
+  background: rgb(var(--c-surface-container-low)); font: var(--type-label-sm);
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .message-body__actions > .answer-evidence > summary { position: relative; margin-block: var(--space-2); }
+  .message-body__actions > .answer-evidence > summary::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2)) 0; }
+}
 .answer-evidence summary::-webkit-details-marker{display:none}
 .answer-evidence summary svg:last-child{transition:transform var(--motion-enter) var(--ease-out)}
 .answer-evidence[open] summary svg:last-child{transform:rotate(180deg)}

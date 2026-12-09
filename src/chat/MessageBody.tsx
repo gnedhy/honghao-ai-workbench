@@ -37,8 +37,9 @@ export default memo(function MessageBody({content,pending=false,children,message
     <div className="message-body__text" ref={body}><Markdown remarkPlugins={markdownPlugins} components={components}>{content}</Markdown></div>
     {preview&&<ImagePreview {...preview} onClose={()=>setPreview(null)}/>}
     {children}
-    {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
-    {!pending&&<div className="message-body__actions"><button className="icon-button message-body__copy" type="button" aria-label="复制回复" title={feedback||'复制回复'} onClick={()=>void copy()}>{feedback==='已复制'?<Check size={14}/>:<Copy size={14}/>}</button><span className="sr-only" role="status">{feedback}</span>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
+    {!pending&&<div className="message-body__actions">
+      {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
+      <button className="icon-button message-body__copy" type="button" aria-label="复制回复" title={feedback||'复制回复'} onClick={()=>void copy()}>{feedback==='已复制'?<Check size={14}/>:<Copy size={14}/>}</button><span className="sr-only" role="status">{feedback}</span>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
       {onNewWork&&<><span className="reply-action-divider" aria-hidden="true"/><button type="button" className="icon-button reply-new-work" title="用这段对话新建工作" onClick={onNewWork}><ListPlus size={16} aria-hidden="true"/>新建工作</button></>}</div>}
   </div>;
 });
