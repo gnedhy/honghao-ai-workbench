@@ -94,7 +94,7 @@ export function ReplySource({title,count,summary,...source}:Source&{title:string
   const [tab,setTab]=useState<typeof tabs[number]|null>(null),[turn,setTurn]=useState(0),[target,setTarget]=useState('');
   return <div className="reply-context">来自 <MessageCircle size={14} aria-hidden="true"/> 聊天 · <span title={title}>{title}</span>
     <button type="button" className="source-link" aria-haspopup="dialog" title="查看消息摘要和对话原文" onClick={()=>{setTurn(0);setTarget('');setTab('消息摘要');}}>{count} 条消息</button>
-    {tab&&<Drawer title={title} label="来源聊天" className="reply-history" bodyClassName="reply-history-body" closeLabel="关闭聊天记录" onClose={()=>setTab(null)}>
+    {tab&&<Drawer panel title={title} label="来源聊天" className="reply-history" bodyClassName="reply-history-body" closeLabel="关闭聊天记录" onClose={()=>setTab(null)}>
       <Read {...source}>{page=><><header className="reply-nav-row"><SegmentedControl options={tabs} value={tab} onChange={setTab} label="查看聊天记录" idPrefix="reply-source-"/>
       {tab===tabs[1]&&page.total>1&&<HistoryPager start={turn||page.total} end={turn||page.total} total={page.total} change={n=>{setTarget('');setTurn(n);}}/>}</header>
       <div role="tabpanel" id="reply-source-消息摘要" aria-labelledby="reply-source-消息摘要-tab" hidden={tab!==tabs[0]}>

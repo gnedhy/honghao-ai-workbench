@@ -56,7 +56,7 @@ function ServiceDirectory({owner}:{owner:string}){
   return <><header className="skills-header"><h2>MCP 服务</h2></header>
     {!selected&&state||<div className="plugin-connections">{rows.map(row=><button key={row.name} className="skills-row" onClick={()=>{setContent('');setError('');setLoading(true);setSelected(row.name);}}>
       <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description}</small></span><ChevronRight size={16}/></button>)}</div>}
-    {selected&&<Drawer title={selected+' 只读目录'} onClose={()=>setSelected('')}>{state||<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{content}</pre>}</Drawer>}
+    {selected&&<Drawer panel title={selected+' 只读目录'} onClose={()=>setSelected('')}>{state||<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{content}</pre>}</Drawer>}
   </>;
 }
 
@@ -132,7 +132,7 @@ function McpDiagnostics({owner}:{owner:string}) {
             <ChevronRight size={16} aria-hidden="true"/>
           </button>;
         })}</div>}
-    {detail && <Drawer title={detail.name + ' 连接详情'} className="skill-detail" onClose={() => setDetail(null)}>
+    {detail && <Drawer panel title={detail.name + ' 连接详情'} className="skill-detail" onClose={() => setDetail(null)}>
       <div className="skills-heading"><div className="mcp-heading"><h2><Status text={checking(detail) ? '检测中' : states[detail.state]}/></h2>
           <button className="secondary-button" disabled={!!loading} onClick={() => run.current(detail.name)}>重新测试</button></div>
         <p>{detail.message}</p><p>上次检测 {formatDateTime(detail.checked_at)}</p>

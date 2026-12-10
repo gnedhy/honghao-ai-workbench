@@ -33,3 +33,5 @@
 .answer-evaluation button{width:100%}}
 @media(prefers-reduced-motion:reduce){
 .answer-evidence summary svg{transition:none}}
+/* 来源数量：规范的 numeric 胶囊（label-sm + 等宽数字），只显示数字，在按钮内居中。 */
+.answer-evidence__count{justify-content:center;min-width:var(--space-5);height:var(--space-5);padding:0 var(--space-1_5);font:var(--type-label-sm);font-variant-numeric:tabular-nums;line-height:1}

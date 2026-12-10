@@ -3,11 +3,14 @@ import { ArrowLeft, X } from "lucide-react";
 import { LibraryIcon } from './FileIcons';
 import { useExitTransition } from "./Interaction";
 import styles from "./WorkbenchSurface.module.css";
+import "./DrawerPanel.css";
 
-export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情" }: {
+export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情", panel = false }: {
   expandable?: boolean; title: string; label?: string; titleAction?: ReactNode; children: ReactNode | ((requestClose: () => void) => ReactNode);
   onClose: () => void; onBack?: () => void; restoreFocus?: () => HTMLElement | null; backLabel?: string; beforeClose?: () => boolean | Promise<boolean>; busy?: boolean;
   className?: string; bodyClassName?: string; closeLabel?: string; closeIcon?: string;
+  /** 会话侧栏样式（灰底、紧凑标题、副标题在下）；工作台内的抽屉保持原样。 */
+  panel?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previousFocus = useRef(document.activeElement as HTMLElement | null);
@@ -16,16 +19,27 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   const checking = useRef(false);
   const exitAction = useRef(onClose);
   const { closing, close: finishClose } = useExitTransition(() => exitAction.current());
+  // 宽屏时侧栏与「会话详情」一样停靠在右侧、与内容并排，不遮挡会话；窄屏仍以遮罩方式覆盖。
+  const [docked] = useState(() => panel && window.matchMedia("(min-width: 1180px)").matches);
   useLayoutEffect(() => {
     const previous = previousFocus.current;
     const element = dialog.current;
-    element?.showModal();
+    const shell = docked ? document.querySelector<HTMLElement>(".app-shell") : null;
+    if (docked) {
+      element?.show();
+      if (shell) { shell.dataset.sidePanels = String(Number(shell.dataset.sidePanels ?? 0) + 1); shell.classList.add("has-side-panel"); }
+    } else element?.showModal();
     return () => {
       element?.close();
+      if (shell) {
+        const left = Number(shell.dataset.sidePanels ?? 1) - 1;
+        if (left > 0) shell.dataset.sidePanels = String(left);
+        else { delete shell.dataset.sidePanels; shell.classList.remove("has-side-panel"); }
+      }
       const target = restore.current?.();
       (target?.isConnected ? target : previous?.isConnected ? previous : null)?.focus({ preventScroll: true });
     };
-  }, []);
+  }, [docked]);
   const close = async (action = onClose) => {
     if (busy || checking.current || closing) return;
     checking.current = true;
@@ -49,8 +63,9 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
     <header inert={closing} className={styles.drawerHeader}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" aria-label={backLabel} title={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={18}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} title={closeLabel} disabled={busy || closing} onClick={() => void close()}>{closeIcon ? <LibraryIcon name={closeIcon} size={18}/> : <X size={18}/>}</button></header>
     <div inert={closing} className={`${styles.drawerBody} ${bodyClassName}`}>{typeof children === "function" ? children(() => void close()) : children}</div>
   </>;
-  return <dialog ref={dialog} className={`${styles.drawer} ${styles.drawerDialog} ${className} ${closing ? styles.closing : ""}`} aria-label={title}
+  return <dialog ref={dialog} className={`${styles.drawer} ${styles.drawerDialog} ${panel ? "drawer-panel" : ""} ${docked ? "drawer-panel--docked" : ""} ${className} ${closing ? styles.closing : ""}`} aria-label={title}
     onCancel={event => { event.preventDefault(); event.stopPropagation(); if (expanded) void toggleFullscreen(); else void close(); }}
+    onKeyDown={docked ? event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); void close(); } } : undefined}
     onMouseDown={event => {
       if (event.target !== event.currentTarget) return;
       event.preventDefault();

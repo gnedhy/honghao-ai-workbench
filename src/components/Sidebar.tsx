@@ -306,7 +306,7 @@ export function Sidebar({loadHelpContent,
           </button><button className="icon-button help-trigger" type="button" aria-label="使用说明" aria-busy={helpLoading} title="使用说明" onClick={() => { if (profileOpen) onProfileChange(false); setHelpOpen(true); }}><CircleHelp size={18} /></button></div>
         </div>
       </aside>
-      {renaming&&<Drawer title="重命名会话" busy={busy!==null} beforeClose={renameLeave.request} onClose={()=>setRenaming(null)}>
+      {renaming&&<Drawer panel title="重命名会话" busy={busy!==null} beforeClose={renameLeave.request} onClose={()=>setRenaming(null)}>
         <form className="sidebar-rename-form" onSubmit={async event=>{event.preventDefault();const current=conversations.find(row=>row.id===renaming.id)??renaming;if(current.revision!==renaming.revision){setRenaming(current);setActionError(`当前名称：${current.title}。名称已更新，提议已保留；请核对后再次保存。`);return;}if(await update(renaming,{title:name.trim()}))setRenaming(null);}}>
           <label>会话名称<input required maxLength={200} value={name} onChange={event=>setName(event.target.value)} disabled={busy!==null}/></label>
           {actionError&&<p role="alert">{actionError}</p>}

@@ -63,7 +63,7 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
         </button>
       ))}</div>
     )}
-    {detail&&<Drawer title="技能详情" className="skill-detail" bodyClassName="skill-detail-body" restoreFocus={()=>opener.current?.isConnected&&!opener.current.disabled?opener.current:searchInput.current} busy={busy} onClose={()=>setDetail(null)}>
+    {detail&&<Drawer panel title="技能详情" className="skill-detail" bodyClassName="skill-detail-body" restoreFocus={()=>opener.current?.isConnected&&!opener.current.disabled?opener.current:searchInput.current} busy={busy} onClose={()=>setDetail(null)}>
       <section className="skill-detail-heading"><SkillIcon skill={detail}/><div><h2>{detail.title}</h2><span>{detail.adapted?'内置技能':detail.official?'OpenAI 官方':detail.project_id?'项目专用技能':'个人技能'}</span></div></section>
       {detail.description&&<p className="skill-description">{detail.description}</p>}
       <div className="skills-detail-toggle"><div><strong>在工作中使用</strong><p>{detail.builtin?'系统内置，按需使用。':'在工作中按需使用或手动选择。'}</p></div>{detail.builtin?<SkillStatus skill={detail}/>:<Switch aria-label="启用技能" aria-checked={detail.enabled} disabled={busy} onClick={()=>void change(!detail.enabled)}/>}</div>
@@ -77,7 +77,7 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
     {remove&&detail&&<DiscardChangesDialog title="移除这个技能？" description="后续工作将无法使用它，正在使用它的运行会停止；已有运行记录保留。" confirmLabel="移除" cancelLabel="取消" disabled={busy} onCancel={()=>setRemove(false)} onDiscard={()=>void change(null)}/>}
   </>;
 }
-export function SkillPicker({owner,projectId,onPick,onClose}:{owner:string;projectId:string|null;onPick:(skill:Skill)=>void;onClose:()=>void}){return <Drawer title="选择技能" onClose={onClose}><SkillList owner={owner} projectId={projectId} onPick={onPick}/></Drawer>;}
+export function SkillPicker({owner,projectId,onPick,onClose}:{owner:string;projectId:string|null;onPick:(skill:Skill)=>void;onClose:()=>void}){return <Drawer panel title="选择技能" onClose={onClose}><SkillList owner={owner} projectId={projectId} onPick={onPick}/></Drawer>;}
 export default function Skills({owner,projects,onCreate,admin=false,grantKey,...chrome}:ScreenChromeProps&{owner:string;projects:Project[];grantKey:string;onCreate?:(skill:Skill)=>void;admin?:boolean}){
   const access=useContext(ModuleAccess);
   const options:('技能'|'MCP')[]=[];
