@@ -28,6 +28,7 @@ try {
   const url=server.resolvedUrls.local[0]+'help-guide';
   browser=await chromium.launch({headless:true});
   const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'no-preference'});
+  await page.addInitScript(()=>{const animate=Element.prototype.animate;window.__bodyMotion=[];Element.prototype.animate=function(frames,options){if(this.classList?.contains('personal-profile__body'))window.__bodyMotion.push(frames);return animate.call(this,frames,options);};});
   const errors=[],requests=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',req=>{if(new URL(req.url()).pathname.startsWith('/api/'))requests.push(req.url());});
@@ -60,9 +61,11 @@ try {
     await go('工作台');
     assert.equal(await dialog.locator('[data-help-page]').count(),3);
     for(const [key,title] of [['procurement','采购工作台'],['research','研发工作台'],['sales','销售工作台']]){
+      await page.evaluate(()=>{window.__bodyMotion=[];});
       await go(title);
       await dialog.getByRole('heading',{name:title,exact:true}).waitFor();
-      const motion=await dialog.locator('.personal-profile__body').evaluate(el=>el.getAnimations().map(a=>a.effect.getKeyframes()));
+      // 记录 animate() 的关键帧，避免慢速 CI 上 220ms 动画已结束导致误判。
+      const motion=await page.evaluate(()=>window.__bodyMotion);
       assert.ok(motion.some(frames=>frames.some(frame=>frame.transform==='translateX(16px)')),title+' directional entrance animation');
       await dialog.locator('.personal-profile__body').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
       assert.equal(await dialog.locator('article').count(),1);
