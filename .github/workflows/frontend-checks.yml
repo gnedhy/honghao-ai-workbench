@@ -150,10 +150,135 @@ jobs:
         run: uv run --locked python scripts/ci/prepare-postgres.py
         env:
           CI_POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Complete quality gate (all but the API suite)
+        run: npm run verify -- --base-ref "$QUALITY_BASE_REF" --part checks
+      - name: Hand fresh receipts to the API gate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: full-suite-receipts
+          path: |
+            .scratch/verify/collection.json
+            .scratch/dependency-audit.json
+            .scratch/performance-budget/bundle.json
+            .scratch/performance-budget/browser.json
+          retention-days: 1
+          if-no-files-found: error
+  api-shard:
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
+    # Match the deployed Harness host and run its real unprivileged sandbox.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with the shard total passed to verify and checked by api-gate.
+        shard: [1, 2, 3, 4, 5, 6]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+          # Disposable runner bootstrap only; no repository or production secret.
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+        ports:
+          - 127.0.0.1:55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - name: Resolve comparison baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$QUALITY_BASE_REF" =~ ^0+$ ]]; then
+            QUALITY_BASE_REF=origin/main
+          fi
+          git rev-parse --verify --end-of-options "$QUALITY_BASE_REF^{commit}"
+          echo "QUALITY_BASE_REF=$QUALITY_BASE_REF" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.0'
+          cache: npm
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: '0.11.11'
+      - run: npm ci --no-audit --no-fund
+      - run: uv sync --locked --group dev --python 3.12
+      - run: npm exec -- playwright install --with-deps chromium
+      - name: Install PostgreSQL 18 client tools
+        run: bash scripts/ci/install-postgres-client.sh
+      - name: Prepare isolated PostgreSQL test roles
+        run: uv run --locked python scripts/ci/prepare-postgres.py
+        env:
+          CI_POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
       - name: Prepare pinned native Harness for backend tests
         run: npm run test:api:prepare-native
-      - name: Complete quality gate
-        run: npm run verify -- --base-ref "$QUALITY_BASE_REF"
+      - name: API suite shard
+        run: npm run verify -- --base-ref "$QUALITY_BASE_REF" --part api --api-shard "${{ matrix.shard }}/6"
+      - name: Hand passed shard identities to the API gate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-shard-${{ matrix.shard }}
+          # Stripped to passed test identities and timings; api.json exists only on the performance shard.
+          path: |
+            .scratch/verify/all/api-shard-${{ matrix.shard }}.xml
+            .scratch/performance-budget/api.json
+          retention-days: 1
+          if-no-files-found: error
+  # Recombine the shards: every freshly collected API test must have passed in exactly one shard.
+  api-gate:
+    needs: [scope, full-suite, api-shard]
+    if: ${{ always() && needs.scope.outputs.scope == 'full' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CHECKS_RESULT: ${{ needs.full-suite.result }}
+      SHARDS_RESULT: ${{ needs.api-shard.result }}
+    steps:
+      - name: Require the checks and every shard
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CHECKS_RESULT" == success && "$SHARDS_RESULT" == success ]]
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.0'
+          cache: npm
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: '0.11.11'
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: full-suite-receipts
+          path: .scratch
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: api-shard-*
+          path: .scratch/api-shards
+      - name: Merge shards and check API execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Artifact layouts depend on which files a shard produced; locate them by name.
+          shopt -s nullglob globstar
+          shards=(.scratch/api-shards/**/api-shard-[0-9]*.xml)
+          [[ ${#shards[@]} -eq 6 ]]
+          reports=(.scratch/api-shards/**/api.json)
+          [[ ${#reports[@]} -eq 1 ]]
+          cp "${reports[0]}" .scratch/performance-budget/api.json
+          uv run --locked python scripts/ci/api-shards.py merge --output .scratch/verify/all/api-results.xml "${shards[@]}"
+          uv run --locked python scripts/check-api-execution.py --collection .scratch/verify/collection.json --junit .scratch/verify/all/api-results.xml --files
+          npm run check:performance:results
       - name: Collect safe synthetic test reports
         if: ${{ always() }}
         run: uv run --locked python scripts/ci/collect-reports.py
@@ -173,7 +298,7 @@ jobs:
           if-no-files-found: error
   # Keep the existing protected check name; failures/skips in classification cannot pass it.
   full:
-    needs: [scope, frontend, full-suite]
+    needs: [scope, frontend, full-suite, api-shard, api-gate]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -181,7 +306,9 @@ jobs:
       SCOPE_RESULT: ${{ needs.scope.result }}
       CHECK_SCOPE: ${{ needs.scope.outputs.scope }}
       FRONTEND_RESULT: ${{ needs.frontend.result }}
-      FULL_RESULT: ${{ needs.full-suite.result }}
+      CHECKS_RESULT: ${{ needs.full-suite.result }}
+      SHARDS_RESULT: ${{ needs.api-shard.result }}
+      FULL_RESULT: ${{ needs.api-gate.result }}
     steps:
       - name: Require the selected checks
         shell: bash
@@ -189,7 +316,7 @@ jobs:
           set -euo pipefail
           [[ "$SCOPE_RESULT" == success && "$FRONTEND_RESULT" == success ]]
           if [[ "$CHECK_SCOPE" == copy || "$CHECK_SCOPE" == ui || "$CHECK_SCOPE" == checks ]]; then
-            [[ "$FULL_RESULT" == skipped ]]
+            [[ "$CHECKS_RESULT" == skipped && "$SHARDS_RESULT" == skipped && "$FULL_RESULT" == skipped ]]
           else
-            [[ "$CHECK_SCOPE" == full && "$FULL_RESULT" == success ]]
+            [[ "$CHECK_SCOPE" == full && "$CHECKS_RESULT" == success && "$SHARDS_RESULT" == success && "$FULL_RESULT" == success ]]
           fi
