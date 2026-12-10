@@ -497,7 +497,7 @@ try{
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await page.getByText('任务模块当前不可用；可以新建聊天会话。',{exact:true}).waitFor();
     assert.equal(await input.inputValue(),'H05 mobile unsaved draft\nsecond line');
-    assert.equal(await page.getByRole('region',{name:'登录工作台',exact:true}).count(),0);
+    assert.equal(await page.getByRole('region',{name:'登录 AI小组',exact:true}).count(),0);
     await page.unroute('**/api/tasks');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await page.getByRole('button',{name:'交给智能体执行',exact:true}).waitFor();
     let release,received,accepted;const gate=new Promise(resolve=>{release=resolve;});const captured=new Promise(resolve=>{received=resolve;});

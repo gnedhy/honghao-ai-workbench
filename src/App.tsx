@@ -87,7 +87,12 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const section = selectedSection ?? (enabledModules.chat ? "chat" : "workbench");
   const [fileLibraryOpen,setFileLibraryOpen]=useState(false);
   const [libraryView,setLibraryView]=useState<LibraryView>("original");
-  const [libraryQuery,setLibraryQuery]=useState("");
+  // 每个资料库页签各自保留搜索词，切换页签时互不影响。
+  const [libraryQueries,setLibraryQueries]=useState<Record<LibraryView,string>>({knowledge:"",original:"",artifact:""});
+  // 离开资料库后清空搜索词，与原先搜索状态随资料库卸载而重置的行为一致。
+  const inLibrary=(fileLibraryOpen&&section==='chat')||section==='knowledge';
+  const [wasInLibrary,setWasInLibrary]=useState(inLibrary);
+  if(wasInLibrary!==inLibrary){setWasInLibrary(inLibrary);if(!inLibrary)setLibraryQueries({knowledge:"",original:"",artifact:""});}
   const [skillsOpen,setSkillsOpen]=useState(false);
   const [creationSkill,setCreationSkill]=useState<import('./chat/Skills').Skill|null>(null);
   const [replyDraft,setReplyDraft]=useState<ReplyDraft|null>(null);
@@ -380,7 +385,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     if(next==='knowledge'){if(section!=='knowledge')showSection('knowledge');}
     else if(!fileLibraryOpen||section!=='chat'){showSection('chat');setFileLibraryOpen(true);}
   };
-  const libraryNav={view:libraryView,knowledge:enabledModules.knowledge,files:enabledModules.library,query:libraryQuery,setQuery:setLibraryQuery,go:(view:LibraryView)=>void openLibrary(view)};
+  const libraryNav={view:libraryView,knowledge:enabledModules.knowledge,files:enabledModules.library,query:libraryQueries[libraryView],setQuery:(query:string)=>setLibraryQueries(previous=>({...previous,[libraryView]:query})),go:(view:LibraryView)=>void openLibrary(view)};
   return (
     <ModuleAccess.Provider value={enabledModules}><LibraryNav.Provider value={libraryNav}><div className={contextLayoutOpen && !skillsOpen && !fileLibraryOpen ? "app-shell has-context" : "app-shell"}>
       <div style={{display:"contents"}} inert={assistant==='modal'}><Sidebar loadHelpContent={fetchJson}

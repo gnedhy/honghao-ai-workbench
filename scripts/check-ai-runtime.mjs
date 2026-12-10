@@ -145,7 +145,7 @@ try {
         return Array.isArray(rows) && rows.length===2 && rows.at(-1).status==='running';
       },current.id);
       assert.equal((await admin.request.patch(origin+`api/users/${alice.id}`,{data:{ai_enabled:false}})).status(),200);
-      await page.getByRole('region',{name:'登录工作台',exact:true}).waitFor();
+      await page.getByRole('region',{name:'登录 AI小组',exact:true}).waitFor();
       assert.equal(await page.locator('.conversation-entry').count(),0);
       assert.equal((await context.request.get(origin+'api/conversations')).status(),401);
     } finally {await admin.close();}
