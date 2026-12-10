@@ -1,0 +1,20 @@
+/* 会话侧栏样式的抽屉：与「会话详情」一致的灰底、紧凑标题和卡片式内容。工作台内的抽屉不使用。 */
+dialog.drawer-panel { background: rgb(var(--c-surface-container-low)); box-shadow: var(--shadow-card); }
+dialog.drawer-panel::backdrop { background: rgb(var(--c-on-surface) / 0.08); }
+dialog.drawer-panel > header:first-of-type { min-height: 62px; gap: var(--space-2_5); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); }
+dialog.drawer-panel > header:first-of-type div:has(> div > h2) { display: flex; min-width: 0; flex-direction: column-reverse; gap: var(--space-0_5); }
+dialog.drawer-panel > header:first-of-type h2 { margin: 0; font: var(--type-label-lg); }
+dialog.drawer-panel > header:first-of-type div:has(> div > h2) > span { overflow: hidden; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); text-overflow: ellipsis; white-space: nowrap; }
+dialog.drawer-panel > header:first-of-type + div { padding: var(--space-3) var(--space-4) var(--space-6); }
+/* 列表类内容放进白色卡片，与会话详情的分组卡片一致。 */
+dialog.drawer-panel .skills-header { margin-bottom: var(--space-3); }
+dialog.drawer-panel .skills-list { gap: var(--space-2_5); }
+dialog.drawer-panel .skills-list .skills-row { padding: var(--space-3) var(--space-3_5); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); }
+dialog.drawer-panel .skills-list .skills-row:hover { border-color: rgb(var(--c-outline)); background: rgb(var(--c-surface-container-lowest)); }
+/* 与会话详情同宽：宽屏停靠在右侧栏位，窄屏覆盖。 */
+dialog.drawer-panel[class] { width: min(320px, calc(100vw - 46px)); }
+dialog.drawer-panel--docked[class] { position: fixed; inset: 0 0 0 auto; z-index: 30; width: 320px; height: 100dvh; max-height: 100dvh; margin: 0; box-shadow: none; }
+@media (min-width: 1180px) { .app-shell.has-side-panel { grid-template-columns: 292px minmax(0, 1fr) 320px; } }
+/* 320px 宽时描述只显示一行，卡片高度一致；完整描述见悬停提示。 */
+dialog.drawer-panel .skills-list .skills-row-text { min-width: 0; }
+dialog.drawer-panel .skills-list .skills-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -133,7 +133,7 @@ function LibraryBrowser(props:BrowserProps){
     {page(null,'',!!folder||!!term)}
     {folder&&page(folder,'',!!term)}
     {term&&page(folder,term,false)}
-  </div>{history&&active&&<Drawer title="历史版本" label={history.path} onClose={()=>setHistory(null)}>{page(history.project_id,'',false,history)}</Drawer>}</>;
+  </div>{history&&active&&<Drawer panel title="历史版本" label={history.path} onClose={()=>setHistory(null)}>{page(history.project_id,'',false,history)}</Drawer>}</>;
 }
 
 function LibraryPage({scope,kind,list,term,hidden,revision,refresh,names,children,folderError,onHistory,historyOf,...actions}:

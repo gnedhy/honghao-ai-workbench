@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "界面反馈修正：任务面板各列与运行记录底部对齐；回答下方直接显示「查看来源」与来源数量；会话区的右侧抽屉统一为会话详情样式，宽屏时停靠在右侧、不遮挡会话内容，技能列表改为单项卡片。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "src/chat/AnswerEvidence.css",
+    "src/chat/AnswerEvidence.tsx",
+    "src/chat/FileLibrary.tsx",
+    "src/chat/McpConnections.tsx",
+    "src/chat/ProjectDrawer.tsx",
+    "src/chat/ReplySource.tsx",
+    "src/chat/Skills.tsx",
+    "src/components/Drawer.tsx",
+    "src/components/DrawerPanel.css",
+    "src/components/Sidebar.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/chat/Skills.tsx",
+    "src/chat/ProjectDrawer.tsx"
+  ],
+  "permissions": "不改变任何权限；来源数量复用原有依据接口，仍按回答所有者与数据范围校验。",
+  "data": "不写业务数据；来源按钮进入视口时读取一次依据，用于显示数量。",
+  "lifecycle": "宽屏下侧栏打开时会话内容让出右侧栏位，关闭后恢复；窄屏仍以遮罩覆盖，与会话详情一致。",
+  "exits": "依据读取失败时按钮仍显示「查看依据」，展开后可重试；按 Esc 或关闭按钮收起侧栏。",
+  "compatibility": "无数据库迁移；工作台内的抽屉和居中弹窗保持原样。",
+  "recovery": "回滚到 d4ccf0e 对应程序即可，无需处理数据。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-project-receipt-rename-and-exits",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      },
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-acceptance-busy-task-selection-and-actor",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      },
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      },
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-mobile",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

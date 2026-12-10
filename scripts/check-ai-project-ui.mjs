@@ -725,11 +725,12 @@ try{
     await column.locator('.task-card').last().waitFor();assert.equal(await column.locator('.task-card').count(),7);
     await page.setViewportSize({width:1702,height:1600});
     await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{}))));
-    const metrics=await column.evaluate(node=>{const css=getComputedStyle(node);return {height:node.clientHeight,scroll:node.scrollHeight,gap:parseFloat(css.rowGap),padding:parseFloat(css.paddingTop)+parseFloat(css.paddingBottom),cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)};});
-    assert.ok(metrics.scroll>metrics.height);assert.ok(metrics.height<=5*metrics.cards[0]+4*metrics.gap+metrics.padding+1,JSON.stringify(metrics));assert.ok(metrics.cards.every(height=>Math.abs(height-metrics.cards[0])<.1),JSON.stringify(metrics));
+    const metrics=await column.evaluate(node=>{const css=getComputedStyle(node);return {height:node.clientHeight,scroll:node.scrollHeight,fill:Math.abs(node.closest('.board-column').getBoundingClientRect().bottom-document.querySelector('.task-panel-board').getBoundingClientRect().bottom),cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)};});
+    assert.ok(metrics.fill<1,'Task columns reach the board bottom, aligned with run history: '+JSON.stringify(metrics));assert.ok(metrics.cards.every(height=>Math.abs(height-metrics.cards[0])<.1),JSON.stringify(metrics));
     const toplines=await column.locator('.task-card').evaluateAll(cards=>cards.map(card=>card.querySelector('h3').getBoundingClientRect().top-card.getBoundingClientRect().top));
     assert.ok(toplines.every(top=>Math.abs(top-toplines[0])<1),'Short and long task summaries must align at the same top inset');
     await page.setViewportSize({width:1440,height:900});
+    assert.ok(await column.evaluate(node=>node.scrollHeight>node.clientHeight),'Seven cards overflow a 900px-tall column and scroll inside it');
     const pageTop=await page.locator('.task-panel-screen').evaluate(node=>node.scrollTop);
     const bounds=await column.boundingBox();await page.mouse.move(bounds.x+bounds.width/2,bounds.y+100);await page.mouse.wheel(0,600);
     await page.waitForFunction(()=>document.querySelector('.status-pending .column-list').scrollTop>0);
