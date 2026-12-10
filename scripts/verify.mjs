@@ -8,8 +8,15 @@ import { acquireVerificationLock } from './verification-lock.mjs';
 
 const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
 assert.ok(nodeMajor === 24 && nodeMinor >= 16, 'Use Node.js 24.16+ (24.x); Node 24.15 has a Windows TCP stack corruption bug.');
-const { values } = parseArgs({ options: { scope: { type: 'string', default: 'all' }, 'base-ref': { type: 'string', default: 'origin/main' } } });
+const { values } = parseArgs({ options: { scope: { type: 'string', default: 'all' }, 'base-ref': { type: 'string', default: 'origin/main' }, part: { type: 'string', default: 'all' }, 'api-shard': { type: 'string' } } });
 const scope = values.scope;
+// CI splits the complete gate across runners: part=checks runs everything except the API suite;
+// part=api runs one --api-shard i/n of it. scripts/ci/api-shards.py merge plus check-api-execution.py
+// then require the union of all shards to equal the fresh collection. Local runs keep part=all.
+const part = values.part;
+assert.ok(['all', 'checks', 'api'].includes(part), '--part must be all, checks or api');
+assert.ok((part === 'api') === Boolean(values['api-shard']), '--api-shard is required with, and only with, --part api');
+assert.ok(part === 'all' || scope === 'all', 'Split CI parts only cover the complete scope');
 assert.ok(process.env.npm_execpath, 'Run via npm run verify');
 const base = values['base-ref'];
 const baseline = spawnSync('git', ['rev-parse', '--verify', '--end-of-options', base + '^{commit}'], { encoding: 'utf8' });
@@ -37,6 +44,18 @@ const files = readdirSync('tests').filter(file => file.startsWith('test_') && fi
 const contract = JSON.parse(readFileSync('scripts/workbench-contracts.json', 'utf8'));
 const apiFiles = scopeFiles(contract, scope, files);
 npm('test:count', ['--base-ref', base, '--output', '.scratch/verify/collection.json']);
+if (part === 'api') {
+  const [index] = values['api-shard'].split('/');
+  const selection = `.scratch/verify/api-shard-${index}.txt`, raw = `.scratch/verify/all/api-shard-${index}.raw.xml`;
+  rmSync(raw, { force: true });
+  rmSync('.scratch/performance-budget/api.json', { force: true });
+  mkdirSync('.scratch/t', { recursive: true });
+  run('uv', ['--cache-dir', '.uv-cache', 'run', '--locked', 'python', 'scripts/ci/api-shards.py', 'select', '--collection', '.scratch/verify/collection.json', '--durations', 'scripts/ci/api-durations.json', '--shard', values['api-shard'], '--output', selection]);
+  npm('test:api', ['-o', 'addopts=', '-q', '@' + selection, '--basetemp', '.scratch/t/v', '--junitxml', raw]);
+  run('uv', ['--cache-dir', '.uv-cache', 'run', '--locked', 'python', 'scripts/ci/api-shards.py', 'strip', '--junit', raw, '--output', `.scratch/verify/all/api-shard-${index}.xml`]);
+  console.log(`PASS verify API shard ${values['api-shard']}; ${(performance.now() - started).toFixed(0)} ms`);
+  process.exit(0);
+}
 npm('check:regression', ['--base-ref', base]);
 npm('check:extensions', ['--base-ref', base]);
 run('uv', ['--cache-dir', '.uv-cache', 'run', '--locked', 'python', 'scripts/check-operations-contracts.py']);
@@ -49,7 +68,7 @@ npm('check:performance:bundle', ['--dist', `.scratch/verify/${scope}/dist`, '--b
 npm('check:performance:browser');
 npm('check:performance:results', ['--scope', 'frontend']);
 npm('security:check');
-if (scope !== 'frontend') {
+if (scope !== 'frontend' && part === 'all') {
   const junit = `.scratch/verify/${scope}/api-results.xml`;
   rmSync(junit, { force: true }); // An old successful report cannot satisfy this execution.
   mkdirSync('.scratch/t', { recursive: true });
@@ -58,5 +77,6 @@ if (scope !== 'frontend') {
   run('uv', ['--cache-dir', '.uv-cache', 'run', '--locked', 'python', 'scripts/check-api-execution.py', '--collection', '.scratch/verify/collection.json', '--junit', junit, '--files', ...apiFiles]);
   npm('check:performance:results');
 }
-console.log(`PASS verify scope=${scope}; ${(performance.now() - started).toFixed(0)} ms`);
+console.log(`PASS verify scope=${scope}${part === 'all' ? '' : ' part=' + part}; ${(performance.now() - started).toFixed(0)} ms`);
+if (part === 'checks') console.log('The API suite runs in CI shards; the api-gate job merges them against this collection.');
 if (scope !== 'all') console.log('This scoped result does not replace the complete submission gate: npm run verify');
