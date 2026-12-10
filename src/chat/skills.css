@@ -27,9 +27,8 @@
 .skill-detail-heading h2 { font: var(--type-headline-md); overflow-wrap: anywhere; margin-bottom: var(--space-1); }
 .skill-description { margin: var(--space-5) 0; line-height: 1.6; }
 .skills-detail-toggle { margin: var(--space-6) 0; padding: var(--space-5) 0; border-block: 1px solid rgb(var(--c-outline-variant)); }
-.skill-instructions,.skill-package,.skill-detail-footer { margin-top: var(--space-6); }
-.skill-instructions>summary,.skill-package>summary { cursor: pointer; padding-block: var(--space-3); }
-.skill-instructions .message-body { margin-top: var(--space-3); font-size: inherit; line-height: 1.6; }
+.skill-package,.skill-detail-footer { margin-top: var(--space-6); }
+.skill-package>summary { cursor: pointer; padding-block: var(--space-3); }
 .skill-package,.skill-detail-footer { border-top: 1px solid rgb(var(--c-outline-variant)); padding-top: var(--space-4); }
 .skill-package ul { list-style: none; padding: 0; }
 .skill-package li { display: flex; gap: var(--space-2); padding-block: var(--space-1_5); overflow-wrap: anywhere; }
@@ -93,3 +92,8 @@
 /* 技能卡片说明只占一行，避免个别卡片因换行变高；完整说明在 title 和详情里。 */
 .plugins-page .skills-list .skills-row-text { min-width: 0; }
 .plugins-page .skills-list .skills-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* SKILL.md 预览：沿用资料预览弹窗外壳，正文为可滚动的文档版面。 */
+.skill-reader .skill-reader__body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-6) var(--space-8) var(--space-8); background: rgb(var(--c-surface-container-lowest)); scrollbar-width: thin; scrollbar-gutter: stable; }
+.skill-reader .skill-reader__body .message-body { max-width: 72ch; margin: 0 auto; }
+@media (max-width: 560px) { .skill-reader .skill-reader__body { padding: var(--space-4); } }
