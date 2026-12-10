@@ -17,7 +17,9 @@ export default function AnswerEvidence({messageId,data,onAccessLost,onOpenSource
   observer.observe(node);return()=>observer.disconnect();
  },[seen,data,messageId]);
  useEffect(()=>{if(!(open||seen)||data||!messageId)return;const controller=new AbortController();setError('');
-  const read=()=>fetchJson<Evidence>(`/api/feedback/answers/${encodeURIComponent(messageId)}/evidence`,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setLoaded(value)}).catch(e=>{if(controller.signal.aborted)return;setLoaded(null);setError(e.message);if([401,403,404].includes(e.status))onAccessLost?.()});
+  const read=()=>fetchJson<Evidence>(`/api/feedback/answers/${encodeURIComponent(messageId)}/evidence`,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setLoaded(value)}).catch(e=>{if(controller.signal.aborted)return;setLoaded(null);
+   // 后台预读只用于显示数量：失败时静默，按钮保持「查看依据」；用户展开后再按原流程报错或处理权限失效。
+   if(!open)return;setError(e.message);if([401,403,404].includes(e.status))onAccessLost?.()});
   void read();if(open)window.addEventListener('focus',read);return()=>{controller.abort();window.removeEventListener('focus',read)};
  },[messageId,open,seen,data,retry,onAccessLost]);
  const value=data??loaded,count=value?value.sources.length+(value.references?.length||0):0;
