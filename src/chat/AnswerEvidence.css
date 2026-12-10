@@ -1,1 +1,35 @@
-.answer-evidence{margin:22px 0 14px;font-size:13px;line-height:1.8}.answer-evidence summary{display:flex;align-items:center;gap:8px;width:fit-content;cursor:pointer;color:var(--muted);list-style:none}.answer-evidence summary::-webkit-details-marker{display:none}.answer-evidence summary svg:last-child{transition:transform var(--motion-enter) var(--ease-out)}.answer-evidence[open] summary svg:last-child{transform:rotate(180deg)}.answer-evidence small,.answer-evidence p,.answer-evidence dt{color:var(--muted);font-size:12px}.answer-evidence section>small{display:block}.answer-evidence-content{border-top:1px solid var(--border);margin-top:12px;padding-top:18px}.answer-evidence section+section{margin-top:20px;padding-top:18px;border-top:1px solid var(--border)}.answer-evidence dl{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;margin:18px 0}.answer-evidence dl>div{display:flex;gap:16px}.answer-evidence dt{flex-shrink:0}.answer-evidence dd{margin:0;overflow-wrap:anywhere}.answer-evaluation{margin-top:24px;padding-top:16px;border-top:1px solid var(--border);font-size:13px}.answer-evaluation p{line-height:1.8}.answer-evaluation small{display:block;color:var(--muted);margin:10px 0}.answer-evaluation textarea{margin:12px 0}.answer-evaluation .primary-button{margin-top:8px}@media(max-width:600px){.answer-evidence dl{grid-template-columns:1fr}.answer-evidence dt{width:64px}.answer-evaluation button{width:100%}}@media(prefers-reduced-motion:reduce){.answer-evidence summary svg{transition:none}}
+.answer-evidence{margin:var(--space-5) 0 var(--space-3_5);font:var(--type-body-sm);}
+.answer-evidence summary{display:flex;align-items:center;gap:var(--space-2);width:fit-content;cursor:pointer;color:rgb(var(--c-on-surface-variant));list-style:none}
+.message-body__actions > .answer-evidence { margin: 0 var(--space-1) 0 0; }
+.message-body__actions > .answer-evidence[open] { flex-basis: 100%; margin-bottom: var(--space-2); }
+.message-body__actions > .answer-evidence > summary {
+  min-height: var(--control-sm); padding: var(--space-1) var(--space-2_5);
+  border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-full);
+  background: rgb(var(--c-surface-container-low)); font: var(--type-label-sm);
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .message-body__actions > .answer-evidence > summary { position: relative; margin-block: var(--space-2); }
+  .message-body__actions > .answer-evidence > summary::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2)) 0; }
+}
+.answer-evidence summary::-webkit-details-marker{display:none}
+.answer-evidence summary svg:last-child{transition:transform var(--motion-enter) var(--ease-out)}
+.answer-evidence[open] summary svg:last-child{transform:rotate(180deg)}
+.answer-evidence small,.answer-evidence p,.answer-evidence dt{color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm)}
+.answer-evidence section>small{display:block}
+.answer-evidence-content{border-top:1px solid rgb(var(--c-outline-variant));margin-top:var(--space-3);padding-top:var(--space-4)}
+.answer-evidence section+section{margin-top:var(--space-5);padding-top:var(--space-4);border-top:1px solid rgb(var(--c-outline-variant))}
+.answer-evidence dl{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3_5) var(--space-6);margin:var(--space-4) 0}
+.answer-evidence dl>div{display:flex;gap:var(--space-4)}
+.answer-evidence dt{flex-shrink:0}
+.answer-evidence dd{margin:0;overflow-wrap:anywhere}
+.answer-evaluation{margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid rgb(var(--c-outline-variant));font:var(--type-body-sm)}
+
+.answer-evaluation small{display:block;color:rgb(var(--c-on-surface-variant));margin:var(--space-2_5) 0}
+.answer-evaluation textarea{margin:var(--space-3) 0}
+.answer-evaluation .primary-button{margin-top:var(--space-2)}
+@media(max-width:600px){
+.answer-evidence dl{grid-template-columns:1fr}
+.answer-evidence dt{width:64px}
+.answer-evaluation button{width:100%}}
+@media(prefers-reduced-motion:reduce){
+.answer-evidence summary svg{transition:none}}

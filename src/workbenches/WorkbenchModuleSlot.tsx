@@ -37,7 +37,7 @@ export function WorkbenchModuleSlot(props: Props) {
 function Pending({ title }: { title: string }) {
   return (
     <article className="workbench-detail workspace-detail-empty">
-      <ShieldCheck size={24} />
+      <ShieldCheck size={20} />
       <strong>{title}已进入受保护接入状态</strong>
       <p>真实模块尚未注册，当前不会展示示例数据或执行正式写入。</p>
     </article>
@@ -57,6 +57,6 @@ class ModuleBoundary extends Component<{ title: string; children: ReactNode }, {
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return <article className="workbench-detail workspace-detail-empty" role="alert"><ShieldCheck size={24}/><strong>{this.props.title}加载失败</strong><p>请重新加载页面后重试。</p><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></article>;
+    return <article className="workbench-detail workspace-detail-empty" role="alert"><ShieldCheck size={20}/><strong>{this.props.title}加载失败</strong><p>请重新加载页面后重试。</p><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></article>;
   }
 }

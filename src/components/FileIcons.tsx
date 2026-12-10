@@ -10,8 +10,8 @@ export function fileGlyph(format:string){
 }
 
 export function ViewButtons({list,onChange,labels}:{list:boolean;onChange:(list:boolean)=>void;labels:[string,string]}) {
-  return <div className="library-views" role="group" aria-label="显示方式">{labels.map((label,index)=>
-    <button key={label} type="button" className="icon-button" title={label} aria-label={label} aria-pressed={list===Boolean(index)} onClick={()=>onChange(Boolean(index))}>
-      <LibraryIcon name={index?'list':'tiles'} size={17}/>
+  return <div className="library-views sliding-segments" role="group" aria-label="显示方式">{labels.map((label,index)=>
+    <button key={label} type="button" title={label} aria-label={label} aria-pressed={list===Boolean(index)} onClick={()=>onChange(Boolean(index))}>
+      <LibraryIcon name={index?'list':'tiles'} size={18}/>
     </button>)}</div>;
 }

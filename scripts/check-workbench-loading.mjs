@@ -412,8 +412,13 @@ try {
     await row('CF132').getByRole('img',{name:'核算单价下降：¥10.80 → ¥10.60 元/kg',exact:true}).waitFor();
     await row('CF014').getByRole('img',{name:'核算单价上涨：¥7.80 → ¥8.00 元/kg',exact:true}).waitFor();
     assert.equal(await row('CF004').getByRole('img').count(),0);
-    assert.equal(await row('CF132').getByRole('img').evaluate(e=>getComputedStyle(e).color),'rgb(24, 119, 100)');
-    assert.equal(await row('CF014').getByRole('img').evaluate(e=>getComputedStyle(e).color),'rgb(180, 35, 24)');
+    for (const [code,token] of [['CF132','--c-success'],['CF014','--c-error']]) {
+      const colors=await row(code).getByRole('img').evaluate((el,token)=>{
+        const style=getComputedStyle(el);
+        return [style.color, 'rgb('+style.getPropertyValue(token).trim().split(/\s+/).join(', ')+')'];
+      },token);
+      assert.equal(colors[0],colors[1],code);
+    }
     const plainBasis = row('CF004').getByText('行情价格',{exact:true});
     assert.equal(await plainBasis.getAttribute('title'),null);
     assert.equal(await plainBasis.locator('svg').count(),0);

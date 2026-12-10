@@ -1,6 +1,6 @@
-.filters { flex-wrap:wrap; margin:12px 0; }
+.filters { flex-wrap:wrap; margin:var(--space-3) 0; }
 .filters > label { min-width:160px; }
-.count { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin:10px 0; color:var(--muted); font-size:12px; }
-.count button { background:none; color:var(--text); cursor:pointer; }
-.empty { font-size:13px; padding:18px 0; color:var(--muted); line-height:1.7; }
-.root > button { margin:12px 8px 0 0; }
+.count { display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--space-2); margin:var(--space-2_5) 0; color:rgb(var(--c-on-surface-variant)); font:var(--type-label-sm); }
+.count button { background:none; color:rgb(var(--c-on-surface)); cursor:pointer; }
+.empty { font:var(--type-body-sm); padding:var(--space-4) 0; color:rgb(var(--c-on-surface-variant));  }
+.root > button { margin:var(--space-3) var(--space-2) 0 0; }

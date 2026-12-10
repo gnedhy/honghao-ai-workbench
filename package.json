@@ -26,6 +26,9 @@
     "test:browser": "node scripts/check-workbench-loading.mjs && node scripts/check-client-ids.mjs && node scripts/check-sales-baseline.mjs --scenario all && node scripts/check-trend-selection.mjs && node scripts/check-material-visibility.mjs && node scripts/check-research-detail-trend.mjs && node scripts/check-help-guide.mjs"
   },
   "dependencies": {
+    "@fontsource/commissioner": "5.3.1",
+    "@fontsource/schibsted-grotesk": "5.3.1",
+    "@fontsource/source-code-pro": "5.3.2",
     "lucide-react": "1.31.0",
     "mdast-util-gfm": "3.1.0",
     "micromark-extension-gfm": "3.0.0",

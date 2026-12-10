@@ -33,13 +33,13 @@ function TierEditor({ rows, error, onRows, onApply, onCancel }: {
           const next = rows.filter((_, current) => current !== index);
           next[next.length - 1] = { ...next[next.length - 1], upper: null };
           onRows(next);
-        }}><Trash2 size={13} /></button></td>
+        }}><Trash2 size={14} /></button></td>
       </tr>)}</tbody>
     </table></div>
     {error && <p className={c.tierError} role="alert">{error}</p>}
     <div className={c.tierFooter}>
       <button className={c.addTier} type="button" disabled={rows.length >= 20} onClick={() =>
-        onRows([...rows.slice(0, -1), { upper: "", amount: "" }, rows[rows.length - 1]])}><Plus size={13} />增加分档</button>
+        onRows([...rows.slice(0, -1), { upper: "", amount: "" }, rows[rows.length - 1]])}><Plus size={14} />增加分档</button>
       <div className={c.tierActions}><button type="button" className="secondary-button" onClick={onCancel}>取消</button><button type="button" className="primary-button" onClick={onApply}>应用分档</button></div>
     </div>
   </div>;
@@ -116,13 +116,13 @@ export function SalesCalculatorPanel({ panel, index, panels, evaluation, evaluat
                   }
                 }} /> : <strong title={displayName}>{displayName}</strong>}
               {editingPanel?.id !== panel.id && <button type="button" className={c.renamePanel} data-rename-panel title="编辑面板名称" aria-label={`编辑${panelLabel}名称`}
-                onClick={() => setEditingPanel({ id: panel.id, name: displayName })}><Pencil size={13} /></button>}
+                onClick={() => setEditingPanel({ id: panel.id, name: displayName })}><Pencil size={14} /></button>}
             </div>
             <div>
-              <button type="button" className={c.iconButton} disabled={index === 0} title="向前移动面板" aria-label={`前移${panelLabel}`} onClick={() => movePanel(panel.id, -1)}><ArrowLeft size={15} /></button>
-              <button type="button" className={c.iconButton} disabled={index === panels.length - 1} title="向后移动面板" aria-label={`后移${panelLabel}`} onClick={() => movePanel(panel.id, 1)}><ArrowRight size={15} /></button>
-              <button type="button" className={c.iconButton} disabled={panels.length >= 12} title="复制面板" aria-label={`复制${panelLabel}`} onClick={() => copyPanel(panel.id)}><Copy size={15} /></button>
-              <button type="button" className={c.iconButton} disabled={panels.length <= 1} title="删除面板" aria-label={`删除${panelLabel}`} onClick={() => deletePanel(panel.id)}><Trash2 size={15} /></button>
+              <button type="button" className={c.iconButton} disabled={index === 0} title="向前移动面板" aria-label={`前移${panelLabel}`} onClick={() => movePanel(panel.id, -1)}><ArrowLeft size={16} /></button>
+              <button type="button" className={c.iconButton} disabled={index === panels.length - 1} title="向后移动面板" aria-label={`后移${panelLabel}`} onClick={() => movePanel(panel.id, 1)}><ArrowRight size={16} /></button>
+              <button type="button" className={c.iconButton} disabled={panels.length >= 12} title="复制面板" aria-label={`复制${panelLabel}`} onClick={() => copyPanel(panel.id)}><Copy size={16} /></button>
+              <button type="button" className={c.iconButton} disabled={panels.length <= 1} title="删除面板" aria-label={`删除${panelLabel}`} onClick={() => deletePanel(panel.id)}><Trash2 size={16} /></button>
             </div>
           </div>
           <div className={c.panelOptions}>
@@ -145,7 +145,7 @@ export function SalesCalculatorPanel({ panel, index, panels, evaluation, evaluat
               <span>{panel.direction === "forward" ? "测算报价" : "产品成本上限"}</span>
               {result && <button type="button" aria-expanded={expandedTrails.includes(panel.id)} aria-controls={`calculator-trail-${panel.id}`}
                 onClick={() => setExpandedTrails(rows => rows.includes(panel.id) ? rows.filter(id => id !== panel.id) : [...rows, panel.id])}>
-                计算过程 <ChevronDown size={13} />
+                计算过程 <ChevronDown size={14} />
               </button>}
             </div>
             {missingIndex >= 0 ? <p role="status">请完成第 {missingIndex + 1} 个计算系数</p> : evaluating ? <strong>计算中…</strong> : state?.error ? <p role="status">{state.error}</p> : result ? <>
@@ -166,7 +166,7 @@ export function SalesCalculatorPanel({ panel, index, panels, evaluation, evaluat
             </> : <p role="status">{evaluationError ? "本次测算未完成" : "等待输入"}</p>}
           </div>
           <div className={c.formulaHeading}><strong>计算步骤</strong><button type="button" onClick={() =>
-            changePanel(panel.id, row => ({ ...row, steps: defaults(row.mode, sourceSpecial) }))}><RotateCcw size={13} />恢复现行公式</button></div>
+            changePanel(panel.id, row => ({ ...row, steps: defaults(row.mode, sourceSpecial) }))}><RotateCcw size={14} />恢复现行公式</button></div>
           <div className={c.steps} data-panel-id={panel.id}>
             {panel.steps.map((step, stepIndex) => {
               const allocationStep = isAllocation(step);

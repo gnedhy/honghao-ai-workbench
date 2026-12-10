@@ -90,7 +90,7 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
                     for module_id, mode in runtime_settings.module_modes.items()
                     if mode != "off"
                 ) or "无"
-            print(f"宏昊 AI {API_VERSION} · {environment_label} · 数据目录 {data_label}")
+            print(f"AI小组 {API_VERSION} · {environment_label} · 数据目录 {data_label}")
             print(f"监听 http://{args.host}:{args.port} · 运行模块 {enabled}")
             uvicorn.run(
                 application,

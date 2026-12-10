@@ -1,6 +1,8 @@
 # 公共组件与交互约定
 
-管理员 AI 配置使用 `src/components/AIConfigSettings.tsx`，复用设置页卡片、菜单、确认弹窗和固定底部操作区；模型接入和预算分别保存，运行监控只读。用户模型选择的请求与权限保留在 `src/chat/ModelSelection.tsx`，通过 Composer 的 `modelControl` 插槽呈现（模型与推理强度合并，背景信息紧邻模型；新建工作在输入框下方提供项目、文件和插件，已有会话通过侧栏「… → 项目」调整归属），不把业务请求放入公共输入组件。当前隔离实现与验收见 [管理员 AI 配置](business/管理员AI配置.md)。
+管理员 AI 配置使用 `src/components/AIConfigSettings.tsx`，复用设置页卡片、菜单、确认弹窗和固定底部操作区；模型接入和预算分别保存，运行监控只读。用户模型选择的请求与权限保留在 `src/chat/ModelSelection.tsx`，通过 Composer 的 `modelControl` 插槽呈现（模型与推理强度合并，工作模式的上下文占用紧邻模型，聊天模式在右侧会话状态的「最近一轮」查看；新建工作在输入框下方提供项目、文件和插件，已有会话通过侧栏「… → 项目」调整归属），不把业务请求放入公共输入组件。当前隔离实现与验收见 [管理员 AI 配置](business/管理员AI配置.md)。
+
+视觉（颜色、字号、间距、圆角、阴影、图标尺寸）以 [设计系统](../design-system/README.md) 为准；本文件管实现入口、行为与动效。
 
 新增或调整界面前，先查下表，复用现有入口并在隔离示例验证。已有设计与行为直接适配；只有确实无法覆盖的新业务行为或可见效果才需要重新确认。
 
@@ -17,7 +19,7 @@
 | 回答依据与评测标准 | `src/chat/AnswerEvidence.tsx`、`src/components/FeedbackDialog.tsx` | 聊天与管理员反馈共用依据展示；按需读取、前文继承、失权清除及旧记录降级；使用既有原生折叠与反馈布局，手机单列。管理员在原反馈保存验收标准，再用授权执行记录的运行编号关联复测。详情显示复测回答、结束时间、规则明细与当时依据。标准更新后重新关联，失权后清除详情。 |
 | 执行过程 | `src/chat/RunActivity.tsx` | 复用MessageBody展示原生commentary；按item ID合并并用completed对账，命令／文件／等待事件使用简短动作记录。useConversationExecution同步SSE与历史读取，不另建日志或显示原始推理。 |
 | 执行问答 | `src/chat/ExecutionQuestion.tsx` | ConversationScreen在待回答时替换composer；白底逐题选项，点击推进，无边框单行输入，跳过传空数组，最后统一提交；收起保留草稿，调用方负责重开提醒。权限、幂等与状态由执行接口负责。 |
-| 文件附件与成果 | `src/chat/WorkspaceFiles.tsx` | 用户消息附带的文件位于该消息气泡上方并靠右对齐，与模型交付物区分；生成成果按 run_id 关联到助手最终回复，在正文之后、复制操作之前展示；流式最终输出同序，无正文的结束运行保留成果入口。Composer的fileControl／fileChips槽；加号复用WorkbenchOptionMenu，单项上传菜单进入居中确认弹窗，支持文件／目录拖入及选择；侧栏资料空间复用FileVersions查看、选用及下载。批次／重试／版本与权限在业务Hook维护。 加号菜单14px外框／8px选项，160ms淡入、原生即时隐藏，避免与上传窗口交叠；上传说明区始终预留两行，异步首读不重新居中；上传窗口CSS复用现有短动效与Drawer关闭生命周期（退出计时统一兼容CSS秒／毫秒）；手机仅淡入、键盘及减少动态效果有保护，拖入覆盖层和首次选用状态轻过渡，不为移除增加等待。 |
+| 文件附件与成果 | `src/chat/WorkspaceFiles.tsx` | 用户消息附带的文件位于该消息气泡上方并靠右对齐，与模型交付物区分；生成成果按 run_id 关联到助手最终回复，在正文之后、复制操作之前展示；流式最终输出同序，无正文的结束运行保留成果入口。Composer的fileControl／fileChips槽；加号复用WorkbenchOptionMenu，单项上传菜单进入居中确认弹窗，支持文件／目录拖入及选择；侧栏资料空间复用FileVersions查看、选用及下载。批次／重试／版本与权限在业务Hook维护。 加号菜单12px外框（2026-12-08 随设计系统由14px调整）／8px选项，160ms淡入、原生即时隐藏，避免与上传窗口交叠；上传说明区始终预留两行，异步首读不重新居中；上传窗口CSS复用现有短动效与Drawer关闭生命周期（退出计时统一兼容CSS秒／毫秒）；手机仅淡入、键盘及减少动态效果有保护，拖入覆盖层和首次选用状态轻过渡，不为移除增加等待。 |
 | 插件与技能详情 | `src/chat/Skills.tsx` | 插件包含技能与 MCP 页签，默认显示技能。已获技能权限的员工在工作中可使用四个默认启用的内置技能。创建技能会选中 Skill Creator 并进入工作模式。工作输入框和大编辑器复用 `src/components/SkillTextField.tsx`，在光标位置插入带图标的技能引用，发送时携带对应的技能 ID。员工上传或从成果保存的个人及项目技能首次默认启用，之后可在详情中自行开关，重复保存保留原选择。详情复用 Drawer、Switch 和 MessageBody。MCP 管理员页通过 `/api/admin/mcp-connections` 检测 CRM、MES 并展示实际工具清单。 |
 | 分段选择 | `SegmentedControl.tsx` | 值、选项、可访问名称及整体 disabled 由业务提供；按选项数量等宽排版，指示底跟随当前项；聊天意图、任务面板、知识库和自动化现有消费者 |
 | 抽屉 | `src/components/Drawer.tsx` | 标题、宽度、正文、关闭前检查；`backLabel` 显示标题左侧返回箭头，可用 `onBack` 注入上层配方导航，未提供时关闭子层。返回与关闭共用 busy／关闭前检查和完整退出动效；下层原生抽屉打开时隐藏上层抽屉及遮罩，退出后恢复，上层保持挂载以保留状态，退出下层后按现有抽屉节奏滑入；研发详情／编辑、采购版本／本轮记录、销售参数／历史 |
@@ -28,8 +30,6 @@
 | 任务列表与运行记录展示 | `src/tasks/TaskPanelRows.tsx` | 复用任务面板的字号、状态图标、灰色表头及渐隐滚动；窄容器重排字段。请求、选择与详情出口仍在TaskBoardScreen；`previews/components/task-panel.html`以只读样例复用同一展示，不请求API或写入任务 |
 | 折叠与滚动 | `Interaction.tsx` → `SettingsGroup`、`useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
 | 图文使用说明 | `HelpDialog.tsx`、`HelpDialog.module.css` | 一级入口复用 SettingsGroup 原有展开动效，工作台展开列出二级入口，点击进入具体说明；测算工具归属销售工作台，返回保留阅读位置；静态示意不加载业务数据，实际入口以账号权限为准。隔离回归 `scripts/check-help-guide.mjs` |
-| 单选菜单、搜索单选与日期 | `src/components/WorkbenchMenus.tsx` | 普通单选、可选删除、搜索候选、日期区间；采购／研发看板、销售测算。部门树与多选继续使用 `OrganizationControls.tsx` |
-| 折叠与滚动 | `Interaction.tsx` → `SettingsGroup`、`useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录 |
 | 单选菜单、搜索单选与日期 | `src/components/WorkbenchMenus.tsx` | 普通单选、禁用状态、可选删除、搜索候选、日期区间；采购／研发看板、销售测算。部门树与多选继续使用 `OrganizationControls.tsx` |
 | 开关 | `src/components/Switch.tsx` | 受控选中、禁用、忙碌；设置、授权、配方自动换算。确认及提交由业务提供 |
 | 数字输入 | `src/components/DecimalInput.tsx` | 保留输入字符串、单位由外层展示；采购编辑、研发比例／投料、销售费用／系数。精度与校验不在组件内处理 |
@@ -62,7 +62,7 @@ W7 研发编辑会话按产品 ID 挂载，后台刷新不重新初始化填写�
 
 ## 操作与展示
 
-- 走势图坐标轴沿用紧凑字号：看板 10px、详情 11px；横纵轴显式设置，避免回退到正文默认字号。原料分页历史的共用入口为 `ProcurementMaterialHistory.tsx`，采购详情与研发原料穿透共用；旧详情与产品成本详情保持相同 11px。
+- 走势图坐标轴统一 11px（设计系统最小字号 `caption`，2026-12-08 起看板由 10px 改为 11px），颜色从共用图表主题取 token；横纵轴显式设置，避免回退到正文默认字号。原料分页历史的共用入口为 `ProcurementMaterialHistory.tsx`，采购详情与研发原料穿透共用；旧详情与产品成本详情保持相同 11px。
 - 标题区放业务动作；工具栏左侧搜索／筛选，右侧显示设置。筛选、显示等操作菜单保留前置图标，不加尾箭头；负责人、部门等单选菜单保留尾箭头。台账显示菜单统一提供连续／分页及每页条数，勾选框使用深色选中态；批量选择按业务需要接入。
 - 输入紧凑，单位紧邻；只读显示文字，锁定输入置灰。零不等于缺失；金额、百分比及原始精度遵循各自计算规则。
 - 确认左取消右确认，危险操作红色。开关展示实际生效状态；授权确认失败时不提前变更。

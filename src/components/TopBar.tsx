@@ -12,22 +12,28 @@ export type ScreenChromeProps = {
 
 type TopBarProps = ScreenChromeProps & {
   title: string;
+  titleBadge?: ReactNode;
   subtitle?: string;
   tabs: ReactNode;
   action?: ReactNode;
   leading?: ReactNode;
   minimal?: boolean;
   contextEnabled?: boolean;
+  contextLabel?: string;
+  contextAlert?: string;
 };
 
 export function TopBar({
   title,
+  titleBadge,
   subtitle,
   tabs,
   action,
   leading,
   minimal = false,
   contextEnabled = true,
+  contextLabel = "打开右侧工具栏",
+  contextAlert,
   contextOpen,
   onOpenNavigation,
   onToggleContext,
@@ -38,11 +44,11 @@ export function TopBar({
     <header className={minimal ? "screen-header screen-header--minimal" : "screen-header"} style={leading && !tabs ? { gridTemplateColumns: "1fr auto auto" } : undefined}>
       <div className="screen-header__identity">
         <button className="icon-button mobile-nav-trigger" type="button" onClick={onOpenNavigation} aria-label="打开导航">
-          <Menu size={19} />
+          <Menu size={16} strokeWidth={1.75} />
         </button>
         {leading}
         <div className="screen-header__title">
-          <strong>{title}{environment === "test" && <span className="mobile-environment-badge">测试</span>}</strong>
+          <div className="screen-header__headline"><strong title={title}>{title}{environment === "test" && <span className="mobile-environment-badge">测试</span>}</strong>{titleBadge}</div>
           {(subtitle || moduleMode === "prototype") && <span>{moduleMode === "prototype" ? `功能原型 · 演示数据${subtitle ? ` · ${subtitle}` : ""}` : subtitle}</span>}
         </div>
       </div>
@@ -54,12 +60,14 @@ export function TopBar({
             className={`icon-button context-toggle${contextOpen ? " is-context-open" : ""}`}
             type="button"
             onClick={onToggleContext}
-            aria-label="打开右侧工具栏"
+            aria-label={contextAlert ? `${contextLabel}（${contextAlert}）` : contextLabel}
+            title={contextAlert ? `${contextLabel}：${contextAlert}` : contextLabel}
+            data-alert={contextAlert ? "" : undefined}
             aria-expanded={contextOpen}
             aria-hidden={contextOpen}
             tabIndex={contextOpen ? -1 : 0}
           >
-            <PanelRightOpen size={18} />
+            <PanelRightOpen size={16} strokeWidth={1.75} />
           </button>
         )}
       </div>
@@ -68,5 +76,5 @@ export function TopBar({
 }
 
 export function HeaderCreate({label,onClick,disabled,title=label}:{label:string;onClick:()=>void;disabled?:boolean;title?:string}) {
-  return <button type="button" className="secondary-button header-create" aria-label={label} title={title} disabled={disabled} onClick={onClick}><Plus size={15}/><span>{label}</span></button>;
+  return <button type="button" className="primary-button header-create" aria-label={label} title={title} disabled={disabled} onClick={onClick}><Plus size={16} strokeWidth={1.75}/><span>{label}</span></button>;
 }

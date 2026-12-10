@@ -1,0 +1,174 @@
+/* AI小组 design system — generated from tokens.json. Do not edit by hand. */
+/* 颜色变量是 RGB 通道：rgb(var(--c-primary)) 或 rgb(var(--c-primary) / 0.8)
+   字体：font: var(--type-body-md); letter-spacing: var(--tracking-body-md);
+   深色：<html class="dark">，本项目尚未开放切换（见 IMPLEMENTATION.md）。 */
+:root {
+  color-scheme: light;
+  --c-primary: 250 204 21; /* #FACC15 */
+  --c-on-primary: 17 24 39; /* #111827 */
+  --c-primary-container: 234 179 8; /* #EAB308 */
+  --c-on-primary-container: 17 24 39; /* #111827 */
+  --c-primary-tint: 254 252 232; /* #FEFCE8 */
+  --c-on-primary-tint: 133 77 14; /* #854D0E */
+  --c-secondary: 71 85 105; /* #475569 */
+  --c-on-secondary: 255 255 255; /* #FFFFFF */
+  --c-secondary-container: 226 232 240; /* #E2E8F0 */
+  --c-on-secondary-container: 30 41 59; /* #1E293B */
+  --c-error: 185 28 28; /* #B91C1C */
+  --c-on-error: 255 255 255; /* #FFFFFF */
+  --c-error-container: 254 242 242; /* #FEF2F2 */
+  --c-on-error-container: 153 27 27; /* #991B1B */
+  --c-warning: 180 83 9; /* #B45309 */
+  --c-on-warning: 255 255 255; /* #FFFFFF */
+  --c-warning-container: 255 251 235; /* #FFFBEB */
+  --c-on-warning-container: 146 64 14; /* #92400E */
+  --c-success: 21 128 61; /* #15803D */
+  --c-on-success: 255 255 255; /* #FFFFFF */
+  --c-success-container: 240 253 244; /* #F0FDF4 */
+  --c-on-success-container: 22 101 52; /* #166534 */
+  --c-background: 247 248 250; /* #F7F8FA */
+  --c-on-background: 17 24 39; /* #111827 */
+  --c-surface: 250 250 251; /* #FAFAFB */
+  --c-surface-dim: 226 229 235; /* #E2E5EB */
+  --c-surface-bright: 255 255 255; /* #FFFFFF */
+  --c-surface-container-lowest: 255 255 255; /* #FFFFFF */
+  --c-surface-container-low: 244 245 247; /* #F4F5F7 */
+  --c-surface-container: 236 238 242; /* #ECEEF2 */
+  --c-surface-container-high: 228 231 236; /* #E4E7EC */
+  --c-surface-container-highest: 216 220 227; /* #D8DCE3 */
+  --c-on-surface: 17 24 39; /* #111827 */
+  --c-surface-variant: 229 231 235; /* #E5E7EB */
+  --c-on-surface-variant: 75 85 99; /* #4B5563 */
+  --c-outline: 107 114 128; /* #6B7280 */
+  --c-outline-variant: 226 229 235; /* #E2E5EB */
+  --c-inverse-surface: 31 41 55; /* #1F2937 */
+  --c-inverse-on-surface: 249 250 251; /* #F9FAFB */
+  --c-inverse-primary: 250 204 21; /* #FACC15 */
+  --c-brand-ink-top: 31 41 55; /* #1F2937 */
+  --c-brand-ink-bottom: 11 15 23; /* #0B0F17 */
+  --c-brand-gold-light: 253 224 71; /* #FDE047 */
+  --c-brand-gold: 234 179 8; /* #EAB308 */
+  --c-brand-gold-deep: 202 138 4; /* #CA8A04 */
+  --c-ai-orb-cyan: 103 232 249; /* #67E8F9 */
+  --c-ai-orb-indigo: 129 140 248; /* #818CF8 */
+  --c-ai-orb-pink: 240 171 252; /* #F0ABFC */
+  --shadow-card: 0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -4px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.95);
+  --shadow-chrome: inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 3px rgba(15,23,42,0.03);
+  --shadow-sidebar-edge: inset -1px 0 0 rgba(255,255,255,0.65);
+  --shadow-nav-active: 0 1px 3px rgba(234,179,8,0.14), inset 0 1px 0 rgba(255,255,255,0.75);
+  --shadow-primary-rim: 0 1px 2px rgba(202,138,4,0.28), inset 0 1px 0 rgba(255,255,255,0.45);
+  --shadow-control: 0 1px 2px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.9);
+  --shadow-ai-orb: 0 1px 3px rgba(15,23,42,0.06), 0 4px 12px rgba(129,140,248,0.14), inset 0 1px 0 rgba(255,255,255,0.95);
+  --shadow-ai-orb-hover: 0 2px 6px rgba(15,23,42,0.08), 0 6px 16px rgba(129,140,248,0.22);
+  --shadow-overlay: 0 24px 60px -12px rgba(17,24,39,0.18), inset 0 1px 0 rgba(255,255,255,0.95);
+  --shadow-brand-mark: 0 1px 2px rgba(17,24,39,0.12);
+  --space-0_5: 2px;
+  --space-1: 4px;
+  --space-1_5: 6px;
+  --space-2: 8px;
+  --space-2_5: 10px;
+  --space-3: 12px;
+  --space-3_5: 14px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --radius-sm: 6px;
+  --radius-default: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 40px;
+  --icon-xs: 14px;
+  --icon-sm: 16px;
+  --icon-md: 18px;
+  --icon-lg: 20px;
+  --sidebar-width: 240px;
+  --content-max: 1280px;
+  --font-display: "Schibsted Grotesk", "Segoe UI Variable", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --font-body: "Commissioner", "Segoe UI Variable", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Source Code Pro", "Cascadia Code", Consolas, ui-monospace, monospace;
+  /* 默认字号档 --ui-font-offset = 1px，此时差值为 0，字号等于规范值 */
+  --type-delta: calc(var(--ui-font-offset, 1px) - 1px);
+  --type-display-md: 700 calc(36px + var(--type-delta))/calc(42px + var(--type-delta)) var(--font-display);
+  --tracking-display-md: -0.5px;
+  --type-display-md-mobile: 700 calc(28px + var(--type-delta))/calc(34px + var(--type-delta)) var(--font-display);
+  --tracking-display-md-mobile: -0.25px;
+  --type-headline-lg: 700 calc(24px + var(--type-delta))/calc(32px + var(--type-delta)) var(--font-display);
+  --tracking-headline-lg: -0.25px;
+  --type-headline-sm: 600 calc(20px + var(--type-delta))/calc(28px + var(--type-delta)) var(--font-display);
+  --tracking-headline-sm: -0.1px;
+  --type-headline-md: 600 calc(18px + var(--type-delta))/calc(26px + var(--type-delta)) var(--font-display);
+  --tracking-headline-md: -0.1px;
+  --type-title-md: 600 calc(16px + var(--type-delta))/calc(22px + var(--type-delta)) var(--font-display);
+  --tracking-title-md: 0px;
+  --type-body-md: 400 calc(15px + var(--type-delta))/calc(22px + var(--type-delta)) var(--font-body);
+  --tracking-body-md: 0px;
+  --type-body-sm: 400 calc(14px + var(--type-delta))/calc(20px + var(--type-delta)) var(--font-body);
+  --tracking-body-sm: 0px;
+  --type-label-md: 500 calc(15px + var(--type-delta))/calc(22px + var(--type-delta)) var(--font-body);
+  --tracking-label-md: 0px;
+  --type-label-lg: 600 calc(14px + var(--type-delta))/calc(20px + var(--type-delta)) var(--font-body);
+  --tracking-label-lg: 0.1px;
+  --type-label-sm: 500 calc(13px + var(--type-delta))/calc(18px + var(--type-delta)) var(--font-body);
+  --tracking-label-sm: 0.1px;
+  --type-caption: 400 calc(12px + var(--type-delta))/calc(16px + var(--type-delta)) var(--font-body);
+  --tracking-caption: 0.2px;
+  --type-mono-sm: 500 calc(13px + var(--type-delta))/calc(18px + var(--type-delta)) var(--font-mono);
+  --tracking-mono-sm: 0px;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --c-primary-container: 253 224 71; /* #FDE047 */
+  --c-primary-tint: 42 36 16; /* #2A2410 */
+  --c-on-primary-tint: 253 224 71; /* #FDE047 */
+  --c-secondary: 148 163 184; /* #94A3B8 */
+  --c-on-secondary: 15 23 42; /* #0F172A */
+  --c-secondary-container: 51 65 85; /* #334155 */
+  --c-on-secondary-container: 226 232 240; /* #E2E8F0 */
+  --c-error: 248 113 113; /* #F87171 */
+  --c-on-error: 69 10 10; /* #450A0A */
+  --c-error-container: 58 20 22; /* #3A1416 */
+  --c-on-error-container: 254 202 202; /* #FECACA */
+  --c-warning: 251 146 60; /* #FB923C */
+  --c-on-warning: 67 20 7; /* #431407 */
+  --c-warning-container: 58 34 16; /* #3A2210 */
+  --c-on-warning-container: 254 215 170; /* #FED7AA */
+  --c-success: 74 222 128; /* #4ADE80 */
+  --c-on-success: 5 46 22; /* #052E16 */
+  --c-success-container: 16 41 26; /* #10291A */
+  --c-on-success-container: 187 247 208; /* #BBF7D0 */
+  --c-background: 11 15 23; /* #0B0F17 */
+  --c-on-background: 243 244 246; /* #F3F4F6 */
+  --c-surface: 17 22 31; /* #11161F */
+  --c-surface-dim: 11 15 23; /* #0B0F17 */
+  --c-surface-bright: 42 48 59; /* #2A303B */
+  --c-surface-container-lowest: 23 28 38; /* #171C26 */
+  --c-surface-container-low: 15 20 28; /* #0F141C */
+  --c-surface-container: 31 37 48; /* #1F2530 */
+  --c-surface-container-high: 40 46 58; /* #282E3A */
+  --c-surface-container-highest: 51 58 71; /* #333A47 */
+  --c-on-surface: 243 244 246; /* #F3F4F6 */
+  --c-surface-variant: 37 43 54; /* #252B36 */
+  --c-on-surface-variant: 161 168 181; /* #A1A8B5 */
+  --c-outline: 124 132 148; /* #7C8494 */
+  --c-outline-variant: 42 48 59; /* #2A303B */
+  --c-inverse-surface: 243 244 246; /* #F3F4F6 */
+  --c-inverse-on-surface: 17 24 39; /* #111827 */
+  --c-inverse-primary: 133 77 14; /* #854D0E */
+  --shadow-card: 0 1px 2px rgba(0,0,0,0.4), 0 8px 24px -4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.04);
+  --shadow-chrome: inset 0 1px 0 rgba(255,255,255,0.05), 0 1px 3px rgba(0,0,0,0.3);
+  --shadow-sidebar-edge: inset -1px 0 0 rgba(255,255,255,0.04);
+  --shadow-nav-active: 0 1px 3px rgba(250,204,21,0.10), inset 0 1px 0 rgba(255,255,255,0.05);
+  --shadow-primary-rim: 0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.45);
+  --shadow-control: 0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.06);
+  --shadow-ai-orb: 0 1px 3px rgba(0,0,0,0.4), 0 4px 12px rgba(129,140,248,0.22), inset 0 1px 0 rgba(255,255,255,0.06);
+  --shadow-ai-orb-hover: 0 2px 6px rgba(0,0,0,0.5), 0 6px 16px rgba(129,140,248,0.32);
+  --shadow-overlay: 0 24px 60px -12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);
+  --shadow-brand-mark: 0 1px 2px rgba(0,0,0,0.5);
+}

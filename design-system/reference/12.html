@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>品牌视觉延申系统 · 黑金晶体</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/* AI小组 design system — generated from tokens.json */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': 'rgb(var(--c-primary) / <alpha-value>)',
+        'on-primary': 'rgb(var(--c-on-primary) / <alpha-value>)',
+        'primary-container': 'rgb(var(--c-primary-container) / <alpha-value>)',
+        'on-primary-container': 'rgb(var(--c-on-primary-container) / <alpha-value>)',
+        'primary-tint': 'rgb(var(--c-primary-tint) / <alpha-value>)',
+        'on-primary-tint': 'rgb(var(--c-on-primary-tint) / <alpha-value>)',
+        'secondary': 'rgb(var(--c-secondary) / <alpha-value>)',
+        'on-secondary': 'rgb(var(--c-on-secondary) / <alpha-value>)',
+        'secondary-container': 'rgb(var(--c-secondary-container) / <alpha-value>)',
+        'on-secondary-container': 'rgb(var(--c-on-secondary-container) / <alpha-value>)',
+        'error': 'rgb(var(--c-error) / <alpha-value>)',
+        'on-error': 'rgb(var(--c-on-error) / <alpha-value>)',
+        'error-container': 'rgb(var(--c-error-container) / <alpha-value>)',
+        'on-error-container': 'rgb(var(--c-on-error-container) / <alpha-value>)',
+        'warning': 'rgb(var(--c-warning) / <alpha-value>)',
+        'on-warning': 'rgb(var(--c-on-warning) / <alpha-value>)',
+        'warning-container': 'rgb(var(--c-warning-container) / <alpha-value>)',
+        'on-warning-container': 'rgb(var(--c-on-warning-container) / <alpha-value>)',
+        'success': 'rgb(var(--c-success) / <alpha-value>)',
+        'on-success': 'rgb(var(--c-on-success) / <alpha-value>)',
+        'success-container': 'rgb(var(--c-success-container) / <alpha-value>)',
+        'on-success-container': 'rgb(var(--c-on-success-container) / <alpha-value>)',
+        'background': 'rgb(var(--c-background) / <alpha-value>)',
+        'on-background': 'rgb(var(--c-on-background) / <alpha-value>)',
+        'surface': 'rgb(var(--c-surface) / <alpha-value>)',
+        'surface-dim': 'rgb(var(--c-surface-dim) / <alpha-value>)',
+        'surface-bright': 'rgb(var(--c-surface-bright) / <alpha-value>)',
+        'surface-container-lowest': 'rgb(var(--c-surface-container-lowest) / <alpha-value>)',
+        'surface-container-low': 'rgb(var(--c-surface-container-low) / <alpha-value>)',
+        'surface-container': 'rgb(var(--c-surface-container) / <alpha-value>)',
+        'surface-container-high': 'rgb(var(--c-surface-container-high) / <alpha-value>)',
+        'surface-container-highest': 'rgb(var(--c-surface-container-highest) / <alpha-value>)',
+        'on-surface': 'rgb(var(--c-on-surface) / <alpha-value>)',
+        'surface-variant': 'rgb(var(--c-surface-variant) / <alpha-value>)',
+        'on-surface-variant': 'rgb(var(--c-on-surface-variant) / <alpha-value>)',
+        'outline': 'rgb(var(--c-outline) / <alpha-value>)',
+        'outline-variant': 'rgb(var(--c-outline-variant) / <alpha-value>)',
+        'inverse-surface': 'rgb(var(--c-inverse-surface) / <alpha-value>)',
+        'inverse-on-surface': 'rgb(var(--c-inverse-on-surface) / <alpha-value>)',
+        'inverse-primary': 'rgb(var(--c-inverse-primary) / <alpha-value>)',
+        'brand-ink-top': 'rgb(var(--c-brand-ink-top) / <alpha-value>)',
+        'brand-ink-bottom': 'rgb(var(--c-brand-ink-bottom) / <alpha-value>)',
+        'brand-gold-light': 'rgb(var(--c-brand-gold-light) / <alpha-value>)',
+        'brand-gold': 'rgb(var(--c-brand-gold) / <alpha-value>)',
+        'brand-gold-deep': 'rgb(var(--c-brand-gold-deep) / <alpha-value>)',
+        'ai-orb-cyan': 'rgb(var(--c-ai-orb-cyan) / <alpha-value>)',
+        'ai-orb-indigo': 'rgb(var(--c-ai-orb-indigo) / <alpha-value>)',
+        'ai-orb-pink': 'rgb(var(--c-ai-orb-pink) / <alpha-value>)'
+      },
+      borderRadius: { 'sm': '6px', 'DEFAULT': '8px', 'md': '12px', 'lg': '16px', 'xl': '24px', 'full': '9999px' },
+      spacing: {
+        '0.5': '2px',
+        '1': '4px',
+        '1.5': '6px',
+        '2': '8px',
+        '2.5': '10px',
+        '3': '12px',
+        '3.5': '14px',
+        '4': '16px',
+        '5': '20px',
+        '6': '24px',
+        '7': '28px',
+        '8': '32px'
+      },
+      boxShadow: {
+        'card': 'var(--shadow-card)',
+        'chrome': 'var(--shadow-chrome)',
+        'sidebar-edge': 'var(--shadow-sidebar-edge)',
+        'nav-active': 'var(--shadow-nav-active)',
+        'primary-rim': 'var(--shadow-primary-rim)',
+        'control': 'var(--shadow-control)',
+        'ai-orb': 'var(--shadow-ai-orb)',
+        'ai-orb-hover': 'var(--shadow-ai-orb-hover)',
+        'overlay': 'var(--shadow-overlay)',
+        'brand-mark': 'var(--shadow-brand-mark)'
+      },
+      fontFamily: {
+        'display': ['"Schibsted Grotesk"', 'sans-serif'],
+        'headline': ['"Schibsted Grotesk"', 'sans-serif'],
+        'title': ['"Schibsted Grotesk"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'caption': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }]
+      },
+      transitionDuration: { 'state-change': '120ms', 'surface-enter': '220ms' },
+      transitionDelay: { 'state-change': '0ms', 'surface-enter': '0ms' },
+      transitionTimingFunction: { 'state-change': 'ease-out', 'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)' },
+    },
+  },
+};
+</script>
+  <style id="ds-tokens">/* AI小组 design system tokens — generated from tokens.json */
+:root{color-scheme:light;--c-primary:250 204 21;--c-on-primary:17 24 39;--c-primary-container:234 179 8;--c-on-primary-container:17 24 39;--c-primary-tint:254 252 232;--c-on-primary-tint:133 77 14;--c-secondary:71 85 105;--c-on-secondary:255 255 255;--c-secondary-container:226 232 240;--c-on-secondary-container:30 41 59;--c-error:185 28 28;--c-on-error:255 255 255;--c-error-container:254 242 242;--c-on-error-container:153 27 27;--c-warning:180 83 9;--c-on-warning:255 255 255;--c-warning-container:255 251 235;--c-on-warning-container:146 64 14;--c-success:21 128 61;--c-on-success:255 255 255;--c-success-container:240 253 244;--c-on-success-container:22 101 52;--c-background:247 248 250;--c-on-background:17 24 39;--c-surface:250 250 251;--c-surface-dim:226 229 235;--c-surface-bright:255 255 255;--c-surface-container-lowest:255 255 255;--c-surface-container-low:244 245 247;--c-surface-container:236 238 242;--c-surface-container-high:228 231 236;--c-surface-container-highest:216 220 227;--c-on-surface:17 24 39;--c-surface-variant:229 231 235;--c-on-surface-variant:75 85 99;--c-outline:107 114 128;--c-outline-variant:226 229 235;--c-inverse-surface:31 41 55;--c-inverse-on-surface:249 250 251;--c-inverse-primary:250 204 21;--c-brand-ink-top:31 41 55;--c-brand-ink-bottom:11 15 23;--c-brand-gold-light:253 224 71;--c-brand-gold:234 179 8;--c-brand-gold-deep:202 138 4;--c-ai-orb-cyan:103 232 249;--c-ai-orb-indigo:129 140 248;--c-ai-orb-pink:240 171 252;--shadow-card:0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -4px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 3px rgba(15,23,42,0.03);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.65);--shadow-nav-active:0 1px 3px rgba(234,179,8,0.14), inset 0 1px 0 rgba(255,255,255,0.75);--shadow-primary-rim:0 1px 2px rgba(202,138,4,0.28), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.9);--shadow-ai-orb:0 1px 3px rgba(15,23,42,0.06), 0 4px 12px rgba(129,140,248,0.14), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-ai-orb-hover:0 2px 6px rgba(15,23,42,0.08), 0 6px 16px rgba(129,140,248,0.22);--shadow-overlay:0 24px 60px -12px rgba(17,24,39,0.18), inset 0 1px 0 rgba(255,255,255,0.95);--shadow-brand-mark:0 1px 2px rgba(17,24,39,0.12);}
+:root.dark{color-scheme:dark;--c-primary-container:253 224 71;--c-primary-tint:42 36 16;--c-on-primary-tint:253 224 71;--c-secondary:148 163 184;--c-on-secondary:15 23 42;--c-secondary-container:51 65 85;--c-on-secondary-container:226 232 240;--c-error:248 113 113;--c-on-error:69 10 10;--c-error-container:58 20 22;--c-on-error-container:254 202 202;--c-warning:251 146 60;--c-on-warning:67 20 7;--c-warning-container:58 34 16;--c-on-warning-container:254 215 170;--c-success:74 222 128;--c-on-success:5 46 22;--c-success-container:16 41 26;--c-on-success-container:187 247 208;--c-background:11 15 23;--c-on-background:243 244 246;--c-surface:17 22 31;--c-surface-dim:11 15 23;--c-surface-bright:42 48 59;--c-surface-container-lowest:23 28 38;--c-surface-container-low:15 20 28;--c-surface-container:31 37 48;--c-surface-container-high:40 46 58;--c-surface-container-highest:51 58 71;--c-on-surface:243 244 246;--c-surface-variant:37 43 54;--c-on-surface-variant:161 168 181;--c-outline:124 132 148;--c-outline-variant:42 48 59;--c-inverse-surface:243 244 246;--c-inverse-on-surface:17 24 39;--c-inverse-primary:133 77 14;--shadow-card:0 1px 2px rgba(0,0,0,0.4), 0 8px 24px -4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.04);--shadow-chrome:inset 0 1px 0 rgba(255,255,255,0.05), 0 1px 3px rgba(0,0,0,0.3);--shadow-sidebar-edge:inset -1px 0 0 rgba(255,255,255,0.04);--shadow-nav-active:0 1px 3px rgba(250,204,21,0.10), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-primary-rim:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.45);--shadow-control:0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb:0 1px 3px rgba(0,0,0,0.4), 0 4px 12px rgba(129,140,248,0.22), inset 0 1px 0 rgba(255,255,255,0.06);--shadow-ai-orb-hover:0 2px 6px rgba(0,0,0,0.5), 0 6px 16px rgba(129,140,248,0.32);--shadow-overlay:0 24px 60px -12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);--shadow-brand-mark:0 1px 2px rgba(0,0,0,0.5);}
+html{background-color:rgb(var(--c-background))}
+</style>
+  <script id="ds-theme">(function(){var t=null;try{t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("ai-theme")}catch(e){}var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);window.setAiTheme=function(m){try{localStorage.setItem("ai-theme",m)}catch(e){}document.documentElement.classList.toggle("dark",m==="dark")};})();</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&family=Schibsted+Grotesk:wght@600;700&family=Source+Code+Pro:wght@500&display=swap" rel="stylesheet">
+  
+</head>
+<body class="p-8 bg-background text-on-surface font-body antialiased">
+  <div class="w-[1136px] mx-auto flex flex-col gap-6">
+
+    <!-- Hero Brand Banner -->
+    <section class="relative overflow-hidden rounded-md bg-gradient-to-br from-[#161C28] via-[#0F141E] to-[#080B12] border border-white/10 p-8 text-white shadow-xl">
+      <div class="pointer-events-none absolute right-0 top-0 h-full w-[560px]" aria-hidden="true">
+        <div class="absolute right-8 top-1/2 -translate-y-1/2 w-[360px] h-[240px] rounded-full blur-[72px] opacity-75" style="background: radial-gradient(circle at 50% 50%, rgba(250, 204, 21, 0.24) 0%, rgba(234, 179, 8, 0.06) 50%, transparent 75%);"></div>
+        <svg class="absolute inset-0 h-full w-full opacity-45" viewBox="0 0 560 260" fill="none" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="ext-silk-1" x1="0" y1="40" x2="560" y2="220" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+              <stop offset="50%" stop-color="#FEF08A" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <path d="M-40 190 C 140 90, 320 210, 580 70" stroke="url(#ext-silk-1)" stroke-width="56" stroke-linecap="round" />
+        </svg>
+      </div>
+
+      <div class="relative z-10 flex items-center justify-between gap-8">
+        <div class="flex items-center gap-6">
+          <svg width="84" height="84" viewBox="0 0 64 64" fill="none" class="w-[84px] h-[84px] shrink-0 drop-shadow-[0_14px_28px_rgba(0,0,0,0.6)]">
+            <defs>
+              <linearGradient id="ext-bg" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#242C3D" />
+                <stop offset="1" stop-color="#0B0F17" />
+              </linearGradient>
+              <linearGradient id="ext-top" x1="22" y1="14" x2="42" y2="37" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FEF08A" />
+                <stop offset="0.5" stop-color="#FACC15" />
+                <stop offset="1" stop-color="#EAB308" />
+              </linearGradient>
+              <linearGradient id="ext-bot" x1="32" y1="35" x2="32" y2="50" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#EAB308" />
+                <stop offset="1" stop-color="#CA8A04" />
+              </linearGradient>
+            </defs>
+            <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="url(#ext-bg)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1" />
+            <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="url(#ext-top)" />
+            <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="url(#ext-bot)" fill-opacity="0.9" />
+          </svg>
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center gap-2.5">
+              <span class="font-mono text-caption font-normal uppercase tracking-widest text-[#FDE047] px-2 py-0.5 rounded bg-primary/10 border border-primary/25">BRAND EXTENSION SYSTEM</span>
+              <span class="font-mono text-caption font-normal text-white/50">APPLE HIG SQUIRCLE · 58% SAFE ZONE</span>
+            </div>
+            <h1 class="font-display text-headline-lg font-bold tracking-tight text-white">AI小组 · 黑金晶体视觉延申体系</h1>
+            <p class="text-body-sm font-normal text-white/65 max-w-[580px]">以阳极氧化深黑与双阶琥珀金晶体为核心母题，延申至品牌组合、材质秩序、AI 语义标识与企业级界面触点。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 1: Optical Scale & Horizontal Lockups + Material Palette -->
+    <div class="grid grid-cols-12 gap-5">
+
+      <!-- 01 · Mark Scale & Lockups -->
+      <section class="col-span-7 bg-surface-container-lowest rounded-md border border-outline-variant p-6 flex flex-col gap-5 shadow-card">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display text-title-md font-semibold text-on-surface">01 · 多尺寸清晰度与深浅锁标</h2>
+          <span class="font-mono text-caption font-normal text-outline">64px / 56px / 32px / 16px</span>
+        </div>
+
+        <!-- Scale Strip -->
+        <div class="flex items-end justify-between px-5 py-4 rounded-md bg-surface-container-low border border-outline-variant">
+          <div class="flex flex-col items-center gap-2">
+            <svg width="64" height="64" viewBox="0 0 64 64" fill="none" class="w-16 h-16 drop-shadow-sm">
+              <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="#0F141E" stroke="#FFFFFF" stroke-opacity="0.1" />
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="#FACC15" />
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="#CA8A04" fill-opacity="0.9" />
+            </svg>
+            <span class="font-mono text-caption font-normal text-on-surface-variant">64px 桌面端</span>
+          </div>
+          <div class="flex flex-col items-center gap-2">
+            <svg width="56" height="56" viewBox="0 0 64 64" fill="none" class="w-14 h-14 drop-shadow-sm">
+              <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="#0F141E" />
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="#FACC15" />
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="#CA8A04" fill-opacity="0.9" />
+            </svg>
+            <span class="font-mono text-caption font-normal text-on-surface-variant">56px 登录主标</span>
+          </div>
+          <div class="flex flex-col items-center gap-2">
+            <svg width="32" height="32" viewBox="0 0 64 64" fill="none" class="w-8 h-8">
+              <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="#0F141E" />
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="#FACC15" />
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="#CA8A04" fill-opacity="0.9" />
+            </svg>
+            <span class="font-mono text-caption font-normal text-on-surface-variant">32px 侧边栏</span>
+          </div>
+          <div class="flex flex-col items-center gap-2">
+            <svg width="16" height="16" viewBox="0 0 64 64" fill="none" class="w-4 h-4">
+              <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="#0F141E" />
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="#FACC15" />
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="#CA8A04" fill-opacity="0.9" />
+            </svg>
+            <span class="font-mono text-caption font-normal text-on-surface-variant">16px AI 微标</span>
+          </div>
+        </div>
+
+        <!-- Light & Dark Lockups -->
+        <div class="grid grid-cols-2 gap-4">
+          <div class="rounded-md border border-outline-variant bg-surface px-4 py-3.5 flex items-center gap-3">
+            <svg width="36" height="36" viewBox="0 0 64 64" fill="none" class="w-9 h-9 shrink-0">
+              <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="#0F141E" />
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="#FACC15" />
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="#CA8A04" fill-opacity="0.9" />
+            </svg>
+            <div class="flex flex-col">
+              <span class="font-display text-title-md font-bold text-on-surface">AI小组</span>
+              <span class="text-caption font-normal text-outline">企业智能运营工作台</span>
+            </div>
+          </div>
+          <div class="rounded-md border border-white/10 bg-[#0F141E] px-4 py-3.5 flex items-center gap-3">
+            <svg width="36" height="36" viewBox="0 0 64 64" fill="none" class="w-9 h-9 shrink-0">
+              <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="#1F2937" stroke="#FFFFFF" stroke-opacity="0.14" />
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="#FDE047" />
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="#EAB308" fill-opacity="0.9" />
+            </svg>
+            <div class="flex flex-col">
+              <span class="font-display text-title-md font-bold text-white">AI小组</span>
+              <span class="font-mono text-caption font-normal tracking-wider text-[#FDE047]">AI GROUP · OPS</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 · Material & Color Hierarchy -->
+      <section class="col-span-5 bg-surface-container-lowest rounded-md border border-outline-variant p-6 flex flex-col gap-4 shadow-card">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display text-title-md font-semibold text-on-surface">02 · 三层材质与色彩秩序</h2>
+          <span class="font-mono text-caption font-normal text-outline">MATERIAL STACK</span>
+        </div>
+
+        <div class="flex flex-col gap-2.5 flex-1 justify-center">
+          <div class="rounded-md p-3.5 bg-gradient-to-r from-[#1F2937] to-[#0B0F17] text-white flex items-center justify-between border border-white/10">
+            <div>
+              <div class="font-display text-body-sm font-semibold">阳极氧化深黑 (Obsidian)</div>
+              <div class="text-caption font-normal text-white/60">品牌容器 · 登录丝绸光影背景 · 高阶弹层</div>
+            </div>
+            <span class="font-mono text-caption font-normal text-white/80">#1F2937 → #0B0F17</span>
+          </div>
+
+          <div class="rounded-md p-3.5 bg-gradient-to-r from-[#FDE047] via-primary to-[#EAB308] text-on-primary flex items-center justify-between shadow-sm">
+            <div>
+              <div class="font-display text-body-sm font-semibold">高纯琥珀金 (Luminous Amber)</div>
+              <div class="text-caption font-normal text-on-primary/75">晶体主棱面 · 主行动按钮 · AI 焦点</div>
+            </div>
+            <span class="font-mono text-caption font-medium">#FDE047 → #EAB308</span>
+          </div>
+
+          <div class="rounded-md p-3.5 bg-surface-container-low text-on-surface flex items-center justify-between border border-outline-variant">
+            <div>
+              <div class="font-display text-body-sm font-semibold">建筑冷灰白 (Architectural Slate)</div>
+              <div class="text-caption font-normal text-outline">90%+ 主工作区画布 · 数据表格与卡片</div>
+            </div>
+            <span class="font-mono text-caption font-normal text-on-surface-variant">#F7F8FA / #FFFFFF</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Row 2: Extended Touchpoints -->
+    <section class="bg-surface-container-lowest rounded-md border border-outline-variant p-6 flex flex-col gap-4 shadow-card">
+      <div class="flex items-center justify-between">
+        <h2 class="font-display text-title-md font-semibold text-on-surface">03 · 实体与数字界面延申触点</h2>
+        <span class="font-mono text-caption font-normal text-outline">TOUCHPOINTS</span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-5">
+        <!-- Touchpoint 1: AI Orb Trigger & Reasoning Card -->
+        <div class="rounded-md bg-background border border-outline-variant p-5 flex flex-col justify-between gap-4">
+          <div class="flex items-center justify-between">
+            <span class="text-label-sm font-medium text-on-surface-variant">问 AI 触发胶囊与推理态</span>
+            <span class="inline-flex items-center gap-2 pl-2 pr-3 h-7 rounded-full bg-surface-container-lowest border border-outline-variant shadow-card text-label-sm font-semibold text-on-surface">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" class="w-[18px] h-[18px] shrink-0" aria-hidden="true">
+                <defs>
+                  <linearGradient id="ext-orb" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#67E8F9" />
+                    <stop offset="48%" stop-color="#818CF8" />
+                    <stop offset="100%" stop-color="#F0ABFC" />
+                  </linearGradient>
+                  <radialGradient id="ext-orb-glow" cx="0.32" cy="0.28" r="0.68">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92" />
+                    <stop offset="35%" stop-color="#E0F2FE" stop-opacity="0.45" />
+                    <stop offset="100%" stop-color="#C084FC" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+                <circle cx="12" cy="12" r="10.5" fill="url(#ext-orb)" />
+                <circle cx="12" cy="12" r="10.5" fill="url(#ext-orb-glow)" />
+              </svg>
+              <span>问 AI</span>
+            </span>
+          </div>
+          <div class="rounded-md bg-surface-container-lowest border border-outline-variant p-3.5 flex flex-col gap-2 shadow-card">
+            <div class="inline-flex items-center gap-1.5 text-label-sm text-on-surface-variant font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+              <span>用时 1 秒 · 已关联 2 份采购台账</span>
+            </div>
+            <p class="text-label-sm font-normal text-on-surface">A-03 批次实收 40 kg，建议先核对送检登记。</p>
+          </div>
+        </div>
+
+        <!-- Touchpoint 2: Enterprise Staff Badge -->
+        <div class="rounded-md bg-[#0F141E] border border-white/10 p-5 text-white flex flex-col justify-between gap-4 relative overflow-hidden">
+          <div class="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-primary to-transparent opacity-80"></div>
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-caption font-normal tracking-widest text-white/50">STAFF PASS · 042</span>
+            <svg width="24" height="24" viewBox="0 0 64 64" fill="none" class="w-6 h-6">
+              <path d="M31.2 14.4C31.7 14.1 32.3 14.1 32.8 14.4L44.2 20.6C44.7 20.9 45 21.4 45 22V29.2C45 29.8 44.7 30.3 44.2 30.6L32.8 36.8C32.3 37.1 31.7 37.1 31.2 36.8L19.8 30.6C19.3 30.3 19 29.8 19 29.2V22C19 21.4 19.3 20.9 19.8 20.6L31.2 14.4Z" fill="#FDE047" />
+              <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42.0C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42.0V35.7C19 35.2 19.4 34.9 19.8 35.1Z" fill="#EAB308" fill-opacity="0.88" />
+            </svg>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-primary text-on-primary font-display font-bold text-title-md flex items-center justify-center">A</div>
+            <div>
+              <div class="font-display text-body-md font-semibold">alice · 运营主管</div>
+              <div class="text-caption font-normal text-white/60">AI小组 · 内部安全授权</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Touchpoint 3: Executive Briefing Cover -->
+        <div class="rounded-md bg-surface-container-lowest border border-outline-variant overflow-hidden flex flex-col justify-between shadow-card">
+          <div class="bg-[#0F141E] px-4 py-3 flex items-center justify-between text-white">
+            <span class="font-mono text-caption font-normal tracking-wider text-[#FDE047]">BRIEFING · Q4</span>
+            <span class="text-caption font-normal text-white/60">AI小组</span>
+          </div>
+          <div class="p-4 flex flex-col gap-1.5">
+            <div class="font-display text-body-md font-bold text-on-surface">采购运营周报 · 执行简报</div>
+            <p class="text-label-sm font-normal text-outline">包含本周原料收货、待质检批次与成本波动摘要。</p>
+          </div>
+          <div class="px-4 py-2.5 bg-surface border-t border-outline-variant flex items-center justify-between text-caption font-normal text-on-surface-variant">
+            <span>自动归档至资料空间</span>
+            <span class="font-mono text-on-primary-tint">v7.2</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</body>
+</html>

@@ -13,7 +13,7 @@ import ImagePreview from './ImagePreview';
 function ReplyImage({src,alt,onPreview}:{src?:string;alt?:string;onPreview:()=>void}) {
   const [failed,setFailed]=useState(false);
   let allowed=false;
-  try {const url=new URL(src||'');allowed=url.protocol==='https:'&&['upload.wikimedia.org','thumb.wikimedia.org'].includes(url.hostname)&&!url.username&&!url.password&&!url.port;} catch { /* Invalid model URL stays text. */ }
+  try {const url=new URL(src||'');allowed=url.protocol==='https:'&&['upload.wikimedia.org','thumb.wikimedia.org','inaturalist-open-data.s3.amazonaws.com','openaccess-cdn.clevelandart.org'].includes(url.hostname)&&!url.username&&!url.password&&!url.port;} catch { /* Invalid model URL stays text. */ }
   if(!allowed||failed)return <span>{alt||'图片'}{failed?'（加载失败，请查看来源）':''}</span>;
   return <><button type="button" aria-label={`放大预览：${alt||'图片'}`} onClick={onPreview} className="reply-image"><img src={src} alt={alt||'搜索结果图片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/></button></>;
 }
@@ -22,6 +22,7 @@ export default memo(function MessageBody({content,pending=false,children,message
   const [preview,setPreview]=useState<{src:string;alt:string}|null>(null);
   const components=useMemo<NonNullable<import('react-markdown').Options['components']>>(()=>({
       table:({children})=><div className="message-body__table" role="region" aria-label="回复表格" tabIndex={0}><table>{children}</table></div>,
+      td:({children,node:_,...cell})=><td {...cell} className={typeof children==='string'&&/^[+-]?\d[\d\s.,:/％%年月日时分秒-]*$/.test(children.trim())?'message-body__number':undefined}>{children}</td>,
       a:({children,href})=>href?<a href={href} target={href.startsWith('#')?undefined:'_blank'} rel="noreferrer noopener">{children}</a>:<span>{children}</span>,
       img:({src,alt})=><ReplyImage key={src} src={src} alt={alt} onPreview={()=>setPreview({src:src!,alt:alt||'搜索结果图片'})}/>
     }),[]);
@@ -36,8 +37,9 @@ export default memo(function MessageBody({content,pending=false,children,message
     <div className="message-body__text" ref={body}><Markdown remarkPlugins={markdownPlugins} components={components}>{content}</Markdown></div>
     {preview&&<ImagePreview {...preview} onClose={()=>setPreview(null)}/>}
     {children}
-    {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
-    {!pending&&<div className="message-body__actions"><button className="icon-button message-body__copy" type="button" aria-label="复制回复" title={feedback||'复制回复'} onClick={()=>void copy()}>{feedback==='已复制'?<Check size={14}/>:<Copy size={14}/>}</button><span className="sr-only" role="status">{feedback}</span>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
+    {!pending&&<div className="message-body__actions">
+      {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
+      <button className="icon-button message-body__copy" type="button" aria-label="复制回复" title={feedback||'复制回复'} onClick={()=>void copy()}>{feedback==='已复制'?<Check size={14}/>:<Copy size={14}/>}</button><span className="sr-only" role="status">{feedback}</span>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
       {onNewWork&&<><span className="reply-action-divider" aria-hidden="true"/><button type="button" className="icon-button reply-new-work" title="用这段对话新建工作" onClick={onNewWork}><ListPlus size={16} aria-hidden="true"/>新建工作</button></>}</div>}
   </div>;
 });

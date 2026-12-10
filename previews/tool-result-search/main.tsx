@@ -48,12 +48,12 @@ function Preview(){
     <dialog className="global-search-dialog" aria-label="搜索查询记录" ref={dialog} onClick={e=>{if(e.target===dialog.current)dialog.current.close();}}>
       <section className="global-search"><div className="global-search__input-row"><Search size={18}/>
         <input ref={input} value={query} maxLength={128} aria-label="搜索工具查询记录" placeholder="搜索原料、价格或来源" onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && !e.nativeEvent.isComposing && found){e.preventDefault();locate();}}}/>
-        <button className="icon-button" aria-label="关闭搜索" onClick={()=>dialog.current?.close()}><X size={17}/></button></div>
+        <button className="icon-button" aria-label="关闭搜索" onClick={()=>dialog.current?.close()}><X size={18}/></button></div>
         <div className="global-search__scope-row"><strong>工具查询记录</strong><span role="status">{found?'1 条结果':'0 条结果'}</span></div>
         <div className="global-search__results"><div>{found?<button type="button" onClick={locate}>
           <span className="global-search__result-icon"><Database size={16}/></span>
           <span className="global-search__result-copy"><strong>{source.title} · {source.records.toLowerCase().includes(query.trim().toLowerCase()) ? <mark>{source.records}</mark> : source.records}</strong><small>{sample.title} · {time}</small></span>
-          <ArrowUpRight size={15} aria-label="定位到查询"/></button>:
+          <ArrowUpRight size={16} aria-label="定位到查询"/></button>:
           <div className="global-search__empty"><Search size={18}/><strong>{query.trim()?'没有匹配的查询记录':'输入原料、价格或来源'}</strong></div>}</div></div>
       </section>
     </dialog>

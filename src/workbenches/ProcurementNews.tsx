@@ -1,3 +1,4 @@
+import {formatDateTime} from "../formatDateTime.ts";
 import {PageState, EmptyState,  WorkbenchLoading } from "../components/WorkbenchLayout";
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import {Newspaper,  X, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -5,16 +6,18 @@ import { fetchProcurementNews } from '../api';
 import styles from '../components/WorkbenchSurface.module.css';
 import type { NewsItem, NewsData } from '../types';
 export type { NewsItem, NewsData } from '../types';
-const updateTime = (value: string) => new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+function publicationTime(value: string) {
+  return value.includes("T") ? formatDateTime(value) : value;
+}
 function NewsRow({ item }: { item: NewsItem }) {
-  const [day, clock] = item.published_at.split('T'); const [y,m,d] = day.split('-');
-  return <li className={styles.newsRow}><time dateTime={item.published_at} className={styles.newsDate}>{Number(y)!==new Date().getFullYear()&&<small>{y}年</small>}<span>{m}月{d}日</span>{clock && <small>{clock.slice(0,5)}</small>}</time><div className={styles.newsText}><a href={item.url} target="_blank" rel="noopener noreferrer" title={item.title}>{item.title}</a><span>{item.source}</span></div></li>;
+  const [day, clock] = publicationTime(item.published_at).split(' ');
+  return <li className={styles.newsRow}><time dateTime={item.published_at} className={styles.newsDate}><span>{day}</span>{clock && <small>{clock}</small>}</time><div className={styles.newsText}><a href={item.url} target="_blank" rel="noopener noreferrer" title={item.title}>{item.title}</a><span>{item.source}</span></div></li>;
 }
 function NewsGroups({items}:{items:NewsItem[]}) {
-  const days=[...new Set(items.map(item=>item.published_at.slice(0,10)))];
+  const days=[...new Set(items.map(item=>publicationTime(item.published_at).slice(0,10)))];
   return <div className={styles.newsGroups}>{days.map(day=><div className={styles.newsGroup} key={day}>
-    <time className={styles.newsGroupDate} dateTime={day}><strong>{day.slice(5).replace('-','.')}</strong><span>{day.slice(0,4)}</span></time>
-    <ul>{items.filter(item=>item.published_at.startsWith(day)).map(item=><li key={item.url}><div className={styles.newsText}><a href={item.url} target="_blank" rel="noopener noreferrer" title={item.title}>{item.title}</a></div><div className={styles.newsMeta}><span className={item.source==='隆众资讯'?styles.newsSourceLong:styles.newsSource}>{item.source}</span>{item.published_at.includes('T')&&<><span aria-hidden="true">·</span><time dateTime={item.published_at}>{item.published_at.split('T')[1].slice(0,5)}</time></>}</div></li>)}</ul>
+    <time className={styles.newsGroupDate} dateTime={day}>{day}</time>
+    <ul>{items.filter(item=>publicationTime(item.published_at).startsWith(day)).map(item=><li key={item.url}><div className={styles.newsText}><a href={item.url} target="_blank" rel="noopener noreferrer" title={item.title}>{item.title}</a></div><div className={styles.newsMeta}><span className={item.source==='隆众资讯'?styles.newsSourceLong:styles.newsSource}>{item.source}</span>{item.published_at.includes('T')&&<><span aria-hidden="true">·</span><time dateTime={item.published_at}>{publicationTime(item.published_at).slice(11)}</time></>}</div></li>)}</ul>
   </div>)}</div>;
 }
 export function ProcurementNews({ cache }: { cache: RefObject<NewsData | null> }) {
@@ -32,7 +35,7 @@ export function ProcurementNews({ cache }: { cache: RefObject<NewsData | null> }
   return <section className={`${styles.dashboardPanel} ${styles.updateOverview}`} aria-label="采购资讯"><div className={styles.newsHeader}><h2 className={styles.newsHeading}>采购资讯</h2>{!!data?.items.length&&<div className={styles.newsPager} aria-label="资讯分页"><button type="button" aria-label="资讯上一页" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}><ChevronLeft size={16}/></button><span aria-live="polite">{currentPage+1} / {pages}</span><button type="button" aria-label="资讯下一页" disabled={currentPage===pages-1} onClick={()=>setPage(currentPage+1)}><ChevronRight size={16}/></button></div>}</div>
     {data?.items.length ? <div className={styles.newsPages}>{Array.from({length:pages},(_,index)=><div key={index} className={`${styles.newsPage} ${index!==currentPage?styles.newsPageInactive:''}`} aria-hidden={index!==currentPage} inert={index!==currentPage}><NewsGroups items={data.items.slice(index*5,index*5+5)}/></div>)}</div> : !data && !failed ? <WorkbenchLoading local title="正在读取采购资讯"/> : failed?<PageState error className={styles.newsEmpty}>资讯暂时无法读取</PageState>:<EmptyState icon={Newspaper} className={styles.newsEmpty} title="最近30天暂无资讯"/>}
     {(failed||data?.delayed)&&<p className={styles.newsWarning}>{failed?'资讯读取延迟，稍后自动重试':'部分来源更新延迟'}</p>}
-    <footer className={styles.newsFooter}><span title={data?.updated_at?updateTime(data.updated_at):undefined}>{data?.updated_at?`更新于 ${new Date(data.updated_at).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false})}`:'等待首次更新'}</span><button ref={button} type="button" onClick={()=>setOpen(true)}>查看全部 <ChevronRight size={14}/></button></footer>
+    <footer className={styles.newsFooter}><span title={data?.updated_at?formatDateTime(data.updated_at):undefined}>{data?.updated_at?`更新于 ${formatDateTime(data.updated_at)}`:'等待首次更新'}</span><button ref={button} type="button" onClick={()=>setOpen(true)}>查看全部 <ChevronRight size={14}/></button></footer>
     {open&&<NewsDrawer onClose={()=>{setOpen(false);requestAnimationFrame(()=>button.current?.focus({preventScroll:true}));}}/>}
   </section>;
 }
@@ -55,9 +58,9 @@ function NewsDrawer({onClose}:{onClose:()=>void}){
     const rect=event.currentTarget.getBoundingClientRect();
     if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)close();
   }}>
-    <header className={styles.drawerHeader}><h2 id="news-title">采购资讯</h2><button autoFocus type="button" className="icon-button" aria-label="关闭采购资讯" onClick={close}><X size={17}/></button></header>
+    <header className={styles.drawerHeader}><h2 id="news-title">采购资讯</h2><button autoFocus type="button" className="icon-button" aria-label="关闭采购资讯" onClick={close}><X size={18}/></button></header>
     <div className={styles.newsFilters}><span>最近30天</span><label>信源 <select value={source} onChange={event=>{setSource(event.target.value);setPage(1);}}><option value="all">全部</option>{['生意社','隆众资讯','商务部'].map(name=><option key={name}>{name}</option>)}</select></label></div>
-    <details className={styles.newsSources}><summary>来源更新状态</summary>{data?.sources.map(s=><p key={s.name}>{s.name} · {s.status==='ok'?'正常':s.status==='pending'?'等待首次更新':'更新延迟'}{s.last_success?` · ${updateTime(s.last_success)}`:''}</p>)}</details>
+    <details className={styles.newsSources}><summary>来源更新状态</summary>{data?.sources.map(s=><p key={s.name}>{s.name} · {s.status==='ok'?'正常':s.status==='pending'?'等待首次更新':'更新延迟'}{s.last_success?` · ${formatDateTime(s.last_success)}`:''}</p>)}</details>
     <div className={styles.newsScroll}>{failed?<div className={styles.newsEmpty}>资讯读取失败 <button className="secondary-button" onClick={()=>setRetry(x=>x+1)}>重新加载</button></div>:!data?<WorkbenchLoading local title="正在读取采购资讯"/>:data.items.length?<ul className={styles.newsList}>{data.items.map(item=><NewsRow key={item.url} item={item}/>)}</ul>:<EmptyState icon={Newspaper} className={styles.newsEmpty} title="最近30天暂无资讯"/>}</div>
     <footer className={styles.newsPagination}><span>{data?`共 ${data.total} 条 · ${data.page} / ${Math.max(1,Math.ceil(data.total/20))}`:'每页20条'}</span><div><button className="secondary-button" disabled={!data||data.page<=1} onClick={()=>setPage((data?.page??1)-1)}>上一页</button><button className="secondary-button" disabled={!data||data.page*20>=data.total} onClick={()=>setPage((data?.page??1)+1)}>下一页</button></div></footer>
   </dialog>;

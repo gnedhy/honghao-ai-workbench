@@ -29,7 +29,7 @@ try{
      assert.ok(direction==='enter'?moving[0].opacity<moving.at(-1).opacity:moving[0].opacity>moving.at(-1).opacity,`${name} moves in the expected direction`);
      if(name==='dialog-enter')assert.ok(frames.every(frame=>!frame.menuVisible),'opening the dialog never retains the file menu on top');
    };
-   const library=async()=>{if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'资料空间',exact:true}).click();await page.getByRole('button',{name:'列表视图',exact:true}).click();};
+   const library=async()=>{if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'资料库',exact:true}).click();{const raw=page.getByRole('tab',{name:'原始文件',exact:true});if(await raw.count())await raw.click();}await page.getByRole('button',{name:'列表视图',exact:true}).click();};
    const useSaved=async label=>{
      await page.locator('.workspace-file-library__scroll:visible').getByLabel('选用 AGENTS.md v1',{exact:true}).click();
      await page.getByRole('button',{name:label,exact:true}).click();
@@ -40,14 +40,15 @@ try{
      await menu.getByRole('button',{name:'上传文件',exact:true}).waitFor();
      assert.equal(await page.locator('.app-shell').evaluate(el=>el.scrollLeft),0,'opening the menu never scrolls the shell');
      const rect=await menu.boundingBox(),frame=await composer.boundingBox(),button=await menu.locator('button[data-option]').first().boundingBox();
-     assert.equal(await menu.evaluate(node=>getComputedStyle(node).borderRadius),'14px');
+     assert.equal(await menu.evaluate(node=>getComputedStyle(node).borderRadius),'12px');
      assert.equal(await menu.locator('button[data-option]').first().evaluate(node=>getComputedStyle(node).borderRadius),'8px');
      if(await menu.locator('button[data-option]').count()===1)assert.ok(Math.abs((button.y-rect.y)-(rect.y+rect.height-button.y-button.height))<1,'upload option has equal top and bottom insets');
      assert.ok(Math.abs(rect.width-frame.width)<1,'add menu matches composer width');
      assert.ok(Math.abs(rect.x-Math.max(8,Math.min(frame.x,width-rect.width-8)))<1,'upload popup aligns with composer edge');
      assert.ok(Math.abs(rect.y-frame.y-frame.height-8)<1||Math.abs(frame.y-rect.y-rect.height-8)<1,'upload popup sits 8px outside composer');
      assert.ok(rect.y>=8&&rect.x>=8&&rect.x+rect.width<=width-8&&rect.y+rect.height<=page.viewportSize().height-8,'upload popup stays in viewport');
-     assert.ok(button.height>=(width===390?44:34));
+     const hit=width===390?await menu.locator('button[data-option]').first().evaluate(node=>node.getBoundingClientRect().height-2*parseFloat(getComputedStyle(node,'::after').top)):button.height;
+     assert.ok(hit>=(width===390?44:32),'add menu option touch target');
      const rows=await menu.locator('button[data-option]').evaluateAll(nodes=>nodes.map(node=>({top:node.getBoundingClientRect().top,bottom:node.getBoundingClientRect().bottom,x:node.querySelector('.workbench-option-label>span').getBoundingClientRect().x})));
      if(rows.length===3){assert.equal(rows[1].top-rows[0].bottom,rows[2].top-rows[1].bottom,'all add menu row gaps match');assert.ok(rows.every(row=>row.x===rows[0].x),'all add menu labels align');}
 
@@ -75,7 +76,7 @@ try{
      await page.unroute('**/api/ai-files/limits');
    }
    await page.goto(origin);await page.locator('.sidebar__brand').waitFor();await nav();
-   const primary=await page.locator('.primary-nav button').allTextContents();assert.deepEqual(primary.slice(0,4),['新聊天','插件','资料空间','任务面板']);
+   const primary=await page.locator('.primary-nav button').allTextContents();assert.deepEqual(primary.slice(0,4),['新聊天','插件','资料库','任务面板']);
    await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
    const composer=page.locator('.composer'),position=await composer.boundingBox();
    await recordMotion('chat-menu-enter','.workspace-file-menu>div',()=>add.click(),'enter');assert.equal(await dialog.count(),0,'plus opens a menu');
@@ -202,7 +203,7 @@ try{
    await page.unroute('**/api/ai-files?*limit=100*');
    const search=page.getByRole('searchbox',{name:'搜索文件',exact:true});await search.fill('没有这样的文件');
    await page.getByRole('tabpanel').getByText('没有匹配的文件',{exact:true}).waitFor();
-   const empty=await page.getByRole('tabpanel').locator('.ui-empty-state').boundingBox(),area=await page.getByRole('tabpanel').locator('.workspace-file-library__scroll:visible').boundingBox();
+   const empty=await page.getByRole('tabpanel').locator('.ui-empty-state').boundingBox(),area=await page.getByRole('tabpanel').locator('.workspace-file-library__scroll:visible').evaluate(el=>{const box=el.getBoundingClientRect(),style=getComputedStyle(el),top=parseFloat(style.paddingTop);return {y:box.y+top,height:box.height-top-parseFloat(style.paddingBottom)};});
    assert.ok(Math.abs(empty.y+empty.height/2-area.y-area.height/2)<2,'empty state fills the available list area');
    await search.fill('AGENTS');await page.getByRole('button',{name:'下载 AGENTS.md v1',exact:true}).waitFor();
    await page.screenshot({path:`${output}/${width}-library.png`});
@@ -231,10 +232,12 @@ try{
    await menu.getByRole('button',{name:'计划模式',exact:false}).click();
    assert.deepEqual(await composer.boundingBox(),beforeMode,'enabling plan never moves composer');
    await page.getByRole('button',{name:'关闭计划模式',exact:true}).waitFor();
-   const modeLabel=page.locator('.composer-plan-preview>span');await modeLabel.click();
+   const modeLabel=page.locator('.composer-plan-preview>span');
+   // 文字本身不接收指针事件，按文字所在位置真实点击，确认不会关闭计划模式。
+   {const box=await modeLabel.boundingBox();await page.mouse.click(box.x+box.width/2,box.y+box.height/2);}
    assert.equal(await page.getByRole('button',{name:'关闭计划模式',exact:true}).count(),1,'clicking mode text never closes it');
    const typography=await page.evaluate(()=>{const a=getComputedStyle(document.querySelector('.composer-plan-preview')),b=getComputedStyle(document.querySelector('.composer__project-picker>summary'));return [a.fontSize,b.fontSize,a.fontFamily,b.fontFamily];});assert.equal(typography[0],typography[1]);assert.equal(typography[2],typography[3]);
-   if(width===390)assert.ok((await page.getByRole('button',{name:'关闭计划模式',exact:true}).boundingBox()).width>=44);
+   if(width===390)assert.ok(await page.getByRole('button',{name:'关闭计划模式',exact:true}).evaluate(node=>node.getBoundingClientRect().width-2*parseFloat(getComputedStyle(node,'::after').left))>=44,'plan close touch target');
    else {await page.mouse.move(0,0);await page.waitForFunction(()=>getComputedStyle(document.querySelector('.composer-plan-close .composer__project-icon-default')).opacity==='1');await modeLabel.hover();await page.waitForFunction(()=>getComputedStyle(document.querySelector('.composer-plan-close .composer__project-icon-remove')).opacity==='1');}
 
    const workInput=page.getByRole('textbox',{name:'输入工作要求',exact:true});await workInput.fill('保留计划草稿');

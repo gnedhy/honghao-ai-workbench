@@ -1,5 +1,8 @@
 export type Section = "chat" | "knowledge" | "automation" | "workbench" | "tasks";
 
+/** 联网回答引用的公开网页。 */
+export type WebReference={url:string;title:string;site?:string;date?:string};
+
 export type ModuleId = Section | "library" | "plugins" | "skills" | "mcp";
 export type ModuleVisibility = Record<ModuleId, boolean>;
 

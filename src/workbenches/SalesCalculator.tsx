@@ -80,7 +80,7 @@ export function SalesCalculator({ products, accessLevel }: { products: Product[]
         }}>
           <summary>历史测算 <ChevronDown size={14} /></summary>
           <div>
-            <button type="button" className={c.resetAction} onClick={() => void resetWorkspace().then(opened => { if (opened && historyMenu.current) historyMenu.current.open = false; })}><RotateCcw size={13} />重置测算</button>
+            <button type="button" className={c.resetAction} onClick={() => void resetWorkspace().then(opened => { if (opened && historyMenu.current) historyMenu.current.open = false; })}><RotateCcw size={14} />重置测算</button>
             <strong>已保存的对比</strong>
             {workspaces.map(row => <div className={c.historyRow} key={row.id}>
               <button type="button" onClick={() => void openWorkspace(row).then(opened => { if (opened && historyMenu.current) historyMenu.current.open = false; })}>

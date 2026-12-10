@@ -12,12 +12,13 @@
   },
   "warnings": {
     "bundle.initialJsKiB": 180,
+    "bundle.initialCssKiB": 60,
     "bundle.totalJsKiB": 450,
     "bundle.totalCssKiB": 80
   },
   "limits": {
     "bundle.initialJsKiB": 200,
-    "bundle.initialCssKiB": 50,
+    "bundle.initialCssKiB": 70,
     "bundle.totalJsKiB": 500,
     "bundle.totalCssKiB": 100,
     "bundle.procurement.incrementalJsKiB": 180,

@@ -1,6 +1,6 @@
-import type {KeyboardEvent,ReactNode} from 'react';
+import type {CSSProperties,KeyboardEvent,ReactNode} from 'react';
 type SegmentedControlProps<T extends string> = {
-  value: T;
+  value: T | null;
   options: readonly T[];
   onChange: (value: T) => void;
   label: string;
@@ -22,13 +22,13 @@ export function navigateTabs(event:KeyboardEvent<HTMLElement>) {
 }
 
 export function SegmentedControl<T extends string>({ value, options, onChange, label, renderOption, idPrefix, disabled=false }: SegmentedControlProps<T>) {
-  const activeIndex = options.indexOf(value);
+  const activeIndex = value===null?-1:options.indexOf(value);
   const count = options.length;
 
   return (
-    <div className="segmented-control" role="tablist" onKeyDown={navigateTabs} aria-label={label} data-active-index={activeIndex} style={{gridTemplateColumns:`repeat(${count}, minmax(0, 1fr))`}}>
-      <span className="segmented-control__indicator" aria-hidden="true" style={{width:`calc((100% - ${6+2*(count-1)}px) / ${count})`,transform:`translateX(calc(${activeIndex*100}% + ${activeIndex*2}px))`}}/>
-      {options.map((option) => (
+    <div className="segmented-control" role="tablist" onKeyDown={navigateTabs} aria-label={label} data-active-index={activeIndex} style={{'--segment-count': count, '--segment-index': activeIndex} as CSSProperties}>
+      {activeIndex>=0&&<span className="segmented-control__indicator" aria-hidden="true"/>}
+      {options.map((option,index) => (
         <button
           className={option === value ? "segmented-control__item is-active" : "segmented-control__item"}
           key={option}
@@ -36,7 +36,7 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
           role="tab"
           disabled={disabled}
           id={idPrefix&&idPrefix+option+'-tab'} aria-controls={idPrefix&&idPrefix+option}
-          tabIndex={option===value?0:-1}
+          tabIndex={index===Math.max(0,activeIndex)?0:-1}
           aria-selected={option === value}
           onClick={() => onChange(option)}
         >

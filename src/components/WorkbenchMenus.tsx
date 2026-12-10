@@ -103,7 +103,7 @@ export function PriceDateRangeMenu({ period, range, onChange, allSelected = fals
       panel.style.transform = `translateX(${left - bounds.left}px)`;
     }
   } }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); } }}>
-    <summary aria-label={label} title={`${range.start} — ${range.end}`}><CalendarDays size={14} /><span>{allSelected ? "全部日期" : typeof period === "string" ? labels[period] : "自定义日期"}</span><ChevronRight size={13} className={styles.moverDateChevron} /></summary>
+    <summary aria-label={label} title={`${range.start} — ${range.end}`}><CalendarDays size={14} /><span>{allSelected ? "全部日期" : typeof period === "string" ? labels[period] : "自定义日期"}</span><ChevronRight size={14} className={styles.moverDateChevron} /></summary>
     <div><div className={styles.filterGroup}>
       {onAll && <button type="button" aria-pressed={allSelected} onClick={()=>{onAll();close(true);}}>全部日期{allSelected && <Check size={14}/>}</button>}
       {(["14d", "1m", "3m"] as const).map(value => <button type="button" key={value} aria-pressed={!allSelected && period === value} onClick={event => { event.preventDefault(); apply(value); }}>{labels[value]}{!allSelected && period === value && <Check size={14} />}</button>)}
@@ -139,7 +139,7 @@ export function moveMenuFocus(event: KeyboardEvent<HTMLElement>, selector: strin
   items[next].focus({preventScroll:scope===event.currentTarget});
 }
 
-export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete, onClose, disabled = false, display, header, className = "", side, anchorSelector, matchAnchorWidth=false }: {
+export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete, onOpen, disabled = false, display, header, children, className = "", side, anchorSelector, matchAnchorWidth=false }: {
   label: string;
   value: string;
   options: MenuOption[];
@@ -147,12 +147,13 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
   onDelete?: (value: string) => void;
   display?: ReactNode;
   header?: ReactNode;
+  children?: ReactNode;
   disabled?: boolean;
   className?: string;
   side?: 'right';
   anchorSelector?:string;
   matchAnchorWidth?:boolean;
-  onClose?:()=>void;
+  onOpen?:()=>void;
 }) {
   const [branch,setBranch]=useState<string|null>(null);
   const trigger=useRef<HTMLButtonElement|null>(null);
@@ -200,7 +201,7 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
   };
   return <details ref={menu} className={`${styles.columnMenu} ${styles.personMenu} ${className}`}
     onToggle={event => {
-      if(!event.currentTarget.open){setBranch(null);onClose?.();}
+      if(!event.currentTarget.open)setBranch(null);
       if(side){
         const panel=event.currentTarget.querySelector<HTMLDivElement>(':scope > div');
         if(!event.currentTarget.open){panel?.hidePopover();return;}
@@ -219,15 +220,18 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
       if (event.key === "Escape" && menu.current?.open) { event.preventDefault(); event.stopPropagation(); close(); }
       if (menu.current?.open) moveMenuFocus(event,"button[data-option]");
     }}>
-    <summary aria-label={label} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={event => { if (disabled) event.preventDefault(); }}><span>{display ?? options.find(option => option.value === value)?.label ?? "请选择"}</span><ChevronRight size={13} /></summary>
-    <div popover={side?'auto':undefined} data-inline={inline||undefined} onToggle={side?event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}:undefined}>{header}{options.length ? (inline?[parent,...parent.children!]:options).map(option => {
+    <summary aria-label={label} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={event => {
+      if (disabled) event.preventDefault();
+      else if (!menu.current?.open) onOpen?.();
+    }}><span>{display ?? options.find(option => option.value === value)?.label ?? "请选择"}</span><ChevronRight size={14} /></summary>
+    <div popover={side?'auto':undefined} data-inline={inline||undefined} onToggle={side?event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}:undefined}>{header}{children ?? (options.length ? (inline?[parent,...parent.children!]:options).map(option => {
       const choose=optionButton(option);
       return onDelete ? <div className={styles.optionRow} key={option.value}>{choose}
         <button type="button" className={styles.optionDelete} disabled={disabled} aria-label={`删除“${option.label}”`}
           onClick={() => { close(); onDelete(option.value); }}><Trash2 size={14} /></button></div>
         : choose;
     })
-      : <EmptyState compact icon={List} title="暂无可选项"/>}</div>
+      : <EmptyState compact icon={List} title="暂无可选项"/>)}</div>
     {parent&&!inline&&<div popover="manual" ref={panel=>{
       if(!panel||!trigger.current)return;
       panel.showPopover();

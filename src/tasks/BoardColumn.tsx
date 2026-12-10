@@ -9,14 +9,16 @@ import {EmptyState} from '../components/WorkbenchLayout';
 
 const emptyGlyphs = new URL('./board-empty.svg?no-inline',import.meta.url).href;
 const cardDate = new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric'});
+// 与所在列同名的状态不在卡片上重复；同一列里有区分意义的状态（排队中、失败、受阻等）仍显示。
+const columnStatuses=new Set<TaskItem['status']>(['created','running','review','completed']);
 
 type Props={
   group:(typeof taskBoardGroups)[number];tasks:TaskItem[];project:(id:string|null)=>string;
   ownerId:string;chatEnabled:boolean;onOpenTask:(task:TaskItem,action?:TaskDetailAction)=>void;onOpenConversation:(task:TaskItem)=>void;
 };
-export function BoardColumn({group:{id,label,icon:Icon},tasks,project,...actions}:Props) {
+export function BoardColumn({group:{id,label},tasks,project,...actions}:Props) {
   return <section className={`board-column status-${id}`} aria-labelledby={`column-${id}`}>
-    <header className="column-header"><div className="column-heading"><Icon size={15}/><h2 id={`column-${id}`}>{label}</h2><span>{tasks.length}</span></div></header>
+    <header className="column-header"><div className="column-heading"><h2 id={`column-${id}`}>{label}</h2><span>{tasks.length} 项</span></div></header>
     <div className="column-list fading-scrollbar" tabIndex={0} role="region" aria-label={`${label}任务列表`}>
       {tasks.map(task=><TaskCard key={task.id} task={task} projectName={project(task.project_id)} {...actions}/>)}
       {!tasks.length&&<EmptyState icon={emptyGlyphs+'#'+id} className="column-empty" title={`暂无${label}任务`}/>}
@@ -26,13 +28,13 @@ export function BoardColumn({group:{id,label,icon:Icon},tasks,project,...actions
 
 function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConversation}:Omit<Props,'group'|'tasks'|'project'>&{task:TaskItem;projectName:string}) {
   const readonly=task.owner_id!==ownerId;
-  const action=(label:string,Icon:typeof Eye,click:()=>void,disabled=false)=><button type="button" onClick={click} disabled={disabled}><Icon size={14}/>{label}</button>;
+  const action=(label:string,Icon:typeof Eye,click:()=>void,disabled=false)=><button type="button" onClick={click} disabled={disabled}><Icon size={14} strokeWidth={1.75}/>{label}</button>;
   const inspect=(label:string,Icon:typeof Eye,kind?:TaskDetailAction,disabled=false)=>action(label,Icon,()=>onOpenTask(task,kind),disabled);
   const resume=(label:string,Icon=MessageCircle)=>action(label,Icon,()=>onOpenConversation(task),!chatEnabled);
   return <article className={`task-card status-${task.status}`}>
     <button className="task-card-open" type="button" aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onOpenTask(task)}>
-      <div className="card-topline"><span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
-      <h3>{taskTitle(task)}</h3><p className="task-card-body">{task.progress_label??task.objective}</p><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small>
+      <div className="card-topline">{!columnStatuses.has(task.status)&&<span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span>}</div>
+      <h3>{task.title??task.objective}</h3>{(task.progress_label||(task.title&&task.title!==task.objective))&&<p className="task-card-body">{task.progress_label??task.objective}</p>}<div className="task-card-meta"><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
     </button>
     <footer>
       {readonly?inspect('查看详情',Eye):

@@ -53,12 +53,6 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
       <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" title="返回工作台首页" onClick={() => onOpenedWorkbenchIdChange(null)}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : subtitle} tabs={null} contextEnabled={false} />
       <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
         {!opened && <aside className="workspace-list-panel workbench-index">
-          <div className="workspace-panel-title">
-            <div>
-              <h1>职能工作台</h1>
-              <p>按部门进入日常业务工具</p>
-            </div>
-          </div>
           <div className="workbench-list" role="list" aria-label="职能工作台">
             {dataState === "loading" && <WorkbenchState title="正在载入工作台" detail="正在确认各职能模块的运行状态。" />}
             {dataState === "error" && <div><WorkbenchState title="模块状态不可用" detail="未能读取工作台状态，请重新加载页面后重试。" /><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></div>}
@@ -73,20 +67,20 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
                   onClick={() => onSelectedIdChange(item.id)}
                   aria-pressed={selected.id === item.id}
                 >
-                  <Icon size={17} />
+                  <Icon size={18} />
                   <span>
                     <small>{item.department}</small>
                     <strong>{item.title}</strong>
                     <em>{item.summary}</em>
                   </span>
-                  <ChevronRight size={15} />
+                  <ChevronRight size={16} />
                 </button>
               );
             })}
           </div>
         </aside>}
         {dataState === "loading" ? <WorkbenchLoading /> : dataState !== "ready" || !selected
-          ? <article className="workbench-detail workspace-detail-empty"><ShieldCheck size={22} /><strong>职能工作台未加载</strong></article>
+          ? <article className="workbench-detail workspace-detail-empty"><ShieldCheck size={20} /><strong>职能工作台未加载</strong></article>
           : modes.get(selected.id) === "active"
             ? <WorkbenchModuleSlot
                 workbenchId={selected.id}
@@ -151,15 +145,15 @@ function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition 
         <section className="workbench-section">
           <div className="workbench-section__heading"><div><span>功能范围</span><h2>核心模块</h2></div></div>
           <ul className="workbench-module-list">
-            {selected.modules.map((module) => <li key={module}><CheckCircle2 size={15} /><span>{module}</span></li>)}
+            {selected.modules.map((module) => <li key={module}><CheckCircle2 size={16} /><span>{module}</span></li>)}
           </ul>
         </section>
         <section className="workbench-section workbench-boundary">
           <div className="workbench-section__heading"><div><span>迁移准备</span><h2>数据与确认边界</h2></div></div>
           <dl>
-            <div><Database size={15} /><dt>数据来源</dt><dd>{selected.source}</dd></div>
-            <div><ShieldCheck size={15} /><dt>形成结果</dt><dd>{selected.output}</dd></div>
-            <div><CheckCircle2 size={15} /><dt>最终确认</dt><dd>{example.owner}</dd></div>
+            <div><Database size={16} /><dt>数据来源</dt><dd>{selected.source}</dd></div>
+            <div><ShieldCheck size={16} /><dt>形成结果</dt><dd>{selected.output}</dd></div>
+            <div><CheckCircle2 size={16} /><dt>最终确认</dt><dd>{example.owner}</dd></div>
           </dl>
         </section>
       </div>

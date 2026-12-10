@@ -194,7 +194,7 @@ export function SkillTextField({value,refs,onEdit,selection,restoreSelection,edi
   });
 
   return <><span hidden><button ref={template} type="button" contentEditable={false} className="inline-skill composer__project--selected">
-    <span className="composer__project-icon" aria-hidden="true"><span className="composer__project-icon-default"><Puzzle size={14}/></span><span className="composer__project-icon-remove"><X size={10}/></span></span>
+    <span className="composer__project-icon" aria-hidden="true"><span className="composer__project-icon-default"><Puzzle size={14}/></span><span className="composer__project-icon-remove"><X size={14} strokeWidth={1.75}/></span></span>
   </button></span><div ref={node=>{editorRef.current=node;}} className="skill-text-field" role="textbox"
     aria-label={label} aria-multiline="true" aria-readonly={readOnly} aria-placeholder={placeholder}
     contentEditable={readOnly?false:'plaintext-only'} tabIndex={0} spellCheck

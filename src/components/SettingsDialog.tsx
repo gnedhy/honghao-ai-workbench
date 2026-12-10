@@ -74,11 +74,18 @@ const UI_FONT_SIZES: { id: UiFontSize; label: string }[] = [
   { id: 5, label: "大" },
 ];
 
-const MODULE_OPTIONS = [...sectionNavigation,
-  {id:'library',label:'资料空间',description:'文件上传、搜索、预览及下载',icon:Archive},
+// 顺序与左侧导航一致：新聊天、插件（技能、MCP）、资料库（文件、知识）、工作台、任务面板。
+// 自动化页面目前在前端固定关闭（见 moduleAccess），这里不提供无效开关。
+const navigationItem=(id:typeof sectionNavigation[number]['id'])=>sectionNavigation.find(item=>item.id===id)!;
+const MODULE_OPTIONS = [
+  navigationItem('chat'),
   {id:'plugins',label:'插件',description:'统一控制技能和 MCP，关闭时保留子项设置。',icon:Puzzle},
   {id:'skills',label:'技能',description:'技能管理和工作调用',icon:ClipboardList},
   {id:'mcp',label:'MCP',description:'外部服务连接与只读调用',icon:Server},
+  {id:'library',label:'资料库 · 文件',description:'资料库的原始文件和生成成果：上传、搜索、预览及下载',icon:Archive},
+  {...navigationItem('knowledge'),label:'资料库 · 知识',description:'资料库的知识页签，目前为演示页面'},
+  navigationItem('workbench'),
+  navigationItem('tasks'),
 ] as const;
 const WORKBENCH_OPTIONS = workbenchSettings;
 type SettingId = ModuleId | WorkbenchId;
@@ -330,7 +337,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
       event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestLeave(exit.close); }}>
         <header><div><h1 id="settings-title">系统设置</h1><p>{isAdmin ? "管理账号、访问边界和安全记录。" : "查看当前系统运行状态。"}</p></div><button className="icon-button" type="button" aria-label="关闭设置" disabled={saving} onClick={() => requestLeave(exit.close)}><X size={18} /></button></header>
         <div className="settings-dialog__body" ref={scrollBody}>
-          <nav aria-label="设置分类">{navItems.map(({ id, label, icon: Icon }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onPointerEnter={id === 'ai-config' ? preloadAIConfig : undefined} onFocus={id === 'ai-config' ? preloadAIConfig : undefined} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); }); }}><span><Icon size={15} />{label}</span><ChevronRight size={15} /></button>)}</nav>
+          <nav aria-label="设置分类">{navItems.map(({ id, label, icon: Icon }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onPointerEnter={id === 'ai-config' ? preloadAIConfig : undefined} onFocus={id === 'ai-config' ? preloadAIConfig : undefined} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); }); }}><span><Icon size={16} />{label}</span></button>)}</nav>
           <article className={tab === "ai-config" ? "settings-ai-content" : tab === "accounts" ? "settings-accounts-content" : tab === "audit" || tab === "about" || tab === "conversations" ? "settings-log-content" : undefined}>
             {departmentToDelete && <DiscardChangesDialog title="删除部门？" description={<>将删除“{departments.find(d => d.id === departmentToDelete)?.name}”。仅可删除没有人员或子部门的空部门。{departmentError && <span role="alert" className="login-error">{departmentError}</span>}</>} cancelLabel="取消" confirmLabel="删除部门" disabled={saving} onCancel={() => { if (!busy.current) { setDepartmentToDelete(null); setDepartmentError(""); } }} onDiscard={async () => { if (busy.current) return; busy.current = true; setSaving(true); setDepartmentError(""); try { await deleteDepartment(departmentToDelete); setDepartmentToDelete(null); showNotice("部门已删除"); try { await refreshOrganization(); } catch { showNotice("部门已删除，列表刷新失败，请重新打开设置"); } } catch (error) { setDepartmentError(error instanceof Error ? error.message : "删除失败，请重试"); } finally { busy.current = false; setSaving(false); } }} />}
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}
@@ -399,7 +406,7 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
   return <section className="settings-about">
     <h2>关于系统</h2>
     <div className="settings-about-info">
-      <div><strong>宏昊化工 · 工作台</strong></div>
+      <div><strong>AI小组</strong></div>
       <div><strong>系统版本</strong><span>{health?.api_version ?? "版本暂不可用"} · {environment}</span></div>
       <div><strong>AI Harness</strong><span>{harnessVersion}</span></div>
     </div>
@@ -515,11 +522,11 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
   return <fieldset className="scope-access-editor" data-admin={isSystemAdmin}>
       <legend className="scope-access-help">访问权限</legend>
       <label className="system-admin-option" data-selected={isSystemAdmin}><input type="checkbox" checked={isSystemAdmin} disabled={disabledAdmin} onChange={event => onAdminChange(event.target.checked)} /><span><strong>系统管理</strong><small>可管理账号、模块配置与审计。</small></span></label>
-      <SettingsGroup id={id + "-modules"} title="功能模块" description="仅对当前账号生效。工作、资料空间和插件需先授权聊天。" summary={summary(["tasks","library","plugins"], Number(aiEnabled) + Number(showKnowledge && !!scopeLevels.knowledge))}>
+      <SettingsGroup id={id + "-modules"} title="功能模块" description="仅对当前账号生效。工作、资料库文件和插件需先授权聊天。" summary={summary(["tasks","library","plugins"], Number(aiEnabled) + Number(showKnowledge && !!scopeLevels.knowledge))}>
         <div className="scope-access-list">{aiRow('chat')}{aiRow('tasks')}{aiRow('library')}{aiRow('plugins', <>
           {aiRow('skills')}{aiRow('mcp', mcpScopes.map(scope => aiRow(scope)))}
         </>)}
-          {showKnowledge && <div className="permission-toggle-row">知识库{!isSystemAdmin && levelMenu("knowledge")}</div>}
+          {showKnowledge && <div className="permission-toggle-row">资料库 · 知识{!isSystemAdmin && levelMenu("knowledge")}</div>}
         </div>
       </SettingsGroup>
       <SettingsGroup id={id + "-workbenches"} title="职能工作台" description="各工作台独立授权，未运行时保留原有配置。" summary={`已授权 ${WORKBENCH_OPTIONS.filter(item=>enabled(item.id)).length} 个范围`}>
@@ -531,13 +538,13 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
 }
 
 function AccessPolicyHelp() {
-  return <button className="access-policy-help" type="button" aria-label="查看权限说明"><Info size={13} /><span role="tooltip"><strong>查看</strong><small>{ACCESS_LEVELS[0].summary}</small><strong>编辑</strong><small>{ACCESS_LEVELS[1].summary}</small><strong>管理</strong><small>{ACCESS_LEVELS[2].summary}</small><strong>系统</strong><small>可管理账号、系统配置和审计日志。</small></span></button>;
+  return <button className="access-policy-help" type="button" aria-label="查看权限说明"><Info size={14} /><span role="tooltip"><strong>查看</strong><small>{ACCESS_LEVELS[0].summary}</small><strong>编辑</strong><small>{ACCESS_LEVELS[1].summary}</small><strong>管理</strong><small>{ACCESS_LEVELS[2].summary}</small><strong>系统</strong><small>可管理账号、系统配置和审计日志。</small></span></button>;
 }
 
 function FontSizeSetting({ value, onChange }: { value: UiFontSize; onChange: (size: UiFontSize) => void }) {
   const selected = UI_FONT_SIZES[value - 1];
   const sliderStyle = { "--ui-font-progress": `${(value - 1) * 25}%` } as CSSProperties;
-  return <section className="ui-preferences"><h2>常规设置</h2><div className="ui-font-setting"><div><strong id="ui-font-size-title">界面字号</strong><p>调整导航、正文、表格和表单文字大小。</p></div><div className="ui-font-control"><div className="ui-font-current" aria-live="polite"><span>当前</span><strong>{selected.label}</strong></div><input className="ui-font-range" type="range" min="1" max="5" step="1" value={value} aria-labelledby="ui-font-size-title" aria-valuetext={selected.label} style={sliderStyle} onChange={(event) => onChange(Number(event.currentTarget.value) as UiFontSize)} /><div className="ui-font-ticks" role="group" aria-label="字号档位">{UI_FONT_SIZES.map((option) => <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}>{option.label}</button>)}</div></div></div></section>;
+  return <section className="ui-preferences"><h2>常规设置</h2><div className="ui-font-setting"><div><strong id="ui-font-size-title">界面字号</strong><p>调整导航、正文、表格和表单文字大小。</p></div><div className="ui-font-control"><input className="ui-font-range" type="range" min="1" max="5" step="1" value={value} aria-labelledby="ui-font-size-title" aria-valuetext={selected.label} style={sliderStyle} onChange={(event) => onChange(Number(event.currentTarget.value) as UiFontSize)} /><div className="ui-font-ticks" role="group" aria-label="字号档位">{UI_FONT_SIZES.map((option) => <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}>{option.label}</button>)}</div></div></div></section>;
 }
 
 
@@ -561,7 +568,8 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
   const pendingCount = adminModuleSettings ? [...adminModuleSettings.modules, ...adminModuleSettings.workbenches].filter((item) => item.current_mode !== item.pending_mode).length : 0;
   const visibleModules = MODULE_OPTIONS.filter((item) => isAdmin || (moduleRegistryState === "ready" && moduleStatuses.some((module) => module.id === item.id && module.mode === "active")));
   const visibleWorkbenches = WORKBENCH_OPTIONS.filter((item) => isAdmin || (workbenchRegistryState === "ready" && visibleModules.some((module) => module.id === "workbench") && workbenchStatuses.some((workbench) => workbench.id === item.id && workbench.mode === "active")));
-  const enabledCount = moduleStatuses.filter((module) => isAdmin ? module.mode !== "off" : module.mode === "active").length;
+  // 只统计设置里列出的模块，避免把已隐藏的自动化也算进去。
+  const enabledCount = moduleStatuses.filter((module) => MODULE_OPTIONS.some(item => item.id === module.id) && (isAdmin ? module.mode !== "off" : module.mode === "active")).length;
   const modeLabel = (mode: ModuleMode) => mode === "active" ? "启用" : mode === "prototype" ? "原型" : "关闭";
   const [changingMode, setChangingMode] = useState(false);
   const modeBusy = useRef(false);
@@ -622,7 +630,7 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
       <button className="secondary-button" type="button" disabled={changingMode} onClick={() => setSelected([])}>取消</button>
       <button className="primary-button" type="button" disabled={changingMode} onClick={() => void saveModes(selected, "active", true)}>{changingMode ? "正在保存…" : "确认启用"}</button>
     </div>
-  </section>}<h3 id="settings-security-title" className="settings-section-label">运行与安全</h3><section className="settings-security" aria-labelledby="settings-security-title"><div className="settings-security-row"><span className="settings-security-icon"><Server size={19} /></span><div><strong>本地服务</strong><p>{serviceCopy.label === "已连接" ? "工作台与本地服务连接正常" : serviceCopy.label === "连接中" ? "正在检查工作台服务连接" : "服务尚未连接，请启动服务后刷新"}</p></div><span className={`setting-connection setting-connection--${serviceCopy.label === "已连接" ? "online" : serviceCopy.label === "连接中" ? "checking" : "offline"}`}><i />{serviceCopy.label}</span></div><div className="settings-security-row"><span className="settings-security-icon"><ShieldCheck size={19} /></span><div><strong>访问保护</strong><p>按账号权限限制查看和操作</p></div><span className="setting-enabled"><Check size={14} />已启用</span></div></section></section>;
+  </section>}<h3 id="settings-security-title" className="settings-section-label">运行与安全</h3><section className="settings-security" aria-labelledby="settings-security-title"><div className="settings-security-row"><span className="settings-security-icon"><Server size={20} /></span><div><strong>本地服务</strong><p>{serviceCopy.label === "已连接" ? "工作台与本地服务连接正常" : serviceCopy.label === "连接中" ? "正在检查工作台服务连接" : "服务尚未连接，请启动服务后刷新"}</p></div><span className={`setting-connection setting-connection--${serviceCopy.label === "已连接" ? "online" : serviceCopy.label === "连接中" ? "checking" : "offline"}`}><i />{serviceCopy.label}</span></div><div className="settings-security-row"><span className="settings-security-icon"><ShieldCheck size={20} /></span><div><strong>访问保护</strong><p>按账号权限限制查看和操作</p></div><span className="setting-enabled"><Check size={14} />已启用</span></div></section></section>;
 }
 
 function setScopeLevel(levels: Partial<Record<AccessScope, AccessLevel>>, scopeId: AccessScope, level: AccessLevel | null) { const updated = { ...levels }; if (level === null) delete updated[scopeId]; else updated[scopeId] = level; return updated; }
@@ -633,7 +641,7 @@ function ActivationGrantsEntry({scope,isAdmin,onGrantsChanged}: {scope:"procurem
   const [grantsOpen, setGrantsOpen] = useState(false);
   const [grantsInstant, setGrantsInstant] = useState(false);
   const { contentRef: grantsContent, height: grantsHeight } = useMeasuredContent(grantsLoaded);
-  return <div className="settings-grants" data-open={grantsOpen} data-instant={grantsInstant}><button id={`settings-${scope}-grants-entry`} type="button" className="settings-grants-entry" aria-expanded={grantsOpen} aria-controls={`settings-${scope}-grants-content`} onClick={(event) => { setGrantsInstant(event.detail === 0); setGrantsLoaded(true); setGrantsOpen((open) => !open); }}><ShieldCheck size={15} /><span>{scope === "research" ? "成本启用授权" : "价格启用授权"}</span><ChevronRight className="settings-grants-chevron" size={14} /></button><div id={`settings-${scope}-grants-content`} className="settings-grants-collapse" style={{ height: grantsOpen ? grantsHeight : 0 }} aria-hidden={!grantsOpen} inert={!grantsOpen}><div ref={grantsContent} className="settings-activation">{grantsLoaded && <ProcurementActivationGrants admin={isAdmin} scope={scope} onChanged={onGrantsChanged} />}</div></div></div>;
+  return <div className="settings-grants" data-open={grantsOpen} data-instant={grantsInstant}><button id={`settings-${scope}-grants-entry`} type="button" className="settings-grants-entry" aria-expanded={grantsOpen} aria-controls={`settings-${scope}-grants-content`} onClick={(event) => { setGrantsInstant(event.detail === 0); setGrantsLoaded(true); setGrantsOpen((open) => !open); }}><ShieldCheck size={16} /><span>{scope === "research" ? "成本启用授权" : "价格启用授权"}</span><ChevronRight className="settings-grants-chevron" size={14} /></button><div id={`settings-${scope}-grants-content`} className="settings-grants-collapse" style={{ height: grantsOpen ? grantsHeight : 0 }} aria-hidden={!grantsOpen} inert={!grantsOpen}><div ref={grantsContent} className="settings-activation">{grantsLoaded && <ProcurementActivationGrants admin={isAdmin} scope={scope} onChanged={onGrantsChanged} />}</div></div></div>;
 }
 
 function ResearchGrantStatus({user}: {user:ManagedUser}) {
@@ -642,5 +650,5 @@ function ResearchGrantStatus({user}: {user:ManagedUser}) {
   useEffect(() => { let active=true; const refresh=()=>{setState("loading");void fetchActivationGrants("research").then(data=>{if(active){setGrant(data.users.find(item=>item.id===user.id)??null);setState("ready");}}).catch(()=>{if(active)setState("error");});}; refresh();window.addEventListener("activation-grants-changed",refresh);return()=>{active=false;window.removeEventListener("activation-grants-changed",refresh);}; },[user]);
   const manager=user.is_system_admin || (user.scope_levels.research??0)>=4;
   const eligible=user.is_active && !user.disabled_workbenches?.includes("research") && (user.is_system_admin || (user.scope_levels.research??0)>=3);
-  return <p>研发成本启用：{!eligible ? "不可用（账号或编辑权限不足）" : manager ? "管理权限已包含启用权" : state === "loading" ? "正在读取授权…" : state === "error" ? "授权状态暂时无法读取" : grant?.granted ? "独立授权" : "未授权"}{grant?.manager && " · 启用授权管理人员"}。独立授权在设置的研发工作台中调整。</p>;
+  return <p className="settings-availability-note">研发成本启用：{!eligible ? "不可用（账号或编辑权限不足）" : manager ? "管理权限已包含启用权" : state === "loading" ? "正在读取授权…" : state === "error" ? "授权状态暂时无法读取" : grant?.granted ? "独立授权" : "未授权"}{grant?.manager && " · 启用授权管理人员"}。独立授权在设置的研发工作台中调整。</p>;
 }

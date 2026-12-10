@@ -37,7 +37,7 @@ export function ExecutionQuestion({run,owner,hidden,onClose,onAnswered,onAccessL
     else {setCustom('');setStep(step+1);}
   };
   return <form hidden={hidden} className="execution-questions" data-step={question.questions.length>1?step:undefined} aria-label="计划问题" onSubmit={event=>{event.preventDefault();if(custom.trim())answer([custom.trim()]);}}>
-    <header><h3 key={step} ref={heading} tabIndex={-1}>{item.question}</h3><button type="button" className="execution-questions__close" aria-label="收起问题" onClick={onClose}><X size={15}/></button></header>
+    <header><h3 key={step} ref={heading} tabIndex={-1}>{item.question}</h3><button type="button" className="execution-questions__close" aria-label="收起问题" onClick={onClose}><X size={16}/></button></header>
     <div key={step} className="execution-questions__body" role="group" aria-label={item.question}>
       {item.options?.map((option,index)=><button type="button" className="execution-questions__option" key={option.label} disabled={busy||Boolean(pending.current)} onClick={()=>answer([option.label])}><span className="execution-questions__number">{index+1}</span><span>{option.label}{option.description&&<small>{option.description}</small>}</span><ArrowRight size={16} className="execution-questions__arrow"/></button>)}
     </div>

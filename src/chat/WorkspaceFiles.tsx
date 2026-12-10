@@ -24,7 +24,7 @@ function uploadFormats(extensions:string[]) {
     (groups[group]??=[]).push(format.toUpperCase());
   }
   return <dl className="upload-formats">{Object.entries(groups).map(([label,formats])=>
-    <div key={label}><dt><LibraryIcon name={fileGlyph(formats[0])} size={30}/>{label}</dt><dd>{formats.join(' · ')}</dd></div>)}</dl>;
+    <div key={label}><dt><LibraryIcon name={fileGlyph(formats[0])} />{label}</dt><dd>{formats.join(' · ')}</dd></div>)}</dl>;
 }
 const versionLabel=(file:FileVersion)=>`v${file.version} · ${size(file.size_bytes)}`;
 export const fileError=(error:unknown)=>error instanceof Error?error.message:'操作失败，请重试';
@@ -142,17 +142,17 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
         onDragLeave={()=>{dragDepth.current=Math.max(0,dragDepth.current-1);if(!dragDepth.current)setDragging(false);}}
         onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect=uploading||!limits||!e.dataTransfer.types.includes('Files')?'none':'copy';}}
         onDrop={e=>{e.preventDefault();dragDepth.current=0;setDragging(false);if(!uploading)void drop(e.dataTransfer.items);}}>
-        <Upload size={24} aria-hidden="true"/><strong>{reading?'正在读取文件…':dragging?'松开以添加文件':'点击选择或拖入文件'}</strong>
+        <Upload size={20} aria-hidden="true"/><strong>{reading?'正在读取文件…':dragging?'松开以添加文件':'点击选择或拖入文件'}</strong>
         <small className="workspace-file-limits">{limits?<>单文件最多 {size(limits.file_bytes)} · 每次最多 {limits.batch_files} 个</>:error?'上传要求暂不可用':'正在读取上传要求…'}</small>
       </button>
       <details inert={!limits} key={entries.length>0?1:0} className="upload-guide fold"><summary>支持的文件格式</summary>{limits&&uploadFormats(limits.extensions)}</details>
 
-      {entries.length>0&&<section aria-label="本次选取"><h3>已选文件</h3><ul className="workspace-file-list">{entries.map(row=><li key={row.id}><LibraryIcon name={fileGlyph(fileName(row.path).split('.').pop()??'')} size={32}/><div><span title={row.path}>{row.path}</span><small>{row.version?`v${row.version.version} · 已保存`:`${size(row.local?.size??0)} · ${row.error?'上传失败':'待上传'}`}</small>{row.error&&<p role="alert">{row.error}</p>}</div>{removeButton(row,15)}</li>)}</ul></section>}
+      {entries.length>0&&<section aria-label="本次选取"><h3>已选文件</h3><ul className="workspace-file-list">{entries.map(row=><li key={row.id}><LibraryIcon name={fileGlyph(fileName(row.path).split('.').pop()??'')} /><div><span title={row.path}>{row.path}</span><small>{row.version?`v${row.version.version} · 已保存`:`${size(row.local?.size??0)} · ${row.error?'上传失败':'待上传'}`}</small>{row.error&&<p role="alert">{row.error}</p>}</div>{removeButton(row,16)}</li>)}</ul></section>}
       {pending.length>0&&<label className="workspace-file-check"><input type="checkbox" checked={append} disabled={busy} onChange={e=>{setAppend(e.target.checked);batch.current=null;}}/>同名文件有改动时追加新版本，保留原版本</label>}
       {error&&<p role="alert" className="workspace-file-error">{error}</p>}
 
     </div>
-    {(entries.length>0||uploading)&&<footer className="workspace-file-dialog__footer"><span role="status">{reading?'正在读取…':busy?'正在上传…':pending.length?`${pending.length} 项 · ${size(pendingBytes)}`:`${entries.length} 项已选`}</span><div className="workspace-file-submit">{busy&&<button type="button" className="secondary-button" onClick={()=>controller.current?.abort()}>取消上传</button>}{pending.length>0&&<button type="button" className="primary-button" disabled={uploading} onClick={()=>void upload()}>{busy&&<LoaderCircle size={15} className="composer__busy"/>}确认上传</button>}</div></footer>}
+    {(entries.length>0||uploading)&&<footer className="workspace-file-dialog__footer"><span role="status">{reading?'正在读取…':busy?'正在上传…':pending.length?`${pending.length} 项 · ${size(pendingBytes)}`:`${entries.length} 项已选`}</span><div className="workspace-file-submit">{busy&&<button type="button" className="secondary-button" onClick={()=>controller.current?.abort()}>取消上传</button>}{pending.length>0&&<button type="button" className="primary-button" disabled={uploading} onClick={()=>void upload()}>{busy&&<LoaderCircle size={16} className="composer__busy"/>}确认上传</button>}</div></footer>}
   </Drawer>;
   const pickers=<input ref={files} type="file" multiple hidden accept={limits?.extensions.join(',')} onChange={e=>{choose(e.target.files);e.target.value='';}}/>;
   return {entries,busy:uploading,selectSaved,revision,limits,error,pickers,openUpload:()=>setOpen(true),
@@ -162,7 +162,7 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
       <WorkbenchOptionMenu key={disabled||busy?'disabled':'ready'} className={`workspace-file-menu${mode?' workspace-file-menu--work':''}`} label={allowed?'添加文件':'工作模式'} value={mode?.active??''} side="right" matchAnchorWidth anchorSelector=".composer" display={<Plus size={18}/>}
         options={[...(allowed?[{value:'file',label:'上传文件',icon:<FileText size={16}/>}]:[]),...(mode?[{value:'plan',label:'计划模式',description:'先讨论方案，再执行',icon:<Lightbulb size={16}/>},{value:'goal',label:'目标模式',description:'围绕目标持续推进',icon:<Target size={16}/>},...(mode.skills?[{value:'skills',label:'选择技能',icon:<BookOpen size={16}/>}]:[])]:[])]} onSelect={value=>{if(value==='file')setOpen(true);else if(value==='skills')mode?.skills?.();else mode?.select(value);}}/>{allowed&&pickers}
     </div>,
-    chips:entries.length>0&&<div className="workspace-file-chips" aria-label="已选文件">{entries.map(row=><span key={row.id}><LibraryIcon name="paperclip" size={13}/><button type="button" title={row.path} onClick={()=>setOpen(true)}>{fileName(row.path)}{row.version?` · v${row.version.version}`:' · 待上传'}</button>{removeButton(row,13)}</span>)}</div>,panel};
+    chips:entries.length>0&&<div className="workspace-file-chips" aria-label="已选文件">{entries.map(row=><span key={row.id}><LibraryIcon name="paperclip" size={14}/><button type="button" title={row.path} onClick={()=>setOpen(true)}>{fileName(row.path)}{row.version?` · v${row.version.version}`:' · 待上传'}</button>{removeButton(row,14)}</span>)}</div>,panel};
 }
 
 
@@ -238,7 +238,7 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
     const project=projectNames&&((file.project_id&&projectNames.get(file.project_id))||'未关联项目');
     return <li key={file.id} data-format={format}>
       {compact?<Tile className="library-tile" title={`${file.path} · ${versionLabel(file)}`} onClick={Tile==='button'?openPreview:undefined}>
-        {glyph}<span>{file.path.slice(0,file.path.length-suffix.length)}</span><small>{suffix}{file.version>1&&` · v${file.version}`}</small>{project&&<small>{project}</small>}
+        {glyph}<span>{file.path}</span>{(file.version>1||project)&&<small>{[file.version>1&&`v${file.version}`,project].filter(Boolean).join(' · ')}</small>}
       </Tile>:<><i className="file-type-icon" aria-hidden="true">{glyph}</i>
       <span title={file.path}>{file.path}<small>{versionLabel(file)}{project&&` · ${project}`}{files&&<time dateTime={file.created_at}> · {new Date(file.created_at).toLocaleString('zh-CN')}</time>}</small></span></>}
       {compact?<WorkbenchOptionMenu className="workspace-file-menu" side="right" label={`更多操作：${fileLabel}`} value=""

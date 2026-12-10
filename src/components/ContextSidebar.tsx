@@ -6,58 +6,63 @@ import {
   FileText,
   FolderClosed,
   History,
+  Menu,
   PanelRightClose,
   Rocket,
   ShieldCheck,
   Tags,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {useFadingScrollbars} from './Interaction';
-
-import { taskStatusLabel, taskTitle } from "../taskPresentation";
+import { taskTitle } from "../taskPresentation";
 import type { KnowledgeItem, Section, TaskItem } from "../types";
 
 type ContextSidebarProps = {
-  statusContent?: React.ReactNode;
   section: Section;
   conversationTitle: string;
-  conversationMode: "聊天" | "工作";
-  conversationView: "new" | "existing";
-  projectTitle: string | null;
-  taskProjectTitle: string | null;
+  onOpenNavigation?: () => void;
   open: boolean;
   closing: boolean;
   onClose: () => void;
+  workContentRef: React.Ref<HTMLDivElement>;
   taskContentRef: React.Ref<HTMLDivElement>;
   knowledgeItem: KnowledgeItem;
   knowledgeCopy?: KnowledgeCopy;
   task: TaskItem | null;
-  conversationTask: TaskItem | null;
+  focusRequest?: number;
 };
 
 type Feedback = { section: Section; message: string } | null;
 
 export function ContextSidebar({
-  statusContent,
   section,
   conversationTitle,
-  conversationMode,
-  conversationView,
-  projectTitle,
-  taskProjectTitle,
+  onOpenNavigation,
   open,
   closing,
   onClose,
-  taskContentRef,
+  workContentRef, taskContentRef,
   knowledgeItem,
   knowledgeCopy,
   task,
-  conversationTask,
+  focusRequest=0,
 }: ContextSidebarProps) {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const scrolling=useRef<HTMLElement>(null);useFadingScrollbars(scrolling);
+  const closer=useRef<HTMLButtonElement>(null);
+  // 从顶栏按钮打开时把焦点移进面板（focusRequest 递增）；收起后焦点若留在面板里或丢失，就还给顶栏按钮。
+  useEffect(()=>{
+    if(!focusRequest)return;
+    const frame=requestAnimationFrame(()=>closer.current?.focus());
+    return()=>cancelAnimationFrame(frame);
+  },[focusRequest]);
+  useEffect(()=>{
+    if(open||closing)return;
+    const active=document.activeElement;
+    if(!active||active===document.body||scrolling.current?.contains(active))document.querySelector<HTMLElement>('.app-main .context-toggle')?.focus();
+  },[open,closing]);
 
-  const panelTitle = section === "chat" ? "会话状态" : section === "knowledge" ? "文档工具" : "任务详情";
+  const panelTitle = section === "chat" ? "会话详情" : section === "knowledge" ? "文档工具" : "任务详情";
   const panelSubtitle = section === "chat" ? conversationTitle : section === "knowledge" ? knowledgeItem.title : task ? taskTitle(task) : "未选择任务";
   const showFeedback = (message: string) => setFeedback({ section, message });
 
@@ -66,25 +71,15 @@ export function ContextSidebar({
       {open && <button className={closing ? "context-backdrop is-closing" : "context-backdrop"} type="button" aria-label="关闭右侧工具栏" onClick={onClose} />}
       <aside ref={scrolling} className={`context-sidebar${section==='tasks' ? " task-context" : ""}${open ? " is-open" : ""}${closing ? " is-closing" : ""}`} aria-label={panelTitle} aria-hidden={!open} inert={!open||closing}>
         <header className="context-sidebar__header">
-          <div><span>{panelTitle}</span><strong title={section==='tasks'&&task?task.title??task.objective:panelSubtitle}>{panelSubtitle}</strong></div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label="收起右侧工具栏"><PanelRightClose size={18} /></button>
+          {section==='chat'&&onOpenNavigation&&<button type="button" className="mobile-nav-trigger icon-button" aria-label="打开会话导航" onClick={onOpenNavigation}><Menu size={16} strokeWidth={1.75}/></button>}
+          {section==='chat'
+            ? <div><strong>{panelTitle}</strong><span>{panelSubtitle}</span></div>
+            : <div><span>{panelTitle}</span><strong title={section==='tasks'&&task?task.title??task.objective:panelSubtitle}>{panelSubtitle}</strong></div>}
+          <button ref={closer} className="icon-button" type="button" onClick={onClose} aria-label="收起右侧工具栏"><PanelRightClose size={18} /></button>
         </header>
 
         <div className="context-sidebar__body fading-scrollbar">
-          {section === "chat" && <>
-            <ToolSection title="当前会话">
-              {(conversationMode === "工作" || projectTitle) && <PropertyRow icon={FolderClosed} label="会话项目" value={projectTitle??"未关联项目"}/>}
-              <PropertyRow icon={FileText} label="提交模式" value={conversationMode}/>
-              {open && !closing && statusContent}
-            </ToolSection>
-            {conversationMode === "工作" && conversationTask&&<ToolSection title="当前任务">
-              <PropertyRow icon={FileText} label="目标" value={conversationTask.objective}/>
-              <PropertyRow icon={CheckCircle2} label="状态" value={taskStatusLabel(conversationTask.status)}/>
-              <PropertyRow icon={FolderClosed} label="任务归属" value={taskProjectTitle??"未关联项目"}/>
-              <PropertyRow icon={History} label="最近运行" value={conversationTask.latest_run?"已有运行记录":"尚未运行"}/>
-            </ToolSection>}
-          </>}
-
+          {section === "chat" && <div ref={workContentRef}/>}
           {section === "knowledge" && knowledgeCopy && (
             <KnowledgeStatusTools state={knowledgeCopy} item={knowledgeItem} onFeedback={showFeedback} />
           )}
@@ -94,7 +89,7 @@ export function ContextSidebar({
             : <div className="tool-safety-note"><History size={16} /><p>选择一个任务后，这里会显示它的来源与项目快照。</p></div>
           )}
 
-          {feedback?.section === section && <p className="tool-feedback"><CheckCircle2 size={15} />{feedback.message}</p>}
+          {feedback?.section === section && <p className="tool-feedback"><CheckCircle2 size={16} />{feedback.message}</p>}
         </div>
       </aside>
     </>
@@ -131,6 +126,6 @@ function ToolSection({ title, children }: { title: string; children: React.React
   return <section className="tool-section"><h2>{title}</h2><div>{children}</div></section>;
 }
 
-function PropertyRow({ icon: Icon, label, value }: { icon: typeof FileText; label: string; value: string }) {
-  return <div className="tool-property"><Icon size={16}/><span><small>{label}</small><strong>{value}</strong></span></div>;
+export function PropertyRow({ icon: Icon, label, value, multiline, children, className }: { icon: typeof FileText; label: string; value?: string; multiline?: boolean; children?: React.ReactNode; className?: string }) {
+  return <div className={className ? `tool-property ${className}` : "tool-property"}><Icon size={16}/><div><small>{label}</small>{value !== undefined && <strong className={multiline ? "tool-property__multiline" : undefined}>{value}</strong>}{children}</div></div>;
 }

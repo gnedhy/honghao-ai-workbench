@@ -14,12 +14,25 @@
 | --- | --- |
 | 接续开发、核对现役状态 | [README](README.md)、[当前交接](docs/当前交接.md) |
 | 业务规则、权限、成本逻辑 | [领域约定](docs/agents/domain.md)、CONTEXT 对应章节及相关 ADR |
-| 界面、控件、动效 | [组件索引](docs/components.md)、[设计约定](DESIGN.md)、对应 `.impeccable/surfaces/` 文档 |
+| 界面、控件、动效 | [设计系统](design-system/README.md)、[组件索引](docs/components.md)、[设计约定](DESIGN.md)、对应 `.impeccable/surfaces/` 文档 |
 | 启动、迁移、发布、恢复 | [运行与维护](docs/运行与维护.md)及当前交接指向的发布记录 |
 | Issue 处理、任务发布 | [任务跟踪](docs/agents/issue-tracker.md)、[分流标签](docs/agents/triage-labels.md) |
 | 跨阶段开发、Skill 选择与交接 | [开发协作与可选 Skill](docs/agents/skill-workflow.md) |
 
 历史 ADR、发布记录及 surface 中的端口、构建号、验收数字和一次性授权只代表当次状态。长期业务与设计约定继续有效，已被后续明确决策替代的部分以新决策为准。
+
+## 界面设计规范
+
+视觉以 [design-system/](design-system/README.md) 为准（2026-12 起，替代原来的灰黑配色与系统字体）：颜色、字体、字号、间距、圆角、阴影、图标尺寸只用其中的 token，写法见 `design-system/IMPLEMENTATION.md`，规范没写到的外观细节照 `design-system/reference/` 的参考页面。组件入口、交互行为、动效时长和无障碍仍以 [组件索引](docs/components.md) 为准；两边冲突时停下来问，不要自行取舍。
+
+- 不写死颜色（十六进制、数值 `rgb()`、命名色），只用 `rgb(var(--c-*))`；不新建 token，不存在 `tertiary`。琥珀 `primary` 用于主按钮、当前导航、进度条、执行耗时圆点与图表主序列，白底上的品牌色文字用 `on-primary-tint`。
+- 文字只用 `font: var(--type-*)`，不写 px 字号；表格、行内及元数据中的数字、日期、ID 用 `--type-mono-sm` + `tabular-nums`。指标卡数值、价格卡金额、测算结果及编辑中的价格从 `--type-headline-md` 起，主结果用 `--type-headline-lg` 或 `--type-display-md`，均加 `tabular-nums`。
+- 圆角：控件 `--radius-default`（8px），卡片与菜单面板 `--radius-md`（12px），浮层 `--radius-lg`（16px），登录卡 `--radius-xl`。阴影只用 `--shadow-*`。
+- 控件高度只有 28/32/40px（40px 仅登录等独立表单）；lucide 图标只用 14/16/18/20，`strokeWidth={1.75}`；间距按 `--space-*` 的 4px 步进。
+- 不引入 Tailwind 和 Material Symbols；深色主题在全部界面迁移完成前不开放。
+- 产品名统一为「AI小组」（取代「宏昊化工」「宏昊 AI 工作台」），标志用 `design-system/assets/` 的黑金晶体标志；改名范围与不改的业务名称见 `design-system/IMPLEMENTATION.md` 第 9 节。
+- 只改表现层，不改业务逻辑、接口、路由、数据结构和文案含义（产品名除外）；不修改 `design-system/` 内的规范文件，缺口在汇报中列出。会议、待办类界面不在本次范围，不新建。
+- 每批改完运行 `node design-system/check-ui.mjs <改动文件>`（应为 0 处，例外按 IMPLEMENTATION.md 第 7 节标注），并照常完成本仓库的构建、前端检查与受影响消费者验证；汇报列出改动文件、对应参考页、自查输出和无法套用规范之处。
 
 ## 界面复用
 
