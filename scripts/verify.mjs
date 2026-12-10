@@ -8,7 +8,10 @@ import { acquireVerificationLock } from './verification-lock.mjs';
 
 const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
 assert.ok(nodeMajor === 24 && nodeMinor >= 16, 'Use Node.js 24.16+ (24.x); Node 24.15 has a Windows TCP stack corruption bug.');
-const { values } = parseArgs({ options: { scope: { type: 'string', default: 'all' }, 'base-ref': { type: 'string', default: 'origin/main' } } });
+const { values } = parseArgs({ options: { scope: { type: 'string', default: 'all' }, 'base-ref': { type: 'string', default: 'origin/main' }, 'api-workers': { type: 'string', default: '0' } } });
+// 0 keeps the serial run on honghao_test; N>0 runs pytest-xdist with one generated database per worker.
+const apiWorkers = Number(values['api-workers']);
+assert.ok(Number.isInteger(apiWorkers) && apiWorkers >= 0 && apiWorkers <= 16, '--api-workers must be an integer from 0 to 16');
 const scope = values.scope;
 assert.ok(process.env.npm_execpath, 'Run via npm run verify');
 const base = values['base-ref'];
@@ -54,7 +57,8 @@ if (scope !== 'frontend') {
   rmSync(junit, { force: true }); // An old successful report cannot satisfy this execution.
   mkdirSync('.scratch/t', { recursive: true });
   // Snapshot copies add native context paths; keep their Windows prefix short.
-  npm('test:api', ['-o', 'addopts=', '-q', ...apiFiles, '--basetemp', '.scratch/t/v', '--junitxml', junit]);
+  const parallel = apiWorkers ? ['-n', String(apiWorkers), '--dist', 'worksteal'] : [];
+  npm('test:api', ['-o', 'addopts=', '-q', ...parallel, ...apiFiles, '--basetemp', '.scratch/t/v', '--junitxml', junit]);
   run('uv', ['--cache-dir', '.uv-cache', 'run', '--locked', 'python', 'scripts/check-api-execution.py', '--collection', '.scratch/verify/collection.json', '--junit', junit, '--files', ...apiFiles]);
   npm('check:performance:results');
 }

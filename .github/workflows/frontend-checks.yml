@@ -153,7 +153,8 @@ jobs:
       - name: Prepare pinned native Harness for backend tests
         run: npm run test:api:prepare-native
       - name: Complete quality gate
-        run: npm run verify -- --base-ref "$QUALITY_BASE_REF"
+        # Backend tests run in pytest-xdist workers, each on its own generated test database.
+        run: npm run verify -- --base-ref "$QUALITY_BASE_REF" --api-workers 4
       - name: Collect safe synthetic test reports
         if: ${{ always() }}
         run: uv run --locked python scripts/ci/collect-reports.py

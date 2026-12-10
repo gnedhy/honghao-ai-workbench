@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi import FastAPI, Request
+from psycopg.conninfo import conninfo_to_dict
 from api.identity import IdentityStore, SESSION_COOKIE_NAME
 from api.postgres import transaction
 from api.research import ResearchStore, capture, enqueue, packed, digest, create_research_router
@@ -27,7 +28,7 @@ def test_growth_first_read_update_and_concurrent_permissions(departments,size):
     _,_,admin,store,left,right=departments
     identity=IdentityStore(store.url)
     with transaction(store.url) as db:
-        assert db.execute('SELECT current_database()').fetchone()[0]=='honghao_test'
+        assert db.execute('SELECT current_database()').fetchone()[0]==conninfo_to_dict(os.environ['HONGHAO_TEST_DATABASE_URL'])['dbname']
         base=json.loads(db.execute('SELECT formula FROM research_formulas WHERE id=%s',(FOREIGN,)).fetchone()[0])
         price=capture(db)['prices']['A']
     stock=Decimal(price['inventory_price'])/Decimal('0.8')
