@@ -18,3 +18,86 @@ dialog.drawer-panel--docked[class] { position: fixed; inset: 0 0 0 auto; z-index
 /* 320px 宽时描述只显示一行，卡片高度一致；完整描述见悬停提示。 */
 dialog.drawer-panel .skills-list .skills-row-text { min-width: 0; }
 dialog.drawer-panel .skills-list .skills-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* —— 侧栏正文卡片：与「会话详情」的 inspector-card 同一套外观 —— */
+/* 旧 .skill-detail 带有整块内边距；侧栏模式由标题栏与正文各自留白。 */
+dialog.drawer-panel.skill-detail { padding: 0; }
+dialog.drawer-panel > header:first-of-type + div:has(> .panel-card) { display: grid; align-content: start; gap: var(--space-3); }
+dialog.drawer-panel .panel-card {
+  min-width: 0; margin: 0; padding: var(--space-3) var(--space-3_5);
+  border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md);
+  background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card);
+}
+/* 卡片标题：label-lg；展开后与正文之间用细分隔线。 */
+dialog.drawer-panel .panel-card > summary,
+dialog.drawer-panel .panel-card > details > summary,
+dialog.drawer-panel .panel-card > h3 {
+  display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-sm); margin: 0; padding: 0;
+  font: var(--type-label-lg); color: rgb(var(--c-on-surface)); cursor: pointer; list-style: none;
+}
+dialog.drawer-panel .panel-card > h3 { cursor: default; }
+dialog.drawer-panel .panel-card summary::-webkit-details-marker { display: none; }
+dialog.drawer-panel .panel-card > summary::after {
+  content: ""; width: var(--space-1_5); height: var(--space-1_5); margin-left: auto; margin-right: var(--space-1);
+  border-right: 1.5px solid rgb(var(--c-on-surface-variant)); border-bottom: 1.5px solid rgb(var(--c-on-surface-variant));
+  transform: rotate(-45deg); transition: transform var(--motion-fast) var(--ease-out);
+}
+dialog.drawer-panel .panel-card[open] > summary::after { transform: rotate(45deg); }
+dialog.drawer-panel .panel-card > details > summary > svg { margin-left: auto; color: rgb(var(--c-on-surface-variant)); transition: transform var(--motion-fast) var(--ease-out); }
+dialog.drawer-panel .panel-card > details[open] > summary > svg { transform: rotate(90deg); }
+dialog.drawer-panel .panel-card[open] > summary,
+dialog.drawer-panel .panel-card > details[open] > summary,
+dialog.drawer-panel .panel-card > h3 { padding-bottom: var(--space-2); border-bottom: 1px solid rgb(var(--c-outline-variant) / .7); }
+dialog.drawer-panel .panel-card > h3 small { margin-left: auto; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-variant-numeric: tabular-nums; }
+
+/* 技能详情 */
+dialog.drawer-panel .skill-detail-heading { gap: var(--space-3); }
+dialog.drawer-panel .skill-detail-heading h2 { margin: 0 0 var(--space-0_5); font: var(--type-label-lg); }
+dialog.drawer-panel .skill-description { margin: var(--space-2_5) 0 0; padding-top: var(--space-2_5); border-top: 1px solid rgb(var(--c-outline-variant) / .7); font: var(--type-body-sm); line-height: 1.6; }
+dialog.drawer-panel .skills-detail-toggle { margin: 0; padding: 0; border: 0; }
+dialog.drawer-panel .skills-detail-toggle strong { font: var(--type-label-lg); }
+dialog.drawer-panel .skills-detail-toggle p { margin-top: var(--space-0_5); }
+dialog.drawer-panel .skill-requirements { margin: var(--space-2_5) 0 0; padding-top: var(--space-2_5); border-top: 1px solid rgb(var(--c-outline-variant) / .7); }
+dialog.drawer-panel .skill-instructions .message-body { margin-top: var(--space-2_5); font: var(--type-body-sm); }
+dialog.drawer-panel details.skill-package > ul { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+dialog.drawer-panel details.skill-package > ul > li { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-sm); font: var(--type-mono-sm); overflow-wrap: anywhere; }
+dialog.drawer-panel .skill-source { justify-self: start; padding-inline: var(--space-1); }
+dialog.drawer-panel .skill-detail-footer { margin: 0; padding: 0; border: 0; }
+
+/* MCP 连接详情 */
+dialog.drawer-panel .skills-heading.panel-card p { margin: var(--space-1_5) 0 0; }
+dialog.drawer-panel .mcp-heading h2 { margin: 0; }
+dialog.drawer-panel .mcp-tests,
+dialog.drawer-panel .mcp-tools { margin: 0; }
+dialog.drawer-panel .mcp-tests li { grid-template-columns: minmax(0, 1fr) auto 6ch; gap: var(--space-2); font: var(--type-body-sm); }
+dialog.drawer-panel .mcp-tools > p.skill-source { margin: var(--space-2) 0 var(--space-1); padding: 0; }
+dialog.drawer-panel .mcp-tools ul { margin: 0; padding: 0; list-style: none; }
+dialog.drawer-panel .mcp-tools li > div,
+dialog.drawer-panel .mcp-tools li summary { min-height: var(--control-sm); gap: var(--space-2); }
+/* 工具名是标识符：等宽、单行省略，不在单词中间折断。 */
+dialog.drawer-panel .mcp-tools li > div > span:first-child,
+dialog.drawer-panel .mcp-tools li summary > span:first-child { min-width: 0; overflow: hidden; font: var(--type-mono-sm); text-overflow: ellipsis; white-space: nowrap; }
+dialog.drawer-panel .mcp-tools .mcp-status { flex: none; font: var(--type-label-sm); }
+
+/* 标题栏右侧的小按钮（如「重新测试」），紧挨关闭按钮。 */
+dialog.drawer-panel > header:first-of-type > div:first-child { flex: 1; min-width: 0; }
+dialog.drawer-panel > header:first-of-type div:has(> h2) { display: flex; align-items: center; gap: var(--space-2); }
+dialog.drawer-panel .panel-title-action { height: var(--control-sm); margin-left: auto; padding: 0 var(--space-2_5); font: var(--type-label-sm); }
+/* 状态：与会话详情一致，用小圆点 + 文字，不用胶囊。 */
+dialog.drawer-panel .mcp-status { gap: var(--space-1_5); padding: 0; background: transparent; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
+dialog.drawer-panel .mcp-status > svg { display: none; }
+dialog.drawer-panel .mcp-status::before { content: ""; flex: none; width: var(--space-1_5); height: var(--space-1_5); border-radius: var(--radius-full); background: rgb(var(--c-outline)); }
+dialog.drawer-panel .mcp-status[data-tone=ok] { color: rgb(var(--c-on-success-container)); background: transparent; }
+dialog.drawer-panel .mcp-status[data-tone=ok]::before { background: rgb(var(--c-success)); }
+dialog.drawer-panel .mcp-status[data-tone=error] { color: rgb(var(--c-error)); background: transparent; }
+dialog.drawer-panel .mcp-status[data-tone=error]::before { background: rgb(var(--c-error)); }
+dialog.drawer-panel .panel-card > h3 > .mcp-status { margin-left: auto; }
+/* 信息行：标签左、值右。 */
+dialog.drawer-panel .panel-rows { display: grid; margin: var(--space-2) 0 0; }
+dialog.drawer-panel .panel-rows > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-sm); }
+dialog.drawer-panel .panel-rows > div + div { border-top: 1px solid rgb(var(--c-outline-variant) / .5); }
+dialog.drawer-panel .panel-rows dt { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
+dialog.drawer-panel .panel-rows dd { min-width: 0; margin: 0; font: var(--type-label-sm); font-variant-numeric: tabular-nums; text-align: right; }
+dialog.drawer-panel .mcp-overview > p { margin: var(--space-2) 0 0; color: rgb(var(--c-on-surface)); font: var(--type-body-sm); }
+dialog.drawer-panel .mcp-tests li { grid-template-columns: minmax(0, 1fr) auto 6ch; min-height: var(--control-sm); }
+dialog.drawer-panel .mcp-tests li > small { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }

@@ -64,12 +64,12 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
       ))}</div>
     )}
     {detail&&<Drawer panel title="技能详情" className="skill-detail" bodyClassName="skill-detail-body" restoreFocus={()=>opener.current?.isConnected&&!opener.current.disabled?opener.current:searchInput.current} busy={busy} onClose={()=>setDetail(null)}>
-      <section className="skill-detail-heading"><SkillIcon skill={detail}/><div><h2>{detail.title}</h2><span>{detail.adapted?'内置技能':detail.official?'OpenAI 官方':detail.project_id?'项目专用技能':'个人技能'}</span></div></section>
-      {detail.description&&<p className="skill-description">{detail.description}</p>}
-      <div className="skills-detail-toggle"><div><strong>在工作中使用</strong><p>{detail.builtin?'系统内置，按需使用。':'在工作中按需使用或手动选择。'}</p></div>{detail.builtin?<SkillStatus skill={detail}/>:<Switch aria-label="启用技能" aria-checked={detail.enabled} disabled={busy} onClick={()=>void change(!detail.enabled)}/>}</div>
-      {detail.requirements&&<p className="skill-requirements">{detail.requirements}</p>}
-      <details className="skill-instructions"><summary>技能说明</summary><Suspense fallback={<WorkbenchLoading local title="正在读取说明…"/>}><MessageBody content={detail.adapted?instructions.replace(/^\s*# [^\r\n]+(?:\r?\n|$)/,''):instructions} pending/></Suspense></details>
-      <details className="skill-package"><summary>包内文件 · {detail.files.length}</summary><ul>{detail.files.map(name=><li key={name}><FileText size={14} aria-hidden="true"/>{name}</li>)}</ul></details>
+      <section className="panel-card"><div className="skill-detail-heading"><SkillIcon skill={detail}/><div><h2>{detail.title}</h2><span>{detail.adapted?'内置技能':detail.official?'OpenAI 官方':detail.project_id?'项目专用技能':'个人技能'}</span></div></div>
+      {detail.description&&<p className="skill-description">{detail.description}</p>}</section>
+      <section className="panel-card"><div className="skills-detail-toggle"><div><strong>在工作中使用</strong><p>{detail.builtin?'系统内置，按需使用。':'在工作中按需使用或手动选择。'}</p></div>{detail.builtin?<SkillStatus skill={detail}/>:<Switch aria-label="启用技能" aria-checked={detail.enabled} disabled={busy} onClick={()=>void change(!detail.enabled)}/>}</div>
+      {detail.requirements&&<p className="skill-requirements">{detail.requirements}</p>}</section>
+      <details className="panel-card skill-instructions"><summary>技能说明</summary><Suspense fallback={<WorkbenchLoading local title="正在读取说明…"/>}><MessageBody content={detail.adapted?instructions.replace(/^\s*# [^\r\n]+(?:\r?\n|$)/,''):instructions} pending/></Suspense></details>
+      <details className="panel-card skill-package"><summary>包内文件 · {detail.files.length}</summary><ul>{detail.files.map(name=><li key={name}><FileText size={14} aria-hidden="true"/>{name}</li>)}</ul></details>
       {detail.source&&<a className="skill-source" href={detail.source} target="_blank" rel="noreferrer">{detail.adapted?'查看参考来源':'查看官方来源'}</a>}
       {error&&<PageState error>{error}</PageState>}
       {!detail.builtin&&!detail.official&&<footer className="skill-detail-footer"><button className="secondary-button" disabled={busy} onClick={()=>setRemove(true)}>移除技能</button></footer>}

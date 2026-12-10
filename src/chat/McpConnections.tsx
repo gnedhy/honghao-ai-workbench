@@ -132,24 +132,26 @@ function McpDiagnostics({owner}:{owner:string}) {
             <ChevronRight size={16} aria-hidden="true"/>
           </button>;
         })}</div>}
-    {detail && <Drawer panel title={detail.name + ' 连接详情'} className="skill-detail" onClose={() => setDetail(null)}>
-      <div className="skills-heading"><div className="mcp-heading"><h2><Status text={checking(detail) ? '检测中' : states[detail.state]}/></h2>
-          <button className="secondary-button" disabled={!!loading} onClick={() => run.current(detail.name)}>重新测试</button></div>
-        <p>{detail.message}</p><p>上次检测 {formatDateTime(detail.checked_at)}</p>
-      </div>
-      <section className="skill-package mcp-tests">
+    {detail && <Drawer panel title={detail.name + ' 连接详情'} className="skill-detail" onClose={() => setDetail(null)}
+      titleAction={<button className="secondary-button panel-title-action" disabled={!!loading} onClick={() => run.current(detail.name)}>重新测试</button>}>
+      <section className="panel-card mcp-overview"><h3>连接状态<Status text={checking(detail) ? '检测中' : states[detail.state]}/></h3>
+        <p>{detail.message}</p>
+        <dl className="panel-rows"><div><dt>上次检测</dt><dd>{formatDateTime(detail.checked_at)}</dd></div>
+          {detail.steps[0]?.detail && <div><dt>协议版本</dt><dd>{detail.steps[0].detail}</dd></div>}</dl>
+      </section>
+      <section className="panel-card skill-package mcp-tests">
         <details key={failed} open={!!failed}>
           <summary>连接测试<ChevronRight size={16} aria-hidden="true"/></summary>
           <ol>{detail.steps.map((step, index) => <li key={step.label} ref={failed === step.label ? failedRow : undefined} data-failed={step.status === '失败'}>
-            <span>{step.label}{step.detail && <small>{index === 0 && 'MCP 协议版本 '}{step.detail}</small>}</span>
+            <span>{step.label}{index > 0 && step.detail && <small>{step.detail}</small>}</span>
             <Status text={step.status}/><small>{step.ms !== undefined ? step.ms + ' ms' : '—'}</small>
           </li>)}</ol>
         </details>
       </section>
-      {!!detail.tool_checks?.length && <section className="skill-package mcp-tools"><h3>工具检测 <small>{detail.tool_checks.length} 项</small></h3>
+      {!!detail.tool_checks?.length && <section className="panel-card skill-package mcp-tools"><h3>工具检测 <small>{toolSummary(detail.tool_checks)}</small></h3>
         <p className="skill-source">完成只读实测的工具标为「调用通过」。</p>
         <ul>{detail.tool_checks.map(tool => {
-          const label = <><span>{tool.name}</span>{tool.reason && <ChevronRight size={14} aria-hidden="true"/>}<Status text={tool.status}/></>;
+          const label = <><span title={tool.name}>{tool.name}</span>{tool.reason && <ChevronRight size={14} aria-hidden="true"/>}<Status text={tool.status}/></>;
           return <li key={tool.name}>{tool.reason
             ? <details><summary>{label}</summary><p>{tool.reason}</p></details>
             : <div>{label}</div>}</li>;
@@ -157,4 +159,11 @@ function McpDiagnostics({owner}:{owner:string}) {
       </section>}
     </Drawer>}
   </>;
+}
+
+// 工具检测摘要：按结果计数，例如「1 调用通过 · 11 定义通过」。
+function toolSummary(checks: {status: string}[]) {
+  const counts = new Map<string, number>();
+  for (const check of checks) counts.set(check.status, (counts.get(check.status) ?? 0) + 1);
+  return [...counts].map(([status, count]) => `${count} ${status}`).join(' · ');
 }
