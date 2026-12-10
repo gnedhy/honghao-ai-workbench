@@ -1858,3 +1858,35 @@ dialog.settings-dialog:not([open]) { display: none; }
   .composer__toolbar .composer__project { flex: none; width: var(--control-md); padding: 0; justify-content: center; }
   .composer__toolbar .composer__project > span:not(.composer__project-icon) { display: none; }
 }
+
+/* 任务详情（会话区右侧栏）：与「会话详情」同一套卡片——标题行带摘要，信息为「标签左、值右」的行。 */
+.task-panel-detail { display: grid; gap: var(--space-3); }
+.task-detail-card, .task-panel-detail > .task-detail-fold {
+  min-width: 0; padding: var(--space-3) var(--space-3_5);
+  border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md);
+  background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card);
+}
+.task-detail-card__title { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-sm); margin: 0; font: var(--type-label-lg); color: rgb(var(--c-on-surface)); }
+.task-detail-card__title > :is(.task-status, small) { margin-left: auto; }
+.task-detail-card__title > small { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-variant-numeric: tabular-nums; }
+.task-detail-card .task-panel-detail-actions { display: grid; gap: var(--space-0_5); margin: var(--space-2) 0 0; padding-top: var(--space-1); border-top: 1px solid rgb(var(--c-outline-variant) / .7); }
+.task-detail-card .tool-action { padding-inline: var(--space-1); }
+.task-detail-card .tool-action small { white-space: normal; }
+.task-detail-card .task-panel-caption, .task-detail-card .page-state { margin: var(--space-2) 0 0; }
+.task-panel-detail .task-detail-fold > summary { min-height: var(--control-sm); font: var(--type-label-lg); }
+.task-panel-detail > .task-detail-fold[open] > summary { padding-bottom: var(--space-2); margin-bottom: var(--space-1); border-bottom: 1px solid rgb(var(--c-outline-variant) / .7); }
+/* 运行记录卡片内：运行详情、本次回复是卡片里的折叠行，用分隔线而不是再套卡片。 */
+.task-run-card > .task-detail-fold { margin-top: var(--space-2); padding-top: var(--space-1); border-top: 1px solid rgb(var(--c-outline-variant) / .7); }
+.task-run-card > .task-detail-fold > summary { font: var(--type-label-md); }
+.task-run-card > .task-detail-run-menu { margin-top: var(--space-2); }
+.task-run-card .page-state, .task-run-card > [role=status] { margin-top: var(--space-2); }
+.task-detail-rows { display: grid; margin: 0; }
+.task-detail-rows > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-sm); }
+.task-detail-rows > div + div { border-top: 1px solid rgb(var(--c-outline-variant) / .5); }
+.task-detail-rows dt { flex: none; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
+.task-detail-rows dd { min-width: 0; margin: 0; overflow: hidden; font: var(--type-label-sm); color: rgb(var(--c-on-surface)); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+/* 任务目标：小标题与复制按钮同一行。 */
+.task-panel-detail .task-detail-objective { display: flex; align-items: center; min-height: var(--control-sm); margin: var(--space-2) 0 0; padding-top: var(--space-1); border-top: 1px solid rgb(var(--c-outline-variant) / .5); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
+.task-detail-objective + .message-body, .task-detail-objective ~ * .message-body { position: relative; }
+.task-panel-detail .task-detail-objective ~ .message-body .message-body__actions,
+.task-panel-detail .task-detail-objective ~ * .message-body__actions { position: absolute; top: calc(-1 * var(--control-sm)); right: 0; margin: 0; }

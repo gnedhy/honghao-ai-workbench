@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "会话区侧栏内容统一为「会话详情」卡片写法：技能详情、MCP 连接详情、任务详情改为独立卡片，标题行带摘要，信息为标签左、值右的行，状态用圆点加文字；MCP「重新测试」移到标题栏，工具检测给出结果汇总，工具名单行省略可悬停查看；任务详情新增运行记录卡片，开始任务不可用的原因写在按钮下方。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "src/chat/McpConnections.tsx",
+    "src/chat/Skills.tsx",
+    "src/components/DrawerPanel.css",
+    "src/styles.css",
+    "src/tasks/TaskDetails.tsx"
+  ],
+  "consumers": [
+    "src/chat/Skills.tsx",
+    "src/chat/McpConnections.tsx",
+    "src/screens/TaskBoardScreen.tsx"
+  ],
+  "permissions": "不改变任何权限，只调整表现层结构与样式。",
+  "data": "不读写业务数据。",
+  "lifecycle": "侧栏打开、展开与关闭行为不变。",
+  "exits": "原有的关闭、返回与错误提示保持不变。",
+  "compatibility": "无数据库迁移；工作台内的侧栏与弹窗不受影响。",
+  "recovery": "回滚到 7dcd5cb 对应程序即可，无需处理数据。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-acceptance-busy-task-selection-and-actor",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      },
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}
