@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "技能详情的「技能说明」不再在侧栏内展开全文，改为一行 SKILL.md 入口，点击用资料预览同款弹窗阅读（可全屏）；会话区侧栏正文预留细滚动条位置，内容变长时宽度不再跳动。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/Skills.tsx",
+    "src/chat/skills.css",
+    "src/components/DrawerPanel.css"
+  ],
+  "consumers": [
+    "src/chat/Skills.tsx"
+  ],
+  "permissions": "不改变任何权限；说明内容沿用技能详情已读取的数据。",
+  "data": "不读写业务数据。",
+  "lifecycle": "点击技能说明打开预览弹窗，关闭后回到技能详情并恢复焦点。",
+  "exits": "按 Esc 或关闭按钮关闭预览；技能详情保持打开。",
+  "compatibility": "无数据库迁移；工作台不受影响。",
+  "recovery": "回滚到 bb1c536 对应程序即可，无需处理数据。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

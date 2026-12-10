@@ -17,6 +17,7 @@ import type {Project} from '../types';
 import MessageBody from './LazyMessageBody';
 import {PluginActions,PluginCount,PluginSlots,usePluginSlots} from './pluginSlots';
 import './skills.css';
+import './workspaceFiles.css';
 
 export type Skill={id:string;title:string;project_id:string|null;revision:number;enabled:boolean;official?:boolean;builtin?:boolean;adapted?:boolean;description?:string;requirements?:string;source?:string;icon_url?:string;slug?:string};
 type Detail=Skill&{content:string;files:string[]};
@@ -38,6 +39,8 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
   const perform=async(action:()=>Promise<void>)=>{if(working.current)return;working.current=true;setBusy(true);setError('');try{await action();}catch(reason){setError(reason instanceof Error?reason.message:'操作失败，请重试');}finally{working.current=false;setBusy(false);}};
   const change=(enabled:boolean|null)=>perform(async()=>{if(!detail)return;await fetchJson<void>('/api/skills/'+detail.id,workspaceJson('PATCH', {revision:detail.revision,enabled}, owner));if(enabled===null)opener.current=null;setDetail(enabled===null?null:{...detail,enabled,revision:detail.revision+1});setRemove(false);setReload(v=>v+1);});
   const instructions=detail?.content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,'')??'';
+  // 技能说明（SKILL.md）用文件预览弹窗阅读；换技能或关闭详情时收起。
+  const [reading,setReading]=useState<string|null>(null);
   const creator=rows.find(row=>row.slug==='skill-creator'&&row.enabled);
   const visible=rows.filter(row=>(!onPick||row.enabled)&&row.title.toLowerCase().includes(search.toLowerCase()));
   const inPluginPage=Boolean(usePluginSlots());
@@ -68,11 +71,14 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
       {detail.description&&<p className="skill-description">{detail.description}</p>}</section>
       <section className="panel-card"><div className="skills-detail-toggle"><div><strong>在工作中使用</strong><p>{detail.builtin?'系统内置，按需使用。':'在工作中按需使用或手动选择。'}</p></div>{detail.builtin?<SkillStatus skill={detail}/>:<Switch aria-label="启用技能" aria-checked={detail.enabled} disabled={busy} onClick={()=>void change(!detail.enabled)}/>}</div>
       {detail.requirements&&<p className="skill-requirements">{detail.requirements}</p>}</section>
-      <details className="panel-card skill-instructions"><summary>技能说明</summary><Suspense fallback={<WorkbenchLoading local title="正在读取说明…"/>}><MessageBody content={detail.adapted?instructions.replace(/^\s*# [^\r\n]+(?:\r?\n|$)/,''):instructions} pending/></Suspense></details>
+      <section className="panel-card skill-readme"><button type="button" className="skill-readme__open" aria-haspopup="dialog" onClick={()=>setReading(detail.id)}><FileText size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>技能说明</strong><small>SKILL.md</small></span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button></section>
       <details className="panel-card skill-package"><summary>包内文件 · {detail.files.length}</summary><ul>{detail.files.map(name=><li key={name}><FileText size={14} aria-hidden="true"/>{name}</li>)}</ul></details>
       {detail.source&&<a className="skill-source" href={detail.source} target="_blank" rel="noreferrer">{detail.adapted?'查看参考来源':'查看官方来源'}</a>}
       {error&&<PageState error>{error}</PageState>}
       {!detail.builtin&&!detail.official&&<footer className="skill-detail-footer"><button className="secondary-button" disabled={busy} onClick={()=>setRemove(true)}>移除技能</button></footer>}
+    </Drawer>}
+    {detail&&reading===detail.id&&<Drawer expandable title="SKILL.md" label={detail.title} className="file-reader skill-reader" closeLabel="关闭预览" onClose={()=>setReading(null)}>
+      <div className="skill-reader__body"><Suspense fallback={<WorkbenchLoading local title="正在读取说明…"/>}><MessageBody content={detail.adapted?instructions.replace(/^\s*# [^\r\n]+(?:\r?\n|$)/,''):instructions} pending/></Suspense></div>
     </Drawer>}
     {remove&&detail&&<DiscardChangesDialog title="移除这个技能？" description="后续工作将无法使用它，正在使用它的运行会停止；已有运行记录保留。" confirmLabel="移除" cancelLabel="取消" disabled={busy} onCancel={()=>setRemove(false)} onDiscard={()=>void change(null)}/>}
   </>;
