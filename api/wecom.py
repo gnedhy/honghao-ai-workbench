@@ -33,9 +33,6 @@ API_BASE = "https://qyapi.weixin.qq.com"
 AUTHORIZE_URL = "https://open.weixin.qq.com/connect/oauth2/authorize"
 STATE_TTL_SECONDS = 10 * 60
 STATE_COOKIE_NAME = "honghao_wecom_state"
-# 这台设备已经请成员授权过头像：之后的登录走静默授权，不再每次弹确认页。
-AVATAR_ASKED_COOKIE_NAME = "honghao_wecom_avatar_asked"
-AVATAR_ASKED_TTL_SECONDS = 365 * 24 * 3600
 AVATAR_HOSTS = ("qpic.cn", "qlogo.cn", "weixin.qq.com")
 AVATAR_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
 AVATAR_MAX_BYTES = 512 * 1024

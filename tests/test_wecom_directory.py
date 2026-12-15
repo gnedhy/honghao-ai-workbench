@@ -235,9 +235,10 @@ def test_avatar_after_member_consent(tmp_path, fake):
     with authenticated_client(settings) as client:
         client.post("/api/admin/directory/sync", json={})
         with TestClient(create_app(settings)) as member:
-            # 这台设备第一次进入：请成员手动授权，并记下已经问过。
-            first = member.get("/api/auth/wecom/start", follow_redirects=False)
-            assert "scope=snsapi_privateinfo" in first.headers["location"] and wecom.AVATAR_ASKED_COOKIE_NAME in first.headers["set-cookie"]
+            # 进入时一律静默授权；本人点「同步头像」才走手动授权。
+            assert "scope=snsapi_base" in member.get("/api/auth/wecom/start", follow_redirects=False).headers["location"]
+            first = member.get("/api/auth/wecom/start", params={"avatar": "1"}, follow_redirects=False)
+            assert "scope=snsapi_privateinfo" in first.headers["location"]
             state = httpx.URL(first.headers["location"].split("#")[0]).params["state"]
             fake.codes["agreed"] = {"userid": "zhang", "user_ticket": "ticket-1"}
             assert member.get("/api/auth/wecom/callback", params={"code": "agreed", "state": state}, follow_redirects=False).status_code == 303
@@ -245,9 +246,6 @@ def test_avatar_after_member_consent(tmp_path, fake):
             assert me["avatar_version"]
             picture = member.get(f"/api/users/{me['id']}/avatar")
             assert picture.status_code == 200 and picture.content == b"\x89PNG-avatar" and picture.headers["content-type"] == "image/png"
-            # 之后静默授权；本人主动同步头像时再走一次手动授权。
-            assert "scope=snsapi_base" in member.get("/api/auth/wecom/start", follow_redirects=False).headers["location"]
-            assert "scope=snsapi_privateinfo" in member.get("/api/auth/wecom/start", params={"avatar": "1"}, follow_redirects=False).headers["location"]
         assert client.get(f"/api/users/{me['id']}/avatar").status_code == 200
         assert client.get(f"/api/users/{client.get('/api/me').json()['id']}/avatar").status_code == 404
         with TestClient(create_app(settings)) as stranger:
@@ -255,7 +253,7 @@ def test_avatar_after_member_consent(tmp_path, fake):
         # 没同意、头像地址不是腾讯域名或取图失败：照常登录，只是没有头像。
         fake.avatar_url = "http://169.254.169.254/latest/0"
         with TestClient(create_app(settings)) as member:
-            start = member.get("/api/auth/wecom/start", follow_redirects=False)
+            start = member.get("/api/auth/wecom/start", params={"avatar": "1"}, follow_redirects=False)
             state = httpx.URL(start.headers["location"].split("#")[0]).params["state"]
             fake.codes["other"] = {"userid": "xiao@hh", "user_ticket": "ticket-2"}
             assert member.get("/api/auth/wecom/callback", params={"code": "other", "state": state}, follow_redirects=False).status_code == 303

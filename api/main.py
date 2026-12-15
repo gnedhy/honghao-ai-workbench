@@ -776,18 +776,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         return response
 
     @app.get("/api/auth/wecom/start")
-    def wecom_start(request: Request, next: str = "/", avatar: bool = False) -> RedirectResponse:
+    def wecom_start(next: str = "/", avatar: bool = False) -> RedirectResponse:
         config = directory.config
         if config is None:
             raise HTTPException(status_code=404, detail="企业微信登录未启用")
         nonce = wecom.secrets.token_hex(16)
-        # 这台设备第一次进入（或本人主动要更新头像）时请成员手动授权一次，同意后才能取到头像；之后都走静默授权。
-        private = avatar or request.cookies.get(wecom.AVATAR_ASKED_COOKIE_NAME) is None
-        response = RedirectResponse(config.authorize_url(nonce, private=private), status_code=302)
-        if private:
-            # 先记下已经问过：成员在授权页点了拒绝或关掉页面，下次打开也能照常静默登录。
-            response.set_cookie(wecom.AVATAR_ASKED_COOKIE_NAME, "1", max_age=wecom.AVATAR_ASKED_TTL_SECONDS,
-                                httponly=True, samesite="lax", secure=config.secure_cookies, path="/api/auth/wecom")
+        # 进入时一律静默授权，不取头像；本人在「我的账号」点「同步头像」时才走手动授权。
+        response = RedirectResponse(config.authorize_url(nonce, private=avatar), status_code=302)
         # Lax：从企业微信授权页跳回来时浏览器要带上它。
         response.set_cookie(wecom.STATE_COOKIE_NAME, config.sign_state(next, nonce), max_age=wecom.STATE_TTL_SECONDS,
                             httponly=True, samesite="lax", secure=config.secure_cookies, path="/api/auth/wecom")
