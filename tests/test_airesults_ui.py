@@ -26,7 +26,7 @@ BASE = "/api/workbenches/airesults"
 def test_browser_airesults_submission(tmp_path, monkeypatch):
     # 期次阶段只看时间：固定在 12 月期征集中的一天，结果不随运行日期变化。
     monkeypatch.setattr(airesults, "_now", lambda: datetime(2026, 12, 10, 2, 0, tzinfo=UTC))
-    settings = Settings.from_data_dir(tmp_path / "data", workbench_modes=dict(default_workbench_modes(), airesults="active"))
+    settings = Settings.from_data_dir(tmp_path / "data", workbench_modes=dict(default_workbench_modes(), management="off", procurement="off", research="off", sales="off", airesults="active"))
     picture = io.BytesIO()
     Image.new("RGB", (8, 8), "white").save(picture, "PNG")
     with authenticated_client(settings) as admin:
@@ -54,7 +54,7 @@ def test_browser_airesults_submission(tmp_path, monkeypatch):
                 assert result.returncode == 0, stderr
                 evidence = json.loads(result.stdout)
                 print(result.stdout)
-                assert [row["name"] for row in evidence] == ["member-lands-on-form-saves-draft-and-submits", "manage-page-only-in-reviewer-sidebar"]
+                assert [row["name"] for row in evidence] == ["member-lands-on-form-saves-draft-and-submits", "manage-page-only-in-reviewer-sidebar", "settings-lists-only-running-workbenches"]
                 assert all(row["status"] == "passed" for row in evidence)
             finally:
                 server.should_exit = True

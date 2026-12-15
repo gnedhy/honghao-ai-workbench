@@ -72,6 +72,8 @@ export const workbenchPages={
  airesults:[{id:"overview",icon:LayoutDashboard},{id:"cases",icon:Library},{id:"submit",icon:PenLine},{id:"manage",icon:ClipboardList}],
 } as const;
 export const workbenchLabels={management:"总经办工作台",procurement:"采购工作台",research:"研发工作台",sales:"销售工作台",airesults:"AI成果共享"} as const;
+/** 2026-12 起正式服务器只用 AI成果共享；这些工作台保留代码与数据，关闭时不在设置里列出 */
+export const RETIRED_WORKBENCHES:readonly WorkbenchId[]=["management","procurement","research","sales"];
 export const workbenchSettings=workbenches.map(item=>({id:item.id,label:workbenchLabels[item.id],description:item.id==="management"?"成本经营分析":item.title}));
 export function procurementNavigationPage(page:ProcurementPage) {return page==="updates"?"materials":page==="history"?"batches":page;}
 export function workbenchContext(id:WorkbenchId,pages:{procurement:ProcurementPage;research:ResearchPage;sales:SalesPage;airesults:AiresultsPage}) {

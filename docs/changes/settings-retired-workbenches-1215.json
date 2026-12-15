@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "设置「模块与工作台 → 工作台」不再列出已暂停且处于关闭状态的总经办、采购、研发、销售工作台；正式服务器只用 AI成果共享。",
+  "modules": [
+    "management",
+    "airesults"
+  ],
+  "files": [
+    "src/components/SettingsDialog.tsx",
+    "src/workbenchRegistry.ts"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不变。只影响管理员设置里工作台列表的显示，接口与授权检查不变。",
+  "data": "不变。四个工作台的代码、数据和设置记录保留。",
+  "lifecycle": "已暂停工作台在当前和待生效状态都是关闭时隐藏；若被打开（含待重启），照常显示，可再关闭。",
+  "exits": "无新增退出路径。",
+  "compatibility": "工作台接口仍返回全部五项；首页和侧栏切换菜单本就只列启用的工作台。",
+  "recovery": "从 RETIRED_WORKBENCHES 去掉对应 id 即恢复在设置中显示；或回退到上一版本。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "settings-lists-only-running-workbenches",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

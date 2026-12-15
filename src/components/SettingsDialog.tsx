@@ -4,7 +4,7 @@ import {aiScopes,mcpScopes} from '../moduleAccess';
 import {PersonalizationSettingsPanel} from '../personalization/Personalization';
 import {AIConfigSettings} from './AIConfigSettings';
 import type {ChangelogEntry} from './Changelog';
-import { sectionNavigation, workbenchSettings, workbenchLabels } from "../workbenchRegistry";
+import { RETIRED_WORKBENCHES, sectionNavigation, workbenchSettings, workbenchLabels } from "../workbenchRegistry";
 import {EmptyState, PageState, WorkbenchLoading} from "./WorkbenchLayout";
 import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMenus";
 import { Switch } from "./Switch";
@@ -623,7 +623,13 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
   const environment = serviceEnvironment ?? adminModuleSettings?.environment ?? null;
   const pendingCount = adminModuleSettings ? [...adminModuleSettings.modules, ...adminModuleSettings.workbenches].filter((item) => item.current_mode !== item.pending_mode).length : 0;
   const visibleModules = MODULE_OPTIONS.filter((item) => isAdmin || (moduleRegistryState === "ready" && moduleStatuses.some((module) => module.id === item.id && module.mode === "active")));
-  const visibleWorkbenches = WORKBENCH_OPTIONS.filter((item) => isAdmin || (workbenchRegistryState === "ready" && visibleModules.some((module) => module.id === "workbench") && workbenchStatuses.some((workbench) => workbench.id === item.id && workbench.mode === "active")));
+  const retiredOff = (id: WorkbenchId) => {
+    if (!RETIRED_WORKBENCHES.includes(id) || selected.includes(id)) return false;
+    const managed = adminModuleSettings?.workbenches.find((workbench) => workbench.id === id);
+    const current = managed?.current_mode ?? workbenchStatuses.find((workbench) => workbench.id === id)?.mode ?? "off";
+    return current === "off" && (managed?.pending_mode ?? current) === "off";
+  };
+  const visibleWorkbenches = WORKBENCH_OPTIONS.filter((item) => isAdmin ? !retiredOff(item.id) : (workbenchRegistryState === "ready" && visibleModules.some((module) => module.id === "workbench") && workbenchStatuses.some((workbench) => workbench.id === item.id && workbench.mode === "active")));
   // 只统计设置里列出的模块，避免把已隐藏的自动化也算进去。
   const enabledCount = moduleStatuses.filter((module) => MODULE_OPTIONS.some(item => item.id === module.id) && (isAdmin ? module.mode !== "off" : module.mode === "active")).length;
   const modeLabel = (mode: ModuleMode) => mode === "active" ? "启用" : mode === "prototype" ? "原型" : "关闭";
