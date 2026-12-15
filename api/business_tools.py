@@ -11,7 +11,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from psycopg.types.json import Jsonb
 from fastapi import HTTPException
-from api import business_analysis, business_sources, mcp_business
+from api import airesults_reads, business_analysis, business_sources, mcp_business
 from api.database import WorkspaceAccessError, _actor
 from api.identity import IdentityStore
 from api.postgres import transaction
@@ -32,6 +32,7 @@ TOOLS=[{'type':'function','name':'business_query',
 
 
 WORKBENCH_SCOPES = ('procurement', 'research', 'sales')
+AIRESULTS = airesults_reads.SCOPE
 ACCESS_DENIED = '当前账号没有该业务范围的查看权限。'
 ACCESS_CHANGED = '当前账号无权读取此范围，或来源权限已变化。'
 ANALYSIS_GUIDE = {
@@ -43,7 +44,7 @@ ANALYSIS_GUIDE = {
 
 def available_scopes(settings, db, actor):
     scopes = []
-    for scope in (*WORKBENCH_SCOPES, *mcp_business.READS):
+    for scope in (*WORKBENCH_SCOPES, AIRESULTS, *mcp_business.READS):
         active = (mcp_business.enabled(settings) if scope in mcp_business.READS else
                   settings.module_modes.get('workbench') == 'active' and settings.workbench_modes.get(scope) == 'active')
         if active:
@@ -57,7 +58,7 @@ def available_scopes(settings, db, actor):
 
 def definitions(mcp_enabled, scopes=None, explore=False):
     if scopes is None:
-        scopes = (*WORKBENCH_SCOPES, *(mcp_business.READS if mcp_enabled else ()))
+        scopes = (*WORKBENCH_SCOPES, AIRESULTS, *(mcp_business.READS if mcp_enabled else ()))
     if not scopes:
         return []
     base = TOOLS[0]
@@ -75,21 +76,41 @@ def definitions(mcp_enabled, scopes=None, explore=False):
                 resources.add('price_changes')
             if scope == 'research':
                 resources.update(props['resource']['enum'])
+        elif scope == AIRESULTS:
+            resources.update(airesults_reads.RESOURCES)
+            guides.append(airesults_reads.GUIDE)
         elif scope in mcp_business.READS:
             resources.update(('tools', *mcp_business.READS[scope]))
             guides.append(mcp_business.GUIDES[scope])
     props['scope'] = {'type':'string', 'enum':list(scopes)}
     props['resource'] = {'type':'string','enum':sorted(resources),
                          'description':'按所选来源的说明选择资源。列表用于查找明细。'}
+    airesults = AIRESULTS in scopes
     if 'research' in scopes:
-        props['department'] = {**props['department'], 'description':'研发产品 list、product_summary、analysis 可按授权部门全称收窄。'}
+        props['department'] = {**props['department'], 'description':'研发产品 list、product_summary、analysis 可按授权部门全称收窄。'
+                               + (' airesults cases 按部门或中心名称筛选。' if airesults else '')}
         props['group_by'] = {'type':'string','enum':['owner','department'],'description':'研发 analysis 的分组维度。'}
+    elif airesults:
+        props['department'] = {'type':'string','maxLength':200,'description':'airesults cases 按部门或中心名称筛选。'}
     else:
         props.pop('department')
     if set(scopes).intersection(WORKBENCH_SCOPES):
-        props['limit'] = {'type':'integer','minimum':1,'maximum':20,'description':'汇总返回的排名数，默认 5，不限制统计范围。'}
+        props['limit'] = {'type':'integer','minimum':1,'maximum':20,'description':'汇总返回的排名数，默认 5，不限制统计范围。'
+                          + (' airesults cases 为每页条数、overview 为各排行条数，默认 10。' if airesults else '')}
     else:
-        props = {key: props[key] for key in ('scope','resource')}
+        keep = ('scope','resource','id','search','page','department') if airesults else ('scope','resource')
+        props = {key: props[key] for key in keep if key in props}
+        if airesults:
+            props['limit'] = {'type':'integer','minimum':1,'maximum':20,'description':'airesults cases 为每页条数、overview 为各排行条数，默认 10。'}
+    if airesults:
+        props['period'] = {'type':'string','maxLength':7,'description':'airesults cases 的期次 YYYY-MM；latest 为最近一个已公布期次。'}
+        props['main_kind'] = {'type':'string','enum':list(airesults_reads.KINDS),'description':'airesults cases 的主类型：'
+                              + '、'.join(f'{k} {v}' for k,v in airesults_reads.KINDS.items())}
+        props['tier'] = {'type':'integer','minimum':1,'maximum':3,'description':'airesults cases 的获奖档位：1 一档、2 二档、3 三档。'}
+        props['awarded'] = {'type':'boolean','description':'airesults cases 只看获奖（任一档位）。'}
+        props['recommended'] = {'type':'boolean','description':'airesults cases 只看评审推荐借鉴的案例。'}
+        props['search'] = {**props['search'], 'description':props['search']['description']+' airesults cases 按名称、提报人或成效关键词筛选。'}
+        props['id'] = {**props['id'], 'description':props['id']['description']+' airesults case 使用 cases 返回的 id。'}
     if set(scopes).intersection(mcp_business.READS):
         props['arguments'] = {'type':'object', 'description':'当前 MCP 工具的原生参数，按 tools 给出的字段填写。'}
         guides.append('tools 列出当前连接的只读资源和参数。coverage 为 partial 或 unknown 时，不能从样本推断全量。')
@@ -180,6 +201,8 @@ def product_costs(record):
 
 def read(settings,actor,query):
     """Keep business authorization, projections, versions and calculations in their owners."""
+    if query.scope==AIRESULTS:
+        return airesults_reads.read(settings,actor,query)
     url=settings.database_url
     if settings.module_modes['workbench']!='active' or settings.workbench_modes[query.scope]!='active':
         raise WorkspaceAccessError('业务工作台尚未启用')
@@ -392,6 +415,8 @@ def execute(controller,run,config,name,arguments,deadline):
             if set(arguments) != {'scope','resource','arguments'} or not isinstance(arguments['arguments'],dict) or 'scope' in arguments['arguments']:
                 return invalid('探索参数无效：外层恰有 scope、resource 和 arguments；分组用 arguments.group_by 数组，部门等条件放在 arguments.filters。')
             query=business_explore.Query.model_validate(dict(scope=arguments['scope'], **arguments['arguments']))
+        elif isinstance(arguments,dict) and arguments.get('scope')==AIRESULTS:
+            query=airesults_reads.Query.model_validate(arguments)
         else:
             query=Query.model_validate(arguments)
     except ValidationError as error:

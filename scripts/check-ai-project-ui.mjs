@@ -345,7 +345,7 @@ try{
     await detail.getByLabel('查看任务运行',{exact:true}).click();await page.keyboard.press('Escape');assert.equal(await detail.isVisible(),true);
     await detail.getByLabel('查看任务运行',{exact:true}).click();await detail.locator('.task-detail-run-menu button[data-option]').last().click();
     await detail.getByRole('heading',{name:'合成排班表',exact:true}).waitFor({state:'hidden'});
-    assert.equal(await detail.getByRole('button',{name:'验收通过',exact:true}).isDisabled(),true,'An older result cannot approve the latest task');
+    assert.equal(await detail.getByRole('button',{name:'验收此结果',exact:true}).isDisabled(),true,'An older result cannot approve the latest task');
     await detail.getByLabel('查看任务运行',{exact:true}).click();await detail.locator('.task-detail-run-menu button[data-option]').first().click();
     await detail.getByRole('heading',{name:'合成排班表',exact:true}).waitFor();
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();await detail.waitFor({state:'hidden'});
@@ -360,12 +360,12 @@ try{
     await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{}))));
     await page.waitForFunction(()=>{const button=document.querySelector('.task-panel-detail .tool-action');return button&&!button.disabled;});
     assert.ok(await reviewCard.evaluate(node=>node.getBoundingClientRect().bottom<=node.parentElement.getBoundingClientRect().bottom),'Desktop review column must show at least one complete card including its actions');
-    assert.equal(await reviewCard.getByRole('button',{name:'继续修改',exact:true}).count(),1);
+    assert.equal(await reviewCard.getByRole('button',{name:'继续修改',exact:true}).count(),0);assert.equal(await detail.getByRole('button',{name:'继续修改',exact:true}).count(),1);
     await page.screenshot({path:output+'/1440-task-awaiting-acceptance.png',fullPage:true});
     let releaseAcceptance,acceptanceCaptured,acceptances=0;
     const acceptanceGate=new Promise(resolve=>{releaseAcceptance=resolve;});const acceptanceCapture=new Promise(resolve=>{acceptanceCaptured=resolve;});
     await page.route('**/api/tasks/*/acceptance',async route=>{acceptances++;assert.equal((await route.fetch()).status(),200);acceptanceCaptured();await acceptanceGate;return route.abort('connectionclosed');});
-    await detail.getByRole('button',{name:'验收通过',exact:true}).click();await acceptanceCapture;
+    await detail.getByRole('button',{name:'验收此结果',exact:true}).click();await acceptanceCapture;
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();assert.equal(await detail.isVisible(),true,'Unconfirmed acceptance must keep its detail mounted');
     releaseAcceptance();await detail.getByRole('button',{name:'延伸任务',exact:true}).waitFor();
     await page.waitForFunction(()=>!document.querySelector('.task-panel-detail .tool-action')?.disabled);
@@ -378,7 +378,8 @@ try{
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();
     const completedCard=page.locator('.status-completed .task-card');
     assert.equal(await completedCard.getByRole('button',{name:'继续工作',exact:true}).count(),0);
-    await completedCard.getByRole('button',{name:'延伸任务',exact:true}).click();
+    assert.equal(await completedCard.getByRole('button',{name:'延伸任务',exact:true}).count(),0);
+    await completedCard.getByRole('button',{name:'查看结果',exact:true}).click();await detail.getByRole('button',{name:'延伸任务',exact:true}).click();
     await page.getByLabel('输入工作要求',{exact:true}).fill('LONG H05 task panel stop');await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
     await page.locator('.composer').getByRole('button',{name:'停止执行',exact:true}).waitFor();
     await nav('任务面板');await page.locator('.task-panel .status-running .task-card').waitFor();
@@ -388,7 +389,8 @@ try{
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();
     let releasePanelStop,capturedPanelStop;const stopGate=new Promise(resolve=>{releasePanelStop=resolve;});const stopCaptured=new Promise(resolve=>{capturedPanelStop=resolve;});
     await page.route('**/api/conversations/*/executions/*/stop',async route=>{const response=await route.fetch();capturedPanelStop();await stopGate;await route.fulfill({response});});
-    await runningCard.getByRole('button',{name:'停止任务',exact:true}).click();await stopCaptured;
+    assert.equal(await runningCard.getByRole('button',{name:'停止任务',exact:true}).count(),0);
+    await runningCard.getByRole('button',{name:'查看进度',exact:true}).click();await detail.getByRole('button',{name:'停止任务',exact:true}).click();await stopCaptured;
     assert.equal(await detail.getByRole('button',{name:'正在停止…',exact:true}).isDisabled(),true);
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();assert.equal(await detail.isVisible(),true,'Pending stop receipt must keep its task context mounted');
     releasePanelStop();await page.unroute('**/api/conversations/*/executions/*/stop');
@@ -788,7 +790,7 @@ try{
     await page.reload();await page.locator('.sidebar__brand').waitFor();await nav('任务面板');
     await page.route('**/api/conversations/*/messages/*/execution',route=>route.fulfill({status:404,json:{detail:'Synthetic single execution missing'}}));
     await page.getByRole('button',{name:`查看任务：${current.title??current.objective}`,exact:true}).click();
-    const detail=page.locator('.task-panel-detail');await detail.getByRole('button',{name:'验收通过',exact:true}).waitFor();
+    const detail=page.locator('.task-panel-detail');await detail.getByRole('button',{name:'验收此结果',exact:true}).waitFor();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await detail.locator('h2').textContent(),current.title??current.objective,'A single execution 404 must not clear all tasks');
     await page.unroute('**/api/conversations/*/messages/*/execution');
@@ -803,7 +805,7 @@ try{
     let release,accepted;let gate=new Promise(resolve=>{release=resolve;});let captured=new Promise(resolve=>{accepted=resolve;});
     await page.route('**/api/tasks/*/acceptance',async route=>{const response=await route.fetch();assert.equal(response.status(),200);accepted();await gate;return route.fulfill({response});});
     try{
-      await detail.getByRole('button',{name:'验收通过',exact:true}).click();await captured;
+      await detail.getByRole('button',{name:'验收此结果',exact:true}).click();await captured;
       await page.getByLabel('选择运行记录任务',{exact:true}).click();await page.getByRole('button',{name:alternative.title??alternative.objective,exact:true}).click();
       assert.equal(await detail.locator('h2').textContent(),current.title??current.objective,'An unconfirmed acceptance must prevent selecting another task');
       await archive(receipt.conversation.title);
@@ -820,11 +822,11 @@ try{
     assert.equal((await context.request.post(origin+otherExecution,{data:{}})).status(),200);
     await page.waitForFunction(async path=>{const reply=await fetch(path);return reply.ok&&(await reply.json())?.phase==='ended';},'/'+otherExecution);
     await page.route('**/api/conversations/*/messages/*/execution',async route=>{assert.equal(route.request().headers()['x-workspace-actor'],actor);return route.continue();});
-    await page.reload();await page.locator('.sidebar__brand').waitFor();await nav('任务面板');await page.getByRole('button',{name:'打开右侧工具栏',exact:true}).click();await detail.getByRole('button',{name:'验收通过',exact:true}).waitFor();
+    await page.reload();await page.locator('.sidebar__brand').waitFor();await nav('任务面板');await page.getByRole('button',{name:'打开右侧工具栏',exact:true}).click();await detail.getByRole('button',{name:'验收此结果',exact:true}).waitFor();
     gate=new Promise(resolve=>{release=resolve;});captured=new Promise(resolve=>{accepted=resolve;});
     await page.route('**/api/tasks/*/acceptance',async route=>{const response=await route.fetch();assert.equal(response.status(),200);accepted();await gate;return route.fulfill({response});});
     try{
-      await detail.getByRole('button',{name:'验收通过',exact:true}).click();await captured;await archive(other.conversation.title);
+      await detail.getByRole('button',{name:'验收此结果',exact:true}).click();await captured;await archive(other.conversation.title);
       assert.equal((await get('api/conversations')).find(row=>row.id===other.conversation.id).archived,false,'Implicit selection must also protect its unconfirmed receipt');assert.equal(archiveRequests,1);assert.equal(await detail.locator('h2').textContent(),alternative.title??alternative.objective);assert.equal((await get('api/tasks')).length,1);
     }finally{release();}
     await detail.getByRole('button',{name:'延伸任务',exact:true}).waitFor();await page.unroute('**/api/tasks/*/acceptance');await archive(other.conversation.title);await detail.waitFor({state:'detached'});assert.equal(archiveRequests,2);assert.equal((await get('api/tasks')).length,0);
@@ -895,7 +897,7 @@ try{
     assert.equal(reads,1);
     await settings.getByRole('tab',{name:'预算与用量',exact:true}).click();
     const company=settings.getByLabel('预算上限（元）',{exact:true});await company.fill('123.123456789012');const old=await get('api/admin/ai-config');assert.equal((await context.request.put(origin+'api/admin/ai-config/budget',{data:{revision:old.budget.revision,value:old.budget.value}})).status(),200);
-    const save=settings.getByRole('button',{name:'保存',exact:true});await save.click();await settings.getByRole('button',{name:'读取最新版本',exact:true}).waitFor();assert.equal(await company.inputValue(),'123.123456789012');await settings.getByRole('button',{name:'读取最新版本',exact:true}).click();assert.equal(await company.inputValue(),'123.123456789012');await save.click();await settings.getByText('配置已保存。',{exact:true}).waitFor();assert.equal((await get('api/admin/ai-config')).budget.value.company_monthly_cny,'123.123456789012');
+    const save=settings.getByRole('button',{name:'保存',exact:true});await save.click();await settings.getByRole('button',{name:'读取最新版本',exact:true}).waitFor();assert.equal(await company.inputValue(),'123.123456789012');await settings.getByRole('button',{name:'读取最新版本',exact:true}).click();assert.equal(await company.inputValue(),'123.123456789012');await save.click();await page.getByText('配置已保存。',{exact:true}).waitFor();assert.equal((await get('api/admin/ai-config')).budget.value.company_monthly_cny,'123.123456789012');
     await company.fill('124');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await company.inputValue(),'124');await company.fill('123.123456789012');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await settings.getByRole('heading',{name:'当前运行',exact:true}).waitFor();assert.equal(await save.count(),0);await settings.getByRole('button',{name:'刷新状态'}).click();
     await page.setViewportSize({width:390,height:844});assert.equal(await settings.locator('.ai-config__footer').count(),0);assert.ok(await settings.locator('#ai-config-panel').evaluate(node=>node.scrollWidth<=node.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   },'test-admin');

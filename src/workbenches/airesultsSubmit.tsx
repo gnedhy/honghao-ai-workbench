@@ -1,6 +1,6 @@
 // 「我的提报」：本期与往期提报列表、只读预览抽屉、申报表。数据与写入都走 airesultsData。
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {CalendarDays,Check,ChevronDown,ChevronRight,CircleAlert,FileText,FileUp,ImagePlus,Library,Lightbulb,PenLine,Plus,Puzzle as PuzzleIcon,Send,UserRound,UsersRound,X} from 'lucide-react';
+import {CalendarDays,Check,ChevronDown,ChevronRight,CircleAlert,FileText,FileUp,History,ImagePlus,Library,Lightbulb,PenLine,Plus,Puzzle as PuzzleIcon,Send,UserRound,UsersRound,X} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {Drawer} from '../components/Drawer';
 import ImagePreview from '../chat/ImagePreview';
@@ -121,7 +121,7 @@ export function SubmitPage({landing,onLanded,onCases,onOpenCase}:{landing?:boole
  const shown=allPast?groups:groups.slice(0,6);
  const openPast=(m:AirSubmission,published:boolean)=>{const found=published?air.cases.find(c=>c.id===m.id):undefined;if(found)onOpenCase(found);else setPeek(m.id);};
  const Past=<section className="air-mine air-mine-card air-past" aria-labelledby="air-past-h"><header><h2 id="air-past-h">往期提报<small className="num">{pastN}</small></h2>{pastN>0&&<span className="air-mine-card__note">共 <span className="num">{groups.length}</span> 期 · 获奖 <span className="num">{wonN}</span> 项</span>}</header>
-  {groups.length===0?<p className="air-muted air-mine-card__none">往期没有提报记录。</p>:shown.map(({period:p,items})=>{const on=openPeriods.has(p.id),published=p.stage==='published',id='air-pp-'+p.id;
+  {groups.length===0?<EmptyState icon={History} title="还没有往期提报" compact/>:shown.map(({period:p,items})=>{const on=openPeriods.has(p.id),published=p.stage==='published',id='air-pp-'+p.id;
    const best=items.map(x=>x.result?.tier??0).filter(Boolean).sort((a,b)=>a-b)[0];
    return <div key={p.id} className={'air-pgroup'+(on?' is-open':'')}>
    <button type="button" className="air-pgroup__head" aria-expanded={on} aria-controls={id} onClick={()=>togglePeriod(p.id)}>
@@ -151,8 +151,8 @@ export function SubmitPage({landing,onLanded,onCases,onOpenCase}:{landing?:boole
     <button type="button" className="icon-button air-donebar__close" aria-label="关闭提示" onClick={()=>setDone(null)}><X size={16} strokeWidth={1.75}/></button>
    </div>}
    <section className="air-mine air-mine-card" aria-labelledby="air-mine-h"><header><h2 id="air-mine-h">本期提报<small className="num">{current.length}</small></h2>{open&&current.length>0&&<button type="button" className="primary-button" onClick={startNew}><FileUp size={16} strokeWidth={1.75}/>提报成果</button>}</header>
-    {current.length===0?<EmptyState icon={FileUp} title={open?'本期还没有提报':!period||upcoming?'提报还没有开放':'本期没有提报'} className="air-mine__empty">
-      {open&&period?<><p><span className="num">{shortTime(period.closes_at)}</span> 截止。用 AI 解决过的工作问题，哪怕很小，都可以报。</p>
+    {current.length===0?<EmptyState icon={FileUp} title={open?'本期还没有提报':!period||upcoming?'提报还没有开放':'本期没有提报'}>
+      {open&&period?<><p>用 AI 解决过的工作问题，哪怕很小，都值得报一份。</p>
        <button type="button" className="primary-button" onClick={startNew}><FileUp size={16} strokeWidth={1.75}/>提报成果</button></>
       :!period?<p>还没有可以提报的期次，开放后会在这里显示。</p>
       :upcoming?<p>{period.label}将于 <span className="num">{shortTime(period.opens_at)}</span> 开放。</p>

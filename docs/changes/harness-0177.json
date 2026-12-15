@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "升级 Harness 至 0.177.4：自动压缩时的本轮补充、压缩后的上下文顺序和旧式 MCP 连接更稳；记忆整理统一用简体中文写。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/personalization/Personalization.tsx"
+  ],
+  "permissions": "不改变账号、工作台和插件授权；控制器仍逐次校验官方二进制与配套沙箱的 SHA-256。",
+  "data": "不新增表和字段；记忆整理请求多附一条语言要求，原有记忆在下次整理时改写为中文。",
+  "lifecycle": "新运行在 0.177.4 上启动；已在 0.174.0 创建的会话可继续追问。",
+  "exits": "二进制指纹不符时运行时报告版本不可用，不启动新运行。",
+  "compatibility": "官方 linux-x64 包按 npm 元数据核对 SHA-512；配套沙箱 bwrap 与 0.174.0 相同；模型清单不变；聊天沿用调用方审批（DeepSeek 服务商在 0.174.0 时已是此默认），多智能体仍走 V2。",
+  "recovery": "成对恢复原控制器与 0.174.0 运行时目录，重启后核对就绪状态。",
+  "verification": {
+    "api": [
+      "tests/test_answer_evidence.py::test_status_and_calls_distinguish_missing_records_from_unused_tools",
+      "tests/test_personalization_runtime.py::test_native_proxy_routes_memory_usage_without_changing_reply[True-memories]",
+      "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-workspace.mjs",
+        "id": "h03-actual-app-task-continuity",
+        "apiTest": "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers"
+      },
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 // Adapted from chuspeeism/dashi-taskboard BoardColumn.tsx and TaskCard.tsx (Apache-2.0).
-// Our AI execution states replace issue states; cards expose existing detail/conversation actions.
-import {ArrowUpRight,Eye,MessageCircle,Play,Square} from 'lucide-react';
+// Our AI execution states replace issue states; each card footer shows only the main next step,
+// every other action (stop, continue, extend) lives in the task detail.
+import {CalendarDays,Eye,Folder,Lock,MessageCircle,Play} from 'lucide-react';
 import type {taskBoardGroups} from './taskBoardGroups';
 import type {TaskDetailAction} from './TaskDetails';
 import {taskTitle,taskStatusLabel} from '../taskPresentation';
@@ -34,14 +35,14 @@ function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConvers
   return <article className={`task-card status-${task.status}`}>
     <button className="task-card-open" type="button" aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onOpenTask(task)}>
       <div className="card-topline">{!columnStatuses.has(task.status)&&<span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span>}</div>
-      <h3>{task.title??task.objective}</h3>{(task.progress_label||(task.title&&task.title!==task.objective))&&<p className="task-card-body">{task.progress_label??task.objective}</p>}<div className="task-card-meta"><small title={projectName}>{projectName}{readonly?' · 历史只读':''}</small><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></div>
+      <h3>{task.title??task.objective}</h3>{(task.progress_label||(task.title&&task.title!==task.objective))&&<p className="task-card-body">{task.progress_label??task.objective}</p>}<div className="task-card-meta"><span className="ui-meta-tag task-card-project" data-empty={!task.project_id||undefined} title={projectName}><Folder size={14} strokeWidth={1.75} aria-hidden="true"/><span>{projectName}</span></span>{readonly&&<span className="ui-meta-tag" title="历史只读"><Lock size={14} strokeWidth={1.75} aria-hidden="true"/><span>只读</span></span>}<span className="ui-meta-tag task-card-date"><CalendarDays size={14} strokeWidth={1.75} aria-hidden="true"/><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></span></div>
     </button>
     <footer>
       {readonly?inspect('查看详情',Eye):
         task.status==='created'?inspect('开始任务',Play,'start',!chatEnabled):
-        task.status==='running'?<>{inspect('查看进度',Eye,'progress')}{inspect('停止任务',Square,'stop',!chatEnabled)}</>:
-        task.status==='review'?<>{inspect('查看并验收',Eye,'result')}{resume('继续修改')}</>:
-        task.status==='completed'?<>{inspect('查看结果',Eye,'result')}{resume('延伸任务',ArrowUpRight)}</>:
+        task.status==='running'?inspect('查看进度',Eye,'progress'):
+        task.status==='review'?inspect('查看并验收',Eye,'result'):
+        task.status==='completed'?inspect('查看结果',Eye,'result'):
         resume(task.needs_input?'补充信息':'继续处理')}
 
     </footer>

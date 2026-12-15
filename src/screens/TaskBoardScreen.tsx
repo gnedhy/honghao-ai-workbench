@@ -71,12 +71,12 @@ export function TaskBoardScreen({ownerId,tasks,projects,conversations,dataState,
           <div id="task-filters" className="task-panel-filters" popover={mobile?'auto':undefined}>
           <WorkbenchOptionMenu label="筛选任务项目" value={projectFilter} className="task-panel-menu" options={[{value:'all',label:'全部项目'},{value:'none',label:'未关联项目'},...projects.map(row=>({value:row.id,label:row.title}))]} onSelect={setProjectFilter}/>
           <WorkbenchOptionMenu label="筛选任务状态" value={statusFilter} className="task-panel-menu" options={statusOptions} onSelect={setStatusFilter}/>
-          <button className="icon-button" type="button" aria-label="清除筛选" title="清除筛选" disabled={!filtering} onClick={clear}><FilterX size={16} strokeWidth={1.75}/></button>
+          <button className="icon-button" type="button" aria-label="清除筛选" data-tooltip="清除筛选" disabled={!filtering} onClick={clear}><FilterX size={16} strokeWidth={1.75}/></button>
           </div>
           <ViewButtons list={list} onChange={setList} labels={['状态分组','列表']}/>
           {refresh}
       </div>}
-      {dataState==='loading'&&!tasks.length&&<WorkbenchLoading local title="正在读取任务…"/>}
+      {dataState==='loading'&&!tasks.length&&<WorkbenchLoading local skeleton="list" title="正在读取任务…"/>}
       {dataState==='error'&&<PageState error onRetry={onDataRetry}>任务刷新失败，已确认记录保留。</PageState>}
       {showTasks&&!list&&<div className="task-panel-board">{groups.map(group=><BoardColumn key={group.id} group={group} tasks={visible.filter(task=>matchesTaskFilters(task,group.statuses))} project={project} ownerId={ownerId} chatEnabled={chatEnabled} onOpenTask={inspect} onOpenConversation={onTaskOpen}/>)}</div>}
       {showTasks&&list&&<TaskListRows tasks={visible} ownerId={ownerId} project={project} conversation={conversation} selectedId={chrome.contextOpen?selected?.id:undefined} emptyText={dataState==='ready'?(filtering?'没有匹配任务，请调整筛选。':'暂无任务'):null} onInspect={inspect} onOpenConversation={onTaskOpen} chatEnabled={chatEnabled}/>}

@@ -1,15 +1,21 @@
 import {useLayoutEffect,useRef,type RefObject} from 'react';
-import {Puzzle,X} from 'lucide-react';
+import {Eye,LoaderCircle,PenLine,Puzzle,RotateCw,Sparkles,X} from 'lucide-react';
+import {libraryGlyph} from './FileIcons';
 import './skillTextField.css';
 
-export type InlineSkillRef={id:string;title:string;icon_url?:string;slug?:string;start:number};
+// prompt 有值时是预设提示词胶囊：正文里只占 title，发送和编辑时换成完整 prompt。
+// file 为 true 时是附件胶囊：正文里只占文件名，发送时去掉，文件随 file_ids 发送。
+export type InlineSkillRef={id:string;title:string;icon_url?:string;slug?:string;start:number;prompt?:string;file?:boolean};
+export type InlineFileState={path:string;glyph:string;state:string;meta:string;thumb:string|null;previewable:boolean;removable:boolean;error:string|null};
+export type InlineFileAction='preview'|'retry'|'remove';
 export type DraftSelection={start:number;end:number};
 
 type Props={
   value:string;refs:InlineSkillRef[];onEdit:(value:string,refs:InlineSkillRef[])=>void;
   selection:RefObject<DraftSelection>;restoreSelection?:number;editorRef:RefObject<HTMLElement|null>;
   label:string;placeholder:string;readOnly?:boolean;locked?:boolean;maxLength:number;
-  onSubmit?:()=>void;onRemove:(id:string)=>void;
+  onSubmit?:()=>void;onRemove:(id:string)=>void;onExpand?:(id:string)=>void;
+  fileState?:(id:string)=>InlineFileState|null;onFileAction?:(id:string,action:InlineFileAction)=>void;
 };
 
 // Chromium needs an editable caret stop between adjacent non-editable nodes.
@@ -61,13 +67,15 @@ function putCaret(root:HTMLElement,caret:DraftSelection) {
 }
 
 export function SkillTextField({value,refs,onEdit,selection,restoreSelection,editorRef,
-  label,placeholder,readOnly,locked,maxLength,onSubmit,onRemove}:Props) {
+  label,placeholder,readOnly,locked,maxLength,onSubmit,onRemove,onExpand,fileState,onFileAction}:Props) {
   const template=useRef<HTMLButtonElement>(null);
+  const promptTemplate=useRef<HTMLSpanElement>(null);
+  const fileTemplate=useRef<HTMLSpanElement>(null);
   const composing=useRef(false);
   const moveCaret=useRef(false);
 
   function readRefs(root:HTMLElement) {
-    return Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-skill]')).flatMap(button=>{
+    return Array.from(root.querySelectorAll<HTMLElement>('[data-skill]')).flatMap(button=>{
       const skill=refs.find(row=>row.id===button.dataset.skill);
       return skill?[{...skill,start:offsetOf(root,button,0)}]:[];
     });
@@ -85,12 +93,32 @@ export function SkillTextField({value,refs,onEdit,selection,restoreSelection,edi
       });
     }
     let offset=0;
+    const off=Boolean(readOnly||locked);
     for(const skill of refs){
       appendText(value.slice(offset,skill.start));
+      if(skill.file){
+        const chip=fileTemplate.current!.cloneNode(true) as HTMLSpanElement;
+        chip.dataset.skill=skill.id;chip.dataset.locked=String(off);
+        const name=document.createElement('span');name.className='inline-file__name';name.textContent=skill.title;
+        chip.insertBefore(name,chip.querySelector('.inline-file__meta'));
+        content.append(chip);
+        offset=skill.start+skill.title.length;
+        continue;
+      }
+      if(skill.prompt!==undefined){
+        const chip=promptTemplate.current!.cloneNode(true) as HTMLSpanElement;
+        chip.dataset.skill=skill.id;chip.dataset.locked=String(off);chip.title=skill.prompt;
+        const name=document.createElement('span');name.className='inline-prompt__name';name.textContent=skill.title;
+        chip.insertBefore(name,chip.querySelector('.inline-prompt__actions'));
+        chip.querySelectorAll('button').forEach(button=>{button.disabled=off;});
+        content.append(chip);
+        offset=skill.start+skill.title.length;
+        continue;
+      }
       const button=template.current!.cloneNode(true) as HTMLButtonElement;
       button.dataset.skill=skill.id;
       if(skill.slug)button.dataset.slug=skill.slug;
-      button.disabled=Boolean(readOnly||locked);
+      button.disabled=off;button.dataset.locked=String(off);
       button.setAttribute('aria-label','移除技能 '+skill.title);
       const name=document.createElement('span');name.textContent=skill.title;button.append(name);
       if(skill.icon_url){
@@ -110,13 +138,30 @@ export function SkillTextField({value,refs,onEdit,selection,restoreSelection,edi
     if(composing.current)return;
     const live=readRefs(root);
     if(plainText(root)!==value||live.length!==refs.length||live.some((row,i)=>row.id!==refs[i].id||row.start!==refs[i].start)
-        ||root.querySelectorAll('button').length!==refs.length
-        ||(refs.length>0&&root.querySelector('button')?.disabled!==Boolean(readOnly||locked))) {
+        ||root.querySelectorAll('[data-skill]').length!==refs.length
+        ||(refs.length>0&&root.querySelector<HTMLElement>('[data-skill]')?.dataset.locked!==String(Boolean(readOnly||locked)))) {
       const focused=document.activeElement===root;
       paint(root);
       if(focused)putCaret(root,selection.current);
     }
     if(moveCaret.current){putCaret(root,selection.current);moveCaret.current=false;}
+  });
+
+  // 附件状态随上传变化，只更新属性，不重绘正文（状态文字走 ::after，不计入正文）
+  useLayoutEffect(()=>{
+    const off=Boolean(readOnly||locked);
+    for(const chip of editorRef.current?.querySelectorAll<HTMLElement>('.inline-file[data-skill]')??[]){
+      const info=fileState?.(chip.dataset.skill!);if(!info)continue;
+      chip.dataset.state=info.state;chip.title=info.error?`${info.path}：${info.error}`:info.path;
+      chip.querySelector<HTMLElement>('.inline-file__meta')!.dataset.meta=info.meta;
+      const glyph=chip.querySelector('.inline-file__type use')!;const href=libraryGlyph(info.glyph);if(glyph.getAttribute('href')!==href)glyph.setAttribute('href',href);
+      const image=chip.querySelector('img')!;
+      if(info.thumb){if(image.getAttribute('src')!==info.thumb)image.src=info.thumb;image.hidden=false;}else image.hidden=true;
+      const button=(action:InlineFileAction)=>chip.querySelector<HTMLButtonElement>(`[data-file-action="${action}"]`)!;
+      button('preview').hidden=!info.previewable;button('preview').disabled=Boolean(readOnly);button('preview').setAttribute('aria-label','预览 '+info.path);
+      button('retry').hidden=info.state!=='failed';button('retry').disabled=off;button('retry').setAttribute('aria-label','重新上传 '+info.path);
+      button('remove').disabled=off||!info.removable;button('remove').setAttribute('aria-label','移除 '+info.path);
+    }
   });
 
   useLayoutEffect(()=>{
@@ -195,7 +240,14 @@ export function SkillTextField({value,refs,onEdit,selection,restoreSelection,edi
 
   return <><span hidden><button ref={template} type="button" contentEditable={false} className="inline-skill composer__project--selected">
     <span className="composer__project-icon" aria-hidden="true"><span className="composer__project-icon-default"><Puzzle size={14}/></span><span className="composer__project-icon-remove"><X size={14} strokeWidth={1.75}/></span></span>
-  </button></span><div ref={node=>{editorRef.current=node;}} className="skill-text-field" role="textbox"
+  </button><span ref={promptTemplate} contentEditable={false} className="inline-prompt">
+    <span className="inline-prompt__icon" aria-hidden="true"><Sparkles size={11} strokeWidth={2}/></span>
+    <span className="inline-prompt__actions"><button type="button" data-prompt-action="edit" aria-label="展开编辑提示词" title="展开编辑"><PenLine size={14}/></button><button type="button" data-prompt-action="remove" aria-label="删除提示词" title="删除"><X size={14}/></button></span>
+  </span><span ref={fileTemplate} contentEditable={false} className="inline-file">
+    <span className="inline-file__media" aria-hidden="true"><img alt="" draggable={false} hidden/><svg className="inline-file__type" width={16} height={16}><use/></svg><LoaderCircle size={14} className="composer__busy inline-file__spinner"/></span>
+    <small className="inline-file__meta"/>
+    <span className="inline-prompt__actions inline-file__actions"><button type="button" data-file-action="preview" data-tooltip="预览"><Eye size={14}/></button><button type="button" data-file-action="retry" data-tooltip="重新上传" hidden><RotateCw size={14}/></button><button type="button" data-file-action="remove" data-tooltip="移除"><X size={14}/></button></span>
+  </span></span><div ref={node=>{editorRef.current=node;}} className="skill-text-field" role="textbox"
     aria-label={label} aria-multiline="true" aria-readonly={readOnly} aria-placeholder={placeholder}
     contentEditable={readOnly?false:'plaintext-only'} tabIndex={0} spellCheck
     onSelect={rememberCaret} onInput={changed}
@@ -212,6 +264,26 @@ export function SkillTextField({value,refs,onEdit,selection,restoreSelection,edi
     }}
     onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;changed();}}
     onClick={event=>{
+      const fileAction=(event.target as Element).closest<HTMLButtonElement>('button[data-file-action]');
+      if(fileAction){
+        const id=fileAction.closest<HTMLElement>('[data-skill]')?.dataset.skill;
+        if(id&&!fileAction.disabled){
+          const ref=refs.find(row=>row.id===id);
+          if(fileAction.dataset.fileAction==='remove'&&ref){event.currentTarget.focus({preventScroll:true});selection.current={start:ref.start,end:ref.start};moveCaret.current=true;}
+          onFileAction?.(id,fileAction.dataset.fileAction as InlineFileAction);
+        }
+        return;
+      }
+      const action=(event.target as Element).closest<HTMLButtonElement>('button[data-prompt-action]');
+      if(action){
+        const ref=refs.find(row=>row.id===action.closest<HTMLElement>('[data-skill]')?.dataset.skill);
+        if(ref&&!readOnly&&!locked){
+          event.currentTarget.focus({preventScroll:true});
+          if(action.dataset.promptAction==='edit'&&onExpand){selection.current={start:ref.start+(ref.prompt??'').length,end:ref.start+(ref.prompt??'').length};moveCaret.current=true;onExpand(ref.id);}
+          else{selection.current={start:ref.start,end:ref.start};moveCaret.current=true;onRemove(ref.id);}
+        }
+        return;
+      }
       const button=(event.target as Element).closest<HTMLButtonElement>('button[data-skill]');
       if(button&&!readOnly&&!locked){
         const ref=refs.find(row=>row.id===button.dataset.skill);

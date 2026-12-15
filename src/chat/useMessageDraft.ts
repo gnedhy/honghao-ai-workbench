@@ -3,7 +3,7 @@ import {createClientId} from '../clientId';
 import {useUnsavedChanges} from '../components/Interaction';
 import type {Submission} from './useChatWorkspace';
 
-export function useMessageDraft(binding:string,request:Omit<Submission,'content'|'key'>,accept:(value:Submission,stored:(id:string)=>void)=>Promise<unknown>,onAccessLost:(error:unknown)=>boolean,files?:{dirty:boolean;busy:boolean;pending:boolean},initialValue='') {
+export function useMessageDraft(binding:string,request:Omit<Submission,'content'|'key'>,accept:(value:Submission,stored:(id:string)=>void)=>Promise<unknown>,onAccessLost:(error:unknown)=>boolean,files?:{dirty:boolean;busy:boolean;pending:boolean},initialValue='',expand?:(value:string)=>string) {
   const [value,write]=useState(initialValue);
   const edited=useRef(false);
   const setValue=useCallback((text:string)=>{edited.current=true;write(text);},[]);
@@ -30,7 +30,7 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
     running.current=true;setBusy(true);setError('');
     const target=binding;
     if(!pending.current){
-      pending.current={request:{...request,content:value.trim(),key:createClientId()},original:value};
+      pending.current={request:{...request,content:(expand?expand(value):value).trim(),key:createClientId()},original:value};
       edited.current=false;
     }
     const {request:snapshot,original}=pending.current;

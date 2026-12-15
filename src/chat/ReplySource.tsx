@@ -54,7 +54,7 @@ function EarlierTurn({row,source,jump}:{row:Turn;source:Source;jump:Jump}){
 function HistoryPager({start,end,total,group=false,change}:{start:number;end:number;total:number;group?:boolean;change:(end:number)=>void}){
   const unit=group?'组':'轮';
   function button(label:string,Icon:typeof ChevronLeft,to:number,disabled:boolean){
-    return <button type="button" className="icon-button" title={label} aria-label={label} disabled={disabled}
+    return <button type="button" className="icon-button" data-tooltip={label} aria-label={label} disabled={disabled}
       onClick={()=>change(to)}><Icon size={16} aria-hidden="true"/></button>;
   }
   return <nav className="audit-pagination" aria-label={group?'之前的对话分页':'对话原文分页'}>

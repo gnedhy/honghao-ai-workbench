@@ -60,7 +60,7 @@ from api.sales import SalesStore, create_sales_router
 from api.airesults import AiResultsStore, create_airesults_router
 
 
-API_VERSION = "0.1.0"
+API_VERSION = "1.0.0"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
 

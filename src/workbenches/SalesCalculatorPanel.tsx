@@ -119,10 +119,10 @@ export function SalesCalculatorPanel({ panel, index, panels, evaluation, evaluat
                 onClick={() => setEditingPanel({ id: panel.id, name: displayName })}><Pencil size={14} /></button>}
             </div>
             <div>
-              <button type="button" className={c.iconButton} disabled={index === 0} title="向前移动面板" aria-label={`前移${panelLabel}`} onClick={() => movePanel(panel.id, -1)}><ArrowLeft size={16} /></button>
-              <button type="button" className={c.iconButton} disabled={index === panels.length - 1} title="向后移动面板" aria-label={`后移${panelLabel}`} onClick={() => movePanel(panel.id, 1)}><ArrowRight size={16} /></button>
-              <button type="button" className={c.iconButton} disabled={panels.length >= 12} title="复制面板" aria-label={`复制${panelLabel}`} onClick={() => copyPanel(panel.id)}><Copy size={16} /></button>
-              <button type="button" className={c.iconButton} disabled={panels.length <= 1} title="删除面板" aria-label={`删除${panelLabel}`} onClick={() => deletePanel(panel.id)}><Trash2 size={16} /></button>
+              <button type="button" className={c.iconButton} disabled={index === 0} data-tooltip="向前移动面板" aria-label={`前移${panelLabel}`} onClick={() => movePanel(panel.id, -1)}><ArrowLeft size={16} /></button>
+              <button type="button" className={c.iconButton} disabled={index === panels.length - 1} data-tooltip="向后移动面板" aria-label={`后移${panelLabel}`} onClick={() => movePanel(panel.id, 1)}><ArrowRight size={16} /></button>
+              <button type="button" className={c.iconButton} disabled={panels.length >= 12} data-tooltip="复制面板" aria-label={`复制${panelLabel}`} onClick={() => copyPanel(panel.id)}><Copy size={16} /></button>
+              <button type="button" className={c.iconButton} disabled={panels.length <= 1} data-tooltip="删除面板" aria-label={`删除${panelLabel}`} onClick={() => deletePanel(panel.id)}><Trash2 size={16} /></button>
             </div>
           </div>
           <div className={c.panelOptions}>
@@ -175,7 +175,7 @@ export function SalesCalculatorPanel({ panel, index, panels, evaluation, evaluat
               const editing = tierDraft?.panelId === panel.id && tierDraft.stepId === step.id;
               return <div className={`${c.stepBlock} ${dropTarget?.panelId === panel.id && dropTarget.index === stepIndex && drag.current?.from !== stepIndex ? c.dropStep : ""}`} data-step-index={stepIndex} key={step.id}>
                 <div className={c.step}>
-                  <button type="button" className={c.dragHandle} aria-label={`拖动${panelLabel}第 ${stepIndex + 1} 步排序`} title="拖动调整顺序，也可用上下方向键移动"
+                  <button type="button" className={c.dragHandle} aria-label={`拖动${panelLabel}第 ${stepIndex + 1} 步排序`} data-tooltip="拖动调整顺序，也可用上下方向键移动"
                     onKeyDown={event => {
                       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
                         event.preventDefault();
@@ -255,7 +255,7 @@ export function SalesCalculatorPanel({ panel, index, panels, evaluation, evaluat
                     </details> : <DecimalInput aria-label={`${panelLabel}${step.label}数值`} value={step.value ?? ""} placeholder="数值" onChange={event =>
                       changeStep(panel.id, step.id, row => ({ ...row, value: event.target.value }))} />}
                   </div>
-                  <button type="button" className={c.deleteStep} aria-label={`删除${panelLabel}${step.label}`} title="删除步骤" onClick={() =>
+                  <button type="button" className={c.deleteStep} aria-label={`删除${panelLabel}${step.label}`} data-tooltip="删除步骤" onClick={() =>
                     changePanel(panel.id, row => ({ ...row, steps: row.steps.filter(item => item.id !== step.id) }))}><Trash2 size={14} /></button>
                 </div>
                 {(!step.label.trim() || (!step.automatic_allocation && !step.value?.trim())) && <small className={c.stepError} role="status">{!step.label.trim() ? "请填写系数名称" : "请填写系数数值"}</small>}

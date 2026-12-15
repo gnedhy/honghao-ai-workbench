@@ -58,7 +58,7 @@ export default function FileLibrary({owner,projects,upload,workEnabled,onUse,onA
   };
   return <main className="app-main conversation-screen">
     <TopBar {...chrome} title={project?.title??'资料库'} titleBadge={<span className="library-count-slot" ref={setCountSlot}/>}
-      leading={folder&&<button ref={back} className="icon-button" title="返回上一级" aria-label="返回上一级" onClick={()=>enter(kind,null)}><ArrowLeft size={18}/></button>} tabs={<LibraryTabs idPrefix="library-"/>} contextEnabled={false} action={<HeaderCreate label="上传文件" disabled={project?.removed} onClick={()=>upload.openForProject(folder)}/>}/>
+      leading={folder&&<button ref={back} className="icon-button" data-tooltip="返回上一级" aria-label="返回上一级" onClick={()=>enter(kind,null)}><ArrowLeft size={18}/></button>} tabs={<LibraryTabs idPrefix="library-"/>} contextEnabled={false} action={<HeaderCreate label="上传文件" disabled={project?.removed} onClick={()=>upload.openForProject(folder)}/>}/>
     <section className="workspace-file-library">
       <div className="library-tools">
       <SearchField className="catalog-search" label="搜索文件" type="search" enterKeyHint="search" maxLength={200} placeholder="搜索" value={query} onValue={setQuery} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&(e.key==='Enter'||e.key==='Escape'))e.currentTarget.blur();}}/>

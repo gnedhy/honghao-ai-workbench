@@ -61,7 +61,7 @@ export function TopBar({
             type="button"
             onClick={onToggleContext}
             aria-label={contextAlert ? `${contextLabel}（${contextAlert}）` : contextLabel}
-            title={contextAlert ? `${contextLabel}：${contextAlert}` : contextLabel}
+            data-tooltip={contextAlert ? `${contextLabel}：${contextAlert}` : contextLabel}
             data-alert={contextAlert ? "" : undefined}
             aria-expanded={contextOpen}
             aria-hidden={contextOpen}

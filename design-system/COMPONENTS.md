@@ -14,6 +14,16 @@
 | ListItem | `.conversation-row`、`.project-row`、`.project-thread`、`TaskPanelRows.tsx` |
 | SegmentedControl | `SegmentedControl.tsx`：`.segmented-control`、`.sliding-segments` |
 | SearchInput | `src/components/SearchField.tsx` |
+| Field | 各处 `input` / `textarea` / `select`：`src/styles.css` 末尾「字段家族」统一内凹与聚焦 |
+| Slider | `.ui-font-range`（界面字号）、`.effort-track`（推理强度） |
+| Menu | `WorkbenchMenus.tsx` → `WorkbenchOptionMenu` 等（`WorkbenchSurface.module.css` 的 `.columnMenu`） |
+| Dialog | `.settings-dialog`、`.feedback-dialog`（`@keyframes dialog-in`）；抽屉见 `DrawerPanel` |
+| Toast | `src/components/Toaster.tsx`：`toast(message, { tone, action, duration })`，`<Toaster/>` 挂在 `main.tsx` |
+| Tooltip | `src/components/Tooltip.tsx`：触发元素写 `data-tooltip`，`<TooltipLayer/>` 挂在 `main.tsx`；说明卡外观 `.ui-tooltip-surface` |
+| Spinner | `LoaderCircle` + `.run-activity__spinner` / `.composer__busy` / `WorkbenchSurface` 的 `.loadingSpinner`，转速 `--spin-duration` |
+| Skeleton | `WorkbenchLoading` 的 `skeleton="list" \| "text"`；`.ui-skeleton`、`.ui-shimmer-text` |
+| Checkbox / Radio | 原生 `input`，`src/styles.css` 末尾统一自绘 |
+| Collapse | `.ui-collapse`（`data-open` + `inert`）、`<details class="ui-fold">` |
 
 ## Button
 
@@ -23,13 +33,13 @@
 | --- | --- | --- |
 | primary | `primary` 底、`on-primary` 字、`shadow-primary-rim`；hover `primary-container` | 每个视图最多一个主操作：去处理、创建任务 |
 | with-icon | primary + 16px 前置图标 | 新建类操作 |
-| secondary | `surface-container-lowest` 底、`outline-variant` 边、`label-sm` 字 | 筛选、下拉、次要操作 |
-| icon | 32×32 透明，图标 `on-surface-variant`；hover `surface-container` | 工具栏：搜索、通知、帮助。必须带 `aria-label` |
+| secondary | `surface-container-lowest` 底、`outline-field` 边、`label-sm` 字；hover `surface-container-low` 底 | 筛选、下拉、次要操作 |
+| icon | 32×32 透明，图标 `on-surface-variant`；hover 墨色 6% 叠加 | 工具栏：搜索、通知、帮助。必须带 `aria-label` |
 | ai-orb | 白色胶囊 `radius-full`、20px 虹彩球、`shadow-ai-orb` | 只用于「问 AI」入口 |
 | danger（文字） | 透明底、`error` 字；hover `error-container` | 菜单内的退出、删除 |
 
 - 圆角一律 `radius-default`（8px）。现有 `.primary-button` 9px、`.round-action` 圆形（保留圆形，属 `radius-full`）。
-- 状态：hover 120ms ease-out 换色；按下 `scale(0.98)`；focus-visible 2px `on-primary-tint` 环。
+- 状态：hover 换色 `--motion-micro`（110ms）；按下 `--motion-press-in`（90ms）缩到 `--press-scale`（普通 .98、图标 .95），松开 `--motion-press-out`（200ms）+ `--ease-press-release` 回弹；primary、secondary、icon、round-action 统一。focus-visible 2px `on-primary-tint` 环。减少动态效果时不缩放。
 - 尺寸三档：`sm` 28px（`control-sm`，紧凑工具栏、分段控件内）、`md` 32px（`control-md`，默认，工作台内所有按钮）、`lg` 40px（`control-lg`，只用于登录等独立表单）。现有 34px（`.icon-button`、`.header-action`）、38px（`.primary-button`）改为 32px；登录页 42px 改为 40px。
 - 使用方提供：文字、可选 lucide 图标、点击处理。
 - 现有主按钮是近黑底白字；改为琥珀底时文字必须换成 `on-primary`（深炭墨），白字在琥珀上对比度不够。
@@ -43,6 +53,8 @@
   - 受阻、失败、已拒绝 → `error`
   - 需要人处理（待承接、待验收、待确认等） → `warning`
   - 其余（待执行、进行中、草稿、已归档等） → 中性（`surface-container` 底、`on-surface-variant` 字、`outline` 点）
+  - 中性说明（提示、帮助） → `info`；AI 生成 / AI 在工作 → `ai`
+  - 提示条（整条横幅）用浅底 + 浅边：`*-container` 底、`*-border` 边、`on-*-container` 字，前置 16px 状态图标。
   - 本项目任务有 9 种状态：迁移时先列出「状态 → 类别」对照表交用户确认，再改；状态文案与含义不变。
 - **带图标**：前置 `icon-xs`（14px）图标代替状态点，如「3 个附件」。
 - **numeric**：`surface-container` 底、`on-surface-variant` 字、`tabular-nums`，带量词（「4 个任务」「2 项」）。
@@ -51,13 +63,15 @@
 
 ## Card
 
-卡片是工作台的基本容器：`surface-container-lowest`（95% 不透明 + `backdrop-blur-md`）、`outline-variant` 发丝边（80%）、`radius-md`（12px）、`shadow-card`。
+卡片是工作台的基本容器：`surface-container-lowest` 白底、`outline-variant` 发丝边、`radius-md`（12px）、`shadow-card`，放在白色画布上。
 
 - **任务卡**（看板）：内边距 14px，纵向间距 10px；顶部状态胶囊，`title-md` 标题，`body-sm` 描述，底部 `label-sm` 项目名 + `mono-sm` 日期。整卡可点击，hover 只把边框加深到 `outline`。
 - **提醒条**：内边距 16px，左侧 `label-sm` 眉题 + `headline-md` 标题 + `body-sm` 说明，右侧一个 `control-md`（32px）主按钮，与页面其他主按钮同高。
 - **看板列**（卡片的容器）：`surface-container-low` 75%、`radius-md`、内边距 12px，不加阴影。
 - 圆角：卡片与外面的看板列同为 `radius-md`（12px）。
-- 不要：彩色底卡片、左侧色条卡片、hover 放大。
+- **卡内分区**（卡里的小格、统计块、表头）：内凹 `surface-container-low`，无边框；不要在卡片里再放带边框的白卡片。
+- **提醒卡**：每屏最多一张，`primary-tint` 底 + `primary` 45% 描边，只用于需要人限期处理的状态；状态结束后回到普通卡片。
+- 不要：彩色底卡片（提醒卡除外）、左侧色条卡片、hover 放大。
 - 使用方提供：内容与点击处理。
 
 ## NavItem
@@ -65,15 +79,15 @@
 左侧导航项：18px 图标 + `body-md` 文字，内边距 8px 12px，`radius-default`，间距 10px。
 
 - 默认：`on-surface-variant`。
-- hover：`surface-container` 底、`on-surface` 字，120ms。
-- 圆角始终是 `radius-default`（8px），当前态也不变（现有 9px 改为 8px）。
-- 当前（`aria-current="page"`）：`primary-tint` 底、`on-primary-tint` 字、文字升为 `label-lg`、图标 `strokeWidth={2}`、`shadow-nav-active` + 1px `primary` 25% 描边。
-- 侧边栏容器：宽度保留本项目现有 292px，`surface-container-low` 80% + `backdrop-blur-2xl`，右缘 `shadow-sidebar-edge`。
+- hover：墨色 4.5% 叠加、`on-surface` 字，`--motion-press`。
+- 圆角始终是 `radius-default`（8px），当前态也不变。
+- 当前（`aria-current="page"` / `.is-active`）：墨色 7% 叠加、`on-surface` 字、字重 500，不加描边和阴影，图标不染色（2026-12-15 起，取代原琥珀当前态）。工作台子导航、会话与项目列表、设置对话框左侧导航同样。
+- 侧边栏容器：宽度保留本项目现有 292px，不透明 `surface`（#FAFAFA），右缘 `outline-variant` + `shadow-sidebar-edge`。
 - 使用方提供：图标名、文字、链接、是否当前。
 
 ## ListItem
 
-列表行：内边距 10px 12px，`radius-default`，行间距 4px，hover `surface-container-low`。
+列表行：内边距 10px 12px，`radius-default`，行间距 4px，hover 墨色 4.5% 叠加，当前行墨色 7% 叠加。
 
 - **interactive**：前置 18px 图标 + `body-md` 文字，尾部 chevron 或 `mono-sm` 计数。
 - **two-line**：`title-md` 标题 + `body-sm` 元数据（人 · 时间，时间用 `mono-sm`）。
@@ -87,12 +101,12 @@
 - 选中：`surface-container-lowest` 底、`on-surface` 字、`shadow-control`。
 - 未选中：透明、`on-surface-variant`，hover `on-surface`。
 - 图标版：选项 `control-sm`（28px）见方，图标 `icon-md`（18px）。
-- 无障碍语义沿用各处现有实现，只换外观：`SegmentedControl.tsx` 已是 `tablist`／`tab` + `aria-selected` + 方向键与 Home/End（部分消费者关联 `tabpanel`）；反馈类型的原生单选、排行与台账里复用 `.sliding-segments` 的 `aria-pressed` 按钮保持原样。滑动指示底与 200ms 位移、减少动态效果保护保留（DESIGN.md 2026-09-12 约定）。本规范只改外观：槽和选中底的颜色、圆角、阴影换成上面的 token；「浅灰槽 + 白色选中底」与原约定一致。
+- 无障碍语义沿用各处现有实现，只换外观：`SegmentedControl.tsx` 已是 `tablist`／`tab` + `aria-selected` + 方向键与 Home/End（部分消费者关联 `tabpanel`）；反馈类型的原生单选、排行与台账里复用 `.sliding-segments` 的 `aria-pressed` 按钮保持原样。滑动指示底保留，位移改为 `--motion-spring`（340ms）+ `--ease-spring-snappy`；减少动态效果保护保留（DESIGN.md 2026-09-12 约定，2026-12-15 调整时长与曲线）。本规范只改外观：槽和选中底的颜色、圆角、阴影换成上面的 token；「浅灰槽 + 白色选中底」与原约定一致。
 - 使用方提供：选项列表、当前值、切换处理。
 
 ## Switch
 
-开关：开启态轨道 `on-surface`（深炭墨）、关闭态 `surface-container-highest`，滑块 `surface-container-lowest` + `shadow-control`，照参考页 `5.html` 的设置页主开关。
+开关：开启态轨道 `on-surface`（深炭墨）+ `shadow-field-trough`，关闭态 `surface-container-highest` + `shadow-switch-track`（控件描边 + 内凹）；滑块 `surface-container-lowest` + `shadow-switch-thumb`（多层细阴影）。滑块位移 `--motion-spring` + `--ease-spring-snappy`；按住时滑块按 `scale(1.18, 1.08)` 横向拉伸（关闭态向右、开启态向左展开），松开回弹。
 
 - 轨道全站只用一档尺寸（取 `5.html` 设置页主开关那档），不按位置大小不一；点击区域另外保证（桌面不小于 32px，手机 44px）。
 - 禁用 40% 不透明；忙碌状态沿用现有实现。焦点环同按钮。
@@ -100,8 +114,74 @@
 
 ## SearchInput
 
-搜索框：高 `control-md`、宽 240px、`radius-default`、`surface-container-lowest` 底 + `outline-variant` 边，左侧 16px 搜索图标，`body-sm` 文字。
+搜索框：高 `control-md`、宽 240px、`radius-default`、`surface-container-lowest` 底 + `outline-field` 边 + `shadow-field-trough`，左侧 16px 搜索图标，`body-sm` 文字。
 
 - 占位符与图标：`on-surface-variant`；占位符写清范围（「搜索任务、项目或会话」）。
-- 聚焦：2px `on-primary-tint` 焦点环（沿用现有 `:focus-visible` 与 `data-input-modality` 规则）。
+- 聚焦（含鼠标点入）：外框边框加深到 `outline` + `shadow-field-ring`；内部输入本身不画环。
 - 使用方提供：占位文案、值、输入处理。
+
+## Field
+
+文本输入、多行、数字、下拉（有边框的那一类）。
+
+- 静止：`surface-container-lowest` 底、`outline-field` 边、`shadow-field-trough`、`radius-default`，高度按 28/32/40 三档。
+- 聚焦（含鼠标点入）：边框 `outline` + `shadow-field-ring`，过渡 `--motion-micro`；不再用 2px 琥珀色描边。
+- 外框包着输入的组合（搜索框、输入区、带前缀的价格框）：内部输入设 `--field-ring: none; --field-trough: none`，由外框在 `:focus-within` 显示同样的边框和外环。
+- 错误：边框 `error`，下方 `body-sm` 的 `error` 文字说明原因；不只靠颜色。
+- 禁用：`on-surface-disabled` 字，底改 `surface-container-low`。
+
+## Slider
+
+界面字号、推理强度等滑轨：轨道 4px，已填部分 `on-surface`（墨色），未填部分 `surface-container-high`；滑块白芯 + `on-surface` 或 `outline-control` 描边。控件的值用墨色，不用琥珀。键盘焦点 2px `on-primary-tint` 环。
+
+## Menu
+
+下拉菜单与浮层面板：白底、`outline-variant` 边、`radius-md`、`shadow-overlay`，选项 `radius-default`，选项 hover 墨色 4.5% 叠加。
+
+- 打开：从触发点方向 `translateY(-4px) scale(.95)` 到原位，`--motion-surface`（220ms）+ `--ease-spring-snappy`，`transform-origin` 跟随方向（向下展开 top，向上展开 bottom）。
+- 关闭：`--motion-dismiss`（120ms）淡出并收到 `scale(.97)`；`<details>` 依靠 `::details-content` 的 `content-visibility` 离散过渡多保留 120ms，不支持的浏览器即时收起。
+- 用 `@starting-style` + 过渡实现，不用关键帧（关键帧收起时接不上过渡）。减少动态效果时只淡入淡出。
+
+## Dialog
+
+模态对话框：`radius-lg`、`shadow-overlay`。
+
+- 进场 `dialog-in`：`translateY(6px) scale(.96)` 到原位，`--motion-surface` + `--ease-dialog`。
+- 退场：`--motion-exit`（120ms）淡出并缩到 `scale(.98)`，期间不可点击。
+- 遮罩、焦点归还与退出期限沿用 `useExitTransition` 现有实现。
+
+## Toast
+
+操作结果的短暂确认（Tone toaster）。就地报错仍写在字段或卡片旁；需要用户处理、或要求核对后再操作的提示，不用轻提示。
+
+- 位置：底部居中，距底 `space-6`，最多同时 3 条，新的在下。容器是 `popover="manual"`，每来一条重新置顶，模态对话框打开时也在最上层。
+- 外观：`surface-container-lowest`、1px `outline-variant`、`radius-md`、`shadow-overlay`、`body-sm`；左侧 16px 线性图标，成功与说明用 `on-surface-variant`，失败用 `error` 图标并 `role="alert"`。不用彩色大底。
+- 时长：3 秒自动消失；带操作（如「撤销」）5 秒。悬停或聚焦时暂停计时。
+- 动效：进场 `translateY(8px) scale(.97)` → 原位，220ms + `--ease-spring-snappy`；退场 120ms 淡出到 `translateY(4px) scale(.97)`。
+
+## Tooltip
+
+给图标按钮、帮助图标补一句说明。触发元素必须另有 `aria-label` 或可见文字，提示框不承担无障碍名称。
+
+- 用法：`data-tooltip="说明"`。全局一个浮层，悬停 500ms 或键盘聚焦后出现；刚关掉 300ms 内移到下一个触发点立即出现。按下、滚动、Esc 时收起，触屏不显示。
+- 外观：`surface-container-lowest`、1px `outline-variant`、`radius-default`、`shadow-card`、`label-sm`，最宽 280px；优先放在触发点上方，空间不够放下方，贴边时往里收。
+- 动效：进场 160ms 淡入 + 220ms 从 `scale(.95)` 弹出；退场 110ms。
+- 截断文字的完整内容、数值的完整精度仍用原生 `title`（不是说明，不改）。多行说明卡（权限说明、上下文窗口）用同一外观 `.ui-tooltip-surface`。
+
+## Spinner 与 Skeleton
+
+按 Tone 加载策略分档：150ms 内不显示加载提示（`.ui-loading` 延迟 150ms 淡入）；按钮内操作用加载圈并锁定宽度；列表与正文首次加载用骨架；超过 3 秒的任务显示具体进度。
+
+- 加载圈：`LoaderCircle`，统一 `--spin-duration`（650ms）匀速一圈。运行中、保存中的状态图标也要转。
+- 骨架：`WorkbenchLoading skeleton="list"`（5 行，标题条 + 元信息条）或 `"text"`（4 行正文）。条高 12px / 10px，`radius-sm`，底色 `surface-container`，1.6s 扫光，行间错开 80ms；读屏读出 `title`。
+- 「思考中」闪光：`.ui-shimmer-text`，只用于 AI 运行中的状态文字，1.8s 匀速。
+- 减少动态效果时：骨架不扫光，闪光改为普通文字，加载圈停转。
+
+## Checkbox / Radio
+
+原生 `input` 自绘，不用 `accent-color`。
+
+- 尺寸 16px；复选框 `radius-sm`，单选圆形。未选：1px `outline-control`（≥3:1）+ 白底 + `shadow-field-trough` 内凹；悬停描边加深到 `on-surface-variant`。
+- 选中：`on-surface` 墨色底；勾线 160ms 从左向右画出（延迟 30ms），取消 90ms；单选内点 6px 以 340ms 弹簧弹出。部分选中显示横线。
+- 禁用：`outline-variant` 描边 + `surface-container-low` 底；已选禁用用 `on-surface-disabled`。键盘焦点 2px `on-primary-tint` 外环（决策 11）。
+- 视觉上隐藏、由外层卡片承载状态的输入（色板、图标选择、分段、上传、案例类型）不套用。

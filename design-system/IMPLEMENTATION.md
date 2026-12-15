@@ -102,7 +102,7 @@ node design-system/check-ui.mjs --summary                       # 全量现状�
 
 **要改**（产品名、产品标志出现的地方）：
 
-- 界面：`index.html` 的 `<title>` 与 favicon、`Sidebar.tsx` 字标、`LoginScreen.tsx`（写作「登录 AI小组」，照参考页 `6.html`）、`SettingsDialog.tsx` 关于页、`Composer.tsx` 的占位文字（「向 AI小组 发送消息」）、`previews/` 里的同类字标。
+- 界面：`index.html` 的 `<title>` 与 favicon、`Sidebar.tsx` 字标、`LoginScreen.tsx`（写作「登录 AI小组」，照参考页 `6.html`）、`SettingsDialog.tsx` 关于页、`previews/` 里的同类字标。
 - 标志：`BrandMark` 与 favicon 改用新标志（尺寸与安全区见 `assets/README.md` 和参考页 `logo.html`）；`public/brand-gold-20261022.svg` 在没有引用后删除。
 - 运维与导出里显示给人看的产品名：`api/cli.py` 启动横幅、`scripts/operations-monitor.py` 页面标题、`api/procurement_excel.py` 批注作者「宏昊工作台」。
 - 文档标题与产品描述：`README.md`、`PRODUCT.md`、`CONTEXT.md` 开头的产品名。

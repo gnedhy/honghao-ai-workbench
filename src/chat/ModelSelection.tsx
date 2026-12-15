@@ -3,6 +3,7 @@ import {fetchJson,workspaceHeaders} from '../api';
 import {ChevronRight, RotateCcw} from 'lucide-react';
 import type {CSSProperties, ReactNode} from 'react';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
+import {BrandIcon,brandOf} from '../components/ModelBrand';
 
 type Catalog={models:{id:string;name:string}[];allowed_efforts:string[];default_model:string;default_effort:string;quota:{warning:boolean;reached:boolean}};
 const effortLabels: Record<string,string> = {auto:'自动',low:'低',high:'高',max:'最高'};
@@ -37,9 +38,9 @@ export function useModelSelection(owner:string,onAccessLost:()=>void) {
   const index=selection ? levels.indexOf(selection.effort) : -1;
   const control=(disabled:boolean,usage?:ReactNode)=><div className="conversation-model-controls">{usage}
     {catalog&&selection?<><WorkbenchOptionMenu className={'conversation-reasoning-menu '+(models?'model-list':'effort-picker')} label="模型和推理强度" onOpen={()=>setModels(false)}
-      value={models?selection.model:selection.effort} display={<><strong>{name}</strong><small>{effortName(selection.effort)}</small></>}
+      value={models?selection.model:selection.effort} display={<><BrandIcon brand={brandOf(name??'')}/><strong>{brandOf(name??'')}</strong><small>{effortName(selection.effort)}</small></>}
       header={models ? <header>选择模型<button type="button" data-option onClick={()=>setModels(false)}>返回推理强度</button></header>
-        : <header className="effort-heading"><strong>{effortName(selection.effort)}</strong>
+        : <header className="effort-heading"><strong key={selection.effort}>{effortName(selection.effort)}</strong>
             <button type="button" data-option aria-label="选择模型" onClick={()=>setModels(true)}>{name}<ChevronRight size={14}/></button>
             <button type="button" className="effort-reset" title={`默认推理强度：${effortName(catalog.default_effort)}`} aria-label="恢复默认推理强度" disabled={disabled} aria-disabled={disabled||selection.effort===catalog.default_effort}
               onClick={()=>{if(selection.effort!==catalog.default_effort)setPicked(previous=>({...previous,effort:undefined}));}}><RotateCcw size={14}/></button></header>}

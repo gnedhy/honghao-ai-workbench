@@ -1,6 +1,7 @@
 import {ModuleAccess} from '../moduleAccess';
 import {useContext,useCallback,useEffect,useRef,useState} from 'react';
-import {BookOpen,Check,Download,ArrowUpRight,Eye,FileText,Lightbulb,LoaderCircle,MoreHorizontal,Plus,Target,Upload,X} from 'lucide-react';
+import {BookOpen,Check,Download,ArrowUpRight,Eye,FileText,Lightbulb,LoaderCircle,MoreHorizontal,Plus,RotateCw,Target,Upload,X} from 'lucide-react';
+import {toast} from '../components/Toaster';
 import {createClientId} from '../clientId';
 import {fetchJson,responseJson,workspaceHeaders,workspaceRead,workspaceJson} from '../api';
 import {WorkbenchLoading} from '../components/WorkbenchLayout';
@@ -44,6 +45,7 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
   const [dragging,setDragging]=useState(false);const dragDepth=useRef(0);
   useEffect(()=>{dragDepth.current=0;setDragging(false);},[open,busy,reading]);
   const [append,setAppend]=useState(false);
+  const [previewId,setPreviewId]=useState<string|null>(null);
   const controller=useRef<AbortController|null>(null);
   const batch=useRef<{body:{id:string;project_id:string|null;files:{path:string;size:number}[];append_versions:boolean};entryIds:string[]}|null>(null);
   const live=useRef(binding);live.current=binding;
@@ -52,14 +54,16 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
   const working=useRef(false);const files=useRef<HTMLInputElement>(null);
   useEffect(()=>{storedBinding.current=binding;setEntries([]);setError('');setOpen(false);setBusy(false);setReading(false);batch.current=null;return ()=>controller.current?.abort();},[binding]);
   useEffect(()=>()=>{live.current='';controller.current?.abort();},[]);
+  const libraryMode=Boolean(library),libraryOpen=Boolean(library?.open);
   useEffect(()=>{
-    if(!allowed||(!open&&!library?.open))return;
+    // 输入框里选文件不经过上传窗口，所以先读好上传要求
+    if(!allowed||(libraryMode&&!open&&!libraryOpen))return;
     const request=new AbortController();setError('');
     void fetchJson<Limits>('/api/ai-files/limits',workspaceRead(request.signal,owner))
       .then(rules=>{if(!request.signal.aborted)setLimits(rules);})
       .catch(error=>{if(!request.signal.aborted&&!onAccessLost(error))setError(fileError(error));});
     return()=>request.abort();
-  },[allowed,open,owner,onAccessLost,library?.open]);
+  },[allowed,open,owner,onAccessLost,libraryMode,libraryOpen]);
   const pending=entries.filter(row=>row.local&&!row.version);
   const pendingBytes=pending.reduce((sum,row)=>sum+row.local!.size,0);
   const select=(chosen:{file:File;path:string}[])=>{
@@ -76,7 +80,7 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
   };
   const choose=(chosen:FileList|null)=>{
     if(!chosen||working.current)return;
-    try{select(Array.from(chosen,file=>({file,path:file.webkitRelativePath||file.name})));}catch(error){setError(fileError(error));}
+    try{select(Array.from(chosen,file=>({file,path:file.webkitRelativePath||file.name})));}catch(error){setError(fileError(error));if(!library&&!open)toast(fileError(error),{tone:'error'});}
   };
   const drop=async(items:DataTransferItemList)=>{
     if(working.current||!limits)return;
@@ -93,7 +97,7 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
     try{
       for(const {entry,file} of roots){if(entry)await walk(entry,entry.name);else if(file)add(file,file.name);}
       if(isCurrent()){if(!chosen.length)throw Error('没有可上传的文件。');select(chosen);}
-    }catch(error){if(isCurrent())setError(fileError(error));}
+    }catch(error){if(isCurrent()){setError(fileError(error));if(!library&&!open)toast(fileError(error),{tone:'error'});}}
     finally{working.current=false;if(isCurrent())setReading(false);}
   };
   const upload=async()=>{
@@ -124,11 +128,37 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
         }
       }
       if(complete&&!request.signal.aborted&&isCurrent()){setOpen(false);setRevision(x=>x+1);if(library){setEntries([]);batch.current=null;}}
-    }catch(error){if(isCurrent()&&!onAccessLost(error))setError(request.signal.aborted?'上传已取消；已保存资料保留，重试前会先核对结果。':fileError(error));}
+    }catch(error){if(isCurrent()&&!onAccessLost(error)){
+      const message=request.signal.aborted?'上传已取消；已保存资料保留，重试前会先核对结果。':fileError(error);
+      setError(message);
+      // 输入框里的胶囊靠自身状态提示失败，避免一直显示「上传中」
+      if(!library)setEntries(rows=>rows.map(row=>row.local&&!row.version&&!row.error?{...row,error:message}:row));
+    }}
     finally{working.current=false;controller.current=null;if(isCurrent())setBusy(false);}
   };
   const clear=()=>{if(isCurrent()){setEntries([]);batch.current=null;setError('');}};
   const remove=(id:string)=>{if(!working.current){batch.current=null;setEntries(rows=>rows.filter(row=>row.id!==id));}};
+  // 输入框里选好文件就直接上传，状态显示在胶囊上
+  const uploadRef=useRef(upload);uploadRef.current=upload;
+  useEffect(()=>{
+    // 拖入的文件夹读完（reading 结束）后再开始上传
+    if(!library&&!reading&&!working.current&&storedBinding.current===binding&&storedEntries.some(row=>row.local&&!row.version&&!row.error))void uploadRef.current();
+  },[storedEntries,library,binding,reading]);
+  // 本地图片缩略图用 object URL，文件移除后释放
+  const localUrls=useRef(new Map<string,string>());
+  useEffect(()=>{for(const [id,url] of localUrls.current)if(!storedEntries.some(row=>row.id===id)){URL.revokeObjectURL(url);localUrls.current.delete(id);}},[storedEntries]);
+  useEffect(()=>()=>{for(const url of localUrls.current.values())URL.revokeObjectURL(url);},[]);
+  const chipState=(id:string):FileChipState|null=>{
+    const row=entries.find(entry=>entry.id===id);if(!row)return null;
+    const source=chipSource(row,owner);
+    let thumb=source.image?source.url:null;
+    if(source.image&&!thumb&&row.local){thumb=localUrls.current.get(id)??null;if(!thumb){thumb=URL.createObjectURL(row.local);localUrls.current.set(id,thumb);}}
+    const state=row.version?'saved':row.error?'failed':busy?'uploading':'waiting';
+    // 上传进行中整批不能移除，传完或失败后才能移除
+    return {path:row.path,glyph:fileGlyph(extensionOf(row.path)),state,thumb,previewable:source.previewable,removable:!busy,error:row.error??null,
+      meta:{saved:`v${row.version?.version}`,failed:'上传失败',uploading:'上传中…',waiting:'等待上传'}[state]};
+  };
+  const pick=()=>{if(!limits){toast('上传要求还没读取完成，请稍后再试。',{tone:'info'});return;}files.current?.click();};
   const selectSaved=useCallback((chosen:FileVersion[])=>{if(working.current)return;batch.current=null;setEntries(rows=>[...rows,...chosen.filter(file=>!rows.some(row=>row.version?.id===file.id)).map(file=>({id:createClientId(),path:file.path,version:file}))]);},[]);
   const removeButton=(row:Entry,size:number)=><button type="button" className="icon-button" disabled={busy} aria-label={`移除 ${row.path}`} onClick={event=>{
     event.currentTarget.closest('dialog')?.querySelector<HTMLButtonElement>('.workspace-file-drop')?.focus();
@@ -155,17 +185,44 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
     {(entries.length>0||uploading)&&<footer className="workspace-file-dialog__footer"><span role="status">{reading?'正在读取…':busy?'正在上传…':pending.length?`${pending.length} 项 · ${size(pendingBytes)}`:`${entries.length} 项已选`}</span><div className="workspace-file-submit">{busy&&<button type="button" className="secondary-button" onClick={()=>controller.current?.abort()}>取消上传</button>}{pending.length>0&&<button type="button" className="primary-button" disabled={uploading} onClick={()=>void upload()}>{busy&&<LoaderCircle size={16} className="composer__busy"/>}确认上传</button>}</div></footer>}
   </Drawer>;
   const pickers=<input ref={files} type="file" multiple hidden accept={limits?.extensions.join(',')} onChange={e=>{choose(e.target.files);e.target.value='';}}/>;
-  return {entries,busy:uploading,selectSaved,revision,limits,error,pickers,openUpload:()=>setOpen(true),
+  return {entries,busy:uploading,selectSaved,revision,limits,error,pickers,openUpload:()=>library?setOpen(true):pick(),
     openForProject:(project:string|null)=>{if(!pending.length)destination.current=project;setOpen(true);},
     uploadProject:destination.current,pending:pending.length>0,dirty:entries.length>0,ids:entries.flatMap(e=>e.version?[e.version.id]:[]),clear,
     control:(disabled:boolean,mode?:{active:string;select:(value:string)=>void;skills?:()=>void})=>(allowed||mode)&&<div className="workspace-file-trigger" aria-disabled={disabled||busy} inert={disabled||busy}>
       <WorkbenchOptionMenu key={disabled||busy?'disabled':'ready'} className={`workspace-file-menu${mode?' workspace-file-menu--work':''}`} label={allowed?'添加文件':'工作模式'} value={mode?.active??''} side="right" matchAnchorWidth anchorSelector=".composer" display={<Plus size={18}/>}
-        options={[...(allowed?[{value:'file',label:'上传文件',icon:<FileText size={16}/>}]:[]),...(mode?[{value:'plan',label:'计划模式',description:'先讨论方案，再执行',icon:<Lightbulb size={16}/>},{value:'goal',label:'目标模式',description:'围绕目标持续推进',icon:<Target size={16}/>},...(mode.skills?[{value:'skills',label:'选择技能',icon:<BookOpen size={16}/>}]:[])]:[])]} onSelect={value=>{if(value==='file')setOpen(true);else if(value==='skills')mode?.skills?.();else mode?.select(value);}}/>{allowed&&pickers}
+        options={[...(allowed?[{value:'file',label:'上传文件',icon:<FileText size={16}/>}]:[]),...(mode?[{value:'plan',label:'计划模式',description:'先讨论方案，再执行',icon:<Lightbulb size={16}/>},{value:'goal',label:'目标模式',description:'围绕目标持续推进',icon:<Target size={16}/>},...(mode.skills?[{value:'skills',label:'选择技能',icon:<BookOpen size={16}/>}]:[])]:[])]} onSelect={value=>{if(value==='file'){if(library)setOpen(true);else pick();}else if(value==='skills')mode?.skills?.();else mode?.select(value);}}/>{allowed&&pickers}
     </div>,
-    chips:entries.length>0&&<div className="workspace-file-chips" aria-label="已选文件">{entries.map(row=><span key={row.id}><LibraryIcon name="paperclip" size={14}/><button type="button" title={row.path} onClick={()=>setOpen(true)}>{fileName(row.path)}{row.version?` · v${row.version.version}`:' · 待上传'}</button>{removeButton(row,14)}</span>)}</div>,panel};
+    // 输入框里的文件胶囊：状态、预览、重新上传、移除
+    // 拖到聊天界面松开即添加：和选文件一样，放进输入框后直接上传
+    dropFiles:(items:DataTransferItemList)=>{if(working.current){toast('正在上传，请等这批传完再拖入。',{tone:'info'});return;}if(!limits){toast('上传要求还没读取完成，请稍后再试。',{tone:'info'});return;}void drop(items);},
+    inline:{state:chipState,preview:(id:string)=>setPreviewId(id),retry:()=>{if(!working.current)void upload();},remove,busy},
+    panel:<>{panel}{(()=>{const row=entries.find(entry=>entry.id===previewId);return row&&<ChipPreview row={row} owner={owner} onClose={()=>setPreviewId(null)}/>;})()}</>};
 }
 
 
+
+// 输入框文件胶囊的预览来源：已上传的走预览接口；未上传的本地文件只有图片和 PDF 能直接在浏览器里看。
+export type FileChipState={path:string;glyph:string;state:'saved'|'failed'|'uploading'|'waiting';meta:string;thumb:string|null;previewable:boolean;removable:boolean;error:string|null};
+const extensionOf=(path:string)=>fileName(path).split('.').pop()?.toLowerCase()??'';
+function chipSource(row:Entry,owner:string){
+  const image=fileGlyph(extensionOf(row.path))==='image';
+  if(row.version)return {image,previewable:row.version.validation.format!=='skill',url:`/api/ai-files/${row.version.id}/preview?actor=${owner}`};
+  // 还没上传的本地文件只有图片和 PDF 能直接在浏览器里看
+  return {image,previewable:!!row.local&&(image||extensionOf(row.path)==='pdf'),url:null};
+}
+function useLocalUrl(file:File|undefined,enabled:boolean){
+  const [url,setUrl]=useState<string|null>(null);
+  useEffect(()=>{if(!file||!enabled){setUrl(null);return;}const next=URL.createObjectURL(file);setUrl(next);return ()=>URL.revokeObjectURL(next);},[file,enabled]);
+  return url;
+}
+function ChipPreview({row,owner,onClose}:{row:Entry;owner:string;onClose:()=>void}){
+  const source=chipSource(row,owner);
+  const local=useLocalUrl(row.local,!row.version);
+  const url=source.url??local;
+  return <Drawer expandable title={fileName(row.path)} className={'file-reader '+(row.version?.validation.format??extensionOf(row.path))} label={row.version?versionLabel(row.version):'待上传'} closeLabel="关闭预览" onClose={onClose}>
+    {url&&(row.version?<PreviewFrame key={url} url={url} file={row.version}/>:<div className="file-reader-frame">{source.image?<img src={url} alt={row.path}/>:<iframe src={url} title={row.path}/>}</div>)}
+  </Drawer>;
+}
 
 function PreviewFrame({url,file}:{url:string;file:FileVersion}) {
   const [ready,setReady]=useState(false);
@@ -219,7 +276,7 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
   const downloadButton=(file:FileVersion)=>{
     const done=downloaded.includes(file.id);const label=downloadLabel(done);
     return <button type="button" className={done?'icon-button is-downloaded':'icon-button'} disabled={!!downloading}
-      aria-label={`${label} ${file.path} v${file.version}`} title={label} onClick={()=>void download(file)}>
+      aria-label={`${label} ${file.path} v${file.version}`} data-tooltip={label} onClick={()=>void download(file)}>
       {downloading===file.id?<LoaderCircle size={16} className="composer__busy"/>:done?<Check size={16}/>:<Download size={16}/>}
     </button>;
   };
@@ -259,7 +316,7 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
         }}/>:<>{canSave&&
         <button type="button" className="secondary-button" disabled={!!downloading||isSaved} onClick={()=>void saveSkill(file)}>{saveLabel}</button>}
       {onSelect&&<WorkbenchOptionMenu className="file-use" side="right" label={`选用 ${fileLabel}`} value="" display="选用" options={destinations} onSelect={selectFile}/>}
-      {format!=='skill'&&<button type="button" className="icon-button" title="预览" aria-haspopup="dialog"
+      {format!=='skill'&&<button type="button" className="icon-button" data-tooltip="预览" aria-haspopup="dialog"
         aria-label={`预览 ${fileLabel}`} onClick={openPreview}><Eye size={16}/></button>}
       {downloadButton(file)}</>}
     </li>;

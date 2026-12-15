@@ -1,4 +1,6 @@
 const glyphs=new URL('../chat/library-icons.svg?no-inline',import.meta.url).href;
+// 资料库文件类型图标的 sprite 地址，供不走 React 渲染的地方（输入框内嵌胶囊）使用
+export const libraryGlyph=(name:string)=>glyphs+'#'+name;
 export function LibraryIcon({name='folder',size}:{name?:string;size?:number}){
   return <svg aria-hidden="true" width={size??58} height={size??52}><use href={glyphs+'#'+name}/></svg>;
 }

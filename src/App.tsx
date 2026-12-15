@@ -8,7 +8,8 @@ import "./chat/WorkbenchChat.css";
 import { confirmWorkbenchLeave } from "./components/interactionNavigation";
 import { FolderClosed, FolderKanban, LibraryBig, MessageCircle, PanelsTopLeft, ShieldCheck, Search, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fetchJson, fetchCurrentUser, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
+import { flushSync } from "react-dom";
+import { fetchCurrentUser, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
 import { ContextSidebar } from "./components/ContextSidebar";
 import { SettingsDialog, type UiFontSize } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -105,6 +106,25 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [profileOpen, setProfileOpen] = useState(false);
   const [personalProfileOpen, setPersonalProfileOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  // 侧栏搜索按钮 ↔ 悬浮搜索框：用 View Transition 把按钮原地放大成搜索窗，关闭时缩回成图标。
+  // 不支持、减少动态效果或手机侧栏（小框随侧栏滑走）时直接切换，搜索窗自带淡入淡出。
+  const searchOpenRef = useRef(false);
+  searchOpenRef.current = globalSearchOpen;
+  const mobileOpenRef = useRef(false);
+  const setSearchOpen = useCallback((open: boolean) => {
+    const apply = () => flushSync(() => { if (open) { setProfileOpen(false); setMobileOpen(false); } setGlobalSearchOpen(open); });
+    const pill = document.querySelector<HTMLElement>(".sidebar-search");
+    if (searchOpenRef.current === open || !document.startViewTransition || mobileOpenRef.current || !pill?.offsetParent || matchMedia("(prefers-reduced-motion: reduce)").matches) { apply(); return; }
+    const root = document.documentElement;
+    const classes = ["search-morph", open ? "search-morph--open" : "search-morph--close"];
+    root.classList.add(...classes);
+    // 关闭分两段：搜索框先缩回成展开的「图标＋搜索」按钮，停一拍后按钮再收成图标
+    if (!open) pill.classList.add("is-returning");
+    document.startViewTransition(apply).finished.finally(() => {
+      root.classList.remove(...classes);
+      if (!open) window.setTimeout(() => pill.classList.remove("is-returning"), 120);
+    });
+  }, []);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [contextLayoutOpen, setContextLayoutOpen] = useState(false);
@@ -313,6 +333,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [closeContext,profileOpen,mobileOpen]);
+  useEffect(() => { mobileOpenRef.current = mobileOpen; }, [mobileOpen]);
 
   useEffect(() => () => {
     if (contextCloseTimer.current !== null) window.clearTimeout(contextCloseTimer.current);
@@ -397,7 +418,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const libraryNav={view:libraryView,knowledge:enabledModules.knowledge,files:enabledModules.library,query:libraryQueries[libraryView],setQuery:(query:string)=>setLibraryQueries(previous=>({...previous,[libraryView]:query})),go:(view:LibraryView)=>void openLibrary(view)};
   return (
     <ModuleAccess.Provider value={enabledModules}><LibraryNav.Provider value={libraryNav}><div className={contextLayoutOpen && !skillsOpen && !fileLibraryOpen ? "app-shell has-context" : "app-shell"}>
-      <div style={{display:"contents"}} inert={assistant==='modal'}><Sidebar loadHelpContent={fetchJson}
+      <div style={{display:"contents"}} inert={assistant==='modal'}><Sidebar
         currentUser={currentUser}
         activeSection={section}
         skillsOpen={skillsOpen} onSkillsOpen={async()=>{if(section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setSkillsOpen(true);}}
@@ -431,7 +452,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onProjectOpen={openProject}
         onProjectNewConversation={afterLeave(newConversation)}
         onDataRetry={()=>void workspace.reload().catch(()=>{})}
-        onSearchOpen={() => { setProfileOpen(false); setMobileOpen(false); setGlobalSearchOpen(true); }}
+        onSearchOpen={() => setSearchOpen(true)}
         feedbackUnread={feedbackUnread}
         onFeedbackOpen={() => { setProfileOpen(false); setMobileOpen(false); openFeedback(); }}
         profileOpen={profileOpen}
@@ -468,7 +489,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         }}
         onOpenSource={async scope=>{if(!await confirmWorkbenchLeave())return;showSection('workbench');setSelectedWorkbenchId(scope);setOpenedWorkbenchId(scope);setProcurementPage('materials');setResearchPage('products');setSalesPage('calculate');}}
         savedDraft={selectedConversationId?priorQuestions.get(selectedConversationId):undefined}
-        workbenchChat={assistantAllowed&&assistant?{label:assistantContext,presentation:assistant,close:closeAssistant,maximize:()=>setAssistant('full'),
+        workbenchChat={assistantAllowed&&assistant?{label:assistantContext,workbenchId:activeWorkbenchId??undefined,presentation:assistant,close:closeAssistant,maximize:()=>setAssistant('full'),
           restore:()=>{setSection('workbench');setAssistant('modal');void closeContext();},
           openSession:()=>{setSection('chat');setAssistant('session');},
           start:startAssistant,recent:conversations.filter(row=>!row.archived&&priorQuestions.get(row.id)?.label===assistantContext).reverse(),
@@ -516,7 +537,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         conversations={conversations}
         tasks={tasks}
         workbenchStatuses={visibleWorkbenchStatuses}
-        onClose={() => setGlobalSearchOpen(false)}
+        onClose={() => setSearchOpen(false)}
         onSelect={async (result) => {
           if (!await confirmWorkbenchLeave()) return;
           if(result.file){
@@ -591,7 +612,8 @@ function GlobalSearchDialog({
   const {contentRef,height}=useMeasuredContent(open&&!pending);
 
 
-  useEffect(() => {
+  // layout effect：在 View Transition 的同一帧里打开/关闭，搜索窗才能作为新画面被捕获
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {

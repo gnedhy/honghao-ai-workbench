@@ -68,7 +68,7 @@
 .mcp-tests li { display:grid; grid-template-columns:minmax(0,1fr) 5em 7ch; align-items:center; min-height:var(--control-md); font:var(--type-body-md); }
 .mcp-tests small,.mcp-tools h3 small { display:block; color:rgb(var(--c-on-surface-variant)); font-weight:400; }
 .mcp-tests li>small { text-align:right; font-variant-numeric:tabular-nums; }
-.mcp-status { display:inline-flex; align-items:center; gap:var(--space-1); white-space:nowrap; border-radius: var(--radius-full); padding: var(--space-0_5) var(--space-2); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); background: rgb(var(--c-surface-container)); }
+.mcp-status { display:inline-flex; align-items:center; gap:var(--space-1_5); white-space:nowrap; border-radius: var(--radius-full); padding: var(--space-0_5) var(--space-2); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); background: rgb(var(--c-surface-container)); }
 .mcp-status[data-tone=ok] svg { color:rgb(var(--c-success)); }
 .mcp-status[data-tone=error] { color:rgb(var(--c-on-error-container)); background: rgb(var(--c-error-container)); }
 .mcp-tools li { display:block; padding:0; font:var(--type-body-md); }

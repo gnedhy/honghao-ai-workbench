@@ -49,8 +49,8 @@ export function ConversationManagement({ownerId,conversations,projects,state,onU
   };
   const actions=(row:Conversation)=><div className="conversation-management__actions">
     {row.owner_id===ownerId?<>
-      <button className="icon-button" type="button" disabled={saving} title="恢复会话" aria-label="恢复会话" onClick={()=>void change(row)}><Undo2 size={16}/></button>
-      <button className="icon-button" type="button" disabled={saving} title="删除会话" aria-label="删除会话" onClick={()=>setDeleting(row.id)}><Trash2 size={16}/></button>
+      <button className="icon-button" type="button" disabled={saving} data-tooltip="恢复会话" aria-label="恢复会话" onClick={()=>void change(row)}><Undo2 size={16}/></button>
+      <button className="icon-button" type="button" disabled={saving} data-tooltip="删除会话" aria-label="删除会话" onClick={()=>setDeleting(row.id)}><Trash2 size={16}/></button>
     </>:<span className="conversation-management__meta">只读</span>}
   </div>;
   return <section className="admin-settings-section conversation-management" aria-label="会话管理">
@@ -58,16 +58,16 @@ export function ConversationManagement({ownerId,conversations,projects,state,onU
     <div className="audit-toolbar">
       {!current&&<SearchField className="search-field--compact search-field--short" label="搜索会话名称" value={query} disabled={saving} onValue={setQuery}/>}
       <span className="audit-filter-count">{current?'只读预览':`${visible.length} 个会话`}</span>
-      <button className="icon-button" type="button" aria-label="刷新会话列表" title="刷新" disabled={saving||state==='loading'} onClick={()=>void onRetry().catch(()=>{})}><RefreshCw size={16}/></button>
+      <button className="icon-button" type="button" aria-label="刷新会话列表" data-tooltip="刷新" disabled={saving||state==='loading'} onClick={()=>void onRetry().catch(()=>{})}><RefreshCw size={16}/></button>
     </div>
     {error&&<PageState error className="settings-state is-error">{error}</PageState>}
-    {state==='loading'&&!conversations.length&&<WorkbenchLoading local title="正在读取会话…"/>}
+    {state==='loading'&&!conversations.length&&<WorkbenchLoading local skeleton="list" title="正在读取会话…"/>}
     {state==='error'&&<PageState error className="settings-state is-error" onRetry={()=>void onRetry().catch(()=>{})}>会话列表读取失败，请重试。</PageState>}
     {current?<>
       <div className="conversation-management__preview-heading"><button className="icon-button" type="button" aria-label="返回会话列表" disabled={saving} onClick={back}><ArrowLeft size={16}/></button><h3>{current.title}</h3>{actions(current)}</div>
       <p className="conversation-management__meta">{current.mode==='work'?'工作':'聊天'} · {projectName(current)} · 只读预览</p>
       <div className="audit-list" tabIndex={0} role="region" aria-label="会话内容预览" aria-busy={readState==='loading'}>
-        {readState==='loading'&&!previewMessages.length&&<WorkbenchLoading local title="正在读取会话内容…"/>}
+        {readState==='loading'&&!previewMessages.length&&<WorkbenchLoading local skeleton="text" title="正在读取会话内容…"/>}
         {readState==='error'&&<PageState error className="settings-state is-error" onRetry={()=>setReadRevision(value=>value+1)}>内容读取失败，请重试。</PageState>}
         {readState==='ready'&&!previewMessages.length&&<EmptyState icon={Archive} className="settings-state" title="暂无会话内容"/>}
         <Suspense fallback={<WorkbenchLoading local title="正在准备预览…"/>}>{previewMessages.map(message=><div className="conversation-management__message" key={message.id}><strong className="conversation-management__meta">{message.role==='assistant'?'回复':message.role==='tool'?'信息':'你'}</strong><MessageBody content={messageText(message)}/></div>)}</Suspense>

@@ -21,7 +21,7 @@
 | 工作台二级导航与切换（待实现） | 设计预览 `previews/ai-results/main.tsx` → App 侧栏（`.air-wbrow`、`.air-subnav-a--tight`）；切换菜单复用 `WorkbenchMenus.tsx` → `WorkbenchOptionMenu` | 2026-12-11 定稿，视觉见设计系统 COMPONENTS.md 的 WorkbenchSubNav／WorkbenchSwitcher。正式实现改 `Sidebar.tsx` 的 `workbenchGroup`：页面挂在「工作台」下、全栏只留当前页一个选中态；切换菜单只列当前用户有权进入的工作台（暂停的不列），选择后由业务层切换 openedWorkbenchId，「全部工作台」回首页；只有一个可进入工作台时不显示箭头；键盘、点外关闭、窄屏沿用 WorkbenchOptionMenu。消费者：采购、研发、销售（暂停）、AI成果共享 |
 | 执行过程 | `src/chat/RunActivity.tsx` | 复用MessageBody展示原生commentary；按item ID合并并用completed对账，命令／文件／等待事件使用简短动作记录。useConversationExecution同步SSE与历史读取，不另建日志或显示原始推理。 |
 | 执行问答 | `src/chat/ExecutionQuestion.tsx` | ConversationScreen在待回答时替换composer；白底逐题选项，点击推进，无边框单行输入，跳过传空数组，最后统一提交；收起保留草稿，调用方负责重开提醒。权限、幂等与状态由执行接口负责。 |
-| 文件附件与成果 | `src/chat/WorkspaceFiles.tsx` | 用户消息附带的文件位于该消息气泡上方并靠右对齐，与模型交付物区分；生成成果按 run_id 关联到助手最终回复，在正文之后、复制操作之前展示；流式最终输出同序，无正文的结束运行保留成果入口。Composer的fileControl／fileChips槽；加号复用WorkbenchOptionMenu，单项上传菜单进入居中确认弹窗，支持文件／目录拖入及选择；侧栏资料空间复用FileVersions查看、选用及下载。批次／重试／版本与权限在业务Hook维护。 加号菜单12px外框（2026-12-08 随设计系统由14px调整）／8px选项，160ms淡入、原生即时隐藏，避免与上传窗口交叠；上传说明区始终预留两行，异步首读不重新居中；上传窗口CSS复用现有短动效与Drawer关闭生命周期（退出计时统一兼容CSS秒／毫秒）；手机仅淡入、键盘及减少动态效果有保护，拖入覆盖层和首次选用状态轻过渡，不为移除增加等待。 |
+| 文件附件与成果 | `src/chat/WorkspaceFiles.tsx` | 用户消息附带的文件位于该消息气泡上方并靠右对齐，与模型交付物区分；生成成果按 run_id 关联到助手最终回复，在正文之后、复制操作之前展示；流式最终输出同序，无正文的结束运行保留成果入口。Composer的fileControl／fileChips槽；加号复用WorkbenchOptionMenu，单项上传菜单进入居中确认弹窗，支持文件／目录拖入及选择；侧栏资料空间复用FileVersions查看、选用及下载。批次／重试／版本与权限在业务Hook维护。 加号菜单12px外框（2026-12-08 随设计系统由14px调整）／8px选项，进退场随菜单统一（220ms 弹出、120ms 收起，见「动效」），避免与上传窗口交叠；上传说明区始终预留两行，异步首读不重新居中；上传窗口CSS复用现有短动效与Drawer关闭生命周期（退出计时统一兼容CSS秒／毫秒）；手机仅淡入、键盘及减少动态效果有保护，拖入覆盖层和首次选用状态轻过渡，不为移除增加等待。 |
 | 插件与技能详情 | `src/chat/Skills.tsx` | 插件包含技能与 MCP 页签，默认显示技能。已获技能权限的员工在工作中可使用四个默认启用的内置技能。创建技能会选中 Skill Creator 并进入工作模式。工作输入框和大编辑器复用 `src/components/SkillTextField.tsx`，在光标位置插入带图标的技能引用，发送时携带对应的技能 ID。员工上传或从成果保存的个人及项目技能首次默认启用，之后可在详情中自行开关，重复保存保留原选择。详情复用 Drawer、Switch 和 MessageBody。MCP 管理员页通过 `/api/admin/mcp-connections` 检测 CRM、MES 并展示实际工具清单。 |
 | 分段选择 | `SegmentedControl.tsx` | 值、选项、可访问名称及整体 disabled 由业务提供；按选项数量等宽排版，指示底跟随当前项；聊天意图、任务面板、知识库和自动化现有消费者 |
 | 抽屉 | `src/components/Drawer.tsx` | 标题、宽度、正文、关闭前检查；`backLabel` 显示标题左侧返回箭头，可用 `onBack` 注入上层配方导航，未提供时关闭子层。返回与关闭共用 busy／关闭前检查和完整退出动效；下层原生抽屉打开时隐藏上层抽屉及遮罩，退出后恢复，上层保持挂载以保留状态，退出下层后按现有抽屉节奏滑入；研发详情／编辑、采购版本／本轮记录、销售参数／历史 |
@@ -31,7 +31,6 @@
 | 任务详情侧栏 | `ContextSidebar.tsx` → `src/tasks/TaskDetails.tsx` | 保留原 320px 侧栏与窄屏规则；任务面板用 React portal 将已有详情放入同一侧栏；运行记录共用 `useTaskRuns`，开始／停止复用执行 Hook，阶段卡片展开进度／结果或进入同任务会话；真实消费者为分组卡片、列表任务与运行记录 |
 | 任务列表与运行记录展示 | `src/tasks/TaskPanelRows.tsx` | 复用任务面板的字号、状态图标、灰色表头及渐隐滚动；窄容器重排字段。请求、选择与详情出口仍在TaskBoardScreen；`previews/components/task-panel.html`以只读样例复用同一展示，不请求API或写入任务 |
 | 折叠与滚动 | `Interaction.tsx` → `SettingsGroup`、`useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
-| 图文使用说明 | `HelpDialog.tsx`、`HelpDialog.module.css` | 一级入口复用 SettingsGroup 原有展开动效，工作台展开列出二级入口，点击进入具体说明；测算工具归属销售工作台，返回保留阅读位置；静态示意不加载业务数据，实际入口以账号权限为准。隔离回归 `scripts/check-help-guide.mjs` |
 | 单选菜单、搜索单选与日期 | `src/components/WorkbenchMenus.tsx` | 普通单选、禁用状态、可选删除、搜索候选、日期区间；采购／研发看板、销售测算。部门树与多选继续使用 `OrganizationControls.tsx` |
 | 通讯录状态与成员绑定 | `src/components/DirectoryControls.tsx` | `DirectoryBar` 显示通讯录来源、同步结果和「立即同步」，含大批停用前的确认；同步中、同步完成显示在同一个按钮上。`WecomBinding` 只在未绑定账号上显示同名建议和成员搜索；`WecomBadge` 是已绑定账号姓名旁的标识。`PeopleDirectory` 是可搜索、按分组平铺的人员列表，`MemberPreview` 是未开通成员的说明与「现在开通」。请求由 SettingsDialog 通过 `sync`／`bind`／`open` 注入。通讯录接管后 `OrganizationDirectory` 以 `readOnly` 隐藏部门编辑并只显示有账号的部门 |
 | 账号头像 | `src/components/UserAvatar.tsx` | `UserAvatar` 有企业微信头像时显示图片，没有或加载失败时显示姓名首字；尺寸和圆角沿用传入的 className。侧栏、我的账号、用户管理账号详情共用。 |
@@ -53,7 +52,7 @@
 | 看板容器 | `WorkbenchLayout.tsx` → `DashboardPanel` | 标题、内容及尺寸由业务组合；共用 `dashboardPanel` 样式，不统一业务布局 |
 | 排行翻页 | `src/components/useMoverPaging.tsx` | 悬停、键盘、详情打开、后台和减少动态效果时暂停；采购／研发排行 |
 | 数值／页面状态 | `PriceMovement.tsx`、`WorkbenchLayout.tsx` → `PageState`、`WorkbenchLoading` | 涨跌与无对比展示；错误与重试分开，不把失败当空数据 |
-| 空集合／筛选无结果 | `WorkbenchLayout.tsx` → `EmptyState`；`WorkbenchSurface.module.css` | 默认48px灰色线条图标、opacity .4、16px间距；候选菜单用20px紧凑形式。任务五列空态分别使用托盘、循环箭头、对话气泡、带勾文件和完成徽章，与列头图标独立。任务五列／列表／运行、会话管理、个人记忆与空指令、反馈、管理员日志／人员、采购／研发／销售共用；完整内容区空状态占满可用区域并居中。业务空列表位于表格与横滚容器外，保留表头与分页；移动端只在空集合时填满剩余内容区，有记录时沿用原布局。侧栏、项目关联与部门树小提示保留纯文字。数据不足时保留必要原因及一期实际数值；加载、错误及权限提示不伪装成空数据。 |
+| 空集合／筛选无结果 | `WorkbenchLayout.tsx` → `EmptyState`；`WorkbenchSurface.module.css` | 三种：默认大号（页面主区、卡片主体，40px 线条图标、标题 label-md 深色、说明 body-sm、最多一个操作，最小高 `--empty-min-h` 180）；`compact` 小号（表格空数据、次要卡片，24px 图标、一句话，最小高 `--empty-min-h-sm` 120），两者都在区块里居中；`inline` 行内（下拉、搜索结果的「无结果」，靠左、无图标）。筛选导致的空结果配「清除筛选」次按钮。 |
 | 授权组合 | `src/components/ActivationGrants.tsx` | 采购／研发同界面，独立业务 scope；保留确认、权限查询和审计逻辑 |
 | 历史查找与分段展示 | `HistoryBrowser.tsx` | 原料行情、研发成本、销售报价详情复用日期范围与搜索样式；服务端分页使用 `PagedHistoryBrowser`，业务层提供当前页、总数、查询与加载/失败状态，控件不发请求；原 `HistoryBrowser` 保留已在内存的小型记录展示。权限、排序、读取版本失效和展开由业务层负责 |
 | 悬停说明 | `HelpHint.tsx` | 特殊取价依据、采购与研发表头说明；悬停显示完整说明，键盘焦点提供可访问描述，普通取价不显示重复说明 |
@@ -80,7 +79,7 @@ W7 研发编辑会话按产品 ID 挂载，后台刷新不重新初始化填写�
 
 ## 动效
 
-统一参数在 `src/styles.css` 根变量：按压 120ms、短反馈 160ms、进入 190ms、抽屉 180ms、退出 140ms。曲线复用 `--ease-out` 与 `--ease-drawer`。
+统一参数在 `src/styles.css` 根变量。2026-12-15 起按 Tone 手感：按下 90ms（`--motion-press-in`）、松开回弹 200ms（`--motion-press-out` + `--ease-press-release`）、颜色过渡 110ms（`--motion-micro`）、浮层进场 220ms（`--motion-surface` + `--ease-spring-snappy`，对话框用 `--ease-dialog`）、退场 120ms（`--motion-exit` / `--motion-dismiss`）、滑块位移 340ms（`--motion-spring`）。既有的 `--motion-press` 120ms、`--motion-fast` 160ms、`--motion-enter` 190ms、`--motion-drawer` 180ms 保留给原消费者，抽屉曲线仍用 `--ease-drawer`。完整表与按压比例见 `design-system/DESIGN_SYSTEM.md`「动效」。
 
 `useExitTransition` 负责退出期限、重复关闭保护及卸载清理；业务请求立即执行，不由动画完成事件判断成功。折叠保留高度过渡，异步内容经 ResizeObserver 更新，收起内容 inert。系统减少动态效果时关闭非必要过渡和自动排行；不恢复数字滚动。
 
@@ -138,7 +137,7 @@ H05切换稳定性：TaskBoardScreen在原选择区提示读取，计数在页�
 
 上传和项目选择菜单复用WorkbenchOptionMenu的可选anchorSelector；业务提供完整输入区选择器，公共层处理对齐与避让。模式标签复用项目标签尺寸；ExecutionQuestion逐题问答替换输入区，RunActivity／MessageBody复用持久进度和安全Markdown渲染，原始推理不显示。手机工具行44px，命令换行和局部滚动。
 
-使用说明由Sidebar按需读取HelpDialog，成功后打开原窗口；加载失败有可访问提示，退出忽略迟到结果。AboutSystem按需读取Changelog，保留完整日期／正文、固定列表外框与失败刷新恢复。采购固定分类环形计数由ProcurementWorkbench内PriceDistributionRing用原生SVG绘制，保留原统计、颜色、24px环宽和悬停／键盘提示；复杂折线图沿用既有库。对应回归为共享控件浏览器脚本与真实App消费者。
+AboutSystem按需读取Changelog，保留完整日期／正文、固定列表外框与失败刷新恢复。采购固定分类环形计数由ProcurementWorkbench内PriceDistributionRing用原生SVG绘制，保留原统计、颜色、24px环宽和悬停／键盘提示；复杂折线图沿用既有库。对应回归为共享控件浏览器脚本与真实App消费者。
 
 内编候选排序复用 `src/codeOrder.ts` 的 `compareCodes`：`TrendMaterialMenu`（采购／研发／销售趋势）、研发投料候选（保留类别分组）、`SalesProductPicker`（报价编辑／独立测算，排序后分页）。`TrendMaterialMenu` 支持业务层传入远程搜索、加载/重试与分页页脚，未传时保留本地筛选；只整理调用方已授权的候选，不改变台账业务排序、投料顺序、成本口径或可选条件。
 
@@ -157,3 +156,11 @@ H05切换稳定性：TaskBoardScreen在原选择区提示读取，计数在页�
 工作台问答入口使用 `src/chat/WorkbenchChat.tsx`，仅负责浮窗头部、模式选择、欢迎内容与外观；App 将同一个 `ConversationScreen` 在浮窗、收起和完整会话间切换，复用 Composer、useMessageDraft、useChatWorkspace 与执行、权限检查。默认聊天，任务模块可用时提供工作模式；提交后沿用原会话模式锁定。页面上下文在提交时随草稿快照固定，正文长度为服务端上限预留上下文长度。收起不清空草稿和消息；完整会话沿用原聊天布局。见 [接入验证](history/records/工作台问答接入与加载统一-2026-11-12.md)。
 
 工作台消息展示使用 `src/chat/messagePresentation.ts`：只在用户消息正文、消息定位、待执行选择及会话管理预览中去掉系统工作台前缀；存储、提交、执行、重试与模型上下文保持原文，助手/工具消息不处理。历史消息兼容现有前缀，无数据迁移；会话管理的预览复制沿用展示正文。
+
+2026-12-15 侧栏调整：去掉「使用说明」入口及 HelpDialog／helpContent（表单里的 HelpHint 保留）；意见反馈移到侧栏底部账号旁。顶部搜索 `.sidebar-search` 平时只有图标，悬停或键盘聚焦时展开成「图标＋搜索」；点击时用 View Transition 原地放大成 GlobalSearchDialog，打开期间按钮隐藏；关闭时先缩回成展开的按钮，停 120ms 后再收成图标；不支持、减少动态效果或手机侧栏时直接切换。
+
+2026-12-15 意见反馈窗口：列表行为「类型图标＋标题/提交人·时间＋状态胶囊（`ui-status-badge` 语义色）＋未读墨点」，只有一页时不显示翻页；「新建反馈」常驻标题栏，回答反馈分类下置灰。分类与类型、处理状态都用 `SegmentedControl`，不再用原生 select。详情以 `feedback-card` 分块：标题取反馈第一行，键值信息用 `feedback-facts`；管理员处理区固定在窗口底部。复测回答与原回答一样走 `MessageBody`。提交、保存、关联成功走 `toast`，错误在内容顶部。
+
+2026-12-16 会话内验收：工作模式下，本人「待验收」任务的最新一次运行回复，在操作行「新建工作」位置显示「验收此结果」（同 `reply-new-work` 样式），调用与任务面板相同的 `acceptTask`；验收后显示成功色「已验收」，失败时重读任务并以 toast 提示。「查看来源」胶囊改为 AnswerEvidence 默认样式，计数胶囊用 `surface-container-high`。
+
+2026-12-16「问 AI」与首页：工作台「问 AI」弹窗保持底部居中；标题固定「问 AI」，欢迎语下用 `ui-meta-tag` 列出 AI 可读数据，推荐问题竖排，最近会话直接列最新 3 条，输入框提示按工作台（`workbenchPlaceholder`），浮窗模型选择只显示推理强度，「打开完整会话」只在最大化后出现。推荐问题与可读数据集中在 `WorkbenchChat.tsx` 的 `WELCOME`。首页输入框下 `HomePrompts` 预设问题固定两行：按题目实际宽度分批，上行尽量多放，下行最多 3 个、末尾「换一批」，都不超出输入框宽度；题按顺序循环取，每批都装满。换批时当前题依次缩小、模糊淡出，新题依次带模糊从下方浮现，「换一批」图标每次转半圈；按可用数据源与 MCP 出题。首页标题 `HomeGreeting` 每次进入空白会话随机一句（聊天 8 句、工作 6 句，选了项目时固定）。点选后以提示词胶囊（`InlineSkillRef.prompt`）放进输入框，正文只占短标题，悬停出「展开编辑」「删除」，发送时换成完整提示词。附件也是正文里的内嵌胶囊（`InlineSkillRef.file`）：在输入框用「上传文件」选好，或把文件拖到聊天界面松开（提示「松开即可添加到对话」），文件插在光标处并立即上传，胶囊上显示等待上传、上传中、上传失败或版本号；悬停出「预览」「重新上传」（仅失败时）「移除」，退格删掉胶囊等于移除文件，发送时正文去掉文件名，文件随 file_ids 发送。上传窗口只留在资料库。AI 可读 AI成果共享公开数据（`api/airesults_reads.py`：已公布案例、概况排行、本人提报，统一按提报人视角，不含分数、名次、评语）。

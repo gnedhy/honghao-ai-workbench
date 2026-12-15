@@ -1,8 +1,8 @@
 .root { min-width: 0; }
-.root input:not([type=checkbox]), .root select { min-height: var(--control-md); max-width: 100%; padding: var(--space-1_5) var(--space-2_5); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); }
+.root input:not([type=checkbox]), .root select { min-height: var(--control-md); max-width: 100%; padding: var(--space-1_5) var(--space-2_5); border: 1px solid rgb(var(--c-outline-field)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); }
 .root input:focus-visible, .root select:focus-visible { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: 2px; }
 .root input:disabled, .root select:disabled { background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface-variant)); }
-.root input[type=checkbox] { accent-color: rgb(var(--c-on-surface)); width: 16px; height: 16px; flex: none; }
+.root input[type=checkbox] { flex: none; }
 .catalogTable { min-width: 900px; table-layout: fixed; }
 .catalogTable tbody tr:hover { background:rgb(var(--c-surface-container-low)); }
 .catalogTable[data-selecting="true"] :is(th,td):first-child { width: 34px; padding-inline: var(--space-2_5); text-align: center; }
@@ -65,7 +65,7 @@
 
 .productDrawer { width:min(560px,100vw); }
 .quoteDrawer { width:min(520px,100vw); }
-.quoteDrawer input:not([type=checkbox]),.quoteDrawer select,.quoteDrawer textarea,.actionPanel textarea { box-sizing:border-box; width:100%; min-height:var(--control-md); padding:var(--space-1) var(--space-2); border:1px solid rgb(var(--c-outline-variant)); border-radius:var(--radius-default); background:rgb(var(--c-surface-container-lowest)); color:rgb(var(--c-on-surface)); font:var(--type-label-sm); }
+.quoteDrawer input:not([type=checkbox]),.quoteDrawer select,.quoteDrawer textarea,.actionPanel textarea { box-sizing:border-box; width:100%; min-height:var(--control-md); padding:var(--space-1) var(--space-2); border: 1px solid rgb(var(--c-outline-field)); border-radius:var(--radius-default); background:rgb(var(--c-surface-container-lowest)); color:rgb(var(--c-on-surface)); font:var(--type-label-sm); }
 .quoteDrawer input:focus-visible,.quoteDrawer select:focus-visible,.quoteDrawer textarea:focus-visible { outline:2px solid rgb(var(--c-on-primary-tint)); outline-offset:2px; }
 .quoteDrawer input[readonly],.quoteDrawer input:disabled { background:rgb(var(--c-surface-container-low)); color:rgb(var(--c-on-surface-variant)); }
 .quoteDrawer textarea,.actionPanel textarea { min-height:72px; resize:vertical; }
@@ -87,7 +87,7 @@
 .editorNameRow strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .removeProduct { display:inline-flex; flex:none; align-items:center; gap:var(--space-0_5); min-height:var(--control-sm); padding:var(--space-0_5) var(--space-1); border:0; border-radius:var(--radius-default); background:transparent; color:rgb(var(--c-on-surface-variant)); font:var(--type-caption); cursor:pointer; }
 .removeProduct:hover:not(:disabled) { background:rgb(var(--c-error-container)); color:rgb(var(--c-on-error-container)); }
-.removeProduct:disabled { opacity:.45; cursor:not-allowed; }
+
 .removeProduct:focus-visible { outline:2px solid rgb(var(--c-on-primary-tint)); outline-offset:2px; }
 .editorIdentity strong { color:rgb(var(--c-on-surface)); font:var(--type-label-lg); }
 .editorIdentity span { color:rgb(var(--c-on-surface-variant)); font:var(--type-label-sm); }
@@ -220,3 +220,5 @@
  .editorRowMain { grid-template-columns:1fr; gap:var(--space-2); }
  .editorQuote { display:flex; align-items:center; justify-content:space-between; }
 }
+
+:where(.catalogTable tbody tr, .quoteTable tbody tr, .dashboardList > button) { transition: background-color var(--motion-micro) var(--ease-out), border-color var(--motion-micro) var(--ease-out), color var(--motion-micro) var(--ease-out); }

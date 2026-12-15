@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>色彩与表面层级：现状 / A / B / C</title>
+<!-- 色板提议预览：仅用于评审，色值写在下方两套变量里；不接入正式应用。 -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 "Segoe UI Variable", "Microsoft YaHei UI", sans-serif; background: #e9ebef; color: #111827; }
+  header.page { padding: 16px 24px 8px; }
+  header.page h1 { margin: 0 0 4px; font-size: 18px; }
+  header.page p { margin: 0; color: #4b5563; font-size: 13px; }
+  .compare { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 12px 24px 32px; }
+  .label { font-weight: 600; margin: 0 0 8px; font-size: 13px; }
+
+  /* 现状：tokens.json 当前值与当前用法 */
+  .now {
+    --canvas: #F7F8FA; --card: #FFFFFF; --recess: #F4F5F7; --sidebar: rgb(244 245 247 / .8);
+    --container: #ECEEF2;
+    --hair: rgb(226 229 235 / .8); --card-border: rgb(226 229 235 / .8); --field-border: #E2E5EB; --control-border: #E2E5EB; --hover-border: #6B7280;
+    --ink: #111827; --ink-2: #4B5563; --ink-3: #4B5563; --ink-4: #4B5563; --ink-dis: rgb(75 85 99 / .42);
+    --hover: #F4F5F7; --selected: #ECEEF2;
+    --hl-bg: #FEFCE8; --hl-border: rgb(250 204 21 / .45);
+    --module-canvas: #FFFFFF; --tile-bg: #FFFFFF; --tile-border: rgb(226 229 235 / .8);
+    --trough: none;
+  }
+  /* 提议 */
+  .next {
+    --canvas: #F7F8FA; --card: #FFFFFF; --recess: #F0F2F5; --sidebar: #F0F2F5;
+    --container: #E8EBF0;
+    --hair: #E5E8ED; --card-border: #E2E5EB; --field-border: #CDD2DA; --control-border: #8A93A1; --hover-border: #AEB5C0;
+    --ink: #111827; --ink-2: #374151; --ink-3: #4B5563; --ink-4: #6B7280; --ink-dis: #9CA3AF;
+    --hover: rgb(17 24 39 / .045); --selected: rgb(17 24 39 / .07);
+    --hl-bg: #F0F2F5; --hl-border: transparent;
+    --module-canvas: #F7F8FA; --tile-bg: #F0F2F5; --tile-border: transparent;
+    --trough: inset 0 1px 2px rgb(17 24 39 / .04);
+  }
+
+  /* Tone 纯白主题（用户导出的 OKLCH Theme Override：canvas=neutral）映射到我们的层级；琥珀主色、状态色保持本项目 */
+  .tone {
+    --canvas: #FFFFFF; --card: #FFFFFF; --recess: #F4F4F5; --sidebar: #FAFAFA;
+    --container: #F4F4F5;
+    --hair: #EDEDF0; --card-border: #EDEDF0; --field-border: #CFD0D6; --control-border: #909098; --hover-border: #71717A;
+    --ink: #09090B; --ink-2: #36363C; --ink-3: #4E4E57; --ink-4: #63636D; --ink-dis: #A1A1AA;
+    --hover: rgb(26 26 23 / .045); --selected: rgb(26 26 23 / .07);
+    --hl-bg: #FEFCE8; --hl-border: rgb(250 204 21 / .45);
+    --module-canvas: #FFFFFF; --tile-bg: #F4F4F5; --tile-border: transparent;
+    --trough: inset 0 1px 2px rgb(26 26 23 / .04), 0 1px 1px rgb(26 26 23 / .02);
+    --card-shadow: 0 1px 2px rgb(26 26 23 / .045), 0 4px 12px -2px rgb(26 26 23 / .03);
+    --top: rgb(255 255 255 / .86);
+  }
+  /* 方案 C：A 的结构（浅灰画布、白卡片、内凹分区）+ B 的 Zinc 中性灰（去蓝调） */
+  .zinc {
+    --canvas: #F7F7F8; --card: #FFFFFF; --recess: #F0F0F2; --sidebar: #F0F0F2;
+    --container: #E8E8EB;
+    --hair: #E4E4E7; --card-border: #E4E4E7; --field-border: #CFD0D6; --control-border: #909098; --hover-border: #A1A1AA;
+    --ink: #09090B; --ink-2: #36363C; --ink-3: #4E4E57; --ink-4: #63636D; --ink-dis: #A1A1AA;
+    --hover: rgb(24 24 27 / .045); --selected: rgb(24 24 27 / .07);
+    --hl-bg: #F0F0F2; --hl-border: transparent;
+    --module-canvas: #F7F7F8; --tile-bg: #F0F0F2; --tile-border: transparent;
+    --trough: inset 0 1px 2px rgb(24 24 27 / .04);
+    --card-shadow: 0 1px 2px rgb(24 24 27 / .04), 0 8px 24px -4px rgb(24 24 27 / .05);
+  }
+  .app { display: grid; grid-template-columns: 132px 1fr; height: 640px; border-radius: 12px; overflow: hidden; background: var(--canvas); box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+  .side { background: var(--sidebar); border-right: 1px solid var(--hair); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 12px; font-weight: 600; }
+  .brand i { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(#1F2937, #0B0F17); display: inline-block; }
+  .nav { padding: 6px 10px; border-radius: 8px; color: var(--ink-2); font-size: 13px; }
+  .nav.cur { background: #FEFCE8; color: #854D0E; font-weight: 600; box-shadow: inset 0 0 0 1px rgb(250 204 21 / .25); }
+  .nav.hov { background: var(--hover); color: var(--ink); }
+  .sec { margin: 12px 10px 4px; font-size: 12px; color: var(--ink-4); }
+
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .top { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background: var(--top, rgb(255 255 255 / .8)); border-bottom: 1px solid var(--hair); }
+  .top b { font-size: 14px; }
+  .top small { color: var(--ink-4); margin-left: 6px; font-size: 12px; }
+  .btn { height: 28px; padding: 0 12px; border-radius: 8px; border: 0; font: inherit; font-size: 13px; font-weight: 600; background: #FACC15; color: #111827; box-shadow: 0 1px 2px rgb(202 138 4 / .28), inset 0 1px 0 rgb(255 255 255 / .45); }
+  .btn2 { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--field-border); background: var(--card); color: var(--ink-2); font: inherit; font-size: 13px; box-shadow: var(--trough); }
+
+  .body { flex: 1; overflow: hidden; padding: 14px; background: var(--module-canvas); display: grid; gap: 12px; align-content: start; }
+  .card { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 14px; box-shadow: var(--card-shadow, 0 1px 2px rgb(15 23 42 / .04), 0 8px 24px -4px rgb(15 23 42 / .05)); }
+  .card h3 { margin: 0 0 2px; font-size: 14px; color: var(--ink); }
+  .meta { font-size: 12px; color: var(--ink-3); }
+  .row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .hl { background: var(--hl-bg); border: 1px solid var(--hl-border); border-radius: 12px; padding: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 99px; font-size: 12px; background: #FFFBEB; color: #92400E; }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #B45309; }
+  .big { font-size: 26px; font-weight: 700; color: var(--ink); line-height: 1.2; margin-top: 4px; }
+  .bar { height: 6px; border-radius: 99px; background: var(--container); margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; width: 62%; height: 100%; background: #FACC15; border-radius: 99px; }
+  .tile { background: var(--tile-bg); border: 1px solid var(--tile-border); border-radius: 8px; padding: 10px; }
+  .tile .num { font-size: 18px; font-weight: 700; color: var(--ink); }
+
+  .tools { display: flex; gap: 8px; align-items: center; }
+  .field { height: 28px; flex: 1; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--field-border); border-radius: 8px; background: var(--card); color: var(--ink-4); font-size: 13px; box-shadow: var(--trough); }
+  .check { width: 16px; height: 16px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--card); display: inline-block; vertical-align: -3px; box-shadow: var(--trough); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; font-size: 12px; color: var(--ink-2); background: var(--recess); padding: 6px 10px; }
+  th:first-child { border-radius: 6px 0 0 6px; } th:last-child { border-radius: 0 6px 6px 0; }
+  td { padding: 8px 10px; border-top: 1px solid var(--hair); color: var(--ink); }
+  td.m { color: var(--ink-3); font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+  tr.h td { background: var(--hover); }
+  tr.s td { background: var(--selected); }
+  .dis { color: var(--ink-dis); }
+
+  .notes { padding: 0 24px 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; font-size: 13px; }
+  .notes ul { margin: 0; padding-left: 18px; color: #374151; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .sw { width: 96px; border-radius: 8px; overflow: hidden; border: 1px solid #d8dce3; background: #fff; font-size: 11px; }
+  .sw i { display: block; height: 28px; }
+  .sw span { display: block; padding: 3px 6px; color: #374151; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>色彩与表面层级：现状 / A / B / C</h1>
+  <p>同一个工作台模块页面，左边是现在的色值和用法；中间是提议 A，保留浅灰画布、补齐层级；提议 B 照搬 Tone 导出的纯白主题取值；方案 C 用 A 的结构配 B 的 Zinc 中性灰。琥珀主色、状态色、字体都不变，只动中性色的层级、边框、文字分级和悬停选中。</p>
+</header>
+
+<div class="compare">
+  <section class="now"><p class="label">现状（AI成果共享内页的实际结构）</p>
+    <div class="app">
+      <aside class="side">
+        <div class="brand"><i></i>AI小组</div>
+        <div class="nav">新聊天</div><div class="nav hov">插件</div><div class="nav">资料库</div><div class="nav cur">工作台</div><div class="nav">任务面板</div>
+        <div class="sec">最近</div><div class="nav">采购询价汇总</div><div class="nav">研发一部产品概况</div>
+      </aside>
+      <div class="main">
+        <div class="top"><span><b>AI成果共享</b><small>概览</small></span><button class="btn">提报成果</button></div>
+        <div class="body">
+          <div class="card">
+            <div class="row" style="margin-top:0">
+              <div class="hl"><span class="chip">提报中</span><div class="big">6 天后截止</div><div class="meta">截止 12 月 20 日 23:59</div><div class="bar"><i></i></div></div>
+              <div class="tile"><div class="meta">已收到</div><div class="num">23 项</div></div>
+              <div class="tile"><div class="meta">部门</div><div class="num">9 个</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="tools"><div class="field">搜索成果、部门、提报人</div><button class="btn2">全部期次 ▾</button><label class="meta"><span class="check"></span> 只看获奖</label></div>
+            <table style="margin-top:10px">
+              <tr><th>成果</th><th>部门</th><th>提交时间</th></tr>
+              <tr><td>采购询价单自动汇总</td><td>采购部</td><td class="m">2026-12-07</td></tr>
+              <tr class="h"><td>车辆数据看板</td><td>人事行政部</td><td class="m">2026-12-15</td></tr>
+              <tr class="s"><td>发票转合同</td><td>财务部</td><td class="m">2026-12-15</td></tr>
+              <tr><td class="dis">已撤回的草稿</td><td class="dis">IT 部</td><td class="m dis">2026-12-02</td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="next"><p class="label">提议 A：浅灰画布 + 补齐层级（冷岩灰）</p>
+    <div class="app">
+      <aside class="side">
+        <div class="brand"><i></i>AI小组</div>
+        <div class="nav">新聊天</div><div class="nav hov">插件</div><div class="nav">资料库</div><div class="nav cur">工作台</div><div class="nav">任务面板</div>
+        <div class="sec">最近</div><div class="nav">采购询价汇总</div><div class="nav">研发一部产品概况</div>
+      </aside>
+      <div class="main">
+        <div class="top"><span><b>AI成果共享</b><small>概览</small></span><button class="btn">提报成果</button></div>
+        <div class="body">
+          <div class="card">
+            <div class="row" style="margin-top:0">
+              <div class="hl"><span class="chip">提报中</span><div class="big">6 天后截止</div><div class="meta">截止 12 月 20 日 23:59</div><div class="bar"><i></i></div></div>
+              <div class="tile"><div class="meta">已收到</div><div class="num">23 项</div></div>
+              <div class="tile"><div class="meta">部门</div><div class="num">9 个</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="tools"><div class="field">搜索成果、部门、提报人</div><button class="btn2">全部期次 ▾</button><label class="meta"><span class="check"></span> 只看获奖</label></div>
+            <table style="margin-top:10px">
+              <tr><th>成果</th><th>部门</th><th>提交时间</th></tr>
+              <tr><td>采购询价单自动汇总</td><td>采购部</td><td class="m">2026-12-07</td></tr>
+              <tr class="h"><td>车辆数据看板</td><td>人事行政部</td><td class="m">2026-12-15</td></tr>
+              <tr class="s"><td>发票转合同</td><td>财务部</td><td class="m">2026-12-15</td></tr>
+              <tr><td class="dis">已撤回的草稿</td><td class="dis">IT 部</td><td class="m dis">2026-12-02</td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="tone" id="tone"><p class="label">提议 B（选定）：Tone 纯白画布 + Zinc；保留一处淡黄提醒</p></section>
+  <section class="zinc" id="zinc"><p class="label">方案 C：A 的结构 + Zinc 中性灰</p></section>
+</div>
+<script>for (const id of ['tone','zinc']) document.getElementById(id).appendChild(document.querySelector('.next .app').cloneNode(true));</script>
+
+<div class="notes">
+  <div>
+    <p class="label">提议 A／B 共同改了什么</p>
+    <ul>
+      <li>A：内容区回到画布灰，白卡片不再贴白底。B：画布本身纯白，卡片靠发丝边和极浅阴影浮起。</li>
+      <li>卡片里的小格改为内凹灰、去边框（白不贴白）。</li>
+      <li>提醒格去掉淡黄大底和琥珀描边，和旁边小格一样用内凹灰；强调只靠状态胶囊和琥珀进度条（一屏一处颜色）。</li>
+      <li>侧栏、表头、内凹统一用更深一级的 <code>#F0F2F5</code>，和画布分得开。</li>
+      <li>输入框、下拉边框加深到 <code>#CDD2DA</code> 并加极浅内凹；复选框边框 <code>#8A93A1</code>（3:1）。</li>
+      <li>文字四级：主文字、标签与导航、元数据、占位与安静图标；禁用用专门的浅灰，不再叠透明度。</li>
+      <li>悬停、选中改为墨色半透明叠加，在白底和灰底上都看得见。</li>
+    </ul>
+  </div>
+  <div>
+    <p class="label">提议 B 和 A 的区别</p>
+    <ul>
+      <li>画布纯白 <code>#FFFFFF</code>，侧栏 <code>#FAFAFA</code> 比画布略灰；卡片靠 <code>#EDEDF0</code> 发丝边和极浅阴影浮起。</li>
+      <li>卡内分区和表头用 <code>#F4F4F5</code>（Tone 原值 <code>#FAFAFA</code> 在白卡片上看不出来，加深一级）。</li><li>提报中的提醒格保留淡黄底和琥珀描边，作为这一屏唯一的上色处。</li>
+      <li>中性色换成 Zinc：几乎不带蓝调（饱和度约 5%，现状约 20%）。</li>
+      <li>文字四级 <code>#09090B / #36363C / #4E4E57 / #63636D</code>；边框 <code>#EDEDF0 / #CFD0D6 / #909098</code>。</li>
+      <li>琥珀主色、当前导航、状态胶囊仍用本项目的值。</li>
+    </ul>
+    <p class="label" style="margin-top:12px">方案 C 的中性色（Zinc，饱和度约 3–7%）</p>
+    <div class="swatches">
+      <div class="sw"><i style="background:#F7F7F8"></i><span>画布 #F7F7F8</span></div>
+      <div class="sw"><i style="background:#FFFFFF"></i><span>卡片 #FFFFFF</span></div>
+      <div class="sw"><i style="background:#F0F0F2"></i><span>内凹/侧栏 #F0F0F2</span></div>
+      <div class="sw"><i style="background:#E8E8EB"></i><span>容器 #E8E8EB</span></div>
+      <div class="sw"><i style="background:#E4E4E7"></i><span>发丝线 #E4E4E7</span></div>
+      <div class="sw"><i style="background:#CFD0D6"></i><span>字段边框 #CFD0D6</span></div>
+      <div class="sw"><i style="background:#909098"></i><span>控件边框 #909098</span></div>
+      <div class="sw"><i style="background:#36363C"></i><span>次级文字 #36363C</span></div>
+      <div class="sw"><i style="background:#63636D"></i><span>弱文字 #63636D</span></div>
+    </div>
+    <p class="label" style="margin-top:12px">提议 A 的中性色（同一冷岩灰色相 220°）</p>
+    <div class="swatches">
+      <div class="sw"><i style="background:#F7F8FA"></i><span>画布 #F7F8FA<br>不变</span></div>
+      <div class="sw"><i style="background:#FFFFFF"></i><span>卡片 #FFFFFF<br>不变</span></div>
+      <div class="sw"><i style="background:#F0F2F5"></i><span>内凹/侧栏<br>#F4F5F7→#F0F2F5</span></div>
+      <div class="sw"><i style="background:#E8EBF0"></i><span>容器<br>#ECEEF2→#E8EBF0</span></div>
+      <div class="sw"><i style="background:#E2E5EB"></i><span>发丝线 #E2E5EB<br>不再叠透明度</span></div>
+      <div class="sw"><i style="background:#CDD2DA"></i><span>字段边框 新<br>#CDD2DA</span></div>
+      <div class="sw"><i style="background:#8A93A1"></i><span>控件边框 新<br>#8A93A1 3:1</span></div>
+      <div class="sw"><i style="background:#374151"></i><span>次级文字 新<br>#374151</span></div>
+      <div class="sw"><i style="background:#6B7280"></i><span>弱文字 新<br>#6B7280</span></div>
+      <div class="sw"><i style="background:#9CA3AF"></i><span>禁用文字 新<br>#9CA3AF</span></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

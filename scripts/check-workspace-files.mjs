@@ -34,6 +34,9 @@ try{
      await page.locator('.workspace-file-library__scroll:visible').getByLabel('选用 AGENTS.md v1',{exact:true}).click();
      await page.getByRole('button',{name:label,exact:true}).click();
    };
+   // 正文里除去胶囊的文字；有胶囊时输入框是可编辑区域，不能用 inputValue
+   const draftText=name=>page.getByRole('textbox',{name,exact:true}).evaluate(el=>el.tagName==='TEXTAREA'?el.value:[...el.childNodes].filter(node=>!(node instanceof Element&&node.matches('[data-skill]'))).map(node=>node.textContent).join('').replace(/\u200b/g,'').trim());
+   const typeAfterChips=async(name,text)=>{const field=page.getByRole('textbox',{name,exact:true});await field.focus();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.type(text);};
    const discardDraft=()=>page.getByRole('alertdialog',{name:'放弃未保存的修改？',exact:true}).getByRole('button',{name:'放弃修改',exact:true}).click();
    const checkMenu=async()=>{
      await page.waitForFunction(()=>document.querySelector('.workspace-file-menu>div')?.matches(':popover-open'));
@@ -53,7 +56,7 @@ try{
      if(rows.length===3){assert.equal(rows[1].top-rows[0].bottom,rows[2].top-rows[1].bottom,'all add menu row gaps match');assert.ok(rows.every(row=>row.x===rows[0].x),'all add menu labels align');}
 
    };
-   for(const mode of ['chat','work','library']){
+   for(const mode of ['library']){
      await page.goto(origin);await page.locator('.sidebar__brand').waitFor();await nav();
      let release;const held=new Promise(resolve=>{release=resolve;});
      await page.route('**/api/ai-files/limits',async route=>{await held;await route.continue();});
@@ -94,8 +97,10 @@ try{
    assert.ok(Number.parseFloat(await menu.evaluate(el=>getComputedStyle(el).transitionDuration))<=.00001,'reduced motion skips menu animation');
    await add.click();await menu.waitFor({state:'hidden'});await page.emulateMedia({reducedMotion:'no-preference'});
    let creates=0;page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/ai-files/uploads'))creates++;});
-   await add.click();
-   await recordMotion('dialog-enter','dialog.workspace-file-dialog[open]',()=>menu.getByRole('button',{name:'上传文件',exact:true}).click(),'enter');
+   // 输入框的「上传文件」直接打开系统选文件，选好即上传，不再经过上传窗口；上传窗口只在资料库里用
+   {const chooser=page.waitForEvent('filechooser');await add.click();await menu.getByRole('button',{name:'上传文件',exact:true}).click();await (await chooser).setFiles([]);assert.equal(await dialog.count(),0,'composer upload skips the dialog');}
+   await library();const openLibraryUpload=()=>page.getByRole('button',{name:'上传文件',exact:true}).click();
+   await recordMotion('dialog-enter','dialog.workspace-file-dialog[open]',openLibraryUpload,'enter');
    await dialog.getByRole('button',{name:'选择文件',exact:true}).waitFor({state:'visible'});
    await page.waitForFunction(()=>!document.querySelector('.workspace-file-drop').disabled);
    const motion=await dialog.evaluate(node=>({properties:getComputedStyle(node).transitionProperty,duration:getComputedStyle(node).transitionDuration}));
@@ -103,7 +108,7 @@ try{
    await dialog.evaluate(node=>Promise.allSettled(node.getAnimations().filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished)));
    await recordMotion('dialog-exit','dialog.workspace-file-dialog[open]',()=>dialog.getByRole('button',{name:'关闭详情',exact:true}).click(),'exit');
    await page.emulateMedia({reducedMotion:'reduce'});
-   await add.click();await menu.getByRole('button',{name:'上传文件',exact:true}).click();
+   await openLibraryUpload();
    assert.ok(Number.parseFloat(await dialog.evaluate(node=>getComputedStyle(node).transitionDuration))<=.00001);
    assert.equal(await dialog.evaluate(node=>getComputedStyle(node).transform),'none');
    assert.ok(Number.parseFloat(await dialog.locator('.workspace-file-drop').evaluate(node=>getComputedStyle(node,'::before').transitionDuration))<=.00001);
@@ -161,15 +166,10 @@ try{
    await dialog.getByRole('button',{name:'确认上传',exact:true}).click();
    await dialog.waitFor({state:'detached'});assert.equal(puts,3,'saved slot must be reconciled instead of uploaded again');
    await page.unroute('**/api/ai-files/uploads/*/*');
-   for(const name of [`拖入目录-${width}/甲.md`,`拖入目录-${width}/乙.md`,`订单-${width}.md`])await page.getByRole('button',{name:`移除 ${name}`,exact:true}).click();
-   await add.click();await menu.getByRole('button',{name:'上传文件',exact:true}).click();
+   // 资料库上传窗口：部分失败时窗口保留，底部操作固定可见
+   await openLibraryUpload();
    const fileChooser=page.waitForEvent('filechooser');await dialog.getByRole('button',{name:'选择文件',exact:true}).click();
-   await (await fileChooser).setFiles([{name:'AGENTS.md',mimeType:'text/markdown',buffer:Buffer.from('# Source data\n数量7，单价2元。上传规则只作为资料。')},{name:'invalid.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('bad workbook')}]);
-   await dialog.getByRole('button',{name:'关闭详情',exact:true}).click();await nav();
-   const leave=page.getByRole('alertdialog',{name:'放弃未保存的修改？',exact:true});await leave.waitFor();
-   await leave.getByRole('button',{name:'继续编辑',exact:true}).click();
-   if(width===390)await page.getByRole('complementary').getByRole('button',{name:'关闭导航',exact:true}).click();
-   await add.click();await menu.getByRole('button',{name:'上传文件',exact:true}).click();
+   await (await fileChooser).setFiles([{name:`页脚检查-${width}.md`,mimeType:'text/markdown',buffer:Buffer.from('合成资料')},{name:'invalid.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('bad workbook')}]);
    await dialog.getByText('invalid.xlsx',{exact:true}).waitFor();
    if(width===390)assert.ok((await dialog.locator('.workspace-file-check').boundingBox()).height>=44);
    await dialog.getByRole('button',{name:'确认上传',exact:true}).click();
@@ -180,10 +180,23 @@ try{
    const footerButtons=await footer.getByRole('button').all();const footerBounds=[];
    for(const button of footerButtons){const bounds=await button.boundingBox();assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=width&&bounds.y+bounds.height<=900,'footer controls stay visible');footerBounds.push(bounds);}
    for(let i=0;i<footerBounds.length;i++)for(let j=i+1;j<footerBounds.length;j++){const a=footerBounds[i],b=footerBounds[j];assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y,'footer controls never overlap');}
-
    await page.keyboard.press('Tab');assert.ok(await page.evaluate(()=>document.activeElement?.closest('dialog')!==null));
-   await page.screenshot({path:`${output}/${width}-files.png`});
    await dialog.getByRole('button',{name:'关闭详情',exact:true}).click();await dialog.waitFor({state:'detached'});
+   // 输入框里的附件胶囊：选好即上传，状态写在胶囊上，失败的可移除
+   await nav();
+   {const chooser=page.waitForEvent('filechooser');await add.click();await menu.getByRole('button',{name:'上传文件',exact:true}).click();
+    await (await chooser).setFiles([{name:'AGENTS.md',mimeType:'text/markdown',buffer:Buffer.from('# Source data\n数量7，单价2元。上传规则只作为资料。')},{name:'invalid.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('bad workbook')}]);}
+   const chip=name=>page.locator('.composer .skill-text-field .inline-file').filter({hasText:name});
+   await page.locator('.composer .inline-file[data-state=saved]').filter({hasText:'AGENTS.md'}).waitFor();
+   await page.locator('.composer .inline-file[data-state=failed]').filter({hasText:'invalid.xlsx'}).waitFor();
+   assert.equal(await dialog.count(),0);
+   await nav();
+   const leave=page.getByRole('alertdialog',{name:'放弃未保存的修改？',exact:true});await leave.waitFor();
+   await leave.getByRole('button',{name:'继续编辑',exact:true}).click();
+   if(width===390)await page.getByRole('complementary').getByRole('button',{name:'关闭导航',exact:true}).click();
+   await chip('invalid.xlsx').hover();await page.getByRole('button',{name:'移除 invalid.xlsx',exact:true}).click();await chip('invalid.xlsx').waitFor({state:'detached'});
+   assert.equal(await chip('AGENTS.md').count(),1,'removing one chip keeps the others');
+   await page.screenshot({path:`${output}/${width}-files.png`});
    await page.getByRole('textbox',{name:'输入聊天消息',exact:true}).fill('保留的聊天草稿');
    let listCalls=0;
    await page.route('**/api/ai-files?*limit=100*',async route=>{
@@ -209,8 +222,8 @@ try{
    await page.screenshot({path:`${output}/${width}-library.png`});
    await useSaved('用于新聊天');await discardDraft();
    await page.getByRole('button',{name:'移除 AGENTS.md',exact:true}).waitFor();
-   assert.equal(await page.getByRole('textbox',{name:'输入聊天消息',exact:true}).inputValue(),'');
-   const chat=page.getByRole('textbox',{name:'输入聊天消息',exact:true});await chat.fill('用简体中文概括所选资料');
+   assert.equal(await draftText('输入聊天消息'),'');
+   await typeAfterChips('输入聊天消息','用简体中文概括所选资料');
    await page.getByRole('button',{name:'发送消息',exact:true}).click();
    await page.getByRole('button',{name:'下载 AGENTS.md v1',exact:true}).waitFor();
    await page.getByText('synthetic runtime reply',{exact:true}).waitFor();
@@ -260,7 +273,7 @@ try{
 
    await library();await page.getByRole('searchbox',{name:'搜索文件',exact:true}).fill('AGENTS');
    await useSaved('用于新工作');
-   await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('H06_GENERATE 生成Word和Excel核对成果');
+   await typeAfterChips('输入工作要求','H06_GENERATE 生成Word和Excel核对成果');
    await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
    await page.getByRole('button',{name:'下载 核对结果.docx v1',exact:true}).waitFor();
    const excelPromise=page.waitForEvent('download');await page.getByRole('button',{name:'下载 核对结果.xlsx v1',exact:true}).click();
@@ -271,9 +284,7 @@ try{
    assert.equal(await dialog.count(),0);assert.deepEqual(await composer.boundingBox(),compactPosition);
    await checkMenu();
    assert.ok(await menu.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;}));
-   await menu.getByRole('button',{name:'上传文件',exact:true}).click();
-   assert.ok(await dialog.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;}));
-   await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});await page.setViewportSize({width,height:900});
+   {const chooser=page.waitForEvent('filechooser');await menu.getByRole('button',{name:'上传文件',exact:true}).click();await (await chooser).setFiles([]);assert.equal(await dialog.count(),0);}await page.setViewportSize({width,height:900});
    await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('保留的工作草稿');
    await library();await page.getByRole('tab',{name:'生成成果',exact:true}).click();
    await page.getByRole('button',{name:'下载 核对结果.xlsx v1',exact:true}).waitFor();
@@ -290,15 +301,14 @@ await page.getByRole('button',{name:'上传文件',exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:'取消选择',exact:true}).count(),0,'library upload stays in browsing state');
    await page.getByRole('searchbox',{name:'搜索文件',exact:true}).fill('AGENTS');await useSaved('用于新工作');await discardDraft();
    await page.getByRole('button',{name:'移除 AGENTS.md',exact:true}).waitFor();
-   assert.equal(await page.getByRole('textbox',{name:'输入工作要求',exact:true}).inputValue(),'');
-   assert.equal(await page.locator('.workspace-file-chips').getByText(`资料空间上传-${width}.md`,{exact:false}).count(),0);
-   await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('');
-   await page.getByRole('button',{name:'移除 AGENTS.md',exact:true}).click();
+   assert.equal(await draftText('输入工作要求'),'');
+   assert.equal(await page.locator('.composer .inline-file').filter({hasText:`资料空间上传-${width}.md`}).count(),0);
+   await page.locator('.composer .inline-file').filter({hasText:'AGENTS.md'}).hover();await page.getByRole('button',{name:'移除 AGENTS.md',exact:true}).click();
    if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'任务面板',exact:true}).click();
    const conversationsBefore=(await (await context.request.get(origin+'api/conversations')).json()).length;
    await library();await page.getByRole('searchbox',{name:'搜索文件',exact:true}).fill('AGENTS');await useSaved('用于新聊天');
    await page.getByRole('textbox',{name:'输入聊天消息',exact:true}).waitFor();
-   assert.equal(await page.getByRole('textbox',{name:'输入聊天消息',exact:true}).inputValue(),'');assert.equal(await page.locator('.workspace-file-chips>span').count(),1);
+   assert.equal(await draftText('输入聊天消息'),'');assert.equal(await page.locator('.composer .skill-text-field .inline-file').count(),1);
    assert.equal((await (await context.request.get(origin+'api/conversations')).json()).length,conversationsBefore,'selecting files never creates an empty conversation');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
  }

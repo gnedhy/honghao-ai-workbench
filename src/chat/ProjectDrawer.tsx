@@ -102,12 +102,12 @@ export function ProjectDrawer({project,owner,conversations,tasks,tasksReady=true
           </label>)}</div></fieldset>
           <fieldset><legend className="sr-only">图标</legend><div className="ai-project-icon-options">{matchingIcons.map(key=><label className="ai-project-icon-option" key={key} title={projectIcons[key].label}>
             <input type="radio" name="project-icon" aria-label={`${projectIcons[key].label}图标`} checked={icon===key} onChange={()=>setIcon(key)}/><ProjectMark icon={key} color={color} size={20}/>
-          </label>)}</div>{!matchingIcons.length&&<EmptyState compact icon={Search} title="没有匹配的图标"/>}</fieldset>
+          </label>)}</div>{!matchingIcons.length&&<EmptyState inline icon={Search} title="没有匹配的图标"/>}</fieldset>
           {baseline&&name!==baseline.title&&<p className="ai-project-current">当前已保存名称：{baseline.title}</p>}
           {baseline&&<div className="ai-project-editor-actions"><button ref={saveButton} className="primary-button" type="submit" disabled={busy||!dirty||!name.trim()}>保存项目</button></div>}
         </form>
       </details>}<div className="ai-project-identity-text"><h3>{name.trim()||'新建项目'}</h3><p>{readonly?'历史项目 · 只读':'个人项目 · 仅你可访问'}</p></div>
-      {!readonly&&<span className="ai-project-save-status" data-state={busy?'saving':dirty||!baseline?'unsaved':'saved'} role="status" title={saveStatus} tabIndex={0}><StatusIcon size={18}/><span className="sr-only">{saveStatus}</span></span>}
+      {!readonly&&<span className="ai-project-save-status" data-state={busy?'saving':dirty||!baseline?'unsaved':'saved'} role="status" title={saveStatus} tabIndex={0}><StatusIcon className={busy?'run-activity__spinner':undefined} size={18}/><span className="sr-only">{saveStatus}</span></span>}
       </div>
       {!baseline&&<form className="admin-form-grid ai-project-create" onSubmit={event=>{event.preventDefault();void save();}}>
         {nameField}

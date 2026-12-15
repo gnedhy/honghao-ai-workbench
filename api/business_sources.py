@@ -23,7 +23,8 @@ def _accesses(db,actor,scopes):
     if not row or not row[0] or not row[2] or not all(granted(scope) for scope in scopes):
         raise WorkspaceAccessError('业务来源权限已失效，相关历史回答与报告暂不可访问')
     research=ResearchAccess(db,actor) if 'research' in scopes else None
-    return {scope:{'admin':row[1]==5,'departments':sorted(research.departments) if scope=='research' and research and not research.admin else []} for scope in scopes}
+    # AI成果共享 reads only the public submitter view, so its evidence depends on workbench access alone.
+    return {scope:{'admin':row[1]==5 and scope!='airesults','departments':sorted(research.departments) if scope=='research' and research and not research.admin else []} for scope in scopes}
 
 
 def allowed(db,actor,rows):

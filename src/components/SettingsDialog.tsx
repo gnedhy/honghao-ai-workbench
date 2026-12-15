@@ -8,6 +8,7 @@ import { RETIRED_WORKBENCHES, sectionNavigation, workbenchSettings, workbenchLab
 import {EmptyState, PageState, WorkbenchLoading} from "./WorkbenchLayout";
 import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMenus";
 import { Switch } from "./Switch";
+import { toast } from "./Toaster";
 import { SegmentedControl } from "./SegmentedControl";
 import { DirectoryBar, MemberPreview, PeopleDirectory, WecomBadge, WecomBinding, type PersonRow } from "./DirectoryControls";
 import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition, useMeasuredContent, useUnloadGuard } from "./Interaction";
@@ -150,7 +151,6 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [adminModuleSettings, setAdminModuleSettings] = useState<AdminModuleSettings | null>(null);
-  const [notice, setNotice] = useState("");
   const [canManageGrants, setCanManageGrants] = useState(false);
   const [canManageResearchGrants, setCanManageResearchGrants] = useState(false);
   useEffect(() => { const refresh = () => { void fetchPersonalProfile().then(profile => setCanManageResearchGrants(profile.research_capabilities.can_manage_grants)).catch(() => setCanManageResearchGrants(false)); }; refresh(); window.addEventListener("activation-grants-changed", refresh); return () => window.removeEventListener("activation-grants-changed", refresh); }, [currentUser.id]);
@@ -235,8 +235,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const runtimeEnvironment = adminModuleSettings?.environment ?? (serviceConnection.state === "online" ? serviceConnection.health.environment : null);
 
   const showNotice = (message: string) => {
-    setNotice(message);
-    window.setTimeout(() => setNotice(""), 2200);
+    toast(message, { tone: /失败|有误/.test(message) ? "error" : "success" });
   };
 
   const managed = Boolean(directory?.managed);
@@ -388,7 +387,6 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
           <article className={tab === "ai-config" ? "settings-ai-content" : tab === "accounts" ? "settings-accounts-content" : tab === "audit" || tab === "about" || tab === "conversations" ? "settings-log-content" : undefined}>
             {departmentToDelete && <DiscardChangesDialog title="删除部门？" description={<>将删除“{departments.find(d => d.id === departmentToDelete)?.name}”。仅可删除没有人员或子部门的空部门。{departmentError && <span role="alert" className="login-error">{departmentError}</span>}</>} cancelLabel="取消" confirmLabel="删除部门" disabled={saving} onCancel={() => { if (!busy.current) { setDepartmentToDelete(null); setDepartmentError(""); } }} onDiscard={async () => { if (busy.current) return; busy.current = true; setSaving(true); setDepartmentError(""); try { await deleteDepartment(departmentToDelete); setDepartmentToDelete(null); showNotice("部门已删除"); try { await refreshOrganization(); } catch { showNotice("部门已删除，列表刷新失败，请重新打开设置"); } } catch (error) { setDepartmentError(error instanceof Error ? error.message : "删除失败，请重试"); } finally { busy.current = false; setSaving(false); } }} />}
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}
-            {notice && <div className="settings-notice" role="status"><Check size={14} />{notice}</div>}
             {tab === "general" && <><FontSizeSetting value={uiFontSize} onChange={onUiFontSizeChange} /><GeneralSettings serviceCopy={serviceCopy} environment={runtimeEnvironment} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} isAdmin={isAdmin} adminModuleSettings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice} canManageGrants={canManageGrants} canManageResearchGrants={canManageResearchGrants} onGrantsChanged={() => showNotice("授权已更新")} /></>}
             {tab === 'personalization' && (moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取个性化设置…"/> : !personalizationNotice ? <PersonalizationSettingsPanel key={currentUser.id} ownerId={currentUser.id} onBusy={value=>{busy.current=value;setSaving(value);}}/> : <EmptyState icon={PenLine} className="settings-state" title="个性化">{personalizationNotice}</EmptyState>)}
             {tab === 'ai-config' && isAdmin && <AIConfigSettings reader={aiConfigReader} key={currentUser.id} users={users} onBusy={value => {busy.current=value;setSaving(value);}} onGuardChange={guard => {aiLeaveGuard.current=guard;}}/>}
@@ -433,11 +431,17 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
 function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; ownerId: string }) {
   const [changelog, setChangelog] = useState<ReactNode>(null);
   const [logError, setLogError] = useState(false);
+  // 系统版本后面写最近一次更新的日期（如 20261207），取更新日志最新一条
+  const [released, setReleased] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     setLogError(false);
     void import('./Changelog')
-      .then(async ({default: View,changelogUrl}) => <View entries={await fetchJson<ChangelogEntry[]>(changelogUrl)}/>)
+      .then(async ({default: View,changelogUrl}) => {
+        const entries = await fetchJson<ChangelogEntry[]>(changelogUrl);
+        if (active) setReleased([...entries].sort((a, b) => b.date.localeCompare(a.date))[0]?.date.slice(0, 10).replaceAll('-', '') ?? null);
+        return <View entries={entries}/>;
+      })
       .then(content => {if (active) setChangelog(content);})
       .catch(() => {if (active) setLogError(true);});
     return () => {active = false;};
@@ -451,13 +455,11 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
     return () => controller.abort();
   }, [ownerId]);
   const health = connection.state === "online" ? connection.health : null;
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
-  const environment = !health ? "环境未知" : health.environment === "test" ? "测试" : local ? "本地" : "服务器";
   return <section className="settings-about">
     <h2>关于系统</h2>
     <div className="settings-about-info">
       <div><strong>AI小组</strong></div>
-      <div><strong>系统版本</strong><span>{health?.api_version ?? "版本暂不可用"} · {environment}</span></div>
+      <div><strong>系统版本</strong><span>{health ? `${health.api_version}${released ? `（${released}）` : ""}` : "版本暂不可用"}</span></div>
       <div><strong>AI Harness</strong><span>{harnessVersion}</span></div>
     </div>
     <h3 className="settings-section-label">更新日志</h3>
@@ -539,7 +541,9 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
   id: string; runtime: AccessRuntime; dirty: boolean; isSystemAdmin: boolean; aiEnabled: boolean; onAiChange: (value: boolean) => void; scopeLevels: Partial<Record<AccessScope, AccessLevel>>;
   onAdminChange: (value: boolean) => void; onScopeLevelChange: (scopeId: AccessScope, level: AccessLevel | null) => void; disabledAdmin?: boolean; children?: ReactNode;
 }) {
-  const summary = (scopes: AccessScope[], additional = 0) => `已授权 ${scopes.filter(scope => scopeLevels[scope]).length + additional} 个范围` + (dirty ? " · 未保存" : "");
+  // 摘要用小标签写实际授权数；有未保存修改时跟一句提示
+  const countTag = (count: number) => <><span className="ui-meta-tag">已授权 {count}</span>{dirty && <small>未保存</small>}</>;
+  const summary = (scopes: AccessScope[], additional = 0) => countTag(scopes.filter(scope => scopeLevels[scope]).length + additional);
   const showKnowledge = runtime.moduleRegistryState === "ready" && runtime.moduleStatuses.some(item => item.id === "knowledge" && item.mode === "active");
   const enabled = (id: WorkbenchId) => !paused.includes(id) && (isSystemAdmin || !!scopeLevels[id]);
   const levelMenu = (id: AccessScope) => <WorkbenchOptionMenu label="业务权限" value={String(scopeLevels[id] || 0)}
@@ -573,7 +577,8 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     return children ? <PluginBranch label={label} row={trigger => <div className="permission-toggle-row"><span>{trigger}{note}</span>{control}</div>}>{children}</PluginBranch>
       : <label key={scope} className="permission-toggle-row"><span>{label}{note}</span>{control}</label>;
   };
-  const workbenchRows = (['procurement','research','sales','management','airesults'] as const).map(workbenchRow).filter(Boolean);
+  const workbenchIds = (['procurement','research','sales','management','airesults'] as const).filter(id => workbenchRow(id));
+  const workbenchRows = workbenchIds.map(workbenchRow);
   const moduleRows = [aiRow('chat'), aiRow('tasks'), aiRow('library'), aiRow('plugins', <>
           {aiRow('skills')}{aiRow('mcp', mcpScopes.map(scope => aiRow(scope)))}
         </>)].filter(Boolean);
@@ -584,7 +589,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
       {(moduleRows.length > 0 || knowledgeRow) && <SettingsGroup id={id + "-modules"} title="功能模块" description="仅对当前账号生效。工作、资料库文件和插件需先授权聊天。" summary={summary(["tasks","library","plugins"], Number(aiEnabled) + Number(showKnowledge && !!scopeLevels.knowledge))}>
         <div className="scope-access-list">{moduleRows.map((row, index) => <Fragment key={index}>{row}</Fragment>)}{knowledgeRow}</div>
       </SettingsGroup>}
-      {workbenchRows.length > 0 && <SettingsGroup id={id + "-workbenches"} title="工作台" description="各工作台独立授权，未运行时保留原有配置。" summary={`已授权 ${WORKBENCH_OPTIONS.filter(item=>enabled(item.id)).length} 个范围`}>
+      {workbenchRows.length > 0 && <SettingsGroup id={id + "-workbenches"} title="工作台" description="各工作台独立授权，未运行时保留原有配置。" summary={countTag(workbenchIds.filter(enabled).length)}>
         <div className="scope-access-list">{workbenchRows}</div>
       </SettingsGroup>}
       {runtime.moduleRegistryState === "ready" && runtime.workbenchRegistryState === "ready" && !moduleRows.length && !knowledgeRow && !workbenchRows.length && <p className="settings-availability-note">目前没有启用的功能模块或工作台；启用后可在这里按账号授权。</p>}

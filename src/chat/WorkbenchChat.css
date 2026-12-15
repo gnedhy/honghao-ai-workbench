@@ -20,6 +20,8 @@
 .workbench-chat-host:before{content:"";position:fixed;inset:0;background:rgb(var(--c-on-surface) / 0.22);opacity:0;transition:opacity .24s;pointer-events:none}
 .workbench-chat-host.is-modal:not(.is-closed):before{opacity:1;pointer-events:auto}
 .workbench-chat-host>.conversation-screen{position:absolute;pointer-events:auto;right:calc((100% - var(--panel-width))/2);bottom:18px;width:var(--panel-width);height:var(--panel-height);min-height:0;border-radius:var(--radius-lg);box-shadow:var(--shadow-overlay)}
+/* 浮窗窄，模型选择只显示推理强度，模型名在菜单里看 */
+.workbench-chat-host.is-floating .conversation-reasoning-menu>summary strong{display:none}
 .workbench-chat-host.is-modal{--panel-width:min(840px,calc(100vw - 24px));--panel-height:min(680px,calc(100% - 36px))}
 .workbench-chat-host.is-modal>.conversation-screen{right:calc((100vw - var(--panel-width))/2);bottom:calc((100% - var(--panel-height))/2)}
 .workbench-chat-host.is-full>.conversation-screen{width:100%;height:100%;right:0;bottom:0;border-radius:0;box-shadow:none}
@@ -27,13 +29,18 @@
 .workbench-chat-title{display:grid;min-width:0;margin-right:auto;row-gap:var(--space-0_5);font:var(--type-body-sm)}.workbench-chat-title small,.workbench-recent button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.workbench-chat-title small{color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm)}
 .workbench-chat-title strong{font-weight:600}
 .workbench-new,.workbench-chat-suggestions button{display:flex;align-items:center;gap:var(--space-1_5);border-radius:var(--radius-default);padding:var(--space-1_5) var(--space-2_5);cursor:pointer}
-.workbench-new{font:var(--type-body-sm);background:transparent}.workbench-new:disabled{opacity:.45;cursor:default}.workbench-new:enabled:hover,.workbench-chat-suggestions button:hover{background:rgb(var(--c-surface-container))}
+.workbench-new{font:var(--type-body-sm);background:transparent}.workbench-new:enabled:hover,.workbench-chat-suggestions button:hover{background:rgb(var(--c-surface-container))}
 .workbench-chat-header .segmented-control__item { min-width: 48px; padding-inline: var(--space-2); }
-.workbench-chat-suggestions{display:flex;flex-wrap:wrap;gap:var(--space-1_5)}.workbench-chat-suggestions button{min-height:var(--control-md);height:var(--control-md);padding-block:0;background:rgb(var(--c-surface-container-low));font:var(--type-body-sm)}
-.workbench-recent{width:100%;text-align:left;color:rgb(var(--c-on-surface-variant));font:var(--type-body-sm)}
-.workbench-recent summary{width:max-content;cursor:pointer}
-.workbench-recent>div{display:grid;max-height:135px;overflow:auto;margin-top:var(--space-1)}
-.workbench-recent button{text-align:left;font:inherit;padding:var(--space-1) var(--space-2);border-radius:var(--radius-default);background:transparent;cursor:pointer}
+/* 推荐问题竖排：等宽描边行，右侧箭头 */
+.workbench-chat-suggestions{display:grid;gap:var(--space-1);width:100%}.workbench-chat-suggestions button{justify-content:space-between;min-height:var(--control-md);padding-block:var(--space-1);border:0;outline:1px solid rgb(var(--c-outline-variant));outline-offset:-1px;background:transparent;color:rgb(var(--c-on-surface));font:var(--type-body-sm);text-align:left;transition:background-color var(--motion-micro) var(--ease-out)}
+.workbench-chat-suggestions button>svg{flex:none;color:rgb(var(--c-on-surface-variant))}
+.workbench-chat-reads{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1_5);margin:calc(-1 * var(--space-1)) 0 0;color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm)}
+/* 最近会话直接列出最近 3 条 */
+.workbench-recent{display:grid;width:100%;gap:var(--space-0_5);text-align:left;color:rgb(var(--c-on-surface-variant));font:var(--type-body-sm)}
+.workbench-recent h2{margin:var(--space-1) 0 var(--space-0_5);font:var(--type-label-sm)}
+.workbench-recent button{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);min-width:0;text-align:left;font:inherit;padding:var(--space-1_5) var(--space-2);border:0;border-radius:var(--radius-default);background:transparent;color:rgb(var(--c-on-surface));cursor:pointer;transition:background-color var(--motion-micro) var(--ease-out)}
+.workbench-recent button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workbench-recent button>svg{flex:none;color:rgb(var(--c-on-surface-variant))}
 .workbench-recent button:is(:hover,:focus-visible){background:rgb(var(--c-surface-container-low));color:rgb(var(--c-on-surface))}
 .is-floating>.conversation-screen{max-height:calc(100% - 36px)}
 .ask-start{display:grid;gap:var(--space-3_5);padding:var(--space-4) var(--space-5);overflow:auto}
