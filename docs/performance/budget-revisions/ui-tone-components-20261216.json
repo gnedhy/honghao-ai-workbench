@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "revisions": [
+    {
+      "metric": "bundle.totalCssKiB",
+      "from": 100,
+      "to": 130,
+      "reason": "2026-12-16 用户批准：组件与动效按 Tone 做工补齐（轻提示、悬停提示、骨架屏、复选框与单选、输入框胶囊、首页预设、反馈窗口改版）后全站样式增长，对加载影响很小，不为体积放弃这些交互；在 115 KiB 提醒检查已被取代的旧样式。",
+      "evidence": "claude/ui-components-dbd143（基于 448990d）生产构建 gzip 9 测得全站 CSS 102.74 KiB、首页 CSS 66.50 KiB；同期 origin/main 全站 CSS 约 98 KiB。已先删除使用说明与反馈旧标签栏等无用样式，仅省约 0.2 KiB。"
+    },
+    {
+      "metric": "bundle.initialCssKiB",
+      "from": 70,
+      "to": 80,
+      "reason": "2026-12-16 用户批准：同一批组件进入首页公共样式，首页 CSS 距 70 KiB 上限只剩约 3.5 KiB，提前预留空间；在 72 KiB 提醒复测首页从冷启动到可输入的耗时。",
+      "evidence": "同一构建测得首页 CSS 66.50 KiB（gzip 9），首页 JS 184.70 KiB，均在现有上限内；全站 CSS 102.74 KiB。"
+    }
+  ]
+}

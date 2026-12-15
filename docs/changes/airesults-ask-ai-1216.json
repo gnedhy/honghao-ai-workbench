@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "问 AI 可读取 AI成果共享：新增业务数据范围 airesults，只读已公布期次的案例（问题、用法、效果、做法、档位）、概况与排行、本人提报状态；查看来源显示成果共享出处。",
+  "modules": [
+    "airesults",
+    "chat"
+  ],
+  "files": [
+    "api/airesults_reads.py",
+    "api/migrations/postgresql/0060_airesults_business_queries.sql",
+    "api/answer_evidence.py",
+    "api/business_sources.py",
+    "api/business_tools.py"
+  ],
+  "consumers": [
+    "src/chat/WorkbenchChat.tsx",
+    "src/chat/AnswerEvidence.tsx"
+  ],
+  "permissions": "读取前一律按提报人权限处理，管理员和评审人也读不到分数、名次、评语、非图片附件和未公布期次；失去工作台权限后历史回答的来源随之隐藏。",
+  "data": "迁移 0060 放开查询记录对数据范围的限制以登记 airesults；查「我的提报」时与打开页面一样，把导入时只记企业微信号的提报归到本人名下。",
+  "lifecycle": "工作台启用且有权限时才出现该数据范围；关闭或收回后不再提供。",
+  "exits": "工作台关闭、无权限或期次未公布时返回不可用并在回答中说明。",
+  "compatibility": "迁移只放宽约束，旧查询记录不变；采购、研发、销售的数据范围不受影响。",
+  "recovery": "回滚程序即可；迁移 0060 只放宽约束，保留不影响旧版本运行。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_business.py::test_query_accepts_only_public_filters_per_resource",
+      "tests/test_airesults_business.py::test_definitions_list_airesults_resources_only_when_available",
+      "tests/test_airesults_business.py::test_evidence_renders_airesults_sources",
+      "tests/test_airesults_business.py::test_available_scopes_follow_workbench_mode_and_access",
+      "tests/test_airesults_business.py::test_cases_return_only_published_public_fields[staff]",
+      "tests/test_airesults_business.py::test_overview_has_rankings_without_reviewer_fields",
+      "tests/test_airesults_business.py::test_mine_returns_only_the_actors_submissions",
+      "tests/test_airesults_business.py::test_revoked_access_hides_evidence_and_scope_check_accepts_airesults",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "member-lands-on-form-saves-draft-and-submits",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

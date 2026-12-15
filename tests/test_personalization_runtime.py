@@ -140,7 +140,8 @@ def test_native_proxy_routes_memory_usage_without_changing_reply(controlled, mem
         metadata['workspaces'] = {str(path): {}}
     assert post('turn', body, **metadata) == 200
     forwarded = json.loads(sent[0])
-    assert forwarded['instructions'] == body['instructions'] and forwarded['reasoning'] == body['reasoning']
+    assert forwarded['instructions'] == body['instructions'] + '\n' + runtime.MEMORY_LANGUAGE_INSTRUCTIONS
+    assert forwarded['reasoning'] == body['reasoning']
     assert forwarded['tools'] == [tool] and forwarded['max_output_tokens'] == 8192
     with transaction(settings.database_url) as db:
         ledger = db.execute("""SELECT status,input_upper,output_upper,input_tokens,output_tokens

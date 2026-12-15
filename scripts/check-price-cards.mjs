@@ -35,7 +35,7 @@ try{
  await page.getByLabel('历史日期范围',{exact:true}).click();assert.equal(await page.getByLabel('开始日期',{exact:true}).count(),0);await page.getByRole('button',{name:'自定义范围',exact:true}).click();await page.getByLabel('开始日期',{exact:true}).fill('2026-10-23');await page.getByRole('button',{name:'应用',exact:true}).click();assert.equal(await page.locator('li').count(),3);
  await page.getByLabel('查找记录',{exact:true}).fill('NO-MATCH');await page.getByText('没有匹配的历史记录').waitFor();
  await page.getByRole('button',{name:'清除历史筛选'}).click();assert.equal(await page.locator('li').count(),10);
- const help=page.getByLabel('REF-A 与 REF-B 有价算术平均',{exact:true});const before=await help.boundingBox();await help.hover();await help.click();assert.equal(await help.getAttribute('title'),'REF-A 与 REF-B 有价算术平均');assert.deepEqual(await help.boundingBox(),before);assert.equal(await help.locator('summary').count(),0);await page.screenshot({path:output+'/history-help.png'});
+ const help=page.getByLabel('REF-A 与 REF-B 有价算术平均',{exact:true});const before=await help.boundingBox();await help.hover();await help.click();assert.equal(await help.getAttribute('data-tooltip'),'REF-A 与 REF-B 有价算术平均');assert.deepEqual(await help.boundingBox(),before);assert.equal(await help.locator('summary').count(),0);await page.screenshot({path:output+'/history-help.png'});
  await page.goto(origin+'price-cards-qa?layout');
  for(const context of await page.locator('[data-context]').all()) {
    for(const input of await context.locator('input').all())assert.equal(await input.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px','search must not have an inner border');

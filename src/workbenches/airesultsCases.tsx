@@ -1,5 +1,5 @@
 // AI成果共享：案例库（卡片／列表）、成果详情、截图查看、分享 PPT 入口。数据来自 airesultsData，外观沿用设计预览。
-import {lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {lazy,memo,startTransition,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,SearchCheck} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {SegmentedControl} from '../components/SegmentedControl';
@@ -26,10 +26,25 @@ const DeckReader=lazy(()=>import('./airesultsDeck').then(m=>({default:m.DeckRead
 const fileSize=(bytes:number)=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1024))+' KB';
 // 评审人未获奖成果的内部状态（如候补）；员工拿不到这个字段，也不显示
 
-export function CaseCard({c,role,onOpen,motion,i=0}:{c:Case;role:Role;onOpen:(c:Case)=>void;motion?:'enter'|'new';i?:number}){
+// 卡片分批渲染：先出一屏，其余在后续空闲帧补齐。外观和顺序不变，打开案例库时不必等全部卡片一起排版。
+// 只在换期次或筛选条件时从头分批；数据刷新（如点推荐）保留已渲染的卡片，不会让滚动位置跳动。
+const FIRST_CARDS=24, NEXT_CARDS=48;
+function useStagedCount(total:number,key:string){
+ const [state,setState]=useState({key,count:FIRST_CARDS});
+ const count=state.key===key?state.count:FIRST_CARDS;
+ if(state.key!==key)setState({key,count:FIRST_CARDS});
+ useEffect(()=>{
+  if(count>=total)return;
+  const timer=setTimeout(()=>startTransition(()=>setState(s=>s.key===key?{key,count:s.count+NEXT_CARDS}:s)),0);
+  return ()=>clearTimeout(timer);
+ },[count,total,key]);
+ return Math.min(count,total);
+}
+
+export const CaseCard=memo(function CaseCard({c,role,onOpen,motion,i=0}:{c:Case;role:Role;onOpen:(c:Case)=>void;motion?:'enter'|'new';i?:number}){
  const [hot,setHot]=useState(false), [seen,setSeen]=useState(false), [k,setK]=useState(0);
- const reduce=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
- useEffect(()=>{if(!hot||reduce||c.pics.length<2)return;const t=setInterval(()=>setK(v=>(v+1)%c.pics.length),SHOT_DWELL);return ()=>clearInterval(t);},[hot,reduce,c.pics.length]);
+ // 只在悬停轮播时才查减少动态效果，免得首屏 200 张卡片各查一次
+ useEffect(()=>{if(!hot||c.pics.length<2||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const t=setInterval(()=>setK(v=>(v+1)%c.pics.length),SHOT_DWELL);return ()=>clearInterval(t);},[hot,c.pics.length]);
  const on=()=>{setHot(true);setSeen(true);}, off=()=>{setHot(false);setK(0);};
  const [pain,change]=briefOf(c), main=mainForm(c), I=main.icon;
  return <button type="button" className={'air-card air-case'+(motion?' is-'+motion:'')} style={motion==='enter'?{'--i':i} as CSSProperties:undefined} data-hot={hot||undefined} onClick={()=>onOpen(c)} onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off}>
@@ -54,7 +69,7 @@ export function CaseCard({c,role,onOpen,motion,i=0}:{c:Case;role:Role;onOpen:(c:
    </span>
   </span>
  </button>;
-}
+});
 // 列表视图：比卡片更密，但保留「现在」一句和成效，方便横向比较
 export type ListSort='名次'|'成果'|'类型'|'提报人'|'档位'|'得分';
 export const TIER_ORDER=(c:Case)=>c.tier?c.tier-1:isRec(c)?3:4;
@@ -142,6 +157,7 @@ export function CaseLibrary({role,initialTier='全部',period,onPeriod,onOpen,on
   ...(q?[['搜索「'+q+'」',()=>setQuery('')] as [string,()=>void]]:[]),
  ];
  const clearAll=()=>{setForm('');setTier('全部');setShareOnly(false);setQuery('');};
+ const staged=useStagedCount(list.length,[pid,form,tier,shareOnly,q,view].join('|'));
  const seenRef=useRef<Set<string>|null>(null);const prevIds=seenRef.current;
  useEffect(()=>{seenRef.current=new Set(list.map(c=>c.id));},[list]);
  const cardMotion=(id:string,n:number):'enter'|'new'|undefined=>prevIds===null?(n<12?'enter':undefined):prevIds.has(id)?undefined:'new';
@@ -195,7 +211,7 @@ export function CaseLibrary({role,initialTier='全部',period,onPeriod,onOpen,on
     <Tier c={c}/><strong>{c.name}</strong><span>{c.dept} · {c.owner}</span>
    </button>)}</div>
   </section>
-  :<div className="air-grid air-viewfade" key="卡片">{list.map((c,n)=><CaseCard key={c.id} c={c} role={role} onOpen={onOpen} motion={cardMotion(c.id,n)} i={n}/>)}</div>}
+  :<div className="air-grid air-viewfade" key="卡片">{list.slice(0,staged).map((c,n)=><CaseCard key={c.id} c={c} role={role} onOpen={onOpen} motion={cardMotion(c.id,n)} i={n}/>)}</div>}
   {guide&&<ScoreGuide period={pid} onClose={()=>setGuide(false)}/>}
  </div>;
 }

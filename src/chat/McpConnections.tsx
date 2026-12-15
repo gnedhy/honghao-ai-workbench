@@ -140,7 +140,7 @@ function McpDiagnostics({owner}:{owner:string}) {
           {detail.steps[0]?.detail && <div><dt>协议版本</dt><dd>{detail.steps[0].detail}</dd></div>}</dl>
       </section>
       <section className="panel-card skill-package mcp-tests">
-        <details key={failed} open={!!failed}>
+        <details className="ui-fold" key={failed} open={!!failed}>
           <summary>连接测试<ChevronRight size={16} aria-hidden="true"/></summary>
           <ol>{detail.steps.map((step, index) => <li key={step.label} ref={failed === step.label ? failedRow : undefined} data-failed={step.status === '失败'}>
             <span>{step.label}{index > 0 && step.detail && <small>{step.detail}</small>}</span>
@@ -153,7 +153,7 @@ function McpDiagnostics({owner}:{owner:string}) {
         <ul>{detail.tool_checks.map(tool => {
           const label = <><span title={tool.name}>{tool.name}</span>{tool.reason && <ChevronRight size={14} aria-hidden="true"/>}<Status text={tool.status}/></>;
           return <li key={tool.name}>{tool.reason
-            ? <details><summary>{label}</summary><p>{tool.reason}</p></details>
+            ? <details className="ui-fold"><summary>{label}</summary><p>{tool.reason}</p></details>
             : <div>{label}</div>}</li>;
         })}</ul>
       </section>}

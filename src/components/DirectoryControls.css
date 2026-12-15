@@ -11,7 +11,7 @@
 .directory-bar__sync{min-width:104px;justify-content:center;}
 .directory-bar__sync[data-state="done"]{color:rgb(var(--c-success));}
 @keyframes directory-sync-spin{to{transform:rotate(360deg);}}
-@media(prefers-reduced-motion:no-preference){.directory-bar__sync[data-state="syncing"] svg{animation:directory-sync-spin 900ms linear infinite;}}
+@media(prefers-reduced-motion:no-preference){.directory-bar__sync[data-state="syncing"] svg{animation:directory-sync-spin var(--spin-duration) linear infinite;}}
 .directory-num{font:var(--type-mono-sm);font-variant-numeric:tabular-nums;}
 .directory-filter{flex:none;padding:var(--space-2);border-bottom:1px solid rgb(var(--c-outline-variant));}
 .directory-filter .segmented-control{width:100%;}
@@ -54,7 +54,6 @@
 @media(min-width:761px){.settings-accounts-content .admin-split:has(.people-directory){grid-template-columns:288px minmax(0,1fr);}}
 .admin-detail-panel>.secondary-button.directory-back{display:none;}
 .settings-dialog__body article.settings-accounts-content{position:relative;}
-.settings-accounts-content>.settings-notice{position:absolute;top:var(--space-2);left:50%;margin:0;translate:-50% 0;box-shadow:var(--shadow-card);white-space:nowrap;}
 @media(max-width:760px){
 .settings-accounts-content .admin-split[data-view]:has(.people-directory){display:flex;flex-direction:column;overflow:hidden;}
 .settings-accounts-content .admin-split[data-view] .people-directory{flex:1;min-height:0;max-height:none;}

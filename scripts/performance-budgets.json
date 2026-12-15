@@ -13,15 +13,15 @@
   },
   "warnings": {
     "bundle.initialJsKiB": 180,
-    "bundle.initialCssKiB": 60,
+    "bundle.initialCssKiB": 72,
     "bundle.totalJsKiB": 450,
-    "bundle.totalCssKiB": 80
+    "bundle.totalCssKiB": 115
   },
   "limits": {
     "bundle.initialJsKiB": 200,
-    "bundle.initialCssKiB": 70,
+    "bundle.initialCssKiB": 80,
     "bundle.totalJsKiB": 500,
-    "bundle.totalCssKiB": 100,
+    "bundle.totalCssKiB": 130,
     "bundle.procurement.incrementalJsKiB": 180,
     "bundle.research.incrementalJsKiB": 170,
     "bundle.sales.incrementalJsKiB": 160,

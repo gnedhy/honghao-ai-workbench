@@ -2,8 +2,9 @@ import AnswerEvidence,{type Evidence,type Evaluation} from '../chat/AnswerEviden
 import {Suspense} from 'react';
 import MessageBody from '../chat/LazyMessageBody';
 import {EmptyState,WorkbenchLoading} from "./WorkbenchLayout";
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import {MessageCircle,  ArrowLeft, X, ImagePlus, LockKeyhole, UserRound, Check } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import {MessageSquareMore, ArrowLeft, X, ImagePlus, LockKeyhole, UserRound, Check, ChevronRight, CircleAlert, Lightbulb, ThumbsUp, ThumbsDown, type LucideIcon } from "lucide-react";
+import { toast } from "./Toaster";
 import type { CurrentUser } from "../types";
 import { DiscardChangesDialog, useExitTransition, useUnloadGuard } from "./Interaction";
 import {WorkbenchOptionMenu} from "./WorkbenchMenus";
@@ -19,7 +20,20 @@ type Feedback = {
   result_at: string | null; revision: number; unread: boolean; has_image: boolean;
 };
 
-const statuses = ["待处理", "处理中", "已处理"];
+const statuses = ["待处理", "处理中", "已处理"] as const;
+const KIND_ICONS: Record<string, LucideIcon> = { 问题反馈: CircleAlert, 功能建议: Lightbulb, 有帮助: ThumbsUp, 需改进: ThumbsDown };
+// 状态胶囊：待处理中性、处理中/需改进/待复核提醒、已处理/有帮助/通过成功、未通过/失败出错
+function badgeTone(value: string) {
+  if (/未通过|失败|不一致/.test(value)) return " ui-badge-error";
+  if (/已处理|有帮助|通过|一致/.test(value)) return " ui-badge-success";
+  if (/处理中|需改进|复核/.test(value)) return " ui-badge-warning";
+  return "";
+}
+function Badge({ children }: { children: string }) { return <span className={"ui-status-badge" + badgeTone(children)}>{children}</span>; }
+function Facts({ items }: { items: [string, ReactNode][] }) {
+  return <dl className="feedback-facts">{items.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
+const firstLine = (text: string) => text.split("\n")[0];
 import {emptyFeedbackDraft,type FeedbackDraft} from "../appFeedback";
 const date = (value: string) => new Date(value).toLocaleString("zh-CN", { hour12: false });
 function request<T>(path = "", method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -60,7 +74,6 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
   const [status, setStatus] = useState("待处理");
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<(() => void) | null>(null);
   const admin = currentUser.is_system_admin;
   const dirty = view === "new" ? hasDraft : view === "detail" && admin && !!selected && (answerTab?expected!==(selected.evaluation?.expected??''):(status !== selected.status || result !== (selected.result || "")));
@@ -102,7 +115,7 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
   async function open(row: Feedback) {
     if (busyRef.current) return;
     const sequence = ++readSequence.current;
-    setExpected('');setSelected(row); setStatus(row.status); setResult(row.result || ""); setError(""); setNotice(""); setView("detail");
+    setExpected('');setSelected(row); setStatus(row.status); setResult(row.result || ""); setError(""); setView("detail");
     if(answerTab){try{const detail=await request<Feedback>(`/answers/${row.id}/detail`,"GET",undefined,lifetime.current?.signal);if(alive()&&sequence===readSequence.current){setSelected({...row,...detail});setExpected(detail.evaluation?.expected??'');}}catch(e){if(alive()&&sequence===readSequence.current){setSelected(null);setError((e as Error).message)}}return;}
     if (!row.unread) return;
     try {
@@ -122,10 +135,10 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
     try{
       if(runId){
         const retest=await request<Retest>(path+'/run','PUT',{run_id:runId,included_at:selected.evaluation?.included_at},lifetime.current?.signal);
-        if(alive()){setSelected({...selected,retest});setNotice('已关联复测运行。');}
+        if(alive()){setSelected({...selected,retest});toast('已关联复测运行。',{tone:'success'});}
       }else{
         const value=await request<Evaluation>(path,'PUT',{expected},lifetime.current?.signal);
-        if(alive()){setSelected({...selected,evaluation:value,retest:null});setNotice('评测标准已保存。');}
+        if(alive()){setSelected({...selected,evaluation:value,retest:null});toast('评测标准已保存。',{tone:'success'});}
       }
     }catch(e){if(alive()){if(([401,403].includes((e as {status:number}).status)||(!runId&&(e as {status:number}).status===404))){setSelected(null);setRecords([]);setExpected('');}setError((e as Error).message)}}
     finally{busyRef.current=false;if(alive())setBusy(false)}
@@ -153,12 +166,14 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
       if (view === "new") {
         await request("", "POST", { kind, text: text.trim(), context, version, ...(image ? { image } : {}) }, lifetime.current?.signal);
         if (!alive()) return;
-        onDraftChange(emptyFeedbackDraft); setFilter("全部"); setView("list"); setNotice("反馈已提交，处理结果会在这里通知你。");
+        onDraftChange(emptyFeedbackDraft); setFilter("全部"); setView("list");
+        toast("反馈已提交，处理结果会在「意见反馈」里通知你。", { tone: "success" });
+        onUnreadChanged(); close(); return;
       } else if (selected) {
         const updated = await request<Feedback>(`/${encodeURIComponent(selected.id)}`, "PATCH", { status, result: result.trim(), revision: selected.revision }, lifetime.current?.signal);
         if (!alive()) return;
         setSelected(updated); setStatus(updated.status); setResult(updated.result || "");
-        setNotice(status === "已处理" ? "处理结果已保存。" : "处理状态已保存。");
+        toast(status === "已处理" ? "处理结果已保存。" : "处理状态已保存。", { tone: "success" });
       }
       onUnreadChanged();
       await refresh().catch(() => { if (alive()) setError("已保存，但列表刷新失败，请返回列表重试。"); });
@@ -176,57 +191,91 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
   const categories=["问题与建议","回答反馈"] as const;
   const category=categories[answerTab?1:0];
   const panelId=tabsVisible?"feedback-"+category:undefined;
+  const paged=answerTab&&(offset>0||records.length>=50);
+  const processing=view==="detail"&&admin&&!answerTab&&!!selected;
+  const retryList=()=>{ const sequence = readSequence.current; setError(""); setLoading(true); void refresh().catch(e => { if (alive() && sequence === readSequence.current) setError(e.message); }).finally(() => { if (alive()) setLoading(false); }); };
+  const removeImage=()=>{ setImage(""); const input = document.getElementById("feedback-file") as HTMLInputElement; if (input) input.value = ""; };
+  const kindIcon=(kind:string)=>{const Icon=KIND_ICONS[kind]??MessageSquareMore;return <span className="feedback-item-icon" data-kind={kind} aria-hidden="true"><Icon size={16} strokeWidth={1.75}/></span>;};
+  // 详情标题取第一行，正文只放其余各行，不重复
+  const detailText=selected?selected.text.split("\n").slice(1).join("\n").trim():"";
   return <dialog inert={closing} ref={dialog} className="feedback-dialog" data-closing={closing || undefined} aria-labelledby="feedback-title" onClick={event => { if (view === "list" && event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) leave(close); } }} onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); event.stopPropagation(); if (!pending) leave(close); }} onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}>
     <div className="feedback-window" inert={!!pending || closing}>
       <header className="feedback-header">
-        {view !== "list" && <button ref={backButton} className="feedback-icon" aria-label="返回列表" title="返回列表" disabled={busy || imageLoading} onClick={() => leave(list)}><ArrowLeft size={20} /></button>}
-        <h2 id="feedback-title">{view === "new" ? "新建反馈" : view === "detail" ? "反馈详情" : admin ? "用户反馈" : "我的反馈"}</h2>
-        {view === "list" && !answerTab && <button className="secondary-button" onClick={() => { readSequence.current++; setError(""); setNotice(""); setView("new"); }}>{hasDraft ? "继续填写" : "新建反馈"}</button>}
+        {view !== "list" && <button ref={backButton} className="feedback-icon" aria-label="返回列表" data-tooltip="返回列表" disabled={busy || imageLoading} onClick={() => leave(list)}><ArrowLeft size={20} /></button>}
+        <h2 id="feedback-title">{view === "new" ? "新建反馈" : view === "detail" ? (answerTab ? "回答反馈详情" : "反馈详情") : admin ? "用户反馈" : "我的反馈"}</h2>
+        {view === "list" && <button className="secondary-button" disabled={answerTab} data-tooltip={answerTab ? "回答反馈从对话里的点赞点踩提交" : undefined} onClick={() => { readSequence.current++; setError(""); setView("new"); }}>{hasDraft ? "继续填写" : "新建反馈"}</button>}
         <button className="feedback-icon" aria-label="关闭反馈" disabled={busy || imageLoading} onClick={() => leave(close)}><X size={20} /></button>
       </header>
-      {tabsVisible&&<div className="feedback-answer-tabs"><SegmentedControl label="反馈分类" options={categories} value={category} idPrefix="feedback-"
-        onChange={label=>{setAnswerTab(label==="回答反馈");setFilter("全部");setOffset(0);}}/></div>}
       {tabsVisible&&<div hidden role="tabpanel" id={"feedback-"+categories[answerTab?0:1]}/>}
-      <div key={view} role={tabsVisible?"tabpanel":undefined} id={panelId} aria-labelledby={panelId&&panelId+"-tab"} className="feedback-body" data-view={view} ref={bodyRef}>
-        {notice && <p className="feedback-notice" role="status">{notice}</p>}
+      <div key={view+String(answerTab)} role={tabsVisible?"tabpanel":undefined} id={panelId} aria-labelledby={panelId&&panelId+"-tab"} className="feedback-body" data-view={view} ref={bodyRef}>
+        {error && <p className="feedback-error" role="alert"><CircleAlert size={16} strokeWidth={1.75} aria-hidden="true"/><span>{error}</span>{view === "list" && <button type="button" onClick={retryList}>重试</button>}</p>}
         {view === "list" && <>
-          <div className="feedback-toolbar"><span>{loading&&!rows.length ? "反馈" : `${rows.length} 条反馈`}</span><div>{admin && !answerTab && <button type="button" className="feedback-mine" aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}><UserRound size={14} />仅看我提交的{onlyMine && <Check size={14} />}</button>}<WorkbenchOptionMenu className="feedback-filter" label="筛选反馈" value={filter}
+          <div className="feedback-toolbar">{tabsVisible ? <SegmentedControl label="反馈分类" options={categories} value={category} idPrefix="feedback-"
+            onChange={label=>{setAnswerTab(label==="回答反馈");setFilter("全部");setOffset(0);}}/> : <span>{loading&&!rows.length ? "反馈" : <><span className="num">{rows.length}</span> 条反馈</>}</span>}<div className="feedback-toolbar-actions">{admin && !answerTab && <button type="button" className="feedback-mine" aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}><UserRound size={14} />仅看我提交的{onlyMine && <Check size={14} />}</button>}<WorkbenchOptionMenu className="feedback-filter" label="筛选反馈" value={filter}
             options={["全部", ...(answerTab?["有帮助","需改进"]:statuses)].map(value=>({value,label:value}))} onSelect={value=>{setFilter(value);setOffset(0);}}/></div></div>
-          {loading&&<WorkbenchLoading local compact={rows.length>0} title="正在读取反馈…"/>}{!loading && !error && !rows.length && <EmptyState icon={MessageCircle} className="feedback-empty" title={filter !== "全部" || onlyMine ? "没有匹配的反馈" : "暂无反馈"}/>}
-          {rows.map(row => <button className="feedback-item" key={row.id} onClick={() => void open(row)}><span className="feedback-item-copy"><small>{row.kind}</small><strong>{row.text.split("\n")[0]}</strong><small>{admin ? `${row.owner_id === currentUser.id ? "我提交的" : row.owner_name} · ` : ""}{date(row.created_at)}</small></span><span className="feedback-item-right">{row.unread && <span className="feedback-dot" aria-label="未读" />}<span className="feedback-status" data-state={row.status}>{row.status}</span></span></button>)}
+          {loading&&<WorkbenchLoading local compact={rows.length>0} skeleton={rows.length?undefined:"list"} title="正在读取反馈…"/>}
+          {!loading && !error && !rows.length && <EmptyState icon={MessageSquareMore} className="feedback-empty" title={filter !== "全部" || onlyMine ? "没有匹配的反馈" : answerTab ? "还没有回答反馈" : "暂无反馈"}>{(filter !== "全部" || onlyMine) ? <button type="button" className="secondary-button" onClick={() => { setFilter("全部"); setOnlyMine(false); setOffset(0); }}>清除筛选</button> : answerTab ? "用户在对话里点赞或点踩后会出现在这里。" : undefined}</EmptyState>}
+          {tabsVisible&&rows.length>0&&<p className="feedback-count-line">共 <span className="num">{rows.length}</span> 条</p>}
+          {rows.length>0&&<div className="feedback-list">{rows.map(row => <button className="feedback-item" data-unread={row.unread || undefined} key={row.id} onClick={() => void open(row)}>
+            {kindIcon(row.kind)}
+            <span className="feedback-item-copy"><strong>{firstLine(row.text) || row.kind}</strong><small>{answerTab ? "" : row.kind + " · "}{admin ? `${row.owner_id === currentUser.id ? "我提交的" : row.owner_name} · ` : ""}{date(row.created_at)}</small></span>
+            <span className="feedback-item-right">{row.unread && <span className="feedback-dot" aria-label="未读" />}<Badge>{answerTab ? row.kind : row.status}</Badge><ChevronRight className="feedback-item-chevron" size={16} strokeWidth={1.75} aria-hidden="true"/></span>
+          </button>)}</div>}
+          {paged&&<nav className="feedback-pager" aria-label="翻页"><button className="secondary-button" disabled={loading||!offset} onClick={()=>setOffset(n=>n-50)}>上一页</button><button className="secondary-button" disabled={loading||records.length<50} onClick={()=>setOffset(n=>n+50)}>下一页</button></nav>}
         </>}
-        {view==="list"&&answerTab&&<footer className="feedback-actions"><button className="secondary-button" disabled={loading||!offset} onClick={()=>setOffset(n=>n-50)}>上一页</button><button className="secondary-button" disabled={loading||records.length<50} onClick={()=>setOffset(n=>n+50)}>下一页</button></footer>}
         {view === "new" && <form id="feedback-compose" onSubmit={e => { e.preventDefault(); void save(); }}>
           <fieldset disabled={busy} className="feedback-compose-fields">
-          <small className="feedback-context">草稿在本次登录期间自动保留，刷新页面或退出登录后清空。</small>
-          <fieldset className="feedback-kind-options"><legend>反馈类型</legend><div className="feedback-segments sliding-segments">{["问题反馈", "功能建议"].map(value => <label key={value}><input type="radio" name="feedback-kind" value={value} checked={kind === value} onChange={() => setKind(value)} />{value}</label>)}</div></fieldset>
-          <div className="feedback-writing"><div className="feedback-label-row"><label htmlFor="feedback-text">反馈内容</label><small>必填</small></div><div className="feedback-editor"><textarea id="feedback-text" required maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder="在哪个页面、进行了什么操作、遇到了什么问题？" /><div className="feedback-count">{text.length} / 2000</div></div></div>
-          <div className="feedback-attachment-field"><div className="feedback-label-row"><label htmlFor="feedback-file">附加截图 <span>（选填）</span></label></div><div className="feedback-upload-row"><label className="feedback-upload-target" htmlFor="feedback-file">{image ? <img src={image} alt="待提交截图" /> : <ImagePlus size={20} />}<span><strong>{imageLoading ? "正在读取图片…" : image ? "已选择截图，可点击更换" : "添加一张截图"}</strong><small>PNG、JPG、WebP · 最多 5 MB</small></span><span className="feedback-upload-choice">{image ? "更换图片" : "选择图片"}</span><input id="feedback-file" type="file" accept="image/png,image/jpeg,image/webp" disabled={imageLoading} onChange={e => void chooseImage(e.target.files?.[0])} /></label>{image && <button type="button" className="feedback-icon feedback-remove-image" aria-label="移除截图" title="移除截图" onClick={() => { setImage(""); const input = document.getElementById("feedback-file") as HTMLInputElement; if (input) input.value = ""; }}><X size={16} /></button>}</div></div>
+          <div className="feedback-field feedback-field--row"><span className="feedback-field-label" id="feedback-kind-label">反馈类型</span><SegmentedControl label="反馈类型" options={["问题反馈", "功能建议"] as const} value={kind as "问题反馈" | "功能建议"} onChange={setKind} disabled={busy}/></div>
+          <div className="feedback-field feedback-writing"><label className="feedback-field-label" htmlFor="feedback-text">反馈内容<small aria-hidden="true">必填</small></label><div className="feedback-editor"><textarea id="feedback-text" required maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder={kind === "功能建议" ? "希望在哪个页面增加或改进什么？能解决什么问题？" : "在哪个页面、进行了什么操作、遇到了什么问题？"} /><div className="feedback-count"><span className="num">{text.length}</span> / 2000</div></div></div>
+          <div className="feedback-field"><label className="feedback-field-label" htmlFor="feedback-file">附加截图<small aria-hidden="true">选填</small></label>
+            <div className="feedback-upload" data-filled={!!image || undefined}>
+              <label className="feedback-upload-target" htmlFor="feedback-file">{image ? <img src={image} alt="待提交截图" /> : <span className="feedback-upload-icon"><ImagePlus size={18} strokeWidth={1.75} /></span>}<span className="feedback-upload-copy"><strong>{imageLoading ? "正在读取图片…" : image ? "已添加截图" : "添加一张截图"}</strong><small>PNG、JPG、WebP · 最多 5 MB</small></span><input id="feedback-file" type="file" accept="image/png,image/jpeg,image/webp" disabled={imageLoading} onChange={e => void chooseImage(e.target.files?.[0])} /></label>
+              <span className="feedback-upload-actions"><label className="secondary-button" htmlFor="feedback-file">{image ? "更换" : "选择图片"}</label>{image && <button type="button" className="secondary-button" aria-label="移除截图" onClick={removeImage}>移除</button>}</span>
+            </div></div>
           </fieldset>
         </form>}
         {view === "detail" && selected && <>
-          <div className="feedback-detail-heading"><strong>{selected.kind}</strong><span className="feedback-status" data-state={selected.status}>{selected.status}</span></div>
-          <p className="feedback-meta">{selected.owner_name} · {date(selected.created_at)}</p><p className="feedback-text">{selected.text}</p>
-          {answerTab&&(selected.question==null||selected.answer==null?!error&&<WorkbenchLoading local title="正在读取回答…"/>:<><h3>对应问题</h3><p className="feedback-text">{selected.question}</p><h3>模型回答</h3><Suspense fallback={<p className="feedback-text">{selected.answer}</p>}><MessageBody content={selected.answer}/></Suspense>{selected.evidence&&<AnswerEvidence data={selected.evidence}/>}<form className="answer-evaluation" onSubmit={e=>{e.preventDefault();void saveEvaluation()}}><h3>业务评测</h3><p>{selected.evidence?.state==='complete'?'已有完整业务读取依据':'业务依据不完整，需人工核对'} · 回答正确性待复核</p><label htmlFor="evaluation-expected">期望答案或验收标准</label><textarea id="evaluation-expected" value={expected} disabled={busy} maxLength={2000} placeholder="写明期望结果、单位和口径。" onChange={e=>setExpected(e.target.value)}/><button className="primary-button" disabled={busy||!expected.trim()||expected===selected.evaluation?.expected}>{busy?'正在保存…':selected.evaluation?'更新评测标准':'纳入评测'}</button></form>
-          {selected.evaluation&&<section className="answer-evaluation"><h3>复测结果</h3>
-            {selected.retest?<><strong>{selected.retest.status_label}</strong><p>复测时间 {date(selected.retest.ended_at)}</p>
-              <small>运行编号 {selected.retest.run_id}</small><p className="feedback-text">{selected.retest.answer||'本次运行没有最终回答。'}</p>
-              <details><summary>核对规则明细</summary><p className="feedback-text">{selected.retest.rules}</p></details>
-              <AnswerEvidence data={selected.retest.evidence}/></>:<p>当前标准尚未关联复测运行。</p>}
-            <form onSubmit={e=>{e.preventDefault();const id=String(new FormData(e.currentTarget).get('run')??'').trim();if(id)void saveEvaluation(id)}}>
-              <label htmlFor="evaluation-run">授权执行记录中的复测运行编号</label>
-              <input id="evaluation-run" name="run" maxLength={100} required disabled={busy} />
-              <button className="secondary-button" disabled={busy||dirty}>核对并关联</button>
-            </form></section>}{selected.files?.length? <><h3>交付物</h3>{selected.files.map(f=><p key={f.id} className="feedback-context">{f.path}</p>)}</>:null}</>)}
-          {selected.has_image && <a className="feedback-attachment" href={`/api/feedback/${encodeURIComponent(selected.id)}/image`} target="_blank" rel="noreferrer"><img src={`/api/feedback/${encodeURIComponent(selected.id)}/image`} alt="反馈截图" /></a>}
-          <p className="feedback-context">{selected.context}{!answerTab && <> · 版本 {selected.version}</>}</p>
-          {selected.result && <section className="feedback-result"><strong>处理结果</strong><p className="feedback-text">{selected.result}</p>{selected.result_at && <small>{date(selected.result_at)}</small>}</section>}
-          {!selected.result && !admin && <p className="feedback-context">{selected.status === "处理中" ? "管理员正在处理，请耐心等待结果。" : "已收到你的反馈，等待管理员处理。"}</p>}
-          {admin && !answerTab && <form id="feedback-process" className="feedback-process" onSubmit={e => { e.preventDefault(); void save(); }}><fieldset disabled={busy}><label htmlFor="feedback-status">处理状态</label><select id="feedback-status" value={status} onChange={e => setStatus(e.target.value)}>{statuses.map(value => <option key={value}>{value}</option>)}</select><label htmlFor="feedback-result">处理结果 <span>（完成时必填，对提交人可见）</span></label><textarea id="feedback-result" maxLength={2000} value={result} onChange={e => setResult(e.target.value)} placeholder="说明已做的改进、解决办法或暂不处理的原因。" /></fieldset></form>}
+          <section className="feedback-card">
+            <header className="feedback-card-head"><h3 className="feedback-detail-title">{firstLine(selected.text) || selected.kind}</h3><Badge>{answerTab ? selected.kind : selected.status}</Badge></header>
+            <Facts items={[...(answerTab ? [] : [["类型", selected.kind] as [string, ReactNode]]), ["提交人", selected.owner_name], [answerTab ? "更新时间" : "提交时间", date(selected.created_at)], [answerTab ? "来源" : "所在页面", selected.context], ...(answerTab ? [] : [["版本", selected.version] as [string, ReactNode]])]}/>
+            {detailText && <p className="feedback-text">{detailText}</p>}
+            {selected.has_image && <a className="feedback-attachment" href={`/api/feedback/${encodeURIComponent(selected.id)}/image`} target="_blank" rel="noreferrer"><img src={`/api/feedback/${encodeURIComponent(selected.id)}/image`} alt="反馈截图" /></a>}
+          </section>
+          {!answerTab && (selected.result ? <section className="feedback-card feedback-result"><header className="feedback-card-head"><h3>处理结果</h3>{selected.result_at && <small>{date(selected.result_at)}</small>}</header><p className="feedback-text">{selected.result}</p></section>
+            : !admin && <p className="feedback-hint">{selected.status === "处理中" ? "管理员正在处理，有结果后会通知你。" : "已收到你的反馈，等待管理员处理。"}</p>)}
+          {answerTab&&(selected.question==null||selected.answer==null?!error&&<WorkbenchLoading local skeleton="text" title="正在读取回答…"/>:<>
+            <section className="feedback-card"><header className="feedback-card-head"><h3>问题与回答</h3></header>
+              <p className="feedback-label">用户问题</p><p className="feedback-text">{selected.question}</p>
+              <p className="feedback-label">模型回答</p><div className="feedback-answer"><Suspense fallback={<p className="feedback-text">{selected.answer}</p>}><MessageBody content={selected.answer}/></Suspense></div>
+              {selected.evidence&&<AnswerEvidence data={selected.evidence}/>}
+              {selected.files?.length ? <><p className="feedback-label">交付物</p><ul className="feedback-files">{selected.files.map(f=><li key={f.id}>{f.path}</li>)}</ul></> : null}
+            </section>
+            <section className="feedback-card"><header className="feedback-card-head"><h3>业务评测</h3><span className="feedback-badges"><Badge>{selected.evidence?.state==='complete'?'业务依据完整':'业务依据不完整'}</Badge><Badge>正确性待复核</Badge></span></header>
+              <form className="feedback-form" onSubmit={e=>{e.preventDefault();void saveEvaluation()}}><label className="feedback-field-label" htmlFor="evaluation-expected">期望答案或验收标准</label><textarea id="evaluation-expected" value={expected} disabled={busy} maxLength={2000} placeholder="写明期望结果、单位和口径。" onChange={e=>setExpected(e.target.value)}/><div className="feedback-form-actions"><button className="primary-button" disabled={busy||!expected.trim()||expected===selected.evaluation?.expected}>{busy?'正在保存…':selected.evaluation?'更新评测标准':'纳入评测'}</button></div></form>
+            </section>
+            {selected.evaluation&&<section className="feedback-card"><header className="feedback-card-head"><h3>复测结果</h3>{selected.retest?<Badge>{selected.retest.status_label}</Badge>:<Badge>未关联复测</Badge>}</header>
+              {selected.retest?<>
+                <Facts items={[["复测时间", date(selected.retest.ended_at)], ["运行编号", <code key="run">{selected.retest.run_id}</code>]]}/>
+                <div className="feedback-answer">{selected.retest.answer?<Suspense fallback={<p className="feedback-text">{selected.retest.answer}</p>}><MessageBody content={selected.retest.answer}/></Suspense>:<p className="feedback-hint">本次运行没有最终回答。</p>}</div>
+                <details className="ui-fold feedback-fold"><summary><span>核对规则明细</span><ChevronRight size={14} strokeWidth={1.75} aria-hidden="true"/></summary><p className="feedback-text">{selected.retest.rules}</p></details>
+                <AnswerEvidence data={selected.retest.evidence}/></>:<p className="feedback-hint">当前标准还没有关联复测运行。</p>}
+              <form className="feedback-form" onSubmit={e=>{e.preventDefault();const id=String(new FormData(e.currentTarget).get('run')??'').trim();if(id)void saveEvaluation(id)}}>
+                <label className="feedback-field-label" htmlFor="evaluation-run">复测运行编号<small id="evaluation-run-hint" aria-hidden="true">授权执行记录里的编号</small></label>
+                <div className="feedback-inline"><input id="evaluation-run" aria-describedby="evaluation-run-hint" name="run" maxLength={100} required disabled={busy} /><button className="secondary-button" disabled={busy||dirty}>核对并关联</button></div>
+              </form></section>}
+          </>)}
         </>}
       </div>
-      {error && <p className="feedback-error" role="alert">{error}{view === "list" && <button onClick={() => { const sequence = readSequence.current; setError(""); setLoading(true); void refresh().catch(e => { if (alive() && sequence === readSequence.current) setError(e.message); }).finally(() => { if (alive()) setLoading(false); }); }}>重试</button>}</p>}
-      {view !== "list" && <footer className="feedback-actions">{view === "new" && <small className="feedback-privacy"><LockKeyhole size={14} />仅本人和管理员可查看</small>}{view === "new" && !!(text.trim() || image) && <button className="secondary-button" disabled={busy || imageLoading} onClick={() => setPending(() => () => { onDraftChange(emptyFeedbackDraft); list(); })}>放弃草稿</button>}{view === "detail" && <button className="secondary-button" disabled={busy || imageLoading} onClick={() => leave(list)}>返回列表</button>}{(view === "new" || admin&&!answerTab) && <button className="primary-button" type="submit" form={view === "new" ? "feedback-compose" : "feedback-process"} disabled={busy || imageLoading || (view === "new" ? !text.trim() : !dirty)}>{busy ? "正在保存…" : view === "new" ? "提交反馈" : "保存处理"}</button>}</footer>}
+      {processing && <form id="feedback-process" className="feedback-process" onSubmit={e => { e.preventDefault(); void save(); }}><fieldset disabled={busy}>
+        <div className="feedback-field feedback-field--row"><span className="feedback-field-label">处理状态</span><SegmentedControl label="处理状态" options={statuses} value={status as typeof statuses[number]} onChange={setStatus} disabled={busy}/></div>
+        <label className="feedback-field-label" htmlFor="feedback-result">处理结果<small id="feedback-result-hint" aria-hidden="true">完成时必填，对提交人可见</small></label>
+        <textarea id="feedback-result" aria-describedby="feedback-result-hint" maxLength={2000} value={result} onChange={e => setResult(e.target.value)} placeholder="说明已做的改进、解决办法或暂不处理的原因。" />
+      </fieldset></form>}
+      {(view === "new" || processing) && <footer className="feedback-actions">
+        {view === "new" && <small className="feedback-privacy"><LockKeyhole size={14} />仅本人和管理员可查看 · 草稿在本次登录期间保留</small>}
+        {view === "new" && !!(text.trim() || image) && <button className="secondary-button" disabled={busy || imageLoading} onClick={() => setPending(() => () => { onDraftChange(emptyFeedbackDraft); list(); })}>放弃草稿</button>}
+        <button className="primary-button" type="submit" form={view === "new" ? "feedback-compose" : "feedback-process"} disabled={busy || imageLoading || (view === "new" ? !text.trim() : !dirty)}>{busy ? "正在保存…" : view === "new" ? "提交反馈" : "保存处理"}</button>
+      </footer>}
     </div>
     {pending && <DiscardChangesDialog {...(view === "new" ? { title: "放弃这份草稿？", description: "反馈类型、正文和截图将被清空。", confirmLabel: "放弃草稿", cancelLabel: "继续填写" } : {})} onCancel={() => setPending(null)} onDiscard={() => { const action = pending; setPending(null); action(); }} />}
   </dialog>;

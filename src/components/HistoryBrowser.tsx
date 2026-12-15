@@ -47,7 +47,7 @@ export function PagedHistoryBrowser<T>({items,total,scopeTotal,startDate,endDate
     <div className={`${p.toolbar} ${s.filters}`}><label className={p.searchField}><Search size={16}/><input type="search" aria-label="查找记录" placeholder="搜索日期、版本或说明" value={query.search} onChange={event=>onQuery({...query,search:event.target.value,page:1})}/></label><PriceDateRangeMenu label="历史日期范围" allSelected={!query.start&&!query.end} onAll={()=>{setPreset(null);onQuery({...query,start:"",end:"",page:1});}} period={preset??range} range={range} onChange={changeRange}/></div>
     <div className={s.count}><span>共 {total} 条{scopeTotal!=null&&filtered?` · 全部 ${scopeTotal} 条`:""}</span>{filtered&&<button type="button" onClick={clear}>清除历史筛选</button>}</div>
     {error&&<p role="alert">{error}{onRetry&&<button type="button" className="secondary-button" onClick={onRetry}>重试</button>}</p>}
-    {items.length?children(items):loading?<WorkbenchLoading local title="正在读取历史记录"/>:!error?<EmptyState icon={filtered?Search:History} className={s.empty} title={filtered?"当前条件下没有历史记录，请调整或清除筛选。":empty}/>:null}
+    {items.length?children(items):loading?<WorkbenchLoading local skeleton="list" title="正在读取历史记录"/>:!error?<EmptyState icon={filtered?Search:History} className={s.empty} title={filtered?"当前条件下没有历史记录，请调整或清除筛选。":empty}/>:null}
     {total>pageSize&&<LedgerPagination total={total} page={query.page} pageSize={pageSize} onPageChange={page=>onQuery({...query,page})}/>}
   </div>;
 }

@@ -17,7 +17,7 @@ def business_evidence(run):
             arguments, end = decoder.raw_decode(event['detail'])
             result = json.loads(event['detail'][end:].strip())['untrusted_business_data']
             scope = arguments['scope']
-            if not key or scope not in ('procurement', 'research', 'sales', *TITLES):
+            if not key or scope not in ('procurement', 'research', 'sales', 'airesults', *TITLES):
                 raise ValueError('invalid identity')
             if scope in TITLES:
                 if result['source'] != f"mcp://{scope}/{arguments['resource']}":
@@ -127,12 +127,37 @@ def _explore_filters(parameters):
     return '、'.join(labels)
 
 
+def _airesults_source(resource, parameters, data, receipt):
+    """AI成果共享只读公开视图：案例库列表、单个案例、概况排行和本人提报。"""
+    from api.airesults_reads import KINDS, TIERS
+    if resource=='cases':
+        tier = parameters.get('tier')
+        period = data.get('period') if isinstance(data.get('period'),str) else parameters.get('period')
+        filters = [period if period!='latest' else '最近一期', parameters.get('department'),
+                   KINDS.get(parameters.get('main_kind') or ''), TIERS.get(tier) if type(tier) is int else '',
+                   '获奖' if parameters.get('awarded') is True else '', '推荐' if parameters.get('recommended') is True else '',
+                   parameters.get('search')]
+        records = ' · '.join(['案例库',*(f for f in filters if isinstance(f,str) and f)])
+        rows, total = data.get('items'), data.get('total')
+        if not receipt:
+            return {'records':records,'basis':'已公布案例 · 缺少可唯一对应的原始查询回执'}
+        if not isinstance(rows,list) or not _count(total) or len(rows)>total:
+            return {'records':records,'basis':'已公布案例 · 覆盖范围未确认','coverage':'unknown'}
+        status = 'empty' if total==0 else 'complete' if len(rows)==total else 'partial'
+        return {'records':records,'basis':f'已公布期次的公开结果 · 本次返回 {len(rows)}/{total} 项','coverage':status}
+    label = {'case':'案例详情','overview':'概况','mine':'我的提报'}.get(resource,resource)
+    name = data.get('name') if resource=='case' and isinstance(data.get('name'),str) else ''
+    basis = {'case':'已公布案例的公开内容','overview':'提报进度、案例库统计与排行','mine':'本人提报与已公布结果'}.get(resource,'')
+    return {'records':' · '.join(filter(None,[label,name])),
+            'basis':basis if receipt else '缺少可唯一对应的原始查询回执'}
+
+
 def for_run(connection, run):
     """Read original query events, including inherited sources, never current prices."""
     with connection.cursor() as db:
         queries = list(_query_receipts(db,run))
     sources = []
-    names = {'procurement':'采购价格台账','research':'研发工作台','sales':'销售工作台'}
+    names = {'procurement':'采购价格台账','research':'研发工作台','sales':'销售工作台','airesults':'AI成果共享'}
     for parameters,queried,original_run,source in queries:
         scope,resource = parameters['scope'],parameters['resource']
         data = source['data'] if source else {}
@@ -153,6 +178,11 @@ def for_run(connection, run):
                 'queried_at':source['queried_at'] if source else queried.isoformat(), 'price_dates':[], 'units':[],
                 'basis':f'{scope.upper()} MCP · {name} · {label}', 'coverage':coverage,
                 'complete':bool(source), 'inherited':original_run!=run})
+            continue
+        if scope=='airesults':
+            sources.append({'scope':scope,'title':names[scope],'queried_at':source['queried_at'] if source else queried.isoformat(),
+                            'price_dates':[],'units':[],'complete':bool(source),'inherited':original_run!=run,
+                            **_airesults_source(resource,parameters,data if isinstance(data,dict) else {},bool(source))})
             continue
         if resource in ('analysis','price_changes','explore'):
             data = data if isinstance(data,dict) else {}

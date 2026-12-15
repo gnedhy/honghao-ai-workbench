@@ -294,7 +294,7 @@ export function ManagePage(){
     <td className="num">{r.code??'—'}</td><td><strong>{r.name||'未命名'}</strong></td><td>{r.owner_department}</td><td>{r.owner_name}</td><td>{kindLabel(r)}</td><td className="num">{r.attachments.length}</td>
     {published?<><td className="num">{scoreOf(r)??'—'}</td><td>{tier?<span className={tierClass(tier)}>{tier}</span>:<span className="air-status">未获奖</span>}</td></>
      :<><td className="num">{shortTime(r.submitted_at)||'—'}</td><td><span className={r.status==='submitted'?'air-status air-status--ok':'air-status'}>{r.status==='submitted'?'已提交':'草稿'}</span></td></>}</tr>;})}</tbody></table>
-   {list.data&&rows.length===0&&<EmptyState icon={Inbox} title={all.length?'没有符合条件的提报':period.stage==='upcoming'?'本期还没有开放':'本期还没有提报'} compact/>}
+   {list.data&&rows.length===0&&<EmptyState icon={Inbox} title={all.length?'没有符合条件的提报':period.stage==='upcoming'?'本期还没有开放':'本期还没有提报'} compact>{all.length>0&&(query||status!=='全部')&&<button type="button" className="secondary-button" onClick={()=>{setQuery('');setStatus('全部');setPage(1);}}>清除筛选</button>}</EmptyState>}
    {!list.data&&!list.error&&<p className="air-muted" style={{padding:'var(--space-4)',margin:0}}>正在读取…</p>}
    {rows.length>PAGE&&<LedgerPagination total={rows.length} page={page} pageSize={PAGE} onPageChange={setPage}/>}
   </div>

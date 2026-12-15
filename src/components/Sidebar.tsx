@@ -1,8 +1,8 @@
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
 import {sectionNavigation,workbenchPages,workbenches,procurementNavigationPage} from "../workbenchRegistry";
-import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
-import { Fragment, type ComponentType, useEffect, useRef, useState } from "react";
+import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
 import {Drawer} from './Drawer';
@@ -11,7 +11,6 @@ import {ProjectMark} from './ProjectMark';
 import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, AIRESULTS_PAGE_LABELS, type ResearchPage, type SalesPage, type AiresultsPage, type Conversation, type CurrentUser, type ModuleVisibility, type ProcurementPage, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchStatus } from "../types";
 
 type SidebarProps = {
-  loadHelpContent:(url:string)=>Promise<typeof import("./helpContent.json")>;
   currentUser: CurrentUser;
   activeSection: Section;
   skillsOpen?:boolean;
@@ -63,7 +62,7 @@ type SidebarProps = {
 const navItems=sectionNavigation;
 const procurementPages=workbenchPages.procurement;
 
-export function Sidebar({loadHelpContent,
+export function Sidebar({
   currentUser,
   activeSection,
   fileLibraryOpen,skillsOpen,onSkillsOpen,
@@ -113,19 +112,6 @@ export function Sidebar({loadHelpContent,
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [recentOpen, setRecentOpen] = useState(true);
   const [recentFilter, setRecentFilter] = useState('all');
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [HelpDialog,setHelpDialog]=useState<ComponentType<{onClose:()=>void}>|null>(null);
-  const helpLoading=helpOpen&&!HelpDialog;
-  const [helpError,setHelpError]=useState(false);
-  useEffect(()=>{
-    if(!helpLoading)return;
-    let active=true;setHelpError(false);
-    const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape')setHelpOpen(false);};
-    window.addEventListener('keydown',cancel);
-    void import('./HelpDialog').then(async module=>{const content=await loadHelpContent(module.helpContentUrl);if(active)setHelpDialog(()=>module.createHelpDialog(content));})
-      .catch(()=>{if(active){setHelpError(true);setHelpOpen(false);}});
-    return()=>{active=false;window.removeEventListener('keydown',cancel);};
-  },[helpLoading,loadHelpContent]);
   const [renaming,setRenaming]=useState<Conversation|null>(null);
   const [name,setName]=useState('');
   const [busy,setBusy]=useState<string|null>(null);
@@ -230,7 +216,7 @@ export function Sidebar({loadHelpContent,
         if(value==='rename'){setRenaming(row);setName(row.title);setActionError('');}
         else if(value!==row.project_id)void update(row,value==='pin'?{pinned:!row.pinned}:value==='archive'?{archived:true}:{project_id:value==='remove-project'?null:value});
       }}/>
-      <button className="sidebar-conversation-pin" type="button" aria-label={`${pinLabel}会话：${row.title}`} title={pinLabel} aria-pressed={Boolean(row.pinned)} disabled={busy!==null} onClick={()=>void update(row,{pinned:!row.pinned})}>{pinIcon}</button>
+      <button className="sidebar-conversation-pin" type="button" aria-label={`${pinLabel}会话：${row.title}`} data-tooltip={pinLabel} aria-pressed={Boolean(row.pinned)} disabled={busy!==null} onClick={()=>void update(row,{pinned:!row.pinned})}>{pinIcon}</button>
     </div>}
   </div>;
   };
@@ -246,8 +232,7 @@ export function Sidebar({loadHelpContent,
             {environment === "test" && <span className="environment-badge">测试</span>}
           </div>
           <div className="sidebar__brand-actions">
-            <button className="icon-button sidebar__search" type="button" aria-label="全局搜索" onClick={onSearchOpen}><Search size={18} /></button>
-            <button className="icon-button sidebar-feedback" type="button" title={feedbackUnread === null ? "意见反馈 · 未读状态暂不可用" : "意见反馈"} aria-label={`意见反馈${feedbackUnread ? `，${feedbackUnread} 条未读` : ""}`} onClick={onFeedbackOpen}><MessageCircle size={18} />{feedbackUnread !== null && feedbackUnread > 0 && <span className="feedback-badge" role="status" aria-label={`${feedbackUnread} 条未读`}>{feedbackUnread > 99 ? "99+" : feedbackUnread}</span>}</button>
+            <button className="sidebar-search" type="button" aria-label="全局搜索" onClick={onSearchOpen}><Search size={18} aria-hidden="true" /><span aria-hidden="true">搜索</span></button>
             <button className="icon-button sidebar__close" type="button" aria-label="关闭导航" onClick={onMobileClose}><X size={18} /></button>
           </div>
         </div>
@@ -290,22 +275,22 @@ export function Sidebar({loadHelpContent,
                         <p>{projectSummaries[project.id]?.conversationCount??'—'} 个会话 · {projectSummaries[project.id]?.taskCount==null?'任务暂不可用':`${projectSummaries[project.id].taskCount} 个任务`}
                           {Boolean(projectSummaries[project.id]?.runningCount)&&` · ${projectSummaries[project.id].runningCount} 个运行中`}</p></div>}
                       options={[{value:'details',label:project.owner_id===currentUser.id?'编辑项目':'项目详情'}]} onSelect={()=>{onProjectOpen(project.id);onMobileClose();}}/>
-                    {project.owner_id===currentUser.id&&<button className="sidebar-group__action" type="button" aria-label={`在${project.title}中新建会话`} title="新建会话"
+                    {project.owner_id===currentUser.id&&<button className="sidebar-group__action" type="button" aria-label={`在${project.title}中新建会话`} data-tooltip="新建会话"
                       onClick={()=>{onProjectNewConversation(project.id);onMobileClose();}}><SquarePen size={16}/></button>}
                   </div>
                   </div>
-                  {expanded && (
+                  <div className="ui-collapse" data-open={expanded} inert={!expanded}><div>
                     <div className="project-thread-list">
                       {relatedConversations.length === 0 && <p className="sidebar-empty sidebar-empty--nested">暂无关联会话</p>}
                       {(full?relatedConversations:relatedConversations.slice(0,5)).map(row=>conversationRow(row,true))}
                       {relatedConversations.length>5&&<button className="sidebar-show-more" type="button" aria-label={`${full?'收起':'展开显示'}${project.title}会话`} onClick={()=>setFullProjects(current=>full?current.filter(id=>id!==project.id):[...current,project.id])}>{full?'收起显示':'展开显示'}</button>}
                     </div>
-                  )}
+                  </div></div>
                 </div>
               );
             })}
             </SidebarGroup>
-            <SidebarGroup title="最近" expanded={recentOpen} onToggle={()=>setRecentOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu side="right" label="最近列表操作" value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'archived',label:'已归档会话'}]} onSelect={onOpenArchived}/>{filterMenu}<button className="sidebar-group__action" type="button" aria-label="开启新聊天" title="新聊天" onClick={onNewConversation}><SquarePen size={16}/></button></div>}>
+            <SidebarGroup title="最近" expanded={recentOpen} onToggle={()=>setRecentOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu side="right" label="最近列表操作" value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'archived',label:'已归档会话'}]} onSelect={onOpenArchived}/>{filterMenu}<button className="sidebar-group__action" type="button" aria-label="开启新聊天" data-tooltip="新聊天" onClick={onNewConversation}><SquarePen size={16}/></button></div>}>
             {dataState === "ready" && filteredRecent.length === 0 && <p className="sidebar-empty">{recentFilter==='chat'?'暂无聊天会话':recentFilter==='work'?'暂无工作会话':'暂无会话'}</p>}
             {filteredRecent.map(row=>conversationRow(row))}
             </SidebarGroup>
@@ -313,7 +298,6 @@ export function Sidebar({loadHelpContent,
           </>}
         </div>
 
-        {helpError&&<p role="alert" className="sidebar-empty sidebar-empty--error">使用说明加载失败，请刷新页面后重试。</p>}
         <div className="profile-area" onBlur={event=>{if(profileOpen&&!event.currentTarget.contains(event.relatedTarget))onProfileChange(false);}}>
           {profileOpen && (
             <div className="profile-menu" role="menu" aria-label="账户操作" onKeyDown={event=>{
@@ -333,7 +317,7 @@ export function Sidebar({loadHelpContent,
             <UserAvatar user={currentUser} className="avatar" />
             <span className="profile-trigger__copy"><strong>{currentUser.display_name}</strong><small>{currentUser.department ?? (currentUser.is_system_admin ? "系统管理员" : "企业用户")}</small></span>
             {profileOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-          </button><button className="icon-button help-trigger" type="button" aria-label="使用说明" aria-busy={helpLoading} title="使用说明" onClick={() => { if (profileOpen) onProfileChange(false); setHelpOpen(true); }}><CircleHelp size={18} /></button></div>
+          </button><button className="icon-button sidebar-feedback" type="button" data-tooltip={feedbackUnread === null ? "意见反馈 · 未读状态暂不可用" : "意见反馈"} aria-label={`意见反馈${feedbackUnread ? `，${feedbackUnread} 条未读` : ""}`} onClick={onFeedbackOpen}><MessageSquareMore size={18} />{feedbackUnread !== null && feedbackUnread > 0 && <span className="feedback-badge" role="status" aria-label={`${feedbackUnread} 条未读`}>{feedbackUnread > 99 ? "99+" : feedbackUnread}</span>}</button></div>
         </div>
       </aside>
       {renaming&&<Drawer panel title="重命名会话" busy={busy!==null} beforeClose={renameLeave.request} onClose={()=>setRenaming(null)}>
@@ -344,7 +328,6 @@ export function Sidebar({loadHelpContent,
         </form>
       </Drawer>}
       {renameLeave.confirmation}
-      {helpOpen && HelpDialog && <HelpDialog onClose={() => setHelpOpen(false)} />}
     </>
   );
 }
@@ -353,7 +336,7 @@ function SidebarGroup({ title, children, action, expanded=true, onToggle }: { ti
   return (
     <section className="sidebar-group">
       <header><h2>{onToggle?<button className="sidebar-group__toggle" type="button" aria-label={`${expanded?'收起':'展开'}${title}`} aria-expanded={expanded} onClick={onToggle}>{title}<ChevronDown size={14}/></button>:title}</h2>{action}</header>
-      <div hidden={!expanded}>{children}</div>
+      <div className="ui-collapse" data-open={expanded} inert={!expanded}><div>{children}</div></div>
     </section>
   );
 }

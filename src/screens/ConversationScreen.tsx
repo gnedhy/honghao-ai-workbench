@@ -5,18 +5,18 @@ import {useReplyContext} from '../chat/useHandoff';
 import {ReplySource} from '../chat/ReplySource';
 import {ModuleAccess} from '../moduleAccess';
 import {messageText} from '../chat/messagePresentation';
-import {lazy,Suspense,useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowUp,Files,Puzzle,Lightbulb,LoaderCircle,MessageCircle,RotateCw,Target} from 'lucide-react';
+import {lazy,Suspense,useContext,useEffect,useLayoutEffect,useRef,useState,type DragEvent} from 'react';
+import {ArrowLeft,ArrowUp,Files,Puzzle,Lightbulb,LoaderCircle,MessageCircle,RotateCw,Target,Upload} from 'lucide-react';
 import {createClientId} from '../clientId';
 import {Composer,RemovableTag} from '../components/Composer';
-import type {DraftSelection,InlineSkillRef} from '../components/SkillTextField';
+import type {DraftSelection,InlineFileAction,InlineSkillRef} from '../components/SkillTextField';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import {TopBar,type ScreenChromeProps} from '../components/TopBar';
 import {useConversationExecution} from '../chat/useConversationExecution';
 import {useMessageDraft} from '../chat/useMessageDraft';
-import {WorkbenchChatHeader,WorkbenchChatWelcome,type WorkbenchChatContext} from '../chat/WorkbenchChat';
+import {WorkbenchChatHeader,WorkbenchChatWelcome,workbenchPlaceholder,type WorkbenchChatContext} from '../chat/WorkbenchChat';
 import type {useChatWorkspace} from '../chat/useChatWorkspace';
 import type {ConversationView,Project,TaskItem} from '../types';
 import {taskStatusLabel,taskTitle} from '../taskPresentation';
@@ -29,12 +29,21 @@ import FileLibrary from '../chat/FileLibrary';
 import type {Skill} from '../chat/Skills';
 import '../chat/skills.css';
 import MessageBody from '../chat/LazyMessageBody';
+import HomePrompts,{type PresetPrompt,HomeGreeting} from '../chat/HomePrompts';
+import {acceptTask,fetchJson,workspaceHeaders} from '../api';
+import {toast} from '../components/Toaster';
 const loadSkills=()=>import('../chat/Skills');
 const Skills=lazy(loadSkills);
 const SkillPicker=lazy(()=>loadSkills().then(module=>({default:module.SkillPicker})));
 const scrollBehavior=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
 const contextTokens=(value:number)=>`${Number((value/1000).toPrecision(3))}K`;
 
+// 发送前把预设提示词胶囊换成完整提示词；附件胶囊只是占位，文件随 file_ids 发送，从正文去掉
+function expandPrompts(value:string,refs:InlineSkillRef[]){
+  for(const ref of refs.filter(row=>row.prompt!==undefined||row.file).sort((a,b)=>b.start-a.start))value=value.slice(0,ref.start)+(ref.file?'':ref.prompt)+value.slice(ref.start+ref.title.length);
+  return value.replace(/[ \t]{2,}/g,' ');
+}
+const fileRefId=(entry:string)=>'file:'+entry;
 export type ReplyDraft={answer:string;conversation:string;title:string;value:string;access:string;count:number;long:boolean};
 export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWork,onReturnToChat,admin=false,grantKey,onOpenSource,workbenchChat,view,conversationId,conversationTitle,mode,onModeChange,onEntryMode,projects,projectId,onProjectChange,ownerId,workspace,task,tasks,tasksEnabled,onTaskChange,onAccessLost,skillsOpen,creationSkill,onCreateSkill,onCreationConsumed,fileLibraryOpen,libraryFiles,onLibraryFilesConsumed,onLibraryNew,...chrome}: ScreenChromeProps & {
   inspector?:WorkInspectorControls;
@@ -54,6 +63,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   const sourceCache=useAnswerSourceCache(ownerId,conversationId,grantKey,inspector?.scopes,workspace.handleLost);
   const {messagesState,projectAssociation}=workspace;
   const panel=useRef<HTMLElement>(null);
+  const [dropping,setDropping]=useState(false);const dragDepth=useRef(0);
   const presentation=workbenchChat?.presentation;
   useEffect(()=>{if(presentation&&presentation!=='closed')panel.current?.querySelector<HTMLButtonElement>('header button')?.focus({preventScroll:true});},[presentation]);
   const messages=workspace.messages.filter(message=>message.conversation_id===conversationId);
@@ -69,6 +79,22 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   const [collapsedQuestion,setCollapsedQuestion]=useState<string|null>(null);
   const [selectedInput,setSelectedInput]=useState<string|null>(null);
   const [retrying,setRetrying]=useState(false);const [retryError,setRetryError]=useState('');
+  const [acceptBusy,setAcceptBusy]=useState(false);const acceptOperation=useRef(false);
+  // 与任务面板共用验收接口；失败时重读任务，按最新状态提示
+  const acceptReply=async(target:TaskItem,runId:string)=>{
+    if(acceptOperation.current)return;
+    acceptOperation.current=true;setAcceptBusy(true);
+    try{
+      const saved=await acceptTask(target,runId,ownerId);workspace.taskSaved(saved);toast('已验收通过，任务已完成。',{tone:'success'});
+    }catch(error){
+      if(workspace.handleTaskLost(error))return;
+      try{
+        const saved=await fetchJson<TaskItem>(`/api/tasks/${target.id}`,{headers:workspaceHeaders(ownerId)});workspace.taskSaved(saved);
+        if(saved.status==='completed'&&saved.latest_run===runId)toast('已验收通过，任务已完成。',{tone:'success'});
+        else toast('结果已更新，请查看最新回复后再验收。',{tone:'error'});
+      }catch(reread){if(!workspace.handleTaskLost(reread))toast('验收结果未确认，请到任务面板查看。',{tone:'error'});}
+    }finally{acceptOperation.current=false;setAcceptBusy(false);}
+  };
   const retryRequest=useRef<{messageId:string;key:string}|null>(null);const retryBusy=useRef(false);
   const inputs=messages.filter(message=>message.role!=='assistant'&&message.role!=='tool'&&!message.run_id);
   const latestInput=inputs.at(-1);
@@ -96,8 +122,8 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   const draft=useMessageDraft(binding,{
     sourceAnswer:replyDraft?.answer,steerRun:steering?execution.run?.id:undefined,
     sourceContext:workbenchChat?.label,
-    conversationId:view==='existing'?conversationId:null,projectId,mode:mode==='工作'?'work':'chat',taskId:mode==='工作'?task?.id:undefined,selection:modelSelection.selection,fileIds:files.ids,executionMode,skillIds:access.skills&&mode==='工作'?skills.map(s=>s.id):[]
-  },workspace.accept,workspace.handleLost,{dirty:files.dirty||libraryUpload.pending,busy:files.busy||libraryUpload.busy,pending:files.pending||libraryUpload.pending},replyDraft?.value??savedDraft?.draft);
+    conversationId:view==='existing'?conversationId:null,projectId,mode:mode==='工作'?'work':'chat',taskId:mode==='工作'?task?.id:undefined,selection:modelSelection.selection,fileIds:files.ids,executionMode,skillIds:access.skills&&mode==='工作'?skills.filter(s=>s.prompt===undefined&&!s.file).map(s=>s.id):[]
+  },workspace.accept,workspace.handleLost,{dirty:files.dirty||libraryUpload.pending,busy:files.busy||libraryUpload.busy,pending:files.pending||libraryUpload.pending},replyDraft?.value??savedDraft?.draft,value=>expandPrompts(value,skills));
   const outgoing=!readonly&&(mode!=='工作'||tasksEnabled)?draft.outgoing:null;
   const welcome=view==='new'&&!outgoing;
   const startingReply=eligible&&!outgoing&&!hasReply&&!execution.run&&!input?.execution_status&&!execution.error&&!workspace.startIssue&&(draft.busy||!execution.confirmed);
@@ -106,6 +132,30 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
     if(replyDraft){const field=panel.current?.querySelector<HTMLTextAreaElement>('.composer textarea');field?.focus();field?.setSelectionRange(field.value.length,field.value.length);}
   },[replyDraft]);
   const setDraftValue=draft.setValue;
+  // 附件胶囊和已选文件双向同步：新选的文件插到光标处，文件被移除时去掉正文里的胶囊
+  const removingFiles=useRef(new Set<string>());
+  const fileEntries=files.entries;
+  useLayoutEffect(()=>{
+    if(draft.outgoing)return;
+    const ids=new Set(fileEntries.map(entry=>fileRefId(entry.id)));
+    for(const id of removingFiles.current)if(!ids.has(id))removingFiles.current.delete(id);
+    const stale=skills.filter(ref=>ref.file&&!ids.has(ref.id));
+    const fresh=fileEntries.filter(entry=>!removingFiles.current.has(fileRefId(entry.id))&&!skills.some(ref=>ref.id===fileRefId(entry.id)));
+    if(!stale.length&&!fresh.length)return;
+    let value=draft.value,refs=skills;
+    for(const ref of [...stale].sort((a,b)=>b.start-a.start)){
+      value=value.slice(0,ref.start)+value.slice(ref.start+ref.title.length);
+      refs=refs.filter(row=>row!==ref).map(row=>row.start>ref.start?{...row,start:row.start-ref.title.length}:row);
+    }
+    let at=Math.min(skillSelection.current.start,value.length);
+    for(const ref of refs)if(ref.start<at&&at<ref.start+ref.title.length)at=ref.start+ref.title.length;
+    let insert='';const added:InlineSkillRef[]=[];
+    for(const entry of fresh){const title=entry.path.split('/').pop()!;added.push({id:fileRefId(entry.id),title,file:true,start:at+insert.length});insert+=title;}
+    value=value.slice(0,at)+insert+value.slice(at);
+    setSkills([...refs.map(ref=>ref.start>=at?{...ref,start:ref.start+insert.length}:ref),...added].sort((a,b)=>a.start-b.start));
+    setDraftValue(value);
+    if(fresh.length)skillSelection.current={start:at+insert.length,end:at+insert.length};
+  },[fileEntries,skills,draft.value,draft.outgoing,setDraftValue]);
   const skillProject=task?task.project_id:projectId;
   const skillScope=`${access.skills}/${skillProject}/${mode}`;
   const previousScope=useRef({binding,skillScope});
@@ -115,7 +165,8 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
     previousScope.current={binding,skillScope};
     if(sameDraft&&skills.length){
       let text=draft.value;
-      for(const ref of skills.slice().reverse())text=text.slice(0,ref.start)+text.slice(ref.start+ref.title.length);
+      // 技能胶囊随范围失效，预设提示词胶囊展开成完整文字保留
+      for(const ref of skills.slice().reverse())text=text.slice(0,ref.start)+(ref.prompt??'')+text.slice(ref.start+ref.title.length);
       setDraftValue(text);
       if(savedDraft)savedDraft.draft=text;
     }
@@ -225,6 +276,8 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
     if(skillError)setSkillError('');
   }
   function editSkills(value:string,refs:InlineSkillRef[]){
+    // 正文里删掉附件胶囊，等同移除这个文件
+    for(const ref of skills)if(ref.file&&!refs.some(row=>row.id===ref.id)){removingFiles.current.add(ref.id);files.inline.remove(ref.id.slice(5));}
     setSkills(refs);
     editText(value);
   }
@@ -258,21 +311,56 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
     }
     replaceSkills(start,end,skill);
   }
+  // 预设提示词胶囊：expand 为 true 时换成完整提示词，否则删除
+  function settlePrompt(ref:InlineSkillRef,expand:boolean){
+    const insert=expand?ref.prompt??'':'';
+    const delta=insert.length-ref.title.length;
+    editSkills(draft.value.slice(0,ref.start)+insert+draft.value.slice(ref.start+ref.title.length),
+      skills.filter(row=>row!==ref).map(row=>row.start>ref.start?{...row,start:row.start+delta}:row));
+    focusAt(ref.start+insert.length);
+  }
+  function insertPrompt(item:PresetPrompt){
+    if(draftLocked||readonly)return;
+    // 同一时间只放一个预设提示词，新的替换旧的，放在正文最前
+    let value=draft.value,refs=skills;
+    for(const ref of skills.filter(row=>row.prompt!==undefined).reverse()){
+      value=value.slice(0,ref.start)+value.slice(ref.start+ref.title.length);
+      refs=refs.filter(row=>row!==ref).map(row=>row.start>ref.start?{...row,start:row.start-ref.title.length}:row);
+    }
+    const head=item.title+(value&&!value.startsWith(' ')?' ':'');
+    if((head+value).length>maxLength)return;
+    editSkills(head+value,[{id:'prompt:'+item.title,title:item.title,prompt:item.prompt,start:0},...refs.map(row=>({...row,start:row.start+head.length}))]);
+    focusAt(head.length);
+  }
+  const fileAction=(id:string,action:InlineFileAction)=>{
+    const entry=id.slice(5);
+    if(action==='preview')files.inline.preview(entry);else if(action==='retry')files.inline.retry();else files.inline.remove(entry);
+  };
   const removeSkill=(id:string)=>{
     const ref=skills.find(row=>row.id===id);
-    if(ref)replaceSkills(ref.start,ref.start+ref.title.length);
+    if(ref?.prompt!==undefined)settlePrompt(ref,false);
+    else if(ref)replaceSkills(ref.start,ref.start+ref.title.length);
   };
+  const expandSkill=(id:string)=>{const ref=skills.find(row=>row.id===id);if(ref?.prompt!==undefined)settlePrompt(ref,true);};
   const openSkills=()=>{setSkillError('');setSkillPicker(true);};
   const startQuestion=()=>workbenchChat?.start(draft.value);
   const blockNew=draft.busy||draft.unknown||files.busy||files.dirty||libraryUpload.pending||retrying;
   const replyContext=replyDraft&&(preparing?<span className="reply-context" role="status">{handoff.error?<>{handoff.error} <button type="button" className="source-link" onClick={handoff.retry}>重试</button></>:<><LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/>{replyDraft.long?'正在压缩对话内容…':'正在准备对话背景…'}</>}</span>:<ReplySource summary={handoff.data?.summary} key={replyDraft.answer} title={replyDraft.title} url={handoffUrl!} count={replyDraft.count} owner={ownerId} lost={workspace.handleLost}/>);
-  const composer=<Composer steering={steering&&!draft.unknown} modeControl={modeTag} maxLength={maxLength} sourceContext={replyContext} workActions={<>{access.library&&<button type="button" disabled={changing||readonly} onClick={files.openUpload}><Files size={14}/>文件</button>}{access.skills&&<button type="button" disabled={draftLocked} onClick={openSkills}><Puzzle size={14}/>插件</button>}</>} fileControl={files.control(draftLocked,mode==='工作'?{active:executionMode,skills:access.skills?openSkills:undefined,select:(value:string)=>setExecutionMode(current=>current===value?'default':value==='plan'?'plan':'goal')}:undefined)} fileChips={files.chips&&<div inert={draftLocked}>{files.chips}</div>} modelControl={modelSelection.control(changing||readonly,contextInfo)}
-    skillDraft={access.skills&&mode==='工作'?{refs:draft.outgoing?[]:skills,selection:skillSelection,focusRequest:skillFocus,locked:draftLocked,onEdit:editSkills,onRemove:removeSkill}:undefined} readOnly={readonly} compact={mode==='聊天'} empty={welcome} mode={mode} value={draft.value} onChange={editText} onSubmit={submit} onStop={execution.active?execution.stop:undefined} stopDisabled={draft.busy||execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested)} projects={projects} projectId={projectId} onProjectChange={onProjectChange} projectSaving={readonly||projectAssociation.busy||changing} busy={draft.busy||execution.busy} disabled={disabled||draft.unknown} />;
+  const composer=<Composer placeholder={workbenchChat&&mode==='聊天'?workbenchPlaceholder(workbenchChat):undefined} steering={steering&&!draft.unknown} modeControl={modeTag} maxLength={maxLength} sourceContext={replyContext} workActions={<>{access.library&&<button type="button" disabled={changing||readonly} onClick={files.openUpload}><Files size={14}/>文件</button>}{access.skills&&<button type="button" disabled={draftLocked} onClick={openSkills}><Puzzle size={14}/>插件</button>}</>} fileControl={files.control(draftLocked,mode==='工作'?{active:executionMode,skills:access.skills?openSkills:undefined,select:(value:string)=>setExecutionMode(current=>current===value?'default':value==='plan'?'plan':'goal')}:undefined)} modelControl={modelSelection.control(changing||readonly,contextInfo)}
+    skillDraft={{refs:draft.outgoing?[]:skills,selection:skillSelection,focusRequest:skillFocus,locked:draftLocked,onEdit:editSkills,onRemove:removeSkill,onExpand:expandSkill,fileState:id=>files.inline.state(id.slice(5)),onFileAction:fileAction}} readOnly={readonly} compact={mode==='聊天'} empty={welcome} mode={mode} value={draft.value} onChange={editText} onSubmit={submit} onStop={execution.active?execution.stop:undefined} stopDisabled={draft.busy||execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested)} projects={projects} projectId={projectId} onProjectChange={onProjectChange} projectSaving={readonly||projectAssociation.busy||changing} busy={draft.busy||execution.busy} disabled={disabled||draft.unknown} />;
   if(skillsOpen)return <Suspense fallback={<WorkbenchLoading title="正在读取插件…"/>}><Skills {...chrome} grantKey={grantKey} admin={admin} owner={ownerId} projects={projects} onCreate={tasksEnabled?onCreateSkill:undefined}/></Suspense>;
   if(fileLibraryOpen)return <><FileLibrary key={ownerId} {...chrome} projects={projects} owner={ownerId} upload={libraryUpload} onAccessLost={workspace.handleLost}
     workEnabled={tasksEnabled} onUse={onLibraryNew}/>{draft.confirmation}</>;
-  return <main ref={panel} className="app-main conversation-screen" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented&&workbenchChat&&presentation!=='session'&&!document.querySelector('dialog[open],[popover]:popover-open')){event.preventDefault();if(presentation==='full')workbenchChat.restore();else workbenchChat.close();}}}>
-    {workbenchChat&&presentation!=='session'?<WorkbenchChatHeader started={view==='existing'} onNew={startQuestion} blocked={blockNew} context={workbenchChat} mode={mode} onModeChange={onModeChange} locked={view!=='new'||changing||messagesState!=='ready'} workEnabled={tasksEnabled}/>:<TopBar {...chrome} contextEnabled={view!=='new'} contextLabel={inspector?'会话详情':undefined} contextAlert={inspector?inspectorAlert:undefined} titleBadge={inspector&&mode==='工作'&&<span className="work-mode-badge">工作模式</span>} action={<>{workbenchChat&&<button className="workbench-new" title="新会话" aria-label="新会话" disabled={blockNew} onClick={startQuestion}>新会话</button>}</>} leading={replyDraft?<button className="icon-button" aria-label="返回原聊天" title="返回原聊天" disabled={draft.busy||files.busy||draft.unknown} onClick={()=>onReturnToChat(draft.value,files.dirty||libraryUpload.pending||skills.length>0||executionMode!=='default')}><ArrowLeft size={18}/></button>:workbenchChat?<button className="icon-button" title="返回工作台" aria-label="返回工作台" onClick={workbenchChat.restore}><ArrowLeft size={18}/></button>:undefined} title={replyDraft?'新工作':view==='new'?(mode==='工作'?'新工作':'新聊天'):conversationTitle} subtitle={mode==='工作'&&task?`任务：${taskTitle(task)}`:projectTitle}
+  // 把文件拖到聊天界面，松开即添加到输入框并开始上传
+  const acceptsDrop=(event:DragEvent<HTMLElement>)=>access.library&&!readonly&&!draftLocked&&event.dataTransfer.types.includes('Files');
+  const dropHandlers={
+    onDragEnter:(event:DragEvent<HTMLElement>)=>{if(!acceptsDrop(event))return;event.preventDefault();dragDepth.current++;setDropping(true);},
+    onDragOver:(event:DragEvent<HTMLElement>)=>{if(!acceptsDrop(event))return;event.preventDefault();event.dataTransfer.dropEffect='copy';},
+    onDragLeave:()=>{dragDepth.current=Math.max(0,dragDepth.current-1);if(!dragDepth.current)setDropping(false);},
+    onDrop:(event:DragEvent<HTMLElement>)=>{dragDepth.current=0;setDropping(false);if(!acceptsDrop(event))return;event.preventDefault();files.dropFiles(event.dataTransfer.items);},
+  };
+  return <main ref={panel} {...dropHandlers} className="app-main conversation-screen" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented&&workbenchChat&&presentation!=='session'&&!document.querySelector('dialog[open],[popover]:popover-open')){event.preventDefault();if(presentation==='full')workbenchChat.restore();else workbenchChat.close();}}}>
+    {workbenchChat&&presentation!=='session'?<WorkbenchChatHeader started={view==='existing'} onNew={startQuestion} blocked={blockNew} context={workbenchChat} mode={mode} onModeChange={onModeChange} locked={view!=='new'||changing||messagesState!=='ready'} workEnabled={tasksEnabled}/>:<TopBar {...chrome} contextEnabled={view!=='new'} contextLabel={inspector?'会话详情':undefined} contextAlert={inspector?inspectorAlert:undefined} titleBadge={inspector&&mode==='工作'&&<span className="work-mode-badge">工作模式</span>} action={<>{workbenchChat&&<button className="workbench-new" title="新会话" aria-label="新会话" disabled={blockNew} onClick={startQuestion}>新会话</button>}</>} leading={replyDraft?<button className="icon-button" aria-label="返回原聊天" data-tooltip="返回原聊天" disabled={draft.busy||files.busy||draft.unknown} onClick={()=>onReturnToChat(draft.value,files.dirty||libraryUpload.pending||skills.length>0||executionMode!=='default')}><ArrowLeft size={18}/></button>:workbenchChat?<button className="icon-button" data-tooltip="返回工作台" aria-label="返回工作台" onClick={workbenchChat.restore}><ArrowLeft size={18}/></button>:undefined} title={replyDraft?'新工作':view==='new'?(mode==='工作'?'新工作':'新聊天'):conversationTitle} subtitle={mode==='工作'&&task?`任务：${taskTitle(task)}`:projectTitle}
       tabs={view==='new'?<SegmentedControl value={mode} options={tasksEnabled?['聊天','工作']:['聊天']} disabled={changing||messagesState!=='ready'} onChange={onModeChange} label="会话模式"/>:undefined}/>}
     {inspector?.target&&createPortal(<div className="work-inspector" key={grantKey+ownerId+conversationId} role="region" aria-label={inspectorTab+'内容'}>
       {projectId&&<div className="inspector-tabs"><SegmentedControl label="会话详情页签" value={inspectorTab} options={['会话状态','项目详情'] as const} onChange={inspector.select}/></div>}
@@ -291,8 +379,8 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
     {mode==='工作'&&!tasksEnabled&&<PageState>任务模块当前不可用；可以新建聊天会话。</PageState>}
     {tasks.length>1&&!task&&mode==='工作'&&<PageState>请选择要继续的任务；历史任务保持各自独立。</PageState>}
     {welcome?<section className={workbenchChat?"ask-start":"new-conversation-empty"}>
-      <div className="new-conversation-empty__content">{workbenchChat?<WorkbenchChatWelcome context={workbenchChat} mode={mode} disabled={disabled} onSelect={value=>editSkills(value,[])}/>:<h1>{mode==='工作'?projectTitle?`你想在 ${projectTitle} 中处理什么工作？`:'我们要做什么？':'随时可以开始。'}</h1>}</div>
-      <div className="new-conversation-empty__input">{composer}{submitIssue}</div></section>:
+      <div className="new-conversation-empty__content">{workbenchChat?<WorkbenchChatWelcome context={workbenchChat} mode={mode} disabled={disabled} onSelect={value=>editSkills(value,[])}/>:<HomeGreeting key={mode} mode={mode} projectTitle={projectTitle||undefined}/>}</div>
+      <div className="new-conversation-empty__input">{composer}{submitIssue}{!workbenchChat&&<HomePrompts mode={mode} scopes={inspector?.scopes??[]} mcp={access.mcp} disabled={draftLocked||!!draft.outgoing} onSelect={insertPrompt}/>}</div></section>:
       <>
         {inputs.length>1&&<nav className="conversation-map" aria-label="会话消息定位" onScroll={()=>setMapPreview(null)}>{inputs.map(row=><button type="button" key={row.id} aria-label={`定位到：${messageText(row)}`} aria-describedby={mapPreview?.id===row.id?'conversation-map-preview':undefined} aria-current={visibleInput===row.id?'location':undefined} onMouseEnter={event=>preview(event.currentTarget,row)} onMouseLeave={()=>setMapPreview(null)} onFocus={event=>preview(event.currentTarget,row)} onBlur={()=>setMapPreview(null)} onClick={()=>{follow.current=false;document.getElementById(`message-${row.id}`)?.scrollIntoView({block:'start',behavior:scrollBehavior()});}}><span className="conversation-map__tick"/></button>)}</nav>}
         {mapPreview&&<span id="conversation-map-preview" className="conversation-map__label" role="tooltip" style={{top:mapPreview.top}}>{mapPreview.text}</span>}
@@ -301,7 +389,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
           if((event.target as Element).closest('summary')) follow.current=false;
         }} onScroll={event=>{const node=event.currentTarget;updateScroll(node,true);const visible=[...inputs].reverse().find(row=>(document.getElementById(`message-${row.id}`)?.offsetTop??Infinity)<=node.scrollTop+80);setVisibleInput(visible?.id??inputs[0]?.id??null);}}>
         <div className="thread-content">
-        {messagesState==='loading'&&!messages.length&&<WorkbenchLoading local title="正在读取会话…"/>}
+        {messagesState==='loading'&&!messages.length&&<WorkbenchLoading local skeleton="text" title="正在读取会话…"/>}
         {messagesState==='error'&&<PageState error onRetry={()=>void workspace.readMessages().catch(()=>{})}>会话内容读取失败，已确认正文保留。</PageState>}
         {messagesState==='ready'&&!messages.length&&!outgoing&&<div className="conversation-empty-state"><MessageCircle size={18}/><p>这个会话还没有内容。</p></div>}
         {messages.map((message,index)=>{
@@ -316,12 +404,15 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
             });
           }:undefined;
           const currentInput=message.id===input?.id;
+          // 会话内验收：本人的待验收任务，且这条回复正是最新一次运行
+          const reviewable=assistant&&mode==='工作'&&tasksEnabled&&!readonly&&messagesState==='ready'&&!!task&&!!message.run_id&&message.run_id===task.latest_run&&(!message.task_id||message.task_id===task.id)&&!execution.active;
+          const review=reviewable&&task&&(task.status==='review'||task.status==='completed')?{done:task.status==='completed',busy:acceptBusy,onAccept:()=>void acceptReply(task,message.run_id!)}:undefined;
           const runId=assistant?message.run_id:currentInput?execution.run?.id:message.execution_run_id;
           const terminal=assistant||(currentInput?execution.run?.phase==='ended':Boolean(message.execution_ended_at));
           const artifacts=access.library&&runId&&terminal&&<FileVersions key={`${ownerId}/${runId}/artifacts`} owner={ownerId} runId={runId} terminal onAccessLost={workspace.handleLost}/>;
           const attachments=access.library&&Boolean(message.file_ids?.length)&&<FileVersions key={`${ownerId}/${message.id}/files`} owner={ownerId} ids={message.file_ids} onAccessLost={workspace.handleLost}/>;
           return <div className={`conversation-entry conversation-entry--${assistant?'assistant':'user'}`} key={message.id} id={`message-${message.id}`}>
-          <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{message.content}</p>}><MessageBody content={message.content} onNewWork={newWork} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
+          <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{message.content}</p>}><MessageBody content={message.content} onNewWork={newWork} review={review} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
           {assistant?attachments:attachments&&<div className="user-attachments">{attachments}</div>}
         {message.role==='user'&&((currentInput&&execution.run)||message.execution_status)&&!readonly&&<RunActivity ownerId={ownerId} key={`${ownerId}/${message.id}`} message={message} liveRun={currentInput?execution.run:null} onAccessLost={onAccessLost}/>}
           {message.id===liveAnchor&&execution.run?.output&&!messages.some(row=>row.role==='assistant'&&row.run_id===execution.run?.id)&&<div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{execution.run.output}</p>}><MessageBody content={execution.run.output} pending={execution.active}>{artifacts}</MessageBody></Suspense></div>}
@@ -337,14 +428,14 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
         {execution.run?.phase==='ended'&&execution.run.status!=='completed'&&<p className="conversation-state">{execution.run.stop_reason==='output_limit'?'单次输出达到上限，本轮已停止。':execution.run.status==='stopped'?'回复已停止。':'本次回复未完成。'}{execution.run.output?'已生成的内容已保留。':'你的消息已保留。'}{task?'可以继续补充当前任务。':'可以继续发送消息。'}</p>}
         {inputAllowed&&eligible&&execution.confirmed&&(failed||!execution.run&&execution.ready&&!changing)&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing} aria-busy={retrying||execution.busy} onClick={failed?()=>void retry():execution.start}><RotateCw size={14}/>{retrying?'正在重试…':'重试'}</button></div>}
         {outgoing&&<div className="conversation-entry conversation-entry--user" aria-label="正在发送"><div className="chat-turn chat-turn--user"><p>{outgoing}</p></div></div>}
-        {pendingLabel&&<div className="ai-run-state conversation-state" role="status"><LoaderCircle className="run-activity__spinner" size={14} aria-hidden="true"/><span>{pendingLabel}</span></div>}
+        {pendingLabel&&<div className="ai-run-state conversation-state" role="status"><LoaderCircle className="run-activity__spinner" size={14} aria-hidden="true"/><span className="ui-shimmer-text">{pendingLabel}</span></div>}
         {retryError&&<p className="conversation-state" role="alert">{retryError}</p>}
         {execution.error&&<PageState error>{execution.error}{reloadExecution}</PageState>}
         {workspace.startIssue&&!execution.active&&!execution.run&&<PageState error onRetry={execution.reconcile}>{workspace.startIssue}</PageState>}
         {submitIssue}
         </div>
       </div>
-      <div className="thread-jump"><button type="button" className="icon-button" title="回到最新回复" onClick={()=>{
+      <div className="thread-jump"><button type="button" className="icon-button" aria-label="回到最新回复" data-tooltip="回到最新回复" onClick={()=>{
         const node=scroller.current!;
         node.focus({preventScroll:true});
         node.scrollTo({top:node.scrollHeight,behavior:scrollBehavior()});
@@ -355,6 +446,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
     {skillError&&<p className="conversation-state" role="alert">{skillError}</p>}
     {access.skills&&skillPicker&&<Suspense fallback={null}><SkillPicker owner={ownerId} projectId={skillProject} onClose={()=>setSkillPicker(false)} onPick={pickSkill}/></Suspense>}
     {files.panel}
+    {dropping&&<div className="conversation-drop" aria-hidden="true"><Upload size={24}/><strong>松开即可添加到对话</strong><small>文件会立即上传，放进输入框后可预览或移除</small></div>}
     {draft.confirmation}
   </main>;
 }

@@ -3,6 +3,8 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
 import {chromium} from 'playwright';
+// 收起的项目用折叠动效，会话节点仍在页面里但不可见；按可见会话计数，并等折叠动效结束
+const visibleThreads=async(scope,count)=>{const rows=scope.locator('.project-thread:visible');for(let i=0;i<40&&await rows.count()!==count;i++)await new Promise(r=>setTimeout(r,50));assert.equal(await rows.count(),count);};
 
 const [nodeMajor,nodeMinor]=process.versions.node.split('.').map(Number);
 assert.ok(nodeMajor===24&&nodeMinor>=16,'Use Node.js 24.16+ (24.x); Node 24.15 has a Windows TCP stack corruption bug.');
@@ -345,7 +347,7 @@ try{
     await detail.getByLabel('查看任务运行',{exact:true}).click();await page.keyboard.press('Escape');assert.equal(await detail.isVisible(),true);
     await detail.getByLabel('查看任务运行',{exact:true}).click();await detail.locator('.task-detail-run-menu button[data-option]').last().click();
     await detail.getByRole('heading',{name:'合成排班表',exact:true}).waitFor({state:'hidden'});
-    assert.equal(await detail.getByRole('button',{name:'验收通过',exact:true}).isDisabled(),true,'An older result cannot approve the latest task');
+    assert.equal(await detail.getByRole('button',{name:'验收此结果',exact:true}).isDisabled(),true,'An older result cannot approve the latest task');
     await detail.getByLabel('查看任务运行',{exact:true}).click();await detail.locator('.task-detail-run-menu button[data-option]').first().click();
     await detail.getByRole('heading',{name:'合成排班表',exact:true}).waitFor();
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();await detail.waitFor({state:'hidden'});
@@ -360,12 +362,12 @@ try{
     await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{}))));
     await page.waitForFunction(()=>{const button=document.querySelector('.task-panel-detail .tool-action');return button&&!button.disabled;});
     assert.ok(await reviewCard.evaluate(node=>node.getBoundingClientRect().bottom<=node.parentElement.getBoundingClientRect().bottom),'Desktop review column must show at least one complete card including its actions');
-    assert.equal(await reviewCard.getByRole('button',{name:'继续修改',exact:true}).count(),1);
+    assert.equal(await reviewCard.getByRole('button',{name:'继续修改',exact:true}).count(),0);assert.equal(await detail.getByRole('button',{name:'继续修改',exact:true}).count(),1);
     await page.screenshot({path:output+'/1440-task-awaiting-acceptance.png',fullPage:true});
     let releaseAcceptance,acceptanceCaptured,acceptances=0;
     const acceptanceGate=new Promise(resolve=>{releaseAcceptance=resolve;});const acceptanceCapture=new Promise(resolve=>{acceptanceCaptured=resolve;});
     await page.route('**/api/tasks/*/acceptance',async route=>{acceptances++;assert.equal((await route.fetch()).status(),200);acceptanceCaptured();await acceptanceGate;return route.abort('connectionclosed');});
-    await detail.getByRole('button',{name:'验收通过',exact:true}).click();await acceptanceCapture;
+    await detail.getByRole('button',{name:'验收此结果',exact:true}).click();await acceptanceCapture;
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();assert.equal(await detail.isVisible(),true,'Unconfirmed acceptance must keep its detail mounted');
     releaseAcceptance();await detail.getByRole('button',{name:'延伸任务',exact:true}).waitFor();
     await page.waitForFunction(()=>!document.querySelector('.task-panel-detail .tool-action')?.disabled);
@@ -378,7 +380,8 @@ try{
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();
     const completedCard=page.locator('.status-completed .task-card');
     assert.equal(await completedCard.getByRole('button',{name:'继续工作',exact:true}).count(),0);
-    await completedCard.getByRole('button',{name:'延伸任务',exact:true}).click();
+    assert.equal(await completedCard.getByRole('button',{name:'延伸任务',exact:true}).count(),0);
+    await completedCard.getByRole('button',{name:'查看结果',exact:true}).click();await detail.getByRole('button',{name:'延伸任务',exact:true}).click();
     await page.getByLabel('输入工作要求',{exact:true}).fill('LONG H05 task panel stop');await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
     await page.locator('.composer').getByRole('button',{name:'停止执行',exact:true}).waitFor();
     await nav('任务面板');await page.locator('.task-panel .status-running .task-card').waitFor();
@@ -388,7 +391,8 @@ try{
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();
     let releasePanelStop,capturedPanelStop;const stopGate=new Promise(resolve=>{releasePanelStop=resolve;});const stopCaptured=new Promise(resolve=>{capturedPanelStop=resolve;});
     await page.route('**/api/conversations/*/executions/*/stop',async route=>{const response=await route.fetch();capturedPanelStop();await stopGate;await route.fulfill({response});});
-    await runningCard.getByRole('button',{name:'停止任务',exact:true}).click();await stopCaptured;
+    assert.equal(await runningCard.getByRole('button',{name:'停止任务',exact:true}).count(),0);
+    await runningCard.getByRole('button',{name:'查看进度',exact:true}).click();await detail.getByRole('button',{name:'停止任务',exact:true}).click();await stopCaptured;
     assert.equal(await detail.getByRole('button',{name:'正在停止…',exact:true}).isDisabled(),true);
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();assert.equal(await detail.isVisible(),true,'Pending stop receipt must keep its task context mounted');
     releasePanelStop();await page.unroute('**/api/conversations/*/executions/*/stop');
@@ -557,27 +561,27 @@ try{
     const projectA=page.locator('.project-entry').filter({has:page.getByRole('button',{name:'H05 sidebar A',exact:true})});
     const projectB=page.locator('.project-entry').filter({has:page.getByRole('button',{name:'H05 sidebar B',exact:true})});
     await projectA.locator('.project-thread').first().waitFor();await projectB.locator('.project-thread').first().waitFor();
-    assert.equal(await projectA.locator('.project-thread').count(),5);assert.equal(await projectB.locator('.project-thread').count(),5);
+    await visibleThreads(projectA,5);await visibleThreads(projectB,5);
     await page.getByLabel('输入聊天消息',{exact:true}).fill('H05 long-sidebar draft');
     assert.ok(await page.locator('.conversation-screen > .screen-header').evaluate(node=>node.getBoundingClientRect().top>=0),'Long sidebar must not hide the conversation header after focusing the composer');
     assert.ok(await page.locator('.app-shell').evaluate(node=>node.scrollHeight<=node.clientHeight),'Sidebar content must scroll inside the viewport');
     assert.ok(await page.locator('.sidebar__scroll').evaluate(node=>node.scrollHeight>node.clientHeight));
     await page.getByLabel('输入聊天消息',{exact:true}).fill('');
-    await page.getByLabel('项目列表操作',{exact:true}).click();await page.getByRole('button',{name:'收起全部项目',exact:true}).click();assert.equal(await page.locator('.project-thread').count(),0);
-    await page.getByLabel('项目列表操作',{exact:true}).click();await page.getByRole('button',{name:'展开全部项目',exact:true}).click();assert.equal(await projectA.locator('.project-thread').count(),5);assert.equal(await projectB.locator('.project-thread').count(),5);
-    await page.getByRole('button',{name:'展开显示H05 sidebar A会话',exact:true}).click();assert.equal(await projectA.locator('.project-thread').count(),7);
-    await page.getByRole('button',{name:'收起H05 sidebar A会话',exact:true}).click();assert.equal(await projectA.locator('.project-thread').count(),5);
+    await page.getByLabel('项目列表操作',{exact:true}).click();await page.getByRole('button',{name:'收起全部项目',exact:true}).click();await visibleThreads(page,0);
+    await page.getByLabel('项目列表操作',{exact:true}).click();await page.getByRole('button',{name:'展开全部项目',exact:true}).click();await visibleThreads(projectA,5);await visibleThreads(projectB,5);
+    await page.getByRole('button',{name:'展开显示H05 sidebar A会话',exact:true}).click();await visibleThreads(projectA,7);
+    await page.getByRole('button',{name:'收起H05 sidebar A会话',exact:true}).click();await visibleThreads(projectA,5);
     // 项目会话只在项目下列出，「最近」只保留未归入可见项目的会话。
     assert.equal(await page.locator('.conversation-row').count(),1);assert.equal(await page.locator('.conversation-row').first().textContent(),'H05 standalone filter work');
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'聊天',exact:true}).click();
     assert.equal(await page.locator('.conversation-row').count(),0);
-    assert.equal(await projectA.locator('.project-thread').count(),5);assert.equal(await projectB.locator('.project-thread').count(),5);
+    await visibleThreads(projectA,5);await visibleThreads(projectB,5);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'工作',exact:true}).click();
     assert.equal(await page.locator('.conversation-row').count(),1);assert.equal(await page.locator('.conversation-row').first().textContent(),'H05 standalone filter work');
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();assert.equal(await page.locator('.conversation-row').count(),1);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.keyboard.press('Escape');assert.equal(await page.locator('.sidebar-header-menu[open]').count(),0);
-    await page.getByRole('button',{name:'收起最近',exact:true}).click();assert.equal(await page.locator('.conversation-row').first().isVisible(),false);
-    await page.getByRole('button',{name:'展开最近',exact:true}).click();assert.equal(await page.locator('.conversation-row').first().isVisible(),true);
+    await page.getByRole('button',{name:'收起最近',exact:true}).click();await page.locator('.conversation-row').first().waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'展开最近',exact:true}).click();await page.locator('.conversation-row').first().waitFor({state:'visible'});
     await page.getByRole('button',{name:'在H05 sidebar A中新建会话',exact:true}).click();await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).waitFor();
     await page.getByRole('button',{name:'开启新聊天',exact:true}).click();assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');
     await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByLabel('选择项目',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).count(),0);
@@ -606,7 +610,8 @@ try{
     assert.equal(await pinned.locator('.conversation-row').count(),1);assert.equal(await recent.locator('.conversation-row').count(),1);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();
     await actions.click();
-    await actions.evaluate(node=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    // 菜单有 220ms 弹出动效，等动效结束再量位置
+    await actions.evaluate(node=>Promise.allSettled(node.parentElement.querySelector(':scope > div').getAnimations().map(animation=>animation.finished)));
     assert.ok(await actions.evaluate(node=>{const panel=node.parentElement.querySelector(':scope > div'),r=panel.getBoundingClientRect(),anchor=node.getBoundingClientRect();return panel.matches(':popover-open')&&Math.abs(r.x-anchor.left-6)<1&&r.y>=anchor.bottom&&r.right<=innerWidth&&[.2,.5,.8].every(y=>[.2,.5,.8].every(x=>panel.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));}),'Conversation menu must open below the trigger toward the right without clipping or background interception');
     await row.getByRole('button',{name:'重命名',exact:true}).click();
     await page.getByLabel('会话名称',{exact:true}).fill('H05 renamed pinned conversation');
@@ -788,7 +793,7 @@ try{
     await page.reload();await page.locator('.sidebar__brand').waitFor();await nav('任务面板');
     await page.route('**/api/conversations/*/messages/*/execution',route=>route.fulfill({status:404,json:{detail:'Synthetic single execution missing'}}));
     await page.getByRole('button',{name:`查看任务：${current.title??current.objective}`,exact:true}).click();
-    const detail=page.locator('.task-panel-detail');await detail.getByRole('button',{name:'验收通过',exact:true}).waitFor();
+    const detail=page.locator('.task-panel-detail');await detail.getByRole('button',{name:'验收此结果',exact:true}).waitFor();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await detail.locator('h2').textContent(),current.title??current.objective,'A single execution 404 must not clear all tasks');
     await page.unroute('**/api/conversations/*/messages/*/execution');
@@ -803,7 +808,7 @@ try{
     let release,accepted;let gate=new Promise(resolve=>{release=resolve;});let captured=new Promise(resolve=>{accepted=resolve;});
     await page.route('**/api/tasks/*/acceptance',async route=>{const response=await route.fetch();assert.equal(response.status(),200);accepted();await gate;return route.fulfill({response});});
     try{
-      await detail.getByRole('button',{name:'验收通过',exact:true}).click();await captured;
+      await detail.getByRole('button',{name:'验收此结果',exact:true}).click();await captured;
       await page.getByLabel('选择运行记录任务',{exact:true}).click();await page.getByRole('button',{name:alternative.title??alternative.objective,exact:true}).click();
       assert.equal(await detail.locator('h2').textContent(),current.title??current.objective,'An unconfirmed acceptance must prevent selecting another task');
       await archive(receipt.conversation.title);
@@ -820,11 +825,11 @@ try{
     assert.equal((await context.request.post(origin+otherExecution,{data:{}})).status(),200);
     await page.waitForFunction(async path=>{const reply=await fetch(path);return reply.ok&&(await reply.json())?.phase==='ended';},'/'+otherExecution);
     await page.route('**/api/conversations/*/messages/*/execution',async route=>{assert.equal(route.request().headers()['x-workspace-actor'],actor);return route.continue();});
-    await page.reload();await page.locator('.sidebar__brand').waitFor();await nav('任务面板');await page.getByRole('button',{name:'打开右侧工具栏',exact:true}).click();await detail.getByRole('button',{name:'验收通过',exact:true}).waitFor();
+    await page.reload();await page.locator('.sidebar__brand').waitFor();await nav('任务面板');await page.getByRole('button',{name:'打开右侧工具栏',exact:true}).click();await detail.getByRole('button',{name:'验收此结果',exact:true}).waitFor();
     gate=new Promise(resolve=>{release=resolve;});captured=new Promise(resolve=>{accepted=resolve;});
     await page.route('**/api/tasks/*/acceptance',async route=>{const response=await route.fetch();assert.equal(response.status(),200);accepted();await gate;return route.fulfill({response});});
     try{
-      await detail.getByRole('button',{name:'验收通过',exact:true}).click();await captured;await archive(other.conversation.title);
+      await detail.getByRole('button',{name:'验收此结果',exact:true}).click();await captured;await archive(other.conversation.title);
       assert.equal((await get('api/conversations')).find(row=>row.id===other.conversation.id).archived,false,'Implicit selection must also protect its unconfirmed receipt');assert.equal(archiveRequests,1);assert.equal(await detail.locator('h2').textContent(),alternative.title??alternative.objective);assert.equal((await get('api/tasks')).length,1);
     }finally{release();}
     await detail.getByRole('button',{name:'延伸任务',exact:true}).waitFor();await page.unroute('**/api/tasks/*/acceptance');await archive(other.conversation.title);await detail.waitFor({state:'detached'});assert.equal(archiveRequests,2);assert.equal((await get('api/tasks')).length,0);
@@ -895,7 +900,7 @@ try{
     assert.equal(reads,1);
     await settings.getByRole('tab',{name:'预算与用量',exact:true}).click();
     const company=settings.getByLabel('预算上限（元）',{exact:true});await company.fill('123.123456789012');const old=await get('api/admin/ai-config');assert.equal((await context.request.put(origin+'api/admin/ai-config/budget',{data:{revision:old.budget.revision,value:old.budget.value}})).status(),200);
-    const save=settings.getByRole('button',{name:'保存',exact:true});await save.click();await settings.getByRole('button',{name:'读取最新版本',exact:true}).waitFor();assert.equal(await company.inputValue(),'123.123456789012');await settings.getByRole('button',{name:'读取最新版本',exact:true}).click();assert.equal(await company.inputValue(),'123.123456789012');await save.click();await settings.getByText('配置已保存。',{exact:true}).waitFor();assert.equal((await get('api/admin/ai-config')).budget.value.company_monthly_cny,'123.123456789012');
+    const save=settings.getByRole('button',{name:'保存',exact:true});await save.click();await settings.getByRole('button',{name:'读取最新版本',exact:true}).waitFor();assert.equal(await company.inputValue(),'123.123456789012');await settings.getByRole('button',{name:'读取最新版本',exact:true}).click();assert.equal(await company.inputValue(),'123.123456789012');await save.click();await page.getByText('配置已保存。',{exact:true}).waitFor();assert.equal((await get('api/admin/ai-config')).budget.value.company_monthly_cny,'123.123456789012');
     await company.fill('124');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await company.inputValue(),'124');await company.fill('123.123456789012');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await settings.getByRole('heading',{name:'当前运行',exact:true}).waitFor();assert.equal(await save.count(),0);await settings.getByRole('button',{name:'刷新状态'}).click();
     await page.setViewportSize({width:390,height:844});assert.equal(await settings.locator('.ai-config__footer').count(),0);assert.ok(await settings.locator('#ai-config-panel').evaluate(node=>node.scrollWidth<=node.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   },'test-admin');

@@ -1,6 +1,6 @@
 /* 会话侧栏样式的抽屉：与「会话详情」一致的灰底、紧凑标题和卡片式内容。工作台内的抽屉不使用。 */
 dialog.drawer-panel { background: rgb(var(--c-surface-container-low)); box-shadow: var(--shadow-card); }
-dialog.drawer-panel::backdrop { background: rgb(var(--c-on-surface) / 0.08); }
+dialog.drawer-panel::backdrop { background: var(--scrim-light); }
 dialog.drawer-panel > header:first-of-type { min-height: 62px; gap: var(--space-2_5); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); }
 dialog.drawer-panel > header:first-of-type div:has(> div > h2) { display: flex; min-width: 0; flex-direction: column-reverse; gap: var(--space-0_5); }
 dialog.drawer-panel > header:first-of-type h2 { margin: 0; font: var(--type-label-lg); }

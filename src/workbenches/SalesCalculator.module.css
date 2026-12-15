@@ -1,9 +1,9 @@
 .tool { min-width: 0; margin-top: var(--space-4); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); }
 .tool button, .tool input, .tool select { font: inherit; }
-.tool :is(input, select) { box-sizing: border-box; min-height: var(--control-md); padding: var(--space-1) var(--space-2); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); }
+.tool :is(input, select) { box-sizing: border-box; min-height: var(--control-md); padding: var(--space-1) var(--space-2); border: 1px solid rgb(var(--c-outline-field)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); }
 .tool :is(input, select, button, summary):focus-visible { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: 2px; }
 .tool button { cursor: pointer; }
-.tool button:disabled { cursor: not-allowed; opacity: .45; }
+
 .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-height: 52px; padding: var(--space-2_5) var(--space-3); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); }
 .sourceCaption { flex:none; color:rgb(var(--c-on-surface-variant)); font:var(--type-label-sm); white-space:nowrap; }
 .referenceSource { position: relative; min-width: 0; max-width: 100%; }
@@ -204,3 +204,25 @@
 @media (prefers-reduced-motion: reduce) {
   .savedMenu summary > svg, .referenceSource > summary > svg, .resultHead button svg { transition: none; }
 }
+
+/* 弹层进退场：同菜单，220ms 弹出、120ms 收起（见 DESIGN_SYSTEM 动效） */
+.savedMenu::details-content { transition: content-visibility var(--motion-dismiss) allow-discrete; }
+.savedMenu > div { transform-origin: top left; }
+.savedMenu[open] > div { opacity: 1; transform: none; transition: opacity var(--motion-surface) var(--ease-out), transform var(--motion-surface) var(--ease-spring-snappy); }
+.savedMenu:not([open]) > div { opacity: 0; transform: translateY(-4px) scale(.97); pointer-events: none; transition: opacity var(--motion-dismiss) var(--ease-out), transform var(--motion-dismiss) var(--ease-out); }
+@starting-style { .savedMenu[open] > div { opacity: 0; transform: translateY(-4px) scale(.95); } }
+@media (prefers-reduced-motion: reduce) { .savedMenu > div { transform: none !important; } }
+
+/* 弹层进退场：同菜单，220ms 弹出、120ms 收起（见 DESIGN_SYSTEM 动效） */
+.referenceSource::details-content { transition: content-visibility var(--motion-dismiss) allow-discrete; }
+.referenceSource > .referenceFields { transform-origin: top left; }
+.referenceSource[open] > .referenceFields { opacity: 1; transform: none; transition: opacity var(--motion-surface) var(--ease-out), transform var(--motion-surface) var(--ease-spring-snappy); }
+.referenceSource:not([open]) > .referenceFields { opacity: 0; transform: translateX(-4px) scale(.97); pointer-events: none; transition: opacity var(--motion-dismiss) var(--ease-out), transform var(--motion-dismiss) var(--ease-out); }
+@starting-style { .referenceSource[open] > .referenceFields { opacity: 0; transform: translateX(-4px) scale(.95); } }
+@media (prefers-reduced-motion: reduce) { .referenceSource > .referenceFields { transform: none !important; } }
+
+/* 分摊分档：点开或悬停显示，同样淡入；收起即隐藏 */
+.allocationPopover { transform-origin: top right; transition: opacity var(--motion-dismiss) var(--ease-out), transform var(--motion-dismiss) var(--ease-out), display var(--motion-dismiss) allow-discrete; opacity: 0; transform: translateY(-4px) scale(.97); }
+.allocationControl[open] .allocationPopover, .allocationControl:not(.allocationEditing):is(:hover, :focus-within) .allocationPopover { opacity: 1; transform: none; transition: opacity var(--motion-surface) var(--ease-out), transform var(--motion-surface) var(--ease-spring-snappy), display var(--motion-surface) allow-discrete; }
+@starting-style { .allocationControl[open] .allocationPopover, .allocationControl:not(.allocationEditing):is(:hover, :focus-within) .allocationPopover { opacity: 0; transform: translateY(-4px) scale(.95); } }
+@media (prefers-reduced-motion: reduce) { .allocationPopover { transform: none !important; } }

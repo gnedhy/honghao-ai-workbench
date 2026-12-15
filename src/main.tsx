@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { fetchCurrentUser, fetchServiceHealth, login, logout } from "./api";
 import { LoginScreen } from "./screens/LoginScreen";
+import { Toaster } from "./components/Toaster";
+import { TooltipLayer } from "./components/Tooltip";
 import "@fontsource/commissioner/400.css";
 import "@fontsource/commissioner/500.css";
 import "@fontsource/commissioner/600.css";
@@ -59,5 +61,7 @@ function Root() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Root />
+    <Toaster />
+    <TooltipLayer />
   </StrictMode>,
 );

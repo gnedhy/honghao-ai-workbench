@@ -7,10 +7,14 @@ import type {AiresultsPage, CurrentUser} from "../types";
 import {isOpen, loadAir, stageOf, useAir, type Case} from "./airesultsData";
 
 // 每页单独加载：从提报链接进来的人只下载申报表那一页。
-const casesChunk = () => import("./airesultsCases");
-const manageChunk = () => import("./airesultsManage");
-const overviewChunk = () => import("./airesultsOverview");
-const submitChunk = () => import("./airesultsSubmit");
+// 已下载的页面模块记在这里：页面代码和数据都到齐后直接渲染，不经过 Suspense 挂起。
+// 挂起后再显示内容，React 会把提交节流到占位出现 300ms 之后，首屏因此白等。
+const loaded: {cases?: typeof import("./airesultsCases"); manage?: typeof import("./airesultsManage"); overview?: typeof import("./airesultsOverview"); submit?: typeof import("./airesultsSubmit")} = {};
+const casesChunk = () => import("./airesultsCases").then(module => (loaded.cases = module));
+const manageChunk = () => import("./airesultsManage").then(module => (loaded.manage = module));
+const overviewChunk = () => import("./airesultsOverview").then(module => (loaded.overview = module));
+const submitChunk = () => import("./airesultsSubmit").then(module => (loaded.submit = module));
+const chunks = {cases: casesChunk, manage: manageChunk, overview: overviewChunk, submit: submitChunk};
 const CaseLibrary = lazy(() => casesChunk().then(module => ({default: module.CaseLibrary})));
 const CaseDetail = lazy(() => casesChunk().then(module => ({default: module.CaseDetail})));
 const ManagePage = lazy(() => manageChunk().then(module => ({default: module.ManagePage})));
@@ -35,6 +39,12 @@ type Props = {
 
 export function AiresultsWorkbench({accessLevel, view, page, onPageChange, onEnter, landing}: Props) {
   const air = useAir();
+  // 当前页面的代码和数据同时下载；代码到齐前保持加载状态，到齐后直接渲染
+  const need: keyof typeof chunks = view === "preview" ? "overview" : page === "manage" && accessLevel < 3 ? "overview" : page;
+  const [, setArrived] = useState(0);
+  // 下载失败时不再等，交回懒加载，由它按原来的方式报错和重试
+  const [chunkFailed, setChunkFailed] = useState(false);
+  useEffect(() => { if (!loaded[need]) chunks[need]().then(() => setArrived(n => n + 1), () => setChunkFailed(true)); }, [need]);
   const [detail, setDetail] = useState<Case | null>(null);
   const [landed, setLanded] = useState(false);
   // 从概览「全部获奖」「全部分享」进入案例库时带上的期次和筛选
@@ -71,17 +81,23 @@ export function AiresultsWorkbench({accessLevel, view, page, onPageChange, onEnt
   // 详情里的成果跟着数据刷新（如点了推荐）
   const opened = detail ? air.cases.find(item => item.id === detail.id) ?? detail : null;
 
-  if (!air.ready) return air.error ? <PageState error onRetry={() => void loadAir()}>AI成果共享读取失败：{air.error}</PageState> : <WorkbenchLoading title="正在加载AI成果共享" />;
+  if (!air.ready || (!loaded[need] && !chunkFailed)) return air.error ? <PageState error onRetry={() => void loadAir()}>AI成果共享读取失败：{air.error}</PageState> : <WorkbenchLoading title="正在加载AI成果共享" />;
   const shown: AiresultsPage = page === "manage" && !reviewer ? "overview" : page;
+  // 已下载的页面直接用模块里的组件；切到还没下载完的页面时才走懒加载
+  const Page = {
+    Home: loaded.overview?.WorkbenchHome ?? WorkbenchHome, Overview: loaded.overview?.Overview ?? Overview,
+    Cases: loaded.cases?.CaseLibrary ?? CaseLibrary, Detail: loaded.cases?.CaseDetail ?? CaseDetail,
+    Submit: loaded.submit?.SubmitPage ?? SubmitPage, Manage: loaded.manage?.ManagePage ?? ManagePage,
+  };
   return <div className={`air-root${view === "preview" ? " air-root--home" : ""}`}>
     <div className="air-scroll"><Suspense fallback={<WorkbenchLoading title="正在加载" local />}>
-      {view === "preview" ? <WorkbenchHome role={role} stage={stage} onGo={go} />
-        : shown === "overview" ? <Overview role={role} stage={stage} onGo={go} onOpen={setDetail} onAwards={period => openCases("获奖", period)} onShares={period => openCases("分享", period)} />
-        : shown === "cases" ? <CaseLibrary role={role} initialTier={caseTier} period={libraryPeriod} onPeriod={setCasePeriod} onOpen={setDetail} onSubmit={() => go("submit")} openId={opened?.id} />
-        : shown === "submit" ? <SubmitPage landing={Boolean(landing) && !landed} onLanded={() => setLanded(true)} onOpenCase={setDetail} onCases={() => openCases("全部")} />
-        : <ManagePage />}
+      {view === "preview" ? <Page.Home role={role} stage={stage} onGo={go} />
+        : shown === "overview" ? <Page.Overview role={role} stage={stage} onGo={go} onOpen={setDetail} onAwards={period => openCases("获奖", period)} onShares={period => openCases("分享", period)} />
+        : shown === "cases" ? <Page.Cases role={role} initialTier={caseTier} period={libraryPeriod} onPeriod={setCasePeriod} onOpen={setDetail} onSubmit={() => go("submit")} openId={opened?.id} />
+        : shown === "submit" ? <Page.Submit landing={Boolean(landing) && !landed} onLanded={() => setLanded(true)} onOpenCase={setDetail} onCases={() => openCases("全部")} />
+        : <Page.Manage />}
     </Suspense></div>
     {actions && shown === "cases" && isOpen(current) && createPortal(<button type="button" className="primary-button" onClick={() => go("submit")}><FileUp size={16} strokeWidth={1.75} />提报成果</button>, actions)}
-    {opened && <Suspense fallback={null}><CaseDetail c={opened} role={role} onClose={() => setDetail(null)} /></Suspense>}
+    {opened && <Suspense fallback={null}><Page.Detail c={opened} role={role} onClose={() => setDetail(null)} /></Suspense>}
   </div>;
 }

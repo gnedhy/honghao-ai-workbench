@@ -1,0 +1,24 @@
+/* 首页预设问题：两行，按题目长短决定每行个数，下行末尾「换一批」。
+   换批：当前题依次轻微缩小、模糊淡出，新题依次从下方带一点模糊浮现，节奏错开 */
+.home-prompts{position:relative;display:grid;gap:var(--space-2);margin-top:var(--space-3)}
+.home-prompts__row{display:flex;justify-content:center;gap:var(--space-2);min-width:0}
+.home-prompts__ruler{position:absolute;top:0;left:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
+.home-prompts__measure{display:flex;gap:var(--space-2);width:max-content}
+.home-prompts button{--i:0;display:inline-flex;flex:0 1 auto;min-width:0;align-items:center;gap:var(--space-1);height:var(--control-md);padding:0 var(--space-2_5);border:0;border-radius:var(--radius-full);outline:1px solid rgb(var(--c-outline-variant));outline-offset:-1px;background:rgb(var(--c-surface-container-lowest));color:rgb(var(--c-on-surface-secondary));font:var(--type-label-sm);white-space:nowrap;cursor:pointer;
+  animation:home-prompts-in var(--motion-enter) var(--ease-out) both;animation-delay:calc(var(--i) * var(--motion-instant) / 2);
+  transition:background-color var(--motion-micro) var(--ease-out),color var(--motion-micro) var(--ease-out),opacity var(--motion-dismiss) var(--ease-in-out),filter var(--motion-dismiss) var(--ease-in-out),transform var(--motion-dismiss) var(--ease-in-out)}
+.home-prompts__measure button{animation:none}
+.home-prompts[data-leaving] .home-prompts__row button:not(.home-prompts__shuffle){opacity:0;filter:blur(3px);transform:scale(.96);transition-delay:calc(var(--i) * var(--motion-instant) / 4)}
+.home-prompts button>span{overflow:hidden;text-overflow:ellipsis}
+.home-prompts button>svg{flex:none;color:rgb(var(--c-on-surface-variant))}
+.home-prompts button:hover:not(:disabled){background:rgb(var(--c-surface-container-low));color:rgb(var(--c-on-surface))}
+.home-prompts button:disabled{cursor:default}
+/* 「换一批」是操作不是题目：无描边，图标每点一次转半圈 */
+.home-prompts .home-prompts__shuffle{flex:none;outline-color:transparent;background:transparent;color:rgb(var(--c-on-surface-variant));animation:none}
+.home-prompts__shuffle svg{transition:transform var(--motion-page) var(--ease-out)}
+@keyframes home-prompts-in{from{opacity:0;filter:blur(4px);transform:translateY(6px) scale(.97)}}
+@media(prefers-reduced-motion:reduce){
+  .home-prompts button{animation:none;transition:none}
+  .home-prompts[data-leaving] .home-prompts__row button{opacity:1;filter:none;transform:none}
+  .home-prompts__shuffle svg{transition:none}
+}

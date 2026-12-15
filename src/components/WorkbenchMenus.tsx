@@ -71,7 +71,7 @@ export function TrendMaterialMenu({ materials, selected, onSelect, label = "趋�
       <label className={styles.trendMaterialSearch}><Search size={14} /><input ref={search} aria-label={`搜索${label}`} placeholder={placeholder} value={query} onChange={event => {setQuery(event.target.value);onSearch?.(event.target.value);}} /></label>
       <div className={`${styles.filterGroup} ${styles.trendMaterialOptions}`}>
         {matches.map(item => <button key={item.id} data-material-option type="button" aria-pressed={selected === item.code} onClick={event => { event.preventDefault(); onSelect(item.code); close(true); }}>{item.code}{selected === item.code && <Check size={14} />}</button>)}
-        {error?<p role="alert">{error}{onRetry&&<button type="button" onClick={onRetry}>重试</button>}</p>:!matches.length&&(loading?<WorkbenchLoading compact title="正在读取…"/>:<EmptyState compact icon={Search} title="没有匹配的记录"/>)}
+        {error?<p role="alert">{error}{onRetry&&<button type="button" onClick={onRetry}>重试</button>}</p>:!matches.length&&(loading?<WorkbenchLoading compact title="正在读取…"/>:<EmptyState inline icon={Search} title="没有匹配的记录"/>)}
       </div>
       {footer}
     </div>
@@ -176,7 +176,8 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
     const anchor=(anchorSelector?element.closest(anchorSelector):element.querySelector('summary'))?.getBoundingClientRect();
     if(!anchor)return;
     if(matchAnchorWidth)panel.style.width=`${Math.min(anchor.width,innerWidth-16)}px`;
-    const bounds=panel.getBoundingClientRect(),gap=anchorSelector?8:4;
+    // 用布局尺寸定位：入场动效的缩放会让 getBoundingClientRect 偏小，底部空间不够时误判为向下展开
+    const bounds={width:panel.offsetWidth,height:panel.offsetHeight},gap=anchorSelector?8:4;
     panel.style.left=`${Math.max(8,Math.min(anchor.left+(anchorSelector?0:6),innerWidth-bounds.width-8))}px`;
     panel.style.top=`${Math.max(8,anchor.bottom+bounds.height+gap+8<=innerHeight?anchor.bottom+gap:anchor.top-bounds.height-gap)}px`;
   };
@@ -231,7 +232,7 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
           onClick={() => { close(); onDelete(option.value); }}><Trash2 size={14} /></button></div>
         : choose;
     })
-      : <EmptyState compact icon={List} title="暂无可选项"/>)}</div>
+      : <EmptyState inline icon={List} title="暂无可选项"/>)}</div>
     {parent&&!inline&&<div popover="manual" ref={panel=>{
       if(!panel||!trigger.current)return;
       panel.showPopover();

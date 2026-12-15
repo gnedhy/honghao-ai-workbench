@@ -73,7 +73,7 @@ function MemoryManager({ownerId,onClose}:{ownerId:string;onClose:()=>void}){
   return <Drawer title="个人记忆" className="personalization-editor personalization-instructions personalization-native-memory settings-dialog settings-dialog--admin" bodyClassName="personalization-editor__body" onClose={onClose}>{requestClose=><>
     <div className="personalization-editor__content">
       {error&&<PageState error>{error}{!blocked&&<button type="button" className="secondary-button" onClick={()=>setRetry(value=>value+1)}>重新读取</button>}</PageState>}
-      {!items&&!error&&<WorkbenchLoading local title="正在读取个人记忆…"/>}
+      {!items&&!error&&<WorkbenchLoading local skeleton="text" title="正在读取个人记忆…"/>}
       {items?.length===0&&<EmptyState icon={BookOpen} className="task-rows-empty personalization-memory-empty" title="暂无个人记忆">后续对话会尝试整理闲置会话。</EmptyState>}
       {!!items?.length&&<div className="personalization-reader personalization-markdown" role="region" aria-label="个人记忆内容" tabIndex={0}><Suspense fallback={<WorkbenchLoading local title="正在准备预览…"/>}>{items.map(row=><section key={row.id}><h3>{row.id==='memory_summary.md'?'记忆摘要':'详细记忆'}</h3><p className="personalization-help">更新于 {dateText(row.updated_at)}</p><MessageBody content={row.content}/></section>)}</Suspense></div>}
     </div>

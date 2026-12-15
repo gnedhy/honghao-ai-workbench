@@ -75,7 +75,7 @@ export function DiscardChangesDialog({ onCancel, onDiscard, title = "放弃未�
   </dialog>;
 }
 
-export function SettingsGroup({ id, title, description, summary, children, defaultOpen = false, icon }: { id: string; title: string; description: string; summary: string; children: ReactNode; defaultOpen?: boolean; icon?: ReactNode }) {
+export function SettingsGroup({ id, title, description, summary, children, defaultOpen = false, icon }: { id: string; title: string; description: string; summary: ReactNode; children: ReactNode; defaultOpen?: boolean; icon?: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
   const [instant, setInstant] = useState(false);
   const { contentRef, height } = useMeasuredContent();

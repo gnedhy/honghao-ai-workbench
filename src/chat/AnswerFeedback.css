@@ -5,6 +5,8 @@
 .answer-feedback-form small,.answer-feedback-form .primary-button{width:100%}
 .reply-action-divider{align-self:center;width:1px;height:13px;margin:0 var(--space-1);background:rgb(var(--c-outline-variant))}
 .icon-button.reply-new-work {grid-auto-flow:column;width:auto;height:var(--control-sm);gap:var(--space-1_5);padding:0 var(--space-2);font:var(--type-label-sm);}
+/* 会话内验收后的只读标记：成功色，不响应悬停 */
+.icon-button.reply-accepted{color:rgb(var(--c-on-success-container));cursor:default;pointer-events:none;}
 @media(pointer:coarse){
 .reply-new-work{min-height:var(--control-md)}}
 

@@ -1,10 +1,12 @@
 import {SearchField} from "./SearchField";
-import {lazy, Suspense, useEffect, useRef, useState, type ReactNode} from 'react';
+import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {ArrowLeft, Banknote, Bot, ChevronRight, CircleCheck, Gauge, KeyRound, RefreshCw, Search, Users} from 'lucide-react';
 import {type createAIConfigReader, fetchAdminAIQueue, fetchAdminAIUsage, saveAdminAIConfig, saveAICredential, testAIConnection, type AIAdminUsage, type AIConfig, type AIConfigSection, type AIConfigValues, type AIQueueState} from '../api';
 import type {ManagedUser} from '../types';
 import {useFadingScrollbars, useUnsavedChanges} from './Interaction';
+import {toast} from './Toaster';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
+import {BrandIcon,modelVersion} from './ModelBrand';
 import {EmptyState,WorkbenchLoading} from './WorkbenchLayout';
 import {aiAmountError, budgetUsage, money} from './aiConfigValues';
 import './AIConfigSettings.css';
@@ -145,7 +147,7 @@ export function AIConfigSettings({reader, users, onBusy, onGuardChange}: {reader
       // Credential may have been saved independently before this section succeeds.
       setConfig(current => current ? {...current, [section]: saved} : updated);
       setDraft(current => current ? {...current, [section]: saved.value} : current);
-      setNumbers(numericFields(updated, section)); setNotice('配置已保存。'); setRefresh(current => current + 1);
+      setNumbers(numericFields(updated, section)); toast('配置已保存。'); setRefresh(current => current + 1);
     });
   };
   const readLatest = () => run(async () => {
@@ -157,8 +159,13 @@ export function AIConfigSettings({reader, users, onBusy, onGuardChange}: {reader
     } : current);
     setNotice('已读取最新版本，草稿已保留，请核对后保存。');
   });
+  // 页签指示条：量出选中页签的位置，交给 CSS 滑过去（见 COMPONENTS「页签」）
+  const tabList=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{const list=tabList.current;const tab=list?.querySelector<HTMLElement>('[aria-selected=true]');if(!list||!tab)return;
+    list.style.setProperty('--tab-x',`${tab.offsetLeft}px`);list.style.setProperty('--tab-w',`${tab.offsetWidth}px`);
+    if(!list.dataset.ready)requestAnimationFrame(()=>{list.dataset.ready='true';});});
   const navigation = <><div className="ai-config__heading"><h2>AI 配置</h2><p>管理模型接入、预算和运行状态。</p></div>
-    <div className="ai-config__tabs" role="tablist" aria-label="AI 配置分类">{pages.map(item => <button key={item} id={`ai-config-tab-${sections[item]}`} type="button" role="tab" aria-selected={page === item} aria-controls="ai-config-panel" tabIndex={page === item ? 0 : -1} disabled={saving || !config} onClick={() => void changePage(item)} onKeyDown={event => {
+    <div className="ai-config__tabs" ref={tabList} role="tablist" aria-label="AI 配置分类">{pages.map(item => <button key={item} id={`ai-config-tab-${sections[item]}`} type="button" role="tab" aria-selected={page === item} aria-controls="ai-config-panel" tabIndex={page === item ? 0 : -1} disabled={saving || !config} onClick={() => void changePage(item)} onKeyDown={event => {
       const index = pages.indexOf(item);
       const next = event.key === 'ArrowRight' ? pages[(index + 1) % pages.length] : event.key === 'ArrowLeft' ? pages[(index + pages.length - 1) % pages.length] : event.key === 'Home' ? pages[0] : event.key === 'End' ? pages[pages.length - 1] : null;
       if (next) {event.preventDefault(); document.getElementById(`ai-config-tab-${sections[next]}`)?.focus();}
@@ -199,12 +206,15 @@ export function AIConfigSettings({reader, users, onBusy, onGuardChange}: {reader
           {section === 'models' && !detail && <>
             <Card icon={<Bot size={16}/>} title="使用模型">
 
-              <div className="ai-config__row"><strong>默认模型</strong>{allowed.length === 1 ? <span>{models.default_model}</span> : <WorkbenchOptionMenu label="默认模型" value={models.default_model} options={allowed.map(model => ({value: model.id, label: model.id}))} onSelect={value => {const model = capabilities.find(item => item.id === value); const supported = models.allowed_efforts.filter(effort => model?.efforts.includes(effort)); setDraft({...draft, models: {...models, default_model: value, allowed_efforts: supported.length ? supported : ['high'], default_effort: supported.includes(models.default_effort) ? models.default_effort : 'high'}});}}/>}</div>
+              <div className="ai-config__row"><strong>默认模型</strong>{allowed.length === 1 ? <span className="ai-config__model"><BrandIcon brand={models.default_model} size={16}/>{modelVersion(models.default_model)}</span> : <WorkbenchOptionMenu label="默认模型" value={models.default_model} options={allowed.map(model => ({value: model.id, label: modelVersion(model.id)}))} onSelect={value => {const model = capabilities.find(item => item.id === value); const supported = models.allowed_efforts.filter(effort => model?.efforts.includes(effort)); setDraft({...draft, models: {...models, default_model: value, allowed_efforts: supported.length ? supported : ['high'], default_effort: supported.includes(models.default_effort) ? models.default_effort : 'high'}});}}/>}</div>
 
               <button type="button" className="ai-config__entry" onClick={() => openDetail('reasoning')}><span><strong>推理设置</strong><small>默认{effortName[models.default_effort] ?? models.default_effort} · 用户可选 {models.allowed_efforts.map(effort => effortName[effort] ?? effort).join('、')}</small></span><ChevronRight size={16}/></button>
             </Card>
             <Card icon={<KeyRound size={16}/>} title="接入与维护">
-              <button type="button" className="ai-config__entry" onClick={() => openDetail('access')}><span><strong>管理接入</strong><small>DeepSeek · {config.credential.configured ? '已配置' : '未配置'}{key ? ' · 有未保存的密钥' : ''}</small></span><ChevronRight size={16}/></button>
+              <button type="button" className="ai-config__entry" onClick={() => openDetail('access')}><span><strong>管理接入</strong><span className="ai-config__provider"><span className="ui-meta-tag" title={config.credential.configured ? 'DeepSeek 已配置' : 'DeepSeek 未配置'}><BrandIcon brand="DeepSeek"/><span>DeepSeek</span>
+                  {/* 已配置只亮绿点；未配置时灰点后写明「未配置」 */}
+                  <span className="ai-config__status" data-state={config.credential.configured ? 'on' : 'off'}>{config.credential.configured ? <span className="sr-only">已配置</span> : '未配置'}</span></span>
+                {key && <small>有未保存的密钥</small>}</span></span><ChevronRight size={16}/></button>
               <button type="button" className="ai-config__entry" onClick={() => openDetail('billing')}><span><strong>模型与计费详情</strong><small>价格快照、运行限制及单价维护</small></span><ChevronRight size={16}/></button>
             </Card>
           </>}

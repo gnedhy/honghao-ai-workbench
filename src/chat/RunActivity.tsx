@@ -38,7 +38,7 @@ export function RunActivity({ownerId,message,liveRun,onAccessLost}:{ownerId:stri
   if(compacting)return <div className="conversation-retry conversation-compaction" role="status"><span><FileText size={14} aria-hidden="true"/>{message.mode==='work'?'正在精简上下文':'正在整理较早的对话…'}</span></div>;
   const references=active?Array.from(new Map((run?.progress??[]).flatMap(step=>step.references??[]).map(ref=>[ref.url,ref])).values()):[];
   return <><details className="run-activity" onToggle={event=>{if(event.currentTarget.open){if(!run&&!loading)void load();}else read.current?.abort();}}>
-    <summary>{active?<LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/>:null}<span>{label}</span>{chevron}</summary>
+    <summary>{active?<LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/>:null}<span className={active?"ui-shimmer-text":undefined}>{label}</span>{chevron}</summary>
     <div className="run-activity__content">
       {loading&&!run&&<WorkbenchLoading compact title="正在读取处理记录…"/>}
       {error&&<p role="alert">{error}<button className="secondary-button" type="button" onClick={()=>void load()}>重试读取</button></p>}

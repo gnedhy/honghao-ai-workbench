@@ -95,7 +95,7 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     <section className="task-detail-card">
     <h3 className="task-detail-card__title">任务<span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span></h3>
     <div className="task-panel-detail-actions">
-      {ownTask&&(task.status==='review'||unconfirmed)&&actionButton(CheckCircle2,reviewBusy?'正在确认验收…':unconfirmed?'重新读取验收结果':'验收通过',reviewBusy||execution.busy||(!unconfirmed&&(history.state!=='ready'||latest?.id!==shownRun?.id||latest?.status!=='completed'||latest?.phase!=='ended')),()=>void review())}
+      {ownTask&&(task.status==='review'||unconfirmed)&&actionButton(CheckCircle2,reviewBusy?'正在验收…':unconfirmed?'重新读取验收结果':'验收此结果',reviewBusy||execution.busy||(!unconfirmed&&(history.state!=='ready'||latest?.id!==shownRun?.id||latest?.status!=='completed'||latest?.phase!=='ended')),()=>void review())}
       {writable&&task.status==='created'&&!latest&&actionButton(Play,execution.busy?'正在开始…':'开始任务',!input||!execution.ready||!execution.confirmed||execution.busy,execution.start,startNote)}
       {actionButton(ArrowLeft,conversationAction,!chatEnabled||execution.busy||reviewBusy||unconfirmed,()=>onTaskOpen(task))}
       {writable&&execution.active&&actionButton(Square,execution.busy||execution.run?.stop_requested?'正在停止…':'停止任务',execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested),execution.stop)}
@@ -106,7 +106,7 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     {!chatEnabled&&<p className="task-panel-caption">聊天模块当前不可用，任务详情仍可查看。</p>}
     {execution.error&&<PageState error onRetry={execution.reconcile}>{execution.error}</PageState>}
     </section>
-    <details className="task-detail-fold">
+    <details className="task-detail-fold ui-fold">
       <summary aria-label="任务信息"><span>任务信息</span><ChevronRight size={14} strokeWidth={1.75}/></summary>
       <dl className="task-detail-rows"><div><dt>项目</dt><dd title={projectTitle}>{projectTitle}</dd></div><div><dt>来源会话</dt><dd title={conversationTitle}>{conversationTitle}</dd></div><div><dt>创建时间</dt><dd>{taskDate(task.created_at)}</dd></div></dl>
       <h3 className="task-detail-objective">任务目标</h3><Suspense fallback={<WorkbenchLoading local title="正在加载内容…"/>}><MessageBody content={task.objective}/></Suspense>
@@ -117,13 +117,13 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     {history.state==='error'&&<PageState error onRetry={history.reload}>运行记录读取失败，已确认记录保留。</PageState>}
     {runs.length>1&&<WorkbenchOptionMenu label="查看任务运行" className="task-detail-run-menu" value={shownRun?.id??''} options={[...runs].reverse().map((row,index)=>({value:row.id,label:`第 ${runs.length-index} 次 · ${taskStatusLabel(row.status)} · ${taskDate(row.started_at)}`}))} onSelect={onRunChange}/>}
     {shownRun&&<>
-      <details className="task-detail-fold" ref={progress}>
+      <details className="task-detail-fold ui-fold" ref={progress}>
         <summary aria-label="运行详情"><span>运行详情</span><small>{taskStatusLabel(shownRun.status)}</small><ChevronRight size={14} strokeWidth={1.75}/></summary>
         <dl className="ai-run-properties"><dt>本次状态</dt><dd>{taskStatusLabel(shownRun.status)}</dd><dt>开始</dt><dd>{taskDate(shownRun.started_at)}</dd><dt>结束</dt><dd>{shownRun.ended_at?taskDate(shownRun.ended_at):'执行中'}</dd></dl>
         {shownRun.accepted_at&&<p className="task-panel-run-note">本人验收通过 · {taskDate(shownRun.accepted_at)}</p>}
         {shownRun.stop_reason&&<p className="task-panel-run-note">{reason(shownRun.stop_reason)}</p>}
       </details>
-      <details className="task-detail-fold" ref={result}>
+      <details className="task-detail-fold ui-fold" ref={result}>
         <summary aria-label="本次回复"><span>本次回复</span><small>{shownRun.phase!=='ended'?shownRun.output?'正在回复…':'准备回复…':shownRun.output?'已保存回复':'没有正文'}</small><ChevronRight size={14} strokeWidth={1.75}/></summary>
         {shownRun.output?<Suspense fallback={<WorkbenchLoading local title="正在加载回复…"/>}><MessageBody content={shownRun.output} pending={shownRun.phase!=='ended'}/></Suspense>:<p>{shownRun.phase==='ended'?'没有已保存的正文。':'正在准备回复…'}</p>}
       </details>

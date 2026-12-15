@@ -35,12 +35,8 @@ dialog.workspace-file-dialog[class][open] {inset:0;margin:auto;width:min(560px,c
 .workspace-file-submit {margin-left:auto;}
 .workspace-file-dialog__footer>span {font:var(--type-label-sm);color:rgb(var(--c-on-surface-variant));}
 .workspace-file-dialog__footer>div {display:flex;gap:var(--space-2);}
-.workspace-file-chips {display:flex;flex-wrap:wrap;gap:var(--space-1_5);max-height:92px;overflow:auto;margin-bottom:var(--space-2);}
-.workspace-file-chips>span {display:flex;align-items:center;gap:var(--space-1_5);max-width:100%;padding:var(--space-1) var(--space-1_5) var(--space-1) var(--space-2_5);border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-default);font:var(--type-label-sm);}
-.workspace-file-chips>span>button:not(.icon-button) {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:inherit;padding:0;cursor:pointer;}
-.workspace-file-chips .icon-button {width:var(--control-sm);height:var(--control-sm);}
 .workspace-file-trigger {flex:none;display:flex;align-items:center;}
-.workspace-file-trigger[aria-disabled="true"] {opacity:.5;}
+.workspace-file-trigger[aria-disabled="true"] {opacity:.5;} /* 整块上传区停用：容器保留 .5 */
 .workspace-file-menu>summary {display:grid;place-items:center;width:var(--control-md);height:var(--control-md);min-width:var(--control-md);padding:0;border:0;border-radius:var(--radius-default);background:transparent;color:rgb(var(--c-on-surface-variant));}
 .workspace-file-menu>summary>span {display:flex;}
 .workspace-file-menu>summary>svg {display:none;}
@@ -60,7 +56,7 @@ dialog.workspace-file-dialog[class][open] {inset:0;margin:auto;width:min(560px,c
 dialog.workspace-file-dialog[class][open] {width:calc(100vw - 24px);max-height:min(560px,calc(100dvh - 24px));}
 .workspace-file-dialog__scroll {padding:var(--space-4);}
 .workspace-file-dialog__footer {padding:var(--space-3) var(--space-4);}
-:is(.workspace-file-dialog,.workspace-file-downloads,.workspace-file-chips) button:where(:not(.primary-button,.secondary-button,.icon-button)),.workspace-file-trigger {min-width:var(--control-md);min-height:var(--control-md);}
+:is(.workspace-file-dialog,.workspace-file-downloads) button:where(:not(.primary-button,.secondary-button,.icon-button)),.workspace-file-trigger {min-width:var(--control-md);min-height:var(--control-md);}
 .workspace-file-downloads li {max-width:100%;}}
 @media(max-width:560px) {
   .workspace-file-menu>summary {position:relative;margin:var(--space-1_5);}
@@ -113,7 +109,7 @@ dialog:is(.workspace-file-dialog,.file-reader,.draft-editor)[class][open]{transf
     @starting-style{opacity:0;transform:scale(var(--dialog-scale));
 &::backdrop{opacity:0}}
   }
-  html:not([data-input-modality="keyboard"]) :is(.workspace-file-list,.workspace-file-chips,.workspace-file-menu>div[popover]:popover-open){
+  html:not([data-input-modality="keyboard"]) :is(.workspace-file-list,.workspace-file-menu>div[popover]:popover-open){
     transition:opacity var(--motion-fast) var(--ease-out);
     @starting-style{opacity:0}
   }
@@ -263,3 +259,10 @@ dialog.file-reader[open]:has(.preview-expand[aria-pressed=true]){width:100%;max-
     min-height: calc(var(--control-md) + 2 * var(--space-1_5));
   }
 }
+/* 拖文件到聊天界面时的提示层：松开即添加到输入框并上传 */
+.conversation-drop {position:absolute;inset:var(--space-3);z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-1_5);border-radius:var(--radius-lg);outline:2px dashed rgb(var(--c-outline));outline-offset:-2px;background:rgb(var(--c-surface-container-lowest) / .92);color:rgb(var(--c-on-surface));pointer-events:none;animation:conversation-drop-in var(--motion-fast) var(--ease-out);}
+.conversation-drop svg {color:rgb(var(--c-on-surface-variant));}
+.conversation-drop strong {font:var(--type-title-md);}
+.conversation-drop small {color:rgb(var(--c-on-surface-variant));font:var(--type-body-sm);}
+@keyframes conversation-drop-in {from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.conversation-drop{animation:none}}

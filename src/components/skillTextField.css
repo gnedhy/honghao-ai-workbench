@@ -25,3 +25,95 @@
 .inline-skill img {width: 14px; height: 14px; object-fit: contain;}
 .inline-skill .composer__project-icon-remove {inset: 0;}
 .inline-skill > span + span {overflow: hidden; text-overflow: ellipsis;}
+/* 预设提示词胶囊：正文里只显示短标题，悬停或聚焦时右侧浮出「展开编辑」「删除」 */
+.inline-prompt {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-1_5);
+  height: 22px;
+  margin: 0 var(--space-0_5);
+  padding: 0 var(--space-2_5) 0 var(--space-1_5);
+  /* 和附件胶囊同一套外观：细描边、浅底、同样圆角 */
+  border-radius: var(--radius-default);
+  outline: 1px solid rgb(var(--c-outline-variant));
+  outline-offset: -1px;
+  background: rgb(var(--c-surface-container-lowest));
+  color: rgb(var(--c-on-surface));
+  font: inherit;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: default;
+}
+/* 预设提示词图标：AI 色小方块里的星光，和普通文字、附件一眼区分 */
+.inline-prompt__icon {display: grid; flex: none; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-sm); background: rgb(var(--c-ai-container)); color: rgb(var(--c-on-ai-container));}
+.inline-prompt__name {overflow: hidden; text-overflow: ellipsis;}
+.inline-prompt__actions {
+  /* 按钮在胶囊内容右侧滑出：宽度从 0 展开，胶囊变长，正文随之换行，不遮挡胶囊文字 */
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  max-width: 0;
+  /* 收起时抵掉一个间距，胶囊右侧留白和左侧对称 */
+  margin-left: calc(-1 * var(--space-1_5));
+  overflow: hidden;
+  opacity: 0;
+  transition: max-width var(--motion-fast) var(--ease-out), margin-left var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
+}
+.inline-prompt:is(:hover,:focus-within) .inline-prompt__actions,
+.inline-file:is(:hover,:focus-within) .inline-file__actions {max-width: 72px; margin-left: 0; opacity: 1;}
+.inline-prompt__actions button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgb(var(--c-on-surface-variant));
+  cursor: pointer;
+}
+.inline-prompt__actions button:hover:not(:disabled) {background: rgb(var(--c-surface-container-high)); color: rgb(var(--c-on-surface));}
+.inline-prompt__actions button:disabled {cursor: default; opacity: .5;}
+@media(prefers-reduced-motion:reduce){.inline-prompt__actions{transition:none}}
+/* 附件胶囊：嵌在正文里，图片带缩略图；上传状态写在 data-meta，用 ::after 显示，不计入正文 */
+.inline-file {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-1_5);
+  height: 22px;
+  margin: 0 var(--space-0_5);
+  padding: 0 var(--space-2_5) 0 var(--space-1_5);
+  border-radius: var(--radius-default);
+  outline: 1px solid rgb(var(--c-outline-variant));
+  outline-offset: -1px;
+  background: rgb(var(--c-surface-container-lowest));
+  color: rgb(var(--c-on-surface));
+  font: inherit;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: default;
+}
+.inline-file__media {position: relative; display: grid; flex: none; place-items: center; width: 20px; height: 20px; color: rgb(var(--c-on-surface-variant));}
+.inline-file__media > * {grid-area: 1 / 1;}
+.inline-file__media img {width: 18px; height: 18px; border-radius: var(--radius-sm); outline: 1px solid rgb(var(--c-outline-variant)); outline-offset: -1px; object-fit: cover;}
+/* 文件类型图标复用资料库的彩色图标，缩小到 16px；图片有缩略图时不显示 */
+.inline-file__type {display: block;}
+.inline-file__media img:not([hidden]) + .inline-file__type {display: none;}
+.inline-file__spinner {display: none; padding: 2px; border-radius: var(--radius-full); background: rgb(var(--c-surface-container-lowest) / .85); color: rgb(var(--c-on-surface));}
+.inline-file[data-state=uploading] .inline-file__spinner {display: block;}
+.inline-file[data-state=uploading] img {opacity: .6;}
+.inline-file__name {overflow: hidden; text-overflow: ellipsis;}
+.inline-file__meta {margin-left: calc(-1 * var(--space-0_5));}
+.inline-file__meta::after {content: attr(data-meta); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm);}
+.inline-file[data-state=failed] {outline-color: rgb(var(--c-error) / .5);}
+.inline-file[data-state=failed] .inline-file__meta::after {color: rgb(var(--c-error));}
+.inline-file__actions button[hidden] {display: none;}
+/* 触屏没有悬停，按钮一直显示 */
+@media(hover:none){.inline-prompt__actions,.inline-file__actions{max-width:none;margin-left:0;opacity:1}}
+/* 正文里有预设或附件胶囊时加大行高，胶囊之间、上下两行胶囊之间留出空隙，不挤在一起 */
+.conversation-composer .composer .draft-field .skill-text-field:has(.inline-prompt,.inline-file) {line-height: 30px;}

@@ -106,6 +106,12 @@ export function Leaderboard(){
  </Panel>;
 }
 
+// 图表画布：量宽和高。卡片被同排的另一张卡撑高时，图表铺满剩下的高度；最矮 minH，由 CSS 先占位
+export function useSize(init:number){
+ const ref=useRef<HTMLDivElement>(null);const [size,setSize]=useState({w:init,h:0});
+ useEffect(()=>{const el=ref.current;if(!el)return;const ro=new ResizeObserver(([e])=>setSize({w:Math.round(e.contentRect.width),h:Math.round(e.contentRect.height)}));ro.observe(el);return ()=>ro.disconnect();},[]);
+ return [ref,size.w,size.h] as const;
+}
 export function useWidth(init:number){
  const ref=useRef<HTMLDivElement>(null);const [w,setW]=useState(init);
  useEffect(()=>{const el=ref.current;if(!el)return;const ro=new ResizeObserver(([e])=>setW(Math.round(e.contentRect.width)));ro.observe(el);return ()=>ro.disconnect();},[]);
@@ -115,20 +121,20 @@ export function useWidth(init:number){
 // 单期：提报期的逐日累计，可叠加上一期作对比。days＝提报期总天数（不给时取两条线里较长的一条）
 export function TrendChart({cur,curLabel,prev,prevLabel,days}:{cur:number[];curLabel:string;prev?:number[];prevLabel?:string;days?:number}){
  const [hover,setHover]=useState<number|null>(null);
- const [box,bw]=useWidth(720);const w=Math.max(280,bw);
+ const [box,bw,bh]=useSize(720);const w=Math.max(280,bw);
  if(prev&&!prev.length)prev=undefined;
  const N=Math.max(days??0,cur.length,prev?.length??0,2), E=N-1;
  const top=Math.max(0,...cur,...(prev??[])), max=Math.max(40,Math.ceil((top+8)/20)*20), step=max/4;
- // 有图例那一行时图表矮 16px，切换期次时卡片高度不变
- const W=w,H=(w<480?180:248)-(prev?16:0),L=28,R=w<480?12:20,T=12,B=26;
+ // 有图例那一行时图表最矮再减 16px，切换期次时卡片高度不变
+ const minH=(w<480?180:248)-(prev?16:0),W=w,H=Math.max(minH,bh),L=28,R=w<480?12:20,T=12,B=26;
  const x=(i:number)=>L+i*(W-L-R)/E, y=(v:number)=>T+(H-T-B)*(1-v/max);
  const path=(vals:number[])=>vals.map((v,i)=>`${i?'L':'M'}${x(i)},${y(v)}`).join('');
  const today=cur.length-1, has=today>=0;
  const prevAt=(i:number)=>prev?prev[Math.min(i,prev.length-1)]:0;
  const ticks=[...new Set((w<480?[0,.5,1]:[0,.25,.5,.75,1]).map(f=>Math.floor(E*f)))];
- return <div className="air-trend" ref={box}>
+ return <div className="air-trend">
   {prev&&<div className="air-trend__key" aria-hidden="true"><span><i/>{curLabel}</span><span className="is-prev"><i/>{prevLabel}</span></div>}
-  <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`${curLabel}提报期逐日累计提交${prev?'，与'+prevLabel+'对比':''}`} onMouseLeave={()=>setHover(null)}>
+  <div className="air-trend__plot" ref={box} style={{minHeight:minH}}><svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`${curLabel}提报期逐日累计提交${prev?'，与'+prevLabel+'对比':''}`} onMouseLeave={()=>setHover(null)}>
    {[0,1,2,3,4].map(k=>k*step).map(v=><g key={v}><line x1={L} x2={W-R} y1={y(v)} y2={y(v)} className="air-trend__grid"/><text x={L-6} y={y(v)+4} textAnchor="end" className="air-trend__tick">{v}</text></g>)}
    {ticks.map(i=><text key={i} x={x(i)} y={H-6} textAnchor="middle" className="air-trend__tick">第{i+1}天</text>)}
    {/* 同期对比：上期是一条浅灰虚线，和本期一起画出；今天这一天在上期线上放一个空心点，气泡里直接写比同期多/少几项 */}
@@ -147,7 +153,7 @@ export function TrendChart({cur,curLabel,prev,prevLabel,days}:{cur:number[];curL
     return <g className="air-trend__callout" transform={`translate(${cx} ${top-12})`}><rect x={-bw/2} y={-26} width={bw} height={24} rx={12}/><path d={`M${lx-cx-5} -2 L${lx-cx} 4 L${lx-cx+5} -2 Z`}/><text x={0} y={-9} textAnchor="middle"><tspan className="air-trend__callout-num">{n}</tspan><tspan dx={3}>个成果</tspan>{dt&&<tspan dx={8} className={'air-trend__callout-diff'+(diff!>=0?' is-up':'')}>{dt}</tspan>}</text></g>;})()}
    {hover!==null&&<line x1={x(hover)} x2={x(hover)} y1={T} y2={H-B} className="air-trend__cross"/>}
    {Array.from({length:N},(_,i)=><rect key={i} x={x(i)-(W-L-R)/E/2} y={T} width={(W-L-R)/E} height={H-T-B} fill="transparent" onMouseEnter={()=>setHover(i)}/>)}
-  </svg>
+  </svg></div>
   {hover!==null&&<div className="air-tip" style={{left:`${x(hover)/W*100}%`}}><strong>第 {hover+1} 天</strong><span>{curLabel} <b className="num">{cur[hover]??'—'}</b></span>{prev&&<span>{prevLabel} <b className="num">{prev[hover]??'—'}</b></span>}</div>}
  </div>;
 }
@@ -159,24 +165,24 @@ export type AccumSeries={label:string;daily:number[];days?:number;first?:number}
 /** marks：图上要标出的日子（如共享会），day 是日序号 */
 export function AccumChart({series,base=0,marks=[]}:{series:AccumSeries[];base?:number;marks?:{day:number;label:string;shared?:number}[]}){
  const [hover,setHover]=useState<number|null>(null);
- const [box,bw]=useWidth(720);const w=Math.max(280,bw);
+ const [box,bw,bh]=useSize(720);const w=Math.max(280,bw);
  const size=series.map(s=>Math.max(s.daily.length,s.days??0,1));
  // 各期都有起始日期时按真实日历排：期与期之间的空档照实际天数留出；否则各期首尾相接
  const dated=series.length>0&&series.every(s=>s.first!=null), origin=dated?Math.min(...series.map(s=>s.first!)):0;
  const start=dated?series.map(s=>s.first!-origin):size.map((_,p)=>size.slice(0,p).reduce((a,b)=>a+b,0));
  const pts:{v:number;p:number;d:number}[]=[];let sum=base;
  series.forEach((s,p)=>{s.daily.forEach((v,d)=>pts.push({v:sum+v,p,d}));sum+=last(s.daily);});
- if(!pts.length)return <div className="air-trend" ref={box}><EmptyState icon={Inbox} title="还没有提报数据" compact>有人提报后，这里显示累计数量。</EmptyState></div>;
+ if(!pts.length)return <div className="air-trend"><EmptyState icon={Inbox} title="还没有提报数据" compact>有人提报后，这里显示累计数量。</EmptyState></div>;
  const slots=dated?Math.max(...series.map((_,p)=>start[p]+size[p])):size.reduce((a,b)=>a+b,0), total=sum;
  const max=Math.max(40,Math.ceil((total+8)/20)*20), step=max/4;
- const W=w,H=w<480?180:248,L=28,R=w<480?12:20,T=12,B=26;
+ const minH=w<480?180:248,W=w,H=Math.max(minH,bh),L=28,R=w<480?12:20,T=12,B=26;
  const x=(i:number)=>L+(i+.5)*(W-L-R)/slots, y=(v:number)=>T+(H-T-B)*(1-v/max);
  const idx=(p:number,d:number)=>start[p]+d;
  const line=pts.map((q,i)=>`${i?'L':'M'}${x(idx(q.p,q.d))},${y(q.v)}`).join('');
  const end=pts[pts.length-1], lx=x(idx(end.p,end.d)), fx=x(idx(pts[0].p,pts[0].d));
  const add=last(series[series.length-1].daily), dt=`本期 +${add}`, mw=String(total).length*10+64+dt.length*11+14, mcx=Math.min(Math.max(lx,L+mw/2),W-2-mw/2);
- return <div className="air-trend" ref={box}>
-  <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`启动以来累计提报 ${total} 项`} onMouseLeave={()=>setHover(null)}>
+ return <div className="air-trend">
+  <div className="air-trend__plot" ref={box} style={{minHeight:minH}}><svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`启动以来累计提报 ${total} 项`} onMouseLeave={()=>setHover(null)}>
    {[0,1,2,3,4].map(k=><g key={k}><line x1={L} x2={W-R} y1={y(k*step)} y2={y(k*step)} className="air-trend__grid"/><text x={L-6} y={y(k*step)+4} textAnchor="end" className="air-trend__tick">{k*step}</text></g>)}
    {series.map((s,i)=><g key={s.label}>
     {i>0&&<line x1={L+start[i]*(W-L-R)/slots} x2={L+start[i]*(W-L-R)/slots} y1={T} y2={H-B} className="air-trend__period"/>}
@@ -201,7 +207,7 @@ export function AccumChart({series,base=0,marks=[]}:{series:AccumSeries[];base?:
    <g className="air-trend__callout" transform={`translate(${mcx} ${y(total)-12})`}><rect x={-mw/2} y={-26} width={mw} height={24} rx={12}/><path d={`M${lx-mcx-5} -2 L${lx-mcx} 4 L${lx-mcx+5} -2 Z`}/><text x={0} y={-9} textAnchor="middle"><tspan className="air-trend__callout-num">{total}</tspan><tspan dx={3}>个成果</tspan><tspan dx={8} className="air-trend__callout-diff is-up">{dt}</tspan></text></g>
    {hover!==null&&pts[hover]&&<line x1={x(idx(pts[hover].p,pts[hover].d))} x2={x(idx(pts[hover].p,pts[hover].d))} y1={T} y2={H-B} className="air-trend__cross"/>}
    {pts.map((q,i)=><rect key={i} x={x(idx(q.p,q.d))-(W-L-R)/slots/2} y={T} width={(W-L-R)/slots} height={H-T-B} fill="transparent" onMouseEnter={()=>setHover(i)}/>)}
-  </svg>
+  </svg></div>
   {hover!==null&&pts[hover]&&(()=>{const q=pts[hover];const mk=series[q.p].first!=null?marks.find(m=>m.day===series[q.p].first!+q.d):undefined;return <div className="air-tip" style={{left:`${x(idx(q.p,q.d))/W*100}%`}}><strong>{series[q.p].first!=null?<>{dayText(series[q.p].first!+q.d)} · {series[q.p].label}{marks.filter(m=>m.day===series[q.p].first!+q.d).map(m=>' · '+m.label)}</>:<>{series[q.p].label} 第 {q.d+1} 天</>}</strong><span>成果累计 <b className="num">{q.v}</b> 项{mk?.shared!=null&&<> · 案例分享 <b className="num">{mk.shared}</b> 项</>}</span></div>;})()}
  </div>;
 }
