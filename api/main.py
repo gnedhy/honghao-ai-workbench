@@ -530,6 +530,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         directory_task: asyncio.Task[None] | None = None
 
         async def run_airesults_notifications() -> None:
+            # 启动后先把还没转过的分享 PPT 转好，第一次打开预览不用等
+            await asyncio.to_thread(airesults.warm_deck_previews)
             while True:
                 await asyncio.sleep(60)
                 await asyncio.to_thread(airesults.send_due_notifications)  # 自己不抛错，没发成的下一轮再试。

@@ -241,8 +241,15 @@ def test_import_publishes_case_library(settings, clock, tmp_path, capsys):
         Image.new("RGB", (8, 8)).save(deck, "PDF")
         assert upload(staff, first["id"], "deck", "分享.pdf", deck.getvalue()).status_code == 404
         assert upload(admin, first["id"], "deck", "分享.png").status_code == 422
-        assert upload(admin, first["id"], "deck", "分享.pdf", deck.getvalue()).status_code == 201
+        added = upload(admin, first["id"], "deck", "分享.pdf", deck.getvalue())
+        assert added.status_code == 201
         assert staff.get(f"{BASE}/cases/{first['id']}").json()["decks"][0]["filename"] == "分享.pdf"
+        # 转好的逐页预览存盘后直接返回，不用再转一次（服务重启也一样）
+        store = airesults.AiResultsStore(settings.database_url, settings.data_dir).preview_store(added.json()["id"], pdf=True)
+        store.parent.mkdir(parents=True, exist_ok=True)
+        store.write_bytes(b"<figure>stored-pages</figure>")
+        seen = staff.get(f"{BASE}/attachments/{added.json()['id']}/preview", params={"reader": "pages"})
+        assert seen.status_code == 200 and "stored-pages" in seen.text
         clock["now"] = datetime(2026, 12, 13, tzinfo=UTC)
         assert admin.put(share, json={"order": []}).status_code == 409
         assert admin.patch(f"{BASE}/periods/2026-11", json={"closed_tip": "x"}).status_code == 409

@@ -301,12 +301,18 @@ export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void})
     </section>}
     </div>
    </details>
-   {role==='评审人'&&<section className="air-pcard air-review"><h3>评审信息<small>仅评审人可见</small></h3>
-    <div className="air-review__total"><strong>{c.score??'—'}</strong><span>分 · 第 {c.rank} 名</span></div>
+   {/* 评审信息默认收起：标题行先放分数小卡片，展开看各维度得分和评语 */}
+   {role==='评审人'&&<details className="air-pcard air-fold air-review">
+    <summary><span className="air-fold__title">评审信息</span>
+     <span className="air-fold__pics air-review__chip" title={`${c.score??'—'} 分，第 ${c.rank} 名`}><b className="num">{c.score??'—'}</b>分 · 第 <span className="num">{c.rank}</span> 名</span>
+     <small className="air-review__who">仅评审人可见</small>
+     <ChevronRight className="air-fold__chev" size={16} strokeWidth={1.75} aria-hidden="true"/></summary>
+    <div className="air-fold__body">
     {dims.length>0&&<div className="air-bars">{dims.map(d=><div key={d.name}><span>{d.name}</span><div className="air-bar"><i style={{width:`${d.got/d.max*100}%`}}/></div><span className="num">{d.got}/{d.max}</span></div>)}</div>}
     {!cover&&c.why&&<p><b>核实情况</b>{c.why}</p>}{c.decision&&<p><b>评语</b>{c.decision}</p>}{c.ask&&<p><b>待核事项</b>{c.ask}</p>}{c.compare&&<p className="air-muted">{c.compare}</p>}
     {c.files.length>0&&<><p><b>成果文件与佐证材料</b></p><ul className="air-files">{c.files.map(f=><li key={f.id}><FileText size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>{f.filename}</strong><small className="num">{fileSize(f.size)}</small></span><a className="icon-button" href={attachmentUrl(f.id,true)} download={f.filename} aria-label={'下载 '+f.filename} title="下载"><Download size={16} strokeWidth={1.75} aria-hidden="true"/></a></li>)}</ul></>}
-   </section>}
+    </div>
+   </details>}
   </div>
  </Drawer>
  {/* 截图放大：复用对话里的图片预览（滚轮缩放、比例选择、Esc 关闭） */}

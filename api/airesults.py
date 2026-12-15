@@ -559,6 +559,8 @@ class AiResultsStore:
             db.execute("UPDATE airesults_submissions SET updated_at=%s WHERE id=%s", (_text(_now()), submission_id))
             updated = self._submission(db, submission_id)
         (self.root / submission_id / attachment_id).unlink(missing_ok=True)
+        for pdf in (False, True):
+            self.preview_store(attachment_id, pdf=pdf).unlink(missing_ok=True)
         return updated
 
     def open_attachment(self, user: dict[str, Any], attachment_id: str) -> tuple[dict[str, Any], Path]:
@@ -663,6 +665,28 @@ class AiResultsStore:
         if kind == "publish":
             return userids, f"{head}评审结果已发布，可以到 AI小组 的「AI成果共享」查看。\n{self.wecom.config.public_url}/"
         return userids, f"{head}将于 {_deadline(period)} 截止。你还有没提交的草稿或附件不全的提报，请在截止前补充并提交。\n{self._link()}"
+
+    def preview_store(self, attachment_id: str, *, pdf: bool = False) -> Path:
+        """分享 PPT 转好的逐页预览存在这里；附件不可变，按附件 id 存一份。"""
+        return self.root / ".previews" / f"{attachment_id}{'-pdf' if pdf else ''}.html"
+
+    def warm_deck_previews(self) -> None:
+        """把还没转过的分享 PPT 提前转好，第一次打开不用等。可以反复调用，不向外抛错。"""
+        from api.presentation_preview import warm
+
+        try:
+            with transaction(self.url) as db:
+                decks = db.execute("SELECT id,submission_id,filename FROM airesults_attachments WHERE role='deck' ORDER BY created_at DESC").fetchall()
+            for attachment_id, submission_id, filename in decks:
+                path = self.root / submission_id / attachment_id
+                pdf = filename.lower().endswith(".pdf")
+                if path.is_file():
+                    try:
+                        warm(path, self.preview_store(attachment_id, pdf=pdf), pdf=pdf)
+                    except Exception:  # 转换失败时打开预览会再试一次，这里不影响服务。
+                        continue
+        except (psycopg.Error, OSError):
+            pass
 
     def send_due_notifications(self) -> None:
         """发到期的期次通知。可以反复调用：每条只发一次；发送失败不记时间，下次再试；不向外抛错。"""
@@ -1305,7 +1329,7 @@ def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
         run(store.delete_submission, actor(request), str(submission_id))
 
     @router.put("/submissions/{submission_id}/attachments/{role}", status_code=201)
-    async def add_attachment(request: Request, submission_id: UUID, role: Literal["file", "proof", "deck"], filename: str):
+    async def add_attachment(request: Request, submission_id: UUID, role: Literal["file", "proof", "deck"], filename: str, background: BackgroundTasks):
         import asyncio
 
         user = actor(request)
@@ -1314,7 +1338,10 @@ def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
             if len(raw) + len(chunk) > FILE_LIMIT:
                 raise HTTPException(422, "单个文件不能超过 20 MB")
             raw.extend(chunk)
-        return await asyncio.to_thread(run, store.add_attachment, user, str(submission_id), role, filename, bytes(raw))
+        added = await asyncio.to_thread(run, store.add_attachment, user, str(submission_id), role, filename, bytes(raw))
+        if role == "deck":
+            background.add_task(store.warm_deck_previews)  # 传完马上在后台转好，第一次打开不用等
+        return added
 
     @router.delete("/submissions/{submission_id}/attachments/{attachment_id}")
     def remove_attachment(request: Request, submission_id: UUID, attachment_id: UUID):
@@ -1336,7 +1363,9 @@ def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
         found, path = run(store.open_attachment, actor(request), str(attachment_id))
         if reader is None and request.headers.get("sec-fetch-dest") in ("iframe", "document") and "Chromium" in request.headers.get("sec-ch-ua", ""):
             reader = "auto"
-        return run(render_preview, {"path": found["filename"], "version": 1}, path, embedded=True, reader=reader)
+        pdf = found["filename"].lower().endswith(".pdf") and reader == "pages"
+        cached = store.preview_store(found["id"], pdf=pdf) if found["role"] == "deck" else None
+        return run(render_preview, {"path": found["filename"], "version": 1}, path, embedded=True, reader=reader, store=cached)
 
     @router.get("/cases")
     def cases(request: Request, period: str | None = None, detail: bool = False):

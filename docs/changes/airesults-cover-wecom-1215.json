@@ -1,25 +1,32 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "AI成果共享概览的获奖封面不再依赖 :has() 和 inset：封面区域加 class 直接给深色底和最小高度，封面用上下左右四个方向撑满，兼容企业微信内置的较老浏览器内核。",
+  "summary": "AI成果共享：获奖封面不再依赖 :has() 和 inset，兼容企业微信内置浏览器；案例详情的评审信息默认收起，标题行显示分数与名次小卡片；分享 PPT 转好的逐页预览存盘，上传后和服务启动后在后台预先转好，第一次打开不用等；工作台入口加载时同时拉数据和首页代码，首页显示后空闲时预下载其余页面。",
   "modules": [
     "airesults"
   ],
   "files": [
+    "api/airesults.py",
+    "api/file_preview.py",
+    "api/main.py",
+    "api/presentation_preview.py",
+    "src/workbenches/AiresultsWorkbench.tsx",
     "src/workbenches/airesults.css",
+    "src/workbenches/airesultsCases.tsx",
     "src/workbenches/airesultsOverview.tsx"
   ],
   "consumers": [
     "src/workbenches/AiresultsWorkbench.tsx"
   ],
   "permissions": "不变。只改概览获奖封面的样式。",
-  "data": "不变。",
-  "lifecycle": "不变。",
+  "data": "新增预览存盘：数据目录 ai-results/.previews/<附件 id>.html，可随时删除，删了下次打开会重新转。删除附件时连带删除。",
+  "lifecycle": "服务启动后先在后台把未转过的分享 PPT 转好（最多同时 2 个转换，和打开预览共用）；上传 PPT 后同样在后台转。",
   "exits": "无新增退出路径。",
   "compatibility": "新版浏览器显示与原来一致；较老内核不再出现空白封面。",
-  "recovery": "回退到上一版本即可。",
+  "recovery": "回退到上一版本即可；预览存盘目录可直接删除。",
   "verification": {
     "api": [
+      "tests/test_airesults.py::test_import_publishes_case_library",
       "tests/test_airesults_ui.py::test_browser_airesults_submission"
     ],
     "node": [],
