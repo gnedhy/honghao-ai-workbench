@@ -111,10 +111,11 @@ export default function HomePrompts({mode,scopes,mcp,disabled,onSelect}:{mode:'�
       <span>{item.title}</span><ArrowUpRight size={14} aria-hidden="true"/></button>;};
   const label=<><RefreshCw size={14} aria-hidden="true" style={{transform:`rotate(${turns*180}deg)`}}/><span>换一批</span></>;
   return <div ref={root} className="home-prompts" role="group" aria-label="推荐问题" data-leaving={leaving||undefined}>
-    <div ref={measure} className="home-prompts__measure" aria-hidden="true">
+    {/* 量尺放在 0×0 的裁切容器里：照常量出每题宽度，但不撑出可横向滚动的区域，避免聚焦时整个会话区被横推 */}
+    <div className="home-prompts__ruler" aria-hidden="true"><div ref={measure} className="home-prompts__measure">
       {pool.map(item=><button key={item.title} type="button" tabIndex={-1}><span>{item.title}</span><ArrowUpRight size={14}/></button>)}
       <button type="button" tabIndex={-1} className="home-prompts__shuffle">{label}</button>
-    </div>
+    </div></div>
     {current&&<>
       <div className="home-prompts__row">{current.rows[0].map((index,order)=>chip(index,order))}</div>
       {(current.rows[1].length>0||pages.length>1)&&<div className="home-prompts__row">{current.rows[1].map((index,order)=>chip(index,current.rows[0].length+order))}
