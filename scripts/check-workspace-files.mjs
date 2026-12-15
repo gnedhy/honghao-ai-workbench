@@ -235,7 +235,7 @@ try{
    assert.equal(downloads,2);await page.unroute('**/api/ai-files/*/download');
    await nav();await page.getByRole('tab',{name:'工作',exact:true}).click();
    const projectMenu=page.locator('.composer__project-picker > div');await page.getByLabel('选择项目',{exact:true}).click();
-   const placeholder=projectMenu.getByRole('button',{name:'暂无可选项目',exact:true});await placeholder.waitFor();assert.equal(await placeholder.isDisabled(),true);assert.equal(await placeholder.getAttribute('aria-pressed'),'false');assert.equal(await placeholder.locator('svg').count(),0);
+   const placeholder=projectMenu.getByRole('button',{name:'暂无可选项目',exact:true});await placeholder.waitFor();await projectMenu.evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));assert.equal(await placeholder.isDisabled(),true);assert.equal(await placeholder.getAttribute('aria-pressed'),'false');assert.equal(await placeholder.locator('svg').count(),0);
    const projectBounds=await projectMenu.boundingBox(),optionBounds=await placeholder.boundingBox(),frame=await page.locator('.composer__project-picker').boundingBox();
    assert.ok(Math.abs(optionBounds.y-projectBounds.y-(projectBounds.y+projectBounds.height-optionBounds.y-optionBounds.height))<1);
    assert.ok(Math.abs(projectBounds.x-frame.x)<1);assert.ok(Math.abs(projectBounds.y-frame.y-frame.height-8)<1||Math.abs(frame.y-projectBounds.y-projectBounds.height-8)<1);

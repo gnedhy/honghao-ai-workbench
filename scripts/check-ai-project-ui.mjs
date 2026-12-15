@@ -580,8 +580,8 @@ try{
     assert.equal(await page.locator('.conversation-row').count(),1);assert.equal(await page.locator('.conversation-row').first().textContent(),'H05 standalone filter work');
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();assert.equal(await page.locator('.conversation-row').count(),1);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.keyboard.press('Escape');assert.equal(await page.locator('.sidebar-header-menu[open]').count(),0);
-    await page.getByRole('button',{name:'收起最近',exact:true}).click();assert.equal(await page.locator('.conversation-row').first().isVisible(),false);
-    await page.getByRole('button',{name:'展开最近',exact:true}).click();assert.equal(await page.locator('.conversation-row').first().isVisible(),true);
+    await page.getByRole('button',{name:'收起最近',exact:true}).click();await page.locator('.conversation-row').first().waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'展开最近',exact:true}).click();await page.locator('.conversation-row').first().waitFor({state:'visible'});
     await page.getByRole('button',{name:'在H05 sidebar A中新建会话',exact:true}).click();await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).waitFor();
     await page.getByRole('button',{name:'开启新聊天',exact:true}).click();assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');
     await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByLabel('选择项目',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).count(),0);
