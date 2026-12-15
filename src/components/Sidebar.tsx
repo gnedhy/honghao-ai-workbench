@@ -1,14 +1,14 @@
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
-import {sectionNavigation,workbenchPages,procurementNavigationPage} from "../workbenchRegistry";
-import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
+import {sectionNavigation,workbenchPages,workbenches,procurementNavigationPage} from "../workbenchRegistry";
+import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, type ComponentType, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
 import {Drawer} from './Drawer';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
-import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, type ResearchPage, type SalesPage, type Conversation, type CurrentUser, type ModuleVisibility, type ProcurementPage, type Project, type RuntimeEnvironment, type Section, type WorkbenchId } from "../types";
+import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, AIRESULTS_PAGE_LABELS, type ResearchPage, type SalesPage, type AiresultsPage, type Conversation, type CurrentUser, type ModuleVisibility, type ProcurementPage, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchStatus } from "../types";
 
 type SidebarProps = {
   loadHelpContent:(url:string)=>Promise<typeof import("./helpContent.json")>;
@@ -30,6 +30,11 @@ type SidebarProps = {
   openedWorkbenchId: WorkbenchId | null;
   salesPage: SalesPage;
   onSalesPageChange: (page: SalesPage) => void;
+  airesultsPage: AiresultsPage;
+  onAiresultsPageChange: (page: AiresultsPage) => void;
+  workbenchStatuses: WorkbenchStatus[];
+  /** 切换到另一个工作台；null 回工作台首页。 */
+  onWorkbenchSwitch: (id: WorkbenchId | null) => void;
   researchPage: ResearchPage;
   onResearchPageChange: (page: ResearchPage) => void;
   procurementPage: ProcurementPage;
@@ -75,6 +80,10 @@ export function Sidebar({loadHelpContent,
   openedWorkbenchId,
   salesPage,
   onSalesPageChange,
+  airesultsPage,
+  onAiresultsPageChange,
+  workbenchStatuses,
+  onWorkbenchSwitch,
   researchPage,
   onResearchPageChange,
   procurementPage,
@@ -176,6 +185,25 @@ export function Sidebar({loadHelpContent,
     return <SidebarGroup title={title}>{pages.map(({id,icon})=>navLink(labels[id],icon,current===id,()=>{select(id);onMobileClose();},true))}</SidebarGroup>;
   }
 
+  // 进入 AI成果共享 后：「工作台」行右侧是工作台切换，下面挂本工作台的页面；只有当前页面有选中态。提报管理只给评审人和管理员。
+  const airesultsOpen=activeSection==='workbench'&&openedWorkbenchId==='airesults'&&!skillsOpen&&!fileLibraryOpen;
+  const airesultsNav=(label:string,Icon:LucideIcon)=>{
+    const switchable=workbenches.filter(item=>workbenchStatuses.some(status=>status.id===item.id&&status.mode==='active'));
+    const pages=workbenchPages.airesults.filter(page=>page.id!=='manage'||currentUser.is_system_admin||(currentUser.scope_levels.airesults??0)>=3);
+    return <>
+      <div className="air-wbrow">
+        <button type="button" className="nav-row" aria-current="true" onClick={()=>{onWorkbenchSwitch(null);onMobileClose();}}><Icon size={18} strokeWidth={1.75} aria-hidden="true"/><span>{label}</span></button>
+        <WorkbenchOptionMenu side="right" label="切换工作台" value="airesults" className="ai-project-menu air-wbswitch"
+          display={<><span className="air-wbswitch__name" title="AI成果共享">AI成果共享</span><span className="air-wbswitch__caret"><ChevronDown size={14} strokeWidth={1.75} aria-hidden="true"/></span></>}
+          header={<div className="air-wbswitch__head">切换工作台</div>}
+          options={[...[...switchable].sort((a,b)=>Number(b.id==='airesults')-Number(a.id==='airesults')).map(item=>{const ItemIcon=item.icon;return {value:item.id as string,label:item.title,description:item.department,icon:<ItemIcon size={16} strokeWidth={1.75}/>};}),
+            {value:'all',label:'全部工作台',icon:<PanelsTopLeft size={16} strokeWidth={1.75}/>}]}
+          onSelect={value=>{if(value!=='airesults'){onWorkbenchSwitch(value==='all'?null:value as WorkbenchId);onMobileClose();}}}/>
+      </div>
+      <div className="air-subnav-a air-subnav-a--tight" role="group" aria-label="AI成果共享">{pages.map(({id,icon:PageIcon})=><button key={id} type="button" className={'workbench-page-row'+(airesultsPage===id?' is-active':'')} aria-current={airesultsPage===id?'page':undefined} onClick={()=>{onAiresultsPageChange(id);onMobileClose();}}><PageIcon size={16} strokeWidth={airesultsPage===id?2:1.75} aria-hidden="true"/><span>{AIRESULTS_PAGE_LABELS[id]}</span></button>)}</div>
+    </>;
+  };
+
   const recentConversations = conversations.filter(row=>!row.archived).reverse();
   const pinnedConversations = recentConversations.filter(row=>row.pinned);
   // 已在「项目」下列出的会话不在「最近」重复；项目不可见（已移除或无权限）时仍留在这里。
@@ -227,6 +255,7 @@ export function Sidebar({loadHelpContent,
         <nav className="primary-nav" aria-label="主要导航">
           {navItems.map(({id,label,icon})=><Fragment key={id}>
             {id==='knowledge'?(enabledModules.knowledge||enabledModules.library)&&navLink('资料库',icon,fileLibraryOpen||!skillsOpen&&activeSection==='knowledge',onLibraryOpen)
+            :id==='workbench'&&airesultsOpen?enabledModules[id]&&airesultsNav(label,icon)
             :enabledModules[id]&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id&&id!=='chat',()=>id==='chat'?onNewConversation():selectSection(id))}
             {id==='chat'&&(enabledModules.skills||enabledModules.mcp)&&onSkillsOpen&&navLink('插件',Puzzle,Boolean(skillsOpen),onSkillsOpen)}
           </Fragment>)}

@@ -17,7 +17,7 @@ export type ModuleStatus = {
 
 export type AccessLevel = 2 | 3 | 4;
 
-export type AccessScope = "management" | "procurement" | "research" | "sales" | "knowledge" | "tasks" | "library" | "plugins" | "skills" | "mcp" | "crm" | "mes";
+export type AccessScope = "management" | "procurement" | "research" | "sales" | "airesults" | "knowledge" | "tasks" | "library" | "plugins" | "skills" | "mcp" | "crm" | "mes";
 
 export type AIUsageTotals = {cost_cny: number | string; input_tokens: number; cached_tokens: number; output_tokens: number; total_tokens: number; pending_cny: number | string; requests: number};
 export type AIAdminUsage = {month: string; totals: AIUsageTotals; users: (AIUsageTotals & {owner_id: string; display_name: string; department: string; monthly_cny: number | string | null})[]; departments: (AIUsageTotals & {department: string})[]};
@@ -104,7 +104,7 @@ export type AuditEvent = {
   actor_name: string | null;
 };
 
-export type WorkbenchId = "management" | "procurement" | "research" | "sales";
+export type WorkbenchId = "management" | "procurement" | "research" | "sales" | "airesults";
 
 export type ProcurementPage = "dashboard" | "updates" | "materials" | "distribution" | "history" | "batches";
 
@@ -462,6 +462,8 @@ export type ResearchMaterialDetail = Pick<ProcurementMaterialDetail, "material" 
 
 export type SalesPage = "dashboard" | "calculate" | "estimator" | "quotes";
 export const SALES_PAGE_LABELS: Record<SalesPage,string> = {dashboard:"销售看板",calculate:"产品报价",estimator:"测算工具",quotes:"报价历史"};
+export type AiresultsPage = "overview" | "cases" | "submit" | "manage";
+export const AIRESULTS_PAGE_LABELS: Record<AiresultsPage,string> = {overview:"概览",cases:"案例库",submit:"我的提报",manage:"提报管理"};
 export type NewsItem = { title: string; source: string; url: string; published_at: string };
 export type NewsData = { items: NewsItem[]; total: number; page: number; page_size: number; updated_at: string | null; delayed: boolean; sources: { name: string; status: 'ok' | 'pending' | 'delayed'; last_success: string | null }[] };
 export type PersonalizationSettings = {revision:number; memory_enabled:boolean; instructions:string; updated_at:string|null; memory_count:number; legacy_memory_count:number};

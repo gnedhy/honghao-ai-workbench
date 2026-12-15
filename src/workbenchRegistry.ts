@@ -1,5 +1,5 @@
-import {ChartNoAxesCombined,Boxes,FlaskConical,BadgeDollarSign,PenLine,LibraryBig,WandSparkles,PanelsTopLeft,FolderKanban,LayoutDashboard,Database,Columns2,PackageCheck,Coins,Calculator,Sigma,FileText} from "lucide-react";
-import {PROCUREMENT_PAGE_LABELS,RESEARCH_PAGE_LABELS,SALES_PAGE_LABELS,type WorkbenchId,type ProcurementPage,type ResearchPage,type SalesPage} from "./types";
+import {Trophy, Library, ClipboardList, ChartNoAxesCombined,Boxes,FlaskConical,BadgeDollarSign,PenLine,LibraryBig,WandSparkles,PanelsTopLeft,FolderKanban,LayoutDashboard,Database,Columns2,PackageCheck,Coins,Calculator,Sigma,FileText} from "lucide-react";
+import {PROCUREMENT_PAGE_LABELS,RESEARCH_PAGE_LABELS,SALES_PAGE_LABELS,AIRESULTS_PAGE_LABELS,type WorkbenchId,type ProcurementPage,type ResearchPage,type SalesPage,type AiresultsPage} from "./types";
 export const sectionNavigation=[
  {id:"chat",label:"新聊天",description:"对话、工作模式及会话侧栏",icon:PenLine},
  {id:"knowledge",label:"知识库",description:"个人与公共知识内容",icon:LibraryBig},
@@ -52,17 +52,29 @@ export const workbenches = [
     source: "研发产品成本、采购原料价格与报价参数",
     output: "可追溯的产品报价参考与测算记录",
   },
+  {
+    id: "airesults",
+    department: "AI小组",
+    title: "AI成果共享",
+    summary: "每月提报 AI 成果，评审定档后进入案例库，供全员查阅和借鉴。",
+    icon: Trophy,
+
+    modules: ["成果提报", "案例库", "提报管理"],
+    source: "员工提报的成果、佐证材料与评审结果",
+    output: "按期次公布的获奖名单与可借鉴的案例",
+  },
 ] as const;
 export type WorkbenchDefinition=(typeof workbenches)[number];
 export const workbenchPages={
  procurement:[{id:"dashboard",icon:LayoutDashboard},{id:"materials",icon:Database},{id:"distribution",icon:Columns2},{id:"batches",icon:PackageCheck}],
  research:[{id:"dashboard",icon:LayoutDashboard},{id:"materials",icon:Coins},{id:"products",icon:Database},{id:"formulas",icon:Columns2},{id:"history",icon:PackageCheck}],
  sales:[{id:"dashboard",icon:LayoutDashboard},{id:"calculate",icon:Calculator},{id:"estimator",icon:Sigma},{id:"quotes",icon:FileText}],
+ airesults:[{id:"overview",icon:LayoutDashboard},{id:"cases",icon:Library},{id:"submit",icon:PenLine},{id:"manage",icon:ClipboardList}],
 } as const;
-export const workbenchLabels={management:"总经办工作台",procurement:"采购工作台",research:"研发工作台",sales:"销售工作台"} as const;
+export const workbenchLabels={management:"总经办工作台",procurement:"采购工作台",research:"研发工作台",sales:"销售工作台",airesults:"AI成果共享"} as const;
 export const workbenchSettings=workbenches.map(item=>({id:item.id,label:workbenchLabels[item.id],description:item.id==="management"?"成本经营分析":item.title}));
 export function procurementNavigationPage(page:ProcurementPage) {return page==="updates"?"materials":page==="history"?"batches":page;}
-export function workbenchContext(id:WorkbenchId,pages:{procurement:ProcurementPage;research:ResearchPage;sales:SalesPage}) {
- const label=id==="procurement"?PROCUREMENT_PAGE_LABELS[pages.procurement]:id==="research"?RESEARCH_PAGE_LABELS[pages.research]:id==="sales"?SALES_PAGE_LABELS[pages.sales]:null;
+export function workbenchContext(id:WorkbenchId,pages:{procurement:ProcurementPage;research:ResearchPage;sales:SalesPage;airesults:AiresultsPage}) {
+ const label=id==="procurement"?PROCUREMENT_PAGE_LABELS[pages.procurement]:id==="research"?RESEARCH_PAGE_LABELS[pages.research]:id==="sales"?SALES_PAGE_LABELS[pages.sales]:id==="airesults"?AIRESULTS_PAGE_LABELS[pages.airesults]:null;
  return `${workbenches.find(item=>item.id===id)?.title??"工作台"}${label?` / ${label}`:""}`;
 }

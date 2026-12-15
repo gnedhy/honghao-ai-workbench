@@ -1890,3 +1890,7 @@ dialog.settings-dialog:not([open]) { display: none; }
 .task-detail-objective + .message-body, .task-detail-objective ~ * .message-body { position: relative; }
 .task-panel-detail .task-detail-objective ~ .message-body .message-body__actions,
 .task-panel-detail .task-detail-objective ~ * .message-body__actions { position: absolute; top: calc(-1 * var(--control-sm)); right: 0; margin: 0; }
+/* 工作台首页：每个工作台一张卡片，整页滚动 */
+.workspace-layout--workbench.is-card-home { display: block; width: 100%; height: calc(100% - 62px); min-height: 0; margin: 0; overflow-y: auto; border: 0; border-radius: 0; background: transparent; }
+.workbench-cards { display: grid; gap: var(--space-4); padding-bottom: var(--space-8); }
+.workbench-cards .air-page { padding-bottom: 0; }

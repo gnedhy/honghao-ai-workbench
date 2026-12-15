@@ -10,7 +10,9 @@ from time import perf_counter
 
 import psycopg
 from openpyxl import load_workbook
+from PIL import Image
 
+from api.airesults import AiResultsStore
 from api.postgres import transaction
 from api.procurement import ProcurementStore
 from api.research import ResearchStore, capture, evaluate, packed
@@ -18,12 +20,30 @@ from api.sales_calculator import CalculatorStore, Evaluation
 from tests.test_sales import sales
 
 
-def test_critical_store_performance(sales, monkeypatch):
+def seed_case_library(store, folder, count):
+    """一期已发布的案例库：count 项成果，每项一张佐证截图。"""
+    folder.mkdir()
+    Image.new('RGB', (8, 8), 'white').save(folder / 'shot.png', 'PNG')
+    kinds = ('skill', 'automation', 'app', 'knowledge', 'agent')
+    cases = [dict(seq=index + 1, owner_name=f'合成提报人{index % 40}', department=f'合成部门{index % 12}', department_path=f'合成中心 / 合成部门{index % 12}',
+                  name=f'合成成果 C{index:05d}', main_kind=kinds[index % 5], sub_kinds=[kinds[(index + 1) % 5]], rank=index + 1, score=90 - index / 10,
+                  tier=index % 10 + 1 if index % 10 < 3 else None, recommended=index % 7 == 0, reuse_scope='department',
+                  problem='原来手工整理，每次半小时。', usage='上传原表后自动生成。', effect='节省时间、提升效率',
+                  before_text='手工整理', after_text='自动生成', effect_text='每周省两小时', method_text='固定步骤', rubric=['实际成效 30/35'],
+                  review_comment='合成评语', pictures=[dict(src='shot.png', label=f'运行截图 {index}.png')]) for index in range(count)]
+    period = dict(id='2026-11', opens_at='2026-11-01T00:00', closes_at='2026-11-20T23:59', review_started_at='2026-11-24T09:00', published_at='2026-11-27T11:00')
+    assert store.import_period(dict(period=period, cases=cases), folder, apply=True)['cases'] == count
+
+
+def test_critical_store_performance(sales, monkeypatch, tmp_path):
     policy = json.loads(Path('scripts/performance-budgets.json').read_text(encoding='utf-8'))
     fixture, limits = policy['fixture'], policy['limits']
     assert fixture['apiSamples'] == 9 and fixture['apiProducts'] == 200 and fixture['apiMaterials'] == 2000 and fixture['apiHistoryPerProduct'] == 20
-    assert fixture['apiFormulaLines'] == 12 and fixture['apiCalculatorPanels'] == 12
+    assert fixture['apiFormulaLines'] == 12 and fixture['apiCalculatorPanels'] == 12 and fixture['airesultsCases'] == 200
     settings, _, sales_store, actor = sales
+    airesults_store = AiResultsStore(settings.database_url, settings.data_dir)
+    seed_case_library(airesults_store, tmp_path / 'airesults-pictures', fixture['airesultsCases'])
+    reviewer = dict(actor, disabled_workbenches=[])
     with transaction(settings.database_url, write=True) as db:
         db.execute('DELETE FROM research_cost_records')
         db.execute('DELETE FROM research_formulas')
@@ -93,6 +113,8 @@ def test_critical_store_performance(sales, monkeypatch):
         'calculator': lambda: CalculatorStore(sales_store).evaluate(evaluation, actor),
         'researchExport': lambda: ResearchStore(settings.database_url).export_costs(),
         'researchRecalculation': lambda: ResearchStore(settings.database_url).process_events(),
+        # 案例库页面一次读回全部成果和详情，与前端 loadAir 的请求一致。
+        'airesultsCases': lambda: airesults_store.cases(reviewer, None, True),
     }
     metrics, samples = {}, {}
     for name, operation in operations.items():
@@ -125,6 +147,10 @@ def test_critical_store_performance(sales, monkeypatch):
                     assert book['合成负责人'].max_row >= fixture['apiProducts'] * fixture['apiFormulaLines']
                 finally:
                     book.close()
+            elif name == 'airesultsCases':
+                assert len(result['items']) == fixture['airesultsCases'] and result['periods'][0]['cases'] == fixture['airesultsCases']
+                assert result['items'][0]['code'] == '2026-11-001' and result['items'][0]['score'] == 90.0
+                assert all(len(row['pictures']) == 1 and row['usage'] and row['rubric'] for row in result['items'])
             else:
                 assert result == 1
                 with transaction(settings.database_url) as db:

@@ -67,6 +67,7 @@ def test_unassigned_user_has_no_workbench_viewer_can_enter_and_system_admin_sees
         "procurement",
         "research",
         "sales",
+        "airesults",
     ]
 
 
@@ -320,10 +321,10 @@ def test_workbench_switches_pause_only_the_target_and_restore_its_level(tmp_path
                 login()
             assert client.get(bench).status_code == 200
             assert client.get("/api/me").json()["scope_levels"] == target["scope_levels"]
-        all_scopes = ["management","procurement","research","sales"]
+        all_scopes = ["management","procurement","research","sales","airesults"]
         assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":all_scopes}).status_code == 200
         assert admin.get("/api/workbenches").json() == []
-        for scope in all_scopes[1:]:
+        for scope in all_scopes[1:4]:
             assert admin.get(f"/api/workbenches/{scope}/overview").status_code == 403
         assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":[]}).status_code == 200
         assert admin.get("/api/admin/module-settings").json() == base

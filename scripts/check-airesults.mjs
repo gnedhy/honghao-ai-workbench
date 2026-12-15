@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
+import { chromium } from 'playwright';
+import { mkdirSync, writeFileSync } from 'node:fs';
+
+// AI成果共享在真实应用里的提报流程。只连 pytest 提供的隔离接口，不走默认端口，也不代理到正式环境。
+const api = new URL(process.env.AIR_TEST_API ?? '');
+assert.equal(api.hostname, '127.0.0.1');
+assert.ok(api.port && api.port !== '8000');
+assert.ok(process.env.AIR_TEST_PASSWORD && process.env.AIR_TEST_PNG);
+const base = '/api/workbenches/airesults';
+const output = '.scratch/airesults-ui/browser';
+mkdirSync(output, { recursive: true });
+const png = Buffer.from(process.env.AIR_TEST_PNG, 'base64');
+const fields = {
+  name: '研发领料单生成',
+  problem: '原来按 RD 号手工做领料单，每次 40 分钟；现在说一句话，2 分钟生成。',
+  usage: '在 AI 助手里给出 RD 号，核对生成的领料单后导出。',
+};
+
+const server = await createServer({ configFile: false, logLevel: 'silent', optimizeDeps: { entries: ['index.html'] }, cacheDir: '.scratch/airesults-ui/vite-cache', plugins: [react(), {
+  name: 'airesults-isolated-app',
+  configureServer(instance) { instance.middlewares.use(async (req, res, next) => {
+    const path = req.url.split('?')[0];
+    if (req.method === 'GET' && path === '/api/conversations/activity') return next();
+    if (path.startsWith('/api/')) { res.statusCode = 503; res.end('Isolated interception required'); return; }
+    if (path !== '/air-app') return next();
+    res.setHeader('Content-Type', 'text/html');
+    res.end(await instance.transformIndexHtml(path, '<html><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>'));
+  }); },
+}], server: { watch: null, host: '127.0.0.1', port: 0, hmr: false, proxy: { '/api/conversations/activity': api.origin } } });
+
+let browser;
+const evidence = [];
+try {
+  await server.listen();
+  // 先把应用和申报表编译好，页面等待时间不算在首次编译上。
+  for (const file of ['/src/main.tsx', '/src/workbenches/AiresultsWorkbench.tsx', '/src/workbenches/airesultsSubmit.tsx']) await server.warmupRequest(file);
+  await server.waitForRequestsIdle();
+  browser = await chromium.launch({ headless: true });
+  const origin = server.resolvedUrls.local[0];
+
+  async function run(name, username, check) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const page = await context.newPage(); page.setDefaultTimeout(20000);
+    const errors = [], network = [], writes = []; let closing = false;
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (message.type() === 'error') network.push(message.text()); });
+    page.on('response', response => { if (response.status() >= 400) network.push(`${response.status()} ${new URL(response.url()).pathname}`); });
+    const send = async (path, data) => { const r = await context.request.post(new URL(path, api).href, { data }); assert.equal(r.status(), 200, await r.text()); return r.json(); };
+    const get = async path => { const r = await context.request.get(new URL(path, api).href); assert.equal(r.status(), 200, await r.text()); return r.json(); };
+    assert.equal((await get('/api/health')).environment, 'test');
+    const user = await send('/api/login', { username, password: process.env.AIR_TEST_PASSWORD });
+    await page.route('**/*', async route => {
+      try {
+        const req = route.request(), url = new URL(req.url());
+        assert.equal(url.origin, new URL(origin).origin);
+        if (!url.pathname.startsWith('/api/')) return route.continue();
+        // 活动流要一直开着，交给开发服务器转发；其余请求原样转到隔离接口。
+        if (req.method() === 'GET' && url.pathname === '/api/conversations/activity') return route.continue();
+        if (req.method() !== 'GET' && url.pathname.startsWith(base)) writes.push(`${req.method()} ${url.pathname.slice(base.length)}`);
+        return route.fulfill({ response: await route.fetch({ url: new URL(url.pathname + url.search, api).href, headers: { ...req.headers(), origin: api.origin } }) });
+      } catch (error) { if (!closing) errors.push(error.message); }
+    });
+    try {
+      // 提报链接和二维码用的就是这个参数。
+      await page.goto(origin + 'air-app?go=ai-results-submit');
+      await check({ page, get, user, writes });
+      assert.deepEqual(errors, []);
+      await page.screenshot({ path: `${output}/${name}.png`, fullPage: true });
+      evidence.push({ name, status: 'passed', writes: writes.length });
+    } catch (error) {
+      await page.screenshot({ path: `${output}/${name}-failed.png`, fullPage: true }).catch(() => {});
+      writeFileSync(`${output}/${name}-failed.txt`, await page.locator('body').innerText().catch(() => ''));
+      writeFileSync(`${output}/${name}-failed-diagnostics.json`, JSON.stringify({ errors, network, writes }, null, 2));
+      throw error;
+    } finally { closing = true; await context.close(); }
+  }
+
+  // 侧栏里 AI成果共享 的页面按钮在「工作台」一行下面的分组里。
+  const sidebarPage = (page, label) => page.getByRole('group', { name: 'AI成果共享', exact: true }).getByRole('button', { name: label, exact: true });
+  const menu = (page, label) => page.locator('details').filter({ has: page.locator(`summary[aria-label="${label}"]`) });
+  async function choose(page, label, option) {
+    await menu(page, label).locator('summary').click();
+    await menu(page, label).getByRole('button', { name: option, exact: true }).click();
+    assert.ok((await menu(page, label).locator('summary').innerText()).includes(option));
+  }
+  const attach = (page, label, name) => page.locator('.air-field').filter({ hasText: label }).locator('input[type=file]').setInputFiles({ name, mimeType: 'image/png', buffer: png });
+
+  await run('member-lands-on-form-saves-draft-and-submits', 'air-member', async ({ page, get, user, writes }) => {
+    assert.equal(user.scope_levels.airesults, 2);
+    const state = await get(base + '/state');
+    assert.equal(state.period.stage, 'collecting');
+    // 从提报链接进来：直接是空白申报表。
+    await page.getByRole('heading', { name: 'AI成果申报表', exact: true }).waitFor();
+    assert.equal(await sidebarPage(page, '我的提报').getAttribute('aria-current'), 'page');
+    const name = page.getByRole('textbox', { name: '成果名称' });
+    assert.equal(await name.inputValue(), '');
+    assert.deepEqual((await get(base + '/submissions/mine')).current, []);
+
+    await name.fill(fields.name);
+    const kind = page.getByRole('checkbox', { name: new RegExp('^' + state.kinds.skill) });
+    await kind.press('Space'); assert.ok(await kind.isChecked());
+    await page.getByRole('textbox', { name: /成果解决了什么工作问题/ }).fill(fields.problem);
+    await page.getByRole('textbox', { name: /成果如何使用/ }).fill(fields.usage);
+    await choose(page, '成果取得了哪些效果？', state.effects[0]);
+    await choose(page, '成果目前的复用范围是什么？', state.reuse_scopes.department);
+    await attach(page, '请提供成果文件', '领料单流程.png');
+    await attach(page, '请提供成果佐证材料', '运行截图.png');
+    await page.getByRole('button', { name: '移除 领料单流程.png', exact: true }).waitFor();
+    await page.getByRole('button', { name: '移除 运行截图.png', exact: true }).waitFor();
+    assert.deepEqual(writes, [], '填写和选文件不写入，存草稿时才保存');
+
+    // 存草稿：回到「我的提报」，这一项是草稿，文字和两类附件都已保存。
+    await page.getByRole('button', { name: '存草稿', exact: true }).click();
+    const current = page.getByRole('region', { name: /^本期提报/ });
+    const row = current.getByRole('button', { name: new RegExp(fields.name) });
+    await row.waitFor();
+    assert.ok((await row.innerText()).includes('草稿') && (await row.innerText()).includes('填好了，还没提交'));
+    const [draft] = (await get(base + '/submissions/mine')).current;
+    assert.deepEqual([draft.status, draft.code, draft.name, draft.kinds, draft.problem, draft.usage, draft.effect, draft.reuse_scope, draft.missing],
+      ['draft', null, fields.name, ['skill'], fields.problem, fields.usage, state.effects[0], 'department', []]);
+    assert.deepEqual(draft.attachments.map(item => [item.role, item.filename, item.image]).sort(), [['file', '领料单流程.png', true], ['proof', '运行截图.png', true]]);
+
+    // 从草稿继续填写，再提交。
+    await row.click();
+    await page.getByRole('dialog').getByRole('button', { name: '继续填写', exact: true }).click();
+    await page.getByRole('heading', { name: '继续填写', exact: true }).waitFor();
+    assert.equal(await page.getByRole('textbox', { name: '成果名称' }).inputValue(), fields.name);
+    await page.getByRole('button', { name: '提交', exact: true }).click();
+    const code = state.period.id + '-001';
+    const banner = page.getByRole('status').filter({ hasText: `已提交「${fields.name}」` });
+    await banner.waitFor();
+    assert.ok((await banner.innerText()).includes(code));
+    const submittedRow = current.getByRole('button', { name: new RegExp(fields.name) });
+    await submittedRow.waitFor();
+    assert.ok((await submittedRow.innerText()).includes('已提交') && (await submittedRow.innerText()).includes(code));
+    const mine = (await get(base + '/submissions/mine')).current;
+    assert.deepEqual(mine.map(item => [item.id, item.status, item.code, item.attachments.length]), [[draft.id, 'submitted', code, 2]]);
+    assert.equal(writes.filter(item => item === 'POST /submissions').length, 1, '草稿和提交是同一项提报');
+  });
+
+  await run('manage-page-only-in-reviewer-sidebar', 'air-member', async ({ page, user }) => {
+    assert.equal(user.scope_levels.airesults, 2);
+    await sidebarPage(page, '我的提报').waitFor();
+    await sidebarPage(page, '案例库').waitFor();
+    assert.equal(await sidebarPage(page, '提报管理').count(), 0);
+    // 换成评审人再进一次：多出「提报管理」。
+    const login = await page.context().request.post(new URL('/api/login', api).href, { data: { username: 'air-reviewer', password: process.env.AIR_TEST_PASSWORD } });
+    assert.equal(login.status(), 200); assert.equal((await login.json()).scope_levels.airesults, 3);
+    await page.reload();
+    await sidebarPage(page, '我的提报').waitFor();
+    await sidebarPage(page, '提报管理').waitFor();
+  });
+
+  writeFileSync('.scratch/airesults-ui/browser-results.json', JSON.stringify(evidence, null, 2));
+  process.stdout.write(JSON.stringify(evidence));
+} finally { await browser?.close(); await server.close(); }

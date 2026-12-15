@@ -28,7 +28,18 @@
     "module.mode.active": "启用功能模块",
     "workbench.mode.off": "关闭工作台",
     "workbench.mode.prototype": "切换工作台为原型",
-    "workbench.mode.active": "启用工作台"
+    "workbench.mode.active": "启用工作台",
+    "airesults.period.created": "新建 AI成果 期次",
+    "airesults.period.updated": "修改 AI成果 期次设置",
+    "airesults.period.review_started": "开始 AI成果 评审",
+    "airesults.period.published": "发布 AI成果 评审结果",
+    "airesults.period.share_updated": "调整共享会安排",
+    "airesults.period.imported": "导入 AI成果 期次",
+    "airesults.submission.submitted": "提交 AI成果 提报",
+    "airesults.submission.withdrawn": "撤回 AI成果 提报",
+    "airesults.case.recommended": "推荐成果",
+    "airesults.case.unrecommended": "取消推荐成果",
+    "airesults.followup.reminded": "发 AI成果 催报提醒"
   },
   "categories": [
     {
@@ -62,6 +73,8 @@
     "field": "历史字段策略",
     "session": "登录会话",
     "module": "功能模块",
-    "workbench": "工作台"
+    "workbench": "工作台",
+    "period": "AI成果期次",
+    "submission": "AI成果提报"
   }
 }

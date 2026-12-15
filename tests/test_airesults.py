@@ -1,0 +1,370 @@
+import io
+import json
+import zipfile
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+from PIL import Image
+
+from api import airesults, postgres, wecom
+from api.cli import main as cli
+from api.main import create_app
+from api.settings import Settings
+from api.workbenches import default_workbench_modes
+from tests.helpers import authenticated_client
+from tests.test_wecom_directory import FakeWeCom, wecom_login
+
+BASE = "/api/workbenches/airesults"
+FIELDS = {"name": "研发领料单生成", "kinds": ["automation", "skill"], "problem": "原来按 RD 手工做领料单，每次 40 分钟；现在 2 分钟。",
+          "usage": "在 WorkBuddy 里说一句话并给出 RD 号。", "effect": "节省时间、提升效率", "reuse_scope": "department"}
+
+
+def picture() -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", (8, 8), "white").save(output, "PNG")
+    return output.getvalue()
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """可拨动的时钟：期次阶段只看时间。"""
+    state = {"now": datetime(2026, 12, 10, 2, 0, tzinfo=UTC)}
+    monkeypatch.setattr(airesults, "_now", lambda: state["now"])
+    return state
+
+
+@pytest.fixture
+def settings(tmp_path):
+    return Settings.from_data_dir(tmp_path / "data", workbench_modes=dict(default_workbench_modes(), airesults="active"))
+
+
+def member(admin, settings, username, level, name=None):
+    created = admin.post("/api/users", json={"username": username, "display_name": name or username, "scope_levels": {"airesults": level} if level else {}})
+    assert created.status_code == 201, created.text
+    client = TestClient(create_app(settings))
+    assert client.post("/api/login", json={"username": username, "password": "123456"}).status_code == 200
+    return client
+
+
+def upload(client, submission_id, role, name="截图.png", content=None):
+    return client.put(f"{BASE}/submissions/{submission_id}/attachments/{role}", params={"filename": name}, content=content or picture())
+
+
+def test_stays_closed_until_enabled(tmp_path):
+    with authenticated_client(Settings.from_data_dir(tmp_path / "data")) as admin:
+        assert {"id": "airesults", "mode": "off"} in admin.get("/api/workbenches").json()
+        assert admin.get(f"{BASE}/state").status_code == 404
+
+
+def test_submission_lifecycle(settings, clock):
+    with authenticated_client(settings) as admin:
+        staff = member(admin, settings, "liang", 2, "梁秋敏")
+        other = member(admin, settings, "huang", 2)
+        outsider = member(admin, settings, "nobody", 0)
+        assert outsider.get(f"{BASE}/state").status_code == 403
+        # 没有期次时不能提报；只有管理员能建期次。
+        assert staff.post(f"{BASE}/submissions", json={}).status_code == 409
+        assert staff.post(f"{BASE}/periods").status_code == 403
+        period = admin.post(f"{BASE}/periods").json()
+        assert (period["id"], period["stage"], period["closing_soon"]) == ("2026-12", "collecting", False)
+        assert period["closes_at"] == "2026-12-20T15:59:00+00:00"
+        assert staff.get(f"{BASE}/state").json()["period"]["id"] == "2026-12"
+
+        # 草稿可以不完整；提交前要补齐必填项和两类附件。
+        draft = staff.post(f"{BASE}/submissions", json={"name": "研发领料单生成"}).json()
+        assert draft["status"] == "draft" and draft["code"] is None and draft["owner_name"] == "梁秋敏"
+        assert draft["missing"] == ["AI成果类型", "成果解决了什么工作问题", "成果如何使用", "成果取得了哪些效果", "成果目前的复用范围", "成果文件", "成果佐证材料"]
+        path = f"{BASE}/submissions/{draft['id']}"
+        assert staff.post(f"{path}/submit").status_code == 422
+        assert staff.patch(path, json={"kinds": ["wrong"]}).status_code == 422
+        assert staff.patch(path, json=FIELDS).json()["kinds"] == ["skill", "automation"]
+        package = io.BytesIO()
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("SKILL.md", "# 领料单")
+        assert upload(staff, draft["id"], "file", "领料单技能.zip", package.getvalue()).status_code == 201
+        assert upload(staff, draft["id"], "proof", "run.exe", b"MZ").status_code == 422
+        assert upload(staff, draft["id"], "proof", "伪装.png", b"not a picture").status_code == 422
+        shot = upload(staff, draft["id"], "proof").json()
+        assert shot["image"] and shot["content_type"] == "image/png"
+        # 别人的提报既看不到也改不了。
+        assert other.get(path).status_code == 404 and other.patch(path, json={"name": "x"}).status_code == 404
+        assert upload(other, draft["id"], "proof").status_code == 404
+        assert other.get(f"{BASE}/attachments/{shot['id']}").status_code == 404
+
+        submitted = staff.post(f"{path}/submit").json()
+        assert (submitted["status"], submitted["code"], submitted["missing"]) == ("submitted", "2026-12-001", [])
+        # 截止前可以改，但不能改成不完整，也不能删掉最后一个附件。
+        assert staff.patch(path, json={"name": "研发领料单自动生成"}).json()["name"] == "研发领料单自动生成"
+        assert staff.patch(path, json={"problem": " "}).status_code == 422
+        assert staff.delete(f"{path}/attachments/{shot['id']}").status_code == 409
+        assert staff.delete(path).status_code == 409
+        # 撤回变回草稿，编号保留；再提交沿用。
+        assert staff.post(f"{path}/withdraw").json()["status"] == "draft"
+        assert staff.post(f"{path}/submit").json()["code"] == "2026-12-001"
+        second = other.post(f"{BASE}/submissions", json=FIELDS).json()
+        upload(other, second["id"], "file"), upload(other, second["id"], "proof")
+        assert other.post(f"{BASE}/submissions/{second['id']}/submit").json()["code"] == "2026-12-002"
+        spare = staff.post(f"{BASE}/submissions", json={}).json()
+        assert staff.delete(f"{BASE}/submissions/{spare['id']}").status_code == 204
+
+        mine = staff.get(f"{BASE}/submissions/mine").json()
+        assert [item["code"] for item in mine["current"]] == ["2026-12-001"] and mine["past"] == []
+        overview = staff.get(f"{BASE}/overview").json()
+        assert overview["current"]["submitted"] == 2 and overview["mine"] == {"submitted": 1, "drafts": 0}
+        assert overview["current"]["daily"][-1] == 2 and len(overview["current"]["daily"]) == 10
+        assert {"problem", "usage"}.isdisjoint(overview["latest"][0])
+        image = staff.get(f"{BASE}/attachments/{shot['id']}")
+        assert image.status_code == 200 and image.headers["content-type"] == "image/png" and image.headers["content-disposition"].startswith("inline")
+
+        # 提报管理与导出只给评审人。
+        reviewer = member(admin, settings, "judge", 3)
+        assert staff.get(f"{BASE}/periods/2026-12/submissions").status_code == 403
+        listing = reviewer.get(f"{BASE}/periods/2026-12/submissions").json()
+        assert [item["code"] for item in listing["items"]] == ["2026-12-001", "2026-12-002"]
+        sheet = load_workbook(io.BytesIO(reviewer.get(f"{BASE}/periods/2026-12/export.xlsx").content)).active
+        assert [cell.value for cell in sheet[2]][:7] == ["2026-12-001", "已提交", "梁秋敏", None, None, "研发领料单自动生成", "技能、自动化／工作流"]
+        with zipfile.ZipFile(io.BytesIO(reviewer.get(f"{BASE}/periods/2026-12/attachments.zip").content)) as archive:
+            assert "2026-12-001 研发领料单自动生成/成果文件/领料单技能.zip" in archive.namelist() and len(archive.namelist()) == 4
+        assert not list((settings.data_dir / "ai-results").glob(".export-*"))
+        # 附件随数据快照备份。
+        from api.operations import _snapshot_sources
+        assert sum(1 for path in _snapshot_sources(settings) if path.parent.parent.name == "ai-results") == 4
+
+        # 即将截止，然后截止：不能再提报和修改。
+        clock["now"] = datetime(2026, 12, 18, 2, 0, tzinfo=UTC)
+        assert staff.get(f"{BASE}/state").json()["period"]["closing_soon"] is True
+        clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
+        assert staff.get(f"{BASE}/state").json()["period"]["stage"] == "closed"
+        assert staff.patch(path, json={"name": "迟了"}).status_code == 409
+        assert staff.post(f"{BASE}/submissions", json={}).status_code == 409
+        assert staff.post(f"{path}/withdraw").status_code == 409
+
+        # 评审人开始评审；没有评审结果时不能发布。
+        assert reviewer.post(f"{BASE}/periods/2026-12/publish").status_code == 403
+        assert reviewer.post(f"{BASE}/periods/2026-12/review").json()["stage"] == "reviewing"
+        assert admin.post(f"{BASE}/periods/2026-12/publish").status_code == 409
+        assert admin.post(f"{BASE}/periods").json()["id"] == "2027-01"
+        assert admin.post(f"{BASE}/periods").status_code == 409
+        for client in (staff, other, outsider, reviewer):
+            client.close()
+
+
+def test_period_settings(settings, clock):
+    with authenticated_client(settings) as admin:
+        clock["now"] = datetime(2026, 11, 25, tzinfo=UTC)
+        admin.post(f"{BASE}/periods")
+        period = admin.post(f"{BASE}/periods").json()
+        assert (period["id"], period["stage"]) == ("2026-12", "upcoming")
+        path = f"{BASE}/periods/2026-12"
+        changed = admin.patch(path, json={"opens_at": "2026-12-02T00:00", "closes_at": "2026-12-22T18:00", "soon_days": 5,
+                                          "closed_tip": "下期 1 月 1 日开放", "notify": {"remind": False}}).json()
+        assert changed["opens_at"] == "2026-12-01T16:00:00+00:00" and changed["closes_at"] == "2026-12-22T10:00:00+00:00"
+        assert changed["soon_days"] == 5 and changed["notify"] == {"open": True, "remind": False, "publish": True}
+        assert admin.patch(path, json={"closes_at": "2026-12-01T00:00"}).status_code == 422
+        assert admin.patch(path, json={"soon_days": 9}).status_code == 422
+        clock["now"] = datetime(2026, 12, 5, tzinfo=UTC)
+        assert admin.patch(path, json={"opens_at": "2026-12-03T00:00"}).status_code == 409
+        assert admin.patch(path, json={"closes_at": "2026-12-25T23:59"}).status_code == 200
+        clock["now"] = datetime(2026, 12, 26, tzinfo=UTC)
+        assert admin.patch(path, json={"soon_days": 2}).status_code == 409
+        assert admin.patch(path, json={"closed_tip": "已结束"}).json()["closed_tip"] == "已结束"
+
+
+def test_import_publishes_case_library(settings, clock, tmp_path, capsys):
+    pictures = tmp_path / "pics"
+    pictures.mkdir()
+    (pictures / "1-0.png").write_bytes(picture())
+    case = {"owner_name": "测试管理员", "department": "总经办", "department_path": "职能中心 / 总经办", "usage": "打开网页", "problem": "原来靠口头通知",
+            "reuse_scope": "center", "rubric": ["实际成效 31/35"], "review_comment": "评语", "review_ask": "待核", "review_compare": "上版 78 分",
+            "before_text": "口头通知", "after_text": "自动推送", "effect_text": "16 批变更已推送", "method_text": "定时快照"}
+    package = {"period": {"id": "2026-11", "opens_at": "2026-11-01T00:00", "closes_at": "2026-11-20T23:59", "review_started_at": "2026-11-24T09:12",
+                          "published_at": "2026-11-27T11:12", "share_at": "2026-12-12T14:30", "share_place": "三楼大会议室"},
+               "cases": [{**case, "seq": 28, "name": "BOM-AI识别变化推送", "main_kind": "app", "sub_kinds": ["automation"], "legacy_forms": "自动化任务、系统",
+                          "rank": 1, "score": 77, "tier": 2, "share_order": 1, "playbook": {"summary": "每天抓快照"},
+                          "pictures": [{"src": "1-0.png", "label": "佐证材料 · 信息推送界面 (1).png"}]},
+                         {**case, "seq": 3, "owner_name": "李某", "name": "客服可视化工作台", "main_kind": "app", "rank": 12, "score": 60.5, "standing": "候补"}]}
+    source = tmp_path / "package.json"
+    source.write_text(json.dumps(package, ensure_ascii=False), encoding="utf-8")
+    with authenticated_client(settings) as admin:
+        me = admin.get("/api/me").json()
+        assert cli(["airesults-import", str(source), "--pictures", str(pictures)], settings=settings) == 0
+        assert '"applied": false' in capsys.readouterr().out and admin.get(f"{BASE}/periods").json() == []
+        assert cli(["airesults-import", str(source), "--pictures", str(pictures), "--apply"], settings=settings) == 0
+        assert cli(["airesults-import", str(source), "--pictures", str(pictures), "--apply"], settings=settings) != 0
+
+        staff = member(admin, settings, "liang", 2)
+        library = staff.get(f"{BASE}/cases").json()
+        assert [p["id"] for p in library["periods"]] == ["2026-11"] and library["periods"][0]["cases"] == 2
+        first = next(item for item in library["items"] if item["code"] == "2026-11-028")
+        assert (first["tier"], first["main_kind"], first["sub_kinds"], first["share_order"], first["after_text"]) == (2, "app", ["automation"], 1, "自动推送")
+        assert first["pictures"][0]["label"] == "佐证材料 · 信息推送界面 (1)"
+        # 员工看不到分数、评语和候补。
+        assert first["rank"] is None and {"score", "standing", "review_comment"}.isdisjoint(first)
+        detail = staff.get(f"{BASE}/cases/{first['id']}").json()
+        # 列表带 detail 时每项和单项详情一样，员工仍看不到评审信息。
+        assert "usage" not in first and next(i for i in staff.get(f"{BASE}/cases", params={"detail": True}).json()["items"] if i["id"] == first["id"]) == detail
+        assert detail["playbook"] == {"summary": "每天抓快照"} and detail["usage"] == "打开网页" and "rubric" not in detail
+        assert staff.get(f"{BASE}/attachments/{first['pictures'][0]['id']}").status_code == 200
+        assert staff.put(f"{BASE}/cases/{first['id']}/recommended", json={"value": True}).status_code == 403
+
+        reviewer = member(admin, settings, "judge", 3)
+        seen = reviewer.get(f"{BASE}/cases/{first['id']}").json()
+        assert (seen["score"], seen["rank"], seen["rubric"], seen["review_ask"]) == (77.0, 1, ["实际成效 31/35"], "待核")
+        other = next(item for item in reviewer.get(f"{BASE}/cases", params={"period": "2026-11"}).json()["items"] if item["code"] == "2026-11-003")
+        assert other["standing"] == "候补" and other["score"] == 60.5
+        assert reviewer.put(f"{BASE}/cases/{other['id']}/recommended", json={"value": True}).json()["recommended"] is True
+        assert staff.get(f"{BASE}/overview").json()["library"] == {"total": 2, "awarded": 1, "recommended": 1, "latest_period": "2026-11", "latest_added": 2}
+
+        # 按姓名对上了账号的提报人能在往期提报里看到结果。
+        mine = admin.get(f"{BASE}/submissions/mine").json()
+        assert mine["period"]["id"] == "2026-11" and mine["current"][0]["result"]["tier"] == 2 and me["display_name"] == "测试管理员"
+        clock["now"] = datetime(2026, 12, 10, 3, 0, tzinfo=UTC)
+        assert admin.post(f"{BASE}/periods").json()["id"] == "2026-12"
+        past = admin.get(f"{BASE}/submissions/mine").json()["past"]
+        assert past[0]["period"]["id"] == "2026-11" and past[0]["items"][0]["result"] == {"main_kind": "app", "sub_kinds": ["automation"], "tier": 2, "recommended": False, "share_order": 1}
+
+        # 共享会：举行前可调名单和上传 PPT，举行后名单不能再改。
+        share = f"{BASE}/periods/2026-11/share"
+        assert reviewer.put(share, json={"order": []}).status_code == 403
+        assert admin.put(share, json={"at": "2026-12-12T14:30", "place": "三楼大会议室", "order": [other["id"], first["id"]]}).json()["share"]["done"] is False
+        assert staff.get(f"{BASE}/cases/{other['id']}").json()["share_order"] == 1
+        deck = io.BytesIO()
+        Image.new("RGB", (8, 8)).save(deck, "PDF")
+        assert upload(staff, first["id"], "deck", "分享.pdf", deck.getvalue()).status_code == 404
+        assert upload(admin, first["id"], "deck", "分享.png").status_code == 422
+        assert upload(admin, first["id"], "deck", "分享.pdf", deck.getvalue()).status_code == 201
+        assert staff.get(f"{BASE}/cases/{first['id']}").json()["decks"][0]["filename"] == "分享.pdf"
+        clock["now"] = datetime(2026, 12, 13, tzinfo=UTC)
+        assert admin.put(share, json={"order": []}).status_code == 409
+        assert admin.patch(f"{BASE}/periods/2026-11", json={"closed_tip": "x"}).status_code == 409
+        staff.close(), reviewer.close()
+
+
+
+class FakeMessages(FakeWeCom):
+    """在通讯录之外再接住应用消息。"""
+
+    def __init__(self):
+        super().__init__()
+        self.departments += [{"id": 4, "name": "职能中心", "parentid": 1, "order": 70}, {"id": 5, "name": "总经办", "parentid": 4, "order": 60},
+                             {"id": 6, "name": "财务部", "parentid": 4, "order": 50}]
+        self.users["li"] = {"userid": "li", "name": "李盈", "department": [5], "main_department": 5, "status": 1}
+        self.sent = []
+
+    def __call__(self, request):
+        if request.url.path == "/cgi-bin/message/send" and not self.error:
+            body = json.loads(request.content)
+            assert request.method == "POST" and request.url.params["access_token"] == "token"
+            assert (body["msgtype"], body["agentid"]) == ("text", 1000002)
+            self.sent.append((body["touser"], body["text"]["content"]))
+            return httpx.Response(200, json={"errcode": 0, "invaliduser": ""})
+        return super().__call__(request)
+
+
+def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
+    fake = FakeMessages()
+    monkeypatch.setattr(wecom, "TRANSPORT", httpx.MockTransport(fake))
+    for name, value in {"HONGHAO_WECOM_CORP_ID": "corp", "HONGHAO_WECOM_AGENT_ID": "1000002",
+                        "HONGHAO_WECOM_SECRET": "app-secret", "HONGHAO_PUBLIC_URL": "http://testserver"}.items():
+        monkeypatch.setenv(name, value)
+    long_text = "原来每周手工汇总三张表，要两个小时，还经常抄错数字；现在上传原表后自动核对并生成汇总，十分钟完成，错漏会标出来。"
+    with authenticated_client(settings) as admin:
+        assert admin.post("/api/admin/directory/sync", json={}).status_code == 200
+        people = {}
+        for userid in ("xiao@hh", "zhang", "li"):
+            people[userid] = TestClient(create_app(settings))
+            assert wecom_login(people[userid], fake, userid).status_code == 303
+        xiao, zhang, li = people.values()
+        liang = member(admin, settings, "liang", 2, "梁秋敏")
+        ids = {name: client.get("/api/me").json()["id"] for name, client in (*people.items(), ("liang", liang))}
+        store = airesults.AiResultsStore(settings.database_url, settings.data_dir, wecom.WeComClient(wecom.WeComConfig.from_environment()))
+
+        # 期次一开放就通知全员，只发一次。
+        period = admin.post(f"{BASE}/periods").json()
+        assert period["notify_sent"] == {"open": None, "remind": None, "publish": None}
+        assert fake.sent == [("@all", "「AI成果共享」12 月期开始征集，12 月 20 日 23:59 截止。\n提报入口：http://testserver/?go=ai-results-submit")]
+        store.send_due_notifications()
+        assert len(fake.sent) == 1 and admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["open"] == "2026-12-10T02:00:00+00:00"
+
+        draft = xiao.post(f"{BASE}/submissions", json={"name": "配方检索", "reuse_scope": "self"}).json()
+        assert draft["owner_department_path"] == "宏昊化工 / 研发部 / 配方组"
+        short = zhang.post(f"{BASE}/submissions", json=FIELDS).json()
+        upload(zhang, short["id"], "file", "说明.txt", "步骤说明".encode()), upload(zhang, short["id"], "proof")
+        assert zhang.post(f"{BASE}/submissions/{short['id']}/submit").status_code == 200
+        full = li.post(f"{BASE}/submissions", json={**FIELDS, "name": "周报汇总", "problem": long_text, "usage": long_text}).json()
+        document = io.BytesIO()
+        Image.new("RGB", (8, 8)).save(document, "PDF")
+        manual = upload(li, full["id"], "file", "说明.pdf", document.getvalue()).json()
+        shot = upload(li, full["id"], "proof").json()
+        assert li.post(f"{BASE}/submissions/{full['id']}/submit").status_code == 200
+        liang.post(f"{BASE}/submissions", json={"name": "没绑定成员的草稿"})
+
+        # 待跟进：按提报人合并，原因在服务端算。
+        assert li.get(f"{BASE}/periods/2026-12/followups").status_code == 403
+        followups = admin.get(f"{BASE}/periods/2026-12/followups").json()
+        assert followups["can_remind"] and followups["total"] == 3
+        owners = {owner["owner_name"]: owner for owner in followups["owners"]}
+        assert set(owners) == {"肖聪", "张晓英", "梁秋敏"}
+        assert owners["肖聪"]["items"] == [{"id": draft["id"], "code": None, "name": "配方检索", "status": "draft", "reasons": list(airesults.FOLLOWUP_REASONS)}]
+        assert owners["张晓英"]["items"][0]["reasons"] == ["说明不足 50 字"] and owners["张晓英"]["owner_wecom_userid"] == "zhang"
+        assert (owners["肖聪"]["department"], owners["肖聪"]["reminded_at"], owners["梁秋敏"]["owner_wecom_userid"]) == ("配方组", None, None)
+        assert "《研发领料单生成》：说明不足 50 字" in owners["张晓英"]["message"] and "12 月 20 日 23:59" in owners["张晓英"]["message"]
+
+        # 催报：企业微信出错时不记已提醒；没绑定成员、没有待跟进的跳过并说明。
+        remind = f"{BASE}/periods/2026-12/followups/remind"
+        assert li.post(remind, json={"items": [{"owner_user_id": ids["zhang"]}]}).status_code == 403
+        fake.error = 60020
+        failed = admin.post(remind, json={"items": [{"owner_user_id": ids["zhang"]}]}).json()
+        assert failed["sent"] == [] and "可信 IP" in failed["skipped"][0]["reason"] and len(fake.sent) == 1
+        fake.error = None
+        done = admin.post(remind, json={"items": [{"owner_user_id": ids["xiao@hh"], "message": "记得交"}, {"owner_user_id": ids["zhang"]},
+                                                  {"owner_user_id": ids["liang"]}, {"owner_user_id": ids["li"]}]}).json()
+        assert done["sent"] == [ids["xiao@hh"], ids["zhang"]] and fake.sent[1] == ("xiao@hh", "记得交") and fake.sent[2] == ("zhang", owners["张晓英"]["message"])
+        assert [(item["owner_user_id"], item["reason"]) for item in done["skipped"]] == [(ids["liang"], "账号没有绑定企业微信成员"), (ids["li"], "没有待跟进的提报")]
+        assert {owner["owner_name"]: owner["reminded_at"] for owner in done["owners"]} == {"肖聪": "2026-12-10T02:00:00+00:00", "张晓英": "2026-12-10T02:00:00+00:00", "梁秋敏": None}
+        assert any(row["action"] == "airesults.followup.reminded" for row in admin.get("/api/admin/audit-events").json())
+
+        # 部门覆盖：中心下的部门按提报里的部门路径对上；直接挂在中心下和没有部门的不计入。
+        assert li.get(f"{BASE}/periods/2026-12/coverage").status_code == 403
+        coverage = admin.get(f"{BASE}/periods/2026-12/coverage").json()
+        assert coverage["totals"] == {"departments": 3, "submitted": 1, "draft": 1, "none": 1} and coverage["unmatched"] == 2
+        assert [(c["name"], c["submitted"], c["total"], [(d["name"], d["status"]) for d in c["departments"]]) for c in coverage["centers"]] == [
+            ("研发部", 0, 1, [("配方组", "draft")]), ("职能中心", 1, 2, [("总经办", "submitted"), ("财务部", "none")])]
+        assert coverage["missing"] == ["配方组", "财务部"]
+        assert coverage["kinds"][0] == {"kind": "skill", "label": "技能", "count": 2} and sum(k["count"] for k in coverage["kinds"]) == 2
+
+        # 附件预览走资料空间同一套：图片、PDF 原样内嵌，压缩包不能预览，别人的看不到。
+        seen = li.get(f"{BASE}/attachments/{manual['id']}/preview", params={"reader": "native"})
+        assert seen.status_code == 200 and seen.headers["content-type"] == "application/pdf" and "frame-ancestors 'self'" in seen.headers["content-security-policy"]
+        assert li.get(f"{BASE}/attachments/{shot['id']}/preview").headers["content-type"] == "image/png"
+        assert zhang.get(f"{BASE}/attachments/{manual['id']}/preview").status_code == 404
+
+        # 截止前提醒：截止前 3 天 9:00 发给有草稿或附件不全的人；发送失败下次再试。
+        clock["now"] = datetime(2026, 12, 17, 0, 59, tzinfo=UTC)
+        store.send_due_notifications()
+        assert len(fake.sent) == 3
+        clock["now"] = datetime(2026, 12, 17, 1, 0, tzinfo=UTC)
+        fake.error = 60020
+        store.send_due_notifications()
+        assert len(fake.sent) == 3 and admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["remind"] is None
+        fake.error = None
+        store.send_due_notifications(), store.send_due_notifications()
+        assert len(fake.sent) == 4 and fake.sent[3][0] == "xiao@hh" and "12 月 20 日 23:59 截止" in fake.sent[3][1]
+
+        # 发布后通知本期已提交的提报人。
+        clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
+        assert admin.post(remind, json={"items": [{"owner_user_id": ids["zhang"]}]}).status_code == 409
+        assert admin.post(f"{BASE}/periods/2026-12/review").status_code == 200
+        with postgres.transaction(settings.database_url, write=True) as db:
+            db.execute("INSERT INTO airesults_results (submission_id,main_kind,updated_at) VALUES (%s,'skill','x')", (short["id"],))
+        assert admin.post(f"{BASE}/periods/2026-12/publish").json()["stage"] == "published"
+        assert len(fake.sent) == 5 and fake.sent[4][0] == "li|zhang" and "评审结果已发布" in fake.sent[4][1]
+        assert admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["publish"] == "2026-12-20T16:00:00+00:00"
+        store.send_due_notifications()
+        assert len(fake.sent) == 5
+        assert airesults.AiResultsStore(settings.database_url, settings.data_dir).send_due_notifications() is None
+        for client in (xiao, zhang, li, liang):
+            client.close()
