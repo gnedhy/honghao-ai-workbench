@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "note": "PR 的后端测试按改动范围选择；main push、每日定时和手动触发始终跑全量。规则说明见 docs/agents/continuous-quality.md。",
+  "owners": {
+    "airesults": "airesults",
+    "procurement": "procurement",
+    "research": "research",
+    "sales": "sales"
+  },
+  "paused": {
+    "note": "采购、研发五部、销售工作台 2026-12-11 暂停（docs/releases/三个职能工作台暂停-2026-12-11.md）。PR 不跑它们自己的测试，除非这次改了它们的文件；恢复启用时从这里删掉。",
+    "workbenches": ["procurement", "research", "sales"]
+  },
+  "fullOnly": {
+    "note": "大样本压力测试只在全量里跑。",
+    "files": ["test_research_growth_load.py"]
+  },
+  "always": ["test_performance_budget.py"],
+  "shardSeconds": 240,
+  "maxShards": 8
+}
