@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "进入 AI小组 时不再请求头像授权；成员在我的账号点「同步头像」时先提示只勾选头像，确认后才跳到企业微信授权页。",
+  "modules": [
+    "management"
+  ],
+  "files": [
+    "api/main.py",
+    "api/wecom.py",
+    "src/components/ProfileDialog.tsx"
+  ],
+  "consumers": [
+    "src/components/ProfileDialog.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不变，无迁移。",
+  "lifecycle": "登录一律静默授权；头像只在成员主动同步时取。",
+  "exits": "成员在提示框点取消则留在原页面；授权页拒绝或取图失败不影响登录。",
+  "compatibility": "已取回的头像保留。此前版本写入的「已问过」Cookie 不再使用，到期自行失效。",
+  "recovery": "程序可回退到 4df429b，无迁移。",
+  "verification": {
+    "api": [
+      "tests/test_wecom_directory.py::test_avatar_after_member_consent",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-account-toggle-keeps-unsaved-permissions",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
