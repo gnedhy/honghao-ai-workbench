@@ -2332,3 +2332,6 @@ main.app-main { scrollbar-gutter: stable; }
   .air-deptcov__name { justify-content: flex-start; gap: var(--space-2); }
   .air-deptcov__center.is-single { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); }
 }
+/* 成果数量图上的共享会标记：横轴上一个琥珀小圆图标 */
+.air-trend__mark circle { fill: rgb(var(--c-primary-tint)); stroke: rgb(var(--c-primary)); stroke-width: 1.5; }
+.air-trend__mark svg { color: rgb(var(--c-on-primary-tint)); fill: none; }
