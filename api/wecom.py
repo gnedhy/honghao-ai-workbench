@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -187,8 +188,12 @@ class WeComClient:
     def members(self, department_ids: list[int]) -> list[dict[str, Any]]:
         """逐个部门读取成员：官方接口不保证递归返回子部门成员。"""
         found: dict[str, dict[str, Any]] = {}
-        for department_id in department_ids:
-            rows = self.call("GET", "/cgi-bin/user/list", {"department_id": department_id}).get("userlist") or []
+        if department_ids:
+            self._access_token()
+        # 并行读取：部门多时逐个请求要半分钟以上。结果仍按部门顺序合并，保证同一成员取到的记录稳定。
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            pages = list(pool.map(lambda value: self.call("GET", "/cgi-bin/user/list", {"department_id": value}).get("userlist") or [], department_ids))
+        for rows in pages:
             for row in rows:
                 member = _member(row)
                 found.setdefault(member["userid"], member)
@@ -371,8 +376,8 @@ class DirectoryStore:
             known = {row[0] for row in db.execute("SELECT wecom_id FROM organization_departments WHERE wecom_id IS NOT NULL")}
         departments = [value for value in dict.fromkeys(member["department_ids"]) if value in known]
         primary = member["main_department_id"] if member["main_department_id"] in departments else (departments[0] if departments else None)
-        organization.assign(db, account_id, department_key(primary) if primary else None,
-                            [department_key(value) for value in departments if value != primary])
+        # 只记主部门；成员在企业微信里挂的其他部门不带进来。
+        organization.assign(db, account_id, department_key(primary) if primary else None, [])
         db.execute("UPDATE identity_users SET display_name=%s WHERE id=%s", (member["name"][:100], account_id))
 
     # ---- 绑定 ----
@@ -426,6 +431,11 @@ class DirectoryStore:
                 raise
             if not member["active"]:
                 raise LoginDenied("not_member")
+        with transaction(self.url) as db:
+            # 已有同名的在用账号还没绑定成员：多半就是本人原来的账号，先由管理员绑定，避免再开一个空账号。
+            if db.execute("SELECT 1 FROM identity_users WHERE display_name=%s AND wecom_userid IS NULL AND source='local' AND is_active=1",
+                          (member["name"][:100],)).fetchone():
+                raise LoginDenied("needs_binding")
         salt = os.urandom(16)
         account_id = str(uuid4())
         try:
@@ -459,14 +469,17 @@ class DirectoryStore:
                 raise LookupError("通讯录里没有这名成员，请先同步")
             if db.execute("SELECT 1 FROM identity_users WHERE wecom_userid=%s", (userid,)).fetchone() is not None:
                 raise LookupError("这名成员已经有账号")
-        user = self.account_for_login(userid)
+        try:
+            user = self.account_for_login(userid)
+        except LoginDenied as denied:
+            raise LookupError("已有同名的未绑定账号，请在该账号上绑定这名成员" if denied.reason == "needs_binding" else "这名成员现在不能开通账号") from denied
         AuthorizationStore(self.url).audit("user.wecom.opened", actor_user_id=actor_id, target_type="account", target_id=user["id"])
         return user
 
     # ---- 清理 ----
 
     def retain_only(self, keep: list[str], *, apply: bool) -> dict[str, Any]:
-        """只保留指定账号：其余账号停用（数据保留，可再启用），手工维护的部门全部清空。默认只预检。"""
+        """只保留指定账号：其余账号停用（数据保留，可再启用），手工维护的部门清空，通讯录同步来的部门不动。默认只预检。"""
         with transaction(self.url, write=True) as db:
             accounts = db.execute("SELECT id,username,display_name,is_active,access_level FROM identity_users ORDER BY _order").fetchall()
             kept: dict[str, tuple] = {}
@@ -478,7 +491,7 @@ class DirectoryStore:
             if not any(row[3] and row[4] == 5 for row in kept.values()):
                 raise ValueError("保留的账号里至少要有一个在用的系统管理员")
             others = [row for row in accounts if row[0] not in kept]
-            departments = db.execute("SELECT count(*) FROM organization_departments").fetchone()[0]
+            departments = db.execute("SELECT count(*) FROM organization_departments WHERE wecom_id IS NULL").fetchone()[0]
             summary = {"applied": apply, "kept": [row[2] for row in kept.values()],
                        "disabled": [row[2] for row in others if row[3]], "already_disabled": sum(1 for row in others if not row[3]),
                        "departments_removed": departments}
@@ -487,9 +500,10 @@ class DirectoryStore:
             for row in others:
                 if row[3]:
                     self.identities.update_user(row[0], is_active=False)
-            db.execute("DELETE FROM organization_memberships")
-            db.execute("DELETE FROM organization_departments")
-            db.execute("UPDATE identity_users SET department=NULL WHERE department IS NOT NULL")
+            db.execute("DELETE FROM organization_memberships WHERE department_id IN (SELECT id FROM organization_departments WHERE wecom_id IS NULL)")
+            db.execute("DELETE FROM organization_departments WHERE wecom_id IS NULL")
+            db.execute("UPDATE identity_users u SET department=NULL WHERE department IS NOT NULL AND NOT EXISTS "
+                       "(SELECT 1 FROM organization_memberships m WHERE m.user_id=u.id AND m.is_primary=1)")
             AuthorizationStore(self.url).audit("directory.retained", actor_user_id=None, target_type="directory", target_id="accounts", connection=db)
         return summary
 

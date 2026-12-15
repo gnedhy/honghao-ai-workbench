@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "企业微信上线后的修补：同名未绑定账号的成员首次进入不再另开空账号；清理命令不再清掉同步来的部门；通讯录同步改为并行；人员列表按部门折叠；未启用的工作台开关不再显示；取消兼属部门；域名校验文件入库。",
+  "modules": [
+    "management"
+  ],
+  "files": [
+    "api/wecom.py",
+    "src/components/DirectoryControls.css",
+    "src/components/DirectoryControls.tsx",
+    "src/components/OrganizationControls.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/screens/LoginScreen.tsx",
+    "public/WW_verify_MAwe4yT0JsHfZqcb.txt"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/screens/LoginScreen.tsx",
+    "src/components/ProfileDialog.tsx"
+  ],
+  "permissions": "权限模型不变。成员首次进入时若存在同名、在用且未绑定的本地账号，拒绝自动开通并提示联系管理员绑定；管理员提前开通同样被拒。",
+  "data": "不改表结构。同步和绑定只写主部门，不再写兼属部门；已有兼属记录在下次同步时清掉。清理命令只删除手工部门及其归属。",
+  "lifecycle": "同步周期和确认规则不变，读取成员改为 8 路并行。",
+  "exits": "被拦下的成员回到登录页并看到原因；管理员绑定后即可进入。",
+  "compatibility": "未配置企业微信时，手工维护的部门选择只剩主部门；接口仍接受兼属字段。未启用的工作台在访问权限里不显示，授权数据保留，工作台重新启用后恢复显示。",
+  "recovery": "程序可回退到 2c449e6，无迁移。",
+  "verification": {
+    "api": [
+      "tests/test_wecom_directory.py::test_first_entry_waits_for_binding_when_same_name_account_exists",
+      "tests/test_wecom_directory.py::test_retain_only_keeps_synced_departments",
+      "tests/test_wecom_directory.py::test_sync_binding_login_and_departure",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-account-toggle-keeps-unsaved-permissions",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

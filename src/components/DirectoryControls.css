@@ -37,9 +37,16 @@
 .people-directory__tools{display:grid;flex:none;gap:var(--space-2);padding:var(--space-2);border-bottom:1px solid rgb(var(--c-outline-variant));}
 .people-directory__tools .search-field{width:100%;}
 .people-directory__tools .directory-filter{padding:0;border-bottom:0;}
-.people-directory__group{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin:0;padding:var(--space-2_5) var(--space-2) var(--space-1);color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);}
-.people-directory__group span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.people-directory__group{margin:0;}
+.people-directory__group button{display:flex;align-items:center;gap:var(--space-1_5);width:100%;min-height:28px;margin:0;padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-default);background:transparent;color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);text-align:left;cursor:pointer;}
+.people-directory__group button:hover:not(:disabled){background:rgb(var(--c-surface-container));}
+.people-directory__group button:disabled{cursor:default;}
+.people-directory__group button:focus-visible:where(html:not([data-input-modality="pointer"]) *){outline:2px solid rgb(var(--c-on-primary-tint));outline-offset:-2px;}
+.people-directory__group svg{flex:none;transition:rotate var(--motion-fast) var(--ease-out);}
+.people-directory__group button[aria-expanded="true"] svg{rotate:90deg;}
+.people-directory__group span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .people-directory__group small{flex:none;font:var(--type-mono-sm);font-variant-numeric:tabular-nums;}
+@media(prefers-reduced-motion:reduce){.people-directory__group svg{transition:none;}}
 .people-directory section+section{margin-top:var(--space-1);}
 .admin-detail-panel>.admin-account-status.member-preview{margin-top:0;}
 @media(min-width:761px){.settings-accounts-content .admin-split:has(.people-directory){grid-template-columns:288px minmax(0,1fr);}}
