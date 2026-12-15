@@ -1,18 +1,25 @@
-import {Fragment,useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {Fragment,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties,type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Pause,Play,Presentation,ClipboardCheck,Megaphone,LayoutDashboard,ArrowLeft,ArrowRight,BookOpen,CalendarDays,Check,ChevronLeft,Clock,ChevronRight,CircleAlert,ClipboardList,Download,FileText,FileUp,FolderKanban,ImagePlus,Inbox,LayoutGrid,Library,Link2,List,PanelsTopLeft,PenLine,Plus,Puzzle,QrCode,Search,Send,Settings,Trophy,Upload,Users,X} from 'lucide-react';
 import {BrandMark} from '../../src/components/BrandMark';
 import {HelpHint} from '../../src/components/HelpHint';
 import {ProjectMark} from '../../src/components/ProjectMark';
 import {LibraryBig,MessageCircle,ChevronDown,ChevronUp,CircleHelp,Construction,Building2} from 'lucide-react';
-import {GitCompareArrows,CalendarCheck,FlaskConical,SquareKanban,Droplets,ScanSearch,ReceiptText,Handshake,RefreshCw,Package,type LucideIcon} from 'lucide-react';
+import {Database,Puzzle as PuzzleIcon,UserRound,UsersRound,Lightbulb,Image as ImageIcon,FileSpreadsheet,UserCheck,ScanLine,TriangleAlert,ListChecks,Quote} from 'lucide-react';
+import {Route,BotMessageSquare,GitCompareArrows,CalendarCheck,FlaskConical,SquareKanban,Droplets,ScanSearch,ReceiptText,Handshake,RefreshCw,Package,type LucideIcon} from 'lucide-react';
 import {LibraryIcon} from '../../src/components/FileIcons';
 import {TopBar} from '../../src/components/TopBar';
 import {SegmentedControl} from '../../src/components/SegmentedControl';
 import {Drawer} from '../../src/components/Drawer';
+import ImagePreview from '../../src/chat/ImagePreview';
+import {PLAYBOOK} from './playbook';
 import {WorkbenchOptionMenu} from '../../src/components/WorkbenchMenus';
+import {LedgerPagination} from '../../src/components/LedgerPagination';
 import {EmptyState,FormFooter} from '../../src/components/WorkbenchLayout';
+import {Switch} from '../../src/components/Switch';
+import {DiscardChangesDialog} from '../../src/components/Interaction';
 import '../../src/styles.css';
+import '../../src/chat/workspaceFiles.css';
 import './preview.css';
 // Design-only fixtures, extracted locally from the November review file; not committed.
 import data from '../../.scratch/ai-results-1211/cases.json';
@@ -29,57 +36,302 @@ const awarded=cases.filter(c=>c.award.startsWith('拟')).sort((a,b)=>a.awardOrde
 const pic=(src:string)=>'/.scratch/ai-results-1211/'+src;
 const formsOf=(c:Case)=>c.forms.split('、').map(s=>s.trim()).filter(Boolean);
 const tierClass=(group:string)=>group==='一档'?'tier tier--1':group==='二档'?'tier tier--2':group==='三档'?'tier tier--3':'tier';
-const awardLabel=(c:Case)=>c.award.startsWith('拟')?c.award.slice(1):c.award==='分享观察'?'推荐分享':c.award.endsWith('候补')?'候补':'入库';
+// 推荐：默认没有，由 AI小组在成果详情标题旁点「推荐」才标上；获奖与否都可推荐（设计预览用内存状态，刷新即清空）
+const REC=new Set<number>();let recVer=0;const recSubs=new Set<()=>void>();
+const toggleRec=(id:number)=>{if(REC.has(id))REC.delete(id);else REC.add(id);recVer++;recSubs.forEach(f=>f());};
+const useRecVer=()=>useSyncExternalStore(f=>{recSubs.add(f);return()=>{recSubs.delete(f);};},()=>recVer);
+const isRec=(c:Case)=>REC.has(c.id);
+const awardLabel=(c:Case)=>c.award.startsWith('拟')?c.award.slice(1):isRec(c)?'推荐':c.award.endsWith('候补')?'候补':'入库';
 
-function Tier({c}:{c:Case}){return <span className={tierClass(c.award.startsWith('拟')?c.group:'')}>{awardLabel(c)}</span>;}
+// 推荐单独成一个「灯泡＋推荐」标签，不并进档位文字；颜色跟旁边档位标签一致（未获奖为灰）
+function RecMark({c}:{c:Case}){return isRec(c)?<span className={tierClass(c.award.startsWith('拟')?c.group:'')+' air-recmark'} title="AI小组推荐"><Lightbulb size={14} strokeWidth={1.75} aria-hidden="true"/>推荐</span>:null;}
+function Tier({c}:{c:Case}){const won=c.award.startsWith('拟');if(!won&&!isRec(c))return null;return <span className="air-tiergroup">{won&&<span className={tierClass(c.group)}>{awardLabel(c)}</span>}<RecMark c={c}/></span>;}
+
+/* ---------- 评分口径（取自 11 月综合评审「评分口径与来源」） ---------- */
+type GuideSub={name?:string;pts?:number;rows:[number,string][];note?:string};
+const SCORE_AXES:{name:string;pts:number;q:string;subs:GuideSub[]}[]=[
+ {name:'实际成效',pts:35,q:'这项成果解决了多重要的问题，交付和改善分别到了哪一步？',subs:[
+  {name:'业务问题重要性',pts:10,rows:[[0,'未识别工作问题'],[2,'一般信息整理'],[4,'反复发生的局部负担'],[6,'影响明确的部门交付或引起对账、制单等返工'],[8,'影响管理督办、质量判断、正式核算或生产进度'],[10,'多个关键业务环节依赖同一决策或交接']],note:'看原工作做慢、漏做或做错的后果。以问题本身评议，受众规模和预计节时另行评价。'},
+  {name:'实际交付',pts:10,rows:[[0,'无可查产出'],[3,'查询或展示'],[6,'任务样例或建议'],[8,'生成岗位所需结果'],[10,'业务输入能对应到处理记录']]},
+  {name:'已体现的改善',pts:15,rows:[[0,'无说明'],[3,'痛点明确但改善待核'],[6,'能指出替代的具体步骤'],[9,'有样例及同一任务前后申报'],[12,'有运行或交付记录对应原人工步骤'],[15,'多次实测且计入返工或例外']],note:'后果严重程度只计入重要性；流程影响另看实际改变的办理步骤。'},
+ ]},
+ {name:'可复用性',pts:25,q:'哪些岗位能沿用这套做法？已有谁在真实任务中使用？',subs:[
+  {name:'适用范围',pts:15,rows:[[0,'尚不清楚其他岗位如何使用'],[3,'可借鉴思路，需重建模型、数据关系或系统操作'],[6,'同类专业岗位可用，需适配业务标准、规则或数据'],[10,'其他岗位可沿用主要步骤，更换模板、字段或配置即可'],[15,'全公司多类岗位具备相同任务，更换人员或事项即可沿用主要步骤']],note:'根据工作步骤和迁移时需要改变的内容判断。'},
+  {name:'实际使用',pts:10,rows:[[0,'仅有权限或演示'],[2,'现有材料支持本人使用'],[4,'申报他人使用或已有分享'],[6,'有收件、试样反馈或使用计数'],[8,'同事使用能对应到实际任务'],[10,'有多次独立采用的记录']],note:'根据现有使用证据计分。推广价值另看接手材料；跨部门协同另看真实业务交接。'},
+ ]},
+ {name:'跨部门协同',pts:15,q:'沿同一笔业务追踪，部门之间的交接发生了什么变化？',subs:[
+  {rows:[[0,'目前只证实独立办理、部门内使用或原有接口'],[3,'明确双方和共同事项，有材料能核对新交接机制的配置，业务运行待核'],[6,'至少一笔实际业务可追到新机制的发送及对方接收'],[9,'接收方已在实际业务中采取后续动作，有记录或具体反馈'],[12,'重要或重复发生的交接已通过新机制运行，有带时间的业务记录'],[15,'双方可核对新路径、后续办理结果及持续改善']],note:'跨部门复用看不同部门能否各自用同一方法办事；跨部门协同看同一笔业务在部门之间怎样交接，成果具体改变了哪一步。独立复用、样表反馈、开放权限或沿用原收件人均不足以单独取得协同分。'},
+ ]},
+ {name:'推广价值',pts:15,q:'交给下一位使用者时，有哪些材料能帮助他独立上手？',subs:[
+  {rows:[[0,'交接材料待补'],[5,'有示例，仍依赖作者'],[9,'有入口、脚本或成品可在原岗位使用'],[15,'可移交的配置、技能包或模板有明确输入输出']]},
+ ]},
+ {name:'流程影响',pts:10,q:'从业务输入到后续处置，哪些原有办理步骤发生了改变？',subs:[
+  {rows:[[0,'只有设想'],[2,'展示、查询或提示'],[4,'完成一个环节的部分工作'],[6,'已有产出替代一个明确环节'],[8,'多个办理步骤能沿记录串起，有校验、回写、运行或交接结果'],[10,'一笔真实业务能追到新流程中的后续处置，并说明原有步骤怎样改变']],note:'部门内部同样可以取得流程影响分。'},
+ ]},
+];
+function ScoreGuide({period,onClose}:{period:string;onClose:()=>void}){
+ const [ax,setAx]=useState(0), [sub,setSub]=useState(0);
+ const axis=SCORE_AXES[ax], part=axis.subs[sub]??axis.subs[0], max=part.pts??axis.pts;
+ useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};addEventListener('keydown',k);return ()=>removeEventListener('keydown',k);},[onClose]);
+ return <div className="air-modal-backdrop" onClick={onClose}><div className="air-modal air-guide" role="dialog" aria-modal="true" aria-labelledby="air-guide-title" onClick={e=>e.stopPropagation()}>
+  <header className="air-guide__head"><div><small>{period==='12月期'?'12':'11'} 月期 AI 成果评审</small><h2 id="air-guide-title">评分口径</h2></div><button type="button" className="icon-button" aria-label="关闭" onClick={onClose} autoFocus><X size={18} strokeWidth={1.75}/></button></header>
+  <div className="air-guide__body">
+   <section className="air-guide__sec">
+    <div className="air-guide__title"><h3>五维评分权重</h3><span>满分 <strong className="num">100</strong> 分</span></div>
+    <p className="air-guide__intro">所有成果按同一组权重计分，各项相加，同分并列。评分看已有材料支持到哪一步，拟奖结合实际使用范围和待核事项。案例库用于展示方法与边界，不代表未经验证的效果承诺。</p>
+    <p className="air-guide__intro"><strong>推荐</strong>：方法值得借鉴的成果，获奖与否都可以，由 AI小组在成果详情里点「推荐」标出，默认没有。</p>
+    <div className="air-guide__axes" role="group" aria-label="选择评分维度">{SCORE_AXES.map((a,i)=><button type="button" key={a.name} className="air-guide__axis" aria-pressed={i===ax} onClick={()=>{setAx(i);setSub(0);}}>
+     <span className="air-guide__axis-name">{a.name}</span><span className="air-guide__axis-pts"><strong className="num">{a.pts}</strong> 分</span>
+     <span className="air-guide__bar" aria-hidden="true"><i style={{width:`${a.pts}%`}}/></span>
+    </button>)}</div>
+   </section>
+   <section className="air-guide__sec" aria-live="polite">
+    <h3>{axis.name}</h3><p className="air-guide__q">{axis.q}</p>
+    {axis.subs.length>1&&<div className="air-guide__subs" role="group" aria-label={axis.name+'的评分项'}>{axis.subs.map((p,i)=><button type="button" key={p.name} aria-pressed={i===sub} onClick={()=>setSub(i)}>{p.name} <span className="num">{p.pts}</span> 分</button>)}</div>}
+    <table className="air-guide__table"><thead><tr><th scope="col">分值</th><th scope="col">评分依据</th></tr></thead>
+     <tbody>{part.rows.map(([v,t])=><tr key={v}><td><span className="air-guide__score"><strong className="num">{v}</strong><span className="air-guide__bar" aria-hidden="true"><i style={{width:`${v/max*100}%`}}/></span></span></td><td>{t}</td></tr>)}</tbody></table>
+    {part.note&&<p className="air-guide__note">{part.note}</p>}
+   </section>
+  </div>
+ </div></div>;
+}
 
 /* ---------- 案例库 ---------- */
-function CaseLibrary({role,initialTier='全部',period,onPeriod,onOpen,onSubmit}:{role:Role;initialTier?:string;period:string;onPeriod:(p:string)=>void;onOpen:(c:Case)=>void;onSubmit:()=>void}){
+// 卡片封面上的「原来／现在」两句（各约 20 字）。获奖成果用评审整理的封面文案；其余为设计示例，正式版由提报表单的两个短字段填写
+const BRIEF:Record<number,[string,string]>={
+ 35:['每周做 7 次日报，每次 10 分钟','自动推送日报，每次 1 分钟'],
+ 5:['逐张核对约 200 张发票再分类','一句话触发，1 分钟整批分好'],
+ 22:['按 RD 手工做领料单，每次 40 分钟','技能自动生成，2 分钟'],
+ 11:['合同逐份扫描、更名、存档','一人批量处理，每天省 10 分钟'],
+ 9:['每月手工拆分工时，约 1 小时','AI 生成登记表，复核 1 分钟'],
+ 15:['零散查询、问询供应商资质','输入全称，一键生成供应商报告'],
+ 26:['周会纪要手写，每次约 30 分钟','AI 整理，5 分钟出稿'],
+ 13:['逐款找资料、存档，每款 15 分钟','批量提取归档，只补缺失项'],
+ 8:['每周手工催填行情、扩展日期列','自动筛查，同步到 6 张子表'],
+ 30:['每天逐个网站比对上游行情','自动监测 13 项，按阈值提示'],
+ 27:['人工核销千余条凭证，近 20 小时','脚本核销，2 小时完成'],
+ 24:['每单退税资料整理 30–60 分钟','只改 PI 和提单，十几分钟一单'],
+ 10:['迎检找采购要 MSDS，约 20 分钟','安环在知识库一键查'],
+ 23:['送货单手工录入，每张约 5 分钟','按退税资料自动生成'],
+ 37:['收款额对不上销售订单','AI 匹配销售清单，支持 12 档提成'],
+ 7:['不定期人工抽查漏填字段','每天 17:00 自动筛查并提醒'],
+ 29:['逐家比价，耗材单次 30 分钟','交给比价专家，5 分钟出结果'],
+ 31:['RPA 导出再人工整理，30 分钟','一键按模板导出，5 分钟'],
+ 6:['每周人工查谁没填行情价','自动提醒填写并同步研发部'],
+ 14:['问流程、查编码要找人或排 ERP','机器人按受控文件即时回答'],
+ 2:['日报、周报、月报每次重新整理','日报入库，周报月报自动提炼'],
+ 38:['报价要反复核算盈亏和市场价','报价页面直接给建议价和利润'],
+ 20:['每周多次到各网站查行情','看板输入原料，自动抓取数据'],
+ 33:['在 Excel 里查单价，手机不便','企业微信查价，10 秒出结果'],
+ 36:['降本提案到瓶颈，培训难凑人','生成点子库和宣传图，随时看'],
+ 19:['期货、价格、用量分散关注','整合成看板，自动更新'],
+ 17:['不熟悉原料上下游的价格影响','AI 生成涨跌看板并实时提醒'],
+};
+const briefOf=(c:Case):[string,string]=>COVERS[c.id]?[oneLine(COVERS[c.id].pain),oneLine(COVERS[c.id].change)]:BRIEF[c.id]??['—','—'];
+const formName=(f:string)=>f.replace(/（.*?）/,'').trim();
+// 分类图标选外框接近 20×20 的同一组（原 Timer、Bot 只有 16×20，看起来偏小）
+// 2026-12 分类优化：案例库与提报表统一用 5 类；11 月及以前提报的 7 种形态按 of 对应（系统并入应用，AI 工作流并入自动化）
+const LIB_FORMS:{key:string;icon:LucideIcon;of:string[]}[]=[
+ {key:'技能',icon:PuzzleIcon,of:['技能']},
+ {key:'自动化／工作流',icon:Route,of:['自动化任务','AI工作流','AI 工作流']},
+ {key:'应用／系统',icon:PanelsTopLeft,of:['轻量化应用','系统']},
+ {key:'知识库',icon:Database,of:['AI知识库','AI 知识库应用']},
+ {key:'智能体',icon:BotMessageSquare,of:['AI专家／智能体','专家／智能体']},
+];
+const groupOf=(f:string)=>LIB_FORMS.find(g=>g.of.includes(formName(f)));
+// 2026-12-14 分类复核：按「同事实际怎么用」改判的成果，第一项为主类。未列出的沿用提报勾选（第一项为主类）
+const RECLASS:Record<number,string[]>={
+ 28:['应用／系统','自动化／工作流'], 38:['应用／系统'], 33:['应用／系统'], 17:['应用／系统'], 18:['应用／系统'],
+ 21:['技能'], 24:['自动化／工作流','技能'], 25:['自动化／工作流','技能'], 19:['自动化／工作流'], 2:['自动化／工作流'], 16:['智能体'],
+};
+const groupsOf=(c:Case)=>RECLASS[c.id]??[...new Set(formsOf(c).map(f=>groupOf(f)?.key).filter((k):k is string=>!!k))];
+const mainForm=(c:Case)=>LIB_FORMS.find(g=>g.key===groupsOf(c)[0])??LIB_FORMS[0];
+// 每项成果只归入主类：分类卡计数与筛选都按主类，副类不再重复出现
+const inGroup=(c:Case,k:string)=>mainForm(c).key===k;
+const SHOT_DWELL=1600;
+// 案例卡：上方暖纸封面写「原来／现在」，下方成果名、提报人、形态图标；悬停或键盘选中时封面换成证据截图轮播
+// 卡片左上角：期数 · 档位。获奖写档位，评审推荐写「推荐」，其余只写期数（不显示候补）
+const CASE_MONTH='11月';
+function CardTag({c}:{c:Case}){
+ const won=c.award.startsWith('拟');
+ return <span className={won?tierClass(c.group):'tier'}>{CASE_MONTH}{won?' · '+c.group:''}</span>;
+}
+function CaseCard({c,role,onOpen,motion,i=0}:{c:Case;role:Role;onOpen:(c:Case)=>void;motion?:'enter'|'new';i?:number}){
+ const [hot,setHot]=useState(false), [seen,setSeen]=useState(false), [k,setK]=useState(0);
+ const reduce=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ useEffect(()=>{if(!hot||reduce||c.pics.length<2)return;const t=setInterval(()=>setK(v=>(v+1)%c.pics.length),SHOT_DWELL);return ()=>clearInterval(t);},[hot,reduce,c.pics.length]);
+ const on=()=>{setHot(true);setSeen(true);}, off=()=>{setHot(false);setK(0);};
+ const [pain,change]=briefOf(c), main=mainForm(c), I=main.icon;
+ return <button type="button" className={'air-card air-case'+(motion?' is-'+motion:'')} style={motion==='enter'?{'--i':i} as CSSProperties:undefined} data-hot={hot||undefined} onClick={()=>onOpen(c)} onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off}>
+  <span className={'air-case__cover'+(c.award.startsWith('拟')?' is-hl':'')}>
+   <I className="air-case__mark" size={48} strokeWidth={1.25} aria-hidden="true"/>{/* ds-allow: 封面类型水印，装饰插画，同空状态插画 48px */}
+   <span className="air-case__top"><span className="air-tiergroup"><CardTag c={c}/><RecMark c={c}/></span>{SHARED.has(c.id)&&<span className="air-chip air-chip--share"><Presentation size={14} strokeWidth={1.75} aria-hidden="true"/>分享</span>}</span>
+   <span className="air-case__brief">
+    <span className="air-case__line"><i>原来</i><span>{pain}</span></span>
+    <span className="air-case__line air-case__line--now"><i>现在</i><strong>{change}</strong></span>
+   </span>
+   {seen&&c.pics.length>0&&<span className="air-case__shots" aria-hidden="true">
+    {c.pics.map((p,n)=><img key={p.src} src={pic(p.src)} alt="" data-on={n===k||undefined}/>)}
+    {c.pics.length>1&&<span className="air-case__dots">{c.pics.map((p,n)=><i key={p.src} data-on={n===k||undefined}/>)}</span>}
+   </span>}
+  </span>
+  <span className="air-case__body">
+   <strong className="air-case__name">{c.name}</strong>
+   <span className="air-case__foot">
+    <span className="air-case__who">{c.dept} · {c.owner}</span>
+    {role==='评审人'&&<span className="air-score num">{c.score} 分</span>}
+    <span className="air-case__form"><I size={14} strokeWidth={1.75} aria-hidden="true"/>{main.key}</span>
+   </span>
+  </span>
+ </button>;
+}
+// 列表视图：比卡片更密，但保留「现在」一句和成效，方便横向比较
+type ListSort='名次'|'成果'|'类型'|'提报人'|'档位'|'得分';
+const TIER_ORDER=(c:Case)=>c.award.startsWith('拟')?['一档','二档','三档'].indexOf(c.group):isRec(c)?3:4;
+function CaseList({list,role,onOpen,openId,grouped,motionOf}:{list:Case[];role:Role;onOpen:(c:Case)=>void;openId?:number;grouped:boolean;motionOf:(id:number,n:number)=>string|undefined}){
+ const [sort,setSort]=useState<ListSort>('名次');const [desc,setDesc]=useState(false);
+ const [pageSize,setPageSize]=useState(15);const [page,setPage]=useState(1);
+ useEffect(()=>{setPage(1);},[list,sort,desc,pageSize]);
+ const frameRef=useRef<HTMLDivElement>(null);
+ // 表头吸在页头下方：页面在 main 里滚动，页头 sticky 高度随宽度变化，量出来写进 --air-sticky-top
+ useEffect(()=>{const head=document.querySelector<HTMLElement>('.screen-header');const el=frameRef.current;if(!head||!el)return;const set=()=>el.style.setProperty('--air-sticky-top',head.getBoundingClientRect().height+'px');set();const ro=new ResizeObserver(set);ro.observe(head);return ()=>ro.disconnect();},[]);
+ const goPage=(n:number)=>{setPage(n);frameRef.current?.closest('.air-listwrap')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});};
+ const key=(c:Case):string|number=>sort==='成果'?c.name:sort==='类型'?mainForm(c).key:sort==='提报人'?c.owner:sort==='档位'?TIER_ORDER(c)*100+c.rank:sort==='得分'?-c.score:c.rank;
+ const rows=sort==='名次'?list:[...list].sort((a,b)=>{const x=key(a),y=key(b);const v=typeof x==='string'?x.localeCompare(y as string,'zh'):(x as number)-(y as number);return desc?-v:v;});
+ const sortBy=(k:ListSort)=>{if(sort===k){if(desc){setSort('名次');setDesc(false);}else setDesc(true);}else{setSort(k);setDesc(false);}};
+ const Th=({k,children,className=''}:{k:ListSort;children:ReactNode;className?:string})=><th className={className} aria-sort={sort===k?(desc?'descending':'ascending'):undefined}><button type="button" className={'air-list__sort'+(sort===k?' is-on':'')} onClick={()=>sortBy(k)}>{children}{sort===k?(desc?<ChevronDown size={14} strokeWidth={1.75} aria-hidden="true"/>:<ChevronUp size={14} strokeWidth={1.75} aria-hidden="true"/>):null}</button></th>;
+ const pages=Math.max(1,Math.ceil(rows.length/pageSize));const cur=Math.min(page,pages);
+ const pageRows=rows.slice((cur-1)*pageSize,cur*pageSize);
+ const groups:[string,Case[]][]=grouped&&sort==='名次'?['一档','二档','三档'].map(g=>[g,pageRows.filter(c=>c.group===g)] as [string,Case[]]).filter(([,x])=>x.length):[['',pageRows]];
+ const pager=rows.length>10&&<LedgerPagination total={rows.length} page={cur} pageSize={pageSize} onPageChange={goPage}>
+  <WorkbenchOptionMenu className="air-pagesize" label="每页条数" value={String(pageSize)} options={[10,15,20].map(n=>({value:String(n),label:'每页 '+n+' 条'}))} onSelect={v=>setPageSize(Number(v))} display={<>每页 {pageSize} 条</>}/>
+ </LedgerPagination>;
+ const open=(e:React.KeyboardEvent,c:Case)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen(c);}};
+ const cols=role==='评审人'?6:5;let idx=0;
+ const Tags=({c}:{c:Case})=><span className="air-list__tier">{(c.award.startsWith('拟')||isRec(c))&&<Tier c={c}/>}{SHARED.has(c.id)&&<span className="air-list__share" title="现场分享"><Presentation size={14} strokeWidth={1.75} aria-label="现场分享"/></span>}</span>;
+ return <div className="air-listwrap">
+  <div className="air-list-frame air-viewfade" ref={frameRef}>
+   <table className="air-list">
+    <colgroup><col className="air-list__c-name"/><col className="air-list__c-type"/><col className="air-list__c-who"/><col className="air-list__c-tier"/>{role==='评审人'&&<col className="air-list__c-score"/>}<col className="air-list__c-go"/></colgroup>
+    <thead><tr><Th k="成果">成果</Th><Th k="类型">成果类型</Th><Th k="提报人">提报人</Th><Th k="档位">档位</Th>{role==='评审人'&&<Th k="得分" className="num">得分</Th>}<th aria-hidden="true"/></tr></thead>
+    {groups.map(([g,items])=><tbody key={g||'all'}>
+     {g&&<tr className="air-list__group"><th colSpan={cols} scope="colgroup"><span className={tierClass(g)}>{g}</span><span className="num">{rows.filter(c=>c.group===g).length} 项</span></th></tr>}
+     {items.map(c=>{const [,now]=briefOf(c);const F=mainForm(c),I=F.icon;const m=motionOf(c.id,idx++);
+      return <tr key={c.id} className={(c.id===openId?'is-open ':'')+(m?'is-'+m:'')} style={m==='enter'?{'--i':idx-1} as CSSProperties:undefined} tabIndex={0} onClick={()=>onOpen(c)} onKeyDown={e=>open(e,c)} aria-label={'打开 '+c.name}>
+       <td><strong className="air-list__name">{c.name}</strong><span className="air-list__now">{now}</span></td>
+       <td><span className="air-list__type"><I size={14} strokeWidth={1.75} aria-hidden="true"/>{F.key}</span></td>
+       <td><span className="air-list__who">{c.owner}<small> · {c.dept}</small></span></td>
+       <td><Tags c={c}/></td>
+       {role==='评审人'&&<td className="num">{c.score}</td>}
+       <td className="air-list__go"><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></td>
+      </tr>;})}
+    </tbody>)}
+   </table>
+   {pager}
+  </div>
+  {/* 手机：每条一行，排序收进菜单 */}
+  <div className="air-mlist air-viewfade">
+   <div className="air-mlist__bar"><WorkbenchOptionMenu className="air-mlist__sort" label="排序" value={sort} options={(['名次','成果','类型','提报人','档位',...(role==='评审人'?['得分']:[])] as ListSort[]).map(k=>({value:k,label:k==='名次'?'默认':'按'+k}))} onSelect={v=>{setSort(v as ListSort);setDesc(false);}} display={<>排序：{sort==='名次'?'默认':sort}</>}/></div>
+   {groups.map(([g,items])=><section key={g||'all'} aria-label={g||'成果列表'}>
+    {g&&<h3 className="air-mlist__group"><span className={tierClass(g)}>{g}</span><span className="num">{rows.filter(c=>c.group===g).length} 项</span></h3>}
+    <ul>{items.map(c=>{const [,now]=briefOf(c);const F=mainForm(c);return <li key={c.id}><button type="button" className={'air-mlist__row'+(c.id===openId?' is-open':'')} onClick={()=>onOpen(c)}>
+     <span className="air-mlist__head"><strong>{c.name}</strong><Tags c={c}/></span>
+     <span className="air-mlist__now">{now}</span>
+     <span className="air-mlist__meta"><span>{F.key} · {c.owner} · {c.dept}</span></span>
+    </button></li>;})}</ul>
+   </section>)}
+   {pager&&<div className="air-mlist__pager">{pager}</div>}
+  </div>
+ </div>;
+}
+function CaseLibrary({role,initialTier='全部',period,onPeriod,onOpen,onSubmit,openId}:{role:Role;initialTier?:string;period:string;onPeriod:(p:string)=>void;onOpen:(c:Case)=>void;onSubmit:()=>void;openId?:number}){
+ const rv=useRecVer();
  const [view,setView]=useState<'卡片'|'列表'>('卡片');
- const [tier,setTier]=useState(initialTier);
+ // 档位只分 全部／获奖／推荐；「现场分享」与档位无关，单独作为开关筛选（概览「全部分享」进来时预先打开）
+ const [tier,setTier]=useState(initialTier==='分享'?'全部':initialTier);
+ const [shareOnly,setShareOnly]=useState(initialTier==='分享');
  const [query,setQuery]=useState('');
- const list=useMemo(()=>cases.filter(c=>(tier==='全部'||(tier==='获奖'?c.award.startsWith('拟'):tier==='推荐分享'?c.award==='分享观察':tier==='现场分享'?SHARE_ORDER.includes(c.id):true))&&(!query||(c.name+c.dept+c.owner+c.forms).includes(query))).sort((a,b)=>a.rank-b.rank),[tier,query]);
+ const [form,setForm]=useState('');
+ const [guide,setGuide]=useState(false);
+ const q=query.trim();
+ // base：除成果类型外的条件；分类卡数量按 base 计算，点之前就知道还剩几项
+ const base=useMemo(()=>cases.filter(c=>(tier==='全部'||(tier==='获奖'?c.award.startsWith('拟'):isRec(c)))&&(!shareOnly||SHARED.has(c.id))&&(!q||(c.name+c.dept+c.owner+c.forms+briefOf(c).join('')).includes(q))),[tier,shareOnly,q,rv]);
+ const list=useMemo(()=>base.filter(c=>!form||inGroup(c,form)).sort((a,b)=>shareOnly?SHARE_ORDER.indexOf(a.id)-SHARE_ORDER.indexOf(b.id):a.rank-b.rank),[base,form,shareOnly]);
+ const formCount=(k:string)=>base.filter(c=>inGroup(c,k)).length;
  const collecting=period==='12月期';
+ // 已生效的筛选条件：逐个可去掉，也可一键清除（不含期次与视图）
+ const active:[string,()=>void][]=[
+  ...(form?[[form,()=>setForm('')] as [string,()=>void]]:[]),
+  ...(tier!=='全部'?[[tier,()=>setTier('全部')] as [string,()=>void]]:[]),
+  ...(shareOnly?[['只看现场分享',()=>setShareOnly(false)] as [string,()=>void]]:[]),
+  ...(q?[['搜索「'+q+'」',()=>setQuery('')] as [string,()=>void]]:[]),
+ ];
+ const clearAll=()=>{setForm('');setTier('全部');setShareOnly(false);setQuery('');};
+ const seenRef=useRef<Set<number>|null>(null);const prevIds=seenRef.current;
+ useEffect(()=>{seenRef.current=new Set(list.map(c=>c.id));},[list]);
+ const cardMotion=(id:number,n:number):'enter'|'new'|undefined=>prevIds===null?(n<12?'enter':undefined):prevIds.has(id)?undefined:'new';
+ // 去掉单个条件：标签先淡出 140ms 再生效；减少动态效果时立即生效
+ const [leaving,setLeaving]=useState('');
+ const dropChip=(key:string,off:()=>void)=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches){off();return;}setLeaving(key);setTimeout(()=>{off();setLeaving('');},140);};
  return <div className="air-page">
-  <div className="air-toolbar">
-   <SegmentedControl value={period} options={['12月期','11月期'] as const} onChange={onPeriod} label="期次"/>
-   {!collecting&&<>
-    <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索成果、部门或提报人" aria-label="搜索成果"/></label>
-    <SegmentedControl value={tier} options={['全部','获奖','推荐分享','现场分享'] as const} onChange={setTier} label="档位"/>
+  <div className="air-libfilters">
+   {/* 标题行：期次决定看哪一期的案例库，高于其他筛选 */}
+   <div className="air-libhead">
+    <WorkbenchOptionMenu className="air-libperiod" label="选择期次" value={period} options={[{value:'12月期',label:'2026 年 12 月期'},{value:'11月期',label:'2026 年 11 月期'}]} onSelect={v=>onPeriod(v)} display={<><span className="air-libcount__long">2026 年 </span>{period==='12月期'?'12':'11'} 月期</>}/>
+    {!collecting&&<span className="air-libcount">共 <b className="num">{list.length}</b> 项<span className="air-libcount__long">成果</span></span>}
     <span className="air-toolbar__spacer"/>
-    <SegmentedControl value={view} options={['卡片','列表'] as const} onChange={setView} label="视图" renderOption={o=>o==='卡片'?<LayoutGrid size={16} strokeWidth={1.75} aria-label="卡片"/>:<List size={16} strokeWidth={1.75} aria-label="列表"/>}/>
+    <button type="button" className="air-count__link" onClick={()=>setGuide(true)}><ClipboardCheck size={14} strokeWidth={1.75} aria-hidden="true"/>评分口径</button>
+   </div>
+   {!collecting&&<>
+    <div className="air-types" role="group" aria-label="按成果类型筛选">
+     <button type="button" className="air-type air-type--all" aria-pressed={!form} onClick={()=>setForm('')}>
+      <span className="air-type__icon"><LayoutGrid size={20} strokeWidth={1.75} aria-hidden="true"/></span>
+      <span className="air-type__name">全部</span><span className="air-type__count num">{base.length}</span>
+     </button>
+     {LIB_FORMS.map(({key:k,icon:I})=>{const n=formCount(k);return <button type="button" key={k} className="air-type" aria-pressed={form===k} disabled={!n&&form!==k} onClick={()=>setForm(form===k?'':k)}>
+      <span className="air-type__icon"><I size={20} strokeWidth={1.75} aria-hidden="true"/></span>
+      <span className="air-type__name">{k}</span><span className="air-type__count num">{n}</span>
+     </button>;})}
+    </div>
+    <div className="air-toolbar air-toolbar--lib">
+     <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索成果、部门、提报人或做法" aria-label="搜索成果"/></label>
+     <span className="air-viewtoggle"><SegmentedControl value={view} options={['卡片','列表'] as const} onChange={setView} label="视图" renderOption={o=>o==='卡片'?<LayoutGrid size={16} strokeWidth={1.75} aria-label="卡片视图"/>:<List size={16} strokeWidth={1.75} aria-label="列表视图"/>}/></span>
+     <span className="air-tierseg" data-on={tier!=='全部'||undefined}><SegmentedControl value={tier} options={['全部','获奖','推荐'] as const} onChange={setTier} label="档位"/></span>
+     <button type="button" className="air-sharetoggle" aria-pressed={shareOnly} onClick={()=>setShareOnly(v=>!v)}>{shareOnly?<Check size={16} strokeWidth={1.75} aria-hidden="true"/>:<Presentation size={16} strokeWidth={1.75} aria-hidden="true"/>}只看现场分享</button>
+    </div>
+    <div className="air-libactive-wrap" data-open={active.length>0||undefined} inert={active.length===0||undefined}><div className="air-libactive" aria-live="polite">
+     <span className="air-libactive__label">已筛选</span>
+     {active.map(([t,off])=>{const key=t.startsWith('搜索')?'搜索':t;return <button type="button" key={key} className={'air-libchip'+(leaving===key?' is-leaving':'')} onClick={()=>dropChip(key,off)} aria-label={'去掉条件：'+t}>{t}<X size={14} strokeWidth={1.75} aria-hidden="true"/></button>;})}
+     <button type="button" className="air-libactive__clear" onClick={clearAll}>清除全部</button>
+    </div></div>
    </>}
   </div>
   {collecting?<div className="air-collecting">
    <EmptyState icon={Inbox} title="12 月期正在征集中">申报截止 12 月 20 日 23:59。评审完成后，获评成果会出现在这里。<div className="air-collecting__actions"><button type="button" className="primary-button" onClick={onSubmit}><FileUp size={16} strokeWidth={1.75}/>提报成果</button><button type="button" className="secondary-button" onClick={()=>onPeriod('11月期')}>看 11 月期案例</button></div></EmptyState>
+  </div>:list.length===0?<div className="air-collecting">
+   {tier==='推荐'&&REC.size===0?<EmptyState icon={Lightbulb} title="还没有推荐的成果">AI小组在成果详情里点「推荐」后，成果会出现在这里。<div className="air-collecting__actions"><button type="button" className="secondary-button" onClick={clearAll}>看全部成果</button></div></EmptyState>:
+   <EmptyState icon={Search} title="没有符合条件的成果">当前条件：{active.map(([t])=>t).join(' · ')}。去掉其中一项，或清除全部条件再看。<div className="air-collecting__actions"><button type="button" className="secondary-button" onClick={clearAll}>清除筛选</button></div></EmptyState>}
   </div>:<>
-   {(tier==='全部'||tier==='获奖')&&!query&&<section className="air-awards" aria-label="本期获奖">
-    <header><h2>11 月期获奖成果</h2><p>二档 3 项 · 三档 8 项，共 13 人（本轮跟进复核版本）</p></header>
-    <div className="air-awards__row">{awarded.map(c=><button type="button" key={c.id} className="air-award" onClick={()=>onOpen(c)}>
+   {view==='列表'?<CaseList list={list} role={role} onOpen={onOpen} openId={openId} grouped={tier==='获奖'} motionOf={cardMotion}/>:tier==='获奖'?<section className="air-awards" aria-label="本期获奖">
+    <header><h2>11 月期获奖成果</h2><p>{!form&&!q&&!shareOnly?'二档 3 项 · 三档 8 项，共 13 人（本轮跟进复核版本）':['一档','二档','三档'].map(g=>[g,list.filter(c=>c.group===g).length] as const).filter(([,n])=>n).map(([g,n])=>g+' '+n+' 项').join(' · ')}</p></header>
+    <div className="air-awards__row">{list.map(c=><button type="button" key={c.id} className="air-award" onClick={()=>onOpen(c)}>
      <Tier c={c}/><strong>{c.name}</strong><span>{c.dept} · {c.owner}</span>
     </button>)}</div>
-   </section>}
-   <div className="air-count"><span>共 {list.length} 项成果</span><details><summary>评定口径</summary><p>实际成效 35 分＋方法可复用性 30 分＋跨部门协同 15 分＋推广与案例 15 分＋流程影响 5 分。获奖成果须投入真实工作并有使用记录或反馈；案例用于展示方法与边界，不代表未经验证的效果承诺。</p></details></div>
-   {view==='卡片'?<div className="air-grid">{list.map(c=><button type="button" key={c.id} className="air-card" onClick={()=>onOpen(c)}>
-    <div className="air-card__thumb">{c.pics[0]?<img src={pic(c.pics[0].src)} alt="" loading="lazy"/>:<FileText size={20} strokeWidth={1.75}/>}{c.pics.length>1&&<span className="air-card__count">{c.pics.length} 张</span>}</div>
-    <div className="air-card__body">
-     <div className="air-card__meta"><Tier c={c}/>{role==='评审人'&&<span className="air-score">{c.score} 分</span>}</div>
-     <strong>{c.name}</strong>
-     <p>{c.why}</p>
-     <div className="air-card__foot"><span>{c.dept} · {c.owner}</span><span className="air-forms">{formsOf(c).slice(0,2).join(' · ')}</span></div>
-    </div>
-   </button>)}</div>
-   :<div className="air-table-frame"><table className="air-table"><thead><tr><th>成果</th><th>部门</th><th>提报人</th><th>成果形态</th><th>档位</th>{role==='评审人'&&<th className="num">得分</th>}</tr></thead>
-    <tbody>{list.map(c=><tr key={c.id} onClick={()=>onOpen(c)} tabIndex={0}><td><strong>{c.name}</strong></td><td>{c.dept}</td><td>{c.owner}</td><td>{formsOf(c).join('、')}</td><td><Tier c={c}/></td>{role==='评审人'&&<td className="num">{c.score}</td>}</tr>)}</tbody></table></div>}
+   </section>:<>
+   {view==='卡片'?<div className="air-grid air-viewfade" key="卡片">{list.map((c,n)=><CaseCard key={c.id} c={c} role={role} onOpen={onOpen} motion={cardMotion(c.id,n)} i={n}/>)}</div>
+   :null}
+   </>}
   </>}
+  {guide&&<ScoreGuide period={period} onClose={()=>setGuide(false)}/>}
  </div>;
 }
 
-// 现场分享：在期次设置里另外挑选，可以包含未获奖的推荐分享成果；数组顺序即上台顺序（设计示例）
-const SHARE_ORDER=[28,25,12,1,30,4,34,35,16,24];
+// 现场分享：在期次设置里另外挑选，可以包含未获奖的推荐成果；数组顺序即上台顺序。
+// 11 月期实际名单（共享会海报，12 月 4 日 周五 14:30–16:00）：李盈、黄伟强、冯柔媚、李树荣、郑松卿
+const SHARE_ORDER=[12,25,16,1,3];
 const SHARED=new Set(SHARE_ORDER);
-// 已上传分享 PPT 的成果（设计示例：12、35 已上台但还没上传）；行内图标和详情里的 PPT 只按这个显示
-const HAS_PPT=new Set(SHARE_ORDER.filter(id=>id!==12&&id!==35));
+// 已上传分享 PPT 的成果（设计示例：12 已上台但还没上传）；行内图标和详情里的 PPT 只按这个显示
+const HAS_PPT=new Set(SHARE_ORDER.filter(id=>id!==12));
 const sharedCases=SHARE_ORDER.map(id=>cases.find(c=>c.id===id)!).filter(Boolean);
 type Slide={kind:'cover'}|{kind:'pic';src:string;label:string}|{kind:'text';title:string;body:string};
 const slidesOf=(c:Case):Slide[]=>[{kind:'cover'},{kind:'text',title:'原来怎么做，现在怎么做',body:c.why},...c.pics.map(p=>({kind:'pic' as const,src:p.src,label:p.label.replace(/^(佐证材料|成果文件) · /,'').replace(/\.(png|jpe?g|webp)$/i,'')})),{kind:'text',title:'实现思路',body:c.method}];
@@ -107,70 +359,307 @@ function SlideDeck({c}:{c:Case}){
  </div>;
 }
 
+// 截图：一次看一张，左右翻页，点图放大
+function ShotViewer({pics,onZoom}:{pics:Case['pics'];onZoom:(src:string)=>void}){
+ const [i,setI]=useState(0);const go=(n:number)=>setI(Math.max(0,Math.min(pics.length-1,n)));const p=pics[i];
+ return <div className="air-shot" onKeyDown={e=>{if(e.key==='ArrowRight')go(i+1);if(e.key==='ArrowLeft')go(i-1);}}>
+  <div className="air-deck__stage air-shot__stage">
+   <button type="button" className="air-shot__img" onClick={()=>onZoom(p.src)} aria-label={`放大第 ${i+1} 张截图`}><img src={pic(p.src)} alt={p.label}/></button>
+   {pics.length>1&&<><button type="button" className="icon-button air-deck__nav air-deck__nav--prev" aria-label="上一张" disabled={i===0} onClick={()=>go(i-1)}><ArrowLeft size={16} strokeWidth={1.75}/></button>
+   <button type="button" className="icon-button air-deck__nav air-deck__nav--next" aria-label="下一张" disabled={i===pics.length-1} onClick={()=>go(i+1)}><ArrowRight size={16} strokeWidth={1.75}/></button>
+   <span className="air-shot__count num" aria-live="polite">{i+1} / {pics.length}</span></>}
+  </div>
+ </div>;
+}
+// 实现思路：评审写的第一句按逗号拆成步骤
+const howSteps=(t:string)=>t.replace(/。$/,'').split('，').map(x=>x.trim()).filter(Boolean);
+// 怎么借鉴：「某岗位 + 可替换/可借鉴… + 其余分句」拆成 适合 / 要改 / 可沿用 / 注意
+function reuseParts(t:string){
+ const x=t.replace(/。$/,'');
+ const m=x.match(/^(.+?)(?:时)?可(借鉴|借用|迁移到|沿用|替换为|替换成|替换|更换|换成|改为|改成|改用|换|将)(.+)$/);
+ if(!m)return null;
+ const [first,...rest]=(m[2]+m[3]).split(/，|；/).map(v=>v.trim()).filter(Boolean);
+ const rows:[string,string][]=[['适合',m[1]],[/^(借鉴|借用|沿用)/.test(first)?'可沿用':'要改',first]];
+ rest.forEach(v=>rows.push(v.startsWith('沿用')?['可沿用',v.replace(/^沿用/,'')]:['注意',v]));
+ return rows;
+}
+// 使用方法原文拆成步骤，只改排版不改字：按换行、分号、句号断开，去掉「使用：」和原有序号；「进入方式：…」这类短标签加粗
+function usageSteps(t:string){
+ return t.replace(/([，,])\s*\n/g,"$1").split(/\n|；|;|。(?=.)/).map(x=>x.trim().replace(/^\d+\s*[.、．]\s*/,'').replace(/[。；;，,]$/,'')).filter(x=>x&&!/^使用[:：]?$/.test(x))
+  .map(x=>{const m=x.match(/^([^：:"“”]{2,6})[：:](.+)$/);return m?{label:m[1],text:m[2].trim()}:{label:'',text:x};});
+}
+const PIPE_N=4;
 function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void}){
+ useRecVer();
  const [zoom,setZoom]=useState<string|null>(null);
+ const [deck,setDeck]=useState(false);
+ const [scene,setScene]=useState(0);
+ const [pipeAt,setPipeAt]=useState(0);const [pipeDir,setPipeDir]=useState<'next'|'prev'|''>('');
+ const movePipe=(d:1|-1)=>{setPipeDir(d>0?'next':'prev');setPipeAt(v=>v+d);};
+ useEffect(()=>{setScene(0);setPipeAt(0);setPipeDir('');},[c.id]);
  const dims=c.rubric.map(r=>{const m=r.match(/^(.*) (\d+)\/(\d+)$/);return m?{name:m[1],got:+m[2],max:+m[3]}:null}).filter(Boolean) as {name:string;got:number;max:number}[];
  const shared=SHARED.has(c.id);
- return <Drawer title={c.name} label="成果详情" onClose={onClose} expandable className="air-drawer">
-  <div className="air-detail">
-   <section className="air-brief"><h3>成果概览</h3>
-    <div className="air-detail__badges"><Tier c={c}/><span className="air-chip">11 月期</span>{shared&&<span className="air-chip air-chip--share"><Presentation size={14} strokeWidth={1.75}/>现场分享</span>}{formsOf(c).map(f=><span className="air-chip" key={f}>{f}</span>)}</div>
-    {COVERS[c.id]?<div className="air-detail-story"><dl className="air-before-after"><div><dt>原来</dt><dd>{oneLine(COVERS[c.id].pain)}</dd></div><div><dt>现在</dt><dd>{oneLine(COVERS[c.id].change)}</dd></div></dl><div className="air-detail-flow"><span className="air-detail-flow__label">使用流程</span><span className="air-cover__flow">{COVERS[c.id].flow.map((x,n)=><span key={n} className="air-cover__step">{n>0&&<ArrowRight className="air-cover__arrow" size={14} strokeWidth={1.75}/>}<span>{x}</span></span>)}</span></div></div>:<p className="air-brief__lead">{c.why}</p>}
-    <dl className="air-facts"><div><dt>提报人</dt><dd>{c.owner}</dd></div><div><dt>部门</dt><dd>{c.dept}</dd></div><div><dt>使用范围</dt><dd>{c.declared}</dd></div>{COVERS[c.id]?.fig&&<div><dt>成效数据</dt><dd><span className="num">{COVERS[c.id].fig}</span>{COVERS[c.id].unit?' '+COVERS[c.id].unit:''}<small className="air-muted">{COVERS[c.id].note}</small></dd></div>}</dl>
+ const cut=c.method.indexOf('。');const how=cut>0?c.method.slice(0,cut+1):c.method;const reuse=cut>0?c.method.slice(cut+1).trim():'';
+ const pb=PLAYBOOK[c.id];const sc=pb&&(pb.scenes[scene]||pb.scenes[0]);const cover=COVERS[c.id];const [before,after]=briefOf(c);const F=mainForm(c);const steps=usageSteps(c.usage||'');
+ return <><Drawer title={c.name} label="成果详情" onClose={onClose} className="air-drawer" titleAction={role==='评审人'&&<button type="button" className="air-recbtn" aria-pressed={REC.has(c.id)} title={REC.has(c.id)?'点击取消推荐':'推荐到案例库，员工可按「推荐」筛到'} onClick={()=>toggleRec(c.id)}><span className="air-recbtn__icon" key={REC.has(c.id)?'on':'off'}>{REC.has(c.id)?<Check size={14} strokeWidth={1.75} aria-hidden="true"/>:<Lightbulb size={14} strokeWidth={1.75} aria-hidden="true"/>}</span>{REC.has(c.id)?'已推荐':'推荐'}</button>}>
+  <div className="air-detail air-detail--cards">
+   <section className="air-pcard"><h3>成果概览<span className="air-pcard__tags">{shared&&<span className="air-chip air-chip--share"><Presentation size={14} strokeWidth={1.75} aria-hidden="true"/>分享</span>}<span className="air-tiergroup"><CardTag c={c}/><RecMark c={c}/></span></span></h3>
+    <dl className="air-facts3">
+     <div><dt><F.icon size={14} strokeWidth={1.75} aria-hidden="true"/>成果类型</dt><dd>{F.key}</dd></div>
+     <div><dt><UserRound size={14} strokeWidth={1.75} aria-hidden="true"/>提报人</dt><dd>{c.owner}<small>{c.dept}</small></dd></div>
+     <div><dt><UsersRound size={14} strokeWidth={1.75} aria-hidden="true"/>使用范围</dt><dd>{c.declared}</dd></div>
+    </dl>
+    <div className="air-detail-story">
+     <dl className="air-before-after"><div><dt>原来</dt><dd>{before}</dd></div><div><dt>现在</dt><dd>{after}</dd></div>{cover?.fig&&<div className="air-detail__figrow"><dt>成效</dt><dd><span className="air-detail__fig"><b className="num">{cover.fig}</b>{cover.unit?' '+cover.unit:''}</span>{cover.note&&<small>{cover.note}</small>}</dd></div>}</dl>
+     {cover&&!pb&&<div className="air-detail-flow"><span className="air-detail-flow__label">使用流程</span><span className="air-cover__flow">{cover.flow.map((x,n)=><span key={n} className="air-cover__step">{n>0&&<ArrowRight className="air-cover__arrow" size={14} strokeWidth={1.75}/>}<span>{x}</span></span>)}</span></div>}
+    </div>
    </section>
-   {HAS_PPT.has(c.id)&&<section><h3>分享 PPT<span className="air-muted air-h3-meta">11 月 30 日共享会</span></h3><SlideDeck c={c}/></section>}
-   <section><h3>成果说明</h3>
-    <div className="air-sub"><h4>原做法与使用后变化</h4><p className="air-verbatim">{c.origin||'—'}</p></div>
-    <div className="air-sub"><h4>使用方法与交付内容</h4><p className="air-verbatim">{c.usage||'—'}</p></div>
+   {/* 案例分享 PPT 入口：写法同技能详情里的「技能说明 · SKILL.md」，点开才是文件预览 */}
+   {HAS_PPT.has(c.id)&&<button type="button" className="air-pptlink" aria-haspopup="dialog" onClick={()=>setDeck(true)}><Presentation size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>查看案例分享 PPT</strong><small>{c.name}.pptx · 12 月 4 日共享会</small></span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>}
+   {pb?<>
+   <section className="air-pcard"><h3>实现思路</h3>
+    <p className="air-pcard__text">{pb.summary}</p>
+    <div className="air-pipewrap" data-paged={pb.nodes.length>PIPE_N||undefined}>
+     <ol className="air-pipe" aria-label="处理流程" key={pipeAt} data-move={pipeDir||undefined}>{pb.nodes.map((x,n)=><li key={n} className={(x.human?'is-human ':'')+(n<pipeAt||n>=pipeAt+PIPE_N?'is-off':'')}>
+      <span className="air-pipe__icon"><x.icon size={18} strokeWidth={1.75} aria-hidden="true"/></span>
+      <strong>{x.title}</strong><small>{x.tag}</small>
+     </li>)}</ol>
+     {pb.nodes.length>PIPE_N&&<div className="air-pipe__pager">
+      <button type="button" className="air-pipe__nav air-pipe__nav--prev" aria-label="上一步" disabled={pipeAt===0} onClick={()=>movePipe(-1)}><ChevronLeft size={16} strokeWidth={1.75} aria-hidden="true"/></button>
+      <span className="air-pipe__count">第 <b className="num">{pipeAt+1}–{pipeAt+PIPE_N}</b> 步，共 {pb.nodes.length} 步</span>
+      <button type="button" className="air-pipe__nav air-pipe__nav--next" aria-label="下一步" disabled={pipeAt+PIPE_N>=pb.nodes.length} onClick={()=>movePipe(1)}><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>
+     </div>}
+    </div>
    </section>
-   <section><h3>实现思路</h3><p>{c.method}</p></section>
-   {c.pics.length>0&&<section><h3>证据截图</h3><div className="air-gallery">{c.pics.map(p=><button type="button" key={p.src} onClick={()=>setZoom(p.src)} aria-label={`放大 ${p.label}`}><img src={pic(p.src)} alt={p.label}/><span>{p.label.replace(/^(佐证材料|成果文件) · /,'')}</span></button>)}</div></section>}
-   {role==='评审人'&&<section className="air-review"><h3>评审信息<span>仅评审人可见</span></h3>
+   <section className="air-pcard air-reuse"><h3><Lightbulb size={16} strokeWidth={1.75} aria-hidden="true"/>怎么借鉴</h3>
+    <p className="air-pcard__text">{pb.pattern}</p>
+    <div className="air-migrate">
+     <div className="air-migrate__scenes" role="group" aria-label="迁移到">{pb.scenes.map((x,n)=><button type="button" key={x.name} aria-pressed={x===sc} onClick={()=>setScene(n)}>{x.name}</button>)}</div>
+     <table className="air-migrate__table">
+      <thead><tr><th scope="col"><span className="sr-only">环节</span></th><th scope="col">本成果</th><th scope="col">迁移到「{sc.name}」</th></tr></thead>
+      <tbody>{pb.nodes.map((x,n)=>{const to=sc.cells[n]||'';return <tr key={n} className={to?'':'is-same'}>
+       <th scope="row"><x.icon size={14} strokeWidth={1.75} aria-hidden="true"/>{x.step}</th>
+       <td>{x.cur}</td>
+       <td><span className="air-migrate__val" key={sc.name}>{to?<><ArrowRight size={14} strokeWidth={1.75} aria-hidden="true"/>{to}</>:<span className="air-migrate__same">不变</span>}</span></td>
+      </tr>;})}</tbody>
+     </table>
+    </div>
+    <div className="air-reuse__foot">
+     <span className="air-reuse__watch"><TriangleAlert size={14} strokeWidth={1.75} aria-hidden="true"/>{pb.watch}</span>
+    </div>
+   </section>
+   </>:<>
+    <section className="air-pcard"><h3>实现思路</h3>
+     {howSteps(how).length>1?<ol className="air-usage">{howSteps(how).map((x,n)=><li key={n}>{x}</li>)}</ol>:<p className="air-pcard__text">{how}</p>}
+    </section>
+    {reuse&&<section className="air-pcard air-reuse"><h3><Lightbulb size={16} strokeWidth={1.75} aria-hidden="true"/>怎么借鉴</h3>
+     {reuseParts(reuse)?<dl className="air-reuse__rows">{reuseParts(reuse)!.map(([k,v],n)=><div key={n} data-k={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>:<p className="air-pcard__text">{reuse}</p>}
+    </section>}
+   </>}
+   {/* 成果说明：提报人自己写的材料，放最后默认收起；右侧显示截图数量 */}
+   <details className="air-pcard air-fold">
+    <summary><span className="air-fold__title">成果说明<HelpHint detail="提报人提交的原始材料：截图、使用方法与交付内容、原做法与使用后变化"/></span>
+     <span className={'air-fold__pics'+(c.pics.length?'':' is-empty')} title={c.pics.length?`${c.pics.length} 张截图`:'没有截图'}><ImageIcon size={14} strokeWidth={1.75} aria-hidden="true"/>{c.pics.length?<span className="num">{c.pics.length}</span>:'无'}</span>
+     <ChevronRight className="air-fold__chev" size={16} strokeWidth={1.75} aria-hidden="true"/></summary>
+    <div className="air-fold__body">
+    {c.pics.length>0&&<ShotViewer pics={c.pics} onZoom={setZoom}/>}
+    <section className="air-foldsec"><h4><ListChecks size={14} strokeWidth={1.75} aria-hidden="true"/>怎么用</h4>
+     {steps.length>1?<ol className="air-usage">{steps.map((x,n)=><li key={n}>{x.label&&<b>{x.label}</b>}{x.text}</li>)}</ol>:<p className="air-pcard__text">{c.usage||'—'}</p>}
+    </section>
+    {c.origin&&<section className="air-foldsec"><h4><Quote size={14} strokeWidth={1.75} aria-hidden="true"/>提报原文<small>原做法与使用后变化</small></h4>
+     <blockquote className="air-verbatim air-quote">{c.origin.trim()}</blockquote>
+    </section>}
+    </div>
+   </details>
+   {role==='评审人'&&<section className="air-pcard air-review"><h3>评审信息<small>仅评审人可见</small></h3>
     <div className="air-review__total"><strong>{c.score}</strong><span>分 · 第 {c.rank} 名</span></div>
     <div className="air-bars">{dims.map(d=><div key={d.name}><span>{d.name}</span><div className="air-bar"><i style={{width:`${d.got/d.max*100}%`}}/></div><span className="num">{d.got}/{d.max}</span></div>)}</div>
-    <p><b>评语</b>{c.decision}</p><p><b>待核事项</b>{c.ask}</p><p className="air-muted">{c.compare}</p>
+    {!cover&&c.why&&<p><b>核实情况</b>{c.why}</p>}<p><b>评语</b>{c.decision}</p><p><b>待核事项</b>{c.ask}</p><p className="air-muted">{c.compare}</p>
    </section>}
   </div>
-  {zoom&&<div className="air-lightbox" role="dialog" aria-label="截图预览" onClick={()=>setZoom(null)}><img src={pic(zoom)} alt=""/><button type="button" className="icon-button" aria-label="关闭预览"><X size={18} strokeWidth={1.75}/></button></div>}
- </Drawer>;
+  {deck&&<Drawer expandable title="案例分享 PPT" label={c.name} className="file-reader air-ppt-reader" closeLabel="关闭预览" onClose={()=>setDeck(false)}><div className="air-ppt-reader__body"><SlideDeck c={c}/></div></Drawer>}
+ </Drawer>
+ {/* 截图放大：复用对话里的图片预览（滚轮缩放、比例选择、Esc 关闭） */}
+ {zoom&&<ImagePreview src={pic(zoom)} alt={c.pics.find(p=>p.src===zoom)?.label??'截图'} onClose={()=>setZoom(null)}/>}
+ </>;
 }
 
 /* ---------- 提报 ---------- */
-const FORM_TYPES=['技能（Skill）','轻量化应用（工作台）','AI 工作流','专家／智能体','自动化任务','AI 知识库应用','系统'];
+// 提报类型与案例库 5 类一致；说明按「同事拿到后怎么用」区分，不按平台（2026-12-14）
+const FORM_KINDS:{key:string;desc:string}[]=[
+ {key:'技能',desc:'在 AI 助手里说一句话或给文件，按固定步骤做出表格、单据等结果'},
+ {key:'自动化／工作流',desc:'不用对话，到点、有新数据或点一下就把多个步骤自动跑完，也包括由程序替人在系统里操作'},
+ {key:'应用／系统',desc:'有自己的界面，打开网页、企业微信应用或软件就能用'},
+ {key:'知识库',desc:'整理好的一类资料，大家用提问或搜索找答案'},
+ {key:'智能体',desc:'设定好角色的 AI 助手，可以反复追问，帮你分析判断'},
+];
+// 类型可多选；评审时定一个主类别（案例库按主类别展示）。各类说明收进标签旁的悬停图标
+function KindPicker({initial}:{initial?:string[]}){
+ const [v,setV]=useState<string[]>(initial??[]);
+ const toggle=(k:string)=>setV(x=>x.includes(k)?x.filter(y=>y!==k):[...x,k]);
+ return <fieldset className="air-field air-kinds"><legend className="air-field__label">AI成果类型<em aria-hidden="true">*</em></legend><span className="air-field__hint">可多选，评审时会定一个主类别。</span>
+  <div className="air-kinds__list">{FORM_KINDS.map(k=>{const I=LIB_FORMS.find(g=>g.key===k.key)!.icon;const on=v.includes(k.key);return <label key={k.key} className={'air-kind'+(on?' is-on':'')}><input type="checkbox" name="air-kind" value={k.key} required={v.length===0} checked={on} onChange={()=>toggle(k.key)}/><I size={16} strokeWidth={1.75} aria-hidden="true"/><span>{k.key}</span><span className="air-kind__help" onClick={e=>{e.preventDefault();e.stopPropagation();}}><HelpHint detail={k.desc}/></span></label>;})}</div>
+ </fieldset>;
+}
+// 表单里的单选菜单：复用工作台单选菜单，外观做成输入框；隐藏的必填输入只用于浏览器校验提示
+function MenuField({name,label,options,initial}:{name?:string;label:string;options:string[];initial?:string}){
+ const [v,setV]=useState(initial??'');
+ return <div className="air-field"><span className="air-field__label">{label}<em className={label.endsWith('？')?'is-q':undefined} aria-hidden="true">*</em></span>
+  <span className="air-select-wrap"><WorkbenchOptionMenu className={'air-select'+(v?'':' is-empty')} label={label} value={v} options={options.map(o=>({value:o,label:o}))} onSelect={setV} display={v||'请选择'}/><input className="air-select__check" name={name} tabIndex={-1} aria-hidden="true" required value={v} onChange={()=>{}} onInvalid={e=>{const t=e.currentTarget.parentElement?.querySelector("summary");setTimeout(()=>t?.focus());}}/></span>
+ </div>;
+}
+// 设计预览中的当前登录人（实际从企业微信登录身份带出，部门取自通讯录）。用 11 月期有成果的同事，便于展示「往期提报」
+const ME={name:'梁秋敏',dept:'财务部'};
 const SCOPES=['仅本人使用','部门内其他同事使用','同一中心的其他部门使用','其他中心的部门使用','面向全体员工使用'];
-type Mine={id:string;name:string;status:'草稿'|'已提交';updated:string};
+type UpFile={name:string;size:string;src?:string};
+// 设计预览用现有案例截图模拟上传的图片
+const MOCK_SHOTS=['pics/28-0.webp','pics/28-1.webp','pics/28-2.webp'];
+type Mine={id:string;name:string;status:'草稿'|'已提交';updated:string;kinds:string[];scope:string;effect:string;problem:string;usage:string;files:UpFile[];proofs:UpFile[]};
+type MineDraft=Omit<Mine,'id'|'status'|'updated'>;
+// 必填项缺口：草稿在列表和预览里提示「还差 N 项」
+const missingOf=(m:MineDraft)=>([['成果名称',m.name],['AI成果类型',m.kinds.length],['解决了什么问题',m.problem],['如何使用',m.usage],['效果',m.effect],['复用范围',m.scope],['成果文件',m.files.length],['佐证材料',m.proofs.length]] as [string,unknown][]).filter(([,v])=>!v).map(([k])=>k);
+const MINE0:Mine[]=[
+ {id:'2026-12-001',name:'供应商对账单自动核对',status:'已提交',updated:'12-02 09:14',kinds:['自动化／工作流'],scope:'部门内其他同事使用',effect:'减少差错、提升质量',
+  problem:'原来每月和 40 多家供应商逐张核对对账单，两个人要花 2 天；现在每天自动比对金额和发票号，差异直接列出来，每月只需半天复核。',
+  usage:'1. 在大圆智能助理里配置每天 9:00 的定时任务\n2. 把供应商对账单放进共享盘「对账单」文件夹\n3. 任务自动比对 ERP 应付明细，差异清单发到财务部群',
+  files:[{name:'对账核对任务配置.md',size:'8 KB'}],proofs:[{name:'差异清单截图.png',size:'356 KB',src:pic(MOCK_SHOTS[1])},{name:'群消息推送.png',size:'212 KB',src:pic(MOCK_SHOTS[0])}]},
+ {id:'2026-12-006',name:'研发领料单生成',status:'已提交',updated:'12-08 16:12',kinds:['技能'],scope:'同一中心的其他部门使用',effect:'节省时间、提升效率',
+  problem:'原来按研发项目手工拆分领料单，每月要 3 小时；现在上传分配表说一句话就生成，10 分钟完成。',
+  usage:'在 WorkBuddy 里安装「研发领料单」技能，上传「研发领用材料分配表」，说「按 RD 生成领料单」即可输出领料单。',
+  files:[{name:'rd-picking-skill.zip',size:'42 KB'}],proofs:[{name:'生成结果截图.png',size:'298 KB',src:pic(MOCK_SHOTS[2])}]},
+ {id:'2026-12-013',name:'发票自动匹配付款单',status:'草稿',updated:'12-11 09:30',kinds:['自动化／工作流'],scope:'',effect:'',
+  problem:'付款前要人工把发票和付款单一张张对上，月底高峰一天要对 200 多张。',usage:'',files:[],proofs:[]},
+];
 
-function SubmitPage({open,onCases}:{open:boolean;onCases:()=>void}){
- const [mine,setMine]=useState<Mine[]>([{id:'2026-12-007',name:'采购询价单自动汇总',status:'已提交',updated:'12-09 16:20'}]);
- const [editing,setEditing]=useState<Mine|null|'new'>(null);
- const [done,setDone]=useState<string|null>(null);
+// 往期提报：11 月期取真实案例；10 月、9 月期为设计示例，用来看按期次分组的效果
+type PastItem={key:string;name:string;form:string;tier:string;onOpen?:()=>void};
+const PAST_MOCK:[string,PastItem[]][]=[
+ ['10 月期',[{key:'m10-1',name:'费用报销单据预审',form:'技能',tier:'二档'},{key:'m10-2',name:'月结凭证摘要生成',form:'技能',tier:''}]],
+ ['9 月期',[{key:'m9-1',name:'银行流水分类整理',form:'自动化／工作流',tier:''}]],
+];
+const TIER_RANK=['一档','二档','三档'];
+const bestTier=(items:PastItem[])=>items.map(x=>x.tier).filter(Boolean).sort((a,b)=>TIER_RANK.indexOf(a)-TIER_RANK.indexOf(b))[0]??'';
+
+// 附件列表：图片显示缩略图，点开大图；可选移除按钮（表单里用）
+function FileList({list,onView,onRemove}:{list:UpFile[];onView:(f:UpFile)=>void;onRemove?:(i:number)=>void}){
+ return list.length>0?<ul className="air-files">{list.map((f,i)=><li key={i} className={f.src?'has-thumb':undefined}>{f.src?<button type="button" className="air-files__thumb" aria-label={`预览 ${f.name}`} onClick={()=>onView(f)}><img src={f.src} alt=""/></button>:<FileText size={16} strokeWidth={1.75}/>}<span>{f.src?<button type="button" className="air-files__name" onClick={()=>onView(f)}>{f.name}</button>:<strong>{f.name}</strong>}<small className="num">{f.size}</small></span>{onRemove&&<button type="button" className="icon-button" aria-label={`移除 ${f.name}`} onClick={()=>onRemove(i)}><X size={16} strokeWidth={1.75}/></button>}</li>)}</ul>:null;
+}
+
+// 扫码或点提报链接进入时 landing=true：直接打开空白申报表；提交后回到「我的提报」并提示查阅案例库或再提报一项
+const LINK_LANDING=new URLSearchParams(location.search).get('go')==='ai-results-submit';
+function SubmitPage({open,landing,onLanded,onCases,onOpenCase,onSubLevel}:{open:boolean;landing?:boolean;onLanded?:()=>void;onCases:()=>void;onOpenCase:(c:Case)=>void;onSubLevel:(back:(()=>void)|null)=>void}){
+ const [mine,setMine]=useState<Mine[]>(MINE0);
+ const [editing,setEditing]=useState<Mine|null|'new'>(landing&&open?'new':null);
+ const [done,setDone]=useState<Mine|null>(null);
+ const [peek,setPeek]=useState<string|null>(null);
+ const [allPast,setAllPast]=useState(false);
+ const [openPeriods,setOpenPeriods]=useState<Set<string>>(()=>new Set(['11 月期']));
+ const togglePeriod=(p:string)=>setOpenPeriods(v=>{const n=new Set(v);n.has(p)?n.delete(p):n.add(p);return n;});
+ useEffect(()=>{if(landing)onLanded?.();},[]);
+ const deep=open&&!!editing;
+ useEffect(()=>{onSubLevel(deep?()=>setEditing(null):null);return()=>onSubLevel(null);},[deep]);
+ const past=cases.filter(c=>c.owner===ME.name);
+ const peeked=mine.find(m=>m.id===peek)??null;
+ const patch=(id:string,p:Partial<Mine>)=>setMine(list=>list.map(m=>m.id===id?{...m,...p,updated:'12-11 10:42'}:m));
+ const groups:[string,PastItem[]][]=[
+  ...(past.length?[['11 月期',past.map(c=>({key:String(c.id),name:c.name,form:mainForm(c).key,tier:c.award.startsWith('拟')?c.award.slice(1):'',onOpen:()=>onOpenCase(c)}))] as [string,PastItem[]]]:[]),
+  ...PAST_MOCK];
+ const pastN=groups.reduce((n,[,l])=>n+l.length,0),wonN=groups.reduce((n,[,l])=>n+l.filter(x=>x.tier).length,0);
+ const shown=allPast?groups:groups.slice(0,6);
+ const Past=<section className="air-mine air-mine-card air-past" aria-labelledby="air-past-h"><header><h2 id="air-past-h">往期提报<small className="num">{pastN}</small></h2>{pastN>0&&<span className="air-mine-card__note">共 <span className="num">{groups.length}</span> 期 · 获奖 <span className="num">{wonN}</span> 项</span>}</header>
+  {groups.length===0?<p className="air-muted air-mine-card__none">往期没有提报记录。</p>:shown.map(([period,items])=>{const on=openPeriods.has(period),best=bestTier(items),id='air-pp-'+period.replace(/\s/g,'');return <div key={period} className={'air-pgroup'+(on?' is-open':'')}>
+   <button type="button" className="air-pgroup__head" aria-expanded={on} aria-controls={id} onClick={()=>togglePeriod(period)}>
+    <ChevronRight className="air-pgroup__chev" size={16} strokeWidth={1.75} aria-hidden="true"/>
+    <strong>{period}</strong><span className="air-pgroup__count"><span className="num">{items.length}</span> 项</span>
+    <span className="air-mine__state">{best?<span className={tierClass(best)}>{best}</span>:<span className="air-status">未获奖</span>}</span>
+   </button>
+   {on&&<div id={id} className="air-pgroup__items">{items.map(x=>{const F=LIB_FORMS.find(g=>g.key===x.form)??LIB_FORMS[0];return <button type="button" key={x.key} className="air-mine__row" onClick={x.onOpen??onCases}>
+    <span className="air-mine__icon"><F.icon size={16} strokeWidth={1.75} aria-hidden="true"/></span>
+    <span className="air-mine__main"><strong>{x.name}</strong><small>{x.form}</small></span>
+    <span className="air-mine__state">{x.tier?<span className={tierClass(x.tier)}>{x.tier}</span>:<span className="air-status">未获奖</span>}</span>
+    <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
+   </button>;})}</div>}
+  </div>;})}
+  {groups.length>6&&<button type="button" className="air-mine-card__more" aria-expanded={allPast} onClick={()=>setAllPast(v=>!v)}>{allPast?'收起更早期次':<>查看更早期次（<span className="num">{groups.length-6}</span> 期）</>}<ChevronDown size={16} strokeWidth={1.75} aria-hidden="true"/></button>}
+ </section>;
  if(!open)return <div className="air-page air-page--narrow"><div className="air-closed">
   <span className="air-closed__icon"><CalendarDays size={20} strokeWidth={1.75}/></span>
   <h2>12 月期提报已结束</h2>
   <p>本期于 12 月 20 日 23:59 截止，项目组正在评审。<br/>1 月期预计 1 月 1 日开放，开放后扫同一个二维码即可提报。</p>
-  {mine.length>0&&<div className="air-mine air-mine--compact">{mine.map(m=><div key={m.id} className="air-mine__row"><FileText size={16} strokeWidth={1.75}/><span><strong>{m.name}</strong><small>{m.id} · {m.status}</small></span></div>)}</div>}
+  {mine.length>0&&<div className="air-mine air-mine--compact">{mine.map(m=><div key={m.id} className="air-mine__row"><FileText size={16} strokeWidth={1.75}/><span><strong>{m.name}</strong><small>{m.id} · {m.status==='已提交'?'评审中':m.status}</small></span></div>)}</div>}
   <button type="button" className="secondary-button" onClick={onCases}><Library size={16} strokeWidth={1.75}/>看往期案例</button>
  </div></div>;
- if(done)return <div className="air-page air-page--narrow"><div className="air-closed">
-  <span className="air-closed__icon air-closed__icon--ok"><Check size={20} strokeWidth={1.75}/></span>
-  <h2>已提交</h2><p>提报编号 <span className="num">{done}</span>。截止前可以在「我的提报」里修改或撤回。</p>
-  <div className="air-collecting__actions"><button type="button" className="secondary-button" onClick={()=>{setDone(null);setEditing(null);}}>返回我的提报</button></div>
- </div></div>;
- if(editing)return <SubmissionForm initial={editing==='new'?null:editing} onCancel={()=>setEditing(null)} onSave={(name,status)=>{
-  const id=editing==='new'?`2026-12-0${10+mine.length}`:editing.id;
-  setMine(list=>[...list.filter(m=>m.id!==id),{id,name:name||'未命名成果',status,updated:'12-11 10:42'}]);
-  if(status==='已提交')setDone(id);else setEditing(null);
- }}/>;
- return <div className="air-page air-page--narrow">
-  <PeriodBanner/>
-  <section className="air-mine"><header><h2>我的提报</h2><button type="button" className="primary-button" onClick={()=>setEditing('new')}><FileUp size={16} strokeWidth={1.75}/>提报成果</button></header>
-   {mine.length===0?<p className="air-muted">本期还没有提报。</p>:mine.map(m=><button type="button" key={m.id} className="air-mine__row" onClick={()=>setEditing(m)}>
-    <FileText size={16} strokeWidth={1.75}/><span><strong>{m.name}</strong><small><span className="num">{m.id}</span> · 更新于 <span className="num">{m.updated}</span></small></span>
-    <span className={m.status==='已提交'?'air-status air-status--ok':'air-status'}>{m.status}</span><ChevronRight size={16} strokeWidth={1.75}/>
-   </button>)}
-  </section>
-  <WritingTips/>
+ if(editing)return <SubmissionForm initial={editing==='new'?null:editing} onCancel={()=>setEditing(null)}
+  onWithdraw={editing!=='new'&&editing.status==='已提交'?()=>{patch(editing.id,{status:'草稿'});setEditing(null);setPeek(editing.id);}:undefined}
+  onSave={(data,status)=>{
+   const id=editing==='new'?`2026-12-0${14+mine.length}`:editing.id;
+   const row:Mine={...data,id,name:data.name||'未命名成果',status,updated:'12-11 10:42'};
+   setMine(list=>editing==='new'?[...list,row]:list.map(m=>m.id===id?row:m));
+   setDone(status==='已提交'?row:null);setEditing(null);
+  }}/>;
+ const submitted=mine.filter(m=>m.status==='已提交').length;
+ return <div className="air-page air-mine-page">
+  <div className="air-mine-main">
+   {done&&<div className="air-donebar" role="status">
+    <span className="air-donebar__icon"><Check size={18} strokeWidth={1.75} aria-hidden="true"/></span>
+    <div className="air-donebar__copy"><strong>已提交「{done.name}」</strong><p>提报编号 <span className="num">{done.id}</span>，截止前可在下方修改或撤回。</p></div>
+    <div className="air-donebar__actions"><button type="button" className="secondary-button" onClick={onCases}><Library size={16} strokeWidth={1.75}/>查阅案例库</button><button type="button" className="primary-button" onClick={()=>{setDone(null);setEditing('new');}}><Plus size={16} strokeWidth={1.75}/>再提报一项</button></div>
+    <button type="button" className="icon-button air-donebar__close" aria-label="关闭提示" onClick={()=>setDone(null)}><X size={16} strokeWidth={1.75}/></button>
+   </div>}
+   <section className="air-mine air-mine-card" aria-labelledby="air-mine-h"><header><h2 id="air-mine-h">本期提报<small className="num">{mine.length}</small></h2>{mine.length>0&&<button type="button" className="primary-button" onClick={()=>setEditing('new')}><FileUp size={16} strokeWidth={1.75}/>提报成果</button>}</header>
+    {mine.length===0?<EmptyState icon={FileUp} title="本期还没有提报" className="air-mine__empty">
+      <p>12 月 20 日 23:59 截止。用 AI 解决过的工作问题，哪怕很小，都可以报。</p>
+      <button type="button" className="primary-button" onClick={()=>setEditing('new')}><FileUp size={16} strokeWidth={1.75}/>提报成果</button>
+     </EmptyState>
+    :mine.map(m=>{const miss=missingOf(m);const n=m.files.length+m.proofs.length;const K=LIB_FORMS.find(g=>g.key===m.kinds[0]);const KI=K?.icon??FileText;return <button type="button" key={m.id} className={'air-mine__row'+(done?.id===m.id?' is-new':'')+(peek===m.id?' is-open':'')} aria-haspopup="dialog" onClick={()=>setPeek(m.id)}>
+     <span className="air-mine__icon" title={m.kinds.length?m.kinds.join('、'):'未选类型'}><KI size={16} strokeWidth={1.75} aria-hidden="true"/></span>
+     <span className="air-mine__main"><strong>{m.name}</strong>
+      <span className="air-mine__meta"><span>{m.kinds.length>1&&'另含 '+m.kinds.slice(1).join('、')+' · '}{m.scope&&m.scope+' · '}附件 <span className="num">{n}</span> 个</span></span>
+      <small><span className="num">{m.id}</span> · 更新于 <span className="num">{m.updated}</span></small></span>
+     <span className="air-mine__state"><span className={m.status==='已提交'?'air-status air-status--ok':'air-status'}>{m.status}</span><small>{m.status==='已提交'?'截止前可修改':`还差 ${miss.length} 项必填`}</small></span>
+     <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
+    </button>;})}
+   </section>
+   {Past}
+  </div>
+  <aside className="air-mine-side" aria-label="本期信息">
+   <div className="air-periodcard"><div className="air-periodcard__top"><span className="air-status air-status--warn">征集中</span><strong>2026 年 12 月期</strong></div>
+    <dl><div><dt>截止</dt><dd className="num">12-20 23:59</dd></div><div><dt>剩余</dt><dd><span className="num">9</span> 天</dd></div><div><dt>我已提交</dt><dd><span className="num">{submitted}</span> 项</dd></div></dl>
+   </div>
+   <WritingTips/>
+  </aside>
+  {peeked&&<MinePreview m={peeked} onClose={()=>setPeek(null)} onEdit={()=>{setPeek(null);setEditing(peeked);}}
+   onWithdraw={()=>patch(peeked.id,{status:'草稿'})} onDelete={()=>{setMine(list=>list.filter(x=>x.id!==peeked.id));setPeek(null);if(done?.id===peeked.id)setDone(null);}}/>}
  </div>;
+}
+
+// 我的提报只读预览：沿用案例详情的卡片写法；底部放修改／撤回（草稿为继续填写／删除）
+function MinePreview({m,onClose,onEdit,onWithdraw,onDelete}:{m:Mine;onClose:()=>void;onEdit:()=>void;onWithdraw:()=>void;onDelete:()=>void}){
+ const [view,setView]=useState<UpFile|null>(null);
+ const miss=missingOf(m);const draft=m.status==='草稿';
+ const none=<span className="air-muted">未填写</span>;
+ return <><Drawer title={m.name} label={`我的提报 · ${m.id}`} onClose={onClose} className="air-drawer air-minepeek">
+  <div className="air-detail air-detail--cards">
+   {draft&&miss.length>0&&<div className="air-minepeek__miss" role="note"><CircleAlert size={16} strokeWidth={1.75} aria-hidden="true"/><span>还差 <span className="num">{miss.length}</span> 项必填：{miss.join('、')}</span></div>}
+   <section className="air-pcard"><h3>成果概览<span className="air-pcard__tags"><span className={draft?'air-status':'air-status air-status--ok'}>{m.status}</span></span></h3>
+    <dl className="air-facts3">
+     <div><dt><PuzzleIcon size={14} strokeWidth={1.75} aria-hidden="true"/>成果类型</dt><dd>{m.kinds.length?m.kinds.join("、"):none}</dd></div>
+     <div><dt><UsersRound size={14} strokeWidth={1.75} aria-hidden="true"/>复用范围</dt><dd>{m.scope||none}</dd></div>
+     <div><dt><Check size={14} strokeWidth={1.75} aria-hidden="true"/>取得效果</dt><dd>{m.effect||none}</dd></div>
+    </dl>
+   </section>
+   <section className="air-pcard"><h3>成果解决了什么工作问题</h3><p className="air-pcard__text air-minepeek__text">{m.problem||none}</p></section>
+   <section className="air-pcard"><h3>成果如何使用</h3><p className="air-pcard__text air-minepeek__text">{m.usage||none}</p></section>
+   <section className="air-pcard"><h3>成果文件</h3>{m.files.length?<FileList list={m.files} onView={setView}/>:<p className="air-pcard__text">{none}</p>}</section>
+   <section className="air-pcard"><h3>佐证材料</h3>{m.proofs.length?<FileList list={m.proofs} onView={setView}/>:<p className="air-pcard__text">{none}</p>}</section>
+  </div>
+  <div className="air-minepeek__foot">
+   <span className="air-muted">{draft?'草稿仅自己可见':'截止前可修改或撤回'} · 更新于 <span className="num">{m.updated}</span></span>
+   {draft?<button type="button" className="air-danger-text" onClick={onDelete}>删除草稿</button>:<button type="button" className="air-danger-text" onClick={onWithdraw}>撤回提报</button>}
+   <button type="button" className="primary-button" onClick={onEdit}><PenLine size={16} strokeWidth={1.75}/>{draft?'继续填写':'修改'}</button>
+  </div>
+ </Drawer>
+ {view?.src&&<ImagePreview src={view.src} alt={view.name} onClose={()=>setView(null)}/>}</>;
 }
 
 function WritingTips({compact}:{compact?:boolean}){
@@ -184,49 +673,56 @@ function WritingTips({compact}:{compact?:boolean}){
  </section>;
 }
 
-function PeriodBanner(){return <div className="air-banner"><div><span className="air-status air-status--warn">征集中</span><strong>2026 年 12 月期</strong></div><p>截止 <span className="num">12-20 23:59</span> · 还剩 9 天</p></div>;}
 
-function Field({label,hint,required,children}:{label:string;hint?:string;required?:boolean;children:ReactNode}){
- return <label className="air-field"><span className="air-field__label">{label}{required&&<em aria-hidden="true">*</em>}</span>{children}{hint&&<span className="air-field__hint">{hint}</span>}</label>;
+function Field({label,hint,desc,required,children}:{label:string;hint?:string;desc?:string;required?:boolean;children:ReactNode}){
+ return <label className="air-field"><span className="air-field__label">{label}{required&&<em className={label.endsWith('？')?'is-q':undefined} aria-hidden="true">*</em>}</span>{desc&&<span className="air-field__hint">{desc}</span>}{children}{hint&&<span className="air-field__hint">{hint}</span>}</label>;
 }
 
-function SubmissionForm({initial,onCancel,onSave}:{initial:Mine|null;onCancel:()=>void;onSave:(name:string,status:Mine['status'])=>void}){
+// 字段与顺序照 12 月企业微信「AI成果申报表」；「效果」选项待按原表核对
+const EFFECTS=['节省时间、提升效率','减少差错、提升质量','降低成本','改善协作与信息传递','其他'];
+function SubmissionForm({initial,onCancel,onSave,onWithdraw}:{initial:Mine|null;onCancel:()=>void;onSave:(data:MineDraft,status:Mine['status'])=>void;onWithdraw?:()=>void}){
  const [name,setName]=useState(initial?.name??'');
- const [types,setTypes]=useState<string[]>(initial?['自动化任务']:[]);
- const [scope,setScope]=useState(initial?SCOPES[1]:'');
- const [files,setFiles]=useState<{name:string;kind:'佐证材料'|'成果文件';size:string}[]>(initial?[{name:'询价汇总前后对比.png',kind:'佐证材料',size:'412 KB'}]:[]);
- const [coauthors,setCoauthors]=useState<string[]>([]);
- const add=(kind:'佐证材料'|'成果文件')=>setFiles(f=>[...f,kind==='佐证材料'?{name:`运行记录截图-${f.length+1}.png`,kind,size:'268 KB'}:{name:'inquiry-summary-skill.zip',kind,size:'36 KB'}]);
+ const [files,setFiles]=useState<UpFile[]>(initial?.files??[]);
+ const [proofs,setProofs]=useState<UpFile[]>(initial?.proofs??[]);
+ const [view,setView]=useState<UpFile|null>(null);
+ const formRef=useRef<HTMLFormElement>(null);
+ // 表单里的文本和选择不做受控，保存时从表单读出
+ const collect=():MineDraft=>{const fd=new FormData(formRef.current!);const t=(k:string)=>String(fd.get(k)??'').trim();
+  return {name:name.trim(),kinds:fd.getAll('air-kind').map(String),problem:t('problem'),usage:t('usage'),effect:t('effect'),scope:t('scope'),files,proofs};};
+ const Up=({list,set,kind}:{list:UpFile[];set:(f:(v:UpFile[])=>UpFile[])=>void;kind:'成果文件'|'佐证材料'})=><>
+  <button type="button" className="air-drop" onClick={()=>set(v=>[...v,kind==='成果文件'?{name:'inquiry-summary-skill.zip',size:'36 KB'}:{name:`运行记录截图-${v.length+1}.png`,size:'268 KB',src:pic(MOCK_SHOTS[v.length%MOCK_SHOTS.length])}])}>{kind==='成果文件'?<FileUp size={18} strokeWidth={1.75} aria-hidden="true"/>:<ImagePlus size={18} strokeWidth={1.75} aria-hidden="true"/>}<span>添加文件或拖拽上传</span><small>单个不超过 20 MB，最多 10 个</small></button>
+  <FileList list={list} onView={setView} onRemove={i=>set(v=>v.filter((_,j)=>j!==i))}/>
+ </>;
  return <div className="air-page air-page--narrow air-form-page">
-  <div className="air-form-head"><button type="button" className="icon-button" aria-label="返回我的提报" onClick={onCancel}><ArrowLeft size={18} strokeWidth={1.75}/></button><div><h2>{initial?'修改提报':'提报成果'}</h2><p>2026 年 12 月期 · 截止 <span className="num">12-20 23:59</span></p></div></div>
-  <form className="air-form" onSubmit={e=>{e.preventDefault();onSave(name,'已提交');}}>
-   <fieldset><legend>基本信息</legend>
-    <Field label="成果名称" required><input value={name} onChange={e=>setName(e.target.value)} placeholder="例如：BOM 变更自动推送" maxLength={40}/></Field>
-    <div className="air-row2">
-     <Field label="提报人"><input value="肖聪" readOnly/></Field>
-     <Field label="部门"><select defaultValue="总经办"><option>总经办</option><option>采购部</option></select></Field>
-    </div>
-    <Field label="共同署名" hint="合作成果只计一项，每位成员分别核对"><div className="air-people">{coauthors.map(p=><span className="air-chip" key={p}>{p}<button type="button" aria-label={`移除 ${p}`} onClick={()=>setCoauthors(c=>c.filter(x=>x!==p))}><X size={14} strokeWidth={1.75}/></button></span>)}<button type="button" className="secondary-button air-small" onClick={()=>setCoauthors(c=>[...c,['邓学劲','黄伟强','李盈'][c.length%3]])}><Users size={14} strokeWidth={1.75}/>从通讯录添加</button></div></Field>
-    <Field label="成果形态" required hint="可多选"><div className="air-options">{FORM_TYPES.map(t=><button type="button" key={t} aria-pressed={types.includes(t)} className="air-option" onClick={()=>setTypes(v=>v.includes(t)?v.filter(x=>x!==t):[...v,t])}>{types.includes(t)&&<Check size={14} strokeWidth={1.75}/>}{t}</button>)}</div></Field>
-    <Field label="目前的使用范围" required><div className="air-options air-options--stack">{SCOPES.map(s=><button type="button" key={s} role="radio" aria-checked={scope===s} className="air-option" onClick={()=>setScope(s)}>{s}</button>)}</div></Field>
+  <div className="air-form-head"><div><h2>{initial?(initial.status==='草稿'?'继续填写':'修改提报'):'AI成果申报表'}</h2><p>2026 年 12 月期 · 截止 <span className="num">12-20 23:59</span></p></div></div>
+  <form ref={formRef} className="air-form" onSubmit={e=>{e.preventDefault();onSave(collect(),'已提交');}}>
+   <fieldset>
+    <p className="air-form__intro">请结合实际工作，填写已形成的 AI 成果。每项成果填写一份；涉及复用的成果，请使用人员或部门代表确认实际使用情况。</p>
+    <section className="air-form__group" aria-labelledby="air-g1"><h3 id="air-g1">基本信息</h3>
+    <div className="air-whoami"><span className="avatar" aria-hidden="true">{ME.name[0]}</span><span className="air-whoami__copy"><span><small>提报人</small><strong>{ME.name}</strong></span><span><small>所属部门</small><strong>{ME.dept}</strong></span></span><span className="air-whoami__src">企业微信自动获取</span></div>
+    <Field label="成果名称" required><input value={name} onChange={e=>setName(e.target.value)} placeholder="例如：BOM 变更自动推送" maxLength={40} required/></Field>
+    <KindPicker initial={initial?.kinds}/>
+    </section>
+    <section className="air-form__group" aria-labelledby="air-g2"><h3 id="air-g2">成果说明</h3>
+    <Field label="成果解决了什么工作问题" required desc="原来怎么做、现在怎么做，最好用数字对比。">
+     <textarea name="problem" rows={4} required defaultValue={initial?.problem} placeholder="例：原来一周做 10 次、每次 30 分钟，现在每次 5 分钟，一周省 250 分钟。"/>
+    </Field>
+    <Field label="成果如何使用？" required desc="从哪进入、准备什么、怎么操作、产出什么。"><textarea name="usage" rows={4} required defaultValue={initial?.usage} placeholder="也可以直接贴 WorkBuddy 对话记录链接。"/></Field>
+    </section>
+    <section className="air-form__group" aria-labelledby="air-g3"><h3 id="air-g3">效果与范围</h3>
+    <div className="air-form__row"><MenuField name="effect" label="成果取得了哪些效果？" options={EFFECTS} initial={initial?.effect||undefined}/>
+    <MenuField name="scope" label="成果目前的复用范围是什么？" options={SCOPES} initial={initial?.scope||undefined}/></div>
+    </section>
+    <section className="air-form__group" aria-labelledby="air-g4"><h3 id="air-g4">附件</h3>
+    <div className="air-field"><span className="air-field__label">请提供成果文件<em aria-hidden="true">*</em></span><span className="air-field__hint">可上传 Skill 文件包、应用安装包等成果文件</span><Up list={files} set={setFiles} kind="成果文件"/></div>
+    <div className="air-field"><span className="air-field__label">请提供成果佐证材料<em aria-hidden="true">*</em></span><span className="air-field__hint">请提供成果使用操作截图、使用记录和使用人员反馈；测试输入数据文件</span><Up list={proofs} set={setProofs} kind="佐证材料"/></div>
+    </section>
    </fieldset>
-   <fieldset><legend>成果说明</legend>
-    <WritingTips compact/>
-    <Field label="原做法与使用后变化" required hint="写清原来怎么做、用多久；现在怎么做、用多久；每月多少次、多少人用"><textarea rows={5} placeholder="原来……每次约 15 分钟，每月 40 次；现在……"/></Field>
-    <Field label="使用方法与交付内容" required hint="别人从哪里进入、要准备什么、能得到什么"><textarea rows={4}/></Field>
-    <Field label="演示视频或在线地址" hint="录屏请放网盘或企业微信微盘，粘贴链接"><div className="air-input-icon"><Link2 size={16} strokeWidth={1.75}/><input placeholder="https://"/></div></Field>
-   </fieldset>
-   <fieldset><legend>附件</legend>
-    <p className="air-field__hint">图片、PDF、Office 文件或技能压缩包，单个不超过 20 MB，最多 10 个。</p>
-    <div className="air-upload-row">
-     <button type="button" className="air-upload" onClick={()=>add('佐证材料')}><ImagePlus size={18} strokeWidth={1.75}/><span><strong>佐证材料</strong><small>运行记录、前后对比、同事反馈</small></span></button>
-     <button type="button" className="air-upload" onClick={()=>add('成果文件')}><FileUp size={18} strokeWidth={1.75}/><span><strong>成果文件</strong><small>技能包、模板、说明文档</small></span></button>
-    </div>
-    {files.length>0&&<ul className="air-files">{files.map((f,i)=><li key={i}><FileText size={16} strokeWidth={1.75}/><span><strong>{f.name}</strong><small>{f.kind} · <span className="num">{f.size}</span></small></span><button type="button" className="icon-button" aria-label={`移除 ${f.name}`} onClick={()=>setFiles(v=>v.filter((_,j)=>j!==i))}><X size={16} strokeWidth={1.75}/></button></li>)}</ul>}
-   </fieldset>
-   <FormFooter className="air-form-footer" status={<span className="air-muted">草稿已自动保存 · <span className="num">10:41</span></span>}>
-    {initial?.status==='已提交'&&<button type="button" className="air-danger-text">撤回提报</button>}
-    <button type="button" className="secondary-button" onClick={()=>onSave(name,'草稿')}>存草稿</button>
+   {view?.src&&<ImagePreview src={view.src} alt={view.name} onClose={()=>setView(null)}/>}
+   <FormFooter className="air-form-footer" status={<span className="air-muted air-savestate"><span className="air-savestate__long">草稿已自动保存 · </span><span className="air-savestate__short">已保存 </span><span className="num">10:41</span></span>}>
+    {onWithdraw&&<button type="button" className="air-danger-text" onClick={onWithdraw}>撤回提报</button>}
+    <button type="button" className="air-quiet-text" onClick={onCancel}>取消</button>
+    <button type="button" className="secondary-button" onClick={()=>onSave(collect(),'草稿')}>存草稿</button>
     <button type="submit" className="primary-button"><Send size={16} strokeWidth={1.75}/>{initial?.status==='已提交'?'保存修改':'提交'}</button>
    </FormFooter>
   </form>
@@ -235,47 +731,172 @@ function SubmissionForm({initial,onCancel,onSave}:{initial:Mine|null;onCancel:()
 
 /* ---------- 提报管理（评审人） ---------- */
 const submissions=[
- ['2026-12-001','供应商对账单自动核对','财务部','梁秋敏','自动化任务','3','12-02 09:14','已提交'],
- ['2026-12-002','生产日报一键汇总','生产部','黄伟强','技能（Skill）','2','12-03 17:40','已提交'],
- ['2026-12-003','客户投诉分类助手','客服部','陈思','专家／智能体','4','12-05 11:02','已提交'],
- ['2026-12-004','样品寄送登记看板','市场部','李盈','轻量化应用（工作台）','1','12-06 15:26','草稿'],
- ['2026-12-005','原料到货异常提醒','采购部','曾淇','自动化任务','5','12-08 08:55','已提交'],
- ['2026-12-006','研发领料单生成','财务部','梁秋敏','技能（Skill）','2','12-08 16:12','已提交'],
- ['2026-12-007','采购询价单自动汇总','总经办','肖聪','自动化任务','1','12-09 16:20','已提交'],
+ ['2026-12-001','供应商对账单自动核对','财务部','梁秋敏','自动化／工作流','3','12-02 09:14','已提交'],
+ ['2026-12-002','生产日报一键汇总','生产部','黄伟强','技能','2','12-03 17:40','已提交'],
+ ['2026-12-003','客户投诉分类助手','客服部','陈思','智能体','4','12-05 11:02','已提交'],
+ ['2026-12-004','样品寄送登记看板','市场部','李盈','应用／系统','1','12-06 15:26','草稿'],
+ ['2026-12-005','原料到货异常提醒','采购部','曾淇','自动化／工作流','5','12-08 08:55','已提交'],
+ ['2026-12-006','研发领料单生成','财务部','梁秋敏','技能','2','12-08 16:12','已提交'],
+ ['2026-12-007','采购询价单自动汇总','总经办','肖聪','自动化／工作流','1','12-09 16:20','已提交'],
 ];
+// 11 月期提报（评审后）：表格与分析共用
+const NOV_ROWS=[...cases].sort((a,b)=>a.id-b.id).map(c=>({id:`2026-11-${String(c.id).padStart(3,'0')}`,c,name:c.name,dept:c.dept.replace('宏昊生产部','生产部'),owner:c.owner,form:mainForm(c).key,files:c.pics.length,tier:c.award.startsWith('拟')?c.award.slice(1):''}));
+
+/* ---------- 本期提报分析（征集中） ---------- */
+// 设计示例：其余待跟进原因（正式版由提报内容自动判断）
+const FOLLOW_EXTRA:Record<string,string[]>={'2026-12-001':['缺佐证截图'],'2026-12-002':['仅本人使用'],'2026-12-003':['说明不足 50 字'],'2026-12-005':['仅本人使用']};
+function CurrentAnalysis({onFocus}:{onFocus:(id:string)=>void}){
+ const ALL_DEPTS=Object.keys(CENTER_OF),CENTERS=[...new Set(Object.values(CENTER_OF))];
+ const sub=submissions.filter(r=>r[7]==='已提交');
+ const byDept=new Map<string,{n:number;draft:number}>();submissions.forEach(r=>{const v=byDept.get(r[2])??{n:0,draft:0};r[7]==='已提交'?v.n++:v.draft++;byDept.set(r[2],v);});
+ const missing=ALL_DEPTS.filter(d=>!byDept.get(d)?.n);
+ const onN=ALL_DEPTS.length-missing.length,draftN=missing.filter(d=>byDept.get(d)?.draft).length;
+ const rank=(d:string)=>byDept.get(d)?.n?0:byDept.get(d)?.draft?1:2;
+ const byForm=LIB_FORMS.map(f=>({f,n:sub.filter(r=>r[4]===f.key).length})).sort((a,b)=>b.n-a.n);
+ const [allFollow,setAllFollow]=useState(false);
+ const follow=submissions.map(r=>[r,[...(r[7]==='草稿'?['草稿未提交']:[]),...(+r[5]<2?[`附件只有 ${r[5]} 个`]:[]),...(FOLLOW_EXTRA[r[0]]??[])]] as [typeof r,string[]]).filter(([,w])=>w.length);
+ return <>
+  <header className="air-sec air-sec--gap"><h2>本期提报分析</h2><span>2026 年 12 月期 · 第 <span className="num">{DEC_CUM.length}</span> 天 · 已提交 <span className="num">{sub.length}</span> 项</span></header>
+  <div className="air-dash__row air-dash__row--2 air-mgr">
+   <Panel title="提报进度" meta={<span>截止 <span className="num">12-20</span></span>}>
+    <TrendChart cur={DEC_CUM} curLabel="12 月期" prev={NOV_CUM} prevLabel="11 月期同期"/>
+   </Panel>
+   <Panel title="部门覆盖" meta={<span>按中心</span>}>
+    <div className="air-deptcov">
+     <div className="air-deptcov__sum"><strong><span className="num">{onN}</span><small> / <span className="num">{ALL_DEPTS.length}</span> 个部门已提交</small></strong>
+      <div className="air-deptcov__seg" role="img" aria-label={`已提交 ${onN} 个部门，只有草稿 ${draftN} 个，未提报 ${missing.length-draftN} 个`}><i className="is-on" style={{flexGrow:onN}}/>{draftN>0&&<i className="is-draft" style={{flexGrow:draftN}}/>}<i style={{flexGrow:missing.length-draftN}}/></div>
+      <p className="air-mgr__legend"><span><i className="is-on"/>已提交 <b className="num">{onN}</b></span><span><i className="is-draft"/>只有草稿 <b className="num">{draftN}</b></span><span><i/>未提报 <b className="num">{missing.length-draftN}</b></span></p>
+     </div>
+     {CENTERS.map(ct=>{const ds=ALL_DEPTS.filter(d=>CENTER_OF[d]===ct).sort((a,b)=>rank(a)-rank(b));const on=ds.filter(d=>byDept.get(d)?.n).length;return <div key={ct} className="air-deptcov__center"><span className="air-deptcov__name">{ct}<small className="num">{on}/{ds.length}</small></span>
+      <span className="air-deptcov__depts">{ds.map(d=>{const v=byDept.get(d);return <span key={d} className={'air-deptcov__dept'+(v?.n?' is-on':v?.draft?' is-draft':'')} title={v?.n?`${d}：已提交 ${v.n} 项`:v?.draft?`${d}：只有草稿`:`${d}：未提报`}>{d}{v?.n?<b className="num">{v.n}</b>:v?.draft?<small>草稿</small>:null}</span>;})}</span>
+     </div>;})}
+     <p className={'air-deptcov__todo'+(missing.length?'':' is-done')}>{missing.length?<><CircleAlert size={14} strokeWidth={1.75} aria-hidden="true"/><span><b>还未提交（<span className="num">{missing.length}</span>）</b>{missing.join('、')}</span></>:<><Check size={14} strokeWidth={1.75} aria-hidden="true"/>全部部门已提交</>}</p>
+    </div>
+   </Panel>
+   <Panel title="类型分布" meta={<span>按主类型 · <span className="num">{sub.length}</span> 项</span>}>
+    <div className="air-formscore air-formscore--fill">{byForm.map(({f,n})=><div key={f.key} className={n?undefined:'is-zero'}><span className="air-formscore__name"><f.icon size={14} strokeWidth={1.75} aria-hidden="true"/>{f.key}</span>
+     <span className="air-formscore__bar"><i style={{width:`${sub.length?n/sub.length*100:0}%`}}/></span><b className="num">{n}</b>
+     <span className="air-formscore__rate">占 <span className="num">{sub.length?Math.round(n/sub.length*100):0}%</span></span></div>)}</div>
+   </Panel>
+   <Panel title="待跟进" meta={<span><span className="num">{follow.length}</span> 条</span>}>
+    {follow.length===0?<p className="air-muted">本期提报材料齐全。</p>:<><ul className="air-follow">{follow.slice(0,3).map(([r,why],i)=><li key={i}><button type="button" onClick={()=>onFocus(r[0])}>
+     <span className="air-follow__main"><strong>{r[1]}</strong><small>{r[2]} · {r[3]} · <span className="num">{r[0]}</span></small></span>
+     <span className="air-follow__why">{why.map(x=><span key={x} className={'air-status'+(x.startsWith('草稿')?'':' air-status--warn')}>{x}</span>)}</span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
+    </button></li>)}</ul>
+     {follow.length>3&&<button type="button" className="air-mine-card__more air-follow__more" aria-haspopup="dialog" onClick={()=>setAllFollow(true)}>查看全部 <span className="num">{follow.length}</span> 条<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>}</>}
+   </Panel>
+  </div>
+  {allFollow&&<FollowDrawer follow={follow} onClose={()=>setAllFollow(false)} onFocus={id=>{setAllFollow(false);onFocus(id);}}/>}
+ </>;
+}
+
+// 待跟进侧栏：按提报人分组，每人一条企业微信提醒（预填，可改）；设计预览里发送只改状态
+type FollowItem=[typeof submissions[number],string[]];
+function FollowDrawer({follow,onClose,onFocus}:{follow:FollowItem[];onClose:()=>void;onFocus:(id:string)=>void}){
+ const people=[...new Map(follow.map(([r])=>[r[3],r[2]])).entries()].map(([owner,dept])=>({owner,dept,items:follow.filter(([r])=>r[3]===owner)}));
+ const draftOf=(p:typeof people[number])=>`${p.owner}你好，AI成果共享 12 月期提报 12 月 20 日 23:59 截止。你的提报还需要补充：${p.items.map(([r,w])=>`「${r[1]}」${w.join('、')}`).join('；')}。补充后在「我的提报」里保存即可，谢谢！`;
+ const [msgs,setMsgs]=useState<Record<string,string>>(()=>Object.fromEntries(people.map(p=>[p.owner,draftOf(p)])));
+ const [sent,setSent]=useState<Record<string,string>>({});
+ const [editing,setEditing]=useState<string|null>(null);
+ const left=people.filter(p=>!sent[p.owner]);
+ const send=(names:string[])=>setSent(v=>({...v,...Object.fromEntries(names.map(n=>[n,'10:42']))}));
+ return <Drawer title="待跟进" label={`${follow.length} 条 · ${people.length} 位提报人`} onClose={onClose} className="air-drawer air-followdrawer">
+  <div className="air-followdrawer__body">
+   <div className="air-followdrawer__bar"><span className="air-muted">按提报人合并，通过企业微信给本人发一条提醒</span>
+    <button type="button" className="primary-button" disabled={!left.length} onClick={()=>send(left.map(p=>p.owner))}><Send size={16} strokeWidth={1.75}/>{left.length?<>全部提醒 <span className="num">{left.length}</span> 人</>:'已全部提醒'}</button></div>
+   {people.map(p=>{const done=sent[p.owner];return <section key={p.owner} className={'air-pcard air-followp'+(done?' is-sent':'')}>
+    <header className="air-followp__head"><span className="avatar" aria-hidden="true">{p.owner[0]}</span><span className="air-followp__who"><strong>{p.owner}</strong><small>{p.dept} · <span className="num">{p.items.length}</span> 项待补充</small></span>
+     {done?<span className="air-status air-status--ok">已提醒 <span className="num">{done}</span></span>
+     :<button type="button" className="secondary-button air-small" onClick={()=>send([p.owner])}><Send size={14} strokeWidth={1.75}/>发企业微信</button>}</header>
+    <ul className="air-follow">{p.items.map(([r,why])=><li key={r[0]}><button type="button" onClick={()=>onFocus(r[0])}>
+     <span className="air-follow__main"><strong>{r[1]}</strong><small><span className="num">{r[0]}</span></small></span>
+     <span className="air-follow__why">{why.map(x=><span key={x} className={'air-status'+(x.startsWith('草稿')?'':' air-status--warn')}>{x}</span>)}</span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
+    </button></li>)}</ul>
+    {!done&&(editing===p.owner
+     ?<textarea className="air-followp__msg" rows={4} value={msgs[p.owner]} onChange={e=>setMsgs(v=>({...v,[p.owner]:e.target.value}))} onBlur={()=>setEditing(null)} autoFocus aria-label={`给${p.owner}的提醒内容`}/>
+     :<button type="button" className="air-followp__preview" onClick={()=>setEditing(p.owner)} title="点击修改提醒内容"><span>{msgs[p.owner]}</span><PenLine size={14} strokeWidth={1.75} aria-hidden="true"/></button>)}
+   </section>;})}
+  </div>
+ </Drawer>;
+}
+
+/* ---------- 评审结果分析（已评审期次） ---------- */
+function ResultAnalysis(){
+ const rows=NOV_ROWS, won=rows.filter(r=>r.tier).length;
+ // 得分分布：5 分一档，按档位堆叠
+ const bins=Array.from({length:12},(_,i)=>20+i*5).map(lo=>{const g=rows.filter(r=>r.c.score>=lo&&r.c.score<lo+5);return {lo,er:g.filter(r=>r.tier==='二档').length,san:g.filter(r=>r.tier==='三档').length,no:g.filter(r=>!r.tier).length,n:g.length};});
+ const top=Math.max(...bins.map(b=>b.n));
+ const sorted=rows.map(r=>r.c.score).sort((a,b)=>a-b),median=(sorted[18]+sorted[19])/2;
+ const low=[...DIMS].sort((a,b)=>a.pct-b.pct)[0].k;
+ const depts=NOV_DEPTS.slice(0,6).map(([d,n])=>({d,n,w:rows.filter(r=>r.dept===d&&r.tier).length}));const dmax=Math.max(...depts.map(x=>x.n));
+ const forms=LIB_FORMS.map(f=>{const g=rows.filter(r=>r.form===f.key);return {f,n:g.length,avg:g.length?g.reduce((s,r)=>s+r.c.score,0)/g.length:0,w:g.filter(r=>r.tier).length};}).filter(x=>x.n).sort((a,b)=>b.avg-a.avg);
+ return <>
+  <header className="air-sec air-sec--gap"><h2>评审结果分析</h2><span>2026 年 11 月期 · <span className="num">{rows.length}</span> 项提报 · 获奖 <span className="num">{won}</span> 项</span></header>
+  <div className="air-dash__row air-dash__row--2 air-mgr">
+   <Panel title="得分分布" meta={<span>中位数 <span className="num">{median}</span> 分</span>}>
+    <div className="air-histo" role="img" aria-label={`总分分布，中位数 ${median} 分`}>
+     {bins.map(b=><div key={b.lo} className="air-histo__col" title={`${b.lo}–${b.lo+4} 分：${b.n} 项${b.er?`，二档 ${b.er}`:''}${b.san?`，三档 ${b.san}`:''}`}>
+      <span className="air-histo__plot"><span className="air-histo__n num">{b.n||''}</span>
+      <span className="air-histo__stack" style={{height:`${b.n/top*100}%`}}>{b.er>0&&<i className="is-er" style={{flexGrow:b.er}}/>}{b.san>0&&<i className="is-san" style={{flexGrow:b.san}}/>}{b.no>0&&<i className="is-no" style={{flexGrow:b.no}}/>}</span></span>
+      <span className="air-histo__x num">{b.lo}</span>
+     </div>)}
+    </div>
+    <p className="air-mgr__legend"><span><i className="is-er"/>二档</span><span><i className="is-san"/>三档</span><span><i/>未获奖</span><span className="air-mgr__note">档位由评审综合评定，不只看总分</span></p>
+   </Panel>
+   <Panel title="评分维度平均得分率" meta={<span>满分 <span className="num">100</span></span>}>
+    <div className="air-dims">{DIMS.map(d=><div key={d.k} className={d.k===low?'is-low':undefined} title={`平均 ${d.avg.toFixed(1)} / ${d.max} 分`}><span>{d.k}<small className="num">满分 {d.max}</small></span><div className="air-bar"><i style={{width:`${d.pct*100}%`}}/></div><span className="num">{Math.round(d.pct*100)}%</span></div>)}</div>
+   </Panel>
+   <Panel title="部门：提报与获奖" meta={<span className="air-mgr__legend air-mgr__legend--inline"><span><i className="is-sub"/>提报</span><span><i className="is-er"/>获奖</span></span>}>
+    <div className="air-pair">{depts.map(x=><div key={x.d} title={`${x.d}：提报 ${x.n} 项，获奖 ${x.w} 项`}><span>{x.d}</span>
+     <span className="air-pair__bar"><i className="is-sub" style={{width:`${x.n/dmax*100}%`}}/><i className="is-won" style={{width:`${x.w/dmax*100}%`}}/></span>
+     <span className="num">{x.w}/{x.n}</span></div>)}</div>
+   </Panel>
+   <Panel title="类型：平均分与获奖率" meta={<span>按主类型</span>}>
+    <div className="air-formscore">{forms.map(({f,n,avg,w})=><div key={f.key}><span className="air-formscore__name"><f.icon size={14} strokeWidth={1.75} aria-hidden="true"/>{f.key}<small className="num">{n} 项</small></span>
+     <span className="air-formscore__bar"><i style={{width:`${avg}%`}}/></span><b className="num">{avg.toFixed(0)}</b>
+     <span className="air-formscore__rate">获奖 <span className="num">{w}/{n}</span></span></div>)}</div>
+    <p className="air-mgr__note">平均分满分 100；获奖率 = 获奖项数 / 提报项数</p>
+   </Panel>
+  </div>
+ </>;
+}
+
 function ManagePage({onQr,onSettings}:{onQr:()=>void;onSettings:()=>void}){
+ const [period,setPeriod]=useState<'12月期'|'11月期'>('12月期');
  const [status,setStatus]=useState('全部');
- const rows=submissions.filter(r=>status==='全部'||r[7]===status);
- return <div className="air-page">
+ const [focus,setFocus]=useState<string|null>(null);
+ const [page,setPage]=useState(1);
+ const cur=period==='12月期';
+ const statusOpts=cur?['全部','已提交','草稿'] as const:['全部','获奖','未获奖'] as const;
+ const decRows=submissions.filter(r=>status==='全部'||r[7]===status);
+ const novRows=NOV_ROWS.filter(r=>status==='全部'||(status==='获奖')===!!r.tier);
+ const total=cur?decRows.length:novRows.length,pageRows=novRows.slice((page-1)*10,page*10),decPage=decRows.slice((page-1)*10,page*10);
+ const onFocus=(id:string)=>{setStatus('全部');setPage(Math.floor(submissions.findIndex(r=>r[0]===id)/10)+1);setFocus(id);requestAnimationFrame(()=>document.querySelector(`[data-row="${id}"]`)?.scrollIntoView({block:'center',behavior:'smooth'}));};
+ const switchPeriod=(p:'12月期'|'11月期')=>{setPeriod(p);setStatus('全部');setPage(1);setFocus(null);};
+ return <div className="air-page air-mgr-page">
   <div className="air-toolbar">
-   <SegmentedControl value="12月期" options={['12月期','11月期'] as const} onChange={()=>{}} label="期次"/>
-   <span className="air-status air-status--warn">征集中 · 截止 <span className="num">12-20 23:59</span></span>
+   <SegmentedControl value={period} options={['12月期','11月期'] as const} onChange={switchPeriod} label="期次"/>
+   {cur?<span className="air-status air-status--warn">征集中 · 截止 <span className="num">12-20 23:59</span></span>:<span className="air-status air-status--ok">已公布结果</span>}
    <span className="air-toolbar__spacer"/>
    <button type="button" className="secondary-button" onClick={onSettings}><Settings size={16} strokeWidth={1.75}/>期次设置</button>
    <button type="button" className="secondary-button" onClick={onQr}><QrCode size={16} strokeWidth={1.75}/>提报二维码</button>
   </div>
   <div className="air-stats">
-   {[['已提交','6','项'],['提报人','6','人'],['部门','6','个'],['草稿','1','项']].map(([l,v,u])=><div key={l} className="air-stat"><span>{l}</span><strong className="num">{v}</strong><small>{u}</small></div>)}
+   {(cur?[['已提交','6','项'],['提报人','6','人'],['部门','6','个'],['草稿','1','项']]:[['提报',String(NOV_ROWS.length),'项'],['提报人',String(new Set(NOV_ROWS.map(r=>r.owner)).size),'人'],['部门',String(new Set(NOV_ROWS.map(r=>r.dept)).size),'个'],['获奖',String(NOV_ROWS.filter(r=>r.tier).length),'项']]).map(([l,v,u])=><div key={l} className="air-stat"><span>{l}</span><strong className="num">{v}</strong><small>{u}</small></div>)}
   </div>
   <div className="air-toolbar">
    <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input placeholder="搜索成果或提报人" aria-label="搜索提报"/></label>
-   <SegmentedControl value={status} options={['全部','已提交','草稿'] as const} onChange={setStatus} label="状态"/>
+   <SegmentedControl key={period} value={status as never} options={statusOpts} onChange={(v:string)=>{setStatus(v);setPage(1);}} label="状态"/>
    <span className="air-toolbar__spacer"/>
    <button type="button" className="secondary-button"><Download size={16} strokeWidth={1.75}/>导出 Excel</button>
    <button type="button" className="secondary-button"><Download size={16} strokeWidth={1.75}/>下载附件包</button>
   </div>
-  <div className="air-table-frame"><table className="air-table"><thead><tr><th>编号</th><th>成果名称</th><th>部门</th><th>提报人</th><th>成果形态</th><th className="num">附件</th><th>提交时间</th><th>状态</th></tr></thead>
-   <tbody>{rows.map(r=><tr key={r[0]} tabIndex={0}><td className="num">{r[0]}</td><td><strong>{r[1]}</strong></td><td>{r[2]}</td><td>{r[3]}</td><td>{r[4]}</td><td className="num">{r[5]}</td><td className="num">{r[6]}</td><td><span className={r[7]==='已提交'?'air-status air-status--ok':'air-status'}>{r[7]}</span></td></tr>)}</tbody></table></div>
-  <header className="air-sec air-sec--gap"><h2>上期评审分析</h2><span>2026 年 11 月期 · <span className="num">38</span> 项提报 · 获奖 <span className="num">7</span> 项</span></header>
-  <div className="air-dash__row air-dash__row--2">
-   <Panel title="评分维度平均得分率" meta={<span>满分 <span className="num">100</span></span>}>
-    <div className="air-dims">{DIMS.map(d=><div key={d.k} title={`平均 ${d.avg.toFixed(1)} / ${d.max} 分`}><span>{d.k}<small className="num">满分 {d.max}</small></span><div className="air-bar"><i style={{width:`${d.pct*100}%`}}/></div><span className="num">{Math.round(d.pct*100)}%</span></div>)}</div>
-   </Panel>
-   <Panel title="哪些部门、做了什么">
-    <HBars rows={NOV_DEPTS} unit="项" limit={5}/>
-    <div className="air-chips">{NOV_FORMS.map(([f,n])=><span key={f} className="air-chip">{f}<b className="num">{n}</b></span>)}</div>
-   </Panel>
+  <div className="air-table-frame"><table className="air-table"><thead><tr><th>编号</th><th>成果名称</th><th>部门</th><th>提报人</th><th>成果类型</th><th className="num">附件</th><th>{cur?'提交时间':'总分'}</th><th>{cur?'状态':'评审结果'}</th></tr></thead>
+   <tbody>{cur?decPage.map(r=><tr key={r[0]} data-row={r[0]} className={focus===r[0]?'is-focus':undefined} tabIndex={0}><td className="num">{r[0]}</td><td><strong>{r[1]}</strong></td><td>{r[2]}</td><td>{r[3]}</td><td>{r[4]}</td><td className="num">{r[5]}</td><td className="num">{r[6]}</td><td><span className={r[7]==='已提交'?'air-status air-status--ok':'air-status'}>{r[7]}</span></td></tr>)
+    :pageRows.map(r=><tr key={r.id} tabIndex={0}><td className="num">{r.id}</td><td><strong>{r.name}</strong></td><td>{r.dept}</td><td>{r.owner}</td><td>{r.form}</td><td className="num">{r.files}</td><td className="num">{r.c.score}</td><td>{r.tier?<span className={tierClass(r.tier)}>{r.tier}</span>:<span className="air-status">未获奖</span>}</td></tr>)}</tbody></table>
+   {total>10&&<LedgerPagination total={total} page={page} pageSize={10} onPageChange={setPage}/>}
   </div>
+  {cur?<CurrentAnalysis onFocus={onFocus}/>:<ResultAnalysis/>}
  </div>;
 }
 
@@ -291,30 +912,158 @@ function QrDialog({onClose}:{onClose:()=>void}){
  </div></div>;
 }
 
-function ShareSettings(){
- const pool=cases.filter(c=>c.award.startsWith('拟')||c.award==='分享观察').sort((a,b)=>a.rank-b.rank);
+// 共享会只在已发布的期次设置；上台顺序可上下调整、移除，候选按名次排、可添加
+// 日期时间选择：触发器与项目下拉同一外观；面板左边月历、右边时／分两列，点选即生效
+// 组件库里只有日期区间菜单（PriceDateRangeMenu，内部仍是原生 date），单个日期时间先在预览里实现，正式实现时再沉淀为公共组件
+const DT_TODAY='2026-12-14';
+const DT_MINUTES=['00','15','30','45','59'];
+const pad2=(n:number)=>String(n).padStart(2,'0');
+function DateTimeField({label,value,onChange,disabled=false}:{label:string;value:string;onChange:(v:string)=>void;disabled?:boolean}){
+ const [open,setOpen]=useState(false);
+ const [flip,setFlip]=useState<{up:boolean;right:boolean}>({up:false,right:false});
+ const box=useRef<HTMLDivElement>(null);
+ const date=value.slice(0,10),hh=value.slice(11,13)||'00',mm=value.slice(14,16)||'00';
+ const [view,setView]=useState(()=>({y:+date.slice(0,4),m:+date.slice(5,7)}));
+ useEffect(()=>{if(!open)return;
+  const down=(e:PointerEvent)=>{if(!box.current?.contains(e.target as Node))setOpen(false);};
+  document.addEventListener('pointerdown',down);
+  // 打开时按可用空间决定向上／向右对齐，并把已选的时、分滚到可见处
+  const r=box.current!.getBoundingClientRect(),panel=box.current!.querySelector<HTMLElement>('.air-dt__panel');
+  if(panel){const h=panel.offsetHeight,w=panel.offsetWidth;setFlip({up:r.bottom+h+8>innerHeight&&r.top-h-8>0,right:r.left+w+8>innerWidth});
+   panel.querySelectorAll<HTMLElement>('.air-dt__col [aria-pressed="true"]').forEach(b=>{const c=b.parentElement!;c.scrollTop=b.offsetTop-c.offsetTop-c.clientHeight/2+b.offsetHeight/2;c.scrollLeft=b.offsetLeft-c.offsetLeft-c.clientWidth/2+b.offsetWidth/2;});}
+  return()=>document.removeEventListener('pointerdown',down);},[open]);
+ const set=(d:string,h:string,m:string)=>onChange(`${d}T${h}:${m}`);
+ const first=new Date(view.y,view.m-1,1),lead=(first.getDay()+6)%7,days=new Date(view.y,view.m,0).getDate();
+ const shift=(d:number)=>setView(v=>{const m=v.m+d;return m<1?{y:v.y-1,m:12}:m>12?{y:v.y+1,m:1}:{y:v.y,m};});
+ return <div ref={box} className={'air-dt'+(open?' is-open':'')+(flip.up?' is-up':'')+(flip.right?' is-right':'')}
+  onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);box.current?.querySelector<HTMLButtonElement>('.air-dt__trigger')?.focus();}}}>
+  <button type="button" className="air-dt__trigger" aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
+   onClick={()=>{if(!open)setView({y:+date.slice(0,4),m:+date.slice(5,7)});setOpen(v=>!v);}}>
+   <span className="num">{value?`${date.replaceAll('-','/')} ${hh}:${mm}`:'请选择'}</span><CalendarDays size={16} strokeWidth={1.75} aria-hidden="true"/>
+  </button>
+  {open&&<div className="air-dt__panel" role="dialog" aria-label={label}>
+   <div className="air-dt__cal">
+    <div className="air-dt__head"><button type="button" className="icon-button" aria-label="上个月" onClick={()=>shift(-1)}><ChevronLeft size={16} strokeWidth={1.75}/></button>
+     <strong className="num">{view.y} 年 {view.m} 月</strong><button type="button" className="icon-button" aria-label="下个月" onClick={()=>shift(1)}><ChevronRight size={16} strokeWidth={1.75}/></button></div>
+    <div className="air-dt__grid" role="grid">{['一','二','三','四','五','六','日'].map(w=><span key={w} className="air-dt__wd">{w}</span>)}
+     {Array.from({length:lead},(_,i)=><span key={'b'+i}/>)}
+     {Array.from({length:days},(_,i)=>{const d=`${view.y}-${pad2(view.m)}-${pad2(i+1)}`;return <button type="button" key={d} className={'air-dt__day num'+(d===DT_TODAY?' is-today':'')} aria-pressed={d===date} aria-label={`${view.y} 年 ${view.m} 月 ${i+1} 日`} onClick={()=>set(d,hh,mm)}>{i+1}</button>;})}
+    </div>
+   </div>
+   <div className="air-dt__time">
+    <span className="air-dt__tl">时</span><span className="air-dt__tl">分</span>
+    <div className="air-dt__col" aria-label="小时">{Array.from({length:24},(_,i)=>pad2(i)).map(h=><button type="button" key={h} className="num" aria-pressed={h===hh} onClick={()=>set(date,h,mm)}>{h}</button>)}</div>
+    <div className="air-dt__col" aria-label="分钟">{DT_MINUTES.map(m=><button type="button" key={m} className="num" aria-pressed={m===mm} onClick={()=>set(date,hh,m)}>{m}</button>)}</div>
+   </div>
+   <div className="air-dt__foot"><span className="num">{date.replaceAll('-','/')} {hh}:{mm}</span><button type="button" className="primary-button air-small" onClick={()=>{setOpen(false);box.current?.querySelector<HTMLButtonElement>('.air-dt__trigger')?.focus();}}>确定</button></div>
+  </div>}
+ </div>;
+}
+function DTField({label,children}:{label:string;children:ReactNode}){return <div className="air-field"><span className="air-field__label">{label}</span>{children}</div>;}
+
+// 共享会开过以后只读：名单和顺序不再改，只保留补传 PPT
+const PREVIEW_NOW='2026-12-14T00:00';
+function ShareSettings({when,where}:{when:string;where:string}){
+ const held=!!when&&when<PREVIEW_NOW;
+ const [ppt,setPpt]=useState(()=>new Set(HAS_PPT));
+ const [at,setAt]=useState(when);
+ const pool=cases.filter(c=>c.award.startsWith('拟')||isRec(c)).sort((a,b)=>a.rank-b.rank);
+ const byId=new Map(pool.map(c=>[c.id,c]));
  const [picked,setPicked]=useState<number[]>(SHARE_ORDER);
- const toggle=(id:number)=>setPicked(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id]);
- return <fieldset className="air-share-set"><legend>共享会</legend>
-  <div className="air-row2"><Field label="共享会时间"><input type="datetime-local" defaultValue="2026-12-30T14:00"/></Field><Field label="地点"><input defaultValue="三楼大会议室"/></Field></div>
-  <Field label="现场分享" hint="评审公布后从本期成果中挑选，可以包含未获奖的推荐分享成果；按勾选顺序上台。设计示例用 11 月期成果。">
-   <div className="air-options air-options--stack">{pool.map(c=>{const n=picked.indexOf(c.id);return <button type="button" key={c.id} role="checkbox" aria-checked={n>=0} className="air-option air-pick" onClick={()=>toggle(c.id)}>
-    <span className="air-pick__no num">{n>=0?n+1:''}</span><span className="air-pick__name">{c.name}</span><Tier c={c}/>
-   </button>;})}</div>
-  </Field>
-  <p className="air-field__hint">已选 <span className="num">{picked.length}</span> 项。分享人在共享会后上传 PPT，上传后出现在概览和案例详情里。</p>
+ const move=(i:number,d:number)=>setPicked(v=>{const n=[...v];[n[i],n[i+d]]=[n[i+d],n[i]];return n;});
+ const rest=pool.filter(c=>!picked.includes(c.id));
+ if(held)return <fieldset className="air-pset"><legend>共享会<span className="air-status air-status--ok air-pset__held">已举行</span></legend>
+  <p className="air-pset__meta"><CalendarDays size={16} strokeWidth={1.75} aria-hidden="true"/><span className="num">{mmdd(when)}</span><span>{where}</span><span>上台 <span className="num">{picked.length}</span> 项 · PPT <span className="num">{picked.filter(id=>ppt.has(id)).length}/{picked.length}</span></span></p>
+  <ol className="air-order air-order--held">{picked.map((id,i)=>{const c=byId.get(id)!;return <li key={id}>
+   <span className="air-order__no num">{i+1}</span><span className="air-order__main"><strong>{c.name}</strong><small>{c.owner} · {c.dept}</small></span>
+   {ppt.has(id)?<span className="air-status air-status--ok">PPT 已上传</span>:<button type="button" className="secondary-button air-small" onClick={()=>setPpt(v=>new Set(v).add(id))}><FileUp size={14} strokeWidth={1.75}/>上传 PPT</button>}
+  </li>;})}</ol>
+  <p className="air-field__hint">共享会已举行，时间、地点和上台名单不能再改。分享人也可以在自己的案例里补传 PPT。</p>
+ </fieldset>;
+ return <fieldset className="air-pset"><legend>共享会</legend>
+  <div className="air-row2"><DTField label="共享会时间"><DateTimeField label="共享会时间" value={at} onChange={setAt}/></DTField><Field label="地点"><input defaultValue={where}/></Field></div>
+  <div className="air-field"><span className="air-field__label">上台顺序<span className="air-pset__count num">{picked.length}</span></span>
+   {picked.length===0?<p className="air-pset__empty">还没有安排分享，从下方候选中添加。</p>:
+   <ol className="air-order">{picked.map((id,i)=>{const c=byId.get(id)!;return <li key={id}>
+    <span className="air-order__no num">{i+1}</span><span className="air-order__main"><strong>{c.name}</strong><small>{c.owner} · {c.dept}</small></span><Tier c={c}/>
+    <span className="air-order__ops">
+     <button type="button" className="icon-button" aria-label={`${c.name} 上移`} disabled={i===0} onClick={()=>move(i,-1)}><ChevronUp size={16} strokeWidth={1.75}/></button>
+     <button type="button" className="icon-button" aria-label={`${c.name} 下移`} disabled={i===picked.length-1} onClick={()=>move(i,1)}><ChevronDown size={16} strokeWidth={1.75}/></button>
+     <button type="button" className="icon-button" aria-label={`移除 ${c.name}`} onClick={()=>setPicked(v=>v.filter(x=>x!==id))}><X size={16} strokeWidth={1.75}/></button>
+    </span></li>;})}</ol>}
+  </div>
+  <div className="air-field"><span className="air-field__label">候选成果</span><span className="air-field__hint">获奖成果和推荐成果，可以包含未获奖的推荐成果。</span>
+   <ul className="air-cands">{rest.map(c=><li key={c.id}><span className="air-order__main"><strong>{c.name}</strong><small>{c.owner} · {c.dept}</small></span><Tier c={c}/>
+    <button type="button" className="secondary-button air-small" onClick={()=>setPicked(v=>[...v,c.id])}><Plus size={14} strokeWidth={1.75}/>加入</button></li>)}</ul>
+  </div>
+  <p className="air-field__hint">分享人在共享会后上传 PPT，上传后出现在概览和案例详情里。</p>
  </fieldset>;
 }
 
-function PeriodSettings({onClose}:{onClose:()=>void}){
- return <Drawer title="期次设置" label="2026 年 12 月期" onClose={onClose}><form className="air-form air-form--drawer" onSubmit={e=>{e.preventDefault();onClose();}}>
-  <Field label="期次名称"><input defaultValue="2026 年 12 月期"/></Field>
-  <div className="air-row2"><Field label="开放时间"><input type="datetime-local" defaultValue="2026-12-01T00:00"/></Field><Field label="截止时间"><input type="datetime-local" defaultValue="2026-12-20T23:59"/></Field></div>
-  <Field label="状态"><select defaultValue="征集中"><option>未开放</option><option>征集中</option><option>评审中</option><option>已发布</option></select></Field>
-  <Field label="截止后提示" hint="显示在已结束页面"><textarea rows={3} defaultValue="1 月期预计 1 月 1 日开放，开放后扫同一个二维码即可提报。"/></Field>
-  <ShareSettings/>
+// 期次：未开放 → 征集中 → 已截止 按开放／截止时间自动切换；开始评审、发布结果由评审人手动确认
+const P_STAGES=['未开放','征集中','已截止','评审中','已发布'] as const;
+type PStage=typeof P_STAGES[number];
+type PeriodCfg={id:string;open:string;close:string;stage:PStage;soon:number;tip:string;notify:[boolean,boolean,boolean];share?:{when:string;where:string};done?:Partial<Record<PStage,string>>};
+const PERIODS0:PeriodCfg[]=[
+ {id:'2026-12',open:'2026-12-01T00:00',close:'2026-12-20T23:59',stage:'征集中',soon:3,tip:'1 月期预计 1 月 1 日开放，开放后扫同一个二维码即可提报。',notify:[true,true,true],done:{征集中:'12-01 00:00'}},
+ {id:'2026-11',open:'2026-11-06T00:00',close:'2026-11-20T23:59',stage:'已发布',soon:3,tip:'12 月期预计 12 月 1 日开放，开放后扫同一个二维码即可提报。',notify:[true,true,true],share:{when:'2026-12-04T14:30',where:'三楼大会议室'},done:{征集中:'11-06 00:00',已截止:'11-20 23:59',评审中:'11-24 09:12',已发布:'12-01 10:30'}},
+];
+const pName=(id:string)=>{const [y,m]=id.split('-');return `${y} 年 ${+m} 月期`;};
+const mmdd=(t:string)=>t.slice(5,10)+' '+t.slice(11,16);
+const nextId=(id:string)=>{const [y,m]=id.split('-').map(Number);return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`;};
+
+// 设计预览：12 月期的阶段跟随底部预览条（评审中／已公布时可看到「发布结果」和共享会设置）
+function PeriodSettings({onClose,stage}:{onClose:()=>void;stage:Stage}){
+ const [list,setList]=useState(()=>PERIODS0.map((x,i)=>i>0?x:stage==='评审中'?{...x,stage:'评审中' as PStage,done:{征集中:'12-01 00:00',已截止:'12-20 23:59',评审中:'12-22 09:00'}}:stage==='已公布'||stage==='共享会'?{...x,stage:'已发布' as PStage,share:{when:'2026-12-30T14:00',where:'三楼大会议室'},done:{征集中:'12-01 00:00',已截止:'12-20 23:59',评审中:'12-22 09:00',已发布:'12-28 10:00'}}:x));
+ const [sel,setSel]=useState(PERIODS0[0].id);
+ const [confirm,setConfirm]=useState<PStage|null>(null);
+ const p=list.find(x=>x.id===sel)!;
+ const up=(patch:Partial<PeriodCfg>)=>setList(v=>v.map(x=>x.id===sel?{...x,...patch}:x));
+ const latest=list[0];
+ const create=()=>{const id=nextId(latest.id);const [y,m]=id.split('-');
+  setList(v=>[{id,open:`${y}-${m}-01T00:00`,close:`${y}-${m}-20T23:59`,stage:'未开放',soon:latest.soon,tip:'',notify:[...latest.notify]},...v]);setSel(id);};
+ const cur=P_STAGES.indexOf(p.stage);
+ const locked=cur>=2; // 截止后征集时间与通知不再修改
+ const action:{to:PStage;label:string;desc:string}|null=p.stage==='已截止'?{to:'评审中',label:'开始评审',desc:`开始评审后，${pName(p.id)}的提报不能再修改或撤回，评审人可以打分。`}
+  :p.stage==='评审中'?{to:'已发布',label:'发布结果',desc:`发布后，${pName(p.id)}的评审结果、获奖名单和案例对全员公开${p.notify[2]?'，并通过企业微信通知提报人':''}。发布后不能撤回。`}:null;
+ const auto=p.stage==='未开放'?<><span className="num">{mmdd(p.open)}</span> 自动开放征集</>:p.stage==='征集中'?<><span className="num">{mmdd(p.close)}</span> 截止后自动进入「已截止」</>:null;
+ return <Drawer title="期次设置" label="AI成果共享" onClose={onClose} className="air-drawer air-psettings"><form className="air-form air-form--drawer" onSubmit={e=>{e.preventDefault();onClose();}}>
+  <div className="air-pbar">
+   <span className="air-select-wrap air-pbar__sel"><WorkbenchOptionMenu className="air-select" label="选择期次" value={sel} matchAnchorWidth options={list.map(x=>({value:x.id,label:`${pName(x.id)} · ${x.stage}`}))} onSelect={setSel} display={<>{pName(p.id)}<span className="air-pbar__stage">{p.stage}</span></>}/></span>
+   <button type="button" className="secondary-button" disabled={latest.stage==='未开放'} title={latest.stage==='未开放'?'已有未开放的期次':undefined} onClick={create}><Plus size={16} strokeWidth={1.75}/>新建下期</button>
+  </div>
+  <section className="air-pstage" aria-label="期次进度">
+   <ol>{P_STAGES.map((s,i)=><li key={s} className={i<cur?'is-done':i===cur?'is-current':undefined} aria-current={i===cur?'step':undefined}>
+    <i aria-hidden="true">{i<cur?<Check size={14} strokeWidth={1.75}/>:<span className="num">{i+1}</span>}</i><span>{s}</span><small className="num">{p.done?.[s]?<>{p.done[s]!.slice(0,5)}<br/>{p.done[s]!.slice(6)}</>:null}</small></li>)}</ol>
+   {(auto||action)&&<div className="air-pstage__foot">{auto?<span className="air-muted"><Clock size={14} strokeWidth={1.75} aria-hidden="true"/>{auto}</span>
+    :<><span className="air-muted">{p.stage==='已截止'?'提报已截止，确认材料后开始评审':'评审完成后发布结果'}</span><button type="button" className="primary-button" onClick={()=>setConfirm(action!.to)}>{action!.label}</button></>}</div>}
+  </section>
+
+  <fieldset className="air-pset" disabled={locked}><legend>征集</legend>
+   <div className="air-row2"><DTField label="开放时间"><DateTimeField label="开放时间" value={p.open} disabled={cur>=1} onChange={v=>up({open:v})}/></DTField><DTField label="截止时间"><DateTimeField label="截止时间" value={p.close} disabled={locked} onChange={v=>up({close:v})}/></DTField></div>
+   <div className="air-pinline">截止前<span className="air-select-wrap air-pinline__sel"><WorkbenchOptionMenu className="air-select" label="即将截止天数" value={String(p.soon)} disabled={locked} matchAnchorWidth options={[1,2,3,4,5,6,7].map(n=>({value:String(n),label:`${n} 天`}))} onSelect={v=>up({soon:+v})} display={<><span className="num">{p.soon}</span> 天</>}/></span>显示「即将截止」</div>
+   {(locked||cur>=1)&&<p className="air-field__hint">{locked?'本期已截止，征集时间不能再改。':'本期已开放，开放时间不能再改；截止时间还可以调整。'}</p>}
+  </fieldset>
+
+  <fieldset className="air-pset" disabled={p.stage==='已发布'}><legend>企业微信通知</legend>
+   <div className="air-pswitches">{([['开放时通知全员',<><span className="num">{mmdd(p.open)}</span> 给全员发一条提报通知，附提报入口</>],['截止前提醒未完成的人',<>截止前 <span className="num">{p.soon}</span> 天 <span className="num">9:00</span>，提醒有草稿或附件不全的提报人</>],['发布后通知提报人',<>结果发布时，告诉每位提报人自己的评审结果</>]] as [string,ReactNode][]).map(([t,d],i)=>
+    <div key={t} className="air-pswitch"><span><strong>{t}</strong><small>{d}</small></span>
+     {(i===0&&cur>=1||i===1&&cur>=2||i===2&&cur>=4)?<span className={'air-status'+(p.notify[i]?' air-status--ok':'')}>{p.notify[i]?'已发送':'未发送'}</span>:<Switch aria-checked={p.notify[i]} aria-label={t} onClick={()=>up({notify:p.notify.map((v,k)=>k===i?!v:v) as PeriodCfg['notify']})}/>}</div>)}</div>
+  </fieldset>
+
+  <fieldset className="air-pset" disabled={p.stage==='已发布'}><legend>截止后提示</legend>
+   <Field label="员工截止后扫码看到的提示"><textarea rows={2} value={p.tip} placeholder="例如：下期预计几月几日开放" onChange={e=>up({tip:e.target.value})}/></Field>
+   <div className="air-pclosed" aria-label="截止页预览"><span className="air-pclosed__tag">预览</span><span className="air-pclosed__icon"><CalendarCheck size={20} strokeWidth={1.75} aria-hidden="true"/></span>
+    <strong>本期提报已结束</strong><small>{pName(p.id)}已于 <span className="num">{mmdd(p.close)}</span> 截止</small>{p.tip&&<p>{p.tip}</p>}</div>
+  </fieldset>
+
+  {p.stage==='已发布'?<ShareSettings key={p.id} when={p.share?.when??''} where={p.share?.where??''}/>
+   :<p className="air-pset__note"><Presentation size={16} strokeWidth={1.75} aria-hidden="true"/>共享会在评审结果发布后设置：时间、地点和上台顺序。</p>}
   <FormFooter status={<span className="air-muted">修改会写入审计记录</span>}><button type="button" className="secondary-button" onClick={onClose}>取消</button><button type="submit" className="primary-button">保存</button></FormFooter>
- </form></Drawer>;
+ </form>
+ {confirm&&action&&<DiscardChangesDialog intent="primary" title={`${action.label}？`} description={action.desc} cancelLabel="取消" confirmLabel={action.label}
+  onCancel={()=>setConfirm(null)} onDiscard={()=>{const t=new Date();up({stage:confirm,done:{...p.done,[confirm]:`${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`}});setConfirm(null);}}/>}
+ </Drawer>;
 }
 
 /* ---------- 工作台首页（仪表盘） ---------- */
@@ -326,7 +1075,7 @@ const DIMS=(()=>{const m=new Map<string,[number,number]>();cases.forEach(c=>c.ru
 const DEC_CUM=[0,1,1,2,3,3,3,5,6,6,6];
 const DEC_FULL=[0,1,1,2,3,3,3,5,6,6,6,7,8,9,11,12,14,17,20,24]; // 设计示例：提报期结束后的 12 月期
 const NOV_CUM=[0,0,1,1,2,3,3,4,5,6,8,9,11,13,15,18,21,25,30,38];
-const RECENT=[['12-09','采购询价单自动汇总','总经办','肖聪','自动化任务'],['12-08','研发领料单生成','财务部','梁秋敏','技能（Skill）'],['12-08','原料到货异常提醒','采购部','曾淇','自动化任务'],['12-05','客户投诉分类助手','客服部','陈思','专家／智能体'],['12-03','发货单自动核对','储运部','何敏','AI 工作流'],['12-02','报关单据自动核对','船务部','万凤','自动化任务']];
+const RECENT=[['12-09','采购询价单自动汇总','总经办','肖聪','自动化／工作流'],['12-08','研发领料单生成','财务部','梁秋敏','技能'],['12-08','原料到货异常提醒','采购部','曾淇','自动化／工作流'],['12-05','客户投诉分类助手','客服部','陈思','智能体'],['12-03','发货单自动核对','储运部','何敏','自动化／工作流'],['12-02','报关单据自动核对','船务部','万凤','自动化／工作流']];
 
 // 「项目启动以来」：启动日放在悬停说明里，成果数量与排行榜共用
 const SINCE_START=<>项目启动以来<HelpHint detail="2026 年 11 月 6 日启动"/></>;
@@ -410,7 +1159,8 @@ function TrendChart({cur,curLabel,prev,prevLabel}:{cur:number[];curLabel:string;
    {today<19&&<line x1={x(today)} x2={x(today)} y1={T} y2={H-B} className="air-trend__today"/>}
    {prev&&<circle cx={x(today)} cy={y(prev[today])} r="3.5" className="air-trend__ghost"/>}
    <circle cx={x(today)} cy={y(cur[today])} r="4" className="air-trend__dot"/>
-   {prev&&today<=14&&(()=>{const v=prev[19],ex=x(19),pw=String(v).length*8+60,px=Math.min(ex,W-2-pw/2);return <g className="air-trend__callout air-trend__callout--ghost" transform={`translate(${px} ${y(v)-10})`}><rect x={-pw/2} y={-24} width={pw} height={22} rx={11}/><path d={`M${ex-px-4} -2 L${ex-px} 3 L${ex-px+4} -2 Z`}/><text x={0} y={-9} textAnchor="middle">{prevLabel} <tspan className="num">{v}</tspan></text></g>;})()}
+   {/* 上期终点：虚线末端一个空心点，左侧右对齐写「上期同期 + 总数」，不用气泡，避免压到卡片右边 */}
+   {prev&&today<=14&&(()=>{const v=prev[19],ex=x(19),ey=y(v);return <g className="air-trend__end"><circle cx={ex} cy={ey} r="3" className="air-trend__ghost"/><text x={ex-8} y={ey+4} textAnchor="end">{prevLabel} <tspan className="num">{v}</tspan></text></g>;})()}
    {(()=>{const n=cur[today],lx=x(today),diff=prev?n-prev[today]:null,dt=diff===null?'':(today<19?'比同期 ':'比上期 ')+(diff>0?'+':diff<0?'−':'±')+Math.abs(diff);
     const bw=String(n).length*10+64+(dt?dt.length*11+14:0),cx=Math.min(Math.max(lx,L+bw/2),W-2-bw/2),top=Math.min(y(n),prev?y(prev[today]):y(n));
     return <g className="air-trend__callout" transform={`translate(${cx} ${top-12})`}><rect x={-bw/2} y={-26} width={bw} height={24} rx={12}/><path d={`M${lx-cx-5} -2 L${lx-cx} 4 L${lx-cx+5} -2 Z`}/><text x={0} y={-9} textAnchor="middle"><tspan className="air-trend__callout-num">{n}</tspan><tspan dx={3}>个成果</tspan>{dt&&<tspan dx={8} className={'air-trend__callout-diff'+(diff!>=0?' is-up':'')}>{dt}</tspan>}</text></g>;})()}
@@ -530,7 +1280,7 @@ const SHARE_DWELL=8000;
 function SharePoster({c,no,delay,onOpen}:{c:Case;no:number;delay:number;onOpen:(c:Case)=>void}){
  const k=COVERS[c.id], I=k?.icon??Presentation;
  return <button type="button" className="air-sc air-poster" style={{transitionDelay:`${delay}ms`}} onClick={()=>onOpen(c)}>
-  <span className="air-poster__top"><span className="air-poster__no num">{String(no).padStart(2,'0')}</span>{formsOf(c)[0]&&<span className="air-poster__type">{formsOf(c)[0].replace(/（.*?）/,'')}</span>}<span className="air-poster__mark"><I size={16} strokeWidth={1.75}/></span></span>
+  <span className="air-poster__top"><span className="air-poster__no num">{String(no).padStart(2,'0')}</span><span className="air-poster__type">{mainForm(c).key}</span><span className="air-poster__mark"><I size={16} strokeWidth={1.75}/></span></span>
   <span className="air-poster__name"><strong className="air-poster__title">{c.name}</strong><Tier c={c}/></span>
   <span className="air-poster__hook">{k?oneLine(k.change):c.why}</span>
   <span className="air-poster__who"><b>{c.owner}</b><small>{c.dept}</small></span>
@@ -540,13 +1290,13 @@ function SharePoster({c,no,delay,onOpen}:{c:Case;no:number;delay:number;onOpen:(
 // 讲稿卡：讲台上码着一叠讲稿，最前一页是这一讲的标题页——大号序号、档位、成果名，页脚是主题小标识和成果类型；卡片右下角（讲者名牌旁）放大号主题图标做浅色水印；
 // 卡片下方是讲者（姓氏圆章、姓名、部门）。和获奖名单的深色封面区分：获奖讲「结果」，这里讲「谁上台讲了什么」
 // 示例头像（扁平插画，非真实人物）；正式版取企业微信头像，取不到时显示姓氏方块
-const AVATAR_NO:Record<string,number>={'邓学劲':1,'黄伟强':2,'李盈':3,'李树荣':4,'曾淇':5,'梁秋敏':6,'梁健儿':7,'邓彩容':8,'冯柔媚':9,'万凤':10};
+const AVATAR_NO:Record<string,number>={'邓学劲':1,'黄伟强':2,'李盈':3,'李树荣':4,'郑松卿':5,'梁秋敏':6,'梁健儿':7,'邓彩容':8,'冯柔媚':9,'万凤':10};
 const avatarOf=(name:string)=>AVATAR_NO[name]?new URL('./avatars/a'+AVATAR_NO[name]+'.svg',import.meta.url).href:null;
 // 标题按词断行：用浏览器分词在词与词之间放断点，配合 keep-all，避免「BOM-AI识／别变化推送」这种拆词
 const seg=typeof Intl!=='undefined'&&'Segmenter' in Intl?new Intl.Segmenter('zh',{granularity:'word'}):null;
 function Words({t}:{t:string}){if(!seg)return <>{t}</>;return <>{[...seg.segment(t)].map((w,i)=><Fragment key={i}>{i>0&&<wbr/>}{w.segment}</Fragment>)}</>;}
 function ShareDeck({c,no,pp,delay,lit,onOpen}:{c:Case;no:number;pp:number;delay:number;lit?:boolean;onOpen:(c:Case)=>void}){
- const I=COVERS[c.id]?.icon??Presentation, f=formsOf(c)[0]?.replace(/（.*?）/,''), os=c.owner.split('、');
+ const I=COVERS[c.id]?.icon??Presentation, f=mainForm(c).key, os=c.owner.split('、');
  return <button type="button" className="air-sc air-talk" data-lit={lit||undefined} style={{transitionDelay:`${delay}ms`}} onClick={()=>onOpen(c)}>
   {/* 悬停／键盘选中时：右上角打向讲者的金色光束（光在束里流动）、头像上的光斑、光里飘动的光粒子 */}
   <span className="air-spot" aria-hidden="true"><span className="air-spot__beam"/><span className="air-spot__pool"/><span className="air-spot__dust">{Array.from({length:12},(_,i)=><i key={i}/>)}</span></span>
@@ -720,14 +1470,14 @@ function Overview({role,stage,onGo,onOpen,onAwards,onShares}:{role:Role;stage:St
     </Panel>
     {/* 「查看更多」统一放标题右侧：评审人去提报管理；员工没有可去的页面，改为眉标提示「评审后公开」 */}
     <Panel title="最新提报" eyebrow={<>2026 年 12 月期 · 已收到 <span className="num">{open?6:24}</span> 项提报{!reviewer&&' · 评审后公开'}</>} meta={reviewer?<button type="button" className="air-link air-panel__link" onClick={()=>onGo('manage')}>提报管理<ChevronRight size={16} strokeWidth={1.75}/></button>:undefined}>
-     <ul className="air-feed air-feed--fill">{RECENT.slice(0,5).map(([d,t,dept,who,type])=><li key={t}><span className="num">{d}</span><span><strong>{t}</strong><small>{dept} · {who}</small></span><span className="air-feed__type" title="成果形态（提报人填写）">{type.replace(/（.*?）/,'')}</span></li>)}</ul>
+     <ul className="air-feed air-feed--fill">{RECENT.slice(0,5).map(([d,t,dept,who,type])=><li key={t}><span className="num">{d}</span><span><strong>{t}</strong><small>{dept} · {who}</small></span><span className="air-feed__type" title="成果类型（提报人填写）">{type}</span></li>)}</ul>
     </Panel>
    </div>}
 
   <Leaderboard/>
 
   {/* 本期公布前回顾上期；公布后上面已是本期获奖，往期去案例库按期次看 */}
-  {!published&&<PeriodResults items={awarded} reviewer={reviewer} period="2026 年 11 月期" shareDay="11-30" shareDone onOpen={onOpen} onAwards={onAwards} onShares={onShares}/>}
+  {!published&&<PeriodResults items={awarded} reviewer={reviewer} period="2026 年 11 月期" shareDay="12-04" shareDone onOpen={onOpen} onAwards={onAwards} onShares={onShares}/>}
   <p className="air-panel__note air-dash__foot">12 月期数字、现场分享名单与 PPT、排行榜的中心划分为设计示例；11 月期获奖来自评审文件。</p>
  </div>;
 }
@@ -799,30 +1549,6 @@ function AiResultsGlyph({size=16}:{size?:number}){
   <g fillOpacity=".72"><rect x="30.6" y="32.6" width="2.8" height="5.4" rx=".6"/><path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42V35.7C19 35.2 19.4 34.9 19.8 35.1Z" transform="matrix(.77 0 0 .77 7.36 10.4)"/></g>
  </svg>;
 }
-function AiResultsMark({size=48}:{size?:number}){
- return <svg className="wb-appicon" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-  <defs>
-   <linearGradient id="air-ink" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse"><stop className="air-s-ink-top"/><stop offset="1" className="air-s-ink-bottom"/></linearGradient>
-   <linearGradient id="air-top" x1="32" y1="15" x2="32" y2="34" gradientUnits="userSpaceOnUse"><stop className="air-s-gold-light"/><stop offset="1" className="air-s-gold"/></linearGradient>
-   <linearGradient id="air-bot" x1="32" y1="32" x2="32" y2="50" gradientUnits="userSpaceOnUse"><stop className="air-s-gold"/><stop offset="1" className="air-s-gold-deep"/></linearGradient>
-  </defs>
-  <path d="M32 2C48.8 2 55.2 2 58.6 5.4C62 8.8 62 15.2 62 32C62 48.8 62 55.2 58.6 58.6C55.2 62 48.8 62 32 62C15.2 62 8.8 62 5.4 58.6C2 55.2 2 48.8 2 32C2 15.2 2 8.8 5.4 5.4C8.8 2 15.2 2 32 2Z" fill="url(#air-ink)" className="air-mark-rim"/>
-  {/* 杯耳：下层金，88% */}
-  <g fill="url(#air-bot)" fillOpacity=".88">
-   <path d="M21 17.4H17.4C16.85 17.4 16.4 17.85 16.4 18.4V21C16.4 23.4 18 25.4 20.3 26L21 26.2V23.8C19.8 23.4 18.9 22.3 18.9 21V19.7H21Z"/>
-   <path d="M21 17.4H17.4C16.85 17.4 16.4 17.85 16.4 18.4V21C16.4 23.4 18 25.4 20.3 26L21 26.2V23.8C19.8 23.4 18.9 22.3 18.9 21V19.7H21Z" transform="matrix(-1 0 0 1 64 0)"/>
-  </g>
-  {/* 杯身：上层棱面 */}
-  <path d="M22 15H42C42.55 15 43 15.45 43 16V25.2C43 25.8 42.7 26.3 42.2 26.6L32.8 32.2C32.3 32.5 31.7 32.5 31.2 32.2L21.8 26.6C21.3 26.3 21 25.8 21 25.2V16C21 15.45 21.45 15 22 15Z" fill="url(#air-top)"/>
-  {/* AI 星芒：镂空在杯身上 */}
-  <path d="M32 18.6C32.5 21.1 32.9 21.5 35.4 22C32.9 22.5 32.5 22.9 32 25.4C31.5 22.9 31.1 22.5 28.6 22C31.1 21.5 31.5 21.1 32 18.6Z" className="air-mark-spark"/>
-  {/* 杯柄 + 底座：下层棱面，沿用标志下层的折角形状 */}
-  <g fill="url(#air-bot)" fillOpacity=".88">
-   <rect x="30.6" y="32.6" width="2.8" height="5.4" rx=".6"/>
-   <path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42V35.7C19 35.2 19.4 34.9 19.8 35.1Z" transform="matrix(.77 0 0 .77 7.36 10.4)"/>
-  </g>
- </svg>;
-}
 
 function CountdownRing({left,total}:{left:number;total:number}){
  const r=30,c=2*Math.PI*r,done=(total-left)/total;
@@ -851,11 +1577,10 @@ function WorkbenchHome({role,stage,onGo}:{role:Role;stage:Stage;onGo:(p:Page)=>v
  // 案例库：累计数；公布后并入最新一期（12 月期数字为示例）
  const published=stage==='已公布'||stage==='共享会';
  const covers=awarded.filter(c=>c.pics[0]).slice(0,3);
- const lib=published?{total:62,latest:'12 月期',added:24,seg:[['获奖',14],['推荐分享',12],['入库',36]]}:{total:cases.length,latest:'11 月期',added:cases.length,seg:[['获奖',awarded.length],['推荐分享',cases.filter(c=>c.award==='分享观察').length],['入库',cases.length-awarded.length-cases.filter(c=>c.award==='分享观察').length]]};
+ const lib=published?{total:62,latest:'12 月期',added:24,seg:[['获奖',14],['推荐',12],['入库',36]]}:{total:cases.length,latest:'11 月期',added:cases.length,seg:[['获奖',awarded.length],['推荐',cases.filter(c=>isRec(c)).length],['入库',cases.length-awarded.length-cases.filter(c=>isRec(c)).length]]};
  return <div className="air-page air-home">
   <article className="air-launch air-launch--rich wb-card">
    <header className="wb-card__head">
-    <span className="wb-mark wb-mark--app"><AiResultsMark/></span>
     <div className="wb-card__title">
      <div className="wb-card__eyebrow"><span>AI 项目组</span><span className="wb-dot" aria-hidden="true"/><span>全员可用</span>{reviewer?<span className="wb-role wb-role--strong">评审人</span>:<span className="wb-role">提报人</span>}</div>
      <h2>AI成果共享</h2>
@@ -917,10 +1642,11 @@ function SideGroup({title,children}:{title:string;children:ReactNode}){
  return <section className="sidebar-group"><header><h2><button className="sidebar-group__toggle" type="button" aria-label={`${open?'收起':'展开'}${title}`} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{title}<ChevronDown size={14}/></button></h2></header><div hidden={!open}>{children}</div></section>;
 }
 function App(){
+ useRecVer();
  const [role,setRole]=useState<Role>('员工');
  const [stage,setStage]=useState<Stage>('提报中');
  const open=stage==='提报中'||stage==='即将截止';
- const [page,setPage]=useState<Page>('home');
+ const [page,setPage]=useState<Page>(LINK_LANDING?'submit':'home');
  const [period,setPeriod]=useState('11月期');
  // 从概览「全部获奖」进入案例库时预先选中「获奖」；其他入口进入时为「全部」
  const [caseTier,setCaseTier]=useState('全部');
@@ -929,7 +1655,13 @@ function App(){
  const [settings,setSettings]=useState(false);
  const [nav,setNav]=useState(false);
  const pages:[Page,string,typeof Library][]=[['overview','概览',LayoutDashboard],['cases','案例库',Library],['submit','我的提报',PenLine],...(role!=='员工'?[['manage','提报管理',ClipboardList] as [Page,string,typeof Library]]:[])];
- const go=(p:Page)=>{setPage(p);setNav(false);setCaseTier('全部');};
+ // 顶栏返回回上一级：页面内有下一级（如申报表）时回到该页列表，否则回工作台首页
+ const [subBack,setSubBack]=useState<(()=>void)|null>(null);
+ // 提报链接 ?go=ai-results-submit（二维码同一地址）进入时直接落在申报表；scan 每次模拟扫码加一，重新挂载成落地页
+ const [scan,setScan]=useState(0);
+ const [landing,setLanding]=useState(LINK_LANDING);
+ const onSubLevel=useMemo(()=>(b:(()=>void)|null)=>setSubBack(()=>b),[]);
+ const go=(p:Page)=>{if(p===page&&subBack){subBack();setNav(false);return;}setPage(p);setNav(false);setCaseTier('全部');};
  const title={home:'',overview:'概览',cases:'案例库',submit:'我的提报',manage:'提报管理'}[page];
  const home=page==='home';
  return <>
@@ -937,7 +1669,7 @@ function App(){
    <span>设计预览</span>
    <SegmentedControl value={role} options={['员工','评审人'] as const} onChange={r=>{setRole(r);if(r==='员工'&&page==='manage')setPage('cases');}} label="角色"/>
    <SegmentedControl value={stage} options={['提报中','即将截止','评审中','已公布','共享会'] as const} onChange={setStage} label="本期阶段"/>
-   <button type="button" className="secondary-button air-small" onClick={()=>{setPage('submit');setNav(false);}}><QrCode size={14} strokeWidth={1.75}/>模拟扫码</button>
+   <button type="button" className="secondary-button air-small" onClick={()=>{setScan(n=>n+1);setLanding(true);setPage('submit');setNav(false);}}><QrCode size={14} strokeWidth={1.75}/>模拟扫码</button>
   </div>
   <div className="app-shell">
    <aside className={nav?'sidebar is-mobile-open':'sidebar'}>
@@ -980,27 +1712,27 @@ function App(){
      </>:null}
     </div>
     <div className="profile-area"><div className="profile-footer-actions">
-     <button className="profile-trigger" type="button" aria-haspopup="menu" aria-expanded="false"><span className="avatar" aria-hidden="true">{role==='员工'?'张':'李'}</span><span className="profile-trigger__copy"><strong>{role==='员工'?'张三':'李四'}</strong><small>{role==='员工'?'储运部':'AI 项目组'}</small></span><ChevronUp size={16}/></button>
+     <button className="profile-trigger" type="button" aria-haspopup="menu" aria-expanded="false"><span className="avatar" aria-hidden="true">{role==='员工'?ME.name[0]:'李'}</span><span className="profile-trigger__copy"><strong>{role==='员工'?ME.name:'李四'}</strong><small>{role==='员工'?ME.dept:'AI 项目组'}</small></span><ChevronUp size={16}/></button>
      <button className="icon-button help-trigger" type="button" aria-label="使用说明" title="使用说明"><CircleHelp size={18}/></button>
     </div></div>
    </aside>
    {nav&&<button type="button" className="sidebar-backdrop" aria-label="关闭导航" onClick={()=>setNav(false)}/>}
    <main className="app-main">
     <TopBar title={home?'工作台':'AI成果共享'} subtitle={home?'1 个工作台':title} tabs={null} contextEnabled={false} contextOpen={false} onOpenNavigation={()=>setNav(true)} onToggleContext={()=>{}} moduleMode="active" environment="production"
-     leading={home?undefined:<button className="icon-button" type="button" title="返回工作台首页" onClick={()=>go('home')}><ArrowLeft size={18} strokeWidth={1.75}/></button>}
+     leading={home?undefined:<button className="icon-button" type="button" title={subBack?'返回'+title:'返回工作台首页'} aria-label={subBack?'返回'+title:'返回工作台首页'} onClick={()=>subBack?subBack():go('home')}><ArrowLeft size={18} strokeWidth={1.75}/></button>}
      action={page==='cases'&&open?<button type="button" className="primary-button" onClick={()=>go('submit')}><FileUp size={16} strokeWidth={1.75}/>提报成果</button>:undefined}/>
     <div className="air-scroll">
      {home&&<WorkbenchHome role={role} stage={stage} onGo={go}/>}
-     {page==='overview'&&<Overview role={role} stage={stage} onGo={go} onOpen={setDetail} onAwards={()=>{go('cases');setPeriod('11月期');setCaseTier('获奖');}} onShares={()=>{go('cases');setPeriod('11月期');setCaseTier('现场分享');}}/>}
-     {page==='cases'&&<CaseLibrary role={role} initialTier={caseTier} period={period} onPeriod={setPeriod} onOpen={setDetail} onSubmit={()=>go('submit')}/>}
-     {page==='submit'&&<SubmitPage open={open} onCases={()=>{setPeriod('11月期');go('cases');}}/>}
+     {page==='overview'&&<Overview role={role} stage={stage} onGo={go} onOpen={setDetail} onAwards={()=>{go('cases');setPeriod('11月期');setCaseTier('获奖');}} onShares={()=>{go('cases');setPeriod('11月期');setCaseTier('分享');}}/>}
+     {page==='cases'&&<CaseLibrary role={role} initialTier={caseTier} period={period} onPeriod={setPeriod} onOpen={setDetail} onSubmit={()=>go('submit')} openId={detail?.id}/>}
+     {page==='submit'&&<SubmitPage key={scan} onOpenCase={setDetail} landing={landing} onLanded={()=>setLanding(false)} open={open} onSubLevel={onSubLevel} onCases={()=>{setPeriod('11月期');go('cases');}}/>}
      {page==='manage'&&<ManagePage onQr={()=>setQr(true)} onSettings={()=>setSettings(true)}/>}
     </div>
    </main>
   </div>
   {detail&&<CaseDetail c={detail} role={role} onClose={()=>setDetail(null)}/>}
   {qr&&<QrDialog onClose={()=>setQr(false)}/>}
-  {settings&&<PeriodSettings onClose={()=>setSettings(false)}/>}
+  {settings&&<PeriodSettings stage={stage} onClose={()=>setSettings(false)}/>}
  </>;
 }
 
