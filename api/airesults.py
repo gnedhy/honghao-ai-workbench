@@ -57,6 +57,8 @@ RESULT_COLUMNS = ("r.main_kind,r.sub_kinds,r.legacy_forms,r.rank,r.score,r.tier,
 
 # 公司下面直接挂、不属于任何中心的这几个部门，排行和部门覆盖里合成「职能中心」（2026-12-15 确认）。
 FUNCTION_CENTER = "职能中心"
+# 不算进部门覆盖和排行榜中心／部门榜的顶级部门：「其他」放未分配人员，宏昊生物不参加本活动的部门统计；成员的提报照常收录。2026-12-15 定
+UNGROUPED_DEPARTMENTS = ("其他", "宏昊生物")
 FUNCTION_DEPARTMENTS = ("总经办", "财务部", "人事行政部", "采购部", "IT部")
 
 
@@ -74,6 +76,8 @@ def _center_groups(listed: list[tuple[str, str, str | None]]) -> tuple[dict[str,
     groups: list[tuple[str, str | None, list[str]]] = []
     functional: list[str] = []
     for key in children[company] if company else roots:
+        if names[key][0] in UNGROUPED_DEPARTMENTS:
+            continue
         if company and names[key][0] in FUNCTION_DEPARTMENTS:
             functional.append(key)
         else:

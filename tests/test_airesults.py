@@ -444,8 +444,8 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
 
 
 def test_functional_departments_form_one_center():
-    """通讯录里直接挂在公司下的职能部门合成「职能中心」，其他中心照通讯录。"""
+    """通讯录里直接挂在公司下的职能部门合成「职能中心」，其他中心照通讯录；「其他」和宏昊生物不算。"""
     listed = [("co", "宏昊", None), ("mfg", "制造中心", "co"), ("prod", "生产部", "mfg"), ("it", "IT部", "co"), ("gm", "总经办", "co"),
-              ("gm1", "总经办秘书", "gm"), ("bio", "宏昊生物", "co")]
+              ("gm1", "总经办秘书", "gm"), ("bio", "宏昊生物", "co"), ("misc", "其他", "co")]
     _, _, groups = airesults._center_groups(listed)
-    assert groups == [("制造中心", "mfg", ["prod"]), ("宏昊生物", "bio", ["bio"]), ("职能中心", None, ["gm", "it"])]
+    assert groups == [("制造中心", "mfg", ["prod"]), ("职能中心", None, ["gm", "it"])]

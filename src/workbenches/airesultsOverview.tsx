@@ -13,6 +13,7 @@ import {useAir,getAir,isOpen,daysLeft,shortTime,type AirPeriod} from './airesult
 /* ---------- 日期：一律按东八区 ---------- */
 const DAY=86400000, TZ=8*3600000;
 const dayNo=(v:string|number)=>Math.floor((new Date(v).getTime()+TZ)/DAY);
+const dateOf=(n:number)=>new Date(n*DAY).getUTCDate();
 const dayText=(n:number)=>{const d=new Date(n*DAY);return `${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;};
 const cnParts=(v:string)=>{const d=new Date(new Date(v).getTime()+TZ);return {m:d.getUTCMonth()+1,d:d.getUTCDate(),wk:'日一二三四五六'[d.getUTCDay()],time:`${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`};};
 /** 「12 月 20 日 周日 23:59」 */
@@ -37,6 +38,8 @@ export const DIMS=(period?:string)=>{const list=casesOf(period).filter(c=>c.rubr
 // 路径是「公司 / 中心 / 部门」：中心取第二段；只有一段或没有路径时用部门自己。
 // 公司下直接挂的职能部门合成「职能中心」，名单与后端 FUNCTION_DEPARTMENTS 一致
 const FUNCTION_DEPTS=['总经办','财务部','人事行政部','采购部','IT部'];
+// 「其他」（未分配人员）和宏昊生物不进中心、部门榜，个人榜照常；名单与后端 UNGROUPED_DEPARTMENTS 一致
+const UNGROUPED=['其他','宏昊生物'];
 const pathParts=(path:string)=>path.split(' / ').map(part=>part.trim()).filter(Boolean);
 export const centerOf=(path:string,dept:string)=>{const parts=pathParts(path),top=parts[1]||parts[0]||dept||'未填部门';return FUNCTION_DEPTS.includes(top)?'职能中心':top;};
 /** 中心下的部门：职能中心按职能部门本身算，其余中心取路径第三段。 */
@@ -78,7 +81,8 @@ export function Leaderboard(){
  const dept=(d:string)=>d||'未填部门';
  const list:Entry[]=period?air.cases.filter(c=>c.period===period.id).map(c=>({owner:c.owner,dept:dept(c.dept),center:centerOf(c.deptPath,c.dept),unit:unitOf(c.deptPath,c.dept),n:1,won:c.tier?1:0}))
   :air.overview.leaderboard.map(r=>({owner:r.owner_name,dept:dept(r.department),center:centerOf(r.department_path,r.department),unit:unitOf(r.department_path,r.department),n:r.submitted,won:r.awarded}));
- const boards:[string,BoardRow[]][]=[['中心',rankBy(list,e=>e.center,sort)],['部门',rankBy(list,e=>e.dept,sort)],['个人',rankBy(list,e=>e.owner+'|'+e.dept,sort,e=>e.owner,e=>e.dept)]];
+ const grouped=list.filter(e=>!UNGROUPED.includes(e.center));
+ const boards:[string,BoardRow[]][]=[['中心',rankBy(grouped,e=>e.center,sort)],['部门',rankBy(grouped,e=>e.dept,sort)],['个人',rankBy(list,e=>e.owner+'|'+e.dept,sort,e=>e.owner,e=>e.dept)]];
  const metric=byWon?'按获奖数':'按提报数';
  const none=boards.every(([,rows])=>!rows.length);
  return <Panel title="排行榜" eyebrow={period?`${fullLabel(period)} · ${metric}`:<><SinceStart/> · {metric}</>} className="air-panel--board" meta={<div className="air-board__controls"><SegmentedControl value={sort} options={['提报','获奖'] as const} onChange={setSort} label="排名口径"/><div className="air-range" role="group" aria-label="统计范围">
@@ -150,15 +154,20 @@ export function TrendChart({cur,curLabel,prev,prevLabel,days}:{cur:number[];curL
 
 // 启动以来：各期提报期首尾相接的累计提报数，期与期之间用分隔线和期名区分。
 // 接口只给当前期和上一期的逐日数字；更早各期的总数合成 base，从它往上接着画
-export type AccumSeries={label:string;daily:number[];days?:number};
-export function AccumChart({series,base=0}:{series:AccumSeries[];base?:number}){
+/** first：该期第一天的日序号，横轴和悬停提示按它换算成日期 */
+export type AccumSeries={label:string;daily:number[];days?:number;first?:number};
+/** marks：图上要标出的日子（如共享会），day 是日序号 */
+export function AccumChart({series,base=0,marks=[]}:{series:AccumSeries[];base?:number;marks?:{day:number;label:string;shared?:number}[]}){
  const [hover,setHover]=useState<number|null>(null);
  const [box,bw]=useWidth(720);const w=Math.max(280,bw);
- const size=series.map(s=>Math.max(s.daily.length,s.days??0,1)), start=size.map((_,p)=>size.slice(0,p).reduce((a,b)=>a+b,0));
+ const size=series.map(s=>Math.max(s.daily.length,s.days??0,1));
+ // 各期都有起始日期时按真实日历排：期与期之间的空档照实际天数留出；否则各期首尾相接
+ const dated=series.length>0&&series.every(s=>s.first!=null), origin=dated?Math.min(...series.map(s=>s.first!)):0;
+ const start=dated?series.map(s=>s.first!-origin):size.map((_,p)=>size.slice(0,p).reduce((a,b)=>a+b,0));
  const pts:{v:number;p:number;d:number}[]=[];let sum=base;
  series.forEach((s,p)=>{s.daily.forEach((v,d)=>pts.push({v:sum+v,p,d}));sum+=last(s.daily);});
  if(!pts.length)return <div className="air-trend" ref={box}><EmptyState icon={Inbox} title="还没有提报数据" compact>有人提报后，这里显示累计数量。</EmptyState></div>;
- const slots=size.reduce((a,b)=>a+b,0), total=sum;
+ const slots=dated?Math.max(...series.map((_,p)=>start[p]+size[p])):size.reduce((a,b)=>a+b,0), total=sum;
  const max=Math.max(40,Math.ceil((total+8)/20)*20), step=max/4;
  const W=w,H=w<480?180:248,L=28,R=w<480?12:20,T=12,B=26;
  const x=(i:number)=>L+(i+.5)*(W-L-R)/slots, y=(v:number)=>T+(H-T-B)*(1-v/max);
@@ -171,12 +180,18 @@ export function AccumChart({series,base=0}:{series:AccumSeries[];base?:number}){
    {[0,1,2,3,4].map(k=><g key={k}><line x1={L} x2={W-R} y1={y(k*step)} y2={y(k*step)} className="air-trend__grid"/><text x={L-6} y={y(k*step)+4} textAnchor="end" className="air-trend__tick">{k*step}</text></g>)}
    {series.map((s,i)=><g key={s.label}>
     {i>0&&<line x1={L+start[i]*(W-L-R)/slots} x2={L+start[i]*(W-L-R)/slots} y1={T} y2={H-B} className="air-trend__period"/>}
-    <text x={L+(start[i]+size[i]/2)*(W-L-R)/slots} y={H-6} textAnchor="middle" className="air-trend__tick">{s.label}</text>
+    {/* 横轴每期写一次「11月期（6日-20日）」；具体日期看悬停提示。手机宽度放不下括号，只写期名 */}
+    <text x={L+(start[i]+size[i]/2)*(W-L-R)/slots} y={H-6} textAnchor="middle" className="air-trend__tick">{s.label}{s.first!=null&&w>=480&&`（${dateOf(s.first)}日-${dateOf(s.first+size[i]-1)}日）`}</text>
    </g>)}
+
    <g className="air-trend__draw">
    <path d={`${line}L${lx},${y(0)}L${fx},${y(0)}Z`} className="air-trend__area"/>
    <path d={line} className="air-trend__line"/>
    </g>
+   {/* 共享会：横轴上那天放一个小图标，悬停看名称和日期 */}
+   {dated&&marks.filter(m=>m.day>=origin&&m.day<origin+slots).map(m=>{const mx=x(m.day-origin),my=y(0);
+    return <g key={m.label} className="air-trend__mark" transform={`translate(${mx} ${my})`}><title>{`${m.label} ${new Date(m.day*DAY).getUTCMonth()+1}月${dateOf(m.day)}日`}</title>
+     <circle r={10}/><Presentation x={-7} y={-7} size={14} strokeWidth={1.75} aria-hidden="true"/></g>;})}
    <circle cx={lx} cy={y(total)} r="4" className="air-trend__dot"/>
    {/* 和按期次看的图同一套写法：往期末端用空心点＋浅色小气泡标出该期结束时的累计；终点气泡写总数和本期新增 */}
    {series.slice(0,-1).map((s,p)=>{if(!s.daily.length||end.p===p)return null;const d=s.daily.length-1,ex=x(idx(p,d)),v=pts.find(q=>q.p===p&&q.d===d)!.v,pw=s.label.length*12+String(v).length*8+20,px=Math.min(Math.max(ex,L+pw/2),W-2-pw/2);
@@ -187,7 +202,7 @@ export function AccumChart({series,base=0}:{series:AccumSeries[];base?:number}){
    {hover!==null&&pts[hover]&&<line x1={x(idx(pts[hover].p,pts[hover].d))} x2={x(idx(pts[hover].p,pts[hover].d))} y1={T} y2={H-B} className="air-trend__cross"/>}
    {pts.map((q,i)=><rect key={i} x={x(idx(q.p,q.d))-(W-L-R)/slots/2} y={T} width={(W-L-R)/slots} height={H-T-B} fill="transparent" onMouseEnter={()=>setHover(i)}/>)}
   </svg>
-  {hover!==null&&pts[hover]&&(()=>{const q=pts[hover];const own=series[q.p].daily[q.d];return <div className="air-tip" style={{left:`${x(idx(q.p,q.d))/W*100}%`}}><strong>{series[q.p].label} 第 {q.d+1} 天</strong><span>累计 <b className="num">{q.v}</b></span><span>本期 <b className="num">{own}</b></span></div>;})()}
+  {hover!==null&&pts[hover]&&(()=>{const q=pts[hover];const mk=series[q.p].first!=null?marks.find(m=>m.day===series[q.p].first!+q.d):undefined;return <div className="air-tip" style={{left:`${x(idx(q.p,q.d))/W*100}%`}}><strong>{series[q.p].first!=null?<>{dayText(series[q.p].first!+q.d)} · {series[q.p].label}{marks.filter(m=>m.day===series[q.p].first!+q.d).map(m=>' · '+m.label)}</>:<>{series[q.p].label} 第 {q.d+1} 天</>}</strong><span>成果累计 <b className="num">{q.v}</b> 项{mk?.shared!=null&&<> · 案例分享 <b className="num">{mk.shared}</b> 项</>}</span></div>;})()}
  </div>;
 }
 
@@ -375,14 +390,14 @@ export function AwardStage({items,reviewer,onOpen}:{items:Case[];reviewer:boolea
  const c=items[i];if(!c)return null;
  const cover=coverFor(c);
  return <div className="air-honor" ref={honorRef} onMouseEnter={()=>setPaused(true)} onMouseLeave={()=>setPaused(false)} onFocus={()=>setPaused(true)} onBlur={()=>setPaused(false)}>
-  <button type="button" className="air-honor__screen" onClick={()=>onOpen(c)} aria-label={`查看 ${c.name}`}>
+  <button type="button" className="air-honor__screen" onClick={()=>onOpen(c)} aria-label={`查看 ${c.name}`}><span className="air-honor__frame">
    <span className={"air-honor__pic"+(cover?" air-honor__pic--cover":"")} key={c.id}>{cover?<AwardCover c={c}/>:c.pics[0]?<img src={c.pics[0].src} alt="" loading="lazy"/>:<FileText size={20} strokeWidth={1.75}/>}</span>
    <span className="air-honor__info" key={'i'+c.id}>
     <span className="air-honor__title"><strong>{c.name}</strong><span className="air-honor__top"><Tier c={c}/>{c.shareOrder!=null&&<span className="air-honor__share"><Presentation size={14} strokeWidth={1.75}/>现场分享</span>}{reviewer&&c.score!=null&&<span className="num air-muted">{c.score} 分</span>}</span></span>
     <small>{c.dept} · {c.owner}</small>
     {!cover&&c.why&&<p>{c.why}</p>}
    </span>
-  </button>
+  </span></button>
   <div className="air-honor__side">
    <div className="air-flip" data-reduced={reduce}>{Array.from({length:pages},(_,pg)=><ol key={pg} className="air-flip__page air-honor__list" data-active={pg===page} data-retiring={prev===pg&&pg!==page} aria-hidden={pg!==page} inert={pg!==page}>
     {items.slice(pg*AWARD_PAGE,pg*AWARD_PAGE+AWARD_PAGE).map((x,n)=>{const k=pg*AWARD_PAGE+n;return <li key={x.id} style={{transitionDelay:`${n*30}ms`}}><button type="button" className={k===i?'is-active':''} aria-current={k===i?'true':undefined} onClick={()=>setI(k)} onDoubleClick={()=>onOpen(x)}>
@@ -442,7 +457,7 @@ export function Overview({role,stage,onGo,onOpen,onAwards,onShares}:{role:Role;s
  const cur=ov.current.daily, prevDaily=prev?.daily??[], prevTotal=last(prevDaily);
  // 历史累计：榜单里每人的提报数相加（已公布各期 + 本期）；图上只有本期和上期有逐日数字，更早的合成起点
  const cum=ov.leaderboard.reduce((n,r)=>n+r.submitted,0);
- const series=[prev&&prev.period.stage==='published'?{label:prev.period.label,daily:prevDaily,days:spanOf(prev.period).total}:null,period?{label:period.label,daily:cur,days:spanOf(period).total}:null].filter((s):s is {label:string;daily:number[];days:number}=>Boolean(s));
+ const series=[prev&&prev.period.stage==='published'?{label:prev.period.label,daily:prevDaily,days:spanOf(prev.period).total,first:spanOf(prev.period).first}:null,period?{label:period.label,daily:cur,days:spanOf(period).total,first:spanOf(period).first}:null].filter((s):s is {label:string;daily:number[];days:number;first:number}=>Boolean(s));
  const charted=series.reduce((n,s)=>n+last(s.daily),0), base=Math.max(0,cum-charted), total=base+charted;
  const kpis:[string,number,string][]=!chosen?[['期数',air.periods.filter(p=>p.stage!=='upcoming').length,'期'],['累计提报',total,'项'],['获奖',ov.library.awarded,'项'],['入案例库',ov.library.total,'项']]
   :chosen.id===period?.id?(open?[['本期已提报',ov.current.submitted,'项'],...(prev?[['上期同期',cur.length?prevDaily[Math.min(cur.length,prevDaily.length)-1]??0:0,'项'],['上期全期',prevTotal,'项']] as [string,number,string][]:[]),['距截止',daysLeft(period),'天']]
@@ -465,7 +480,7 @@ export function Overview({role,stage,onGo,onOpen,onAwards,onShares}:{role:Role;s
      <button type="button" className={!range?'is-active':''} aria-pressed={!range} onClick={()=>setRange('')}>历史累计</button>
      {choices.length>0&&<WorkbenchOptionMenu className={'air-range__menu'+(range?' is-active':'')} label="选择期次" value={range} options={choices.map(p=>({value:p.id,label:p.label}))} onSelect={setRange} display={chosen?chosen.label:'期次'}/>}
     </div>} className="air-panel--wide air-panel--accum">
-     {!chosen?<AccumChart series={series} base={base}/>
+     {!chosen?<AccumChart series={series} base={base} marks={[...air.periods,...air.casePeriods].filter((p,i,a)=>p.share?.at&&a.findIndex(q=>q.id===p.id)===i).map(p=>({day:dayNo(p.share.at!),shared:air.cases.filter(c=>c.period===p.id&&c.shareOrder!=null).length,label:`${p.label}共享会`}))}/>
       :chosen.id===period?.id?<TrendChart key={chosen.id} cur={cur} curLabel={chosen.label} prev={prev?prevDaily:undefined} prevLabel={prev?.period.label} days={spanOf(chosen).total}/>
       :<TrendChart key={chosen.id} cur={prevDaily} curLabel={chosen.label} days={spanOf(chosen).total}/>}
      <Kpis items={kpis} main={chosen?0:1}/>
