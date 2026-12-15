@@ -1,9 +1,15 @@
 name: Frontend checks
 on:
   pull_request:
+  push:
+    branches: [main] # Every merge reruns the complete suite, including what PRs skipped by plan.
   workflow_dispatch:
   schedule:
-    - cron: '17 20 * * 6' # Sunday 04:17 Asia/Shanghai; complete synthetic recovery/regression and audits.
+    - cron: '17 20 * * *' # Daily 04:17 Asia/Shanghai; complete synthetic recovery/regression and audits.
+# A newer push to the same PR supersedes the older run; main and scheduled runs always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
   actions: read
@@ -16,6 +22,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       scope: ${{ steps.classify.outputs.scope }}
+      api_shards: ${{ steps.plan.outputs.api_shards }}
+      api_shard_total: ${{ steps.plan.outputs.api_shard_total }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -28,6 +36,33 @@ jobs:
       - run: node --test scripts/ci/change-scope.test.mjs
       - id: classify
         run: node scripts/ci/change-scope.mjs
+      - run: node --test scripts/ci/api-plan.test.mjs
+      - name: Use the latest recorded API durations from main
+        # Balance only; a missing or stale record never changes which tests run.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          for id in $(gh run list --workflow frontend-checks.yml --branch main --status success --limit 20 --json databaseId -q '.[].databaseId'); do
+            if gh run download "$id" -n api-durations -D .scratch/api-durations 2>/dev/null; then
+              echo "Durations from run $id"; break
+            fi
+          done
+          if [[ ! -f .scratch/api-durations/api-durations.json ]]; then
+            mkdir -p .scratch/api-durations && cp scripts/ci/api-durations.json .scratch/api-durations/api-durations.json
+            echo "Durations from the committed fallback"
+          fi
+      - id: plan
+        name: Plan the API suite (files and shard count)
+        run: node scripts/ci/api-plan.mjs --durations .scratch/api-durations/api-durations.json --output .scratch/api-plan
+      - name: Hand the plan to every shard and the API gate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-plan
+          path: .scratch/api-plan
+          retention-days: 1
+          if-no-files-found: error
   frontend:
     needs: scope
     runs-on: ubuntu-latest
@@ -172,8 +207,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Keep in step with the shard total passed to verify and checked by api-gate.
-        shard: [1, 2, 3, 4, 5, 6]
+        # Shard count comes from the plan: selected tests' recorded seconds / shardSeconds, capped (scripts/ci/api-impact.json).
+        shard: ${{ fromJSON(needs.scope.outputs.api_shards) }}
     services:
       postgres:
         image: postgres:18
@@ -221,8 +256,12 @@ jobs:
           CI_POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
       - name: Prepare pinned native Harness for backend tests
         run: npm run test:api:prepare-native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: api-plan
+          path: .scratch/api-plan
       - name: API suite shard
-        run: npm run verify -- --base-ref "$QUALITY_BASE_REF" --part api --api-shard "${{ matrix.shard }}/6"
+        run: npm run verify -- --base-ref "$QUALITY_BASE_REF" --part api --api-shard "${{ matrix.shard }}/${{ needs.scope.outputs.api_shard_total }}" --api-plan .scratch/api-plan
       - name: Hand passed shard identities to the API gate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -265,6 +304,10 @@ jobs:
         with:
           pattern: api-shard-*
           path: .scratch/api-shards
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: api-plan
+          path: .scratch/api-plan
       - name: Merge shards and check API execution
         shell: bash
         run: |
@@ -272,13 +315,26 @@ jobs:
           # Artifact layouts depend on which files a shard produced; locate them by name.
           shopt -s nullglob globstar
           shards=(.scratch/api-shards/**/api-shard-[0-9]*.xml)
-          [[ ${#shards[@]} -eq 6 ]]
+          [[ ${#shards[@]} -eq "$(jq -r .shards .scratch/api-plan/plan.json)" ]]
+          # The plan's files (empty = complete suite) bound what must have run; check-api-execution compares against them.
+          mapfile -t planned < <(jq -r '.files[]' .scratch/api-plan/plan.json)
           reports=(.scratch/api-shards/**/api.json)
           [[ ${#reports[@]} -eq 1 ]]
           cp "${reports[0]}" .scratch/performance-budget/api.json
           uv run --locked python scripts/ci/api-shards.py merge --output .scratch/verify/all/api-results.xml "${shards[@]}"
-          uv run --locked python scripts/check-api-execution.py --collection .scratch/verify/collection.json --junit .scratch/verify/all/api-results.xml --files
+          uv run --locked python scripts/check-api-execution.py --collection .scratch/verify/collection.json --junit .scratch/verify/all/api-results.xml --files "${planned[@]}"
           npm run check:performance:results
+      - name: Record durations from a complete run
+        if: ${{ github.event_name != 'pull_request' }}
+        run: uv run --locked python scripts/ci/api-shards.py durations --junit .scratch/verify/all/api-results.xml --source "main ${{ github.event_name }} run ${{ github.run_id }}; mean seconds per test function, used only to balance shards" --output .scratch/api-durations.json
+      - name: Keep durations for later PR plans
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-durations
+          path: .scratch/api-durations.json
+          retention-days: 90
+          if-no-files-found: error
       - name: Collect safe synthetic test reports
         if: ${{ always() }}
         run: uv run --locked python scripts/ci/collect-reports.py

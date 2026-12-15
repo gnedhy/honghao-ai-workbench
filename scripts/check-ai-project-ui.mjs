@@ -189,8 +189,15 @@ try{
     await page.locator('.composer').getByRole('button',{name:'停止执行',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'发送消息',exact:true}).count(),0);
     assert.ok(await page.locator('.conversation-state').evaluate(node=>node.classList.contains('sr-only')));
-    await page.locator('.run-activity').first().locator(':scope > summary').click();
-    await page.getByText('正在核对合成输入。',{exact:true}).waitFor();
+    // The panel can re-render closed when the live run hands over to the saved message (wide window on slow CI);
+    // reopen it with the same user click until the progress is visible, instead of one toggle that may close it.
+    for(const deadline=Date.now()+30000;;){
+      const activity=page.locator('.run-activity').first();
+      if(await activity.getByText('正在核对合成输入。',{exact:true}).isVisible().catch(()=>false))break;
+      assert.ok(Date.now()<deadline,'Run activity progress never became visible');
+      if(await activity.count()&&!(await activity.evaluate(node=>node.open).catch(()=>true)))await activity.locator(':scope > summary').click().catch(()=>{});
+      await page.waitForTimeout(150);
+    }
     await page.locator('.chat-turn--assistant').filter({hasText:'synthetic runtime reply'}).waitFor();
     await page.locator('.conversation-state').filter({hasText:'已完成'}).waitFor();
     assert.equal(await input.inputValue(),'H05 later draft while accepting');
