@@ -11,7 +11,7 @@ from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -25,6 +25,7 @@ from api.personalization import create_personalization_router
 from api.procurement_news import NewsStore
 from api.database import Database, SubmissionConflictError, WorkspaceAccessError, WorkspaceNotFoundError, WorkspaceConflictError
 from api.identity import AI_SCOPES, DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
+from api import wecom
 from api.knowledge import InvalidKnowledgeSourceError, KnowledgeStore
 from api.modules import (
     MODULE_IDS,
@@ -60,7 +61,7 @@ from api.sales import SalesStore, create_sales_router
 
 API_VERSION = "0.1.0"
 SERVICE_NAME = "honghao-ai-api"
-PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login")
+PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
 
 
 async def _run_database_job(callback: Callable[[], object]) -> None:
@@ -168,6 +169,19 @@ class CurrentUserResponse(BaseModel):
 
 class UserResponse(CurrentUserResponse):
     is_active: bool
+    source: Literal["local", "wecom"] = "local"
+    wecom_userid: str | None = None
+    left_directory: bool = False
+
+
+class DirectorySync(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm: bool = False
+
+
+class WeComBinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    userid: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None
 
 
 class UserCreate(BaseModel):
@@ -478,6 +492,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     research = ResearchStore(runtime_settings.database_url)
     sales = SalesStore(runtime_settings.database_url)
     ai_runtime = CodexRuntime(runtime_settings)
+    directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -499,6 +514,17 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 except (OSError, RuntimeError, ValueError, KeyError, ArithmeticError, psycopg.Error):
                     app.state.research_scheduler = "failed"
                 await asyncio.sleep(3)
+
+        async def run_directory_sync() -> None:
+            while True:
+                try:
+                    if await asyncio.to_thread(directory.auto_sync_due):
+                        await asyncio.to_thread(directory.sync, trigger="auto")
+                except (wecom.WeComError, wecom.SyncNeedsConfirmation, OSError, RuntimeError, ValueError, psycopg.Error):
+                    pass  # 结果已记入同步记录，用户管理页会显示。
+                await asyncio.sleep(600)
+
+        directory_task: asyncio.Task[None] | None = None
 
         async def run_procurement_scheduler() -> None:
             while True:
@@ -523,6 +549,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 ai_runtime.recover()
                 app.state.knowledge = knowledge
                 app.state.procurement = procurement
+                if directory.config is not None:
+                    directory_task = asyncio.create_task(run_directory_sync())
                 if runtime_settings.workbench_modes["procurement"] == "active":
                     try:
                         procurement.process_scheduled()
@@ -545,6 +573,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             finally:
                 if getattr(app.state, 'database', None) is not None:
                     await asyncio.to_thread(ai_runtime.close)
+                if directory_task is not None:
+                    directory_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await directory_task
                 if research_task is not None:
                     research_task.cancel()
                     with suppress(asyncio.CancelledError):
@@ -733,6 +765,56 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         )
         return CurrentUserResponse(**user)
 
+    @app.get("/api/auth/wecom/config")
+    def wecom_config() -> dict[str, bool]:
+        return {"enabled": directory.config is not None}
+
+    def _wecom_failed(reason: str) -> RedirectResponse:
+        response = RedirectResponse("/?login_error=" + reason, status_code=303)
+        response.delete_cookie(wecom.STATE_COOKIE_NAME, path="/api/auth/wecom")
+        return response
+
+    @app.get("/api/auth/wecom/start")
+    def wecom_start(next: str = "/") -> RedirectResponse:
+        config = directory.config
+        if config is None:
+            raise HTTPException(status_code=404, detail="企业微信登录未启用")
+        nonce = wecom.secrets.token_hex(16)
+        response = RedirectResponse(config.authorize_url(nonce), status_code=302)
+        # Lax：从企业微信授权页跳回来时浏览器要带上它。
+        response.set_cookie(wecom.STATE_COOKIE_NAME, config.sign_state(next, nonce), max_age=wecom.STATE_TTL_SECONDS,
+                            httponly=True, samesite="lax", secure=config.secure_cookies, path="/api/auth/wecom")
+        return response
+
+    @app.get("/api/auth/wecom/callback")
+    def wecom_callback(request: Request, code: str = "", state: str = "") -> RedirectResponse:
+        config = directory.config
+        if config is None or directory.client is None:
+            raise HTTPException(status_code=404, detail="企业微信登录未启用")
+        target = config.read_state(request.cookies.get(wecom.STATE_COOKIE_NAME), state) if code and state else None
+        if target is None:
+            return _wecom_failed("wecom_state")
+        try:
+            userid = directory.client.userid_for_code(code)
+            if userid is None:
+                raise wecom.LoginDenied("not_member")
+            user = directory.account_for_login(userid)
+            token = identities.create_session(user["id"], runtime_settings.session_ttl_seconds)
+            if token is None:
+                raise wecom.LoginDenied("disabled")
+        except wecom.LoginDenied as denied:
+            authorization.audit("login.failed", actor_user_id=None, target_type="account", target_id="wecom:" + denied.reason)
+            return _wecom_failed("wecom_" + denied.reason)
+        except (wecom.WeComError, psycopg.Error):
+            authorization.audit("login.failed", actor_user_id=None, target_type="account", target_id="wecom:error")
+            return _wecom_failed("wecom_failed")
+        authorization.audit("login.succeeded", actor_user_id=user["id"], target_type="account", target_id=user["id"])
+        response = RedirectResponse(target, status_code=303)
+        response.delete_cookie(wecom.STATE_COOKIE_NAME, path="/api/auth/wecom")
+        response.set_cookie(SESSION_COOKIE_NAME, token, max_age=runtime_settings.session_ttl_seconds,
+                            httponly=True, samesite="strict", secure=config.secure_cookies, path="/api")
+        return response
+
     @app.get("/api/me", response_model=CurrentUserResponse)
     def me(request: Request) -> CurrentUserResponse:
         return CurrentUserResponse(**current_user(request))
@@ -769,6 +851,11 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     def update_profile(user_id: str, update: AdminProfileUpdate, request: Request) -> UserResponse:
         with transaction(runtime_settings.database_url, write=True):
             actor = require_system_admin(request)
+            target = identities.get_user(user_id)
+            if update.membership is not None:
+                require_manual_directory()
+            if target is not None and target["wecom_userid"] and update.display_name != target["display_name"]:
+                raise HTTPException(status_code=409, detail="姓名来自企业微信通讯录，请在企业微信里修改")
             try:
                 user = identities.update_profile(user_id, actor_id=actor["id"], display_name=update.display_name, department=update.department or None, membership=update.membership.model_dump() if update.membership is not None else None)
             except PermissionError as error:
@@ -791,6 +878,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     def create_user(user: UserCreate, request: Request) -> UserResponse:
         with transaction(runtime_settings.database_url, write=True):
             actor = require_system_admin(request)
+            if user.primary_department_id or user.additional_department_ids or user.department:
+                require_manual_directory()
             try:
                 created = identities.create_user(
                     username=user.username,
@@ -829,9 +918,56 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         require_system_admin(request)
         return organization.list_departments()
 
+    def require_manual_directory() -> None:
+        if directory.managed():
+            raise HTTPException(status_code=409, detail="部门和人员归属来自企业微信通讯录，请在企业微信里调整后同步")
+
+    @app.get("/api/admin/directory")
+    def directory_status(request: Request):
+        require_system_admin(request)
+        return directory.status()
+
+    @app.post("/api/admin/directory/sync")
+    def directory_sync(update: DirectorySync, request: Request):
+        actor = require_system_admin(request)
+        if directory.config is None:
+            raise HTTPException(status_code=409, detail="还没有配置企业微信")
+        try:
+            return directory.sync(trigger="manual", actor_id=actor["id"], confirm=update.confirm)
+        except wecom.SyncNeedsConfirmation as pending:
+            return JSONResponse(status_code=409, content={"detail": "本次同步会停用较多账号，请确认", "needs_confirmation": True, "names": pending.names})
+        except wecom.WeComError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+
+    @app.post("/api/admin/directory/members/{userid}/account", response_model=UserResponse, status_code=201)
+    def open_wecom_account(userid: str, request: Request):
+        actor = require_system_admin(request)
+        try:
+            return UserResponse(**directory.open_account(userid, actor_id=actor["id"]))
+        except LookupError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        except wecom.WeComError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+
+    @app.put("/api/users/{user_id}/wecom", response_model=UserResponse)
+    def bind_wecom(user_id: str, update: WeComBinding, request: Request):
+        actor = require_system_admin(request)
+        try:
+            user = directory.bind(user_id, update.userid, actor_id=actor["id"])
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        except LookupError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        return UserResponse(**user)
+
     @app.post('/api/departments', status_code=201)
     def create_department(update: DepartmentUpdate, request: Request):
         actor = require_system_admin(request)
+        require_manual_directory()
         try:
             return organization.save(actor['id'], update.name, update.parent_id)
         except PermissionError as error:
@@ -842,6 +978,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.patch('/api/departments/{department_id}')
     def edit_department(department_id: str, update: DepartmentUpdate, request: Request):
         actor = require_system_admin(request)
+        require_manual_directory()
         try:
             return organization.save(actor['id'], update.name, update.parent_id, department_id)
         except PermissionError as error:
@@ -852,6 +989,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.delete('/api/departments/{department_id}', status_code=204)
     def remove_department(department_id: str, request: Request):
         actor = require_system_admin(request)
+        require_manual_directory()
         try:
             organization.delete(actor['id'], department_id)
         except PermissionError as error:
@@ -862,6 +1000,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.put('/api/users/{user_id}/departments', response_model=UserResponse)
     def assign_departments(user_id: str, update: MembershipUpdate, request: Request):
         actor = require_system_admin(request)
+        require_manual_directory()
         user = identities.get_user(user_id)
         if user is None:
             raise HTTPException(status_code=404, detail='User not found')

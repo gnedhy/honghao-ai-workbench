@@ -1,5 +1,14 @@
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { fetchWecomLogin } from "../api";
+import "../components/DirectoryControls.css";
+
+const wecomErrors: Record<string, string> = {
+  wecom_not_member: "你的企业微信账号不在本应用的可见范围内，请联系管理员。",
+  wecom_disabled: "你的账号已停用，请联系管理员。",
+  wecom_state: "登录已过期，请回到企业微信工作台重新打开。",
+  wecom_failed: "暂时连不上企业微信，请稍后重新打开。",
+};
 import { BrandMark } from "../components/BrandMark";
 import type { RuntimeEnvironment } from "../types";
 
@@ -15,6 +24,19 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(false);
+  const inWecom = /wxwork/i.test(navigator.userAgent);
+  const [wecomError] = useState(() => wecomErrors[new URLSearchParams(window.location.search).get("login_error") ?? ""] ?? "");
+  const [wecomEnabled, setWecomEnabled] = useState(false);
+  // 在企业微信里打开且没有报错时直接走免登录；登录后回到原来要去的页面。
+  const redirecting = wecomEnabled && inWecom && !wecomError && !notice;
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchWecomLogin(controller.signal).then(config => setWecomEnabled(config.enabled)).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    if (redirecting) window.location.replace("/api/auth/wecom/start?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash));
+  }, [redirecting]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -26,12 +48,14 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
     if (!succeeded) setError(true);
   };
 
+  if (redirecting) return <main className="auth-loading" aria-label="正在通过企业微信登录"><span /></main>;
   return (
     <main className="login-screen">
       <header className="login-masthead"><strong>AI小组</strong><span>企业智能运营工作台</span></header>
       <section className="login-card" aria-label="登录 AI小组">
         <div className="login-brand"><BrandMark /><h1>登录 AI小组</h1>{environment === "test" && <span className="environment-badge">测试</span>}</div>
         {notice && <p className="login-help" role="status">{notice}</p>}
+        {wecomError ? <p className="login-wecom" role="alert">{wecomError}</p> : wecomEnabled && !inWecom && <p className="login-wecom">员工请从企业微信工作台打开 AI小组，无需密码。下面的账号登录供管理员使用。</p>}
         <form onSubmit={submit}>
           <label><span>用户名</span><input name="username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} disabled={environment === null} autoFocus /></label>
           <div className="login-password">

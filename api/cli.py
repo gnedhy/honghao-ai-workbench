@@ -56,6 +56,9 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
     rd5_current.add_argument("--actor-id")
     rd5_current.add_argument("--state-sha256")
     rd5_current.add_argument("--export-dir", type=Path)
+    retain = subcommands.add_parser("accounts-retain", help="只保留指定账号，其余停用并清空手工部门；默认只预检")
+    retain.add_argument("--keep", action="append", required=True, help="要保留的账号名或姓名，可重复")
+    retain.add_argument("--apply", action="store_true")
     serve = subcommands.add_parser("serve", help="启动正式单机服务")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", default=8000, type=int)
@@ -143,6 +146,14 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
                     raise ValueError("执行迁入须提供有效管理员ID及预检SHA256")
                 result = import_history(runtime_settings.database_url, args.source, args.actor_id, data_dir=runtime_settings.data_dir, expected_sha256=args.sha256)
             print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "accounts-retain":
+            from api.identity import IdentityStore as _Identities
+            from api.wecom import DirectoryStore
+            result = DirectoryStore(runtime_settings.database_url, None, _Identities(runtime_settings.database_url)).retain_only(args.keep, apply=args.apply)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            if not args.apply:
+                print("以上为预检，未写入数据；确认后加 --apply 执行。")
             return 0
         if args.command == "migrate":
             versions = migrate_data(runtime_settings)

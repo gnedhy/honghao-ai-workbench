@@ -166,6 +166,10 @@ export function changeMyPassword(input: { current_password: string; new_password
   return fetchJson("/api/me/password", workspaceJson('POST', input));
 }
 
+export function fetchWecomLogin(signal?: AbortSignal): Promise<{ enabled: boolean }> {
+  return fetchJson('/api/auth/wecom/config', { signal });
+}
+
 export function updateUserProfile(id: string, input: { display_name: string; membership?: import('./types').DepartmentMembership }): Promise<ManagedUser> {
   return fetchJson(`/api/users/${id}/profile`, workspaceJson('PATCH', input));
 }
@@ -357,6 +361,26 @@ export function deleteDepartment(id: string): Promise<void> {
 
 export function updateUser(userId: string, input: { is_active?: boolean; is_system_admin?: boolean; ai_enabled?: boolean; disabled_workbenches?: WorkbenchId[]; scope_levels?: Partial<Record<AccessScope, AccessLevel>> }): Promise<ManagedUser> {
   return fetchJson<ManagedUser>(`/api/users/${userId}`, workspaceJson('PATCH', input));
+}
+
+export function fetchDirectory(): Promise<import('./types').DirectoryStatus> {
+  return fetchJson('/api/admin/directory');
+}
+/** 同步通讯录；会停用较多账号时不执行，返回待确认的姓名。 */
+export async function syncDirectory(confirm = false): Promise<{ status: import('./types').DirectoryStatus } | { names: string[] }> {
+  const response = await fetch('/api/admin/directory/sync', workspaceJson('POST', { confirm }));
+  if (response.status === 409) {
+    const payload = await response.clone().json().catch(() => null) as { needs_confirmation?: boolean; names?: string[] } | null;
+    if (payload?.needs_confirmation) return { names: payload.names ?? [] };
+  }
+  return { status: await responseJson<import('./types').DirectoryStatus>(response) };
+}
+export function bindWecomMember(userId: string, userid: string | null): Promise<ManagedUser> {
+  return fetchJson(`/api/users/${encodeURIComponent(userId)}/wecom`, workspaceJson('PUT', { userid }));
+}
+
+export function openWecomAccount(userid: string): Promise<ManagedUser> {
+  return fetchJson(`/api/admin/directory/members/${encodeURIComponent(userid)}/account`, workspaceJson('POST', {}));
 }
 
 export function fetchAuditEvents(): Promise<AuditEvent[]> {

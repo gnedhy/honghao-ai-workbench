@@ -149,6 +149,19 @@ class IdentityStore:
             return None
         return user, token
 
+    def create_session(self, user_id: str, ttl_seconds: int) -> str | None:
+        """为已通过企业微信确认身份的在用账号建立会话。"""
+        token = secrets.token_urlsafe(32)
+        created_at = datetime.now(UTC)
+        with transaction(self.url, write=True) as connection:
+            if connection.execute("SELECT 1 FROM identity_users WHERE id=%s AND is_active=1", (user_id,)).fetchone() is None:
+                return None
+            connection.execute(
+                "INSERT INTO identity_sessions (token_hash, user_id, created_at, expires_at) VALUES (%s, %s, %s, %s)",
+                (_hash_session_token(token), user_id, created_at.isoformat(), (created_at + timedelta(seconds=ttl_seconds)).isoformat()),
+            )
+        return token
+
     def change_password(self, user_id: str, token: str, current: str, new: str, confirm: str) -> str:
         if not 1 <= len(new) <= 1000 or new != confirm:
             return "invalid"
@@ -185,8 +198,11 @@ class IdentityStore:
 
             organization.require_admin(connection, actor_id)
             for user_id in user_ids:
-                if not connection.execute('SELECT 1 FROM identity_users WHERE id=%s', (user_id,)).fetchone():
+                found = connection.execute('SELECT source FROM identity_users WHERE id=%s', (user_id,)).fetchone()
+                if not found:
                     raise ValueError('账号已不存在，未执行重置')
+                if found[0] == 'wecom':
+                    raise ValueError('从企业微信开通的账号只能从企业微信进入，不设密码')
             for user_id in user_ids:
                 salt = os.urandom(16)
                 connection.execute('UPDATE identity_users SET password_salt=%s,password_hash=%s WHERE id=%s', (salt, _hash_password(INITIAL_ACCOUNT_PASSWORD, salt), user_id))
@@ -240,7 +256,7 @@ class IdentityStore:
     def get_user(self, user_id: str) -> dict[str, Any] | None:
         with transaction(self.url) as connection:
             row = connection.execute(
-                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches FROM identity_users WHERE id = %s",
+                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at FROM identity_users WHERE id = %s",
                 (user_id,),
             ).fetchone()
             if row is None:
@@ -267,6 +283,9 @@ class IdentityStore:
             "disabled_workbenches": row[8],
             "ai_enabled": inherited or bool(row[6]),
             "scope_levels": {scope: levels[scope] for scope in SCOPE_IDS if scope in levels},
+            "source": str(row[9]),
+            "wecom_userid": row[10],
+            "left_directory": row[11] is not None,
         }
 
     def list_users(self) -> list[dict[str, Any]]:

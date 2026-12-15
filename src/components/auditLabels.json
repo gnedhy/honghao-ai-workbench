@@ -11,6 +11,13 @@
     "department.created": "新增部门",
     "department.updated": "调整部门",
     "department.deleted": "删除部门",
+    "directory.synced": "手动同步企业微信通讯录",
+    "directory.retained": "清理账号：只保留指定账号并清空手工部门",
+    "user.wecom.bound": "绑定企业微信成员",
+    "user.wecom.unbound": "解除企业微信成员绑定",
+    "user.wecom.created": "开通企业微信成员账号",
+    "user.wecom.opened": "管理员提前开通成员账号",
+    "user.wecom.left": "成员离开通讯录，同步时停用账号",
     "password.reset": "管理员重置初始密码并退出账号会话",
     "password.changed": "本人修改密码并退出全部会话",
     "password.wrong": "修改密码：当前密码校验失败",
@@ -19,9 +26,9 @@
     "module.mode.off": "关闭功能模块",
     "module.mode.prototype": "切换功能模块为原型",
     "module.mode.active": "启用功能模块",
-    "workbench.mode.off": "关闭职能工作台",
-    "workbench.mode.prototype": "切换职能工作台为原型",
-    "workbench.mode.active": "启用职能工作台"
+    "workbench.mode.off": "关闭工作台",
+    "workbench.mode.prototype": "切换工作台为原型",
+    "workbench.mode.active": "启用工作台"
   },
   "categories": [
     {
@@ -55,6 +62,6 @@
     "field": "历史字段策略",
     "session": "登录会话",
     "module": "功能模块",
-    "workbench": "职能工作台"
+    "workbench": "工作台"
   }
 }
