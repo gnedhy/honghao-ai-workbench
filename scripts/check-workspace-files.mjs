@@ -241,6 +241,8 @@ try{
    assert.ok(Math.abs(projectBounds.x-Math.max(8,Math.min(frame.x,width-projectBounds.width-8)))<1,'project menu aligns with picker, kept 8px inside the viewport '+JSON.stringify({projectBounds,frame}));assert.ok(Math.abs(projectBounds.y-frame.y-frame.height-8)<1||Math.abs(frame.y-projectBounds.y-projectBounds.height-8)<1);
    await page.screenshot({path:`${output}/${width}-project-menu.png`});await page.keyboard.press('Escape');
    await recordMotion('work-menu-enter','.workspace-file-menu>div',()=>add.click(),'enter');assert.equal(await dialog.count(),0);await checkMenu();await page.screenshot({path:`${output}/${width}-work-menu.png`});
+   // 等菜单弹出、侧栏收起等动效结束，再记录输入框的基准位置
+   await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
    const beforeMode=await composer.boundingBox();
    await menu.getByRole('button',{name:'计划模式',exact:false}).click();
    assert.deepEqual(await composer.boundingBox(),beforeMode,'enabling plan never moves composer');
@@ -264,7 +266,7 @@ try{
    await add.click();await menu.getByRole('button',{name:'目标模式',exact:false}).click();
    assert.equal(await page.getByRole('button',{name:'关闭计划模式',exact:true}).count(),0);
    await page.getByRole('button',{name:'关闭目标模式',exact:true}).waitFor();
-   assert.deepEqual(await composer.boundingBox(),beforeMode,'switching goal never moves composer');
+   assert.deepEqual(await composer.boundingBox(),beforeMode,'switching goal never moves composer '+JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.scrollLeft>0).map(e=>e.className+':'+e.scrollLeft))));
    await add.click();assert.equal(await menu.getByRole('button',{name:'目标模式',exact:false}).getAttribute('aria-pressed'),'true');await page.keyboard.press('Escape');
    await page.screenshot({path:`${output}/${width}-goal-preview.png`});
    await page.getByRole('tab',{name:'聊天',exact:true}).click();assert.equal(await page.getByRole('button',{name:'关闭目标模式',exact:true}).count(),0);
