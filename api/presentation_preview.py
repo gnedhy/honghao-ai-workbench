@@ -100,10 +100,23 @@ def _render_slides(path, first, pdf):
         return b''.join([first.result(), *(_figure(page, i, total) for i,page in enumerate(pages[1:],2))])
 
 
-def _produce(key, first, complete):
+def _save(store, slides):
+    """转好的页面存盘：附件不可变，服务重启后不用再转一次。"""
+    store.parent.mkdir(parents=True, exist_ok=True)
+    temporary = store.with_name(store.name + '.tmp')
+    temporary.write_bytes(slides)
+    temporary.replace(store)
+
+
+def _produce(key, first, complete, store=None):
     try:
         path, pdf = key
         slides = _render_slides(path, first, pdf)
+        if store is not None:
+            try:
+                _save(store, slides)
+            except OSError:
+                pass
         if sys.getsizeof(slides) <= _CACHE_BYTES:
             with _lock:
                 _cache[key] = slides
@@ -120,7 +133,20 @@ def _produce(key, first, complete):
         _slots.release()
 
 
-def presentation_preview(path, name, headers, *, pdf=False):
+def warm(path, store, *, pdf=False):
+    """提前把一份文件转成逐页图片存盘；已有存盘、或正在转的直接返回。"""
+    key = (path, pdf)
+    if store.is_file():
+        return
+    with _lock:
+        if key in _pending or key in _cache:
+            return
+        job = _pending[key] = Future(), Future()
+    _slots.acquire()
+    _produce(key, *job, store)
+
+
+def presentation_preview(path, name, headers, *, pdf=False, store=None):
     key = (path, pdf)
     nonce = token_urlsafe(18)
     template = Path(__file__).with_name('presentation_reader.html').read_text(encoding='utf-8')
@@ -136,6 +162,11 @@ def presentation_preview(path, name, headers, *, pdf=False):
         cached = _cache.get(key)
         if cached is not None:
             _cache.move_to_end(key)
+        elif store is not None and store.is_file():
+            try:
+                cached = store.read_bytes()
+            except OSError:
+                cached = None
         job = _pending.get(key)
         leader = cached is None and job is None
         if leader:
@@ -149,7 +180,7 @@ def presentation_preview(path, name, headers, *, pdf=False):
                 del _pending[key]
             first.set_exception(PreviewBusy())
         else:
-            Thread(target=_produce, args=(key, first, complete), daemon=True).start()
+            Thread(target=_produce, args=(key, first, complete, store), daemon=True).start()
     try:
         page = first.result(timeout=40)
     except PreviewBusy:

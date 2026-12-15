@@ -72,7 +72,7 @@ def workbook_chunks(path, prefix):
         workbook.close()
 
 
-def render_preview(row, path, *, embedded=False, reader=None):
+def render_preview(row, path, *, embedded=False, reader=None, store=None):
     name = PurePosixPath(row['path']).name
     suffix = PurePosixPath(name).suffix.lower()
     if suffix not in EXTENSIONS:
@@ -93,12 +93,12 @@ def render_preview(row, path, *, embedded=False, reader=None):
                                 headers={**HEADERS, 'Content-Security-Policy': policy})
         if reader == 'pages':
             from api.presentation_preview import presentation_preview
-            return presentation_preview(path, name, HEADERS, pdf=True)
+            return presentation_preview(path, name, HEADERS, pdf=True, store=store)
         return FileResponse(path, media_type='application/pdf', filename=name,
                             content_disposition_type='inline', headers=HEADERS)
     if suffix == '.pptx':
         from api.presentation_preview import presentation_preview
-        return presentation_preview(path, name, HEADERS)
+        return presentation_preview(path, name, HEADERS, store=store)
     title = escape(name)
     document_class = 'word' if suffix == '.docx' else ''
     heading = '' if embedded else f'<header><small>内容预览 · v{int(row["version"])}</small><h1>{title}</h1></header>'

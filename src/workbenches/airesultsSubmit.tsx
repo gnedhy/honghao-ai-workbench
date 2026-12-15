@@ -36,6 +36,14 @@ export function KindPicker({initial,labels,onChange}:{initial?:string[];labels?:
   <div className="air-kinds__list">{FORM_KINDS.map(k=>{const g=LIB_FORMS.find(x=>x.key===k.key)!;const I=g.icon;const on=v.includes(g.id);return <label key={g.id} className={'air-kind'+(on?' is-on':'')}><input type="checkbox" name="air-kind" value={g.id} required={v.length===0} checked={on} onChange={()=>toggle(g.id)}/><I size={16} strokeWidth={1.75} aria-hidden="true"/><span>{labels?.[g.id]??k.key}</span><span className="air-kind__help" onClick={e=>{e.preventDefault();e.stopPropagation();}}><HelpHint detail={k.desc}/></span></label>;})}</div>
  </fieldset>;
 }
+// 成效可多选，选项和智能表格原申报表一致；提交时用「、」连成一段
+export function EffectPicker({initial,options,onChange}:{initial?:string;options:string[];onChange?:()=>void}){
+ const [v,setV]=useState<string[]>((initial??'').split('、').filter(Boolean));
+ const toggle=(k:string)=>{setV(v.includes(k)?v.filter(y=>y!==k):[...v,k]);onChange?.();};
+ return <fieldset className="air-field air-kinds air-effects"><legend className="air-field__label">成果取得了哪些效果？<em className="is-q" aria-hidden="true">*</em></legend><span className="air-field__hint">可多选。</span>
+  <div className="air-kinds__list">{options.map(k=>{const on=v.includes(k);return <label key={k} className={'air-kind'+(on?' is-on':'')}><input type="checkbox" name="air-effect" value={k} required={v.length===0} checked={on} onChange={()=>toggle(k)}/>{on&&<Check size={14} strokeWidth={1.75} aria-hidden="true"/>}<span>{k}</span></label>;})}</div>
+ </fieldset>;
+}
 // 表单里的单选菜单：复用工作台单选菜单，外观做成输入框；隐藏的必填输入只用于浏览器校验提示
 export type MenuOption=string|{value:string;label:string};
 export function MenuField({name,label,options,initial,onChange}:{name?:string;label:string;options:MenuOption[];initial?:string;onChange?:(value:string)=>void}){
@@ -286,7 +294,7 @@ export function SubmissionForm({initial,period,state,owner,onCancel,onSaved,onWi
  const touch=()=>{dirty.current=true;};
  // 表单里的文本和选择不做受控，保存时从表单读出
  const collect=():AirFields=>{const fd=new FormData(formRef.current!);const t=(k:string)=>String(fd.get(k)??'').trim();
-  return {name:name.trim(),kinds:fd.getAll('air-kind').map(String),problem:t('problem'),usage:t('usage'),effect:t('effect'),reuse_scope:t('scope')};};
+  return {name:name.trim(),kinds:fd.getAll('air-kind').map(String),problem:t('problem'),usage:t('usage'),effect:fd.getAll('air-effect').map(String).join('、'),reuse_scope:t('scope')};};
  const lists={file:[files,setFiles],proof:[proofs,setProofs]} as const;
  const onAdd=(role:'file'|'proof')=>(added:FormFile[])=>{touch();added.forEach(f=>{if(f.url)urls.current.push(f.url);});lists[role][1](v=>[...v,...added]);};
  const onRemove=(role:'file'|'proof')=>(f:FormFile)=>{touch();if(f.att)removed.current.push(f.att);lists[role][1](v=>v.filter(x=>x.key!==f.key));};
@@ -352,8 +360,8 @@ export function SubmissionForm({initial,period,state,owner,onCancel,onSaved,onWi
     <Field label="成果如何使用？" required desc="从哪进入、准备什么、怎么操作、产出什么。"><textarea name="usage" rows={4} required maxLength={5000} defaultValue={initial?.usage} placeholder="也可以直接贴 WorkBuddy 对话记录链接。"/></Field>
     </section>
     <section className="air-form__group" aria-labelledby="air-g3"><h3 id="air-g3">效果与范围</h3>
-    <div className="air-form__row"><MenuField name="effect" label="成果取得了哪些效果？" options={state.effects} initial={initial?.effect||undefined} onChange={touch}/>
-    <MenuField name="scope" label="成果目前的复用范围是什么？" options={scopes} initial={initial?.reuse_scope||undefined} onChange={touch}/></div>
+    <EffectPicker options={state.effects} initial={initial?.effect||undefined} onChange={touch}/>
+    <div className="air-form__row"><MenuField name="scope" label="成果目前的复用范围是什么？" options={scopes} initial={initial?.reuse_scope||undefined} onChange={touch}/></div>
     </section>
     <section className="air-form__group" aria-labelledby="air-g4"><h3 id="air-g4">附件</h3>
     <div className="air-field"><span className="air-field__label">请提供成果文件<em aria-hidden="true">*</em></span><span className="air-field__hint">可上传 Skill 文件包、应用安装包等成果文件</span><Uploader role="file" list={files} limits={state.limits} disabled={Boolean(busy)} onAdd={onAdd('file')} onRemove={onRemove('file')} onView={setView}/></div>

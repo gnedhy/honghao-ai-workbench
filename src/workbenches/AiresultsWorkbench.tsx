@@ -7,12 +7,19 @@ import type {AiresultsPage, CurrentUser} from "../types";
 import {isOpen, loadAir, stageOf, useAir, type Case} from "./airesultsData";
 
 // 每页单独加载：从提报链接进来的人只下载申报表那一页。
-const CaseLibrary = lazy(() => import("./airesultsCases").then(module => ({default: module.CaseLibrary})));
-const CaseDetail = lazy(() => import("./airesultsCases").then(module => ({default: module.CaseDetail})));
-const ManagePage = lazy(() => import("./airesultsManage").then(module => ({default: module.ManagePage})));
-const Overview = lazy(() => import("./airesultsOverview").then(module => ({default: module.Overview})));
-const WorkbenchHome = lazy(() => import("./airesultsOverview").then(module => ({default: module.WorkbenchHome})));
-const SubmitPage = lazy(() => import("./airesultsSubmit").then(module => ({default: module.SubmitPage})));
+const casesChunk = () => import("./airesultsCases");
+const manageChunk = () => import("./airesultsManage");
+const overviewChunk = () => import("./airesultsOverview");
+const submitChunk = () => import("./airesultsSubmit");
+const CaseLibrary = lazy(() => casesChunk().then(module => ({default: module.CaseLibrary})));
+const CaseDetail = lazy(() => casesChunk().then(module => ({default: module.CaseDetail})));
+const ManagePage = lazy(() => manageChunk().then(module => ({default: module.ManagePage})));
+const Overview = lazy(() => overviewChunk().then(module => ({default: module.Overview})));
+const WorkbenchHome = lazy(() => overviewChunk().then(module => ({default: module.WorkbenchHome})));
+const SubmitPage = lazy(() => submitChunk().then(module => ({default: module.SubmitPage})));
+// 入口一加载就同时拉数据和首页／概览的代码，不再等数据回来才串行下载页面代码
+void loadAir();
+if (new URLSearchParams(window.location.search).get("go") === "ai-results-submit") void submitChunk(); else void overviewChunk();
 import "./airesults.css";
 
 type Props = {
@@ -34,6 +41,12 @@ export function AiresultsWorkbench({accessLevel, view, page, onPageChange, onEnt
   const [casePeriod, setCasePeriod] = useState<string | null>(null);
   const [caseTier, setCaseTier] = useState("全部");
   useEffect(() => { void loadAir(); }, []);
+  // 首页显示后趁空闲预先下载其余页面的代码，点进去时不用再等
+  useEffect(() => {
+    if (!air.ready) return;
+    const timer = window.setTimeout(() => { void casesChunk(); if (accessLevel >= 3) void manageChunk(); else void submitChunk(); }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [air.ready, accessLevel]);
   // 顶栏返回：申报表打开时等同表单的「取消」，回到「我的提报」列表；否则交给宿主回工作台首页
   useEffect(() => {
     const back = (event: Event) => {

@@ -104,7 +104,10 @@ try {
     await kind.press('Space'); assert.ok(await kind.isChecked());
     await page.getByRole('textbox', { name: /成果解决了什么工作问题/ }).fill(fields.problem);
     await page.getByRole('textbox', { name: /成果如何使用/ }).fill(fields.usage);
-    await choose(page, '成果取得了哪些效果？', state.effects[0]);
+    for (const effect of [state.effects[1], state.effects[0]]) {
+      const box = page.getByRole('checkbox', { name: effect, exact: true });
+      await box.press('Space'); assert.ok(await box.isChecked());
+    }
     await choose(page, '成果目前的复用范围是什么？', state.reuse_scopes.department);
     await attach(page, '请提供成果文件', '领料单流程.png');
     await attach(page, '请提供成果佐证材料', '运行截图.png');
@@ -120,7 +123,7 @@ try {
     assert.ok((await row.innerText()).includes('草稿') && (await row.innerText()).includes('填好了，还没提交'));
     const [draft] = (await get(base + '/submissions/mine')).current;
     assert.deepEqual([draft.status, draft.code, draft.name, draft.kinds, draft.problem, draft.usage, draft.effect, draft.reuse_scope, draft.missing],
-      ['draft', null, fields.name, ['skill'], fields.problem, fields.usage, state.effects[0], 'department', []]);
+      ['draft', null, fields.name, ['skill'], fields.problem, fields.usage, `${state.effects[0]}、${state.effects[1]}`, 'department', []]);
     assert.deepEqual(draft.attachments.map(item => [item.role, item.filename, item.image]).sort(), [['file', '领料单流程.png', true], ['proof', '运行截图.png', true]]);
 
     // 从草稿继续填写，再提交。

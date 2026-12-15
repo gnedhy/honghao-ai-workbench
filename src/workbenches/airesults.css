@@ -2302,3 +2302,17 @@ main.app-main { scrollbar-gutter: stable; }
 
 /* 导出用 <a> 写成按钮：去掉链接下划线 */
 .air-root a.secondary-button { text-decoration: none; }
+
+/* 企业微信等内嵌的较老浏览器内核：封面不依赖 :has() 和 inset，深底和撑满用普通写法兜底 */
+.air-honor__pic--cover { min-height: 232px; border-bottom: 0; animation: none; background: linear-gradient(135deg, rgb(var(--c-brand-ink-top)), rgb(var(--c-brand-ink-bottom))); }
+.air-honor__pic--cover > .air-cover { top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; }
+
+/* 评审信息折叠后的标题行：分数小卡片 + 仅评审人可见 */
+.air-review__chip { gap: var(--space-0_5); color: rgb(var(--c-on-surface)); }
+.air-review__chip b { font: var(--type-label-md); font-variant-numeric: tabular-nums; }
+.air-review__who { font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
+/* 评审信息展开后：分节之间用细线隔开，和成果说明的分节一致 */
+.air-review .air-fold__body { gap: 0; }
+.air-review .air-foldsec { padding: var(--space-3) 0; }
+.air-review .air-foldsec + .air-foldsec { border-top: 1px solid rgb(var(--c-outline-variant) / .7); }
+.air-review .air-foldsec:last-child { padding-bottom: 0; }

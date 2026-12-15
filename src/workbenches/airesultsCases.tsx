@@ -1,6 +1,6 @@
 // AI成果共享：案例库（卡片／列表）、成果详情、截图查看、分享 PPT 入口。数据来自 airesultsData，外观沿用设计预览。
 import {lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote} from 'lucide-react';
+import {Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,SearchCheck} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {Drawer} from '../components/Drawer';
@@ -301,12 +301,21 @@ export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void})
     </section>}
     </div>
    </details>
-   {role==='评审人'&&<section className="air-pcard air-review"><h3>评审信息<small>仅评审人可见</small></h3>
-    <div className="air-review__total"><strong>{c.score??'—'}</strong><span>分 · 第 {c.rank} 名</span></div>
-    {dims.length>0&&<div className="air-bars">{dims.map(d=><div key={d.name}><span>{d.name}</span><div className="air-bar"><i style={{width:`${d.got/d.max*100}%`}}/></div><span className="num">{d.got}/{d.max}</span></div>)}</div>}
-    {!cover&&c.why&&<p><b>核实情况</b>{c.why}</p>}{c.decision&&<p><b>评语</b>{c.decision}</p>}{c.ask&&<p><b>待核事项</b>{c.ask}</p>}{c.compare&&<p className="air-muted">{c.compare}</p>}
-    {c.files.length>0&&<><p><b>成果文件与佐证材料</b></p><ul className="air-files">{c.files.map(f=><li key={f.id}><FileText size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>{f.filename}</strong><small className="num">{fileSize(f.size)}</small></span><a className="icon-button" href={attachmentUrl(f.id,true)} download={f.filename} aria-label={'下载 '+f.filename} title="下载"><Download size={16} strokeWidth={1.75} aria-hidden="true"/></a></li>)}</ul></>}
-   </section>}
+   {/* 评审信息默认收起：标题行先放分数小卡片，展开看各维度得分和评语 */}
+   {role==='评审人'&&<details className="air-pcard air-fold air-review">
+    <summary><span className="air-fold__title">评审信息</span>
+     <span className="air-fold__pics air-review__chip" title={`${c.score??'—'} 分，第 ${c.rank} 名`}><b className="num">{c.score??'—'}</b>分 · 第 <span className="num">{c.rank}</span> 名</span>
+     <small className="air-review__who">仅评审人可见</small>
+     <ChevronRight className="air-fold__chev" size={16} strokeWidth={1.75} aria-hidden="true"/></summary>
+    <div className="air-fold__body">
+    {dims.length>0&&<section className="air-foldsec"><h4><ChartNoAxesColumn size={14} strokeWidth={1.75} aria-hidden="true"/>各维度得分</h4>
+     <div className="air-bars">{dims.map(d=><div key={d.name}><span>{d.name}</span><div className="air-bar"><i style={{width:`${d.got/d.max*100}%`}}/></div><span className="num">{d.got}/{d.max}</span></div>)}</div>
+    </section>}
+    {!cover&&c.why&&<section className="air-foldsec"><h4><SearchCheck size={14} strokeWidth={1.75} aria-hidden="true"/>核实情况</h4><p className="air-pcard__text">{c.why}</p></section>}
+    {c.decision&&<section className="air-foldsec"><h4><MessageSquareText size={14} strokeWidth={1.75} aria-hidden="true"/>评语</h4><p className="air-pcard__text">{c.decision}</p></section>}
+    {c.files.length>0&&<section className="air-foldsec"><h4><Paperclip size={14} strokeWidth={1.75} aria-hidden="true"/>成果文件与佐证材料<small className="num">{c.files.length} 个</small></h4><ul className="air-files">{c.files.map(f=><li key={f.id}><FileText size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>{f.filename}</strong><small className="num">{fileSize(f.size)}</small></span><a className="icon-button" href={attachmentUrl(f.id,true)} download={f.filename} aria-label={'下载 '+f.filename} title="下载"><Download size={16} strokeWidth={1.75} aria-hidden="true"/></a></li>)}</ul></section>}
+    </div>
+   </details>}
   </div>
  </Drawer>
  {/* 截图放大：复用对话里的图片预览（滚轮缩放、比例选择、Esc 关闭） */}
