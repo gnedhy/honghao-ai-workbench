@@ -101,14 +101,15 @@ export function CurrentAnalysis({period,items,onFocus}:{period:AirPeriod;items:M
       <div className="air-deptcov__seg" role="img" aria-label={`已提交 ${c.totals.submitted} 个部门，只有草稿 ${c.totals.draft} 个，未提报 ${c.totals.none} 个`}>{c.totals.submitted>0&&<i className="is-on" style={{flexGrow:c.totals.submitted}}/>}{c.totals.draft>0&&<i className="is-draft" style={{flexGrow:c.totals.draft}}/>}{c.totals.none>0&&<i style={{flexGrow:c.totals.none}}/>}</div>
       <p className="air-mgr__legend"><span><i className="is-on"/>已提交 <b className="num">{c.totals.submitted}</b></span><span><i className="is-draft"/>只有草稿 <b className="num">{c.totals.draft}</b></span><span><i/>未提报 <b className="num">{c.totals.none}</b></span></p>
      </div>
-     {c.centers.map(ct=>{const open=!shut.has(ct.id),draft=ct.departments.filter(d=>d.status==='draft').length;return <div key={ct.id} className="air-deptcov__center">
+     {c.centers.map(ct=>{const open=!shut.has(ct.id),draft=ct.departments.filter(d=>d.status==='draft').length;const single=ct.departments.length===1&&ct.departments[0].id===ct.id;return <div key={ct.id} className={'air-deptcov__center'+(single?' is-single':'')}>
       <button type="button" className="air-deptcov__name" style={CENTER_BUTTON} aria-expanded={open} title={open?'收起':'展开'} onClick={()=>toggle(ct.id)}>
        <span style={CENTER_LABEL}>{open?<ChevronDown size={14} strokeWidth={1.75} aria-hidden="true"/>:<ChevronRight size={14} strokeWidth={1.75} aria-hidden="true"/>}{ct.name}</span><small className="num">{ct.submitted}/{ct.total}</small></button>
-      {open?<span className="air-deptcov__depts">{ct.departments.map(d=><span key={d.id} className={'air-deptcov__dept'+(d.status==='submitted'?' is-on':d.status==='draft'?' is-draft':'')}
+      {/* 通讯录里没有下级部门的中心（如宏昊生物）只有它自己：不再重复列一个同名标签，直接写状态 */}
+      {single?<span className={'air-deptcov__single'+(ct.departments[0].status==='submitted'?' is-on':'')}>{ct.departments[0].status==='submitted'?<>已提交 <span className="num">{ct.departments[0].submitted}</span> 项</>:ct.departments[0].status==='draft'?'只有草稿':'未提报'}</span>
+       :open?<span className="air-deptcov__depts">{ct.departments.map(d=><span key={d.id} className={'air-deptcov__dept'+(d.status==='submitted'?' is-on':d.status==='draft'?' is-draft':'')}
         title={d.status==='submitted'?`${d.name}：已提交 ${d.submitted} 项`:d.status==='draft'?`${d.name}：只有草稿`:`${d.name}：未提报`}>{d.name}{d.status==='submitted'?<b className="num">{d.submitted}</b>:d.status==='draft'?<small>草稿</small>:null}</span>)}</span>
        :<span className="air-muted">已提交 <span className="num">{ct.submitted}</span> · 只有草稿 <span className="num">{draft}</span> · 未提报 <span className="num">{ct.total-ct.submitted-draft}</span></span>}
      </div>;})}
-     <p className={'air-deptcov__todo'+(c.missing.length?'':' is-done')}>{c.missing.length?<><CircleAlert size={14} strokeWidth={1.75} aria-hidden="true"/><span><b>还未提交（<span className="num">{c.missing.length}</span>）</b>{c.missing.join('、')}</span></>:<><Check size={14} strokeWidth={1.75} aria-hidden="true"/>全部部门已提交</>}</p>
      {c.unmatched>0&&<p className="air-mgr__note">另有 <span className="num">{c.unmatched}</span> 项提报的部门对不上通讯录，没有计入。</p>}
     </div>}
    </Panel>

@@ -37,6 +37,8 @@ export const DIMS=(period?:string)=>{const list=casesOf(period).filter(c=>c.rubr
 // 路径是「公司 / 中心 / 部门」：中心取第二段；只有一段或没有路径时用部门自己。
 // 公司下直接挂的职能部门合成「职能中心」，名单与后端 FUNCTION_DEPARTMENTS 一致
 const FUNCTION_DEPTS=['总经办','财务部','人事行政部','采购部','IT部'];
+// 「其他」（未分配人员）和宏昊生物不进中心、部门榜，个人榜照常；名单与后端 UNGROUPED_DEPARTMENTS 一致
+const UNGROUPED=['其他','宏昊生物'];
 const pathParts=(path:string)=>path.split(' / ').map(part=>part.trim()).filter(Boolean);
 export const centerOf=(path:string,dept:string)=>{const parts=pathParts(path),top=parts[1]||parts[0]||dept||'未填部门';return FUNCTION_DEPTS.includes(top)?'职能中心':top;};
 /** 中心下的部门：职能中心按职能部门本身算，其余中心取路径第三段。 */
@@ -78,7 +80,8 @@ export function Leaderboard(){
  const dept=(d:string)=>d||'未填部门';
  const list:Entry[]=period?air.cases.filter(c=>c.period===period.id).map(c=>({owner:c.owner,dept:dept(c.dept),center:centerOf(c.deptPath,c.dept),unit:unitOf(c.deptPath,c.dept),n:1,won:c.tier?1:0}))
   :air.overview.leaderboard.map(r=>({owner:r.owner_name,dept:dept(r.department),center:centerOf(r.department_path,r.department),unit:unitOf(r.department_path,r.department),n:r.submitted,won:r.awarded}));
- const boards:[string,BoardRow[]][]=[['中心',rankBy(list,e=>e.center,sort)],['部门',rankBy(list,e=>e.dept,sort)],['个人',rankBy(list,e=>e.owner+'|'+e.dept,sort,e=>e.owner,e=>e.dept)]];
+ const grouped=list.filter(e=>!UNGROUPED.includes(e.center));
+ const boards:[string,BoardRow[]][]=[['中心',rankBy(grouped,e=>e.center,sort)],['部门',rankBy(grouped,e=>e.dept,sort)],['个人',rankBy(list,e=>e.owner+'|'+e.dept,sort,e=>e.owner,e=>e.dept)]];
  const metric=byWon?'按获奖数':'按提报数';
  const none=boards.every(([,rows])=>!rows.length);
  return <Panel title="排行榜" eyebrow={period?`${fullLabel(period)} · ${metric}`:<><SinceStart/> · {metric}</>} className="air-panel--board" meta={<div className="air-board__controls"><SegmentedControl value={sort} options={['提报','获奖'] as const} onChange={setSort} label="排名口径"/><div className="air-range" role="group" aria-label="统计范围">
@@ -375,14 +378,14 @@ export function AwardStage({items,reviewer,onOpen}:{items:Case[];reviewer:boolea
  const c=items[i];if(!c)return null;
  const cover=coverFor(c);
  return <div className="air-honor" ref={honorRef} onMouseEnter={()=>setPaused(true)} onMouseLeave={()=>setPaused(false)} onFocus={()=>setPaused(true)} onBlur={()=>setPaused(false)}>
-  <button type="button" className="air-honor__screen" onClick={()=>onOpen(c)} aria-label={`查看 ${c.name}`}>
+  <button type="button" className="air-honor__screen" onClick={()=>onOpen(c)} aria-label={`查看 ${c.name}`}><span className="air-honor__frame">
    <span className={"air-honor__pic"+(cover?" air-honor__pic--cover":"")} key={c.id}>{cover?<AwardCover c={c}/>:c.pics[0]?<img src={c.pics[0].src} alt="" loading="lazy"/>:<FileText size={20} strokeWidth={1.75}/>}</span>
    <span className="air-honor__info" key={'i'+c.id}>
     <span className="air-honor__title"><strong>{c.name}</strong><span className="air-honor__top"><Tier c={c}/>{c.shareOrder!=null&&<span className="air-honor__share"><Presentation size={14} strokeWidth={1.75}/>现场分享</span>}{reviewer&&c.score!=null&&<span className="num air-muted">{c.score} 分</span>}</span></span>
     <small>{c.dept} · {c.owner}</small>
     {!cover&&c.why&&<p>{c.why}</p>}
    </span>
-  </button>
+  </span></button>
   <div className="air-honor__side">
    <div className="air-flip" data-reduced={reduce}>{Array.from({length:pages},(_,pg)=><ol key={pg} className="air-flip__page air-honor__list" data-active={pg===page} data-retiring={prev===pg&&pg!==page} aria-hidden={pg!==page} inert={pg!==page}>
     {items.slice(pg*AWARD_PAGE,pg*AWARD_PAGE+AWARD_PAGE).map((x,n)=>{const k=pg*AWARD_PAGE+n;return <li key={x.id} style={{transitionDelay:`${n*30}ms`}}><button type="button" className={k===i?'is-active':''} aria-current={k===i?'true':undefined} onClick={()=>setI(k)} onDoubleClick={()=>onOpen(x)}>

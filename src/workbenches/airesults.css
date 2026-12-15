@@ -119,8 +119,8 @@
 .air-review p b { display: block; font: var(--type-label-md); margin-bottom: 2px; }
 
 /* modal */
-.air-modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--space-4); background: rgb(var(--c-inverse-surface) / .32); }
-.air-modal { width: min(420px, 100%); display: grid; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); }
+.air-modal-backdrop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; display: grid; place-items: center; padding: var(--space-4); background: rgb(var(--c-inverse-surface) / .32); }
+.air-modal { width: min(420px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); }
 .air-modal header { display: flex; align-items: center; justify-content: space-between; }
 .air-modal h2 { margin: 0; font: var(--type-headline-sm); }
 .air-qr { justify-self: center; width: 200px; padding: var(--space-3); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); }
@@ -128,7 +128,7 @@
 .air-qr__caption { display: grid; justify-items: center; margin: 0; font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
 .air-qr__caption strong { font: var(--type-title-md); color: rgb(var(--c-on-surface)); }
 .air-copy { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1_5) var(--space-1_5) var(--space-1_5) var(--space-3); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-low)); }
-.air-copy span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--c-on-surface-variant)); }
+.air-copy span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--c-on-surface-variant)); }
 
 @media (max-width: 760px) {
   .air-page { padding: var(--space-4) var(--space-4) 112px; }
@@ -2316,3 +2316,19 @@ main.app-main { scrollbar-gutter: stable; }
 .air-review .air-foldsec { padding: var(--space-3) 0; }
 .air-review .air-foldsec + .air-foldsec { border-top: 1px solid rgb(var(--c-outline-variant) / .7); }
 .air-review .air-foldsec:last-child { padding-bottom: 0; }
+/* 获奖卡片上封面下信息：老内核里按钮内的网格「1fr」行不撑满，多出的高度会分给信息栏，封面下留白。
+   改由按钮内一层普通容器做上下弹性排列：封面占满剩余高度，信息栏按内容高度 */
+.air-honor__screen { display: block; }
+.air-honor__frame { display: flex; flex-direction: column; height: 100%; min-height: inherit; }
+.air-honor__frame > .air-honor__pic { flex: 1 1 auto; }
+.air-honor__frame > .air-honor__info { flex: none; }
+/* 部门覆盖：中心名和覆盖数同一行不换行；没有下级部门的中心只写状态；未提交部门看灰色标签，不再在底部重复列出 */
+.air-deptcov__center { grid-template-columns: 128px minmax(0, 1fr); } /* ds-allow: 中心名列宽，容下四字中心名和「16/16」 */
+.air-deptcov__name { align-items: center; min-height: 28px; padding-top: 0; white-space: nowrap; }
+.air-deptcov__single { display: flex; align-items: center; min-height: 28px; font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.air-deptcov__single.is-on { color: rgb(var(--c-on-primary-tint)); }
+@media (max-width: 600px) {
+  .air-deptcov__center { grid-template-columns: minmax(0, 1fr); gap: var(--space-1_5); }
+  .air-deptcov__name { justify-content: flex-start; gap: var(--space-2); }
+  .air-deptcov__center.is-single { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); }
+}

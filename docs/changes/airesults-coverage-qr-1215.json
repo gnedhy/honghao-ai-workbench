@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "AI成果共享：部门覆盖卡片中心名不换行、单部门中心不重复列名称、去掉底部未提交部门列表；通讯录「其他」和宏昊生物不算进部门覆盖和排行榜的中心／部门榜；提报二维码弹窗内容不再撑出卡片；获奖卡片封面在老内核里撑满，不再在封面下留白。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/airesults.py",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsManage.tsx",
+    "src/workbenches/airesultsOverview.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/AiresultsWorkbench.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不变。部门覆盖总数少了「其他」和宏昊生物两个部门。",
+  "lifecycle": "不变。",
+  "exits": "无新增退出路径。",
+  "compatibility": "新版浏览器的获奖卡片尺寸与原来一致；企业微信等老内核不再依赖按钮内网格的 1fr 行和 inset。",
+  "recovery": "回退到上一版本即可。",
+  "verification": {
+    "api": [
+      "tests/test_airesults.py::test_functional_departments_form_one_center",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "member-lands-on-form-saves-draft-and-submits",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}
