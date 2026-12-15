@@ -610,7 +610,8 @@ try{
     assert.equal(await pinned.locator('.conversation-row').count(),1);assert.equal(await recent.locator('.conversation-row').count(),1);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();
     await actions.click();
-    await actions.evaluate(node=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    // 菜单有 220ms 弹出动效，等动效结束再量位置
+    await actions.evaluate(node=>Promise.allSettled(node.parentElement.querySelector(':scope > div').getAnimations().map(animation=>animation.finished)));
     assert.ok(await actions.evaluate(node=>{const panel=node.parentElement.querySelector(':scope > div'),r=panel.getBoundingClientRect(),anchor=node.getBoundingClientRect();return panel.matches(':popover-open')&&Math.abs(r.x-anchor.left-6)<1&&r.y>=anchor.bottom&&r.right<=innerWidth&&[.2,.5,.8].every(y=>[.2,.5,.8].every(x=>panel.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));}),'Conversation menu must open below the trigger toward the right without clipping or background interception');
     await row.getByRole('button',{name:'重命名',exact:true}).click();
     await page.getByLabel('会话名称',{exact:true}).fill('H05 renamed pinned conversation');
