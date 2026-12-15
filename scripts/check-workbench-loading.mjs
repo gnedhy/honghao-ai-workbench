@@ -122,12 +122,14 @@ try {
       await page.setViewportSize({width,height:900});
       await summary.click();
       await page.getByRole('button',{name:'已归档会话',exact:true}).waitFor();
-      const geometry=await page.evaluate(()=>{const sidebar=document.querySelector('.sidebar'),menu=document.querySelector('[popover]');return {left:sidebar.getBoundingClientRect().left,scrollLeft:document.scrollingElement.scrollLeft,open:menu.matches(':popover-open')};});
+      // 窄屏下菜单先按行内排版、量完位置后才提升为浮层，等它真正打开再量。
+      await page.waitForFunction(()=>[...document.querySelectorAll('[popover]')].some(node=>node.textContent.includes('已归档会话')&&node.matches(':popover-open')));
+      const geometry=await page.evaluate(()=>{const sidebar=document.querySelector('.sidebar'),menu=[...document.querySelectorAll('[popover]')].find(node=>node.textContent.includes('已归档会话'));return {left:sidebar.getBoundingClientRect().left,scrollLeft:document.scrollingElement.scrollLeft,open:menu.matches(':popover-open')};});
       assert.deepEqual(geometry,{left:0,scrollLeft:0,open:true});
       await page.getByRole('button',{name:'已归档会话',exact:true}).click();
       assert.equal(await page.title(),'chosen');
     }
-    await summary.click();await page.getByRole('button',{name:'已归档会话',exact:true}).waitFor();
+    await summary.click();await page.getByRole('button',{name:'已归档会话',exact:true}).waitFor();await page.waitForFunction(()=>[...document.querySelectorAll('[popover]')].some(node=>node.textContent.includes('已归档会话')&&node.matches(':popover-open')));
     await page.setViewportSize({width:1180,height:900});await page.getByRole('button',{name:'已归档会话',exact:true}).waitFor({state:'hidden'});
   });
   for(const kind of ['material-edit','material-read']) {
