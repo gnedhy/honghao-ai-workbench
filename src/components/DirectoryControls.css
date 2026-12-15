@@ -47,7 +47,9 @@
 .people-directory__group span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .people-directory__group small{flex:none;font:var(--type-mono-sm);font-variant-numeric:tabular-nums;}
 @media(prefers-reduced-motion:reduce){.people-directory__group svg{transition:none;}}
-.people-directory section+section{margin-top:var(--space-1);}
+.people-directory__group--flat{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2_5) var(--space-2) var(--space-1);color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);}
+.people-directory__children{margin-left:var(--space-3_5);padding-left:var(--space-1);border-left:1px solid rgb(var(--c-outline-variant));}
+.people-directory .org-directory-scroll>section+section{margin-top:var(--space-1);}
 .admin-detail-panel>.admin-account-status.member-preview{margin-top:0;}
 @media(min-width:761px){.settings-accounts-content .admin-split:has(.people-directory){grid-template-columns:288px minmax(0,1fr);}}
 .admin-detail-panel>.secondary-button.directory-back{display:none;}

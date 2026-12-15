@@ -34,6 +34,7 @@ export type CurrentUser = {
   ai_enabled?: boolean;
   disabled_workbenches?: WorkbenchId[];
   scope_levels: Partial<Record<AccessScope, AccessLevel>>;
+  avatar_version?: string | null;
 };
 
 export type PersonalProfile = CurrentUser & {

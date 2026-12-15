@@ -256,7 +256,7 @@ class IdentityStore:
     def get_user(self, user_id: str) -> dict[str, Any] | None:
         with transaction(self.url) as connection:
             row = connection.execute(
-                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at FROM identity_users WHERE id = %s",
+                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at, (SELECT updated_at FROM wecom_avatars a WHERE a.user_id = identity_users.id) FROM identity_users WHERE id = %s",
                 (user_id,),
             ).fetchone()
             if row is None:
@@ -286,6 +286,7 @@ class IdentityStore:
             "source": str(row[9]),
             "wecom_userid": row[10],
             "left_directory": row[11] is not None,
+            "avatar_version": row[12],
         }
 
     def list_users(self) -> list[dict[str, Any]]:
