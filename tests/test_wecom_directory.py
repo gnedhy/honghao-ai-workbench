@@ -98,7 +98,7 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
         bound = client.put(f"/api/users/{legacy['id']}/wecom", json={"userid": "xiao@hh"})
         assert bound.status_code == 200, bound.text
         assert bound.json()["wecom_userid"] == "xiao@hh" and bound.json()["department"] == "配方组"
-        assert [d["name"] for d in bound.json()["departments"]] == ["配方组", "研发部"]
+        assert [d["name"] for d in bound.json()["departments"]] == ["配方组"]  # 只带主部门
         assert bound.json()["scope_levels"] == {"knowledge": 3} and bound.json()["source"] == "local"
         me = client.get("/api/me").json()
         assert client.put(f"/api/users/{me['id']}/wecom", json={"userid": "xiao@hh"}).status_code == 409
@@ -185,6 +185,42 @@ def test_admin_opens_member_account_before_first_login(tmp_path, fake):
             assert member.get("/api/me").json()["id"] == opened.json()["id"]
         with TestClient(create_app(settings)) as stranger:
             assert stranger.post("/api/admin/directory/members/early/account", json={}).status_code == 401
+
+
+def test_first_entry_waits_for_binding_when_same_name_account_exists(tmp_path, fake):
+    settings = Settings.from_data_dir(tmp_path / "wecom")
+    with authenticated_client(settings) as client:
+        store = IdentityStore(settings.database_url)
+        old = store.create_user(username="xc", display_name="肖聪", department=None, password="Keep-Password-2026", scope_levels={"sales": 3})
+        client.post("/api/admin/directory/sync", json={})
+        # 原账号还没绑定：不再另开一个空账号，提示找管理员绑定；管理员提前开通也同样拦下。
+        with TestClient(create_app(settings)) as member:
+            denied = wecom_login(member, fake, "xiao@hh")
+            assert denied.status_code == 303 and denied.headers["location"].endswith("login_error=wecom_needs_binding")
+        assert client.post("/api/admin/directory/members/xiao@hh/account", json={}).status_code == 409
+        assert [user["display_name"] for user in store.list_users()].count("肖聪") == 1
+        assert client.put(f"/api/users/{old['id']}/wecom", json={"userid": "xiao@hh"}).status_code == 200
+        with TestClient(create_app(settings)) as member:
+            assert wecom_login(member, fake, "xiao@hh").status_code == 303
+            assert member.get("/api/me").json()["id"] == old["id"]
+        # 同名账号已停用时不拦：本人作为新成员进入，开通新账号。
+        stale = store.create_user(username="zxy", display_name="张晓英", department=None, password="Stale-Password-2026")
+        store.update_user(stale["id"], is_active=False)
+        with TestClient(create_app(settings)) as member:
+            assert wecom_login(member, fake, "zhang").status_code == 303
+            assert member.get("/api/me").json()["id"] != stale["id"]
+
+
+def test_retain_only_keeps_synced_departments(tmp_path, fake):
+    settings = Settings.from_data_dir(tmp_path / "wecom")
+    with authenticated_client(settings) as client:
+        store = IdentityStore(settings.database_url)
+        client.post("/api/admin/directory/sync", json={})
+        synced = len(client.get("/api/departments").json())
+        assert synced == 3
+        directory = wecom.DirectoryStore(settings.database_url, None, store)
+        result = directory.retain_only(["test-admin"], apply=True)
+        assert result["departments_removed"] == 0 and len(client.get("/api/departments").json()) == synced
 
 
 def test_mass_departure_needs_confirmation(tmp_path, fake):

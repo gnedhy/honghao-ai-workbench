@@ -6,6 +6,7 @@ import "../components/DirectoryControls.css";
 const wecomErrors: Record<string, string> = {
   wecom_not_member: "你的企业微信账号不在本应用的可见范围内，请联系管理员。",
   wecom_disabled: "你的账号已停用，请联系管理员。",
+  wecom_needs_binding: "系统里已有你的账号，但还没有和企业微信关联，请联系管理员绑定后再进入。",
   wecom_state: "登录已过期，请回到企业微信工作台重新打开。",
   wecom_failed: "暂时连不上企业微信，请稍后重新打开。",
 };

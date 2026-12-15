@@ -1,4 +1,4 @@
-import { Check, Link2, RefreshCw, Users } from "lucide-react";
+import { Check, ChevronRight, Link2, RefreshCw, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatDateTime } from "../formatDateTime";
 import type { DirectoryMember, DirectoryStatus, ManagedUser } from "../types";
@@ -102,6 +102,11 @@ export type PersonRow = { key: string; name: string; group: string; tag?: string
 /** 可搜索的人员列表：按分组平铺，不需要逐层展开部门。分组、标签和右侧说明由业务层给出。 */
 export function PeopleDirectory({ rows, searchRows, selectedKey, disabled, toolbar, emptyTitle, onSelect }: { rows: PersonRow[]; searchRows?: PersonRow[]; selectedKey: string; disabled: boolean; toolbar?: ReactNode; emptyTitle: string; onSelect: (key: string) => void }) {
   const [query, setQuery] = useState("");
+  // 部门默认收起，名单长了才不会铺满；当前选中的人所在部门自动展开，搜索时全部展开。
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const selectedGroup = (searchRows ?? rows).find(row => row.key === selectedKey)?.group ?? rows.find(row => row.key === selectedKey)?.group;
+  useEffect(() => { if (selectedGroup) setOpened(current => current.has(selectedGroup) ? current : new Set([...current, selectedGroup])); }, [selectedGroup]);
+  const toggle = (group: string) => setOpened(current => { const next = new Set(current); if (!next.delete(group)) next.add(group); return next; });
   const groups = useMemo(() => {
     const text = query.trim().toLowerCase();
     const result = new Map<string, PersonRow[]>();
@@ -116,12 +121,16 @@ export function PeopleDirectory({ rows, searchRows, selectedKey, disabled, toolb
     <div className="people-directory__tools"><SearchField label="搜索姓名或部门" value={query} onValue={setQuery} disabled={disabled} />{!query.trim() && toolbar}</div>
     <div className="org-directory-scroll" tabIndex={0} role="region" aria-label="人员列表">
       {!groups.length && <EmptyState icon={Users} title={query.trim() ? "没有匹配的人" : emptyTitle} />}
-      {groups.map(([group, people]) => <section key={group} aria-label={group}>
-        <h4 className="people-directory__group"><span title={group}>{group}</span><small>{people.length}</small></h4>
-        {people.map(person => <button key={person.key} type="button" className={`admin-list-row ${selectedKey === person.key ? "is-active" : ""}`} aria-pressed={selectedKey === person.key} disabled={disabled} onClick={() => { setQuery(""); onSelect(person.key); }}>
+      {groups.map(([group, people], index) => {
+        const expanded = Boolean(query.trim()) || groups.length === 1 || opened.has(group);
+        return <section key={group} aria-label={group}>
+        <h4 className="people-directory__group"><button type="button" aria-expanded={expanded} aria-controls={`people-group-${index}`} disabled={Boolean(query.trim()) || groups.length === 1} onClick={() => toggle(group)}><ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" /><span title={group}>{group}</span><small>{people.length}</small></button></h4>
+        <div id={`people-group-${index}`} hidden={!expanded}>
+        {expanded && people.map(person => <button key={person.key} type="button" className={`admin-list-row ${selectedKey === person.key ? "is-active" : ""}`} aria-pressed={selectedKey === person.key} disabled={disabled} onClick={() => { setQuery(""); onSelect(person.key); }}>
           <span className="org-user-name"><strong title={person.name}>{person.name}</strong>{person.tag && <span className="org-person-tag">{person.tag}</span>}</span>{person.meta && <i>{person.meta}</i>}
         </button>)}
-      </section>)}
+        </div>
+      </section>; })}
     </div>
   </div>;
 }
