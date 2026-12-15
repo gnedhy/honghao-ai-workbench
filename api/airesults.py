@@ -30,8 +30,8 @@ SCOPE = "airesults"
 KINDS = {"skill": "技能", "automation": "自动化／工作流", "app": "应用／系统", "knowledge": "知识库", "agent": "智能体"}
 REUSE_SCOPES = {"self": "仅本人使用", "department": "部门内其他同事使用", "center": "同一中心的其他部门使用",
                 "cross_center": "其他中心的部门使用", "company": "面向全体员工使用"}
-# 暂定选项，待按 12 月原申报表核对；改这里即可，前端从接口取。
-EFFECTS = ("节省时间、提升效率", "减少差错、提升质量", "降低成本", "改善协作与信息传递", "其他")
+# 成效可多选，选项与企业微信智能表格的原申报表一致；多个选项用「、」连成一段存。改这里即可，前端从接口取。
+EFFECTS = ("办公提效", "管理效率", "决策支持与风险提醒", "业务发展", "跨部门协同")
 TIERS = {1: "一档", 2: "二档", 3: "三档"}
 ROLES = {"file": "成果文件", "proof": "佐证材料", "deck": "分享 PPT"}
 FILE_LIMIT = 20_000_000
@@ -402,9 +402,10 @@ class AiResultsStore:
                 raise ValueError("成果类型不对")
             values["kinds"] = [kind for kind in KINDS if kind in body["kinds"]]
         if "effect" in body:
-            if body["effect"] and body["effect"] not in EFFECTS:
+            chosen = [part.strip() for part in body["effect"].split("、") if part.strip()]
+            if any(part not in EFFECTS for part in chosen):
                 raise ValueError("效果选项不对")
-            values["effect"] = body["effect"]
+            values["effect"] = "、".join(effect for effect in EFFECTS if effect in chosen)
         if "reuse_scope" in body:
             if body["reuse_scope"] and body["reuse_scope"] not in REUSE_SCOPES:
                 raise ValueError("复用范围不对")

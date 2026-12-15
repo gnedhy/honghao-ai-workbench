@@ -19,7 +19,7 @@ from tests.test_wecom_directory import FakeWeCom, wecom_login
 
 BASE = "/api/workbenches/airesults"
 FIELDS = {"name": "研发领料单生成", "kinds": ["automation", "skill"], "problem": "原来按 RD 手工做领料单，每次 40 分钟；现在 2 分钟。",
-          "usage": "在 WorkBuddy 里说一句话并给出 RD 号。", "effect": "节省时间、提升效率", "reuse_scope": "department"}
+          "usage": "在 WorkBuddy 里说一句话并给出 RD 号。", "effect": "跨部门协同、办公提效", "reuse_scope": "department"}
 
 
 def picture() -> bytes:
@@ -80,7 +80,10 @@ def test_submission_lifecycle(settings, clock):
         path = f"{BASE}/submissions/{draft['id']}"
         assert staff.post(f"{path}/submit").status_code == 422
         assert staff.patch(path, json={"kinds": ["wrong"]}).status_code == 422
-        assert staff.patch(path, json=FIELDS).json()["kinds"] == ["skill", "automation"]
+        saved = staff.patch(path, json=FIELDS).json()
+        # 类型和成效都可多选，按选项顺序保存；成效用「、」连成一段
+        assert (saved["kinds"], saved["effect"]) == (["skill", "automation"], "办公提效、跨部门协同")
+        assert staff.patch(path, json={"effect": "办公提效、节省时间"}).status_code == 422
         package = io.BytesIO()
         with zipfile.ZipFile(package, "w") as archive:
             archive.writestr("SKILL.md", "# 领料单")

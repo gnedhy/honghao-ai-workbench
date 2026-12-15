@@ -2311,3 +2311,8 @@ main.app-main { scrollbar-gutter: stable; }
 .air-review__chip { gap: var(--space-0_5); color: rgb(var(--c-on-surface)); }
 .air-review__chip b { font: var(--type-label-md); font-variant-numeric: tabular-nums; }
 .air-review__who { font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
+/* 评审信息展开后：分节之间用细线隔开，和成果说明的分节一致 */
+.air-review .air-fold__body { gap: 0; }
+.air-review .air-foldsec { padding: var(--space-3) 0; }
+.air-review .air-foldsec + .air-foldsec { border-top: 1px solid rgb(var(--c-outline-variant) / .7); }
+.air-review .air-foldsec:last-child { padding-bottom: 0; }
