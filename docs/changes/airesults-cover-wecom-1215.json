@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "AI成果共享概览的获奖封面不再依赖 :has() 和 inset：封面区域加 class 直接给深色底和最小高度，封面用上下左右四个方向撑满，兼容企业微信内置的较老浏览器内核。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsOverview.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/AiresultsWorkbench.tsx"
+  ],
+  "permissions": "不变。只改概览获奖封面的样式。",
+  "data": "不变。",
+  "lifecycle": "不变。",
+  "exits": "无新增退出路径。",
+  "compatibility": "新版浏览器显示与原来一致；较老内核不再出现空白封面。",
+  "recovery": "回退到上一版本即可。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "member-lands-on-form-saves-draft-and-submits",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

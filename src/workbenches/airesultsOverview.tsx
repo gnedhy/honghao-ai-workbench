@@ -376,7 +376,7 @@ export function AwardStage({items,reviewer,onOpen}:{items:Case[];reviewer:boolea
  const cover=coverFor(c);
  return <div className="air-honor" ref={honorRef} onMouseEnter={()=>setPaused(true)} onMouseLeave={()=>setPaused(false)} onFocus={()=>setPaused(true)} onBlur={()=>setPaused(false)}>
   <button type="button" className="air-honor__screen" onClick={()=>onOpen(c)} aria-label={`查看 ${c.name}`}>
-   <span className="air-honor__pic" key={c.id}>{cover?<AwardCover c={c}/>:c.pics[0]?<img src={c.pics[0].src} alt="" loading="lazy"/>:<FileText size={20} strokeWidth={1.75}/>}</span>
+   <span className={"air-honor__pic"+(cover?" air-honor__pic--cover":"")} key={c.id}>{cover?<AwardCover c={c}/>:c.pics[0]?<img src={c.pics[0].src} alt="" loading="lazy"/>:<FileText size={20} strokeWidth={1.75}/>}</span>
    <span className="air-honor__info" key={'i'+c.id}>
     <span className="air-honor__title"><strong>{c.name}</strong><span className="air-honor__top"><Tier c={c}/>{c.shareOrder!=null&&<span className="air-honor__share"><Presentation size={14} strokeWidth={1.75}/>现场分享</span>}{reviewer&&c.score!=null&&<span className="num air-muted">{c.score} 分</span>}</span></span>
     <small>{c.dept} · {c.owner}</small>

@@ -2302,3 +2302,7 @@ main.app-main { scrollbar-gutter: stable; }
 
 /* 导出用 <a> 写成按钮：去掉链接下划线 */
 .air-root a.secondary-button { text-decoration: none; }
+
+/* 企业微信等内嵌的较老浏览器内核：封面不依赖 :has() 和 inset，深底和撑满用普通写法兜底 */
+.air-honor__pic--cover { min-height: 232px; border-bottom: 0; animation: none; background: linear-gradient(135deg, rgb(var(--c-brand-ink-top)), rgb(var(--c-brand-ink-bottom))); }
+.air-honor__pic--cover > .air-cover { top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; }
