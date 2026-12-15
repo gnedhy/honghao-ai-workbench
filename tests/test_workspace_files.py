@@ -347,6 +347,7 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
         '0048_account_workbench_switches.sql', '0049_native_sources.sql', '0050_mcp_query_sources.sql',
         '0051_reply_work_sources.sql', '0052_reply_work_context.sql', '0053_reply_handoff_summary.sql',
         '0054_handoff_revision.sql', '0055_feedback_evaluation_run.sql', '0056_project_creation_instructions.sql',
+        '0057_wecom_directory.sql',
     ]
     formal = tmp_path / 'formal-twenty-two'
     formal.mkdir()
