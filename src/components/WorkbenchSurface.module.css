@@ -443,7 +443,8 @@ dialog.materialCreate > header { display: flex; align-items: center; justify-con
 .columnMenu[data-open-up="true"] > div { top: auto; bottom: calc(100% + 4px); }
 /* 浮层进退场（Tone popover）：打开时从触发点方向 -4px、.95 弹到原位，220ms 弹簧；
    关闭时 details 内容再保留 120ms，面板淡出并轻收回。不支持 ::details-content 的浏览器关闭仍即时收起。 */
-.columnMenu::details-content { transition: content-visibility var(--motion-dismiss) allow-discrete; }
+/* 只在关闭时延迟收起内容；打开时内容立即可见，定位才能量到真实高度，选项也立即可点、可读 */
+.columnMenu:not([open])::details-content { transition: content-visibility var(--motion-dismiss) allow-discrete; }
 .columnMenu > div { transform-origin: top right; }
 .columnMenu[data-open-up="true"] > div { transform-origin: bottom right; }
 .columnMenu[open] > div:not([popover]), .columnMenu > div:popover-open { opacity: 1; transform: none; transition: opacity var(--motion-surface) var(--ease-out), transform var(--motion-surface) var(--ease-spring-snappy), display var(--motion-surface) allow-discrete, overlay var(--motion-surface) allow-discrete; }

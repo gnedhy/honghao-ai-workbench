@@ -3,6 +3,8 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
 import {chromium} from 'playwright';
+// 收起的项目用折叠动效，会话节点仍在页面里但不可见；按可见会话计数，并等折叠动效结束
+const visibleThreads=async(scope,count)=>{const rows=scope.locator('.project-thread:visible');for(let i=0;i<40&&await rows.count()!==count;i++)await new Promise(r=>setTimeout(r,50));assert.equal(await rows.count(),count);};
 
 const [nodeMajor,nodeMinor]=process.versions.node.split('.').map(Number);
 assert.ok(nodeMajor===24&&nodeMinor>=16,'Use Node.js 24.16+ (24.x); Node 24.15 has a Windows TCP stack corruption bug.');
@@ -559,21 +561,21 @@ try{
     const projectA=page.locator('.project-entry').filter({has:page.getByRole('button',{name:'H05 sidebar A',exact:true})});
     const projectB=page.locator('.project-entry').filter({has:page.getByRole('button',{name:'H05 sidebar B',exact:true})});
     await projectA.locator('.project-thread').first().waitFor();await projectB.locator('.project-thread').first().waitFor();
-    assert.equal(await projectA.locator('.project-thread').count(),5);assert.equal(await projectB.locator('.project-thread').count(),5);
+    await visibleThreads(projectA,5);await visibleThreads(projectB,5);
     await page.getByLabel('输入聊天消息',{exact:true}).fill('H05 long-sidebar draft');
     assert.ok(await page.locator('.conversation-screen > .screen-header').evaluate(node=>node.getBoundingClientRect().top>=0),'Long sidebar must not hide the conversation header after focusing the composer');
     assert.ok(await page.locator('.app-shell').evaluate(node=>node.scrollHeight<=node.clientHeight),'Sidebar content must scroll inside the viewport');
     assert.ok(await page.locator('.sidebar__scroll').evaluate(node=>node.scrollHeight>node.clientHeight));
     await page.getByLabel('输入聊天消息',{exact:true}).fill('');
-    await page.getByLabel('项目列表操作',{exact:true}).click();await page.getByRole('button',{name:'收起全部项目',exact:true}).click();assert.equal(await page.locator('.project-thread').count(),0);
-    await page.getByLabel('项目列表操作',{exact:true}).click();await page.getByRole('button',{name:'展开全部项目',exact:true}).click();assert.equal(await projectA.locator('.project-thread').count(),5);assert.equal(await projectB.locator('.project-thread').count(),5);
-    await page.getByRole('button',{name:'展开显示H05 sidebar A会话',exact:true}).click();assert.equal(await projectA.locator('.project-thread').count(),7);
-    await page.getByRole('button',{name:'收起H05 sidebar A会话',exact:true}).click();assert.equal(await projectA.locator('.project-thread').count(),5);
+    await page.getByLabel('项目列表操作',{exact:true}).click();await page.getByRole('button',{name:'收起全部项目',exact:true}).click();await visibleThreads(page,0);
+    await page.getByLabel('项目列表操作',{exact:true}).click();await page.getByRole('button',{name:'展开全部项目',exact:true}).click();await visibleThreads(projectA,5);await visibleThreads(projectB,5);
+    await page.getByRole('button',{name:'展开显示H05 sidebar A会话',exact:true}).click();await visibleThreads(projectA,7);
+    await page.getByRole('button',{name:'收起H05 sidebar A会话',exact:true}).click();await visibleThreads(projectA,5);
     // 项目会话只在项目下列出，「最近」只保留未归入可见项目的会话。
     assert.equal(await page.locator('.conversation-row').count(),1);assert.equal(await page.locator('.conversation-row').first().textContent(),'H05 standalone filter work');
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'聊天',exact:true}).click();
     assert.equal(await page.locator('.conversation-row').count(),0);
-    assert.equal(await projectA.locator('.project-thread').count(),5);assert.equal(await projectB.locator('.project-thread').count(),5);
+    await visibleThreads(projectA,5);await visibleThreads(projectB,5);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'工作',exact:true}).click();
     assert.equal(await page.locator('.conversation-row').count(),1);assert.equal(await page.locator('.conversation-row').first().textContent(),'H05 standalone filter work');
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();assert.equal(await page.locator('.conversation-row').count(),1);
