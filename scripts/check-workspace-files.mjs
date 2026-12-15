@@ -244,6 +244,8 @@ try{
    // 等菜单弹出、侧栏收起等动效结束，再记录输入框的基准位置
    await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
    const beforeMode=await composer.boundingBox();
+   // 打开菜单不应让任何一层横向滚动（滚动会让整个输入区左右错位）
+   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.scrollLeft>0).map(e=>e.className+':'+e.scrollLeft)),[],'opening menus never scrolls any layer sideways '+JSON.stringify(beforeMode));
    await menu.getByRole('button',{name:'计划模式',exact:false}).click();
    assert.deepEqual(await composer.boundingBox(),beforeMode,'enabling plan never moves composer');
    await page.getByRole('button',{name:'关闭计划模式',exact:true}).waitFor();
