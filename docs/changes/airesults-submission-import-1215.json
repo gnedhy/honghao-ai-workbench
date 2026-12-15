@@ -12,7 +12,8 @@
     "src/workbenches/airesultsCases.tsx",
     "src/workbenches/airesultsData.ts",
     "src/workbenches/airesultsManage.tsx",
-    "src/workbenches/airesultsOverview.tsx"
+    "src/workbenches/airesultsOverview.tsx",
+    "src/workbenches/airesultsDeck.tsx"
   ],
   "consumers": [
     "src/workbenches/AiresultsWorkbench.tsx"

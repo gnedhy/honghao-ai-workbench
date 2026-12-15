@@ -1,5 +1,5 @@
 // AI成果共享：案例库（卡片／列表）、成果详情、截图查看、分享 PPT 入口。数据来自 airesultsData，外观沿用设计预览。
-import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {SegmentedControl} from '../components/SegmentedControl';
@@ -7,8 +7,7 @@ import {Drawer} from '../components/Drawer';
 import ImagePreview from '../chat/ImagePreview';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {LedgerPagination} from '../components/LedgerPagination';
-import {EmptyState,WorkbenchLoading} from '../components/WorkbenchLayout';
-import '../chat/workspaceFiles.css';
+import {EmptyState} from '../components/WorkbenchLayout';
 import './airesults.css';
 import {toPlaybook} from './airesultsPlaybook';
 import {attachmentUrl,loadAir,periodLabel,uploadAttachment,useAir} from './airesultsData';
@@ -22,20 +21,9 @@ export const sharedOf=(period:string):Case[]=>casesOf(period).filter(isShared).s
 /** 已上传分享 PPT。 */
 export const hasDeck=(c:Case)=>c.decks.length>0;
 export type Deck=Case['decks'][number];
-const isPdf=(deck:Deck)=>/\.pdf$/i.test(deck.filename);
+// PPT 预览抽屉连同资料空间的预览样式单独打包，点开时才加载，不拖慢案例库首屏
+const DeckReader=lazy(()=>import('./airesultsDeck').then(m=>({default:m.DeckReader})));
 const fileSize=(bytes:number)=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1024))+' KB';
-// 分享 PPT 在抽屉里逐页预览：PPTX、PDF 都由服务器转成逐页图片（和资料空间同一套预览），右上角可下载
-export function DeckReader({c,deck,onClose}:{c:Case;deck:Deck;onClose:()=>void}){
- const [ready,setReady]=useState(false);
- const url=`${attachmentUrl(deck.id)}/preview?reader=pages`;
- return <Drawer expandable title="案例分享 PPT" label={c.name} className="file-reader air-ppt-reader" closeLabel="关闭预览" onClose={onClose}
-  titleAction={<a className="icon-button" href={attachmentUrl(deck.id,true)} download={deck.filename} aria-label={'下载 '+deck.filename} title="下载"><Download size={16} strokeWidth={1.75} aria-hidden="true"/></a>}>
-  <div className="file-reader-frame">
-   {!ready&&<WorkbenchLoading local title="正在打开预览…"/>}
-   <iframe src={url+'#embedded'} title={deck.filename} onLoad={()=>setReady(true)}/>
-  </div>
- </Drawer>;
-}
 // 评审人未获奖成果的内部状态（如候补）；员工拿不到这个字段，也不显示
 
 export function CaseCard({c,role,onOpen,motion,i=0}:{c:Case;role:Role;onOpen:(c:Case)=>void;motion?:'enter'|'new';i?:number}){
@@ -322,7 +310,7 @@ export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void})
   </div>
  </Drawer>
  {/* 截图放大：复用对话里的图片预览（滚轮缩放、比例选择、Esc 关闭） */}
- {deck&&<DeckReader c={c} deck={deck} onClose={()=>setDeck(null)}/>}
+ {deck&&<Suspense fallback={null}><DeckReader c={c} deck={deck} onClose={()=>setDeck(null)}/></Suspense>}
  {zoom&&<ImagePreview src={pic(zoom)} alt={c.pics.find(p=>p.src===zoom)?.label??'截图'} onClose={()=>setZoom(null)}/>}
  </>;
 }
