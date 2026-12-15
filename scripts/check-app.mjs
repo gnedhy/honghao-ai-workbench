@@ -161,7 +161,7 @@ try{
    await page.getByRole('menuitem',{name:/系统设置/}).click();
    await page.getByRole('button',{name:'用户管理',exact:true}).click();
    await page.getByRole('button').filter({hasText:'W8 合成查看者'}).click();
-   await page.getByRole('button',{name:'职能工作台',exact:true}).click();
+   await page.locator('.scope-access-editor').getByRole('button',{name:'工作台',exact:true}).click();
    const research=page.locator('.permission-toggle-row').filter({has:page.getByRole('switch',{name:'研发工作台使用权',exact:true})});
    const level=research.locator('summary[aria-label="业务权限"]');
    await level.click();

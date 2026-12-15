@@ -598,7 +598,7 @@ function GlobalSearchDialog({
     ...conversations.filter(row=>!row.archived).reverse().map(row=>entry('conversation',row.id,row.title,`会话 · ${projectTitle(row.project_id)??'未关联项目'}`)),
     ...projects.filter(row=>!row.removed).map(row=>entry('project',row.id,row.title,`项目 · ${conversations.filter(item=>item.project_id===row.id&&!item.archived).length} 个会话`)),
     ...knowledgeItems.map(row=>entry('knowledge',row.title,row.title,`${row.scope} · ${row.updated}`,`${row.tags.join(' ')} ${row.project??''}`)),
-    ...workbenches.filter(row=>workbenchStatuses.some(status=>status.id===row.id&&status.mode!=='off')).map(row=>entry('workbench',row.id,row.title,`${row.department} · 职能工作台`,`${row.summary} ${row.modules.join(' ')} ${row.source} ${row.output}`)),
+    ...workbenches.filter(row=>workbenchStatuses.some(status=>status.id===row.id&&status.mode!=='off')).map(row=>entry('workbench',row.id,row.title,`${row.department} · 工作台`,`${row.summary} ${row.modules.join(' ')} ${row.source} ${row.output}`)),
     ...[...tasks].reverse().map(row=>entry('task',row.id,taskTitle(row),`任务 · ${projectTitle(row.project_id)??conversationTitleById(row.conversation_id)??'未关联项目'}`,row.objective)),
   ];
   const normalizedQuery = query.trim().toLocaleLowerCase();

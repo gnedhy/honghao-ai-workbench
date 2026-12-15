@@ -17,6 +17,8 @@
 | 未保存保护 | 同文件 → `useUnsavedChanges`；`interactionNavigation.ts` | 业务提供 dirty、busy；取消保留输入，确认后继续原导航 |
 | 会话输入与项目导航 | `Composer.tsx`／`Sidebar.tsx` | 业务提供正文、busy／只读、项目列表、实际概要及动作；公共组件不创建请求或保存草稿，底部输入与项目上下文复用既有图标及菜单；侧栏内部仅维护页面收起／筛选／五条展开显示；会话菜单由业务onConversationUpdate保存，组件不修改资源归属；业务提供onStop／stopDisabled，执行时右侧动作替换为停止，组件不读取或取消运行，真实消费者为 `ConversationScreen.tsx`／`App.tsx` |
 | 回答依据与评测标准 | `src/chat/AnswerEvidence.tsx`、`src/components/FeedbackDialog.tsx` | 聊天与管理员反馈共用依据展示；按需读取、前文继承、失权清除及旧记录降级；使用既有原生折叠与反馈布局，手机单列。管理员在原反馈保存验收标准，再用授权执行记录的运行编号关联复测。详情显示复测回答、结束时间、规则明细与当时依据。标准更新后重新关联，失权后清除详情。 |
+| 工作台首页卡片（待实现） | 设计预览 `previews/ai-results/main.tsx` → `WorkbenchHome` | 2026-12-11 定稿的卡片设计规范（非固定模板，格子内容按业务设计）：页头结构、白底与单一上色格、容器查询排布、底部对齐与尺寸不跳动；规则见 [AI成果共享](business/AI成果共享.md#工作台首页卡片2026-12-11-定稿作为通用标准)。正式实现后改为 `src/` 入口 |
+| 工作台二级导航与切换（待实现） | 设计预览 `previews/ai-results/main.tsx` → App 侧栏（`.air-wbrow`、`.air-subnav-a--tight`）；切换菜单复用 `WorkbenchMenus.tsx` → `WorkbenchOptionMenu` | 2026-12-11 定稿，视觉见设计系统 COMPONENTS.md 的 WorkbenchSubNav／WorkbenchSwitcher。正式实现改 `Sidebar.tsx` 的 `workbenchGroup`：页面挂在「工作台」下、全栏只留当前页一个选中态；切换菜单只列当前用户有权进入的工作台（暂停的不列），选择后由业务层切换 openedWorkbenchId，「全部工作台」回首页；只有一个可进入工作台时不显示箭头；键盘、点外关闭、窄屏沿用 WorkbenchOptionMenu。消费者：采购、研发、销售（暂停）、AI成果共享 |
 | 执行过程 | `src/chat/RunActivity.tsx` | 复用MessageBody展示原生commentary；按item ID合并并用completed对账，命令／文件／等待事件使用简短动作记录。useConversationExecution同步SSE与历史读取，不另建日志或显示原始推理。 |
 | 执行问答 | `src/chat/ExecutionQuestion.tsx` | ConversationScreen在待回答时替换composer；白底逐题选项，点击推进，无边框单行输入，跳过传空数组，最后统一提交；收起保留草稿，调用方负责重开提醒。权限、幂等与状态由执行接口负责。 |
 | 文件附件与成果 | `src/chat/WorkspaceFiles.tsx` | 用户消息附带的文件位于该消息气泡上方并靠右对齐，与模型交付物区分；生成成果按 run_id 关联到助手最终回复，在正文之后、复制操作之前展示；流式最终输出同序，无正文的结束运行保留成果入口。Composer的fileControl／fileChips槽；加号复用WorkbenchOptionMenu，单项上传菜单进入居中确认弹窗，支持文件／目录拖入及选择；侧栏资料空间复用FileVersions查看、选用及下载。批次／重试／版本与权限在业务Hook维护。 加号菜单12px外框（2026-12-08 随设计系统由14px调整）／8px选项，160ms淡入、原生即时隐藏，避免与上传窗口交叠；上传说明区始终预留两行，异步首读不重新居中；上传窗口CSS复用现有短动效与Drawer关闭生命周期（退出计时统一兼容CSS秒／毫秒）；手机仅淡入、键盘及减少动态效果有保护，拖入覆盖层和首次选用状态轻过渡，不为移除增加等待。 |
@@ -31,6 +33,7 @@
 | 折叠与滚动 | `Interaction.tsx` → `SettingsGroup`、`useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
 | 图文使用说明 | `HelpDialog.tsx`、`HelpDialog.module.css` | 一级入口复用 SettingsGroup 原有展开动效，工作台展开列出二级入口，点击进入具体说明；测算工具归属销售工作台，返回保留阅读位置；静态示意不加载业务数据，实际入口以账号权限为准。隔离回归 `scripts/check-help-guide.mjs` |
 | 单选菜单、搜索单选与日期 | `src/components/WorkbenchMenus.tsx` | 普通单选、禁用状态、可选删除、搜索候选、日期区间；采购／研发看板、销售测算。部门树与多选继续使用 `OrganizationControls.tsx` |
+| 通讯录状态与成员绑定 | `src/components/DirectoryControls.tsx` | `DirectoryBar` 显示通讯录来源、同步结果和「立即同步」，含大批停用前的确认；同步中、同步完成显示在同一个按钮上。`WecomBinding` 只在未绑定账号上显示同名建议和成员搜索；`WecomBadge` 是已绑定账号姓名旁的标识。`PeopleDirectory` 是可搜索、按分组平铺的人员列表，`MemberPreview` 是未开通成员的说明与「现在开通」。请求由 SettingsDialog 通过 `sync`／`bind`／`open` 注入。通讯录接管后 `OrganizationDirectory` 以 `readOnly` 隐藏部门编辑并只显示有账号的部门 |
 | 开关 | `src/components/Switch.tsx` | 受控选中、禁用、忙碌；设置、授权、配方自动换算。确认及提交由业务提供 |
 | 数字输入 | `src/components/DecimalInput.tsx` | 保留输入字符串、单位由外层展示；采购编辑、研发比例／投料、销售费用／系数。精度与校验不在组件内处理 |
 | 台账与工具栏 | `src/components/WorkbenchLayout.tsx`；`WorkbenchSurface.module.css` | 结构与样式复用，列、宽度、筛选及权限由业务提供；采购／研发／销售 |

@@ -73,6 +73,22 @@ export type ActivationReview = "business" | "security" | "code" | "rollback";
 
 export type ManagedUser = CurrentUser & {
   is_active: boolean;
+  source?: "local" | "wecom";
+  wecom_userid?: string | null;
+  left_directory?: boolean;
+};
+
+export type DirectoryMember = { userid: string; name: string; department: string; account_id: string | null };
+export type DirectoryStatus = {
+  configured: boolean;
+  managed: boolean;
+  department_count: number;
+  member_count: number;
+  opened_count: number;
+  last_run: { status: "succeeded" | "failed" | "needs_confirmation"; finished_at: string; trigger: "manual" | "auto"; error: string | null; disabled_count: number; restored_count: number } | null;
+  last_success_at: string | null;
+  members: DirectoryMember[];
+  suggestions: Record<string, string[]>;
 };
 
 export type OrganizationDepartment = { id: string; name: string; parent_id: string | null };
