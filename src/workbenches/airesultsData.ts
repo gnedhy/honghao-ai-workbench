@@ -19,7 +19,7 @@ export type AirOverview={period:AirPeriod|null;level:number;current:{submitted:n
  previous:{period:AirPeriod;daily:number[]}|null;mine:{submitted:number;drafts:number};
  latest:{id:string;name:string;owner_name:string;department:string;kinds:string[];submitted_at:string}[];
  library:{total:number;awarded:number;recommended:number;latest_period:string|null;latest_added:number};
- leaderboard:{owner_name:string;department:string;department_path:string;submitted:number;awarded:number}[]};
+ leaderboard:{owner_name:string;department:string;department_path:string;submitted:number;awarded:number}[];center_sizes?:Record<string,number>};
 export type AirMine={period:AirPeriod|null;current:AirSubmission[];past:{period:AirPeriod;items:AirSubmission[]}[]};
 type ApiCase={id:string;code:string;period_id:string;name:string;owner_name:string;department:string;department_path:string;reuse_scope:string;main_kind:string;sub_kinds:string[];
  tier:number|null;recommended:boolean;share_order:number|null;before_text:string;after_text:string;effect_text:string;pictures:{id:string;label:string}[];

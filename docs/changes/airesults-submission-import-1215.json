@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "AI成果共享：新增 airesults-import-submissions，把征集中这期在别处收到的提报导入；导入的提报在本人开通账号后自动归到其名下；已提交的提报只禁止清空已填项。另按设计预览补齐页面：WebP 等截图按图片识别；分享 PPT 在页内抽屉逐页预览，上传只放在期次设置的共享会名单里；去掉卡片和详情里的候补标记、提报管理多出的复用范围面板；排行榜中心按通讯录分组，公司下直接挂的总经办、财务部、人事行政部、采购部、IT部合成职能中心，参与部门显示 x/y。概览结构各阶段固定，下方获奖名单与案例分享始终是最近一个已公布期次；案例分享只显示已上传 PPT 的成果，一份都没有时显示「敬请期待」。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/airesults.py",
+    "api/cli.py",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsCases.tsx",
+    "src/workbenches/airesultsData.ts",
+    "src/workbenches/airesultsManage.tsx",
+    "src/workbenches/airesultsOverview.tsx",
+    "src/workbenches/airesultsDeck.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/AiresultsWorkbench.tsx"
+  ],
+  "permissions": "不变。导入只能在服务器上用命令执行；自动归属只认本人账号绑定的企业微信成员号，且只认领还没挂账号的提报。",
+  "data": "不加迁移。导入写 airesults_submissions、airesults_attachments，附件存 <data_dir>/ai-results/；归属只更新 owner_user_id。已有的 .webp 附件 content_type 需在部署时改为 image/webp（先备份）。",
+  "lifecycle": "导入要求期次在征集中；导入的提报按已提交记，截止前本人可改、可撤回。",
+  "exits": "期次不存在或不在征集中时拒绝；附件缺失或格式不对时整批不写入。",
+  "compatibility": "原有提报的修改规则只放宽一处：已提交且本来缺项的，可以先改其他字段。",
+  "recovery": "回退到上一版本即可；已导入的提报可由管理员按编号删除，或本人撤回后删除。",
+  "verification": {
+    "api": [
+      "tests/test_airesults.py::test_import_submissions_into_open_period",
+      "tests/test_airesults.py::test_imported_submissions_follow_member_to_new_account",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission",
+      "tests/test_airesults.py::test_functional_departments_form_one_center",
+      "tests/test_airesults.py::test_notifications_followups_and_coverage",
+      "tests/test_airesults.py::test_submission_lifecycle"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "member-lands-on-form-saves-draft-and-submits",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

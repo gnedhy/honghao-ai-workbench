@@ -63,6 +63,10 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
     airesults.add_argument("package", type=Path, help="导入包 JSON")
     airesults.add_argument("--pictures", type=Path, required=True, help="截图所在目录")
     airesults.add_argument("--apply", action="store_true")
+    submissions = subcommands.add_parser("airesults-import-submissions", help="把征集中这期在别处收到的提报导入；默认只预检")
+    submissions.add_argument("package", type=Path, help="导入包 JSON")
+    submissions.add_argument("--files", type=Path, required=True, help="附件所在目录")
+    submissions.add_argument("--apply", action="store_true")
     serve = subcommands.add_parser("serve", help="启动正式单机服务")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", default=8000, type=int)
@@ -163,6 +167,14 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
             from api.airesults import AiResultsStore
             result = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir).import_period(
                 json.loads(args.package.read_text(encoding="utf-8")), args.pictures, apply=args.apply)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            if not args.apply:
+                print("以上为预检，未写入数据；确认后加 --apply 执行。")
+            return 0
+        if args.command == "airesults-import-submissions":
+            from api.airesults import AiResultsStore
+            result = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir).import_submissions(
+                json.loads(args.package.read_text(encoding="utf-8")), args.files, apply=args.apply)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             if not args.apply:
                 print("以上为预检，未写入数据；确认后加 --apply 执行。")

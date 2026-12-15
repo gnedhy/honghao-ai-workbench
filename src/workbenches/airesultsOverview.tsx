@@ -34,8 +34,13 @@ export const DIMS=(period?:string)=>{const list=casesOf(period).filter(c=>c.rubr
  list.forEach(c=>c.rubric.forEach(r=>{const x=r.match(/^(.*) (\d+(?:\.\d+)?)\/(\d+)$/);if(x){const v=m.get(x[1])??[0,+x[3]];v[0]+=+x[2]/list.length;m.set(x[1],v);}}));
  return [...m].map(([k,[avg,max]])=>({k,avg,max,pct:max?avg/max:0}));};
 /** 中心：部门路径的第一段；路径为空时用部门自己。 */
-// 路径是「公司 / 中心 / 部门」：中心取第二段；只有一段或没有路径时用部门自己
-export const centerOf=(path:string,dept:string)=>{const parts=path.split(' / ').map(part=>part.trim()).filter(Boolean);return parts[1]||parts[0]||dept||'未填部门';};
+// 路径是「公司 / 中心 / 部门」：中心取第二段；只有一段或没有路径时用部门自己。
+// 公司下直接挂的职能部门合成「职能中心」，名单与后端 FUNCTION_DEPARTMENTS 一致
+const FUNCTION_DEPTS=['总经办','财务部','人事行政部','采购部','IT部'];
+const pathParts=(path:string)=>path.split(' / ').map(part=>part.trim()).filter(Boolean);
+export const centerOf=(path:string,dept:string)=>{const parts=pathParts(path),top=parts[1]||parts[0]||dept||'未填部门';return FUNCTION_DEPTS.includes(top)?'职能中心':top;};
+/** 中心下的部门：职能中心按职能部门本身算，其余中心取路径第三段。 */
+const unitOf=(path:string,dept:string)=>{const parts=pathParts(path);return (FUNCTION_DEPTS.includes(parts[1])?parts[1]:parts[2])||dept||'未填部门';};
 /** 部门 → 中心，取自榜单和案例库里出现过的部门。 */
 export const CENTER_OF=():Record<string,string>=>{const m:Record<string,string>={};const air=getAir();
  air.overview.leaderboard.forEach(r=>{if(r.department)m[r.department]=centerOf(r.department_path,r.department);});
@@ -50,12 +55,12 @@ export function SinceStart(){
 }
 
 /* ---------- 排行榜：中心／部门／个人；可按提报数或获奖数排，另一项作为名称后的小标记 ---------- */
-export type Entry={owner:string;dept:string;center:string;n:number;won:number};
+export type Entry={owner:string;dept:string;center:string;unit?:string;n:number;won:number};
 export type BoardRow={key:string;rank:number;name:string;sub?:string;n:number;won:number;depts:Set<string>};
 export type BoardSort='提报'|'获奖';
 export function rankBy(list:Entry[],key:(e:Entry)=>string,sort:BoardSort,name:(e:Entry)=>string=key,sub?:(e:Entry)=>string):BoardRow[]{
  const m=new Map<string,BoardRow>();
- list.forEach(e=>{const k=key(e);const r=m.get(k)??{key:k,rank:0,name:name(e),sub:sub?.(e),n:0,won:0,depts:new Set<string>()};r.n+=e.n;r.won+=e.won;r.depts.add(e.dept);m.set(k,r);});
+ list.forEach(e=>{const k=key(e);const r=m.get(k)??{key:k,rank:0,name:name(e),sub:sub?.(e),n:0,won:0,depts:new Set<string>()};r.n+=e.n;r.won+=e.won;r.depts.add(e.unit??e.dept);m.set(k,r);});
  const v=(r:BoardRow)=>sort==='提报'?r.n:r.won;
  // 按获奖时只列有获奖的；次序先看主口径，再看另一项
  const rows=[...m.values()].filter(r=>v(r)>0).sort((a,b)=>v(b)-v(a)||(sort==='提报'?b.won-a.won:b.n-a.n)||a.name.localeCompare(b.name,'zh'));
@@ -64,15 +69,15 @@ export function rankBy(list:Entry[],key:(e:Entry)=>string,sort:BoardSort,name:(e
  return rows;
 }
 export function Leaderboard(){
- const air=useAir();
+ const air=useAir(), sizes=air.overview.center_sizes;
  // ''＝历史累计（接口给的榜单）；选了已公布的期次时按该期入库成果统计
  const [picked,setRange]=useState('');
  const [sort,setSort]=useState<BoardSort>('提报');
  const byWon=sort==='获奖';
  const period=air.casePeriods.find(p=>p.id===picked)??null, range=period?.id??'';
  const dept=(d:string)=>d||'未填部门';
- const list:Entry[]=period?air.cases.filter(c=>c.period===period.id).map(c=>({owner:c.owner,dept:dept(c.dept),center:centerOf(c.deptPath,c.dept),n:1,won:c.tier?1:0}))
-  :air.overview.leaderboard.map(r=>({owner:r.owner_name,dept:dept(r.department),center:centerOf(r.department_path,r.department),n:r.submitted,won:r.awarded}));
+ const list:Entry[]=period?air.cases.filter(c=>c.period===period.id).map(c=>({owner:c.owner,dept:dept(c.dept),center:centerOf(c.deptPath,c.dept),unit:unitOf(c.deptPath,c.dept),n:1,won:c.tier?1:0}))
+  :air.overview.leaderboard.map(r=>({owner:r.owner_name,dept:dept(r.department),center:centerOf(r.department_path,r.department),unit:unitOf(r.department_path,r.department),n:r.submitted,won:r.awarded}));
  const boards:[string,BoardRow[]][]=[['中心',rankBy(list,e=>e.center,sort)],['部门',rankBy(list,e=>e.dept,sort)],['个人',rankBy(list,e=>e.owner+'|'+e.dept,sort,e=>e.owner,e=>e.dept)]];
  const metric=byWon?'按获奖数':'按提报数';
  const none=boards.every(([,rows])=>!rows.length);
@@ -90,7 +95,7 @@ export function Leaderboard(){
      :r.won>0&&<span className="air-board__won" title={'获奖 '+r.won+' 项'}><Trophy size={14} strokeWidth={1.75} aria-hidden="true"/><span className="num">{r.won}</span><span className="sr-only">项获奖</span></span>}</span>
     <span className="num air-board__n" title={(byWon?'获奖 ':'提报 ')+(byWon?r.won:r.n)+' 项'}>{byWon?r.won:r.n}</span>
     {/* 中心多一行参与部门数：中心行数少，行高拉开后三栏底部对齐 */}
-    {title==='中心'&&<span className="air-board__meta">参与部门 <span className="num">{r.depts.size}</span></span>}
+    {title==='中心'&&<span className="air-board__meta">参与部门 <span className="num">{r.depts.size}/{Math.max(sizes?.[r.name]??0,r.depts.size)}</span></span>}
     <div className="air-bar air-board__bar" aria-hidden="true"><i style={{width:`${(byWon?r.won:r.n)/max*100}%`}}/></div>
    </li>)}</ol>
   </section>;})}</div>}
@@ -402,18 +407,21 @@ export function ShareMeta({period,items}:{period:AirPeriod;items:Case[]}){
  </span>;
 }
 
-/** 某一期的结果：获奖名单 + 案例分享。没有获奖或没有现场分享时，对应面板不显示。 */
+/** 某一期的结果：获奖名单 + 案例分享。没有获奖时不显示获奖名单；分享成果要上传了 PPT 才出现，一份都没有时显示「敬请期待」。 */
 export function PeriodResults({period,reviewer,onOpen,onAwards,onShares}:{period:AirPeriod;reviewer:boolean;onOpen:(c:Case)=>void;onAwards:()=>void;onShares:()=>void}){
  const own=useAir().cases.filter(c=>c.period===period.id);
  const items=own.filter(c=>c.tier).sort((a,b)=>a.awardOrder-b.awardOrder);
- const shared=own.filter(c=>c.shareOrder!=null).sort((a,b)=>a.shareOrder!-b.shareOrder!);
- const done=period.share.done, name=fullLabel(period);
+ const shared=own.filter(c=>c.shareOrder!=null&&c.decks.length>0).sort((a,b)=>a.shareOrder!-b.shareOrder!);
+ const {at,place,done}=period.share, name=fullLabel(period), when=at?cnParts(at):null;
  return <>
   {items.length>0&&<Panel title="获奖名单" eyebrow={<>{name} · 获奖 <span className="num">{items.length}</span> 项 · <span className="num">{new Set(items.flatMap(c=>c.owner.split('、'))).size}</span> 人</>} meta={<button type="button" className="air-link air-panel__link" onClick={onAwards}>全部获奖<ChevronRight size={16} strokeWidth={1.75}/></button>}>
    <AwardStage key={period.id} items={items} reviewer={reviewer} onOpen={onOpen}/>
   </Panel>}
-  {shared.length>0&&<Panel title={done?'案例分享':'案例分享预告'} eyebrow={<>{name} · {done?'共享会已举行':period.share.at?'共享会即将举行':'共享会时间待定'}</>} meta={<button type="button" className="air-link air-panel__link" onClick={onShares}>全部分享<ChevronRight size={16} strokeWidth={1.75}/></button>}>
+  {shared.length>0?<Panel title="案例分享" eyebrow={<>{name} · {done?'共享会已举行':'共享会即将举行'}</>} meta={<button type="button" className="air-link air-panel__link" onClick={onShares}>全部分享<ChevronRight size={16} strokeWidth={1.75}/></button>}>
    <ShareCarousel items={shared} shareDone={done} onOpen={onOpen} meta={<ShareMeta period={period} items={shared}/>}/>
+  </Panel>
+  :<Panel title="案例分享" eyebrow={<>{name} · {when?<>共享会 <span className="num">{when.m}</span> 月 <span className="num">{when.d}</span> 日 <span className="num">{when.time}</span>{place?' · '+place:''}</>:'共享会时间待定'}</>}>
+   <EmptyState icon={Presentation} title="敬请期待">共享会后分享人上传 PPT，这里会展示分享内容。</EmptyState>
   </Panel>}
  </>;
 }
@@ -452,9 +460,7 @@ export function Overview({role,stage,onGo,onOpen,onAwards,onShares}:{role:Role;s
    <div className="air-strip__action">{action}</div>
   </section>
 
-  {published
-   ?results
-   :<div className="air-dash__row">
+  <div className="air-dash__row">
     <Panel title="成果数量" eyebrow={chosen?`${fullLabel(chosen)} · 逐日累计`:<SinceStart/>} meta={<div className="air-range" role="group" aria-label="统计范围">
      <button type="button" className={!range?'is-active':''} aria-pressed={!range} onClick={()=>setRange('')}>历史累计</button>
      {choices.length>0&&<WorkbenchOptionMenu className={'air-range__menu'+(range?' is-active':'')} label="选择期次" value={range} options={choices.map(p=>({value:p.id,label:p.label}))} onSelect={setRange} display={chosen?chosen.label:'期次'}/>}
@@ -470,12 +476,12 @@ export function Overview({role,stage,onGo,onOpen,onAwards,onShares}:{role:Role;s
        return <li key={item.id}><span className="num">{shortTime(item.submitted_at,false)}</span><span><strong>{item.name}</strong><small>{[item.department,item.owner_name].filter(Boolean).join(' · ')}</small></span>{kind&&<span className="air-feed__type" title="成果类型（提报人填写）">{kind}</span>}</li>;})}</ul>
       :<EmptyState icon={Inbox} title={period?'本期还没有提报':'还没有期次'} compact>{period?(open?'提交后会出现在这里。':undefined):(reviewer?'到「提报管理 → 期次设置」新建一期。':'期次开放后可以在这里看到最新提报。')}</EmptyState>}
     </Panel>
-   </div>}
+   </div>
 
   <Leaderboard/>
 
-  {/* 本期公布前回顾最近一个已公布的期次；公布后上面已是本期获奖，往期去案例库按期次看 */}
-  {!published&&results}
+  {/* 页面结构各阶段一致：下方固定是最近一个已公布期次的结果，本期公布后才换成本期 */}
+  {results}
  </div>;
 }
 
