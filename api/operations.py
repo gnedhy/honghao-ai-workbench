@@ -684,7 +684,7 @@ def _validate_local_file(path: Path, root: Path) -> None:
 def _snapshot_sources(settings: Settings) -> list[Path]:
     files = [settings.data_dir / name for name in ('environment', 'runtime-config.json', 'workbench-runtime-config.json')
              if (settings.data_dir / name).is_file()]
-    for directory in ('knowledge', 'controlled-work/procurement-sources', 'controlled-work/instructions', 'controlled-work/native', 'controlled-work/workspace-files', 'private-ai-credentials'):
+    for directory in ('knowledge', 'controlled-work/procurement-sources', 'controlled-work/instructions', 'controlled-work/native', 'controlled-work/workspace-files', 'private-ai-credentials', 'ai-results'):
         root = settings.data_dir / directory
         if root.is_symlink() or root.is_junction():
             raise ValueError('快照来源不能是链接')
@@ -722,6 +722,8 @@ def _allowed_snapshot_path(path: Path) -> bool:
         from api.raster_images import FORMATS
         return path.stem == 'content' and path.suffix in ('.txt','.md','.csv','.pdf','.docx','.xlsx','.html',*FORMATS)
     if re.fullmatch(r'private-ai-credentials/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.key',path.as_posix()):
+        return True
+    if re.fullmatch(r'ai-results/[0-9a-f-]{36}/[0-9a-f-]{36}',path.as_posix()):
         return True
     if path.as_posix() in {DATABASE_NAME, 'environment', 'runtime-config.json', 'workbench-runtime-config.json'}:
         return True

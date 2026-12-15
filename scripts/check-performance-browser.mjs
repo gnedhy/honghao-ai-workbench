@@ -31,12 +31,36 @@ async function mount(){
   }else if(kind==='research'){
     const {ResearchWorkbench}=await import('../../../src/workbenches/ResearchWorkbench');
     root.render(h(ResearchWorkbench,{accessLevel:2,userId:'performance-fixture',view:'full',page:'products',onPageChange:noop,onEnter:noop}));
+  }else if(kind==='airesults'){
+    const {AiresultsWorkbench}=await import('../../../src/workbenches/AiresultsWorkbench');
+    root.render(h(AiresultsWorkbench,{accessLevel:2,currentUser:{id:'performance-fixture'},view:'full',page:'cases',onPageChange:noop,onEnter:noop}));
   }else{
     const {SalesProductPicker}=await import('../../../src/workbenches/SalesProductPicker');
     root.render(h(Picker,{component:SalesProductPicker}));
   }
 }
 void mount();`);
+
+// AI成果共享：一期已发布的案例库，全部成果一次读回，搜索在页面内完成。
+const airKinds = { skill: '技能', automation: '自动化／工作流', app: '应用／系统', knowledge: '知识库', agent: '智能体' };
+const airPeriod = { id: '2026-11', label: '11 月期', year: 2026, stage: 'published', opens_at: '2026-10-31T16:00:00+00:00', closes_at: '2026-11-20T15:59:00+00:00', soon_days: 3, closed_tip: '', closing_soon: false,
+  review_started_at: '2026-11-24T01:12:00+00:00', published_at: '2026-11-27T03:12:00+00:00', notify: { open: false, remind: false, publish: false }, notify_sent: { open: null, remind: null, publish: null }, share: { at: null, place: '', done: false } };
+const airCases = Array.from({ length: policy.fixture.airesultsCases }, (_, i) => {
+  const code = 'C' + String(i).padStart(5, '0');
+  return { id: 'case-' + i, code: '2026-11-' + String(i + 1).padStart(3, '0'), period_id: airPeriod.id, name: '合成成果 ' + code, owner_name: '合成提报人', department: '合成部门', department_path: '合成中心 / 合成部门',
+    reuse_scope: 'department', main_kind: Object.keys(airKinds)[i % 5], sub_kinds: [], tier: i % 10 < 3 ? i % 10 + 1 : null, recommended: i % 7 === 0, share_order: null,
+    before_text: '原来手工整理，每次半小时', after_text: '现在自动生成，每次两分钟', effect_text: '每周省两小时', pictures: [], decks: [], rank: null,
+    problem: '原来手工整理', usage: '上传原表后自动生成', effect: '节省时间、提升效率', method_text: '固定步骤', playbook: null };
+});
+const airReplies = {
+  '/api/workbenches/airesults/state': { level: 2, period: airPeriod, kinds: airKinds, effects: ['节省时间、提升效率'], reuse_scopes: { department: '部门内其他同事使用' }, limits: { file_bytes: 20000000, files_per_role: 10, extensions: ['.png'], deck_extensions: ['.pdf'] } },
+  '/api/workbenches/airesults/periods': [airPeriod],
+  '/api/workbenches/airesults/overview': { period: airPeriod, level: 2, current: { submitted: 0, submitters: 0, departments: 0, daily: [] }, previous: null, mine: { submitted: 0, drafts: 0 }, latest: [],
+    library: { total: airCases.length, awarded: 0, recommended: 0, latest_period: airPeriod.id, latest_added: airCases.length }, leaderboard: [] },
+  '/api/workbenches/airesults/cases': { periods: [{ ...airPeriod, cases: airCases.length }], items: airCases, kinds: airKinds, tiers: { 1: '一档', 2: '二档', 3: '三档' } },
+  '/api/workbenches/airesults/submissions/mine': { period: airPeriod, current: [], past: [] },
+};
+const readyTarget = kind => kind === 'sales' ? { selector: '[data-cost-option]', count: 100 } : kind === 'airesults' ? { selector: '.air-case', count: policy.fixture.airesultsCases } : { selector: 'tbody tr', count: 50 };
 
 let server, browser;
 const metrics = {}, samples = {};
@@ -99,11 +123,12 @@ try {
           }
           const reply = {
             '/api/workbenches/procurement/preferences': { ledger_columns: ['unit','latest_price','inventory_price','change','status'], history_view: 'batches', ledger_view: 'paged', ledger_page_size: 50 },
+            ...(kind === 'airesults' ? airReplies : {}),
           }[url.pathname];
           if (request.method() !== 'GET' || !reply) { unexpected.push(url.pathname); return route.abort(); }
           return route.fulfill({ json: reply });
         });
-        await page.addInitScript(observeDOMMeasurement, { selector: kind === 'sales' ? '[data-cost-option]' : 'tbody tr', count: kind === 'sales' ? 100 : 50, property: 'perfReadyMs' });
+        await page.addInitScript(observeDOMMeasurement, { ...readyTarget(kind), property: 'perfReadyMs' });
         await page.goto(origin + '?kind=' + kind);
         assert.equal(await page.title(), 'Workbench performance fixture');
         assert.equal(new URL(page.url()).searchParams.get('kind'), kind);
@@ -175,6 +200,17 @@ try {
     filtered.push(await page.evaluate(() => window.perfFilterMs));
     await page.getByRole('button', { name: code + ' 行情优先 4.00 元每千克', exact: true }).click();
     assert.equal(await page.evaluate(() => window.perfSelected), code);
+  });
+  await scenario('airesults-case-library', 'airesults', async (page, ready, filtered) => {
+    const total = policy.fixture.airesultsCases;
+    await page.waitForFunction(count => document.querySelectorAll('.air-case').length === count, total);
+    await page.waitForFunction(() => Number.isFinite(window.perfReadyMs));
+    ready.push(await page.evaluate(() => window.perfReadyMs));
+    assert.ok((await page.locator('.air-case').first().innerText()).includes('C00000'));
+    const code = 'C' + String(total - 1).padStart(5, '0');
+    await measureFilter(page, page.getByRole('textbox', { name: '搜索成果', exact: true }), code, '.air-case', 1);
+    filtered.push(await page.evaluate(() => window.perfFilterMs));
+    assert.equal(await page.locator('.air-case').count(), 1); assert.ok((await page.locator('.air-case').innerText()).includes(code));
   });
   writeFileSync(path.join(directory, 'browser.json'), JSON.stringify({ schema: 1, kind: 'browser', browser: browser.version(), fixture: policy.fixture, metrics, samples, browserPath: 'Browser plugin not available; existing Playwright Chromium harness' }, null, 2) + '\n');
   enforceMetrics(metrics, policy, 'browser.');

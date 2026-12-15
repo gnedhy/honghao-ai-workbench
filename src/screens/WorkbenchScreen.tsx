@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2, ChevronRight, Database, FlaskConical, ShieldCh
 import { useEffect } from "react";
 import { TopBar, type ScreenChromeProps } from "../components/TopBar";
 import { WorkbenchModuleSlot } from "../workbenches/WorkbenchModuleSlot";
-import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, type ResearchPage, type SalesPage, type CurrentUser, type ProcurementPage, type WorkbenchId, type WorkbenchStatus } from "../types";
+import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, AIRESULTS_PAGE_LABELS, type ResearchPage, type SalesPage, type AiresultsPage, type CurrentUser, type ProcurementPage, type WorkbenchId, type WorkbenchStatus } from "../types";
 
 
 import {workbenches,workbenchLabels,type WorkbenchDefinition} from "../workbenchRegistry";
@@ -19,13 +19,17 @@ type WorkbenchScreenProps = ScreenChromeProps & {
   onOpenedWorkbenchIdChange: (id: WorkbenchId | null) => void;
   salesPage: SalesPage;
   onSalesPageChange: (page: SalesPage) => void;
+  airesultsPage: AiresultsPage;
+  onAiresultsPageChange: (page: AiresultsPage) => void;
+  airesultsLanding?: boolean;
+  onEnterWorkbench: (id: WorkbenchId | null) => void;
   researchPage: ResearchPage;
   onResearchPageChange: (page: ResearchPage) => void;
   procurementPage: ProcurementPage;
   onProcurementPageChange: (page: ProcurementPage) => void;
 };
 
-export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, procurementPage, onProcurementPageChange, salesPage, onSalesPageChange, researchPage, onResearchPageChange, ...chrome }: WorkbenchScreenProps) {
+export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, procurementPage, onProcurementPageChange, salesPage, onSalesPageChange, airesultsPage, onAiresultsPageChange, airesultsLanding, onEnterWorkbench, researchPage, onResearchPageChange, ...chrome }: WorkbenchScreenProps) {
   const modes = new Map(statuses.map((status) => [status.id, status.mode]));
   const visibleWorkbenches = dataState === "ready"
     ? workbenches.filter((item) => {
@@ -43,15 +47,37 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
     ? "正在读取模块状态"
     : dataState === "error"
       ? "模块状态暂不可用"
-      : `${visibleWorkbenches.length} 个工作台`;
+      : `${modes.get("airesults") === "active" ? visibleWorkbenches.filter(item => modes.get(item.id) === "active").length : visibleWorkbenches.length} 个工作台`;
 
   const opened=openedWorkbenchId===selected?.id && dataState==="ready" && modes.get(selected.id)==="active"?openedWorkbenchId:null;
   const procurementOpen = opened === "procurement";
+  // AI成果共享启用后，工作台首页改为每个工作台一张卡片（docs/business/AI成果共享.md「工作台首页卡片」），AI成果共享排最前。
+  const cardHome = !opened && modes.get("airesults") === "active" && visibleWorkbenches.some(item => item.id === "airesults");
+  // 卡片首页只放已启用的工作台；功能原型不再出现。
+  const cards = cardHome ? visibleWorkbenches.filter(item => modes.get(item.id) === "active").sort((a, b) => Number(b.id === "airesults") - Number(a.id === "airesults")) : [];
+  const slot = (item: WorkbenchDefinition, view: "preview" | "full", onEnter: () => void) => <WorkbenchModuleSlot
+    workbenchId={item.id}
+    title={item.title}
+    currentUser={currentUser}
+    view={view}
+    salesPage={salesPage}
+    onSalesPageChange={onSalesPageChange}
+    airesultsPage={airesultsPage}
+    onAiresultsPageChange={onAiresultsPageChange}
+    airesultsLanding={airesultsLanding}
+    researchPage={researchPage}
+    onResearchPageChange={onResearchPageChange}
+    procurementPage={procurementPage}
+    onProcurementPageChange={onProcurementPageChange}
+    onEnter={onEnter}
+  />;
 
   return (
     <main className="app-main">
-      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" title="返回工作台首页" onClick={() => onOpenedWorkbenchIdChange(null)}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : subtitle} tabs={null} contextEnabled={false} />
-      <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
+      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" title="返回工作台首页" onClick={() => { /* 工作台内还有下一级（如申报表）时由它先处理返回 */ if (window.dispatchEvent(new Event("workbench-back", { cancelable: true }))) onOpenedWorkbenchIdChange(null); }}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : opened === "airesults" ? AIRESULTS_PAGE_LABELS[airesultsPage] : subtitle} tabs={null} contextEnabled={false} />
+      {cardHome ? <section className="workspace-layout workspace-layout--workbench is-card-home"><div className="workbench-cards">
+        {cards.map(item => <div className="workbench-cards__item" key={item.id}>{slot(item, "preview", () => onEnterWorkbench(item.id))}</div>)}
+      </div></section> : <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
         {!opened && <aside className="workspace-list-panel workbench-index">
           <div className="workbench-list" role="list" aria-label="工作台">
             {dataState === "loading" && <WorkbenchState title="正在载入工作台" detail="正在确认各职能模块的运行状态。" />}
@@ -82,21 +108,9 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
         {dataState === "loading" ? <WorkbenchLoading /> : dataState !== "ready" || !selected
           ? <article className="workbench-detail workspace-detail-empty"><ShieldCheck size={20} /><strong>工作台未加载</strong></article>
           : modes.get(selected.id) === "active"
-            ? <WorkbenchModuleSlot
-                workbenchId={selected.id}
-                title={selected.title}
-                currentUser={currentUser}
-                view={openedWorkbenchId === selected.id ? "full" : "preview"}
-                salesPage={salesPage}
-                onSalesPageChange={onSalesPageChange}
-                researchPage={researchPage}
-                onResearchPageChange={onResearchPageChange}
-                procurementPage={procurementPage}
-                onProcurementPageChange={onProcurementPageChange}
-                onEnter={() => onOpenedWorkbenchIdChange(selected.id)}
-              />
+            ? slot(selected, openedWorkbenchId === selected.id ? "full" : "preview", () => onOpenedWorkbenchIdChange(selected.id))
             : <PrototypeWorkbenchDetail selected={selected} />}
-      </section>
+      </section>}
     </main>
   );
 }

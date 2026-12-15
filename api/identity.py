@@ -22,7 +22,7 @@ INITIAL_ACCOUNT_PASSWORD = "123456"
 
 SCOPE_ACCESS_LEVELS = (2, 3, 4)
 AI_SCOPES = ("tasks", "library", "plugins", "skills", "mcp", "crm", "mes")
-SCOPE_IDS = ("management", "procurement", "research", "sales", "knowledge", *AI_SCOPES)
+SCOPE_IDS = ("management", "procurement", "research", "sales", "airesults", "knowledge", *AI_SCOPES)
 
 SYSTEM_ROLES: tuple[tuple[str, str], ...] = (
     (SYSTEM_ADMIN_ROLE_ID, "系统管理员"),

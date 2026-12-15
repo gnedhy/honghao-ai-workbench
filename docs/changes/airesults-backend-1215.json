@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "新增 AI成果共享 工作台：后端的期次、提报、附件、案例库、提报管理导出和整期导入，以及前端的概览、案例库、我的提报（申报表）、提报管理四个页面；提报链接 /?go=ai-results-submit 直接落在申报表。新成员默认带提报人权限。工作台默认关闭，由系统管理员在设置里启用。",
+  "modules": [
+    "airesults",
+    "management"
+  ],
+  "files": [
+    "api/airesults.py",
+    "api/authorization.py",
+    "api/cli.py",
+    "api/identity.py",
+    "api/main.py",
+    "api/operations.py",
+    "api/settings.py",
+    "api/wecom.py",
+    "api/workbenches.py",
+    "api/migrations/postgresql/0059_airesults.sql",
+    "src/types.ts",
+    "src/workbenchRegistry.ts",
+    "src/moduleAccess.ts",
+    "src/chat/WorkInspector.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/App.tsx",
+    "src/components/Sidebar.tsx",
+    "src/screens/WorkbenchScreen.tsx",
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/workbenches/AiresultsWorkbench.tsx",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsCases.tsx",
+    "src/workbenches/airesultsCommon.tsx",
+    "src/workbenches/airesultsData.ts",
+    "src/workbenches/airesultsManage.tsx",
+    "src/workbenches/airesultsOverview.tsx",
+    "src/workbenches/airesultsPlaybook.ts",
+    "src/workbenches/airesultsSubmit.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/screens/WorkbenchScreen.tsx",
+    "src/components/Sidebar.tsx",
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/workbenches/AiresultsWorkbench.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/ProfileDialog.tsx"
+  ],
+  "permissions": "新增授权范围 airesults：查看为提报人，编辑为评审人，管理为管理员。从企业微信新开通的账号默认带 airesults 查看级。提报人可写自己的提报，其余写操作按级别在接口内检查。侧栏的「提报管理」只对评审人和管理员显示。",
+  "data": "迁移 0059 新增 airesults_periods、airesults_submissions、airesults_attachments、airesults_results、airesults_reminders，并放宽按账号停用工作台的取值约束。附件存 <data_dir>/ai-results/，纳入数据快照。",
+  "lifecycle": "期次阶段由开放、截止时间和评审、发布动作决定；提报在征集期内可建、改、提交、撤回，截止后只读；发布后进入案例库且不能撤回。申报表的填写在点存草稿或提交时才写入，写入后页面重新读取整份数据。",
+  "exits": "工作台默认 off，接口返回 404、界面不出现；过期操作返回 409 并说明原因。申报表有未保存内容时点取消会先确认，保存和上传进行中按钮停用。",
+  "compatibility": "现有工作台与账号不受影响。用户接口的 scope_levels 可能出现 airesults。工作台列表多一项 airesults（off）。设置里 AI成果共享 的开关在关闭和启用之间切换，没有原型状态；其余工作台的开关不变。",
+  "recovery": "在设置里把 AI成果共享 改回关闭即停用，数据保留。程序可回退到 efc06c3；回退前撤销迁移 0059（删除 airesults_ 前缀的表、恢复停用约束、删除第 59 条迁移记录），并清理 ai-results 目录。",
+  "verification": {
+    "api": [
+      "tests/test_airesults.py::test_submission_lifecycle",
+      "tests/test_airesults.py::test_period_settings",
+      "tests/test_airesults.py::test_import_publishes_case_library",
+      "tests/test_airesults.py::test_stays_closed_until_enabled",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission",
+      "tests/test_performance_budget.py::test_critical_store_performance",
+      "tests/test_wecom_directory.py::test_admin_opens_member_account_before_first_login",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "member-lands-on-form-saves-draft-and-submits",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      },
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "manage-page-only-in-reviewer-sidebar",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      },
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "active-unregistered-stays-protected",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

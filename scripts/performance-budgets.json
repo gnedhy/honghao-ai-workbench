@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "fixture": {"browserSamples": 5, "apiSamples": 9, "cpuSlowdown": 4, "procurementRows": 2000, "researchRows": 500, "salesProducts": 2000, "apiProducts": 200, "apiMaterials": 2000, "apiHistoryPerProduct": 20, "apiFormulaLines": 12, "apiCalculatorPanels": 12},
+  "fixture": {"browserSamples": 5, "apiSamples": 9, "cpuSlowdown": 4, "procurementRows": 2000, "researchRows": 500, "salesProducts": 2000, "apiProducts": 200, "apiMaterials": 2000, "apiHistoryPerProduct": 20, "apiFormulaLines": 12, "apiCalculatorPanels": 12, "airesultsCases": 200},
   "paginationModules": ["procurement", "research"],
   "apiProfiles": {
     "procurementOverview": {"module":"procurement", "test":"tests/test_performance_budget.py::test_critical_store_performance"},
@@ -8,7 +8,8 @@
     "salesCatalog": {"module":"sales", "test":"tests/test_performance_budget.py::test_critical_store_performance"},
     "calculator": {"module":"sales", "test":"tests/test_performance_budget.py::test_critical_store_performance"},
     "researchExport": {"module":"research", "test":"tests/test_performance_budget.py::test_critical_store_performance"},
-    "researchRecalculation": {"module":"research", "test":"tests/test_performance_budget.py::test_critical_store_performance"}
+    "researchRecalculation": {"module":"research", "test":"tests/test_performance_budget.py::test_critical_store_performance"},
+    "airesultsCases": {"module":"airesults", "test":"tests/test_performance_budget.py::test_critical_store_performance"}
   },
   "warnings": {
     "bundle.initialJsKiB": 180,
@@ -24,6 +25,7 @@
     "bundle.procurement.incrementalJsKiB": 180,
     "bundle.research.incrementalJsKiB": 170,
     "bundle.sales.incrementalJsKiB": 160,
+    "bundle.airesults.incrementalJsKiB": 20,
     "browser.procurement.readyMedianMs": 1500, "browser.procurement.readyMaxMs": 3000,
     "browser.procurement.filterMedianMs": 150, "browser.procurement.filterMaxMs": 400, "browser.procurement.requests": 4,
     "browser.procurement.pageMedianMs": 150, "browser.procurement.pageMaxMs": 400,
@@ -32,11 +34,14 @@
     "browser.research.pageMedianMs": 150, "browser.research.pageMaxMs": 400,
     "browser.sales.readyMedianMs": 2000, "browser.sales.readyMaxMs": 4000,
     "browser.sales.filterMedianMs": 250, "browser.sales.filterMaxMs": 600, "browser.sales.requests": 3,
+    "browser.airesults.readyMedianMs": 1500, "browser.airesults.readyMaxMs": 3000,
+    "browser.airesults.filterMedianMs": 150, "browser.airesults.filterMaxMs": 400, "browser.airesults.requests": 5,
     "api.procurementOverview.medianMs": 500, "api.procurementOverview.maxMs": 1200, "api.procurementOverview.sqlCalls": 35,
     "api.researchListing.medianMs": 500, "api.researchListing.maxMs": 1200, "api.researchListing.sqlCalls": 606,
     "api.salesCatalog.medianMs": 500, "api.salesCatalog.maxMs": 1200, "api.salesCatalog.sqlCalls": 208,
     "api.calculator.medianMs": 500, "api.calculator.maxMs": 1200, "api.calculator.sqlCalls": 208,
     "api.researchExport.medianMs": 5000, "api.researchExport.maxMs": 10000, "api.researchExport.sqlCalls": 806,
-    "api.researchRecalculation.medianMs": 1000, "api.researchRecalculation.maxMs": 2500, "api.researchRecalculation.sqlCalls": 411
+    "api.researchRecalculation.medianMs": 1000, "api.researchRecalculation.maxMs": 2500, "api.researchRecalculation.sqlCalls": 411,
+    "api.airesultsCases.medianMs": 500, "api.airesultsCases.maxMs": 1200, "api.airesultsCases.sqlCalls": 12
   }
 }

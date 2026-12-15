@@ -186,5 +186,11 @@
       ]
     ],
     "owner": "销售经理"
+  },
+  "airesults": {
+    "metrics": [],
+    "columns": [],
+    "rows": [],
+    "owner": "AI小组"
   }
 }

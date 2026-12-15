@@ -13,7 +13,7 @@ from api.modules import (
 )
 
 
-WorkbenchId = Literal["management", "procurement", "research", "sales"]
+WorkbenchId = Literal["management", "procurement", "research", "sales", "airesults"]
 WorkbenchMode = Literal["prototype", "active", "off"]
 WORKBENCH_MODES: tuple[WorkbenchMode, ...] = ("prototype", "active", "off")
 
@@ -22,18 +22,20 @@ WORKBENCH_IDS: tuple[WorkbenchId, ...] = (
     "procurement",
     "research",
     "sales",
+    "airesults",
 )
 
 
 def default_workbench_modes() -> dict[WorkbenchId, WorkbenchMode]:
-    return {workbench_id: "prototype" for workbench_id in WORKBENCH_IDS}
+    # AI成果共享没有示例页：界面上线前保持关闭，由管理员启用。
+    return {workbench_id: "off" if workbench_id == "airesults" else "prototype" for workbench_id in WORKBENCH_IDS}
 
 
 def workbench_modes_from_environment(environment: Mapping[str, str]) -> dict[WorkbenchId, WorkbenchMode]:
     modes = default_workbench_modes()
     for workbench_id in WORKBENCH_IDS:
         variable_name = f"HONGHAO_WORKBENCH_{workbench_id.upper()}_MODE"
-        configured_mode = environment.get(variable_name, "prototype")
+        configured_mode = environment.get(variable_name, modes[workbench_id])
         if configured_mode not in WORKBENCH_MODES:
             raise ValueError(f"{variable_name} must be prototype, active, or off")
         modes[workbench_id] = configured_mode

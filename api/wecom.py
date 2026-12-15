@@ -206,6 +206,17 @@ class WeComClient:
             return None
         return content, kind
 
+    def send_text(self, userids: list[str] | None, content: str) -> list[str]:
+        """发应用文本消息；userids 为 None 时发给应用可见范围内的全员。返回企业微信没能送达的 userid。"""
+        invalid: list[str] = []
+        batches = [None] if userids is None else [userids[start:start + 1000] for start in range(0, len(userids), 1000)]
+        for batch in batches:
+            data = self.call("POST", "/cgi-bin/message/send", body={
+                "touser": "@all" if batch is None else "|".join(batch), "msgtype": "text",
+                "agentid": int(self.config.agent_id), "text": {"content": content}})
+            invalid += [value for value in str(data.get("invaliduser") or "").split("|") if value]
+        return invalid
+
     def member(self, userid: str) -> dict[str, Any]:
         return _member(self.call("GET", "/cgi-bin/user/get", {"userid": userid}))
 
@@ -438,7 +449,7 @@ class DirectoryStore:
     # ---- 登录 ----
 
     def account_for_login(self, userid: str) -> dict[str, Any]:
-        """成员登录对应的账号；第一次进入时自动开通，只带通讯录里的姓名和部门，不带任何授权。"""
+        """成员登录对应的账号；第一次进入时自动开通，带通讯录里的姓名和部门，只有 AI成果共享 的提报人权限。"""
         if self.client is None:
             raise WeComError("还没有配置企业微信")
         with transaction(self.url) as db:
@@ -481,6 +492,8 @@ class DirectoryStore:
                     db.execute("INSERT INTO wecom_members (userid,name,department_ids,main_department_id) VALUES (%s,%s,%s,%s) ON CONFLICT (userid) DO NOTHING",
                                (userid, member["name"][:100], member["department_ids"], member["main_department_id"]))
                 self._place(db, account_id, member)
+                # 新成员默认只有 AI成果共享 的提报人权限，其余由管理员另外授予（2026-12-15 确认）。
+                db.execute("INSERT INTO identity_user_scopes (user_id, scope_id, access_level) VALUES (%s, 'airesults', 2)", (account_id,))
                 AuthorizationStore(self.url).audit("user.wecom.created", actor_user_id=account_id, target_type="account", target_id=account_id, connection=db)
         except psycopg.errors.UniqueViolation:
             # 同一成员同时打开两个页面：另一个请求已经建好账号。

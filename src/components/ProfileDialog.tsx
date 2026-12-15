@@ -9,7 +9,7 @@ import type { AIUsage, CurrentUser, PersonalProfile, WorkbenchId } from "../type
 import {AIUsageView} from './AIUsageView';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
 
-const SCOPE_NAMES: Record<string, string> = { ...aiScopes, procurement: "采购工作台", research: "研发工作台", sales: "销售工作台", management: "总经办工作台", knowledge: "资料库 · 知识" };
+const SCOPE_NAMES: Record<string, string> = { ...aiScopes, procurement: "采购工作台", research: "研发工作台", sales: "销售工作台", management: "总经办工作台", airesults: "AI成果共享", knowledge: "资料库 · 知识" };
 const LEVEL_NAMES: Record<number, string> = { 2: "查看", 3: "编辑", 4: "管理" };
 
 function PasswordInput({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
@@ -125,7 +125,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
           <SettingsGroup id="my-permissions" title="我的权限范围" description="查看功能模块与工作台的授权范围。" summary={profile.is_system_admin ? "系统管理员" : `${Object.keys(profile.scope_levels).filter(id=>!profile.disabled_workbenches?.includes(id as WorkbenchId)).length + Number(!!profile.ai_enabled)} 项已授权`}>
             <div className="personal-account-scope-heading"><span>聊天</span><span>{profile.ai_enabled ? "已授权" : "未授权"}</span></div>
             {profile.is_system_admin && <p className="personal-profile__hint">拥有系统管理权限。</p>}
-            {[{ id: "modules", title: "功能模块", scopes: ["tasks","library","knowledge"] }, {id:"plugins",title:"插件",scopes:["plugins","skills","mcp","crm","mes"]}, { id: "workbenches", title: "工作台", scopes: ["procurement", "research", "sales", "management"] }].map(group => ({ ...group, scopes: group.scopes.filter(scope => group.id === "workbenches" ? workbenchAllowed(profile,scope as WorkbenchId) : (profile.is_system_admin && !(scope in aiScopes)) || (profile.scope_levels[scope as keyof typeof profile.scope_levels] ?? 0) >= 2) })).filter(group => group.scopes.length > 0).map(group => <SettingsGroup key={group.id} id={"my-permissions-" + group.id} title={group.title} description={group.id === "workbenches" ? "查看各工作台的业务操作权限。" : "查看当前账号的授权范围。"} summary={`${group.scopes.length} 项已授权`}>
+            {[{ id: "modules", title: "功能模块", scopes: ["tasks","library","knowledge"] }, {id:"plugins",title:"插件",scopes:["plugins","skills","mcp","crm","mes"]}, { id: "workbenches", title: "工作台", scopes: ["procurement", "research", "sales", "management", "airesults"] }].map(group => ({ ...group, scopes: group.scopes.filter(scope => group.id === "workbenches" ? workbenchAllowed(profile,scope as WorkbenchId) : (profile.is_system_admin && !(scope in aiScopes)) || (profile.scope_levels[scope as keyof typeof profile.scope_levels] ?? 0) >= 2) })).filter(group => group.scopes.length > 0).map(group => <SettingsGroup key={group.id} id={"my-permissions-" + group.id} title={group.title} description={group.id === "workbenches" ? "查看各工作台的业务操作权限。" : "查看当前账号的授权范围。"} summary={`${group.scopes.length} 项已授权`}>
               {group.scopes.map(scope => <div className="personal-account-scope" key={scope}>
                 <div className="personal-account-scope-heading"><span>{scope === 'plugins' ? '插件使用权' : scope === 'crm' || scope === 'mes' ? 'MCP · '+SCOPE_NAMES[scope] : SCOPE_NAMES[scope]}</span><span>{scope in aiScopes ? "已授权" : profile.is_system_admin ? "管理" : LEVEL_NAMES[profile.scope_levels[scope as keyof typeof profile.scope_levels]!] || "未授权"}</span></div>
                 {(scope === "procurement" || scope === "research") && <div className="personal-capabilities">

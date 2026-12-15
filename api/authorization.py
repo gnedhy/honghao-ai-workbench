@@ -12,8 +12,8 @@ from api.modules import ModuleId
 
 
 AUTHORIZATION_SCHEMA_VERSION = 5
-SCOPE_IDS = ("management", "procurement", "research", "sales", "knowledge")
-WORKBENCH_SCOPE_IDS = SCOPE_IDS[:4]
+SCOPE_IDS = ("management", "procurement", "research", "sales", "airesults", "knowledge")
+WORKBENCH_SCOPE_IDS = SCOPE_IDS[:5]
 
 FIELD_CATALOG: tuple[tuple[str, str, str, str], ...] = (
     ("procurement.material_unit_price", "采购", "原料采购单价", "供应商确认后的含税采购单价"),

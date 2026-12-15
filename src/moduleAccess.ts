@@ -20,7 +20,7 @@ export function moduleAccess(user: CurrentUser, modules: ModuleStatus[]): Module
   const plugins = chat && running('plugins') && allowed('plugins');
   return {
     chat, automation:false, knowledge:running('knowledge') && (user.is_system_admin || allowed('knowledge')),
-    workbench:running('workbench') && (['procurement','research','sales','management'] as const).some(id => workbenchAllowed(user,id)),
+    workbench:running('workbench') && (['procurement','research','sales','management','airesults'] as const).some(id => workbenchAllowed(user,id)),
     tasks:running('tasks') && !!user.ai_enabled && allowed('tasks'),
     library:chat && running('library') && allowed('library'),
     plugins, skills:plugins && running('skills') && allowed('skills'),

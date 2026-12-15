@@ -57,6 +57,7 @@ from api.procurement import ProcurementStore, create_procurement_router
 from api.procurement_collaboration import capabilities
 from api.research import ResearchStore, create_research_router
 from api.sales import SalesStore, create_sales_router
+from api.airesults import AiResultsStore, create_airesults_router
 
 
 API_VERSION = "0.1.0"
@@ -150,7 +151,7 @@ class LoginRequest(BaseModel):
 
 
 AccessLevel = Literal[2, 3, 4]
-AccessScope = Literal["management", "procurement", "research", "sales", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
+AccessScope = Literal["management", "procurement", "research", "sales", "airesults", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
 
 
 class CurrentUserResponse(BaseModel):
@@ -494,6 +495,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     sales = SalesStore(runtime_settings.database_url)
     ai_runtime = CodexRuntime(runtime_settings)
     directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
+    airesults = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -527,6 +529,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
         directory_task: asyncio.Task[None] | None = None
 
+        async def run_airesults_notifications() -> None:
+            while True:
+                await asyncio.sleep(60)
+                await asyncio.to_thread(airesults.send_due_notifications)  # 自己不抛错，没发成的下一轮再试。
+
+        airesults_task: asyncio.Task[None] | None = None
+
         async def run_procurement_scheduler() -> None:
             while True:
                 await asyncio.sleep(30)
@@ -552,6 +561,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 app.state.procurement = procurement
                 if directory.config is not None:
                     directory_task = asyncio.create_task(run_directory_sync())
+                    if runtime_settings.workbench_modes["airesults"] == "active":
+                        airesults_task = asyncio.create_task(run_airesults_notifications())
                 if runtime_settings.workbench_modes["procurement"] == "active":
                     try:
                         procurement.process_scheduled()
@@ -574,10 +585,11 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             finally:
                 if getattr(app.state, 'database', None) is not None:
                     await asyncio.to_thread(ai_runtime.close)
-                if directory_task is not None:
-                    directory_task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await directory_task
+                for task in (directory_task, airesults_task):
+                    if task is not None:
+                        task.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await task
                 if research_task is not None:
                     research_task.cancel()
                     with suppress(asyncio.CancelledError):
@@ -672,6 +684,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     return JSONResponse(status_code=403, content={"detail": "当前账号未获此工作台使用权"})
             # Evaluation accepts a JSON body but only reads costs; the sales router still checks its scope.
             access_method = "GET" if request.method == "POST" and request.url.path == "/api/workbenches/sales/calculator/evaluate" else request.method
+            if request.url.path.startswith("/api/workbenches/airesults/"):
+                # 提报人只有查看级也要能提交自己的提报；每个接口在 AI成果共享 内部再按级别检查。
+                access_method = "GET"
             if user is None or not authorization.has_module_access(
                 user["is_system_admin"], user["scope_levels"], module_id, access_method, ai_enabled=user["ai_enabled"]
             ):
@@ -1689,6 +1704,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     app.include_router(create_procurement_router(procurement, authorization, runtime_settings))
     app.include_router(create_research_router(research, runtime_settings))
     app.include_router(create_sales_router(sales, runtime_settings))
+    app.include_router(create_airesults_router(airesults, runtime_settings))
     app.include_router(create_feedback_router(feedback, current_user))
     app.include_router(create_files_router(ai_runtime.files,current_user))
     app.include_router(create_mcp_router(require_system_admin, current_user))

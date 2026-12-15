@@ -22,6 +22,7 @@ def test_workbench_registry_defaults_to_prototypes(tmp_path: Path) -> None:
         {"id": "procurement", "mode": "prototype"},
         {"id": "research", "mode": "prototype"},
         {"id": "sales", "mode": "prototype"},
+        {"id": "airesults", "mode": "off"},
     ]
 
 
@@ -40,6 +41,7 @@ def test_workbench_registry_reads_independent_environment_modes(tmp_path: Path, 
         {"id": "procurement", "mode": "active"},
         {"id": "research", "mode": "prototype"},
         {"id": "sales", "mode": "off"},
+        {"id": "airesults", "mode": "off"},
     ]
 
 

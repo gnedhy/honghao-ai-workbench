@@ -123,7 +123,7 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
             created = member.get("/api/me").json()
             assert (created["display_name"], created["department"]) == ("张晓英", "研发部")
             assert store.get_user(created["id"])["source"] == "wecom"
-            assert created["scope_levels"] == {} and not created["ai_enabled"] and not created["is_system_admin"]
+            assert created["scope_levels"] == {"airesults": 2} and not created["ai_enabled"] and not created["is_system_admin"]
             assert member.get("/api/users").status_code == 403
             assert member.post("/api/login", json={"username": created["username"], "password": "123456"}).status_code == 401
             again = wecom_login(member, fake, "zhang")
@@ -183,7 +183,7 @@ def test_admin_opens_member_account_before_first_login(tmp_path, fake):
         client.post("/api/admin/directory/sync", json={})
         opened = client.post("/api/admin/directory/members/early/account", json={})
         assert opened.status_code == 201 and opened.json()["source"] == "wecom" and opened.json()["wecom_userid"] == "early"
-        assert opened.json()["scope_levels"] == {} and not opened.json()["is_system_admin"]
+        assert opened.json()["scope_levels"] == {"airesults": 2} and not opened.json()["is_system_admin"]
         assert client.post("/api/admin/directory/members/early/account", json={}).status_code == 409
         assert client.post("/api/admin/directory/members/ghost/account", json={}).status_code == 409
         # 本人之后从企业微信进入，登录到同一个账号。

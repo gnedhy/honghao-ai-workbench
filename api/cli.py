@@ -59,6 +59,10 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
     retain = subcommands.add_parser("accounts-retain", help="只保留指定账号，其余停用并清空手工部门；默认只预检")
     retain.add_argument("--keep", action="append", required=True, help="要保留的账号名或姓名，可重复")
     retain.add_argument("--apply", action="store_true")
+    airesults = subcommands.add_parser("airesults-import", help="把线下评审完的一期 AI成果 整期导入；默认只预检")
+    airesults.add_argument("package", type=Path, help="导入包 JSON")
+    airesults.add_argument("--pictures", type=Path, required=True, help="截图所在目录")
+    airesults.add_argument("--apply", action="store_true")
     serve = subcommands.add_parser("serve", help="启动正式单机服务")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", default=8000, type=int)
@@ -151,6 +155,14 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
             from api.identity import IdentityStore as _Identities
             from api.wecom import DirectoryStore
             result = DirectoryStore(runtime_settings.database_url, None, _Identities(runtime_settings.database_url)).retain_only(args.keep, apply=args.apply)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            if not args.apply:
+                print("以上为预检，未写入数据；确认后加 --apply 执行。")
+            return 0
+        if args.command == "airesults-import":
+            from api.airesults import AiResultsStore
+            result = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir).import_period(
+                json.loads(args.package.read_text(encoding="utf-8")), args.pictures, apply=args.apply)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             if not args.apply:
                 print("以上为预检，未写入数据；确认后加 --apply 执行。")
