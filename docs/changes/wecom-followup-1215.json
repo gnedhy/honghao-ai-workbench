@@ -12,8 +12,7 @@
     "src/components/OrganizationControls.tsx",
     "src/components/ProfileDialog.tsx",
     "src/components/SettingsDialog.tsx",
-    "src/screens/LoginScreen.tsx",
-    "public/WW_verify_MAwe4yT0JsHfZqcb.txt"
+    "src/screens/LoginScreen.tsx"
   ],
   "consumers": [
     "src/components/SettingsDialog.tsx",
