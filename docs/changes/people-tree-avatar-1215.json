@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "用户管理人员列表改为按中心、部门、子部门逐级展开，部门顺序与企业微信一致；成员在企业微信授权后取回头像并显示在侧栏、我的账号和账号详情。",
+  "modules": [
+    "management"
+  ],
+  "files": [
+    "api/identity.py",
+    "api/main.py",
+    "api/wecom.py",
+    "api/migrations/postgresql/0058_wecom_avatars.sql",
+    "src/types.ts",
+    "src/components/DirectoryControls.css",
+    "src/components/DirectoryControls.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/UserAvatar.css",
+    "src/components/UserAvatar.tsx"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/ProfileDialog.tsx"
+  ],
+  "permissions": "头像接口需要登录，任何已登录账号可读。权限模型不变。",
+  "data": "迁移 0058 新增 wecom_avatars 表，存成员授权后下载的头像图片（最大 512 KB，仅限腾讯头像域名）。账号删除时随之删除。",
+  "lifecycle": "一台设备首次从企业微信进入时请成员手动授权一次，之后静默；成员可在我的账号里重新同步头像。通讯录同步时部门按企业微信的 order 从大到小排列。",
+  "exits": "成员拒绝授权或取图失败时照常登录，显示姓名首字。",
+  "compatibility": "未配置企业微信时没有头像，界面与此前一致。用户接口新增可空字段 avatar_version。",
+  "recovery": "程序可回退到 a03dda8；回退前需撤销迁移 0058（删除 wecom_avatars 表和第 58 条迁移记录）。",
+  "verification": {
+    "api": [
+      "tests/test_wecom_directory.py::test_avatar_after_member_consent",
+      "tests/test_wecom_directory.py::test_sync_binding_login_and_departure",
+      "tests/test_auth.py::test_admin_can_log_in_and_read_current_session",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-account-toggle-keeps-unsaved-permissions",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

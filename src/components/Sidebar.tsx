@@ -1,4 +1,5 @@
 import {BrandMark} from "./BrandMark";
+import { UserAvatar } from "./UserAvatar";
 import {sectionNavigation,workbenchPages,procurementNavigationPage} from "../workbenchRegistry";
 import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, CircleHelp, ListFilter, LogOut, MessageCircle, MoreHorizontal, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, type ComponentType, useEffect, useRef, useState } from "react";
@@ -300,7 +301,7 @@ export function Sidebar({loadHelpContent,
             </div>
           )}
           <div className="profile-footer-actions"><button ref={profileTrigger} className="profile-trigger" type="button" aria-haspopup="menu" onClick={()=>onProfileChange(!profileOpen)} aria-expanded={profileOpen}>
-            <span className="avatar" aria-hidden="true">{Array.from(currentUser.display_name)[0]}</span>
+            <UserAvatar user={currentUser} className="avatar" />
             <span className="profile-trigger__copy"><strong>{currentUser.display_name}</strong><small>{currentUser.department ?? (currentUser.is_system_admin ? "系统管理员" : "企业用户")}</small></span>
             {profileOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
           </button><button className="icon-button help-trigger" type="button" aria-label="使用说明" aria-busy={helpLoading} title="使用说明" onClick={() => { if (profileOpen) onProfileChange(false); setHelpOpen(true); }}><CircleHelp size={18} /></button></div>

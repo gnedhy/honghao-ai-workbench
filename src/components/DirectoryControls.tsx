@@ -99,38 +99,80 @@ export function WecomBadge({ user }: { user: ManagedUser }) {
 
 export type PersonRow = { key: string; name: string; group: string; tag?: string; meta?: string; search?: string };
 
-/** 可搜索的人员列表：按分组平铺，不需要逐层展开部门。分组、标签和右侧说明由业务层给出。 */
-export function PeopleDirectory({ rows, searchRows, selectedKey, disabled, toolbar, emptyTitle, onSelect }: { rows: PersonRow[]; searchRows?: PersonRow[]; selectedKey: string; disabled: boolean; toolbar?: ReactNode; emptyTitle: string; onSelect: (key: string) => void }) {
+const PATH_SEPARATOR = " / ";
+type PeopleNode = { path: string; name: string; children: PeopleNode[]; people: PersonRow[]; count: number };
+
+/** 把「中心 / 部门 / 子部门」这样的分组路径拼成树；order 给出分组的先后（通常是通讯录里的部门顺序）。 */
+function peopleTree(rows: PersonRow[], order: readonly string[] | undefined): PeopleNode[] {
+  const roots: PeopleNode[] = [];
+  const index = new Map<string, PeopleNode>();
+  const node = (path: string): PeopleNode => {
+    const found = index.get(path);
+    if (found) return found;
+    const cut = path.lastIndexOf(PATH_SEPARATOR);
+    const created: PeopleNode = { path, name: cut < 0 ? path : path.slice(cut + PATH_SEPARATOR.length), children: [], people: [], count: 0 };
+    index.set(path, created);
+    (cut < 0 ? roots : node(path.slice(0, cut)).children).push(created);
+    return created;
+  };
+  for (const row of rows) {
+    node(row.group).people.push(row);
+    for (let path = row.group; ; path = path.slice(0, path.lastIndexOf(PATH_SEPARATOR))) {
+      node(path).count += 1;
+      if (!path.includes(PATH_SEPARATOR)) break;
+    }
+  }
+  if (order) {
+    const rank = new Map(order.map((path, position) => [path, position]));
+    const sort = (nodes: PeopleNode[]) => { nodes.sort((a, b) => (rank.get(a.path) ?? order.length) - (rank.get(b.path) ?? order.length)); nodes.forEach(item => sort(item.children)); };
+    sort(roots);
+  }
+  return roots;
+}
+
+/** 可搜索的人员列表：按分组路径逐级展开（中心、部门、子部门），搜索时改为平铺结果。分组、标签和右侧说明由业务层给出。 */
+export function PeopleDirectory({ rows, searchRows, order, selectedKey, disabled, toolbar, emptyTitle, onSelect }: { rows: PersonRow[]; searchRows?: PersonRow[]; order?: readonly string[]; selectedKey: string; disabled: boolean; toolbar?: ReactNode; emptyTitle: string; onSelect: (key: string) => void }) {
   const [query, setQuery] = useState("");
-  // 部门默认收起，名单长了才不会铺满；当前选中的人所在部门自动展开，搜索时全部展开。
+  const text = query.trim().toLowerCase();
+  // 各级默认收起，名单长了才不会铺满；当前选中的人所在的各级部门自动展开。
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  const selectedGroup = (searchRows ?? rows).find(row => row.key === selectedKey)?.group ?? rows.find(row => row.key === selectedKey)?.group;
-  useEffect(() => { if (selectedGroup) setOpened(current => current.has(selectedGroup) ? current : new Set([...current, selectedGroup])); }, [selectedGroup]);
-  const toggle = (group: string) => setOpened(current => { const next = new Set(current); if (!next.delete(group)) next.add(group); return next; });
-  const groups = useMemo(() => {
-    const text = query.trim().toLowerCase();
+  const selectedGroup = rows.find(row => row.key === selectedKey)?.group;
+  useEffect(() => {
+    if (!selectedGroup) return;
+    const parts = selectedGroup.split(PATH_SEPARATOR);
+    const paths = parts.map((_, position) => parts.slice(0, position + 1).join(PATH_SEPARATOR));
+    setOpened(current => paths.every(path => current.has(path)) ? current : new Set([...current, ...paths]));
+  }, [selectedGroup]);
+  const toggle = (path: string) => setOpened(current => { const next = new Set(current); if (!next.delete(path)) next.add(path); return next; });
+  const tree = useMemo(() => text ? [] : peopleTree(rows, order), [rows, order, text]);
+  // 搜索时在全部名单里找，不受当前筛选限制，结果按完整部门路径平铺。
+  const matches = useMemo(() => {
     const result = new Map<string, PersonRow[]>();
-    // 搜索时在全部名单里找，不受当前筛选限制。
-    for (const row of text ? searchRows ?? rows : rows) {
-      if (text && !`${row.name} ${row.group} ${row.search ?? ""}`.toLowerCase().includes(text)) continue;
+    if (text) for (const row of searchRows ?? rows) {
+      if (!`${row.name} ${row.group} ${row.search ?? ""}`.toLowerCase().includes(text)) continue;
       result.set(row.group, [...(result.get(row.group) ?? []), row]);
     }
     return [...result];
-  }, [rows, searchRows, query]);
+  }, [rows, searchRows, text]);
+  const person = (item: PersonRow) => <button key={item.key} type="button" className={`admin-list-row ${selectedKey === item.key ? "is-active" : ""}`} aria-pressed={selectedKey === item.key} disabled={disabled} onClick={() => { setQuery(""); onSelect(item.key); }}>
+    <span className="org-user-name"><strong title={item.name}>{item.name}</strong>{item.tag && <span className="org-person-tag">{item.tag}</span>}</span>{item.meta && <i>{item.meta}</i>}
+  </button>;
+  const branch = (item: PeopleNode, level: number, only: boolean): ReactNode => {
+    const expanded = only || opened.has(item.path);
+    const Heading = level === 0 ? "h4" : "h5";
+    return <section key={item.path} aria-label={item.path}>
+      <Heading className="people-directory__group"><button type="button" aria-expanded={expanded} disabled={only} onClick={() => toggle(item.path)}><ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" /><span title={item.path}>{item.name}</span><small>{item.count}</small></button></Heading>
+      {expanded && <div className="people-directory__children">{item.people.map(person)}{item.children.map(child => branch(child, level + 1, false))}</div>}
+    </section>;
+  };
   return <div className="admin-list-panel org-directory people-directory">
-    <div className="people-directory__tools"><SearchField label="搜索姓名或部门" value={query} onValue={setQuery} disabled={disabled} />{!query.trim() && toolbar}</div>
+    <div className="people-directory__tools"><SearchField label="搜索姓名或部门" value={query} onValue={setQuery} disabled={disabled} />{!text && toolbar}</div>
     <div className="org-directory-scroll" tabIndex={0} role="region" aria-label="人员列表">
-      {!groups.length && <EmptyState icon={Users} title={query.trim() ? "没有匹配的人" : emptyTitle} />}
-      {groups.map(([group, people], index) => {
-        const expanded = Boolean(query.trim()) || groups.length === 1 || opened.has(group);
-        return <section key={group} aria-label={group}>
-        <h4 className="people-directory__group"><button type="button" aria-expanded={expanded} aria-controls={`people-group-${index}`} disabled={Boolean(query.trim()) || groups.length === 1} onClick={() => toggle(group)}><ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" /><span title={group}>{group}</span><small>{people.length}</small></button></h4>
-        <div id={`people-group-${index}`} hidden={!expanded}>
-        {expanded && people.map(person => <button key={person.key} type="button" className={`admin-list-row ${selectedKey === person.key ? "is-active" : ""}`} aria-pressed={selectedKey === person.key} disabled={disabled} onClick={() => { setQuery(""); onSelect(person.key); }}>
-          <span className="org-user-name"><strong title={person.name}>{person.name}</strong>{person.tag && <span className="org-person-tag">{person.tag}</span>}</span>{person.meta && <i>{person.meta}</i>}
-        </button>)}
-        </div>
-      </section>; })}
+      {!(text ? matches.length : tree.length) && <EmptyState icon={Users} title={text ? "没有匹配的人" : emptyTitle} />}
+      {text ? matches.map(([group, people]) => <section key={group} aria-label={group}>
+        <h4 className="people-directory__group people-directory__group--flat"><span title={group}>{group}</span><small>{people.length}</small></h4>
+        {people.map(person)}
+      </section>) : tree.map(item => branch(item, 0, tree.length === 1 && !item.children.length))}
     </div>
   </div>;
 }

@@ -1,4 +1,5 @@
 import {aiScopes,workbenchAllowed} from '../moduleAccess';
+import { UserAvatar } from "./UserAvatar";
 import {WorkbenchLoading} from './WorkbenchLayout';
 import { Check, ChevronRight, Eye, EyeOff, Info, KeyRound, LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
@@ -111,7 +112,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     {discardOpen && <DiscardChangesDialog description="关闭后，未保存的密码输入将不会保留。" confirmLabel="放弃并关闭" onCancel={() => setDiscardOpen(false)} onDiscard={() => { setDiscardOpen(false); exit.close(); }} />}
     <div className="personal-profile__body">
       {loadError ? <div role="alert"><p>{loadError}</p><button className="secondary-button" onClick={() => setReload((value) => value + 1)}>重新读取</button></div> : !profile ? <WorkbenchLoading local title="正在读取我的账号…"/> : <>
-        <div className="personal-profile__identity"><span className="avatar" aria-hidden="true">{Array.from(profile.display_name)[0]}</span><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div></div>
+        <div className="personal-profile__identity"><UserAvatar user={profile} className="avatar" /><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div>{/wxwork/i.test(navigator.userAgent) && <button className="secondary-button" type="button" title="重新向企业微信取一次头像，需要你在授权页点同意" onClick={() => window.location.assign("/api/auth/wecom/start?avatar=1&next=%2F")}>同步头像</button>}</div>
         <div className="personal-profile__scroll" tabIndex={0} role="region" aria-label="AI使用情况、我的权限范围与密码设置">
         <section className="personal-profile__usage" aria-labelledby="my-ai-usage-title" aria-busy={usageLoading}>
             <div className="ai-usage-heading"><h2 id="my-ai-usage-title">AI使用情况{usageLoading&&<LoaderCircle size={14} className="run-activity__spinner" role="status" aria-label="正在更新使用情况"/>}</h2><WorkbenchOptionMenu label="统计范围" value={usagePeriod} className="ai-usage-range" options={[{value:'7',label:'近 7 天'},{value:'30',label:'近 30 天'},{value:'all',label:'全部记录'}]} onSelect={value=>setUsagePeriod(value as typeof usagePeriod)}/></div>

@@ -165,6 +165,7 @@ class CurrentUserResponse(BaseModel):
     is_system_admin: bool
     ai_enabled: bool = False
     scope_levels: dict[AccessScope, AccessLevel]
+    avatar_version: str | None = None
 
 
 class UserResponse(CurrentUserResponse):
@@ -775,12 +776,18 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         return response
 
     @app.get("/api/auth/wecom/start")
-    def wecom_start(next: str = "/") -> RedirectResponse:
+    def wecom_start(request: Request, next: str = "/", avatar: bool = False) -> RedirectResponse:
         config = directory.config
         if config is None:
             raise HTTPException(status_code=404, detail="企业微信登录未启用")
         nonce = wecom.secrets.token_hex(16)
-        response = RedirectResponse(config.authorize_url(nonce), status_code=302)
+        # 这台设备第一次进入（或本人主动要更新头像）时请成员手动授权一次，同意后才能取到头像；之后都走静默授权。
+        private = avatar or request.cookies.get(wecom.AVATAR_ASKED_COOKIE_NAME) is None
+        response = RedirectResponse(config.authorize_url(nonce, private=private), status_code=302)
+        if private:
+            # 先记下已经问过：成员在授权页点了拒绝或关掉页面，下次打开也能照常静默登录。
+            response.set_cookie(wecom.AVATAR_ASKED_COOKIE_NAME, "1", max_age=wecom.AVATAR_ASKED_TTL_SECONDS,
+                                httponly=True, samesite="lax", secure=config.secure_cookies, path="/api/auth/wecom")
         # Lax：从企业微信授权页跳回来时浏览器要带上它。
         response.set_cookie(wecom.STATE_COOKIE_NAME, config.sign_state(next, nonce), max_age=wecom.STATE_TTL_SECONDS,
                             httponly=True, samesite="lax", secure=config.secure_cookies, path="/api/auth/wecom")
@@ -795,7 +802,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         if target is None:
             return _wecom_failed("wecom_state")
         try:
-            userid = directory.client.userid_for_code(code)
+            userid, ticket = directory.client.identity_for_code(code)
             if userid is None:
                 raise wecom.LoginDenied("not_member")
             user = directory.account_for_login(userid)
@@ -809,11 +816,21 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             authorization.audit("login.failed", actor_user_id=None, target_type="account", target_id="wecom:error")
             return _wecom_failed("wecom_failed")
         authorization.audit("login.succeeded", actor_user_id=user["id"], target_type="account", target_id=user["id"])
+        if ticket:
+            directory.save_avatar(user["id"], ticket)
         response = RedirectResponse(target, status_code=303)
         response.delete_cookie(wecom.STATE_COOKIE_NAME, path="/api/auth/wecom")
         response.set_cookie(SESSION_COOKIE_NAME, token, max_age=runtime_settings.session_ttl_seconds,
                             httponly=True, samesite="strict", secure=config.secure_cookies, path="/api")
         return response
+
+    @app.get("/api/users/{user_id}/avatar")
+    def user_avatar(user_id: str, request: Request) -> Response:
+        current_user(request)
+        found = directory.avatar(user_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail="没有头像")
+        return Response(found[0], media_type=found[1], headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
     @app.get("/api/me", response_model=CurrentUserResponse)
     def me(request: Request) -> CurrentUserResponse:

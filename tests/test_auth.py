@@ -54,6 +54,7 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path,monkeypatch) -
         "disabled_workbenches": [],
         "ai_enabled": True,
         "scope_levels": dict.fromkeys(AI_SCOPES, 2),
+        "avatar_version": None,
     }
     assert current.status_code == 200
     assert current.json() == login.json()
