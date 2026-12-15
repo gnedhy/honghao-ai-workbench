@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "接入企业微信：通讯录成为人员和部门的唯一来源，成员从企业微信免登录进入并在首次进入时自动开通账号；用户管理改为可搜索的人员列表，访问权限只列出在用的模块和工作台；「职能工作台」统一改称「工作台」。",
+  "modules": ["management", "procurement", "research", "sales"],
+  "files": [
+    "api/cli.py",
+    "api/identity.py",
+    "api/main.py",
+    "api/wecom.py",
+    "api/migrations/postgresql/0057_wecom_directory.sql",
+    "src/App.tsx",
+    "src/api.ts",
+    "src/types.ts",
+    "src/components/DirectoryControls.css",
+    "src/components/DirectoryControls.tsx",
+    "src/components/OrganizationControls.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/screens/LoginScreen.tsx",
+    "src/screens/WorkbenchScreen.tsx"
+  ],
+  "consumers": ["src/components/SettingsDialog.tsx", "src/screens/LoginScreen.tsx", "src/screens/WorkbenchScreen.tsx"],
+  "permissions": "企业微信的三个登录入口免登录；通讯录同步、绑定和提前开通只允许系统管理员。自动开通的账号不带任何授权和可用密码；部门不带业务权限。配置企业微信后，部门和人员归属只读。",
+  "data": "迁移 0057 新增通讯录成员表、同步记录表和账号绑定字段。同步整体替换部门与成员名单，失败或返回为空时保留上一份；离开通讯录的账号停用，数据和授权保留。",
+  "lifecycle": "每 24 小时自动同步，失败后 1 小时重试，可手动同步；大批停用需管理员确认。成员回到通讯录时恢复被同步停用的账号。",
+  "exits": "未配置企业微信时保持手工维护和账号密码登录。企业微信外打开仍显示账号密码登录；登录被拒时回到登录页并显示原因。",
+  "compatibility": "四个企业微信环境变量都不配置时行为与此前一致；现有账号保留，需由管理员绑定到通讯录成员。研发工作台按顶级部门名称划分数据范围的逻辑在部门改为通讯录后需重新核对（该工作台目前暂停）。",
+  "recovery": "移除企业微信环境变量并重启即回到手工维护，已同步的名单停在上一次结果；被停用的账号可在用户管理中重新启用。程序可回退到 5e7b858，迁移 0057 只新增表和字段。",
+  "verification": {
+    "api": [
+      "tests/test_wecom_directory.py::test_sync_binding_login_and_departure",
+      "tests/test_wecom_directory.py::test_admin_opens_member_account_before_first_login",
+      "tests/test_wecom_directory.py::test_mass_departure_needs_confirmation",
+      "tests/test_wecom_directory.py::test_unconfigured_keeps_manual_directory_and_retain_only",
+      "tests/test_wecom_directory.py::test_config_validation",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-app.mjs", "id": "settings-account-toggle-keeps-unsaved-permissions", "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"}
+    ]
+  }
+}
