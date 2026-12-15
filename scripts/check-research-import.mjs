@@ -70,7 +70,7 @@ try{
   await page.getByText('行情优先缺少核算价格：SYN-MISSING。当前口径自动成本待完善。',{exact:true}).waitFor();
   const basis='参考原料有价算术平均 · REF-A／REF-B／REF-MISSING（2/3有价）';
   const hint=page.getByLabel(basis,{exact:true});await hint.waitFor();
-  assert.equal(await hint.innerText(),'参考均价');assert.equal(await hint.getAttribute('title'),basis);assert.equal(await hint.locator('svg').count(),1);
+  assert.equal(await hint.innerText(),'参考均价');assert.equal(await hint.getAttribute('data-tooltip'),basis);assert.equal(await hint.locator('svg').count(),1);
   await page.getByText(/收率依据：业务确认指定/).waitFor();
   await page.getByRole('button',{name:'ORIGINAL',exact:true}).click();
   await page.getByRole('heading',{name:'REF-A',exact:true}).waitFor();

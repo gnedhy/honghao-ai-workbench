@@ -71,6 +71,7 @@
     "src/tasks/BoardColumn.tsx",
     "src/tasks/TaskDetails.tsx",
     "src/tasks/TaskPanelRows.tsx",
+    "src/workbenches/AiresultsWorkbench.tsx",
     "src/workbenches/ProcurementMaterialHistory.tsx",
     "src/workbenches/ProcurementMaterialView.tsx",
     "src/workbenches/ProcurementNews.tsx",
@@ -84,6 +85,7 @@
     "src/workbenches/SalesQuoteEditor.tsx",
     "src/workbenches/SalesWorkbench.module.css",
     "src/workbenches/airesults.css",
+    "src/workbenches/airesultsCases.tsx",
     "src/workbenches/airesultsManage.tsx",
     "src/workbenches/airesultsOverview.tsx",
     "src/workbenches/airesultsSubmit.tsx"

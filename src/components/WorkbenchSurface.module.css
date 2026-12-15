@@ -453,6 +453,8 @@ dialog.materialCreate > header { display: flex; align-items: center; justify-con
   .columnMenu[open] > div:not([popover]), .columnMenu > div:popover-open { opacity: 0; transform: translateY(-4px) scale(.95); }
   .columnMenu[data-open-up="true"][open] > div:not([popover]) { transform: translateY(4px) scale(.95); }
 }
+/* 键盘操作时菜单不做装饰性动效，焦点移动立即可见 */
+html:not([data-input-modality="pointer"]) .columnMenu > div, html:not([data-input-modality="pointer"]) .columnMenu::details-content { transition: none !important; } /* ds-allow */
 .columnMenu > div label { display: flex; min-height: var(--control-md); align-items: center; gap: var(--space-2); padding: 0 var(--space-1_5); border-radius: var(--radius-default); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
 .columnMenu > div label:hover { background: rgb(var(--c-on-surface) / .045); }
 .columnMenu summary em { display: inline-flex; min-width: 17px; height: 17px; align-items: center; justify-content: center; border-radius: var(--radius-default); color: rgb(var(--c-inverse-on-surface)); background: rgb(var(--c-outline)); font: var(--type-caption); font-style: normal; }

@@ -176,7 +176,8 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
     const anchor=(anchorSelector?element.closest(anchorSelector):element.querySelector('summary'))?.getBoundingClientRect();
     if(!anchor)return;
     if(matchAnchorWidth)panel.style.width=`${Math.min(anchor.width,innerWidth-16)}px`;
-    const bounds=panel.getBoundingClientRect(),gap=anchorSelector?8:4;
+    // 用布局尺寸定位：入场动效的缩放会让 getBoundingClientRect 偏小，底部空间不够时误判为向下展开
+    const bounds={width:panel.offsetWidth,height:panel.offsetHeight},gap=anchorSelector?8:4;
     panel.style.left=`${Math.max(8,Math.min(anchor.left+(anchorSelector?0:6),innerWidth-bounds.width-8))}px`;
     panel.style.top=`${Math.max(8,anchor.bottom+bounds.height+gap+8<=innerHeight?anchor.bottom+gap:anchor.top-bounds.height-gap)}px`;
   };

@@ -74,7 +74,9 @@ export default function HomePrompts({mode,scopes,mcp,disabled,onSelect}:{mode:'�
     return Array.from({length:Math.max(specific.length,base.length)},(_,i)=>[specific[i],base[i]]).flat().filter(Boolean) as PresetPrompt[];
   },[mode,scopes,mcp]);
   const root=useRef<HTMLDivElement>(null),measure=useRef<HTMLDivElement>(null);
-  const [pages,setPages]=useState<Page[]>([]);
+  // 分批结果记住它对应的题库：聊天、工作切换后题库变了，旧下标在新题库里可能越界，重新量完前不用
+  const [layout,setLayout]=useState<{pool:PresetPrompt[];pages:Page[]}>({pool:[],pages:[]});
+  const pages=layout.pool===pool?layout.pages:[];
   const [page,setPage]=useState(()=>Math.floor(Math.random()*64));
   const [leaving,setLeaving]=useState(false);
   const [turns,setTurns]=useState(0);
@@ -88,7 +90,7 @@ export default function HomePrompts({mode,scopes,mcp,disabled,onSelect}:{mode:'�
       const widths=chips.slice(0,-1).map(chip=>Math.ceil(chip.getBoundingClientRect().width));
       const shuffle=Math.ceil(chips.at(-1)!.getBoundingClientRect().width);
       const gap=parseFloat(getComputedStyle(ruler).columnGap)||0;
-      setPages(paginate(widths,box.clientWidth,gap,shuffle));
+      setLayout({pool,pages:paginate(widths,box.clientWidth,gap,shuffle)});
     };
     layout();
     const observer=new ResizeObserver(layout);observer.observe(box);

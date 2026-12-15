@@ -1415,6 +1415,8 @@
 
 /* 案例卡 */
 .air-card.air-case { grid-template-rows: auto 1fr; }
+/* 屏幕外的案例卡片跳过排版和绘制，滚到附近再渲染；auto 记住渲染过的真实高度 */
+.air-card.air-case { content-visibility: auto; contain-intrinsic-size: auto 230px; }
 .air-case__cover { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--space-2); height: 148px; padding: var(--space-3) var(--space-3_5); overflow: hidden; text-align: left; border-bottom: 1px solid rgb(var(--c-outline-variant) / .6);
   background: linear-gradient(rgb(var(--c-primary-tint) / .5), rgb(var(--c-primary-tint) / .5)), rgb(var(--c-surface-container-lowest)); }
 .air-case__top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }

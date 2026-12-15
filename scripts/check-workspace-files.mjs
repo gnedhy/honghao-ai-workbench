@@ -49,7 +49,7 @@ try{
      assert.ok(Math.abs(rect.width-frame.width)<1,'add menu matches composer width');
      assert.ok(Math.abs(rect.x-Math.max(8,Math.min(frame.x,width-rect.width-8)))<1,'upload popup aligns with composer edge');
      assert.ok(Math.abs(rect.y-frame.y-frame.height-8)<1||Math.abs(frame.y-rect.y-rect.height-8)<1,'upload popup sits 8px outside composer');
-     assert.ok(rect.y>=8&&rect.x>=8&&rect.x+rect.width<=width-8&&rect.y+rect.height<=page.viewportSize().height-8,'upload popup stays in viewport');
+     assert.ok(rect.y>=8&&rect.x>=8&&rect.x+rect.width<=width-8&&rect.y+rect.height<=page.viewportSize().height-8,'upload popup stays in viewport '+JSON.stringify({rect,frame,width,vh:page.viewportSize().height}));
      const hit=width===390?await menu.locator('button[data-option]').first().evaluate(node=>node.getBoundingClientRect().height-2*parseFloat(getComputedStyle(node,'::after').top)):button.height;
      assert.ok(hit>=(width===390?44:32),'add menu option touch target');
      const rows=await menu.locator('button[data-option]').evaluateAll(nodes=>nodes.map(node=>({top:node.getBoundingClientRect().top,bottom:node.getBoundingClientRect().bottom,x:node.querySelector('.workbench-option-label>span').getBoundingClientRect().x})));

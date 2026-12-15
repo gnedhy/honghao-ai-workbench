@@ -226,8 +226,8 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
         {view === "new" && <form id="feedback-compose" onSubmit={e => { e.preventDefault(); void save(); }}>
           <fieldset disabled={busy} className="feedback-compose-fields">
           <div className="feedback-field feedback-field--row"><span className="feedback-field-label" id="feedback-kind-label">反馈类型</span><SegmentedControl label="反馈类型" options={["问题反馈", "功能建议"] as const} value={kind as "问题反馈" | "功能建议"} onChange={setKind} disabled={busy}/></div>
-          <div className="feedback-field feedback-writing"><label className="feedback-field-label" htmlFor="feedback-text">反馈内容<small>必填</small></label><div className="feedback-editor"><textarea id="feedback-text" required maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder={kind === "功能建议" ? "希望在哪个页面增加或改进什么？能解决什么问题？" : "在哪个页面、进行了什么操作、遇到了什么问题？"} /><div className="feedback-count"><span className="num">{text.length}</span> / 2000</div></div></div>
-          <div className="feedback-field"><label className="feedback-field-label" htmlFor="feedback-file">附加截图<small>选填</small></label>
+          <div className="feedback-field feedback-writing"><label className="feedback-field-label" htmlFor="feedback-text">反馈内容<small aria-hidden="true">必填</small></label><div className="feedback-editor"><textarea id="feedback-text" required maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder={kind === "功能建议" ? "希望在哪个页面增加或改进什么？能解决什么问题？" : "在哪个页面、进行了什么操作、遇到了什么问题？"} /><div className="feedback-count"><span className="num">{text.length}</span> / 2000</div></div></div>
+          <div className="feedback-field"><label className="feedback-field-label" htmlFor="feedback-file">附加截图<small aria-hidden="true">选填</small></label>
             <div className="feedback-upload" data-filled={!!image || undefined}>
               <label className="feedback-upload-target" htmlFor="feedback-file">{image ? <img src={image} alt="待提交截图" /> : <span className="feedback-upload-icon"><ImagePlus size={18} strokeWidth={1.75} /></span>}<span className="feedback-upload-copy"><strong>{imageLoading ? "正在读取图片…" : image ? "已添加截图" : "添加一张截图"}</strong><small>PNG、JPG、WebP · 最多 5 MB</small></span><input id="feedback-file" type="file" accept="image/png,image/jpeg,image/webp" disabled={imageLoading} onChange={e => void chooseImage(e.target.files?.[0])} /></label>
               <span className="feedback-upload-actions"><label className="secondary-button" htmlFor="feedback-file">{image ? "更换" : "选择图片"}</label>{image && <button type="button" className="secondary-button" aria-label="移除截图" onClick={removeImage}>移除</button>}</span>
@@ -260,16 +260,16 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
                 <details className="ui-fold feedback-fold"><summary><span>核对规则明细</span><ChevronRight size={14} strokeWidth={1.75} aria-hidden="true"/></summary><p className="feedback-text">{selected.retest.rules}</p></details>
                 <AnswerEvidence data={selected.retest.evidence}/></>:<p className="feedback-hint">当前标准还没有关联复测运行。</p>}
               <form className="feedback-form" onSubmit={e=>{e.preventDefault();const id=String(new FormData(e.currentTarget).get('run')??'').trim();if(id)void saveEvaluation(id)}}>
-                <label className="feedback-field-label" htmlFor="evaluation-run">复测运行编号<small>授权执行记录里的编号</small></label>
-                <div className="feedback-inline"><input id="evaluation-run" name="run" maxLength={100} required disabled={busy} /><button className="secondary-button" disabled={busy||dirty}>核对并关联</button></div>
+                <label className="feedback-field-label" htmlFor="evaluation-run">复测运行编号<small id="evaluation-run-hint" aria-hidden="true">授权执行记录里的编号</small></label>
+                <div className="feedback-inline"><input id="evaluation-run" aria-describedby="evaluation-run-hint" name="run" maxLength={100} required disabled={busy} /><button className="secondary-button" disabled={busy||dirty}>核对并关联</button></div>
               </form></section>}
           </>)}
         </>}
       </div>
       {processing && <form id="feedback-process" className="feedback-process" onSubmit={e => { e.preventDefault(); void save(); }}><fieldset disabled={busy}>
         <div className="feedback-field feedback-field--row"><span className="feedback-field-label">处理状态</span><SegmentedControl label="处理状态" options={statuses} value={status as typeof statuses[number]} onChange={setStatus} disabled={busy}/></div>
-        <label className="feedback-field-label" htmlFor="feedback-result">处理结果<small>完成时必填，对提交人可见</small></label>
-        <textarea id="feedback-result" maxLength={2000} value={result} onChange={e => setResult(e.target.value)} placeholder="说明已做的改进、解决办法或暂不处理的原因。" />
+        <label className="feedback-field-label" htmlFor="feedback-result">处理结果<small id="feedback-result-hint" aria-hidden="true">完成时必填，对提交人可见</small></label>
+        <textarea id="feedback-result" aria-describedby="feedback-result-hint" maxLength={2000} value={result} onChange={e => setResult(e.target.value)} placeholder="说明已做的改进、解决办法或暂不处理的原因。" />
       </fieldset></form>}
       {(view === "new" || processing) && <footer className="feedback-actions">
         {view === "new" && <small className="feedback-privacy"><LockKeyhole size={14} />仅本人和管理员可查看 · 草稿在本次登录期间保留</small>}
