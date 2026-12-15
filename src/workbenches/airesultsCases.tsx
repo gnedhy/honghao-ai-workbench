@@ -7,7 +7,8 @@ import {Drawer} from '../components/Drawer';
 import ImagePreview from '../chat/ImagePreview';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {LedgerPagination} from '../components/LedgerPagination';
-import {EmptyState} from '../components/WorkbenchLayout';
+import {EmptyState,WorkbenchLoading} from '../components/WorkbenchLayout';
+import '../chat/workspaceFiles.css';
 import './airesults.css';
 import {toPlaybook} from './airesultsPlaybook';
 import {attachmentUrl,loadAir,periodLabel,uploadAttachment,useAir} from './airesultsData';
@@ -23,13 +24,19 @@ export const hasDeck=(c:Case)=>c.decks.length>0;
 export type Deck=Case['decks'][number];
 const isPdf=(deck:Deck)=>/\.pdf$/i.test(deck.filename);
 const fileSize=(bytes:number)=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1024))+' KB';
-/** 打开一份分享 PPT。现在 PDF 在新标签页打开、PPTX 直接下载；逐页预览接口做好后只改这一个函数。 */
-// 分享 PPT 在新标签页逐页查看：PPTX 由服务器转成逐页图片，PDF 用浏览器阅读器
-export function openDeck(_c:Case,deck:Deck){
- window.open(`${attachmentUrl(deck.id)}/preview`,'_blank','noopener');
+// 分享 PPT 在抽屉里逐页预览：PPTX、PDF 都由服务器转成逐页图片（和资料空间同一套预览），右上角可下载
+export function DeckReader({c,deck,onClose}:{c:Case;deck:Deck;onClose:()=>void}){
+ const [ready,setReady]=useState(false);
+ const url=`${attachmentUrl(deck.id)}/preview?reader=pages`;
+ return <Drawer expandable title="案例分享 PPT" label={c.name} className="file-reader air-ppt-reader" closeLabel="关闭预览" onClose={onClose}
+  titleAction={<a className="icon-button" href={attachmentUrl(deck.id,true)} download={deck.filename} aria-label={'下载 '+deck.filename} title="下载"><Download size={16} strokeWidth={1.75} aria-hidden="true"/></a>}>
+  <div className="file-reader-frame">
+   {!ready&&<WorkbenchLoading local title="正在打开预览…"/>}
+   <iframe src={url+'#embedded'} title={deck.filename} onLoad={()=>setReady(true)}/>
+  </div>
+ </Drawer>;
 }
 // 评审人未获奖成果的内部状态（如候补）；员工拿不到这个字段，也不显示
-const standingOf=(c:Case,role:Role)=>role==='评审人'&&!c.tier?c.group:'';
 
 export function CaseCard({c,role,onOpen,motion,i=0}:{c:Case;role:Role;onOpen:(c:Case)=>void;motion?:'enter'|'new';i?:number}){
  const [hot,setHot]=useState(false), [seen,setSeen]=useState(false), [k,setK]=useState(0);
@@ -40,7 +47,7 @@ export function CaseCard({c,role,onOpen,motion,i=0}:{c:Case;role:Role;onOpen:(c:
  return <button type="button" className={'air-card air-case'+(motion?' is-'+motion:'')} style={motion==='enter'?{'--i':i} as CSSProperties:undefined} data-hot={hot||undefined} onClick={()=>onOpen(c)} onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off}>
   <span className={'air-case__cover'+(c.tier?' is-hl':'')}>
    <I className="air-case__mark" size={48} strokeWidth={1.25} aria-hidden="true"/>{/* ds-allow: 封面类型水印，装饰插画，同空状态插画 48px */}
-   <span className="air-case__top"><span className="air-tiergroup"><CardTag c={c}/><RecMark c={c}/>{standingOf(c,role)&&<span className="tier">{standingOf(c,role)}</span>}</span>{isShared(c)&&<span className="air-chip air-chip--share"><Presentation size={14} strokeWidth={1.75} aria-hidden="true"/>分享</span>}</span>
+   <span className="air-case__top"><span className="air-tiergroup"><CardTag c={c}/><RecMark c={c}/></span>{isShared(c)&&<span className="air-chip air-chip--share"><Presentation size={14} strokeWidth={1.75} aria-hidden="true"/>分享</span>}</span>
    <span className="air-case__brief">
     <span className="air-case__line"><i>原来</i><span>{pain}</span></span>
     <span className="air-case__line air-case__line--now"><i>现在</i><strong>{change}</strong></span>
@@ -83,8 +90,8 @@ export function CaseList({list,role,onOpen,openId,grouped,motionOf}:{list:Case[]
  </LedgerPagination>;
  const open=(e:React.KeyboardEvent,c:Case)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen(c);}};
  const cols=role==='评审人'?6:5;let idx=0;
- const Tags=({c}:{c:Case})=>{const standing=standingOf(c,role), tagged=Boolean(c.tier)||isRec(c);
-  return <span className="air-list__tier">{tagged&&<Tier c={c}/>}{standing&&<span className="tier">{standing}</span>}{isShared(c)&&<span className="air-list__share" title="现场分享"><Presentation size={14} strokeWidth={1.75} aria-label="现场分享"/></span>}{!tagged&&!standing&&!isShared(c)&&<span className="air-muted">—</span>}</span>;};
+ const Tags=({c}:{c:Case})=>{const tagged=Boolean(c.tier)||isRec(c);
+  return <span className="air-list__tier">{tagged&&<Tier c={c}/>}{isShared(c)&&<span className="air-list__share" title="现场分享"><Presentation size={14} strokeWidth={1.75} aria-label="现场分享"/></span>}{!tagged&&!isShared(c)&&<span className="air-muted">—</span>}</span>;};
  return <div className="air-listwrap">
   <div className="air-list-frame air-viewfade" ref={frameRef}>
    <table className="air-list">
@@ -205,26 +212,6 @@ export function CaseLibrary({role,initialTier='全部',period,onPeriod,onOpen,on
  </div>;
 }
 
-// 分享 PPT 上传：共享会后由分享人或评审人补传；后端只收上台分享、且已公布期次的成果
-function DeckUpload({c}:{c:Case}){
- const input=useRef<HTMLInputElement>(null);
- const [busy,setBusy]=useState(false);const [error,setError]=useState('');
- const pick=async(file?:File)=>{
-  if(!file)return;
-  setBusy(true);setError('');
-  try{await uploadAttachment(c.id,'deck',file);await loadAir();}
-  catch(e){setError(e instanceof Error?e.message:'上传失败');}
-  finally{setBusy(false);if(input.current)input.current.value='';}
- };
- return <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:'var(--space-2)'}}>
-  {/* 文件选择只能用原生 input，隐藏起来由下面的按钮触发 */}
-  <input ref={input} type="file" className="sr-only" accept=".pptx,.pdf" tabIndex={-1} aria-hidden="true" onChange={e=>void pick(e.target.files?.[0])}/>
-  <button type="button" className="secondary-button air-small" disabled={busy} onClick={()=>input.current?.click()}><Upload size={14} strokeWidth={1.75} aria-hidden="true"/>{busy?'正在上传…':hasDeck(c)?'再传一份分享 PPT':'上传分享 PPT'}</button>
-  <span className="air-muted">支持 PPTX、PDF</span>
-  {error&&<span className="air-muted air-errtext" role="alert">上传失败：{error}</span>}
- </div>;
-}
-
 // 截图：一次看一张，左右翻页，点图放大
 export function ShotViewer({pics,onZoom}:{pics:Case['pics'];onZoom:(src:string)=>void}){
  const [i,setI]=useState(0);const go=(n:number)=>setI(Math.max(0,Math.min(pics.length-1,n)));const p=pics[i];
@@ -259,14 +246,13 @@ export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void})
   finally{setRecBusy(false);}
  };
  const dims=c.rubric.map(r=>{const m=r.match(/^(.*) (\d+)\/(\d+)$/);return m?{name:m[1],got:+m[2],max:+m[3]}:null}).filter(Boolean) as {name:string;got:number;max:number}[];
- const shared=isShared(c), standing=standingOf(c,role);
- // 分享 PPT 只在结果公布后上传；这里不知道当前登录人是谁，上传入口先只给评审人
- const canUpload=role==='评审人'&&shared&&air.casePeriods.find(p=>p.id===c.period)?.stage==='published';
+ const shared=isShared(c);
+ const [deck,setDeck]=useState<Deck|null>(null);
  const pb=toPlaybook(c.playbook);const sc=pb?(pb.scenes[scene]??pb.scenes[0]):undefined;const cover=c.playbook?.cover;const [before,after]=briefOf(c);const F=mainForm(c);const steps=usageSteps(c.usage||'');
  return <><Drawer title={c.name} label="成果详情" onClose={onClose} className="air-drawer" titleAction={role==='评审人'&&<button type="button" className="air-recbtn" aria-pressed={c.rec} aria-busy={recBusy||undefined} title={c.rec?'点击取消推荐':'推荐到案例库，员工可按「推荐」筛到'} onClick={()=>void rec()}><span className="air-recbtn__icon" key={c.rec?'on':'off'}>{c.rec?<Check size={14} strokeWidth={1.75} aria-hidden="true"/>:<Lightbulb size={14} strokeWidth={1.75} aria-hidden="true"/>}</span>{c.rec?'已推荐':'推荐'}</button>}>
   <div className="air-detail air-detail--cards">
    {recError&&<p className="air-muted air-errtext" role="alert">推荐没有保存：{recError}</p>}
-   <section className="air-pcard"><h3>成果概览<span className="air-pcard__tags">{shared&&<span className="air-chip air-chip--share"><Presentation size={14} strokeWidth={1.75} aria-hidden="true"/>分享</span>}<span className="air-tiergroup"><CardTag c={c}/><RecMark c={c}/>{standing&&<span className="tier">{standing}</span>}</span></span></h3>
+   <section className="air-pcard"><h3>成果概览<span className="air-pcard__tags">{shared&&<span className="air-chip air-chip--share"><Presentation size={14} strokeWidth={1.75} aria-hidden="true"/>分享</span>}<span className="air-tiergroup"><CardTag c={c}/><RecMark c={c}/></span></span></h3>
     <dl className="air-facts3">
      <div><dt><F.icon size={14} strokeWidth={1.75} aria-hidden="true"/>成果类型</dt><dd>{F.key}</dd></div>
      <div><dt><UserRound size={14} strokeWidth={1.75} aria-hidden="true"/>提报人</dt><dd>{c.owner}<small>{c.dept}</small></dd></div>
@@ -277,9 +263,8 @@ export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void})
      {cover&&!pb&&cover.flow?.length>0&&<div className="air-detail-flow"><span className="air-detail-flow__label">使用流程</span><span className="air-cover__flow">{cover.flow.map((x,n)=><span key={n} className="air-cover__step">{n>0&&<ArrowRight className="air-cover__arrow" size={14} strokeWidth={1.75}/>}<span>{x}</span></span>)}</span></div>}
     </div>
    </section>
-   {/* 案例分享 PPT 入口：写法同技能详情里的「技能说明 · SKILL.md」；有上传的文件才显示，打开方式见 openDeck */}
-   {c.decks.map(deck=><button type="button" key={deck.id} className="air-pptlink" onClick={()=>openDeck(c,deck)}><Presentation size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>查看案例分享 PPT</strong><small>{deck.filename} · <span className="num">{fileSize(deck.size)}</span></small></span>{isPdf(deck)?<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>:<Download size={16} strokeWidth={1.75} aria-hidden="true"/>}</button>)}
-   {canUpload&&<DeckUpload c={c}/>}
+   {/* 案例分享 PPT 入口：写法同技能详情里的「技能说明 · SKILL.md」；有上传的文件才显示，点开在抽屉里逐页预览 */}
+   {c.decks.map(d=><button type="button" key={d.id} className="air-pptlink" aria-haspopup="dialog" onClick={()=>setDeck(d)}><Presentation size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>查看案例分享 PPT</strong><small>{d.filename} · <span className="num">{fileSize(d.size)}</span></small></span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>)}
    {pb&&<>
    <section className="air-pcard"><h3>实现思路</h3>
     {pb.summary&&<p className="air-pcard__text">{pb.summary}</p>}
@@ -329,7 +314,7 @@ export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void})
     </div>
    </details>
    {role==='评审人'&&<section className="air-pcard air-review"><h3>评审信息<small>仅评审人可见</small></h3>
-    <div className="air-review__total"><strong>{c.score??'—'}</strong><span>分 · 第 {c.rank} 名{c.award?' · '+c.award:''}</span></div>
+    <div className="air-review__total"><strong>{c.score??'—'}</strong><span>分 · 第 {c.rank} 名</span></div>
     {dims.length>0&&<div className="air-bars">{dims.map(d=><div key={d.name}><span>{d.name}</span><div className="air-bar"><i style={{width:`${d.got/d.max*100}%`}}/></div><span className="num">{d.got}/{d.max}</span></div>)}</div>}
     {!cover&&c.why&&<p><b>核实情况</b>{c.why}</p>}{c.decision&&<p><b>评语</b>{c.decision}</p>}{c.ask&&<p><b>待核事项</b>{c.ask}</p>}{c.compare&&<p className="air-muted">{c.compare}</p>}
     {c.files.length>0&&<><p><b>成果文件与佐证材料</b></p><ul className="air-files">{c.files.map(f=><li key={f.id}><FileText size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>{f.filename}</strong><small className="num">{fileSize(f.size)}</small></span><a className="icon-button" href={attachmentUrl(f.id,true)} download={f.filename} aria-label={'下载 '+f.filename} title="下载"><Download size={16} strokeWidth={1.75} aria-hidden="true"/></a></li>)}</ul></>}
@@ -337,6 +322,7 @@ export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void})
   </div>
  </Drawer>
  {/* 截图放大：复用对话里的图片预览（滚轮缩放、比例选择、Esc 关闭） */}
+ {deck&&<DeckReader c={c} deck={deck} onClose={()=>setDeck(null)}/>}
  {zoom&&<ImagePreview src={pic(zoom)} alt={c.pics.find(p=>p.src===zoom)?.label??'截图'} onClose={()=>setZoom(null)}/>}
  </>;
 }

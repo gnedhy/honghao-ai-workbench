@@ -35,6 +35,7 @@
     "airesults.period.published": "发布 AI成果 评审结果",
     "airesults.period.share_updated": "调整共享会安排",
     "airesults.period.imported": "导入 AI成果 期次",
+    "airesults.submissions.imported": "导入 AI成果 本期提报",
     "airesults.submission.submitted": "提交 AI成果 提报",
     "airesults.submission.withdrawn": "撤回 AI成果 提报",
     "airesults.case.recommended": "推荐成果",

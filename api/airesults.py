@@ -55,6 +55,35 @@ RESULT_COLUMNS = ("r.main_kind,r.sub_kinds,r.legacy_forms,r.rank,r.score,r.tier,
                   "r.before_text,r.after_text,r.effect_text,r.method_text,r.playbook,r.rubric,r.review_comment,r.review_ask,r.review_compare")
 
 
+# 公司下面直接挂、不属于任何中心的这几个部门，排行和部门覆盖里合成「职能中心」（2026-12-15 确认）。
+FUNCTION_CENTER = "职能中心"
+FUNCTION_DEPARTMENTS = ("总经办", "财务部", "人事行政部", "采购部", "IT部")
+
+
+def _center_groups(listed: list[tuple[str, str, str | None]]) -> tuple[dict[str, tuple[str, str | None]], dict[str | None, list[str]], list[tuple[str, str | None, list[str]]]]:
+    """通讯录部门分到中心：返回 (names, children, [(中心名, 中心部门 id 或 None, 下属部门 id)])。
+
+    只有一个顶级部门时它是公司，下一级是中心；职能部门合成职能中心；其余直接挂在公司下的部门各算一个中心。
+    """
+    names = {key: (name, parent) for key, name, parent in listed}
+    children: dict[str | None, list[str]] = {}
+    for key, _, parent in listed:
+        children.setdefault(parent if parent in names else None, []).append(key)
+    roots = children.get(None, [])
+    company = roots[0] if len(roots) == 1 and children.get(roots[0]) else None
+    groups: list[tuple[str, str | None, list[str]]] = []
+    functional: list[str] = []
+    for key in children[company] if company else roots:
+        if company and names[key][0] in FUNCTION_DEPARTMENTS:
+            functional.append(key)
+        else:
+            groups.append((names[key][0], key, children.get(key) or [key]))
+    if functional:
+        functional.sort(key=lambda key: FUNCTION_DEPARTMENTS.index(names[key][0]))
+        groups.append((FUNCTION_CENTER, None, functional))
+    return names, children, groups
+
+
 class Closed(RuntimeError):
     """本期不在征集中，或这一步已经不能再做。"""
 
@@ -163,6 +192,9 @@ def inspect_upload(filename: str, raw: bytes, role: str) -> tuple[str, str]:
             raise FileValidationError("压缩包已损坏") from None
         return name, "application/zip"
     inspect_content(name, raw)
+    if suffix in IMAGE_FORMATS:
+        # 不靠系统的扩展名表：WebP 等在部分系统上查不到，会被当成普通文件、不进截图。
+        return name, "image/" + IMAGE_FORMATS[suffix].lower()
     return name, mimetypes.types_map.get(suffix, "application/octet-stream") if suffix != ".md" else "text/markdown"
 
 
@@ -403,8 +435,10 @@ class AiResultsStore:
                 assignments = ",".join(f"{column}=%s" for column in values)
                 db.execute(f"UPDATE airesults_submissions SET {assignments},updated_at=%s WHERE id=%s", (*values.values(), _text(_now()), submission_id))
             updated = self._submission(db, submission_id)
-            if submission["status"] == "submitted" and updated["missing"]:
-                raise ValueError("已提交的提报不能留空：" + "、".join(updated["missing"]))
+            # 已提交的不能把填好的项清空；导入时本来就缺的项可以先改别的，之后再补。
+            emptied = [label for label in updated["missing"] if label not in submission["missing"]]
+            if submission["status"] == "submitted" and emptied:
+                raise ValueError("已提交的提报不能留空：" + "、".join(emptied))
             return updated
 
     def submit(self, user: dict[str, Any], submission_id: str) -> dict[str, Any]:
@@ -453,9 +487,20 @@ class AiResultsStore:
                 raise KeyError("没有这项提报")
             return submission
 
+    def claim(self, user: dict[str, Any]) -> None:
+        """导入的提报只记了企业微信成员号；本人开通账号后，把这些还没挂账号的提报归到他名下。"""
+        if not user.get("wecom_userid"):
+            return
+        with transaction(self.url) as db:
+            pending = db.execute("SELECT 1 FROM airesults_submissions WHERE owner_user_id IS NULL AND owner_wecom_userid=%s LIMIT 1", (user["wecom_userid"],)).fetchone()
+        if pending:
+            with transaction(self.url, write=True) as db:
+                db.execute("UPDATE airesults_submissions SET owner_user_id=%s WHERE owner_user_id IS NULL AND owner_wecom_userid=%s", (user["id"], user["wecom_userid"]))
+
     def mine(self, user: dict[str, Any]) -> dict[str, Any]:
         """我的提报：本期的全部，往期的按期次分组并带上已发布的评审结果。"""
         self.require(user)
+        self.claim(user)
         with transaction(self.url) as db:
             periods = self._periods(db)
             current = self._current(periods)
@@ -713,12 +758,8 @@ class AiResultsStore:
             period = self._period(db, period_id)
             listed = db.execute("SELECT id,name,parent_id FROM organization_departments WHERE wecom_id IS NOT NULL ORDER BY _order").fetchall()
             rows = db.execute("SELECT status,owner_department_path,kinds FROM airesults_submissions WHERE period_id=%s", (period_id,)).fetchall()
-        names = {key: (name, parent) for key, name, parent in listed}
-        children: dict[str | None, list[str]] = {}
-        for key, _, parent in listed:
-            children.setdefault(parent if parent in names else None, []).append(key)
+        names, children, groups = _center_groups(listed)
         roots = children.get(None, [])
-        # 只有一个顶级部门时它是公司，下一级是中心；通讯录只同步了一部分时，顶级部门各算一个中心。
         company = roots[0] if len(roots) == 1 and children.get(roots[0]) else None
         matched: set[int] = set()
 
@@ -735,9 +776,9 @@ class AiResultsStore:
                     "status": "submitted" if counts["submitted"] else "draft" if counts["draft"] else "none"}
 
         centers = []
-        for key in children[company] if company else roots:
-            departments = sorted((department(child) for child in children.get(key) or [key]), key=lambda item: ("submitted", "draft", "none").index(item["status"]))
-            centers.append({"id": key, "name": names[key][0], "total": len(departments),
+        for name, key, members in groups:
+            departments = sorted((department(child) for child in members), key=lambda item: ("submitted", "draft", "none").index(item["status"]))
+            centers.append({"id": key or FUNCTION_CENTER, "name": name, "total": len(departments),
                             "submitted": sum(1 for item in departments if item["status"] == "submitted"), "departments": departments})
         everyone = [item for center in centers for item in center["departments"]]
         first_kinds = [kinds[0] for status, _, kinds in rows if status == "submitted" and kinds]
@@ -810,6 +851,7 @@ class AiResultsStore:
             submitted = db.execute("SELECT s.id,s.period_id,s.code,s.name,s.owner_name,s.owner_department,s.owner_department_path,s.kinds,s.submitted_at,"
                                    "s.owner_user_id,r.tier,r.main_kind,r.recommended FROM airesults_submissions s LEFT JOIN airesults_results r ON r.submission_id=s.id "
                                    "WHERE s.status='submitted' ORDER BY s.submitted_at DESC").fetchall()
+            listed = db.execute("SELECT id,name,parent_id FROM organization_departments WHERE wecom_id IS NOT NULL").fetchall()
             drafts = db.execute("SELECT count(*) FROM airesults_submissions WHERE owner_user_id=%s AND status='draft' AND period_id=%s",
                                 (user["id"], current["id"] if current else "")).fetchone()[0]
         published = {p["id"] for p in periods if p["stage"] == "published"}
@@ -837,8 +879,10 @@ class AiResultsStore:
                     "owner_name": row["owner_name"], "department": row["owner_department"], "department_path": row["owner_department_path"], "submitted": 0, "awarded": 0})
                 entry["submitted"] += 1
                 entry["awarded"] += 1 if row["period_id"] in published and row["tier"] else 0
+        # 排行榜「参与部门 x/y」的 y：通讯录里每个中心下有几个部门
+        center_sizes = {name: len(keys) for name, _, keys in _center_groups(listed)[2]}
         return {
-            "period": current, "level": level,
+            "period": current, "level": level, "center_sizes": center_sizes,
             "current": {"submitted": len(current_rows), "submitters": len({(r["owner_name"], r["owner_department"]) for r in current_rows}),
                         "departments": len({r["owner_department"] for r in current_rows if r["owner_department"]}), "daily": daily(current)},
             "previous": {"period": previous, "daily": daily(previous)} if previous else None,
@@ -951,6 +995,102 @@ class AiResultsStore:
                 if not apply:
                     raise _DryRun()
                 AuthorizationStore(self.url).audit("airesults.period.imported", actor_user_id=None, target_type="period", target_id=period["id"], connection=db)
+        except _DryRun:
+            pass
+        except BaseException:
+            for folder in set(written):
+                shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return summary
+
+    def import_submissions(self, package: dict[str, Any], files: Path, *, apply: bool) -> dict[str, Any]:
+        """把还在征集中的一期在别处（如企业微信智能表格）收到的提报导进来，按已提交记，编号接着本期往后排。
+        同一期里同一人同名的成果已存在就跳过，可重复执行。缺的必填项照样导入，列在结果里，由本人在截止前补。"""
+        period_id, items = package["period"], package["items"]
+        for item in items:
+            for attachment in item.get("attachments", []):
+                path = files / attachment["src"]
+                if not path.is_file():
+                    raise ValueError(f"缺少附件文件：{attachment['src']}")
+                inspect_upload(PurePosixPath(attachment.get("name") or attachment["src"]).name, path.read_bytes(), attachment.get("role", "proof"))
+            self._fields({key: item[key] for key in ("name", "problem", "usage", "kinds", "effect", "reuse_scope") if key in item})
+        summary: dict[str, Any] = {"period": period_id, "items": len(items), "applied": apply,
+                                   "imported": [], "skipped": [], "unmatched": [], "incomplete": []}
+        written: list[Path] = []
+        try:
+            with transaction(self.url, write=True) as db:
+                try:
+                    period = self._period(db, period_id, lock=True)
+                except KeyError:
+                    raise Closed(f"没有期次 {period_id}，请先在提报管理里新建") from None
+                if period["stage"] != "collecting":
+                    raise Closed(f"期次 {period_id} 不在征集中，不能导入提报")
+                members: dict[str, list[str]] = {}
+                for userid, name in db.execute("SELECT userid,name FROM wecom_members"):
+                    members.setdefault(name, []).append(userid)
+                accounts = dict(db.execute("SELECT wecom_userid,id FROM identity_users WHERE wecom_userid IS NOT NULL"))
+                named: dict[str, list[str]] = {}
+                for account, display_name in db.execute("SELECT id,display_name FROM identity_users"):
+                    named.setdefault(display_name, []).append(account)
+                # 部门取通讯录里的主部门，补出「公司 / 中心 / 部门」路径。
+                member_departments = dict(db.execute("SELECT m.userid,d.id FROM wecom_members m JOIN organization_departments d ON d.wecom_id=m.main_department_id"))
+                listed = {row[0]: (row[1], row[2]) for row in db.execute("SELECT id,name,parent_id FROM organization_departments")}
+
+                def path_of(key: str | None) -> list[str]:
+                    names: list[str] = []
+                    seen: set[str] = set()
+                    while key and key in listed and key not in seen:
+                        seen.add(key)
+                        names.insert(0, listed[key][0])
+                        key = listed[key][1]
+                    return names
+
+                existing = {(row[0], row[1]) for row in db.execute("SELECT owner_name,name FROM airesults_submissions WHERE period_id=%s", (period_id,))}
+                now = _text(_now())
+                for item in items:
+                    owner, title = item["owner_name"].strip(), item["name"].strip()
+                    if (owner, title) in existing:
+                        summary["skipped"].append(f"{owner}：{title}")
+                        continue
+                    existing.add((owner, title))
+                    userids = members.get(owner, [])
+                    wecom_userid = userids[0] if len(userids) == 1 else None
+                    same_name = named.get(owner, [])
+                    account_id = (accounts.get(wecom_userid) if wecom_userid else None) or (same_name[0] if len(same_name) == 1 else None)
+                    if wecom_userid is None and account_id is None:
+                        summary["unmatched"].append(owner)
+                    names = path_of(member_departments.get(wecom_userid) if wecom_userid else None)
+                    department = item.get("department") or (names[-1] if names else "")
+                    sequence = db.execute("UPDATE airesults_periods SET last_seq=last_seq+1 WHERE id=%s RETURNING last_seq", (period_id,)).fetchone()[0]
+                    code = f"{period_id}-{sequence:03d}"
+                    submitted_at = _instant(item["submitted_at"]) if item.get("submitted_at") else now
+                    fields = self._fields({key: item[key] for key in ("problem", "usage", "kinds", "effect", "reuse_scope") if key in item})
+                    submission_id = str(uuid4())
+                    db.execute("INSERT INTO airesults_submissions (id,period_id,code,owner_user_id,owner_wecom_userid,owner_name,owner_department,owner_department_path,"
+                               "name,kinds,problem,usage,effect,reuse_scope,status,submitted_at,created_at,updated_at) "
+                               "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'submitted',%s,%s,%s)",
+                               (submission_id, period_id, code, account_id, wecom_userid, owner, department, " / ".join(names), title,
+                                fields.get("kinds", []), fields.get("problem", ""), fields.get("usage", ""), fields.get("effect", ""),
+                                fields.get("reuse_scope", ""), submitted_at, submitted_at, now))
+                    for attachment in item.get("attachments", []):
+                        raw = (files / attachment["src"]).read_bytes()
+                        role = attachment.get("role", "proof")
+                        name, content_type = inspect_upload(PurePosixPath(attachment.get("name") or attachment["src"]).name, raw, role)
+                        attachment_id = str(uuid4())
+                        if apply:
+                            folder = self.root / submission_id
+                            folder.mkdir(parents=True, exist_ok=True)
+                            (folder / attachment_id).write_bytes(raw)
+                            written.append(folder)
+                        db.execute("INSERT INTO airesults_attachments (id,submission_id,role,filename,content_type,size,sha256,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                                   (attachment_id, submission_id, role, name, content_type, len(raw), hashlib.sha256(raw).hexdigest(), now))
+                    missing = self._submission(db, submission_id)["missing"]
+                    if missing:
+                        summary["incomplete"].append(f"{code} {owner}：缺" + "、".join(missing))
+                    summary["imported"].append(f"{code} {owner}：{title}")
+                if not apply:
+                    raise _DryRun()
+                AuthorizationStore(self.url).audit("airesults.submissions.imported", actor_user_id=None, target_type="period", target_id=period_id, connection=db)
         except _DryRun:
             pass
         except BaseException:

@@ -115,9 +115,6 @@ export function CurrentAnalysis({period,items,onFocus}:{period:AirPeriod;items:M
    <Panel title="类型分布" meta={<span>按第一类型 · <span className="num">{kindTotal}</span> 项</span>}>
     {cover.error?<Notice>{cover.error}</Notice>:!c?<p className="air-muted">正在读取…</p>:<Bars rows={kinds} total={kindTotal} fill/>}
    </Panel>
-   <Panel title="复用范围" meta={<span>已提交 <span className="num">{sub.length}</span> 项</span>}>
-    {scopes.length?<Bars rows={scopes} total={sub.length} fill/>:<p className="air-muted">还没有可统计的提报。</p>}
-   </Panel>
    <Panel title="待跟进" meta={<span><span className="num">{f?.total??0}</span> 条</span>}>
     {follow.error?<Notice>{follow.error}</Notice>:!f?<p className="air-muted">正在读取…</p>:flat.length===0?<p className="air-muted">本期提报材料齐全。</p>:<><ul className="air-follow">{flat.slice(0,3).map(({owner,item})=><li key={item.id}><button type="button" onClick={()=>onFocus(item.id)}>
      <span className="air-follow__main"><strong>{item.name||'未命名'}</strong><small>{owner.department} · {owner.owner_name}{item.code&&<> · <span className="num">{item.code}</span></>}</small></span>

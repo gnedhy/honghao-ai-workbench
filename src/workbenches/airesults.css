@@ -2299,3 +2299,6 @@ main.app-main { scrollbar-gutter: stable; }
 /* 窄屏时提报表格横向滚动，不把编号、部门挤成竖排 */
 .air-mgr-page .air-table { min-width: 760px; }
 .air-mgr-page .air-table th, .air-mgr-page .air-table td.num { white-space: nowrap; }
+
+/* 导出用 <a> 写成按钮：去掉链接下划线 */
+.air-root a.secondary-button { text-decoration: none; }

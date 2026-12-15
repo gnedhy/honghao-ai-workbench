@@ -89,6 +89,12 @@ def test_submission_lifecycle(settings, clock):
         assert upload(staff, draft["id"], "proof", "伪装.png", b"not a picture").status_code == 422
         shot = upload(staff, draft["id"], "proof").json()
         assert shot["image"] and shot["content_type"] == "image/png"
+        # WebP 截图按图片收，不靠系统的扩展名表
+        webp = io.BytesIO()
+        Image.new("RGB", (8, 8), "white").save(webp, "WEBP")
+        shot_webp = upload(staff, draft["id"], "proof", "界面.webp", webp.getvalue()).json()
+        assert shot_webp["image"] and shot_webp["content_type"] == "image/webp"
+        staff.delete(f"{BASE}/submissions/{draft['id']}/attachments/{shot_webp['id']}")
         # 别人的提报既看不到也改不了。
         assert other.get(path).status_code == 404 and other.patch(path, json={"name": "x"}).status_code == 404
         assert upload(other, draft["id"], "proof").status_code == 404
@@ -264,6 +270,63 @@ class FakeMessages(FakeWeCom):
         return super().__call__(request)
 
 
+def test_import_submissions_into_open_period(settings, clock, tmp_path, capsys):
+    files = tmp_path / "files"
+    files.mkdir()
+    (files / "a.png").write_bytes(picture())
+    item = {**FIELDS, "owner_name": "测试管理员", "submitted_at": "2026-12-05T10:00", "attachments": [{"src": "a.png", "role": "proof", "name": "界面.png"}]}
+    package = {"period": "2026-12", "items": [item, {"owner_name": "查无此人", "name": "考勤表自动汇总", "kinds": ["automation"]}]}
+    source = tmp_path / "submissions.json"
+    source.write_text(json.dumps(package, ensure_ascii=False), encoding="utf-8")
+    with authenticated_client(settings) as admin:
+        # 期次不在征集中时不导入。
+        assert cli(["airesults-import-submissions", str(source), "--files", str(files)], settings=settings) != 0
+        assert admin.post(f"{BASE}/periods").status_code == 201
+        assert cli(["airesults-import-submissions", str(source), "--files", str(files)], settings=settings) == 0
+        assert '"applied": false' in capsys.readouterr().out and admin.get(f"{BASE}/periods/2026-12/submissions").json()["items"] == []
+        assert cli(["airesults-import-submissions", str(source), "--files", str(files), "--apply"], settings=settings) == 0
+        report = json.loads(capsys.readouterr().out)
+        assert report["imported"] == ["2026-12-001 测试管理员：研发领料单生成", "2026-12-002 查无此人：考勤表自动汇总"]
+        assert report["unmatched"] == ["查无此人"] and len(report["incomplete"]) == 2 and "成果文件" in report["incomplete"][0]
+        # 再导一次全部跳过，编号不再往后排。
+        assert cli(["airesults-import-submissions", str(source), "--files", str(files), "--apply"], settings=settings) == 0
+        assert len(json.loads(capsys.readouterr().out)["skipped"]) == 2
+        mine = admin.get(f"{BASE}/submissions/mine").json()["current"]
+        assert [(s["code"], s["status"], s["submitted_at"], [a["filename"] for a in s["attachments"]]) for s in mine] == [
+            ("2026-12-001", "submitted", "2026-12-05T02:00:00+00:00", ["界面.png"])]
+        # 导入的提报和自己提交的一样，截止前本人可改，新提报编号接着往后排。
+        assert admin.patch(f"{BASE}/submissions/{mine[0]['id']}", json={"usage": "改过的用法"}).json()["usage"] == "改过的用法"
+        staff = member(admin, settings, "liang", 2)
+        draft = staff.post(f"{BASE}/submissions", json=FIELDS).json()
+        upload(staff, draft["id"], "proof")
+        upload(staff, draft["id"], "file", "说明.md", "说明".encode())
+        assert staff.post(f"{BASE}/submissions/{draft['id']}/submit").json()["code"] == "2026-12-003"
+
+
+def test_imported_submissions_follow_member_to_new_account(settings, clock, monkeypatch, tmp_path, capsys):
+    fake = FakeMessages()
+    monkeypatch.setattr(wecom, "TRANSPORT", httpx.MockTransport(fake))
+    for name, value in {"HONGHAO_WECOM_CORP_ID": "corp", "HONGHAO_WECOM_AGENT_ID": "1000002",
+                        "HONGHAO_WECOM_SECRET": "app-secret", "HONGHAO_PUBLIC_URL": "http://testserver"}.items():
+        monkeypatch.setenv(name, value)
+    source = tmp_path / "submissions.json"
+    source.write_text(json.dumps({"period": "2026-12", "items": [{**FIELDS, "owner_name": "肖聪"}]}, ensure_ascii=False), encoding="utf-8")
+    with authenticated_client(settings) as admin:
+        assert admin.post("/api/admin/directory/sync", json={}).status_code == 200
+        assert admin.post(f"{BASE}/periods").status_code == 201
+        # 导入时肖聪还没开通账号，只记了企业微信成员号和通讯录里的部门。
+        assert cli(["airesults-import-submissions", str(source), "--files", str(tmp_path), "--apply"], settings=settings) == 0
+        assert json.loads(capsys.readouterr().out)["unmatched"] == []
+        listed = admin.get(f"{BASE}/periods/2026-12/submissions").json()["items"][0]
+        assert (listed["owner_user_id"], listed["owner_department_path"]) == (None, "宏昊化工 / 研发部 / 配方组")
+        xiao = TestClient(create_app(settings))
+        assert wecom_login(xiao, fake, "xiao@hh").status_code == 303
+        # 第一次打开「我的提报」就归到本人名下，截止前可以自己补改。
+        mine = xiao.get(f"{BASE}/submissions/mine").json()["current"]
+        assert [(item["code"], item["status"]) for item in mine] == [("2026-12-001", "submitted")]
+        assert xiao.patch(f"{BASE}/submissions/{mine[0]['id']}", json={"usage": "补充了用法"}).status_code == 200
+
+
 def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
     fake = FakeMessages()
     monkeypatch.setattr(wecom, "TRANSPORT", httpx.MockTransport(fake))
@@ -368,3 +431,11 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert airesults.AiResultsStore(settings.database_url, settings.data_dir).send_due_notifications() is None
         for client in (xiao, zhang, li, liang):
             client.close()
+
+
+def test_functional_departments_form_one_center():
+    """通讯录里直接挂在公司下的职能部门合成「职能中心」，其他中心照通讯录。"""
+    listed = [("co", "宏昊", None), ("mfg", "制造中心", "co"), ("prod", "生产部", "mfg"), ("it", "IT部", "co"), ("gm", "总经办", "co"),
+              ("gm1", "总经办秘书", "gm"), ("bio", "宏昊生物", "co")]
+    _, _, groups = airesults._center_groups(listed)
+    assert groups == [("制造中心", "mfg", ["prod"]), ("宏昊生物", "bio", ["bio"]), ("职能中心", None, ["gm", "it"])]
