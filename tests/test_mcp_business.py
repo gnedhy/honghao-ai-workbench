@@ -213,3 +213,26 @@ def test_employee_read_over_ceiling_is_clamped_not_rejected(monkeypatch):
     assert calls == [('query_view', {'view_name': 'published', 'limit': mcp.READ_LIMIT})]
     with pytest.raises(mcp.McpReadError, match='offset'):
         read('crm', 'query_view', view_name='published', limit=0)
+
+
+def test_employee_read_follows_upstream_pages_in_one_request(monkeypatch):
+    rows = [{'mo_no': f'MO{i:03d}'} for i in range(130)]
+
+    def handle(_, args):
+        start, size = args.get('offset', 0), args['limit']
+        chunk = rows[start:start + size]
+        more = start + size < len(rows)
+        return page(chunk, total_count=len(rows), offset=start, has_more=more, next_offset=start + size if more else None)
+
+    calls = bind(monkeypatch, 'mes', {'get_mo_status': ('date_from', 'limit', 'offset')}, handle)
+    result = read('mes', 'get_mo_status', date_from='2026-12-16')
+    assert [(c[1].get('offset'), c[1]['limit']) for c in calls] == [(None, mcp.READ_DEFAULT), (50, mcp.READ_LIMIT)]
+    assert result['coverage']['status'] == 'complete'
+    assert [r['mo_no'] for r in result['data']['data']] == [r['mo_no'] for r in rows]
+    assert result['data']['pages_fetched'] == len(calls) == 2
+    calls.clear()
+    explicit = read('mes', 'get_mo_status', date_from='2026-12-16', limit=20)
+    assert len(calls) == 1 and explicit['coverage']['status'] == 'partial'
+    calls.clear()
+    read('mes', 'get_mo_status', date_from='2026-12-16', offset=100)
+    assert len(calls) == 1

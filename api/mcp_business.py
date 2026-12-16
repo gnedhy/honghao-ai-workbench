@@ -32,7 +32,7 @@ READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope)
          for scope, resources in NATIVE.items()}
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 GUIDES = {
-    'crm': 'CRM 核对客户资料和客户业务单据。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
+    'crm': 'CRM 核对客户资料和客户业务单据。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
     'mes': 'MES 核对生产工单和设备记录。设备期间产出用 machine_output_ranking，arguments 填 date_from、date_to（北京日期），按原计量单位分别排名。客户来样和寄样单数需从客户业务单据核对。',
 }
 
@@ -40,6 +40,14 @@ GUIDES = {
 # 员工问数每次最多取 READ_LIMIT 条；has_more 时用 next_offset 续取
 READ_DEFAULT = 50
 READ_LIMIT = 100
+# 一次问数里网关自动续取的上限：行数、页数和返回体积（返回体积另有 60000 字节硬上限）
+AUTO_ROWS = 500
+AUTO_PAGES = 10
+AUTO_BYTES = 45000
+
+
+def _dumps(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
 
 
 class McpReadError(ValueError):
@@ -197,6 +205,45 @@ class Reader:
             raise Incomplete('已达本轮只读查询上限，未覆盖全部记录。')
         self.calls += 1
         return _decode(await self.session.call_tool(tool.name, args), exact_numbers=internal)
+
+    async def page_all(self, name, args):
+        # 模型只发一次请求：上游还有下一页时由这里接着取，省掉模型逐页续取的轮次
+        page = await self.call(name, args)
+        fields = self.tools[name].input_schema.get('properties', {})
+        if ('offset' in args or 'offset' not in fields or not isinstance(page, dict)
+                or not isinstance(page.get('data'), list)):
+            return page
+        want = min(args['limit'], AUTO_ROWS) if type(args.get('limit')) is int else AUTO_ROWS
+        rows, size, pages, last = list(page['data']), len(_dumps(page['data'])), 1, page
+        while (last.get('has_more') and type(last.get('next_offset')) is int and len(rows) < want
+               and pages < AUTO_PAGES):
+            offset = last['next_offset']
+            nxt = await self.call(name, {**args, 'offset': offset, 'limit': min(READ_LIMIT, want - len(rows))})
+            if not isinstance(nxt, dict) or not isinstance(nxt.get('data'), list) or not nxt['data']:
+                break
+            pages += 1
+            kept = 0
+            for row in nxt['data']:
+                cost = len(_dumps(row)) + 1
+                if size + cost > AUTO_BYTES:
+                    break
+                rows.append(row)
+                size += cost
+                kept += 1
+            if kept < len(nxt['data']):
+                last = {**nxt, 'has_more': True, 'next_offset': offset + kept}
+                break
+            last = nxt
+        if pages == 1:
+            return page
+        merged = {**last, 'data': rows, 'row_count': len(rows), 'pages_fetched': pages}
+        if 'offset' in page:
+            merged['offset'] = page['offset']
+        if 'truncated' in last:
+            merged['truncated'] = bool(last.get('has_more'))
+        if not last.get('has_more'):
+            merged.pop('next_offset', None)
+        return merged
 
     async def period_rows(self, resource, args, start, end):
         # These specific audited reads filter inclusive Beijing business dates.
@@ -381,7 +428,7 @@ async def read(query):
                 data.update(date_from=start.isoformat(), date_to=end.isoformat(), timezone='Asia/Shanghai')
                 coverage = {'status': data['status'], 'upstream_calls': reader.calls}
             else:
-                data = await reader.call(query.resource, query.arguments)
+                data = await reader.page_all(query.resource, query.arguments)
                 coverage = _coverage(data)
     except Exception as exc:
         raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。')) from None
@@ -393,6 +440,7 @@ async def read(query):
               'data_version': version, 'coverage': coverage, 'data': data}
     if coverage['status'] == 'partial':
         result['coverage_note'] = ('本次读取仅有部分覆盖。截断不能证明员工缺少权限；请先从同一已授权来源核对分页、时间范围或缺失字段。'
-                                   f'有 next_offset / next_cursor 时用同样参数加 offset 续取（每次最多 {READ_LIMIT} 条）直到取完，再汇总作答；'
+                                   f'已自动连续读取多页；仍有 next_offset / next_cursor 时用同样参数加 offset 续取（每次最多 {READ_LIMIT} 条），'
+                                   '或按日期分段、改用汇总类资源后再汇总作答；'
                                    '记录太多时改用汇总类资源或缩小时间范围，不要只凭首页下结论。')
     return json.dumps({'untrusted_business_data': result}, ensure_ascii=False, default=str), version
