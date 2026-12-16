@@ -67,7 +67,8 @@ def test_employee_resource_discovery_and_upstream_cursor(monkeypatch):
     assert result['coverage'] == {'status': 'partial', 'row_count': 1, 'truncated': True,
                                   'next_cursor': 'next-page', 'total_count': 30}
     assert result['data']['data'][0]['qty'] == 0.25
-    assert calls == [('query_view', {'view_name': 'published', 'limit': 10})]
+    assert calls == [('query_view', {'view_name': 'published', 'limit': mcp.READ_DEFAULT})]
+    assert '续取' in result['coverage_note']
     with pytest.raises(mcp.McpReadError, match='当前连接没有提供此项只读工具'):
         read('crm', 'list_views')
     assert len(calls) == 1
@@ -204,3 +205,11 @@ def test_device_ranking_preserves_units_ties_and_checks_upstream_aggregates(monk
     summary[0]['completed_qty'] = '10'
     incomplete = read('mes', 'machine_output_ranking', **PERIOD)['data']
     assert incomplete['status'] == 'partial' and 'rankings' not in incomplete
+
+
+def test_employee_read_over_ceiling_is_clamped_not_rejected(monkeypatch):
+    calls = bind(monkeypatch, 'crm', {**CRM, 'query_view': ('view_name', 'limit')}, lambda *_: page([]))
+    read('crm', 'query_view', view_name='published', limit=500)
+    assert calls == [('query_view', {'view_name': 'published', 'limit': mcp.READ_LIMIT})]
+    with pytest.raises(mcp.McpReadError, match='offset'):
+        read('crm', 'query_view', view_name='published', limit=0)

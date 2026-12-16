@@ -37,6 +37,11 @@ GUIDES = {
 }
 
 
+# 员工问数每次最多取 READ_LIMIT 条；has_more 时用 next_offset 续取
+READ_DEFAULT = 50
+READ_LIMIT = 100
+
+
 class McpReadError(ValueError):
     """Only fixed messages safe to return to the caller."""
 
@@ -180,9 +185,12 @@ class Reader:
         if args.keys() - fields.keys():
             raise McpReadError('当前工具未声明所给的查询参数。')
         if 'limit' in fields:
-            limit = args.setdefault('limit', 200 if internal else 10)
-            if type(limit) is not int or not 1 <= limit <= (200 if internal else 20):
-                raise McpReadError('查询条数超出本次读取上限。')
+            ceiling = 200 if internal else READ_LIMIT
+            limit = args.setdefault('limit', 200 if internal else READ_DEFAULT)
+            if type(limit) is not int or limit < 1:
+                raise McpReadError(f'limit 应为 1–{ceiling} 的整数；更多记录用 offset / next_offset 分页续取。')
+            # 要多了就按上限取，并在覆盖信息里提示续取，而不是直接失败
+            args['limit'] = min(limit, ceiling)
         if not Draft202012Validator(tool.input_schema).is_valid(args):
             raise McpReadError('查询参数与上游只读工具的定义不符。')
         if self.calls >= 512:
@@ -384,5 +392,7 @@ async def read(query):
     result = {'source': f'mcp://{query.scope}/{query.resource}', 'queried_at': datetime.now(UTC).isoformat(),
               'data_version': version, 'coverage': coverage, 'data': data}
     if coverage['status'] == 'partial':
-        result['coverage_note'] = '本次读取仅有部分覆盖。截断不能证明员工缺少权限；请先从同一已授权来源核对分页、时间范围或缺失字段。'
+        result['coverage_note'] = ('本次读取仅有部分覆盖。截断不能证明员工缺少权限；请先从同一已授权来源核对分页、时间范围或缺失字段。'
+                                   f'有 next_offset / next_cursor 时用同样参数加 offset 续取（每次最多 {READ_LIMIT} 条）直到取完，再汇总作答；'
+                                   '记录太多时改用汇总类资源或缩小时间范围，不要只凭首页下结论。')
     return json.dumps({'untrusted_business_data': result}, ensure_ascii=False, default=str), version
