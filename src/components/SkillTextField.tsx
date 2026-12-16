@@ -23,6 +23,8 @@ const stop='\u200b';
 function plainText(root:Node):string {
   if(root.nodeName==='BR')return '\n';
   if(root instanceof Text)return root.data;
+  // 文件胶囊只显示主名，但在草稿里仍占完整文件名的长度；量起点时 Range 克隆出的空壳胶囊不算
+  if(root instanceof HTMLElement&&root.dataset.skill&&root.dataset.name!==undefined)return root.hasChildNodes()?root.dataset.name:'';
   const text=Array.from(root.childNodes,plainText).join('');
   return root instanceof HTMLElement&&root.hasAttribute('data-caret')&&text.startsWith(stop)?text.slice(1):text;
 }
