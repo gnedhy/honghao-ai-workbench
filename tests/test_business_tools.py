@@ -322,8 +322,13 @@ def test_business_budget_audit_revocation_and_inherited_report(business):
     config={'model':'deepseek-flash','requests':3}
     ok,result=business_tools.execute(controller,run,config,'business_query',{'scope':'research','resource':'list'},time.monotonic()+30)
     assert ok,result
+    old_limit=business_tools.QUERY_LIMIT;business_tools.QUERY_LIMIT=1
+    try:
+        ok,limited=business_tools.execute(controller,run,config,'business_query',{'scope':'research','resource':'list','search':'B'},time.monotonic()+30)
+    finally:business_tools.QUERY_LIMIT=old_limit
+    assert not ok and '1 次上限' in limited
     with transaction(settings.database_url,write=True) as db:
-        assert db.execute('SELECT model_requests FROM task_runs WHERE id=%s',(run['id'],)).fetchone()[0]==1
+        assert db.execute('SELECT model_requests FROM task_runs WHERE id=%s',(run['id'],)).fetchone()[0]==0
         assert db.execute("SELECT purpose,status,cost_cny FROM ai_request_usage WHERE run_id=%s",(run['id'],)).fetchone()==('business_query','completed',0)
         assert business_sources.has_sources(db,run['id'])
         db.execute("UPDATE task_runs SET status='completed',phase='ended',ended_at=now() WHERE id=%s",(run['id'],))
@@ -381,7 +386,7 @@ def test_query_rechecks_revocation_before_return_and_reserves_final_request(busi
     assert not ok and 'data' not in value and 'latest_cost' not in value
     with transaction(settings.database_url) as db:
         assert not business_sources.has_sources(db,run['id'])
-        assert db.execute('SELECT model_requests FROM task_runs WHERE id=%s',(run['id'],)).fetchone()[0]==1
+        assert db.execute('SELECT model_requests FROM task_runs WHERE id=%s',(run['id'],)).fetchone()[0]==0
         assert db.execute('SELECT status,cost_cny FROM ai_request_usage WHERE run_id=%s',(run['id'],)).fetchone()==('void',0)
 
 
@@ -577,7 +582,8 @@ def test_identical_failures_skip_reads_but_corrected_changed_and_recovered_calls
     assert ask(correct)[0]
     assert '版本均未变化' in ask(args)[1]
     with transaction(settings.database_url) as db:
-        assert db.execute("SELECT model_requests FROM task_runs WHERE id=%s",(run['id'],)).fetchone()==(2,)
+        assert db.execute("SELECT model_requests FROM task_runs WHERE id=%s",(run['id'],)).fetchone()==(0,)
+        assert db.execute("SELECT count(*) FROM ai_request_usage WHERE run_id=%s AND purpose='business_query'",(run['id'],)).fetchone()==(2,)
 
     with transaction(settings.database_url,write=True) as db:
         template=json.loads(db.execute('SELECT formula FROM research_formulas WHERE id=%s',(K,)).fetchone()[0])
