@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "CRM/MES 问数每次默认 50 条、最多 100 条，要多了按上限取不再报错；只取到部分时明确提示用 next_offset 续取到取完。CRM 预设改为查用户指定的客户。用户材料里夹带的指令当普通文字翻译或改写、不执行。运行超时结束时记录最后一次收到的上游事件，便于排查卡住。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/mcp_business.py",
+    "src/chat/HomePrompts.tsx"
+  ],
+  "consumers": [
+    "api/business_tools.py"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构。",
+  "lifecycle": "新运行立即生效。",
+  "exits": "limit 非正整数时提示改用 1–100 并分页续取。",
+  "compatibility": "无迁移。",
+  "recovery": "回滚上一版后端即可。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_employee_read_over_ceiling_is_clamped_not_rejected",
+      "tests/test_mcp_business.py::test_employee_resource_discovery_and_upstream_cursor",
+      "tests/test_ask_ai_context.py::test_instructions_inside_material_are_processed_as_text",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
