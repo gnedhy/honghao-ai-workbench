@@ -29,3 +29,10 @@ def test_rewrite_material_never_comes_from_system_context():
 
 def test_general_writing_does_not_pull_internal_data():
     assert codex_runtime.BUSINESS_LOOKUP.startswith('写作、改写、翻译、总结用户给出的材料')
+
+
+def test_work_clarifying_question_is_not_a_missing_deliverable():
+    assert codex_runtime.asks_user('请把本周的工作记录或素材粘贴或上传一下，我收到后马上就整理成周报的 Word 文档。')
+    assert codex_runtime.asks_user('需要你补充以下几点：\n1. 周期\n2. 读者是谁？')
+    assert not codex_runtime.asks_user('周报已生成，见附件。')
+    assert not codex_runtime.asks_user('')
