@@ -112,14 +112,14 @@ def test_attach_authorized_retest_to_current_feedback_standard(workspace):
     from api.codex_runtime import _event
     import json
     grant=IdentityStore(settings.database_url)
-    grant.update_user(owner,scope_levels={'tasks':2,'procurement':2})
-    args={'scope':'procurement','resource':'list'}
-    result={'source':'/api/workbenches/procurement/overview','queried_at':'2026-11-02T00:00:00Z',
-            'data_version':'version-1','data':{'materials':[{'code':'T','unit':'kg'}]}}
+    grant.update_user(owner,scope_levels={'tasks':2,'airesults':2})
+    args={'scope':'airesults','resource':'overview'}
+    result={'source':'/api/workbenches/airesults/overview','queried_at':'2026-11-02T00:00:00Z',
+            'data_version':'version-1','data':{'period':{'id':'2026-11'}}}
     query=str(uuid4())
     with transaction(settings.database_url,write=True) as db:
         db.execute("""INSERT INTO ai_business_queries(id,owner_id,run_id,scope,access,parameters,data_version)
-            VALUES(%s,%s,%s,'procurement',%s,%s,'version-1')""",
+            VALUES(%s,%s,%s,'airesults',%s,%s,'version-1')""",
             (query,owner,rerun,Jsonb({'admin':False,'departments':[]}),Jsonb(args)))
         db.execute("INSERT INTO ai_business_sources(run_id,query_id) VALUES(%s,%s)",(rerun,query))
         _event(db,rerun,'state',{'progress':{'id':'q1','kind':'tool','text':'已查询业务数据',
@@ -130,7 +130,7 @@ def test_attach_authorized_retest_to_current_feedback_standard(workspace):
     grant.update_user(owner,scope_levels={'tasks':2})
     assert client.get(path+'/detail').status_code==403 and client.put(link,json=payload).status_code==403
     assert rerun not in client.get('/api/feedback/answers').text
-    grant.update_user(owner,scope_levels={'tasks':2,'procurement':2})
+    grant.update_user(owner,scope_levels={'tasks':2,'airesults':2})
     assert client.get(path+'/detail').json()['retest']==checked
     bad=run_for(receipt,owner,'published_price','2026-11-04')
     assert client.put(link,json={**payload,'run_id':bad}).json()['status']=='fail'

@@ -21,10 +21,9 @@ UTC = timezone.utc
 LEVELS = {'ok': 0, 'warning': 1, 'critical': 2}
 READINESS = {'database', 'database_environment', 'schema_versions', 'application_role',
              'data_directory', 'module_configuration', 'runtime_startup'}
-SOURCES = ('商务部', '生意社', '隆众资讯')
-SUPPORTED_CHECKS = {'health', 'readiness', 'api_errors', 'research_backlog', 'procurement_backlog',
-                    'news_task', 'news_source_1', 'news_source_2', 'news_source_3',
-                    'runtime.procurement_scheduler', 'runtime.research_startup', 'runtime.research_scheduler'}
+SUPPORTED_CHECKS = {'health', 'readiness', 'api_errors'}
+# 已退役的工作台；旧配置里残留的开关不再要求监控档案。
+RETIRED_WORKBENCHES = {'management', 'procurement', 'research', 'sales'}
 
 
 def validate_contract(policy, workbenches):
@@ -105,10 +104,8 @@ def queue_checks(root, now):
         profile = read_json(root.parent / 'postgresql-credentials/databases.json')['production']
         with psycopg.connect(profile['app']['url'], autocommit=True, connect_timeout=3,
                              options='-c default_transaction_read_only=on -c statement_timeout=3000 -c lock_timeout=1000') as connection:
-            research = connection.execute("SELECT count(*), count(*) FILTER (WHERE status='failed'), coalesce(max(EXTRACT(EPOCH FROM (%s::timestamptz-recorded_at::timestamptz))),0) FROM research_events WHERE status!='done'", (now.isoformat(),)).fetchone()
-            procurement = connection.execute("SELECT count(*), coalesce(max(EXTRACT(EPOCH FROM (%s::timestamptz-scheduled_activate_at::timestamptz))),0) FROM procurement_updates WHERE status='scheduled' AND scheduled_activate_at::timestamptz < %s::timestamptz", (now.isoformat(), now.isoformat())).fetchone()
-        return {'research': {'pending': int(research[0]), 'failed': int(research[1]), 'oldestSeconds': float(research[2])},
-                'procurement': {'overdue': int(procurement[0]), 'oldestSeconds': float(procurement[1])}}
+            connection.execute('SELECT 1').fetchone()
+        return {}
     except (OSError, ValueError, KeyError, psycopg.Error):
         return None
 
@@ -161,20 +158,7 @@ def probe(root, policy, previous, now, http=get_http, owner=process_check, backu
     check('process_identity', 'ok' if owner(root) else 'critical')
     modes = read_json(data / 'workbench-runtime-config.json')['workbench_modes']
     expected = READINESS.copy()
-    if modes.get('procurement') == 'active': expected.add('procurement_scheduler')
-    if modes.get('research') == 'active': expected.update(('research_startup', 'research_scheduler'))
-    jobs = queues(root, now)
-    if jobs is None:
-        check('task_queues', 'critical')
-        for name in ('research', 'procurement'):
-            if modes.get(name) == 'active': check(name + '_backlog', 'critical')
-    else:
-        check('task_queues')
-        for name in ('research', 'procurement'):
-            if modes.get(name) != 'active': continue
-            row = jobs[name]
-            failed = row.get('failed', 0) > 0 or row['oldestSeconds'] >= policy['taskBacklogSeconds']
-            check(name + '_backlog', 'critical' if failed else 'warning' if row.get('pending', row.get('overdue', 0)) > 0 else 'ok', **row)
+    check('task_queues', 'critical' if queues(root, now) is None else 'ok')
     for name in ('health', 'readiness'):
         try:
             status, raw, elapsed = http(origin + '/api/' + name, policy['requestTimeoutSeconds'])
@@ -206,21 +190,6 @@ def probe(root, policy, previous, now, http=get_http, owner=process_check, backu
             except (OSError, ValueError): online_mismatches += 1
     check('release_files', 'critical' if mismatches else 'ok', checked=len(records), mismatches=mismatches)
     check('served_assets', 'critical' if online_mismatches else 'ok', mismatches=online_mismatches)
-    if modes.get('procurement') == 'active':
-        try:
-            news = read_json(data / 'procurement-news/cache.json')
-            checked_age = age_seconds(news['checked_at'], now)
-            check('news_task', 'warning' if not -policy['futureSkewSeconds'] <= checked_age <= policy['newsStaleSeconds'] else 'ok', ageSeconds=round(checked_age))
-            for index, name in enumerate(SOURCES):
-                row = news['sources'].get(name, {})
-                if not isinstance(row, dict): row = {}
-                try: age = age_seconds(row.get('last_success'), now)
-                except (ValueError, TypeError): age = policy['newsStaleSeconds'] + 1
-                stale = not -policy['futureSkewSeconds'] <= age <= policy['newsStaleSeconds']
-                check('news_source_' + str(index + 1), 'warning' if row.get('error') or stale or not isinstance(row.get('items'), list) or not row['items'] else 'ok', ageSeconds=round(age))
-        except (OSError, ValueError, KeyError, TypeError):
-            check('news_task', 'warning')
-            for index in range(1, 4): check('news_source_' + str(index), 'warning')
     free = min(shutil.disk_usage(release).free, shutil.disk_usage(data).free) / 1024**3
     check('disk', 'critical' if free < policy['diskCriticalGiB'] else 'warning' if free < policy['diskWarningGiB'] else 'ok', freeGiB=round(free, 2))
     candidates = []
@@ -256,7 +225,7 @@ def probe(root, policy, previous, now, http=get_http, owner=process_check, backu
     else: check('api_errors', 'warning')
     check('deployment_stable', 'ok' if sha256(active_path) == active_hash else 'critical')
     for module, mode in modes.items():
-        if mode == 'active' and (module not in policy['moduleChecks'] or not set(policy['moduleChecks'][module]) <= checks.keys()):
+        if module not in RETIRED_WORKBENCHES and mode == 'active' and (module not in policy['moduleChecks'] or not set(policy['moduleChecks'][module]) <= checks.keys()):
             raise ValueError('Active module has no executable monitoring profile')
     if dependencies:
         spec = spec_from_file_location('dependency_audit', Path(__file__).with_name('check-dependencies.py'))

@@ -55,14 +55,14 @@ test('bundle warnings start at the threshold and a hard limit fails only above i
     assert.throws(()=>measure(policy.limits[id]+1/1024),/exceeds/);
   }
   warn.mock.resetCalls();
-  enforceMetrics({...metrics,'bundle.sales.incrementalJsKiB':policy.limits['bundle.sales.incrementalJsKiB']},policy,'bundle.');
+  enforceMetrics({...metrics,'bundle.airesults.incrementalJsKiB':policy.limits['bundle.airesults.incrementalJsKiB']},policy,'bundle.');
   assert.equal(warn.mock.callCount(),0);
 });
 
 test('performance workloads and new modules cannot evade measurement or silently relax limits',()=>{
   validatePolicy(policy,workbenches);
-  assert.throws(()=>validatePolicy({...policy,fixture:{...policy.fixture,procurementRows:100}},workbenches),/fixed/);
-  assert.throws(()=>validatePolicy({...policy,paginationModules:['procurement']},workbenches),/pagination/);
+  assert.throws(()=>validatePolicy({...policy,fixture:{...policy.fixture,airesultsCases:100}},workbenches),/fixed/);
+  assert.throws(()=>validatePolicy({...policy,paginationModules:['finance']},workbenches),/pagination/);
   assert.throws(()=>validatePolicy(policy,[...workbenches,{id:'finance',entry:'src/FinanceWorkbench.tsx'}]),/profile/);
   const from=policy.limits['bundle.initialJsKiB'],to=from+1;
   const increased=structuredClone(policy);increased.limits['bundle.initialJsKiB']=to;
@@ -76,6 +76,25 @@ test('performance workloads and new modules cannot evade measurement or silently
   assert.throws(()=>validateBudgetChanges(removed,policy),/removed/);
 });
 
+test('a retired module drops its budgets only through an explicit retirement record',()=>{
+  const previous=structuredClone(policy);
+  previous.fixture.financeRows=500;previous.paginationModules=['finance'];
+  previous.apiProfiles.financeLedger={module:'finance',test:'tests/test_performance_budget.py::test_critical_store_performance'};
+  Object.assign(previous.limits,{'bundle.finance.incrementalJsKiB':50,'browser.finance.pageMaxMs':400,'api.financeLedger.maxMs':1200});
+  const current=structuredClone(policy);
+  assert.throws(()=>validateBudgetChanges(current,previous),/removed/);
+  current.retired={modules:['finance'],fixture:[],reason:'财务工作台已整体退役。'};
+  assert.throws(()=>validateBudgetChanges(current,previous),/workload/);
+  current.retired.fixture=['financeRows'];
+  validateBudgetChanges(current,previous);
+  validatePolicy(current,workbenches);
+  assert.throws(()=>validatePolicy(current,[...workbenches,{id:'finance',entry:'src/FinanceWorkbench.tsx'}]),/still implemented/);
+  assert.throws(()=>validatePolicy({...current,fixture:{...current.fixture,financeRows:500}},workbenches),/still declared/);
+  assert.throws(()=>validatePolicy({...current,retired:{...current.retired,reason:''}},workbenches),/retired/);
+  const relaxed=structuredClone(current);relaxed.limits['bundle.airesults.incrementalJsKiB']+=1;
+  assert.throws(()=>validateBudgetChanges(relaxed,previous),/relaxed/);
+});
+
 test('performance samples retain all cold runs and reject missing or invalid timing results',()=>{
   assert.deepEqual(summarize([9,2,4,1,3],5),{median:3,max:9});
   assert.throws(()=>summarize([1,2],5),/Missing/);
@@ -83,7 +102,7 @@ test('performance samples retain all cold runs and reject missing or invalid tim
 });
 
 test('performance receipts reject small workloads, omitted profiles and fabricated timing summaries',()=>{
-  const p={fixture:{apiSamples:3,rows:200},limits:{'api.catalog.medianMs':10,'api.catalog.maxMs':20,'api.catalog.sqlCalls':4},apiProfiles:{catalog:{module:'sales'}}};
+  const p={fixture:{apiSamples:3,rows:200},limits:{'api.catalog.medianMs':10,'api.catalog.maxMs':20,'api.catalog.sqlCalls':4},apiProfiles:{catalog:{module:'probe'}}};
   const report={schema:1,kind:'api',fixture:p.fixture,metrics:{'api.catalog.medianMs':2,'api.catalog.maxMs':3,'api.catalog.sqlCalls':4},samples:{catalog:{milliseconds:[1,2,3],sqlCalls:[4,4,4]}}};
   validateMeasurementReport(report,p,'api');
   assert.throws(()=>validateMeasurementReport({...report,fixture:{...p.fixture,rows:20}},p,'api'),/different workload/);

@@ -8,9 +8,11 @@ from scripts.business_evaluation import business_evidence, evaluate
 
 def fixture():
     case = json.loads(Path('scripts/fixtures/business-evaluation.json').read_text(encoding='utf-8'))['cases'][0]
-    data = {'source':'/api/workbenches/procurement/overview','queried_at':'2026-11-12T08:00:00Z','data_version':'v-hash','reference':'current',
+    # 采购工作台已退役；规则与来源无关，合成样本改走仍在用的 airesults 来源。
+    case = {**case, 'scopes': ['airesults']}
+    data = {'source':'/api/workbenches/airesults/overview','queried_at':'2026-11-12T08:00:00Z','data_version':'v-hash','reference':'current',
             'data':{'materials':[{'code':'CF007B','published_price':'5.00','unit':'kg','published_price_date':'2026-09-11'}]}}
-    event = {'id':'call1','kind':'tool','text':'已查询业务数据','detail':json.dumps({'scope':'procurement','resource':'list'})+'\n'+json.dumps({'untrusted_business_data':data})}
+    event = {'id':'call1','kind':'tool','text':'已查询业务数据','detail':json.dumps({'scope':'airesults','resource':'overview'})+'\n'+json.dumps({'untrusted_business_data':data})}
     run = {'id':'run1','status':'completed','output':'CF007B 行情价 5 元/kg，价格日期 2026-09-11。','progress':[event],'model_requests':3}
     return case,run
 
@@ -32,7 +34,7 @@ def test_bad_price_unit_internal_fields_and_redundant_calls_fail():
 
 def test_absent_truncated_or_wrong_scope_evidence_is_not_a_pass():
     case,run=fixture()
-    for events in ([],[{**run['progress'][0],'detail':'truncated'}],[{**run['progress'][0],'detail':run['progress'][0]['detail'].replace('/procurement/','/sales/')} ]):
+    for events in ([],[{**run['progress'][0],'detail':'truncated'}],[{**run['progress'][0],'detail':run['progress'][0]['detail'].replace('/airesults/','/sales/')} ]):
         assert evaluate(case,{**run,'progress':events})['status']=='incomplete'
 
 
@@ -69,7 +71,7 @@ def test_followup_reuses_only_earlier_same_conversation_evidence():
 
 def test_wrong_resource_and_failed_calls_are_counted():
     case,run=fixture();case={**case,'resources':['list'],'max_business_calls':1}
-    run['progress'].append({'id':'failed','kind':'tool','text':'业务查询未完成','detail':'{"scope":"procurement","resource":"material_detail"}\n查询失败'})
+    run['progress'].append({'id':'failed','kind':'tool','text':'业务查询未完成','detail':'{"scope":"airesults","resource":"case"}\n查询失败'})
     result=evaluate(case,run)
     assert result['business_calls']==2
     assert {'查询次数','业务资源选择'} <= {c['name'] for c in result['checks'] if c['status']=='fail'}

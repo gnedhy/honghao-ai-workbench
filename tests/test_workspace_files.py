@@ -516,11 +516,11 @@ def test_project_folders_include_older_files_and_enforce_visibility(workspace):
     assert [r['id'] for r in client.get('/api/ai-files',params={'project_id':project}).json()]==[stored]
     query=str(uuid4())
     identity=IdentityStore(settings.database_url)
-    identity.update_user(owner,scope_levels={'tasks':2,'library':2,'procurement':2})
+    identity.update_user(owner,scope_levels={'tasks':2,'library':2,'airesults':2})
     login(client,'alice')
     with transaction(settings.database_url,write=True) as db:
         db.execute('''INSERT INTO ai_business_queries(id,owner_id,scope,access,parameters,data_version)
-            VALUES(%s,%s,'procurement','{"admin":false,"departments":[]}','{}','test')''',(query,owner))
+            VALUES(%s,%s,'airesults','{"admin":false,"departments":[]}','{}','test')''',(query,owner))
         db.execute('INSERT INTO ai_business_file_sources(file_id,query_id) VALUES(%s,%s)',(stored,query))
     assert client.get(folders).json()==[project]
     identity.update_user(owner,scope_levels={'tasks':2,'library':2})
@@ -651,8 +651,8 @@ def test_work_continuation_after_failed_selection_inherits_artifact_permissions(
     from api import business_sources
     from api.identity import IdentityStore
     settings,client,users,config=controlled;actor=users[0]['id'];identity=IdentityStore(settings.database_url)
-    identity.update_user(actor,scope_levels={'tasks':2,'library':2,'procurement':2});login(client,'alice')
-    settings.module_modes['workbench']='active';settings.workbench_modes['procurement']='active';config['business_tools']=True
+    identity.update_user(actor,scope_levels={'tasks':2,'library':2,'airesults':2});login(client,'alice')
+    settings.module_modes['workbench']='active';settings.workbench_modes['airesults']='active';config['business_tools']=True
     first=submit(client,content='H08_BUSINESS');client.post(endpoint(first),json={}).raise_for_status()
     run=ended(client,endpoint(first));assert run['status']=='completed'
     files=WorkspaceFiles(settings.database_url,settings.data_dir);directory=tmp_path/'report'

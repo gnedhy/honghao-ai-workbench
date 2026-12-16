@@ -20,7 +20,7 @@ test('cost, permissions, handlers, references and dynamic content require full c
   ]) assert.equal(copyOnly(file, a, b), false);
 });
 test('database, dependencies, workflow, tests, unknown paths and mixed changes stay full', () => {
-  for (const path of ['api/research.py', 'api/migrations/postgresql/0018.sql', 'uv.lock', 'package.json', 'tests/test_auth.py', 'AGENTS.md', 'src/api.ts']) {
+  for (const path of ['api/business_tools.py', 'api/migrations/postgresql/0018.sql', 'uv.lock', 'package.json', 'tests/test_auth.py', 'AGENTS.md', 'src/api.ts']) {
     assert.equal(classify([{ file, before, after: before.replace('旧文案', '新文案') }, { file: path, before: 'a', after: 'b' }], 'pull_request'), 'full');
   }
   assert.equal(copyOnly(file, null, before), false);
@@ -39,6 +39,6 @@ test('logos, CSS, static layout and control-plane changes do not require API reg
   assert.equal(uiOnly(file, before, after), true);
   assert.equal(classify([{file, before, after}, {file:'public/brand-gold.svg', before:null, after:'svg'}, {file:'src/styles.css',before:'a',after:'b'}], 'pull_request'), 'ui');
   assert.equal(classify([{file:'.github/workflows/frontend-checks.yml',before:'a',after:'b'}], 'pull_request'), 'checks');
-  assert.equal(classify([{file:'.github/workflows/frontend-checks.yml',before:'a',after:'b'}, {file:'api/research.py',before:'a',after:'b'}], 'pull_request'), 'full');
+  assert.equal(classify([{file:'.github/workflows/frontend-checks.yml',before:'a',after:'b'}, {file:'api/business_tools.py',before:'a',after:'b'}], 'pull_request'), 'full');
   for (const [a,b] of [['const x=<button disabled={busy}>保存</button>','const x=<button disabled={false}>保存</button>'],['const x=<p>{cost}</p>','const x=<p>{cost*1.13}</p>'],['const x=<button onClick={save}>保存</button>','const x=<button onClick={remove}>保存</button>']]) assert.equal(uiOnly(file,a,b),false);
 });

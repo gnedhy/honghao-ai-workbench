@@ -135,7 +135,7 @@ def test_admin_can_create_a_scoped_level_user(tmp_path: Path) -> None:
                 "display_name": "采购专员",
                 "department": "采购部",
                 "password": "Buyer-Password-2026",
-                "scope_levels": {"procurement": 3, "research": 2},
+                "scope_levels": {"airesults": 3, "knowledge": 2},
             },
         )
         client.post("/api/logout")
@@ -147,7 +147,7 @@ def test_admin_can_create_a_scoped_level_user(tmp_path: Path) -> None:
     assert user.status_code == 201
     assert login.status_code == 200
     assert login.json()["is_system_admin"] is False
-    assert login.json()["scope_levels"] == {"procurement": 3, "research": 2}
+    assert login.json()["scope_levels"] == {"airesults": 3, "knowledge": 2}
 
 
 def test_access_change_invalidates_existing_sessions(tmp_path: Path) -> None:
@@ -172,12 +172,12 @@ def test_access_change_invalidates_existing_sessions(tmp_path: Path) -> None:
         )
         changed = admin_client.patch(
             f"/api/users/{employee['id']}",
-            json={"scope_levels": {"procurement": 2}},
+            json={"scope_levels": {"airesults": 2}},
         )
         current = employee_client.get("/api/me")
 
     assert changed.status_code == 200
-    assert changed.json()["scope_levels"] == {"procurement": 2}
+    assert changed.json()["scope_levels"] == {"airesults": 2}
     assert current.status_code == 401
 
 

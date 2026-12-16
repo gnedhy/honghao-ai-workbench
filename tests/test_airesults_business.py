@@ -31,10 +31,10 @@ def test_definitions_list_airesults_resources_only_when_available():
     assert props["scope"]["enum"] == ["airesults"] and set(props["resource"]["enum"]) == {"cases", "case", "overview", "mine"}
     assert {"period", "department", "main_kind", "tier", "awarded", "recommended", "search", "limit", "id"} <= set(props)
     assert "start" not in props and "group_by" not in props and "已公布" in tool["description"]
-    research, = business_tools.definitions(False, ["research"])
-    assert "airesults" not in json.dumps(research, ensure_ascii=False) and "period" not in research["inputSchema"]["properties"]
+    # 已退役的工作台范围不再出现在工具目录里。
+    assert business_tools.definitions(False, ["research"]) == []
     mixed, = business_tools.definitions(False, ["research", "airesults"])
-    assert {"cases", "list"} <= set(mixed["inputSchema"]["properties"]["resource"]["enum"])
+    assert mixed["inputSchema"]["properties"]["scope"]["enum"] == ["airesults"]
     assert business_tools.definitions(True, ["crm"])[0]["inputSchema"]["properties"].keys() == {"scope", "resource", "arguments"}
 
 

@@ -3,7 +3,6 @@ import re
 
 from api.authorization import AuthorizationStore, can_use_mcp_service
 from api.identity import AI_SCOPES
-from api.research_access import ResearchAccess
 
 
 def access(db, actor, scope):
@@ -22,9 +21,9 @@ def _accesses(db,actor,scopes):
         return AuthorizationStore.can_access_workbench(row[1]==5, levels, scope, row[3])
     if not row or not row[0] or not row[2] or not all(granted(scope) for scope in scopes):
         raise WorkspaceAccessError('业务来源权限已失效，相关历史回答与报告暂不可访问')
-    research=ResearchAccess(db,actor) if 'research' in scopes else None
     # AI成果共享 reads only the public submitter view, so its evidence depends on workbench access alone.
-    return {scope:{'admin':row[1]==5 and scope!='airesults','departments':sorted(research.departments) if scope=='research' and research and not research.admin else []} for scope in scopes}
+    # 已退役的采购/研发/销售来源没有对应权限，旧回答随之不可访问。
+    return {scope:{'admin':row[1]==5 and scope!='airesults','departments':[]} for scope in scopes}
 
 
 def allowed(db,actor,rows):

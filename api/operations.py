@@ -25,11 +25,10 @@ from psycopg.conninfo import conninfo_to_dict
 
 from api.authorization import AUTHORIZATION_SCHEMA_VERSION
 from api.database import SCHEMA_VERSION
-from api.identity import IDENTITY_SCHEMA_VERSION, SYSTEM_ROLES
+from api.identity import IDENTITY_SCHEMA_VERSION, RETIRED_ROLES, SYSTEM_ROLES
 from api.knowledge import KNOWLEDGE_SCHEMA_VERSION
 from api.modules import load_persisted_module_modes, default_module_modes
 from api.postgres import transaction, migrate, readiness, connect, database_lease, WRITE_LOCK, _migration_files, _check_environment, _verify_history
-from api.procurement import PROCUREMENT_SCHEMA_VERSION
 from api.settings import Settings
 from api.workbenches import load_persisted_workbench_modes, default_workbench_modes
 
@@ -50,11 +49,8 @@ def migrate_data(settings: Settings, *, include_workbenches: bool = True) -> dic
     return _schema_versions(settings.database_url)
 
 
-def migrate_procurement_data(settings: Settings, *, backup_before_migration: bool = True) -> int:
-    version = _schema_versions(settings.database_url).get("workbench_procurement_schema_version")
-    if version != PROCUREMENT_SCHEMA_VERSION:
-        raise RuntimeError("采购存储版本不兼容，请先运行 migrate")
-    return version
+# 采购工作台已退役，但迁移仍写入其存储版本；备份、恢复与就绪检查按迁移结果核对
+PROCUREMENT_SCHEMA_VERSION = 7
 
 
 def _pg_program(name: str) -> str:
@@ -359,7 +355,7 @@ def _empty_restore_target(db) -> bool:
     expected = {**_expected_schema_versions(), 'organization_schema_version': 1,
                 'workbench_procurement_schema_version': PROCUREMENT_SCHEMA_VERSION, 'workbench_research_schema_version': 2}
     working = db.execute('SELECT id,latest_import_id,submitted_by,submitted_at FROM procurement_working_state').fetchall()
-    return roles == sorted((key, name, 1) for key, name in SYSTEM_ROLES) and versions == expected and working == [(1,None,None,None)]
+    return roles == sorted((key, name, 1) for key, name in (*SYSTEM_ROLES, *RETIRED_ROLES)) and versions == expected and working == [(1,None,None,None)]
 
 
 def _empty_restore_directory(settings: Settings) -> None:

@@ -37,7 +37,7 @@ def settings():
     check(sys.platform=='linux' and os.geteuid()!=0 and release.get('ID')=='ubuntu' and release.get('VERSION_ID')=='22.04','UBUNTU_NONROOT_REQUIRED')
     return Settings.from_data_dir(Path(os.environ['HONGHAO_DATA_DIR']),
         module_modes={'chat':'active','tasks':'active','knowledge':'off','automation':'off','workbench':'off'},
-        workbench_modes={'procurement':'off','research':'off','sales':'off','management':'off'})
+        workbench_modes={'airesults':'off'})
 
 
 def path(value):

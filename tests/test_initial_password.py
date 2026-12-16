@@ -17,7 +17,7 @@ def test_initial_password_defaults_and_reset(tmp_path):
             assert response.status_code == 201
             assert store.login(name, '123456', 3600)
         assert client.post('/api/users', json={'username': 'bad', 'display_name': 'bad', 'password': '654321'}).status_code == 422
-        user = store.create_user(username='reset', display_name='Reset', department='采购部', password='Old-Password-2026', scope_levels={'procurement': 3})
+        user = store.create_user(username='reset', display_name='Reset', department='采购部', password='Old-Password-2026', scope_levels={'airesults': 3})
         store.login('reset', 'Old-Password-2026', 3600)
         before = store.get_user(user['id'])
         with transaction(settings.database_url) as db:

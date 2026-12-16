@@ -22,12 +22,15 @@ INITIAL_ACCOUNT_PASSWORD = "123456"
 
 SCOPE_ACCESS_LEVELS = (2, 3, 4)
 AI_SCOPES = ("tasks", "library", "plugins", "skills", "mcp", "crm", "mes")
-SCOPE_IDS = ("management", "procurement", "research", "sales", "airesults", "knowledge", *AI_SCOPES)
+SCOPE_IDS = ("airesults", "knowledge", *AI_SCOPES)
 
 SYSTEM_ROLES: tuple[tuple[str, str], ...] = (
     (SYSTEM_ADMIN_ROLE_ID, "系统管理员"),
     ("knowledge-admin", "知识管理员"),
     ("employee", "普通员工"),
+)
+# 采购、研发、销售与总经办工作台已退役；迁移仍会写入这些系统角色，列表中不再展示
+RETIRED_ROLES: tuple[tuple[str, str], ...] = (
     ("procurement", "采购"),
     ("research", "研发"),
     ("sales", "销售"),
@@ -109,7 +112,7 @@ class IdentityStore:
             ).fetchall()
         return [
             {"id": str(row[0]), "name": str(row[1]), "system": bool(row[2])}
-            for row in rows
+            for row in rows if str(row[0]) not in dict(RETIRED_ROLES)
         ]
 
     def login(self, username: str, password: str, ttl_seconds: int) -> tuple[dict[str, Any], str] | None:
@@ -364,14 +367,6 @@ class IdentityStore:
             # A revoked then re-enabled account must not resume a cached native context.
             connection.execute('UPDATE ai_contexts SET reusable=0 WHERE owner_id=%s', (user_id,))
             connection.execute("UPDATE task_runs SET stop_requested=1,stop_reason='permission_changed' WHERE owner_id=%s AND status IN ('queued','running','waiting')", (user_id,))
-            from api.procurement_collaboration import capabilities, pause_schedules
-            current_scopes = dict(connection.execute(
-                "SELECT scope_id, access_level FROM identity_user_scopes WHERE user_id = %s", (user_id,)
-            ).fetchall())
-            current = {"id": user_id, "is_system_admin": target_is_admin, "scope_levels": current_scopes,
-                       "is_active": is_active if is_active is not None else bool(existing[1])}
-            if "procurement" in (disabled_workbenches or []) or not capabilities(self.url, current)["can_activate"]:
-                pause_schedules(connection, user_id)
         return self.get_user(user_id)
 
 def _hash_password(password: str, salt: bytes) -> bytes:

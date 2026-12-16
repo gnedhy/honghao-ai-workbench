@@ -23,7 +23,7 @@ def test_each_scope_keeps_its_own_level_and_limits_visible_workbenches(tmp_path:
                 "display_name": "销售经办",
                 "department": "销售部",
                 "password": "Sales-Password-2026",
-                "scope_levels": {"sales": 4, "research": 2},
+                "scope_levels": {"airesults": 4, "knowledge": 2},
             },
         )
         login = sales.post(
@@ -34,9 +34,9 @@ def test_each_scope_keeps_its_own_level_and_limits_visible_workbenches(tmp_path:
 
     assert created.status_code == 201
     assert created.json()["is_system_admin"] is False
-    assert created.json()["scope_levels"] == {"research": 2, "sales": 4}
+    assert created.json()["scope_levels"] == {"airesults": 4, "knowledge": 2}
     assert login.status_code == 200
-    assert [item["id"] for item in workbenches.json()] == ["research", "sales"]
+    assert [item["id"] for item in workbenches.json()] == ["airesults"]
 
 
 def test_unassigned_user_has_no_workbench_viewer_can_enter_and_system_admin_sees_all(tmp_path: Path) -> None:
@@ -48,9 +48,9 @@ def test_unassigned_user_has_no_workbench_viewer_can_enter_and_system_admin_sees
             "/api/users",
             json={
                 "username": "member",
-                "display_name": "采购查看",
+                "display_name": "成果查看",
                 "password": "Member-Password-2026",
-                "scope_levels": {"procurement": 2},
+                "scope_levels": {"airesults": 2},
             },
         )
         member.post(
@@ -61,14 +61,8 @@ def test_unassigned_user_has_no_workbench_viewer_can_enter_and_system_admin_sees
         all_workbenches = admin.get("/api/workbenches")
 
     assert basic.status_code == 200
-    assert basic.json() == [{"id": "procurement", "mode": "prototype"}]
-    assert [item["id"] for item in all_workbenches.json()] == [
-        "management",
-        "procurement",
-        "research",
-        "sales",
-        "airesults",
-    ]
+    assert basic.json() == [{"id": "airesults", "mode": "off"}]
+    assert [item["id"] for item in all_workbenches.json()] == ["airesults"]
 
 
 def test_scope_level_change_invalidates_existing_session(tmp_path: Path) -> None:
@@ -82,7 +76,7 @@ def test_scope_level_change_invalidates_existing_session(tmp_path: Path) -> None
                 "username": "buyer",
                 "display_name": "采购查看",
                 "password": "Buyer-Password-2026",
-                "scope_levels": {"procurement": 2},
+                "scope_levels": {"airesults": 2},
             },
         ).json()
         employee.post(
@@ -91,12 +85,12 @@ def test_scope_level_change_invalidates_existing_session(tmp_path: Path) -> None
         )
         changed = admin.patch(
             f"/api/users/{user['id']}",
-            json={"scope_levels": {"procurement": 3, "research": 2}},
+            json={"scope_levels": {"airesults": 3, "knowledge": 2}},
         )
         current = employee.get("/api/me")
 
     assert changed.status_code == 200
-    assert changed.json()["scope_levels"] == {"procurement": 3, "research": 2}
+    assert changed.json()["scope_levels"] == {"airesults": 3, "knowledge": 2}
     assert current.status_code == 401
 
 
@@ -139,7 +133,7 @@ def test_system_admin_never_persists_specific_scopes(tmp_path: Path) -> None:
                 "department": None,
                 "password": "Second-Admin-Password-2026",
                 "is_system_admin": True,
-                "scope_levels": {"sales": 4},
+                "scope_levels": {"airesults": 4},
             },
         )
 
@@ -183,25 +177,6 @@ def test_user_api_rejects_old_global_level_and_removed_scope_levels(tmp_path: Pa
     assert old_shape.status_code == 422
     assert invalid_level.status_code == 422
     assert removed_basic_level.status_code == 422
-
-
-def test_fields_follow_only_their_own_scope_and_level(tmp_path: Path) -> None:
-    settings = Settings.from_data_dir(tmp_path / "data")
-    with authenticated_client(settings):
-        pass
-    store = AuthorizationStore(settings.database_url)
-    # An old cross-scope grant must neither expose prices nor block their owner.
-    store.set_field_policy("procurement.material_unit_price", 4, 4, ["research"], ["research"])
-    payload = {"material_name": "乙二醇", "unit_price": 4280}
-    mapping = {"unit_price": "procurement.material_unit_price"}
-    for level in (0, 1, 2, 3, 4):
-        expected = payload if level >= 2 else {"material_name": "乙二醇"}
-        assert store.filter_readable_fields(payload, mapping, False, {"procurement": level}) == expected
-        assert store.can_write_field("procurement.material_unit_price", False, {"procurement": level}) == (level >= 3)
-        assert store.filter_readable_fields(payload, mapping, False, {"research": level}) == {"material_name": "乙二醇"}
-        assert not store.can_write_field("procurement.material_unit_price", False, {"research": level})
-    assert store.can_write_field("procurement.material_unit_price", True, {})
-    assert store.filter_readable_fields(payload, mapping, True, {}) == payload
 
 
 def test_unconfigured_builtin_fields_use_scope_and_unknown_fields_are_denied(tmp_path: Path) -> None:
@@ -261,14 +236,14 @@ def test_identity_v3_is_rejected_without_promoting_basic_level(tmp_path: Path) -
     """Upgrade historical SQLite basic levels with the old app before taking the migration snapshot."""
     settings = Settings.from_data_dir(tmp_path / "data")
     store = IdentityStore(settings.database_url)
-    user = store.create_user(username='legacy-basic', display_name='旧基础权限', department='采购部', password='Legacy-Basic-Password-2026', scope_levels={'procurement':2})
+    user = store.create_user(username='legacy-basic', display_name='旧基础权限', department='采购部', password='Legacy-Basic-Password-2026', scope_levels={'airesults':2})
     with transaction(settings.database_url, write=True) as connection:
         connection.execute("UPDATE identity_user_scopes SET access_level=1 WHERE user_id=%s", (user['id'],))
         connection.execute("UPDATE schema_metadata SET value=3 WHERE key='identity_schema_version'")
     with TestClient(create_app(settings)) as client:
         assert client.get('/api/readiness').status_code == 503
         assert client.get('/api/users').status_code == 503
-    assert store.get_user(user['id'])['scope_levels'] == {'procurement':1}
+    assert store.get_user(user['id'])['scope_levels'] == {'airesults':1}
     with transaction(settings.database_url) as connection:
         assert connection.execute("SELECT value FROM schema_metadata WHERE key='identity_schema_version'").fetchone() == (3,)
 
@@ -290,30 +265,30 @@ def test_workbench_switches_pause_only_the_target_and_restore_its_level(tmp_path
     from api.business_sources import access
     from api.database import WorkspaceAccessError
     import pytest
+    from api.modules import default_module_modes
     from api.workbenches import default_workbench_modes
-    settings = Settings.from_data_dir(tmp_path / "data", workbench_modes=dict(default_workbench_modes(), procurement="active"))
+    settings = Settings.from_data_dir(tmp_path / "data", module_modes=dict(default_module_modes(), workbench="active"),
+                                      workbench_modes=dict(default_workbench_modes(), airesults="active"))
     with authenticated_client(settings) as admin, TestClient(create_app(settings)) as employee:
         actor = admin.get("/api/me").json()
         base = admin.get("/api/admin/module-settings").json()
         entry = admin.post("/api/users", json={"username":"buyer", "display_name":"Buyer", "ai_enabled":True,
-                                               "scope_levels":{"procurement":3}}).json()
+                                               "scope_levels":{"airesults":3}}).json()
         def login():
             assert employee.post("/api/login", json={"username":"buyer","password":"123456"}).status_code == 200
         login()
         for client, target in ((admin, actor), (employee, entry)):
             path = "/api/users/" + target["id"]
-            bench = "/api/workbenches/procurement/overview"
-            before = client.get(bench).status_code
-            assert before == 200
-            assert admin.patch(path, json={"disabled_workbenches":["procurement"]}).status_code == 200
+            bench = "/api/workbenches/airesults/overview"
+            assert client.get(bench).status_code == 200
+            assert admin.patch(path, json={"disabled_workbenches":["airesults"]}).status_code == 200
             if client is employee:
                 login()
             assert client.get(bench).status_code == 403
-            assert "procurement" not in [r["id"] for r in client.get("/api/workbenches").json()]
-            assert client.get("/api/me/profile").json()["procurement_capabilities"]["can_edit"] is False
+            assert "airesults" not in [r["id"] for r in client.get("/api/workbenches").json()]
             with transaction(settings.database_url) as db:
                 with pytest.raises(WorkspaceAccessError):
-                    access(db,target["id"],"procurement")
+                    access(db,target["id"],"airesults")
             other = employee if client is admin else admin
             assert other.get(bench).status_code == 200
             assert admin.patch(path,json={"disabled_workbenches":[]}).status_code == 200
@@ -321,10 +296,7 @@ def test_workbench_switches_pause_only_the_target_and_restore_its_level(tmp_path
                 login()
             assert client.get(bench).status_code == 200
             assert client.get("/api/me").json()["scope_levels"] == target["scope_levels"]
-        all_scopes = ["management","procurement","research","sales","airesults"]
-        assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":all_scopes}).status_code == 200
+        assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":["airesults"]}).status_code == 200
         assert admin.get("/api/workbenches").json() == []
-        for scope in all_scopes[1:4]:
-            assert admin.get(f"/api/workbenches/{scope}/overview").status_code == 403
         assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":[]}).status_code == 200
         assert admin.get("/api/admin/module-settings").json() == base

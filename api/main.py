@@ -22,7 +22,6 @@ from api.workspace_files import FileValidationError, create_files_router
 from api.mcp_connections import create_mcp_router
 from api.workspace_skills import create_skills_router
 from api.personalization import create_personalization_router
-from api.procurement_news import NewsStore
 from api.database import Database, SubmissionConflictError, WorkspaceAccessError, WorkspaceNotFoundError, WorkspaceConflictError
 from api.identity import AI_SCOPES, DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
 from api import wecom
@@ -53,10 +52,6 @@ from api.workbenches import (
     save_persisted_workbench_modes,
 )
 from api.operations import readiness_checks, service_marker
-from api.procurement import ProcurementStore, create_procurement_router
-from api.procurement_collaboration import capabilities
-from api.research import ResearchStore, create_research_router
-from api.sales import SalesStore, create_sales_router
 from api.airesults import AiResultsStore, create_airesults_router
 
 
@@ -151,7 +146,7 @@ class LoginRequest(BaseModel):
 
 
 AccessLevel = Literal[2, 3, 4]
-AccessScope = Literal["management", "procurement", "research", "sales", "airesults", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
+AccessScope = Literal["airesults", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
 
 
 class CurrentUserResponse(BaseModel):
@@ -219,8 +214,7 @@ class UserUpdate(BaseModel):
 
 
 class ProfileResponse(CurrentUserResponse):
-    procurement_capabilities: dict[str, bool]
-    research_capabilities: dict[str, bool]
+    pass
 
 
 class ProfileUpdate(BaseModel):
@@ -489,10 +483,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     identities = IdentityStore(runtime_settings.database_url)
     authorization = AuthorizationStore(runtime_settings.database_url)
     knowledge = KnowledgeStore(runtime_settings.database_url, runtime_settings.data_dir)
-    procurement = ProcurementStore(runtime_settings.database_url)
     feedback = FeedbackStore(runtime_settings.database_url)
-    research = ResearchStore(runtime_settings.database_url)
-    sales = SalesStore(runtime_settings.database_url)
     ai_runtime = CodexRuntime(runtime_settings)
     directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
     airesults = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
@@ -500,24 +491,6 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.startup_error = None
-        app.state.procurement_error = None
-        app.state.procurement_scheduler = "ok"
-        app.state.research_error = None
-        app.state.research_scheduler = "ok"
-        research_task = None
-        scheduler_task: asyncio.Task[None] | None = None
-        news_task: asyncio.Task[None] | None = None
-        app.state.procurement_news = NewsStore(runtime_settings.data_dir)
-
-        async def run_research_scheduler():
-            while True:
-                try:
-                    await _run_database_job(research.process_events)
-                    app.state.research_scheduler = "ok"
-                except (OSError, RuntimeError, ValueError, KeyError, ArithmeticError, psycopg.Error):
-                    app.state.research_scheduler = "failed"
-                await asyncio.sleep(3)
-
         async def run_directory_sync() -> None:
             while True:
                 try:
@@ -538,15 +511,6 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
         airesults_task: asyncio.Task[None] | None = None
 
-        async def run_procurement_scheduler() -> None:
-            while True:
-                await asyncio.sleep(30)
-                try:
-                    await _run_database_job(procurement.process_scheduled)
-                    app.state.procurement_scheduler = "ok"
-                except (OSError, RuntimeError, ValueError, psycopg.Error):
-                    app.state.procurement_scheduler = "failed"
-
         with ExitStack() as stack:
             try:
                 runtime_settings.ensure_directories()
@@ -560,26 +524,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 app.state.ai_runtime = ai_runtime
                 ai_runtime.recover()
                 app.state.knowledge = knowledge
-                app.state.procurement = procurement
                 if directory.config is not None:
                     directory_task = asyncio.create_task(run_directory_sync())
                     if runtime_settings.workbench_modes["airesults"] == "active":
                         airesults_task = asyncio.create_task(run_airesults_notifications())
-                if runtime_settings.workbench_modes["procurement"] == "active":
-                    try:
-                        procurement.process_scheduled()
-                        scheduler_task = asyncio.create_task(run_procurement_scheduler())
-                        news_task = asyncio.create_task(app.state.procurement_news.run())
-                    except (OSError, RuntimeError, ValueError, psycopg.Error) as error:
-                        app.state.procurement_error = "采购启动失败"
-                        app.state.procurement_scheduler = "failed"
-                if runtime_settings.workbench_modes["research"] == "active":
-                    try:
-                        research.initialize()
-                        app.state.research = research
-                        research_task = asyncio.create_task(run_research_scheduler())
-                    except (OSError, RuntimeError, ValueError, psycopg.Error) as error:
-                        app.state.research_error = "研发启动失败"
             except (OSError, RuntimeError, ValueError, psycopg.Error):
                 app.state.startup_error = "数据库或运行配置未就绪"
             try:
@@ -592,18 +540,6 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                         task.cancel()
                         with suppress(asyncio.CancelledError):
                             await task
-                if research_task is not None:
-                    research_task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await research_task
-                if news_task is not None:
-                    news_task.cancel()
-                    with suppress(asyncio.CancelledError, Exception):
-                        await news_task
-                if scheduler_task is not None:
-                    scheduler_task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await scheduler_task
 
     app = FastAPI(title="AI小组 API", version=API_VERSION, lifespan=lifespan)
 
@@ -684,8 +620,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 scope = request.url.path.removeprefix("/api/workbenches/").split("/", 1)[0]
                 if scope in user["disabled_workbenches"]:
                     return JSONResponse(status_code=403, content={"detail": "当前账号未获此工作台使用权"})
-            # Evaluation accepts a JSON body but only reads costs; the sales router still checks its scope.
-            access_method = "GET" if request.method == "POST" and request.url.path == "/api/workbenches/sales/calculator/evaluate" else request.method
+            access_method = request.method
             if request.url.path.startswith("/api/workbenches/airesults/"):
                 # 提报人只有查看级也要能提交自己的提报；每个接口在 AI成果共享 内部再按级别检查。
                 access_method = "GET"
@@ -738,11 +673,6 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         checks["runtime_startup"] = (
             "failed" if app.state.startup_error is not None else "ok"
         )
-        if runtime_settings.workbench_modes["procurement"] == "active" and app.state.procurement_error is None:
-            checks["procurement_scheduler"] = app.state.procurement_scheduler
-        if runtime_settings.workbench_modes["research"] == "active":
-            checks["research_startup"] = "failed" if app.state.research_error else "ok"
-            checks["research_scheduler"] = app.state.research_scheduler
         response = ReadinessResponse(
             status="ready" if all(value == "ok" for value in checks.values()) else "not_ready",
             checks=cast(dict[str, Literal["ok", "failed"]], checks),
@@ -850,12 +780,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     @app.get("/api/me/profile", response_model=ProfileResponse)
     def me_profile(request: Request) -> ProfileResponse:
-        user = current_user(request)
-        def profile_capabilities(scope):
-            values = capabilities(runtime_settings.database_url, user, scope)
-            return dict.fromkeys(values, False) if scope in user["disabled_workbenches"] else values
-        return ProfileResponse(**user, procurement_capabilities=profile_capabilities("procurement"),
-                               research_capabilities=profile_capabilities("research"))
+        return ProfileResponse(**current_user(request))
 
     @app.get('/api/me/ai-usage')
     def me_ai_usage(request: Request, period: Literal['7','30','all']='30'):
@@ -1109,7 +1034,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             workbenches=[
                 AdminWorkbenchStatusResponse(
                     id=workbench_id,
-                    can_change=workbench_id != "management",
+                    can_change=True,
                     current_mode=runtime_settings.workbench_modes[workbench_id],
                     pending_mode=pending_workbench_modes[workbench_id],
                     can_reactivate=reusable_activation_review(runtime_settings.data_dir, "workbench-runtime-config.json", workbench_id) is not None,
@@ -1183,8 +1108,6 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             actor = require_system_admin(request)
             if workbench_id not in WORKBENCH_IDS:
                 raise HTTPException(status_code=404, detail="Workbench not found")
-            if workbench_id == "management":
-                raise HTTPException(status_code=403, detail="总经办工作台已锁定，暂不开放操作")
             previous_review = reusable_activation_review(runtime_settings.data_dir, "workbench-runtime-config.json", workbench_id)
             record = None
             if runtime_settings.environment == "production" and update.mode == "active":
@@ -1214,7 +1137,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             )
             return AdminWorkbenchStatusResponse(
                 id=typed_workbench_id,
-                can_change=typed_workbench_id != "management",
+                can_change=True,
                 current_mode=runtime_settings.workbench_modes[typed_workbench_id],
                 pending_mode=update.mode,
                 can_reactivate=previous_review is not None or record is not None,
@@ -1703,9 +1626,6 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 raise HTTPException(status_code=403, detail='Permission denied')
             return TaskResponse(**request.app.state.database.accept_task(task_id, action.revision, action.run_id, actor_id=actor['id']))
 
-    app.include_router(create_procurement_router(procurement, authorization, runtime_settings))
-    app.include_router(create_research_router(research, runtime_settings))
-    app.include_router(create_sales_router(sales, runtime_settings))
     app.include_router(create_airesults_router(airesults, runtime_settings))
     app.include_router(create_feedback_router(feedback, current_user))
     app.include_router(create_files_router(ai_runtime.files,current_user))
