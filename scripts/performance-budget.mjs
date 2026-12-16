@@ -8,14 +8,17 @@ export const INTRODUCTION_BASE = 'ea611e42b85b68ee7e2543849cdda73e842f4e63';
 export function loadPolicy() { return JSON.parse(readFileSync(POLICY_FILE, 'utf8')); }
 export function validatePolicy(policy, workbenches) {
   assert.equal(policy.schema, 1, 'Unknown performance budget schema');
-  const fixed = { browserSamples: 5, apiSamples: 9, cpuSlowdown: 4, procurementRows: 2000, researchRows: 500, salesProducts: 2000, apiProducts: 200, apiMaterials: 2000, apiHistoryPerProduct: 20, apiFormulaLines: 12, apiCalculatorPanels: 12 };
+  const fixed = { browserSamples: 5, apiSamples: 9, cpuSlowdown: 4, airesultsCases: 200 };
   for (const [key, value] of Object.entries(fixed)) assert.equal(policy.fixture[key], value, 'Performance sample must remain fixed: ' + key);
   for (const value of Object.values(policy.fixture)) assert.ok(Number.isInteger(value) && value > 0, 'Invalid performance workload dimension');
   const expected = ['bundle.initialJsKiB', 'bundle.initialCssKiB', 'bundle.totalJsKiB', 'bundle.totalCssKiB'];
   for (const row of workbenches.filter(row => row.entry !== null)) expected.push(`bundle.${row.id}.incrementalJsKiB`);
   for (const row of workbenches.filter(row => row.entry !== null)) for (const suffix of ['readyMedianMs', 'readyMaxMs', 'filterMedianMs', 'filterMaxMs', 'requests']) expected.push(`browser.${row.id}.${suffix}`);
   assert.ok(Array.isArray(policy.paginationModules) && new Set(policy.paginationModules).size === policy.paginationModules.length, 'Invalid pagination performance modules');
-  assert.ok(['procurement', 'research'].every(id => policy.paginationModules.includes(id)), 'Missing protected pagination measurement');
+  const retired = policy.retired ?? { modules: [], fixture: [] };
+  assert.ok(Array.isArray(retired.modules) && Array.isArray(retired.fixture) && (retired.modules.length + retired.fixture.length === 0 || (typeof retired.reason === 'string' && retired.reason.trim().length >= 10)), 'Invalid retired performance record');
+  for (const id of retired.modules) assert.ok(!workbenches.some(row => row.entry !== null && row.id === id), 'Retired performance module is still implemented: ' + id);
+  for (const key of retired.fixture) assert.ok(!Object.hasOwn(policy.fixture, key), 'Retired performance workload is still declared: ' + key);
   for (const id of policy.paginationModules) {
     assert.ok(workbenches.some(row => row.entry !== null && row.id === id), 'Unimplemented pagination performance module');
     expected.push(`browser.${id}.pageMedianMs`, `browser.${id}.pageMaxMs`);
@@ -34,16 +37,22 @@ export function validatePolicy(policy, workbenches) {
     assert.ok(id.startsWith('bundle.') && Number.isFinite(warning) && warning > 0 && warning < policy.limits[id], `Invalid bundle warning: ${id}`);
   }
 }
+// A module's protections may leave only with an explicit retirement record; the
+// module itself must already be gone from the registry (validatePolicy).
 export function validateBudgetChanges(policy, previous, revisions = []) {
-  for (const id of previous.paginationModules) assert.ok(policy.paginationModules.includes(id), 'Protected pagination profile removed');
-  for (const [key, value] of Object.entries(previous.fixture)) assert.equal(policy.fixture[key], value, 'Fixed performance workload changed: ' + key);
+  const retired = policy.retired ?? { modules: [], fixture: [] };
+  const moduleOf = id => { const part = id.split('.')[1]; return id.startsWith('api.') ? previous.apiProfiles[part]?.module : part; };
+  const kept = id => !retired.modules.includes(moduleOf(id));
+  for (const id of previous.paginationModules) if (!retired.modules.includes(id)) assert.ok(policy.paginationModules.includes(id), 'Protected pagination profile removed');
+  for (const [key, value] of Object.entries(previous.fixture)) if (!retired.fixture.includes(key)) assert.equal(policy.fixture[key], value, 'Fixed performance workload changed: ' + key);
   for (const [id, limit] of Object.entries(previous.limits)) {
+    if (!kept(id)) continue;
     assert.ok(Object.hasOwn(policy.limits, id), `Protected performance budget removed: ${id}`);
     if (policy.limits[id] > limit) {
       assert.ok(revisions.some(row => row.metric === id && row.from === limit && row.to === policy.limits[id] && typeof row.reason === 'string' && row.reason.trim().length >= 20 && typeof row.evidence === 'string' && row.evidence.trim().length >= 20), `Performance budget relaxed without current review evidence: ${id}`);
     }
   }
-  for (const [id, profile] of Object.entries(previous.apiProfiles)) assert.deepEqual(policy.apiProfiles[id], profile, `Protected API performance profile changed: ${id}`);
+  for (const [id, profile] of Object.entries(previous.apiProfiles)) if (!retired.modules.includes(profile.module)) assert.deepEqual(policy.apiProfiles[id], profile, `Protected API performance profile changed: ${id}`);
 }
 export function currentBudgetRevisions(current, previous = []) {
   assert.ok(Array.isArray(current) && Array.isArray(previous), 'Invalid budget revision records');

@@ -7,7 +7,6 @@ import pytest
 
 from api.authorization import AuthorizationStore
 from api.identity import IdentityStore, SESSION_COOKIE_NAME
-from api.procurement_collaboration import set_grant
 from api.postgres import transaction
 from api.settings import Settings
 from tests.helpers import authenticated_client
@@ -22,7 +21,7 @@ def account(tmp_path):
     with authenticated_client(settings) as client:
         store = IdentityStore(settings.database_url)
         admin = client.get("/api/me").json()
-        buyer = store.create_user(username="temporary-buyer", display_name="临时采购员", department="采购部", password=OLD, scope_levels={"procurement": 3, "research": 2})
+        buyer = store.create_user(username="temporary-buyer", display_name="临时采购员", department="采购部", password=OLD, scope_levels={"airesults": 3, "knowledge": 2})
         empty = store.create_user(username="temporary-empty", display_name="临时无授权", department=None, password=OLD)
         yield settings, client, store, admin, buyer, empty
 
@@ -38,14 +37,10 @@ def change(client, **changes):
 def test_profile_self_only_and_independent_of_disabled_modules(account):
     settings, client, store, admin, buyer, empty = account
     data = client.get("/api/me/profile").json()
-    assert data["is_system_admin"] and data["procurement_capabilities"]["can_manage_grants"]
-    AuthorizationStore(settings.database_url).set_field_policy("procurement.material_unit_price", 2, 3, ["procurement"], ["procurement"])
-    set_grant(settings.database_url, admin, buyer["id"], True)
+    assert data["is_system_admin"]
     sign_in(client)
     data = client.get("/api/me/profile").json()
-    assert data["id"] == buyer["id"] and data["scope_levels"] == {"procurement": 3, "research": 2}
-    assert data["procurement_capabilities"]["can_activate"]
-    assert not data["procurement_capabilities"]["can_manage_grants"]
+    assert data["id"] == buyer["id"] and data["scope_levels"] == {"airesults": 3, "knowledge": 2}
     assert "password_hash" not in data and admin["id"] not in str(data)
     assert client.patch(f'/api/users/{buyer["id"]}/profile', json={"display_name": "伪造"}).status_code == 403
     assert client.patch(f'/api/users/{admin["id"]}/profile', json={"display_name": "伪造"}).status_code == 403
@@ -53,7 +48,6 @@ def test_profile_self_only_and_independent_of_disabled_modules(account):
     sign_in(client, "temporary-empty")
     data = client.get("/api/me/profile").json()
     assert data["department"] is None and data["scope_levels"] == {}
-    assert not any(data["procurement_capabilities"].values())
     client.post("/api/logout")
     assert client.get("/api/me/profile").status_code == 401
     assert change(client).status_code == 401
@@ -61,9 +55,6 @@ def test_profile_self_only_and_independent_of_disabled_modules(account):
 
 def test_admin_profile_only_name_department_and_preserve_history(account):
     settings, client, store, admin, buyer, _ = account
-    # An existing saved operation retains its actor name, even after renaming.
-    with transaction(settings.database_url, write=True) as db:
-        db.execute("INSERT INTO procurement_saved_changes (event_id,update_id,material_id,actor_id,actor_name,before_price,after_price,price_date,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", ("event", "round", "material", buyer["id"], buyer["display_name"], "1", "2", "2026-09-09", datetime.now(UTC).isoformat()))
     before = store.get_user(buyer["id"])
     response = client.patch(f'/api/users/{buyer["id"]}/profile', json={"display_name": " 新姓名 ", "membership": {"primary_department_id": None, "additional_department_ids": []}})
     assert response.status_code == 200 and response.json()["department"] is None
@@ -75,8 +66,6 @@ def test_admin_profile_only_name_department_and_preserve_history(account):
         assert client.patch(f'/api/users/{buyer["id"]}/profile', json={"display_name": name}).status_code == 422
     assert client.patch(f'/api/users/{admin["id"]}/profile', json={"display_name": "管理员新姓名", "department": None}).status_code == 200
     assert client.get("/api/me/profile").json()["display_name"] == "管理员新姓名"
-    with transaction(settings.database_url) as db:
-        assert db.execute("SELECT actor_name FROM procurement_saved_changes").fetchone()[0] == buyer["display_name"]
     event = AuthorizationStore(settings.database_url).list_audit_events()[0]
     assert event["action"] == "user.profile.updated" and event["target_id"] == admin["id"] and event["created_at"]
 
@@ -125,7 +114,7 @@ def test_admin_writes_recheck_revocation_before_mutation(tmp_path, monkeypatch, 
         elif operation == "module":
             method, url, payload = client.put, "/api/admin/module-settings/workbench", {"mode": "off", "reviews": []}
         else:
-            method, url, payload = client.put, "/api/admin/workbench-settings/research", {"mode": "off", "reviews": []}
+            method, url, payload = client.put, "/api/admin/workbench-settings/airesults", {"mode": "off", "reviews": []}
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(method, url, json=payload)
             try:
@@ -144,7 +133,7 @@ def test_self_profile_rejects_extra_identity_permission_and_password_fields(acco
     _, client, store, admin, buyer, _ = account
     sign_in(client)
     before = store.get_user(buyer['id'])
-    for extra in ({'user_id':admin['id']}, {'id':admin['id']}, {'username':'changed'}, {'scope_levels':{'procurement':4}}, {'is_system_admin':True}, {'is_active':False}, {'password':NEW}):
+    for extra in ({'user_id':admin['id']}, {'id':admin['id']}, {'username':'changed'}, {'scope_levels':{'airesults':4}}, {'is_system_admin':True}, {'is_active':False}, {'password':NEW}):
         assert client.patch('/api/me/profile', json={'display_name':'姓名', **extra}).status_code == 422
     for name in (' ', '名' * 101):
         assert client.patch('/api/me/profile', json={'display_name':name}).status_code == 422

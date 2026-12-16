@@ -16,7 +16,7 @@ def test_field_management_endpoints_are_retired_without_changing_history(tmp_pat
     settings = Settings.from_data_dir(tmp_path / "data")
     with authenticated_client(settings) as admin:
         store = AuthorizationStore(settings.database_url)
-        field = store.create_field("采购", "合同付款条件", "历史配置", 2, 3, ["procurement"], ["procurement"])
+        field = store.create_field("成果", "合同付款条件", "历史配置", 2, 3, ["airesults"], ["airesults"])
         store.audit("field.created", actor_user_id=None, target_type="field", target_id=field["id"])
         before = store.list_field_policies()
         for method, url in [
@@ -41,7 +41,7 @@ def test_non_admin_cannot_read_management_policies_or_audit(tmp_path: Path) -> N
             display_name="普通员工",
             department=None,
             password="Employee-Password-2026",
-            scope_levels={"sales": 2},
+            scope_levels={"airesults": 2},
         )
         employee.post(
             "/api/login",
@@ -57,8 +57,8 @@ def test_non_admin_cannot_read_management_policies_or_audit(tmp_path: Path) -> N
                     "description": "客户协议折扣",
                     "read_min_level": 2,
                     "write_min_level": 3,
-                    "read_scope_ids": ["sales"],
-                    "write_scope_ids": ["sales"],
+                    "read_scope_ids": ["airesults"],
+                    "write_scope_ids": ["airesults"],
                 },
             ),
             employee.get("/api/admin/audit-events"),
@@ -84,10 +84,10 @@ def test_authorization_v1_requires_explicit_upgrade_without_recreating_missing_t
 def test_authorization_v3_is_rejected_without_rewriting_legacy_field_levels(tmp_path: Path) -> None:
     """A prior application's basic-to-view conversion is not performed by PostgreSQL startup."""
     settings = Settings.from_data_dir(tmp_path / "data")
-    store = AuthorizationStore(settings.database_url)
-    store.set_field_policy('procurement.material_unit_price', 2, 3, ['procurement'], ['procurement'])
+    AuthorizationStore(settings.database_url)
+    # 采购字段已随工作台退役，但历史策略行仍留在库里，启动不得改写它。
     with transaction(settings.database_url, write=True) as connection:
-        connection.execute("UPDATE authorization_field_policies SET read_min_level=1,write_min_level=1 WHERE field_id='procurement.material_unit_price'")
+        connection.execute("INSERT INTO authorization_field_policies (field_id, read_role_ids, write_role_ids, read_min_level, write_min_level, read_scope_ids, write_scope_ids) VALUES ('procurement.material_unit_price', '[]', '[]', 1, 1, '[\"procurement\"]', '[\"procurement\"]')")
         connection.execute("UPDATE schema_metadata SET value=3 WHERE key='authorization_schema_version'")
     with TestClient(create_app(settings)) as client:
         assert client.get('/api/readiness').status_code == 503

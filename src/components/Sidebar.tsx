@@ -1,6 +1,6 @@
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
-import {sectionNavigation,workbenchPages,workbenches,procurementNavigationPage} from "../workbenchRegistry";
+import {sectionNavigation,workbenchPages,workbenches} from "../workbenchRegistry";
 import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
@@ -8,7 +8,7 @@ import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
 import {Drawer} from './Drawer';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
-import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, AIRESULTS_PAGE_LABELS, type ResearchPage, type SalesPage, type AiresultsPage, type Conversation, type CurrentUser, type ModuleVisibility, type ProcurementPage, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchStatus } from "../types";
+import { AIRESULTS_PAGE_LABELS, type AiresultsPage, type Conversation, type CurrentUser, type ModuleVisibility, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchStatus } from "../types";
 
 type SidebarProps = {
   currentUser: CurrentUser;
@@ -27,17 +27,11 @@ type SidebarProps = {
   enabledModules: ModuleVisibility;
   environment: RuntimeEnvironment | null;
   openedWorkbenchId: WorkbenchId | null;
-  salesPage: SalesPage;
-  onSalesPageChange: (page: SalesPage) => void;
   airesultsPage: AiresultsPage;
   onAiresultsPageChange: (page: AiresultsPage) => void;
   workbenchStatuses: WorkbenchStatus[];
   /** 切换到另一个工作台；null 回工作台首页。 */
   onWorkbenchSwitch: (id: WorkbenchId | null) => void;
-  researchPage: ResearchPage;
-  onResearchPageChange: (page: ResearchPage) => void;
-  procurementPage: ProcurementPage;
-  onProcurementPageChange: (page: ProcurementPage) => void;
   onSectionChange: (section: Section) => void;
   onNewConversation: () => void;
   onConversationOpen: (conversationId: string, fromProject: boolean) => void;
@@ -60,7 +54,6 @@ type SidebarProps = {
 };
 
 const navItems=sectionNavigation;
-const procurementPages=workbenchPages.procurement;
 
 export function Sidebar({
   currentUser,
@@ -77,16 +70,10 @@ export function Sidebar({
   enabledModules,
   environment,
   openedWorkbenchId,
-  salesPage,
-  onSalesPageChange,
   airesultsPage,
   onAiresultsPageChange,
   workbenchStatuses,
   onWorkbenchSwitch,
-  researchPage,
-  onResearchPageChange,
-  procurementPage,
-  onProcurementPageChange,
   onSectionChange,
   onNewConversation,
   onConversationOpen,
@@ -167,9 +154,6 @@ export function Sidebar({
       <Icon size={18} strokeWidth={active ? 2 : 1.75} aria-hidden="true"/><span>{label}</span>
     </button>
   );
-  function workbenchGroup<T extends string>(title:string,pages:readonly {id:T;icon:LucideIcon}[],current:T,labels:Record<T,string>,select:(id:T)=>void) {
-    return <SidebarGroup title={title}>{pages.map(({id,icon})=>navLink(labels[id],icon,current===id,()=>{select(id);onMobileClose();},true))}</SidebarGroup>;
-  }
 
   // 进入 AI成果共享 后：「工作台」行右侧是工作台切换，下面挂本工作台的页面；只有当前页面有选中态。提报管理只给评审人和管理员。
   const airesultsOpen=activeSection==='workbench'&&openedWorkbenchId==='airesults'&&!skillsOpen&&!fileLibraryOpen;
@@ -248,9 +232,6 @@ export function Sidebar({
 
         <div className="sidebar__scroll fading-scrollbar">
           {activeSection==='workbench'&&<>
-            {openedWorkbenchId==='procurement'&&workbenchGroup('采购工作台',procurementPages,procurementNavigationPage(procurementPage),PROCUREMENT_PAGE_LABELS,onProcurementPageChange)}
-            {openedWorkbenchId==='research'&&workbenchGroup('研发工作台',workbenchPages.research,researchPage,RESEARCH_PAGE_LABELS,onResearchPageChange)}
-            {openedWorkbenchId==='sales'&&workbenchGroup('销售工作台',workbenchPages.sales,salesPage,SALES_PAGE_LABELS,onSalesPageChange)}
           </>}
           {enabledModules.chat && !(activeSection==="workbench"&&openedWorkbenchId) && <>
             {pinnedConversations.length>0&&<SidebarGroup title="置顶">{pinnedConversations.map(row=>conversationRow(row))}</SidebarGroup>}

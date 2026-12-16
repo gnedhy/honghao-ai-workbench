@@ -28,15 +28,14 @@ class OperationalProbes(unittest.TestCase):
         self.release.mkdir(parents=True); self.data.mkdir()
         self.now = datetime(2026, 10, 4, 12, tzinfo=timezone.utc)
         self.write(self.root/'active.json', {'release_dir':str(self.release), 'data_dir':str(self.data), 'database_profile':'production', 'host':'127.0.0.1', 'port':8000})
-        self.write(self.data/'workbench-runtime-config.json', {'workbench_modes':{'procurement':'active','research':'active'}})
+        self.write(self.data/'workbench-runtime-config.json', {'workbench_modes':{'airesults':'active','procurement':'active'}})
         for name in ('api/main.py','dist/index.html','uv.lock','package-lock.json'):
             target=self.release/name; target.parent.mkdir(exist_ok=True); target.write_text('fixed',encoding='utf-8')
         self.write(self.release/'release-manifest.json', {'files':{name:monitor.sha256(self.release/name) for name in ('api/main.py','dist/index.html')}})
-        self.write(self.data/'procurement-news/cache.json', {'checked_at':self.now.isoformat(), 'sources':{name:{'items':[{'title':'PRIVATE_ARTICLE'}], 'last_success':self.now.isoformat(), 'error':None} for name in monitor.SOURCES}})
         self.snapshot=self.root/'backups/snapshot-fixed'
         self.write(self.snapshot/'manifest.json', {'version':2,'engine':'postgresql','environment':'production','database_environment':'production','created_at':(self.now-timedelta(hours=1)).isoformat()})
         self.health={'status':'ok','environment':'production','service':'honghao-ai-api'}
-        self.readiness={'status':'ready','checks':dict.fromkeys(monitor.READINESS|{'procurement_scheduler','research_startup','research_scheduler'},'ok')}
+        self.readiness={'status':'ready','checks':dict.fromkeys(monitor.READINESS,'ok')}
         self.dependencies={'schema':1,'complete':True,'locks':auditor.lock_fingerprint(self.release),'count':0,'checkedAt':self.now.isoformat()}
 
     def write(self, file, value):
@@ -48,23 +47,22 @@ class OperationalProbes(unittest.TestCase):
         return 200,b'fixed',5
 
     def run_probe(self, previous=None, **changes):
-        empty = {'research':{'pending':0,'failed':0,'oldestSeconds':0},'procurement':{'overdue':0,'oldestSeconds':0}}
-        return monitor.probe(self.root,policy,previous or {},self.now,http=changes.pop('http',self.http),owner=changes.pop('owner',lambda root:True),backup=changes.pop('backup',lambda release,snapshot:True),dependencies=changes.pop('dependencies',self.dependencies),queues=changes.pop('queues',lambda *args:empty),**changes)
+        return monitor.probe(self.root,policy,previous or {},self.now,http=changes.pop('http',self.http),owner=changes.pop('owner',lambda root:True),backup=changes.pop('backup',lambda release,snapshot:True),dependencies=changes.pop('dependencies',self.dependencies),queues=changes.pop('queues',lambda *args:{}),**changes)
 
     def test_real_result_checks_and_private_payloads_never_enter_receipts(self):
         report,_=self.run_probe()
         self.assertEqual(report['checks']['health']['level'],'ok')
         self.assertEqual(report['checks']['backup_integrity']['level'],'ok')
         self.assertEqual(report['checks']['served_assets']['level'],'ok')
-        self.assertNotIn('PRIVATE_ARTICLE',json.dumps(report))
+        self.assertNotIn('procurement_backlog',report['checks'])
         self.assertNotIn(str(self.root),json.dumps(report))
 
     def test_wrong_instance_failed_scheduler_missing_checks_and_http_failure_are_critical(self):
         self.health['environment']='development'
-        self.readiness['checks']['research_scheduler']='failed'
+        self.readiness['checks']['runtime_startup']='failed'
         report,_=self.run_probe(owner=lambda root:False)
         self.assertEqual(report['checks']['health']['level'],'critical')
-        self.assertEqual(report['checks']['runtime.research_scheduler']['level'],'critical')
+        self.assertEqual(report['checks']['runtime.runtime_startup']['level'],'critical')
         self.assertEqual(report['checks']['process_identity']['level'],'critical')
         del self.readiness['checks']['schema_versions']
         self.assertEqual(self.run_probe()[0]['checks']['readiness']['level'],'critical')
@@ -79,24 +77,10 @@ class OperationalProbes(unittest.TestCase):
         active['host']='127.0.0.1';active['release_dir']=str(self.root.parent);self.write(self.root/'active.json',active)
         with self.assertRaises(ValueError): self.run_probe()
 
-    def test_news_stale_errors_and_missing_sources_are_warnings(self):
-        news=monitor.read_json(self.data/'procurement-news/cache.json')
-        news['checked_at']=(self.now-timedelta(hours=3)).isoformat()
-        news['sources'][monitor.SOURCES[0]]['error']='PRIVATE_ERROR'
-        news['sources'][monitor.SOURCES[1]]=None
-        news['sources'][monitor.SOURCES[2]]['last_success']=(self.now+timedelta(hours=2)).isoformat()
-        self.write(self.data/'procurement-news/cache.json',news)
-        report,_=self.run_probe()
-        for name in ('news_task','news_source_1','news_source_2','news_source_3'): self.assertEqual(report['checks'][name]['level'],'warning')
-        self.assertNotIn('PRIVATE_ERROR',json.dumps(report))
-
-    def test_silent_task_backlog_and_failed_events_are_detected_even_when_readiness_is_ready(self):
-        jobs={'research':{'pending':2,'failed':1,'oldestSeconds':5},'procurement':{'overdue':1,'oldestSeconds':301}}
-        report,_=self.run_probe(queues=lambda *args:jobs)
+    def test_unreachable_task_database_is_critical_even_when_readiness_is_ready(self):
+        report,_=self.run_probe(queues=lambda *args:None)
         self.assertEqual(report['checks']['readiness']['level'],'ok')
-        self.assertEqual(report['checks']['research_backlog']['level'],'critical')
-        self.assertEqual(report['checks']['procurement_backlog']['level'],'critical')
-        self.assertEqual(self.run_probe(queues=lambda *args:None)[0]['checks']['task_queues']['level'],'critical')
+        self.assertEqual(report['checks']['task_queues']['level'],'critical')
 
     def test_backup_integrity_is_rechecked_on_expiry_or_manifest_change_and_failure_is_critical(self):
         report,state=self.run_probe()
@@ -147,7 +131,7 @@ class OperationalProbes(unittest.TestCase):
         rows=[{'id':name,'entry':name+'.tsx'} for name in policy['moduleChecks']]
         monitor.validate_contract(policy,rows)
         with self.assertRaises(ValueError): monitor.validate_contract(policy,rows+[{'id':'new','entry':'new.tsx'}])
-        changed=json.loads(json.dumps(policy));changed['moduleChecks']['sales']=['invented']
+        changed=json.loads(json.dumps(policy));changed['moduleChecks']['airesults']=['invented']
         with self.assertRaises(ValueError): monitor.validate_contract(changed,rows)
         changed=json.loads(json.dumps(policy));changed['backupCriticalHours']=1
         with self.assertRaises(ValueError): monitor.validate_contract(changed,rows)

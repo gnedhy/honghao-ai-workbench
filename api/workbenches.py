@@ -13,17 +13,27 @@ from api.modules import (
 )
 
 
-WorkbenchId = Literal["management", "procurement", "research", "sales", "airesults"]
+WorkbenchId = Literal["airesults"]
 WorkbenchMode = Literal["prototype", "active", "off"]
 WORKBENCH_MODES: tuple[WorkbenchMode, ...] = ("prototype", "active", "off")
 
-WORKBENCH_IDS: tuple[WorkbenchId, ...] = (
-    "management",
-    "procurement",
-    "research",
-    "sales",
-    "airesults",
-)
+WORKBENCH_IDS: tuple[WorkbenchId, ...] = ("airesults",)
+# 已退役的工作台：正式环境已保存的配置里可能还留有它们的模式、审核与变更记录，读取时忽略
+RETIRED_WORKBENCH_IDS = ("management", "procurement", "research", "sales")
+
+
+def _current_entries(payload: dict) -> tuple[object, object, object]:
+    modes = payload.get("workbench_modes")
+    reviews = payload.get("activation_reviews", {})
+    history = payload.get("activation_history", [])
+    if isinstance(modes, dict):
+        modes = {key: value for key, value in modes.items() if key not in RETIRED_WORKBENCH_IDS}
+    if isinstance(reviews, dict):
+        reviews = {key: value for key, value in reviews.items() if key not in RETIRED_WORKBENCH_IDS}
+    if isinstance(history, list):
+        history = [record for record in history
+                   if not (isinstance(record, dict) and record.get("target_id") in RETIRED_WORKBENCH_IDS)]
+    return modes, reviews, history
 
 
 def default_workbench_modes() -> dict[WorkbenchId, WorkbenchMode]:
@@ -54,8 +64,7 @@ def load_persisted_workbench_modes(
     payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict) or payload.get("environment") != environment:
         raise ValueError("Workbench runtime configuration is invalid or belongs to another environment")
-    configured_modes = payload.get("workbench_modes")
-    reviews = payload.get("activation_reviews", {})
+    configured_modes, reviews, history = _current_entries(payload)
     if not isinstance(configured_modes, dict) or not isinstance(reviews, dict):
         raise ValueError("Workbench runtime configuration is invalid")
     if any(
@@ -63,7 +72,6 @@ def load_persisted_workbench_modes(
         for workbench_id, record in reviews.items()
     ):
         raise ValueError("Workbench runtime configuration activation_reviews is invalid")
-    history = payload.get("activation_history", [])
     if not isinstance(history, list) or any(
         not mode_change_record_is_valid(record, WORKBENCH_IDS, WORKBENCH_MODES, environment == "production")
         for record in history

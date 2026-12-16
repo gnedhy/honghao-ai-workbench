@@ -4,7 +4,7 @@
 
 ## 开发、集成与合并
 
-开发时使用 `npm run verify -- --scope sales` 等定向范围；业务、权限、公共类型或跨模块改动以 `npm run verify` 完整验收收尾。只修改文档或日志字面内容时按项目规则做相应检查，远端 PR 检查仍执行。所有范围先检查完整测试收集、回归清单和接入契约，再检查前端质量、Node、模拟浏览器、类型/构建及安全；完整范围再运行专用 PostgreSQL、实库浏览器和恢复检查。
+开发时使用 `npm run verify -- --scope airesults` 等定向范围；业务、权限、公共类型或跨模块改动以 `npm run verify` 完整验收收尾。只修改文档或日志字面内容时按项目规则做相应检查，远端 PR 检查仍执行。所有范围先检查完整测试收集、回归清单和接入契约，再检查前端质量、Node、模拟浏览器、类型/构建及安全；完整范围再运行专用 PostgreSQL、实库浏览器和恢复检查。
 
 比较基线默认 `origin/main`，先 `git fetch origin`；显式基线使用 `npm run verify -- --base-ref <commit>`。CI 使用 PR 的 base SHA 或 push 的 before SHA，checkout 保留历史。不存在的基线直接失败，不省略比较。已合并本地工作树与当前主线一致时，仍检查清单和接入一致性；开发分支及未提交产品变更另检查当前变更声明。
 
@@ -40,7 +40,7 @@
 
 `verification` 包含 `api` nodeid 列表、`node` 和 `browser` 的 `{file, id}` 列表。业务变更必须包含 API 和实际浏览器项；浏览器项另填 `apiTest`，关联被完整门禁执行的 pytest 包装，且该包装进入本次 `verification.api`。Node 项必须位于统一收集的 `tests_ui/*.test.ts`。展示变更至少列出一项对应的已收集验证。
 
-例如销售测算业务声明可引用 `tests/test_sales_calculator_ui.py::test_browser_sales_calculator`，并用 `{ "file": "scripts/check-sales-calculator.mjs", "id": "save-slow-keeps-newer-input-and-busy-exit", "apiTest": "tests/test_sales_calculator_ui.py::test_browser_sales_calculator" }` 指向实跑场景。填写本次真实涉及的文件和场景，不照抄不相关的示例。
+例如工作台加载类业务声明可引用 `tests/test_app_ui.py::test_browser_app_static_entry_and_feedback`，并用 `{ "file": "scripts/check-app.mjs", "id": "module-failure-switch-and-real-reload", "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback" }` 指向实跑场景。填写本次真实涉及的文件和场景，不照抄不相关的示例。
 
 自动检查能证明条目齐全、注册一致、引用有效及选定用例已执行；是否正确分类、测试是否对应新需求、权限和金额是否符合业务，仍由需求与规范审查判断。不能用一份写满字段的声明代替新增业务断言，也不能修改工作流或清单掩盖检查失败。
 

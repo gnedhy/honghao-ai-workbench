@@ -1,10 +1,9 @@
-import {useStaticJson} from '../useStaticJson';
-import { EmptyState, PageState, WorkbenchLoading } from "../components/WorkbenchLayout";
+import { EmptyState, WorkbenchLoading } from "../components/WorkbenchLayout";
 import { ArrowLeft, CheckCircle2, ChevronRight, Database, FlaskConical, ShieldCheck,  } from "lucide-react";
 import { useEffect } from "react";
 import { TopBar, type ScreenChromeProps } from "../components/TopBar";
 import { WorkbenchModuleSlot } from "../workbenches/WorkbenchModuleSlot";
-import { PROCUREMENT_PAGE_LABELS, RESEARCH_PAGE_LABELS, SALES_PAGE_LABELS, AIRESULTS_PAGE_LABELS, type ResearchPage, type SalesPage, type AiresultsPage, type CurrentUser, type ProcurementPage, type WorkbenchId, type WorkbenchStatus } from "../types";
+import { AIRESULTS_PAGE_LABELS, type AiresultsPage, type CurrentUser, type WorkbenchId, type WorkbenchStatus } from "../types";
 
 
 import {workbenches,workbenchLabels,type WorkbenchDefinition} from "../workbenchRegistry";
@@ -17,19 +16,13 @@ type WorkbenchScreenProps = ScreenChromeProps & {
   onSelectedIdChange: (id: WorkbenchId) => void;
   openedWorkbenchId: WorkbenchId | null;
   onOpenedWorkbenchIdChange: (id: WorkbenchId | null) => void;
-  salesPage: SalesPage;
-  onSalesPageChange: (page: SalesPage) => void;
   airesultsPage: AiresultsPage;
   onAiresultsPageChange: (page: AiresultsPage) => void;
   airesultsLanding?: boolean;
   onEnterWorkbench: (id: WorkbenchId | null) => void;
-  researchPage: ResearchPage;
-  onResearchPageChange: (page: ResearchPage) => void;
-  procurementPage: ProcurementPage;
-  onProcurementPageChange: (page: ProcurementPage) => void;
 };
 
-export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, procurementPage, onProcurementPageChange, salesPage, onSalesPageChange, airesultsPage, onAiresultsPageChange, airesultsLanding, onEnterWorkbench, researchPage, onResearchPageChange, ...chrome }: WorkbenchScreenProps) {
+export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, airesultsPage, onAiresultsPageChange, airesultsLanding, onEnterWorkbench, ...chrome }: WorkbenchScreenProps) {
   const modes = new Map(statuses.map((status) => [status.id, status.mode]));
   const visibleWorkbenches = dataState === "ready"
     ? workbenches.filter((item) => {
@@ -50,7 +43,6 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
       : `${modes.get("airesults") === "active" ? visibleWorkbenches.filter(item => modes.get(item.id) === "active").length : visibleWorkbenches.length} 个工作台`;
 
   const opened=openedWorkbenchId===selected?.id && dataState==="ready" && modes.get(selected.id)==="active"?openedWorkbenchId:null;
-  const procurementOpen = opened === "procurement";
   // AI成果共享启用后，工作台首页改为每个工作台一张卡片（docs/business/AI成果共享.md「工作台首页卡片」），AI成果共享排最前。
   const cardHome = !opened && modes.get("airesults") === "active" && visibleWorkbenches.some(item => item.id === "airesults");
   // 卡片首页只放已启用的工作台；功能原型不再出现。
@@ -60,21 +52,15 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
     title={item.title}
     currentUser={currentUser}
     view={view}
-    salesPage={salesPage}
-    onSalesPageChange={onSalesPageChange}
     airesultsPage={airesultsPage}
     onAiresultsPageChange={onAiresultsPageChange}
     airesultsLanding={airesultsLanding}
-    researchPage={researchPage}
-    onResearchPageChange={onResearchPageChange}
-    procurementPage={procurementPage}
-    onProcurementPageChange={onProcurementPageChange}
     onEnter={onEnter}
   />;
 
   return (
     <main className="app-main">
-      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" aria-label="返回工作台首页" data-tooltip="返回工作台首页" onClick={() => { /* 工作台内还有下一级（如申报表）时由它先处理返回 */ if (window.dispatchEvent(new Event("workbench-back", { cancelable: true }))) onOpenedWorkbenchIdChange(null); }}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={procurementOpen ? PROCUREMENT_PAGE_LABELS[procurementPage] : opened === "research" ? RESEARCH_PAGE_LABELS[researchPage] : opened === "sales" ? SALES_PAGE_LABELS[salesPage] : opened === "airesults" ? AIRESULTS_PAGE_LABELS[airesultsPage] : subtitle} tabs={null} contextEnabled={false} />
+      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" aria-label="返回工作台首页" data-tooltip="返回工作台首页" onClick={() => { /* 工作台内还有下一级（如申报表）时由它先处理返回 */ if (window.dispatchEvent(new Event("workbench-back", { cancelable: true }))) onOpenedWorkbenchIdChange(null); }}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={opened === "airesults" ? AIRESULTS_PAGE_LABELS[airesultsPage] : subtitle} tabs={null} contextEnabled={false} />
       {cardHome ? <section className="workspace-layout workspace-layout--workbench is-card-home"><div className="workbench-cards">
         {cards.map(item => <div className="workbench-cards__item" key={item.id}>{slot(item, "preview", () => onEnterWorkbench(item.id))}</div>)}
       </div></section> : <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
@@ -120,10 +106,6 @@ function WorkbenchState({ title, detail }: { title: string; detail: string }) {
 }
 
 function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition }) {
-  const [content,error,retry]=useStaticJson<typeof import('./prototypeContent.json')>(new URL('./prototypeContent.json?no-inline',import.meta.url).href);
-  if(error)return <PageState error onRetry={retry}>示例内容读取失败，请重试。</PageState>;
-  if(!content)return <WorkbenchLoading local title="正在读取示例…"/>;
-  const example=content[selected.id];
   return (
     <article className="workbench-detail">
       <header className="workbench-detail__header">
@@ -133,28 +115,8 @@ function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition 
         </div>
         <h1>{selected.title}</h1>
         <p>{selected.summary}</p>
-        <div className="workbench-prototype-note"><FlaskConical size={14} /><span>当前为界面与业务结构原型，页面数值均为示例数据。</span></div>
+        <div className="workbench-prototype-note"><FlaskConical size={14} /><span>当前为界面与业务结构原型，尚未开放使用。</span></div>
       </header>
-
-      <div className="workbench-metrics">
-        {example.metrics.map(([label, value, note]) => (
-          <div key={label}><small>{label}</small><strong>{value}</strong><span>{note}</span></div>
-        ))}
-      </div>
-
-      <section className="workbench-section">
-        <div className="workbench-section__heading">
-          <div><span>业务视图</span><h2>{selected.title}明细</h2></div>
-          <small>示例数据</small>
-        </div>
-        <div className="workbench-table-wrap">
-          <table className="workbench-table">
-            <thead><tr>{example.columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
-            <tbody>{example.rows.map((row) => <tr key={row[0]}>{row.map((cell, index) => <td key={`${row[0]}-${example.columns[index]}`}>{cell}</td>)}</tr>)}</tbody>
-          </table>
-        </div>
-      </section>
-
       <div className="workbench-detail-grid">
         <section className="workbench-section">
           <div className="workbench-section__heading"><div><span>功能范围</span><h2>核心模块</h2></div></div>
@@ -167,7 +129,6 @@ function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition 
           <dl>
             <div><Database size={16} /><dt>数据来源</dt><dd>{selected.source}</dd></div>
             <div><ShieldCheck size={16} /><dt>形成结果</dt><dd>{selected.output}</dd></div>
-            <div><CheckCircle2 size={16} /><dt>最终确认</dt><dd>{example.owner}</dd></div>
           </dl>
         </section>
       </div>

@@ -4,7 +4,7 @@ import {aiScopes,mcpScopes} from '../moduleAccess';
 import {PersonalizationSettingsPanel} from '../personalization/Personalization';
 import {AIConfigSettings} from './AIConfigSettings';
 import type {ChangelogEntry} from './Changelog';
-import { RETIRED_WORKBENCHES, sectionNavigation, workbenchSettings, workbenchLabels } from "../workbenchRegistry";
+import { sectionNavigation, workbenchSettings, workbenchLabels } from "../workbenchRegistry";
 import {EmptyState, PageState, WorkbenchLoading} from "./WorkbenchLayout";
 import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMenus";
 import { Switch } from "./Switch";
@@ -19,8 +19,6 @@ import {
   createUser,
   fetchAdminModuleSettings,
   fetchPersonalProfile,
-  fetchActivationGrants,
-  fetchProcurementOverview,
   fetchAuditEvents,
   fetchUsers,
   fetchDepartments,
@@ -52,8 +50,7 @@ import type {
   WorkbenchId,
   WorkbenchStatus,
 } from "../types";
-import { ProcurementActivationGrants } from "./ActivationGrants";
-import procurementStyles from "./WorkbenchSurface.module.css";
+import surfaceStyles from "./WorkbenchSurface.module.css";
 import { DepartmentEditor, MembershipFields, OrganizationDirectory, departmentPath } from './OrganizationControls';
 import type { DirectoryMember, OrganizationDepartment, DepartmentMembership } from '../types';
 import {ConversationManagement,type ConversationManagementProps} from '../chat/ConversationManagement';
@@ -151,22 +148,6 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [adminModuleSettings, setAdminModuleSettings] = useState<AdminModuleSettings | null>(null);
-  const [canManageGrants, setCanManageGrants] = useState(false);
-  const [canManageResearchGrants, setCanManageResearchGrants] = useState(false);
-  useEffect(() => { const refresh = () => { void fetchPersonalProfile().then(profile => setCanManageResearchGrants(profile.research_capabilities.can_manage_grants)).catch(() => setCanManageResearchGrants(false)); }; refresh(); window.addEventListener("activation-grants-changed", refresh); return () => window.removeEventListener("activation-grants-changed", refresh); }, [currentUser.id]);
-  const procurementEnabled = moduleRegistryState === "ready" && workbenchRegistryState === "ready"
-    && moduleStatuses.some((item) => item.id === "workbench" && item.mode === "active")
-    && workbenchStatuses.some((item) => item.id === "procurement" && item.mode === "active");
-
-  useEffect(() => {
-    setCanManageGrants(false);
-    if (!procurementEnabled) return;
-    const controller = new AbortController();
-    void fetchProcurementOverview(controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setCanManageGrants(Boolean(data.capabilities?.can_manage_grants)); })
-      .catch(() => { if (!controller.signal.aborted) setCanManageGrants(false); });
-    return () => controller.abort();
-  }, [procurementEnabled, currentUser.id]);
   const [newUserOpen, setNewUserOpen] = useState(false);
   const emptyUser = () => ({ username: '', display_name: '', primary_department_id: null as string | null, additional_department_ids: [] as string[], password: '123456', is_system_admin: false, ai_enabled: false, disabled_workbenches: [] as WorkbenchId[], scope_levels: {} as Partial<Record<AccessScope, AccessLevel>> });
   const [newUser, setNewUser] = useState(emptyUser);
@@ -387,7 +368,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
           <article className={tab === "ai-config" ? "settings-ai-content" : tab === "accounts" ? "settings-accounts-content" : tab === "audit" || tab === "about" || tab === "conversations" ? "settings-log-content" : undefined}>
             {departmentToDelete && <DiscardChangesDialog title="删除部门？" description={<>将删除“{departments.find(d => d.id === departmentToDelete)?.name}”。仅可删除没有人员或子部门的空部门。{departmentError && <span role="alert" className="login-error">{departmentError}</span>}</>} cancelLabel="取消" confirmLabel="删除部门" disabled={saving} onCancel={() => { if (!busy.current) { setDepartmentToDelete(null); setDepartmentError(""); } }} onDiscard={async () => { if (busy.current) return; busy.current = true; setSaving(true); setDepartmentError(""); try { await deleteDepartment(departmentToDelete); setDepartmentToDelete(null); showNotice("部门已删除"); try { await refreshOrganization(); } catch { showNotice("部门已删除，列表刷新失败，请重新打开设置"); } } catch (error) { setDepartmentError(error instanceof Error ? error.message : "删除失败，请重试"); } finally { busy.current = false; setSaving(false); } }} />}
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}
-            {tab === "general" && <><FontSizeSetting value={uiFontSize} onChange={onUiFontSizeChange} /><GeneralSettings serviceCopy={serviceCopy} environment={runtimeEnvironment} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} isAdmin={isAdmin} adminModuleSettings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice} canManageGrants={canManageGrants} canManageResearchGrants={canManageResearchGrants} onGrantsChanged={() => showNotice("授权已更新")} /></>}
+            {tab === "general" && <><FontSizeSetting value={uiFontSize} onChange={onUiFontSizeChange} /><GeneralSettings serviceCopy={serviceCopy} environment={runtimeEnvironment} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} isAdmin={isAdmin} adminModuleSettings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice} /></>}
             {tab === 'personalization' && (moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取个性化设置…"/> : !personalizationNotice ? <PersonalizationSettingsPanel key={currentUser.id} ownerId={currentUser.id} onBusy={value=>{busy.current=value;setSaving(value);}}/> : <EmptyState icon={PenLine} className="settings-state" title="个性化">{personalizationNotice}</EmptyState>)}
             {tab === 'ai-config' && isAdmin && <AIConfigSettings reader={aiConfigReader} key={currentUser.id} users={users} onBusy={value => {busy.current=value;setSaving(value);}} onGuardChange={guard => {aiLeaveGuard.current=guard;}}/>}
             {tab === 'conversations' && (conversationManagement?<ConversationManagement {...conversationManagement} ownerId={currentUser.id} onBusy={value=>{busy.current=value;setSaving(value);}}/>:<PageState>会话模块当前不可用。</PageState>)}
@@ -411,7 +392,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                   {profileOpen && <UserProfileEditor managed={managed} departments={departments} key={selectedUser.id + ":" + profileRevision} user={selectedUser} disabled={saving} onDirty={setProfileDirty} onSaving={value => { busy.current = value; setSaving(value); }} onCancel={closeProfile} onSaved={updated => { setUsers(current => current.map(user => user.id === updated.id ? updated : user)); if (updated.id === currentUser.id) onUserChanged(updated); closeProfile(); showNotice("资料已保存"); }} />}
                   {!profileOpen && <>{directory && managed && <WecomBinding key={selectedUser.id + ":wecom"} user={selectedUser} status={directory} bind={userid => bindWecomMember(selectedUser.id, userid)} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onChanged={wecomChanged} />}<h3 className="settings-section-label settings-permissions-title" id="account-access-title">访问权限 <AccessPolicyHelp /></h3>
                   <fieldset aria-labelledby="account-access-title" className="admin-edit-fields admin-access-section" disabled={saving}>
-                    {(selectedUser.is_system_admin || (selectedUser.scope_levels.research ?? 0) > 0) && !selectedUser.disabled_workbenches?.includes("research") && ["active", "prototype"].includes(accessRuntime.workbenchStatuses.find(item => item.id === "research")?.mode ?? "") && <ResearchGrantStatus user={selectedUser}/>}<AccountAccessEditor key={selectedUser.id} id="user-access" paused={paused} onPause={setPaused} runtime={accessRuntime} dirty={accessDirty} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id}>
+                    <AccountAccessEditor key={selectedUser.id} id="user-access" paused={paused} onPause={setPaused} runtime={accessRuntime} dirty={accessDirty} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id}>
                     {accessDirty && <div className="admin-form-actions account-access-actions"><span className="admin-dirty">授权有未保存修改</span><button className="secondary-button" type="button" onClick={resetDrafts}>取消</button><button className="primary-button" type="button" onClick={saveUserAccess}>保存授权</button></div>}
                     </AccountAccessEditor>
                   </fieldset>
@@ -494,12 +475,12 @@ function AuditLog({ events }: { events: AuditEvent[] }) {
     <div className="audit-toolbar">
       <WorkbenchOptionMenu label="日志类型" value={category} options={labels.categories} onSelect={value=>{setCategory(value);setPage(1);}}/>
       <span className="audit-filter-count">{filtered.length} 条记录</span>
-      <details className={`${procurementStyles.columnMenu} ${procurementStyles.displayMenu}`} onToggle={event=>positionWorkbenchDisplayMenu(event.currentTarget)}
+      <details className={`${surfaceStyles.columnMenu} ${surfaceStyles.displayMenu}`} onToggle={event=>positionWorkbenchDisplayMenu(event.currentTarget)}
         onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}
         onKeyDown={event=>{if(event.key==="Escape"&&event.currentTarget.open){event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}}><summary><Columns3 size={14} />显示</summary><div>
-        <span className={procurementStyles.menuLabel}>浏览方式</span>
-        <div className={procurementStyles.ledgerMode} role="group" aria-label="日志查看模式">{[["scroll", "连续"], ["paged", "分页"]].map(([value, label]) => <button type="button" key={value} aria-pressed={view === value} onClick={() => { setView(value); setPage(1); }}>{label}</button>)}</div>
-        {view === "paged" && <><span className={procurementStyles.menuLabel}>每页条数</span><div className={procurementStyles.ledgerMode} role="group" aria-label="日志每页条数">{[25, 50, 100].map(size => <button type="button" key={size} aria-pressed={pageSize === size} onClick={() => { setPageSize(size); setPage(1); }}>{size}</button>)}</div></>}
+        <span className={surfaceStyles.menuLabel}>浏览方式</span>
+        <div className={surfaceStyles.ledgerMode} role="group" aria-label="日志查看模式">{[["scroll", "连续"], ["paged", "分页"]].map(([value, label]) => <button type="button" key={value} aria-pressed={view === value} onClick={() => { setView(value); setPage(1); }}>{label}</button>)}</div>
+        {view === "paged" && <><span className={surfaceStyles.menuLabel}>每页条数</span><div className={surfaceStyles.ledgerMode} role="group" aria-label="日志每页条数">{[25, 50, 100].map(size => <button type="button" key={size} aria-pressed={pageSize === size} onClick={() => { setPageSize(size); setPage(1); }}>{size}</button>)}</div></>}
       </div></details>
     </div>
     <div className="audit-list" tabIndex={0} role="region" aria-label="审计日志记录">{filtered.length === 0 ? <EmptyState icon={ClipboardList} className="settings-state" title="暂无该类型日志"/> : visible.map((event) => <div className="audit-row" key={event.id}><span className="audit-row__icon"><ClipboardList size={14} /></span><div><strong>{(labels.actions as Record<string,string>)[event.action] ?? event.action}</strong><p>{event.actor_name ?? "未知账号"}</p><small className="audit-target">{(labels.targets as Record<string,string>)[event.target_type] ?? event.target_type} · {event.target_id}</small></div><time dateTime={event.created_at}><span>{formatDate(event.created_at)}</span><small>{new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit" }).format(new Date(event.created_at))}</small></time></div>)}</div>
@@ -577,7 +558,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     return children ? <PluginBranch label={label} row={trigger => <div className="permission-toggle-row"><span>{trigger}{note}</span>{control}</div>}>{children}</PluginBranch>
       : <label key={scope} className="permission-toggle-row"><span>{label}{note}</span>{control}</label>;
   };
-  const workbenchIds = (['procurement','research','sales','management','airesults'] as const).filter(id => workbenchRow(id));
+  const workbenchIds = (['airesults'] as const).filter(id => workbenchRow(id));
   const workbenchRows = workbenchIds.map(workbenchRow);
   const moduleRows = [aiRow('chat'), aiRow('tasks'), aiRow('library'), aiRow('plugins', <>
           {aiRow('skills')}{aiRow('mcp', mcpScopes.map(scope => aiRow(scope)))}
@@ -609,7 +590,7 @@ function FontSizeSetting({ value, onChange }: { value: UiFontSize; onChange: (si
 }
 
 
-function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleStatuses, moduleRegistryState, workbenchStatuses, workbenchRegistryState, isAdmin, adminModuleSettings, onModeChange, onNotice, canManageGrants, canManageResearchGrants, onGrantsChanged }: {
+function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleStatuses, moduleRegistryState, workbenchStatuses, workbenchRegistryState, isAdmin, adminModuleSettings, onModeChange, onNotice }: {
   serviceCopy: { label: string; detail: string };
   environment: RuntimeEnvironment | null;
   moduleStatuses: ModuleStatus[];
@@ -618,9 +599,6 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
   workbenchRegistryState: "loading" | "ready" | "error";
   isAdmin: boolean;
   adminModuleSettings: AdminModuleSettings | null;
-  canManageGrants: boolean;
-  canManageResearchGrants: boolean;
-  onGrantsChanged: () => void;
   onModeChange: (id: SettingId, mode: ModuleMode, confirmed?: boolean) => Promise<void>;
   onNotice: (message: string) => void;
 }) {
@@ -628,13 +606,7 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
   const environment = serviceEnvironment ?? adminModuleSettings?.environment ?? null;
   const pendingCount = adminModuleSettings ? [...adminModuleSettings.modules, ...adminModuleSettings.workbenches].filter((item) => item.current_mode !== item.pending_mode).length : 0;
   const visibleModules = MODULE_OPTIONS.filter((item) => isAdmin || (moduleRegistryState === "ready" && moduleStatuses.some((module) => module.id === item.id && module.mode === "active")));
-  const retiredOff = (id: WorkbenchId) => {
-    if (!RETIRED_WORKBENCHES.includes(id) || selected.includes(id)) return false;
-    const managed = adminModuleSettings?.workbenches.find((workbench) => workbench.id === id);
-    const current = managed?.current_mode ?? workbenchStatuses.find((workbench) => workbench.id === id)?.mode ?? "off";
-    return current === "off" && (managed?.pending_mode ?? current) === "off";
-  };
-  const visibleWorkbenches = WORKBENCH_OPTIONS.filter((item) => isAdmin ? !retiredOff(item.id) : (workbenchRegistryState === "ready" && visibleModules.some((module) => module.id === "workbench") && workbenchStatuses.some((workbench) => workbench.id === item.id && workbench.mode === "active")));
+  const visibleWorkbenches = WORKBENCH_OPTIONS.filter((item) => isAdmin ? true : (workbenchRegistryState === "ready" && visibleModules.some((module) => module.id === "workbench") && workbenchStatuses.some((workbench) => workbench.id === item.id && workbench.mode === "active")));
   // 只统计设置里列出的模块，避免把已隐藏的自动化也算进去。
   const enabledCount = moduleStatuses.filter((module) => MODULE_OPTIONS.some(item => item.id === module.id) && (isAdmin ? module.mode !== "off" : module.mode === "active")).length;
   const modeLabel = (mode: ModuleMode) => mode === "active" ? "启用" : mode === "prototype" ? "原型" : "关闭";
@@ -691,7 +663,7 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
   const submodules = list.filter(child);
   const moduleRows = list.filter(item => !hasParent || !child(item)).map(item =>
     moduleRow(item, item.id === "plugins" && submodules.length > 0 ? submodules.map(sub => moduleRow(sub)) : undefined));
-  return <section className="admin-settings-section settings-general"><h2>常规设置</h2>{pendingCount > 0 && <p className="settings-availability-note" role="status">{pendingCount} 项设置待重启生效</p>}{isAdmin && <><h3 className="settings-section-label" id="module-panel-title">模块与工作台</h3><section className="settings-module-panel" aria-labelledby="module-panel-title"><SettingsGroup id="module-settings" title="功能模块" description="状态只影响当前服务器；关闭时入口和业务接口同时停用。" summary={moduleRegistryState === "ready" ? `${enabledCount} 个运行中` : moduleRegistryState === "loading" ? "读取中" : "状态不可用"}><div className="module-settings__list">{moduleRows}</div></SettingsGroup><SettingsGroup id="workbench-settings" title="工作台" description="每个工作台独立启用、停用和回退。" summary={workbenchRegistryState === "ready" ? `${visibleWorkbenches.length} 个工作台` : workbenchRegistryState === "loading" ? "读取中" : "状态不可用"}><div className="module-settings__list">{visibleWorkbenches.map((item) => { const managed = adminModuleSettings?.workbenches.find((workbench) => workbench.id === item.id); const currentMode = managed?.current_mode ?? workbenchStatuses.find((workbench) => workbench.id === item.id)?.mode ?? "off"; const pendingMode = managed?.pending_mode ?? currentMode; const staged = selected.includes(item.id); const hasPending = currentMode !== pendingMode; return <div className="module-setting-row" key={item.id}><span className="module-setting-row__icon"><PanelsTopLeft size={16} /></span><div><strong>{item.label}</strong><p>{item.description}{hasPending ? ` · 当前${modeLabel(currentMode)}` : ""}</p></div>{isAdmin && adminModuleSettings ? <div className="settings-mode-control"><span>{staged ? "待确认" : hasPending ? `待重启 · ${modeLabel(pendingMode)}` : modeLabel(pendingMode)}</span><Switch type="button" role="switch" className="settings-mode-switch" aria-label={`${item.label}启用`} aria-checked={staged || pendingMode !== "off"} disabled={changingMode || !managed?.can_change} onClick={() => chooseMode(item.id, pendingMode === "off" ? (item.id === "procurement" || item.id === "airesults" || currentMode === "active" ? "active" : "prototype") : "off")}><span /></Switch>{item.id === "sales" && !staged && pendingMode === "prototype" && managed?.can_change && <button type="button" className="secondary-button settings-mode-activate" disabled={changingMode} onClick={() => chooseMode(item.id, "active")}>正式启用</button>}</div> : <span className="module-mode-label" data-mode={currentMode}>{modeLabel(currentMode)}</span>}{((item.id === "procurement" && canManageGrants) || (item.id === "research" && canManageResearchGrants)) && <ActivationGrantsEntry scope={item.id as "procurement" | "research"} isAdmin={isAdmin} onGrantsChanged={onGrantsChanged}/>}</div>; })}</div></SettingsGroup></section></>}{!isAdmin && <section className="module-settings" aria-labelledby="available-settings-title"><div className="module-settings__heading"><strong id="available-settings-title">可用功能</strong></div><div className="module-settings__list">{moduleRows}{visibleWorkbenches.map((item) => <div className="module-setting-row" key={item.id}><span className="module-setting-row__icon"><PanelsTopLeft size={16} /></span><div><strong>{item.label}</strong><p>{item.description}</p></div><span className="module-mode-label" data-mode="active">已启用</span>{((item.id === "procurement" && canManageGrants) || (item.id === "research" && canManageResearchGrants)) && <ActivationGrantsEntry scope={item.id as "procurement" | "research"} isAdmin={isAdmin} onGrantsChanged={onGrantsChanged}/>}</div>)}</div>{(moduleRegistryState !== "ready" || workbenchRegistryState !== "ready") ? <p className="settings-availability-note" role="status">{moduleRegistryState === "error" || workbenchRegistryState === "error" ? "可用功能暂时无法读取，请刷新重试。" : "正在读取可用功能…"}</p> : visibleModules.every((item) => item.id === "workbench") && visibleWorkbenches.length === 0 && <p className="settings-availability-note">暂无可用功能。</p>}</section>}{selected.length > 0 && <section className="production-review-gate" aria-label="启用确认">
+  return <section className="admin-settings-section settings-general"><h2>常规设置</h2>{pendingCount > 0 && <p className="settings-availability-note" role="status">{pendingCount} 项设置待重启生效</p>}{isAdmin && <><h3 className="settings-section-label" id="module-panel-title">模块与工作台</h3><section className="settings-module-panel" aria-labelledby="module-panel-title"><SettingsGroup id="module-settings" title="功能模块" description="状态只影响当前服务器；关闭时入口和业务接口同时停用。" summary={moduleRegistryState === "ready" ? `${enabledCount} 个运行中` : moduleRegistryState === "loading" ? "读取中" : "状态不可用"}><div className="module-settings__list">{moduleRows}</div></SettingsGroup><SettingsGroup id="workbench-settings" title="工作台" description="每个工作台独立启用、停用和回退。" summary={workbenchRegistryState === "ready" ? `${visibleWorkbenches.length} 个工作台` : workbenchRegistryState === "loading" ? "读取中" : "状态不可用"}><div className="module-settings__list">{visibleWorkbenches.map((item) => { const managed = adminModuleSettings?.workbenches.find((workbench) => workbench.id === item.id); const currentMode = managed?.current_mode ?? workbenchStatuses.find((workbench) => workbench.id === item.id)?.mode ?? "off"; const pendingMode = managed?.pending_mode ?? currentMode; const staged = selected.includes(item.id); const hasPending = currentMode !== pendingMode; return <div className="module-setting-row" key={item.id}><span className="module-setting-row__icon"><PanelsTopLeft size={16} /></span><div><strong>{item.label}</strong><p>{item.description}{hasPending ? ` · 当前${modeLabel(currentMode)}` : ""}</p></div>{isAdmin && adminModuleSettings ? <div className="settings-mode-control"><span>{staged ? "待确认" : hasPending ? `待重启 · ${modeLabel(pendingMode)}` : modeLabel(pendingMode)}</span><Switch type="button" role="switch" className="settings-mode-switch" aria-label={`${item.label}启用`} aria-checked={staged || pendingMode !== "off"} disabled={changingMode || !managed?.can_change} onClick={() => chooseMode(item.id, pendingMode === "off" ? (item.id === "airesults" || currentMode === "active" ? "active" : "prototype") : "off")}><span /></Switch></div> : <span className="module-mode-label" data-mode={currentMode}>{modeLabel(currentMode)}</span>}</div>; })}</div></SettingsGroup></section></>}{!isAdmin && <section className="module-settings" aria-labelledby="available-settings-title"><div className="module-settings__heading"><strong id="available-settings-title">可用功能</strong></div><div className="module-settings__list">{moduleRows}{visibleWorkbenches.map((item) => <div className="module-setting-row" key={item.id}><span className="module-setting-row__icon"><PanelsTopLeft size={16} /></span><div><strong>{item.label}</strong><p>{item.description}</p></div><span className="module-mode-label" data-mode="active">已启用</span></div>)}</div>{(moduleRegistryState !== "ready" || workbenchRegistryState !== "ready") ? <p className="settings-availability-note" role="status">{moduleRegistryState === "error" || workbenchRegistryState === "error" ? "可用功能暂时无法读取，请刷新重试。" : "正在读取可用功能…"}</p> : visibleModules.every((item) => item.id === "workbench") && visibleWorkbenches.length === 0 && <p className="settings-availability-note">暂无可用功能。</p>}</section>}{selected.length > 0 && <section className="production-review-gate" aria-label="启用确认">
     <span role="status">{selected.length} 项待启用 · 重启后生效</span>
     <div className="admin-form-actions">
       <button className="secondary-button" type="button" disabled={changingMode} onClick={() => setSelected([])}>取消</button>
@@ -703,19 +675,3 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
 function setScopeLevel(levels: Partial<Record<AccessScope, AccessLevel>>, scopeId: AccessScope, level: AccessLevel | null) { const updated = { ...levels }; if (level === null) delete updated[scopeId]; else updated[scopeId] = level; return updated; }
 function formatDate(value: string) { return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value)); }
 
-function ActivationGrantsEntry({scope,isAdmin,onGrantsChanged}: {scope:"procurement"|"research";isAdmin:boolean;onGrantsChanged:()=>void}) {
-  const [grantsLoaded, setGrantsLoaded] = useState(false);
-  const [grantsOpen, setGrantsOpen] = useState(false);
-  const [grantsInstant, setGrantsInstant] = useState(false);
-  const { contentRef: grantsContent, height: grantsHeight } = useMeasuredContent(grantsLoaded);
-  return <div className="settings-grants" data-open={grantsOpen} data-instant={grantsInstant}><button id={`settings-${scope}-grants-entry`} type="button" className="settings-grants-entry" aria-expanded={grantsOpen} aria-controls={`settings-${scope}-grants-content`} onClick={(event) => { setGrantsInstant(event.detail === 0); setGrantsLoaded(true); setGrantsOpen((open) => !open); }}><ShieldCheck size={16} /><span>{scope === "research" ? "成本启用授权" : "价格启用授权"}</span><ChevronRight className="settings-grants-chevron" size={14} /></button><div id={`settings-${scope}-grants-content`} className="settings-grants-collapse" style={{ height: grantsOpen ? grantsHeight : 0 }} aria-hidden={!grantsOpen} inert={!grantsOpen}><div ref={grantsContent} className="settings-activation">{grantsLoaded && <ProcurementActivationGrants admin={isAdmin} scope={scope} onChanged={onGrantsChanged} />}</div></div></div>;
-}
-
-function ResearchGrantStatus({user}: {user:ManagedUser}) {
-  const [grant,setGrant] = useState<{granted:boolean;manager:boolean} | null>(null);
-  const [state,setState] = useState("loading");
-  useEffect(() => { let active=true; const refresh=()=>{setState("loading");void fetchActivationGrants("research").then(data=>{if(active){setGrant(data.users.find(item=>item.id===user.id)??null);setState("ready");}}).catch(()=>{if(active)setState("error");});}; refresh();window.addEventListener("activation-grants-changed",refresh);return()=>{active=false;window.removeEventListener("activation-grants-changed",refresh);}; },[user]);
-  const manager=user.is_system_admin || (user.scope_levels.research??0)>=4;
-  const eligible=user.is_active && !user.disabled_workbenches?.includes("research") && (user.is_system_admin || (user.scope_levels.research??0)>=3);
-  return <p className="settings-availability-note">研发成本启用：{!eligible ? "不可用（账号或编辑权限不足）" : manager ? "管理权限已包含启用权" : state === "loading" ? "正在读取授权…" : state === "error" ? "授权状态暂时无法读取" : grant?.granted ? "独立授权" : "未授权"}{grant?.manager && " · 启用授权管理人员"}。独立授权在设置的研发工作台中调整。</p>;
-}

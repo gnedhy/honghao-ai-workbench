@@ -301,7 +301,7 @@ def test_source_access_requires_knowledge_scope_before_resource_scope(tmp_path: 
         with transaction(settings.database_url, write=True) as connection:
             connection.execute(
                 "UPDATE knowledge_sources SET read_min_level = 2, read_scope_ids = %s WHERE id = %s",
-                (json.dumps(["procurement"]), source["id"]),
+                (json.dumps(["airesults"]), source["id"]),
             )
         admin.post(
             "/api/users",
@@ -309,7 +309,7 @@ def test_source_access_requires_knowledge_scope_before_resource_scope(tmp_path: 
                 "username": "procurement-reader",
                 "display_name": "采购查看人",
                 "password": "Procurement-Reader-2026",
-                "scope_levels": {"procurement": 2, "knowledge": 2},
+                "scope_levels": {"airesults": 2, "knowledge": 2},
             },
         )
         admin.post(
@@ -318,7 +318,7 @@ def test_source_access_requires_knowledge_scope_before_resource_scope(tmp_path: 
                 "username": "procurement-only",
                 "display_name": "仅采购查看人",
                 "password": "Procurement-Only-2026",
-                "scope_levels": {"procurement": 2},
+                "scope_levels": {"airesults": 2},
             },
         )
 
@@ -397,7 +397,7 @@ def test_old_schema_is_rejected_without_silently_rewriting_source_permissions(tm
         )
         connection.execute(
             "UPDATE knowledge_sources SET read_min_level = 5, read_scope_ids = %s WHERE id = %s",
-            (json.dumps(["procurement"]), system_only_source["id"]),
+            (json.dumps(["airesults"]), system_only_source["id"]),
         )
         connection.execute(
             "UPDATE schema_metadata SET value = 5 WHERE key = 'knowledge_schema_version'"
@@ -414,7 +414,7 @@ def test_old_schema_is_rejected_without_silently_rewriting_source_permissions(tm
         assert connection.execute(
             "SELECT read_min_level, read_scope_ids FROM knowledge_sources WHERE id = %s",
             (system_only_source["id"],),
-        ).fetchone() == (5, json.dumps(["procurement"]))
+        ).fetchone() == (5, json.dumps(["airesults"]))
         assert connection.execute(
             "SELECT value FROM schema_metadata WHERE key = 'knowledge_schema_version'"
         ).fetchone() == (5,)

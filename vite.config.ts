@@ -149,13 +149,13 @@ export default defineConfig({
     // Lazy feature entries stay separate; shared runtime helpers compress together.
     rolldownOptions: { output: { minify: true, codeSplitting: { groups: [
       // Load the specialist workbench styles together on entry to their lazy views.
-      { name: "business-view-styles", test: /[\\/](?:ResearchWorkbench|SalesWorkbench|SalesCalculator|SalesProductPicker|HistoryBrowser|PriceCards|RecordFilters|HelpHint)\.module\.css$/, priority: 25, includeDependenciesRecursively: false },
+      { name: "business-view-styles", test: /[\\/](?:HelpHint)\.module\.css$/, priority: 25, includeDependenciesRecursively: false },
       // Keep the shared Recharts wrapper with its library. Otherwise the common UI chunk
       // imports Area while Recharts imports its own transitive dependencies from that chunk.
-      { name: "charts-vendor", test: /(?:node_modules[\\/](?:recharts|recharts-scale)[\\/]|src[\\/]components[\\/]PrimaryTrendArea\.tsx$)/, priority: 20, includeDependenciesRecursively: false },
+      { name: "charts-vendor", test: /(?:node_modules[\\/](?:recharts|recharts-scale)[\\/])/, priority: 20, includeDependenciesRecursively: false },
       { name: "initial", tags: ["$initial"] },
       // Keep tiny shared controls together instead of separate sub-kilobyte chunks.
-      { name: "shared-controls", test: /(?:src[\\/]screens[\\/]AIRunList\.tsx|src[\\/]components[\\/](?:FilterSummary|Changelog|DecimalInput|LedgerPagination|RecordFilters)\.tsx|lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?:copy|grip-vertical)\.mjs)$/, includeDependenciesRecursively: false },
+      { name: "shared-controls", test: /(?:src[\\/]screens[\\/]AIRunList\.tsx|src[\\/]components[\\/](?:Changelog|LedgerPagination)\.tsx|lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?:copy|grip-vertical)\.mjs)$/, includeDependenciesRecursively: false },
     ] } } },
   },
   server: {

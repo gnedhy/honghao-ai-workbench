@@ -23,7 +23,7 @@ import WorkbenchChatLauncher,{useAssistantWindow,type AssistantView} from './cha
 import { KnowledgeScreen } from "./screens/KnowledgeScreen";
 import { TaskBoardScreen } from "./screens/TaskBoardScreen";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
-import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleStatus, ModuleVisibility, ResearchPage, SalesPage, AiresultsPage, ProcurementPage, Project, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
+import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 import {sectionNavigation,workbenches,workbenchContext} from "./workbenchRegistry";
 import {useChatWorkspace} from "./chat/useChatWorkspace";
 import {ProjectDrawer} from "./chat/ProjectDrawer";
@@ -141,12 +141,9 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
   const [workbenchStatuses, setWorkbenchStatuses] = useState<WorkbenchStatus[]>([]);
   const [workbenchRegistryState, setWorkbenchRegistryState] = useState<"loading" | "ready" | "error">("loading");
-  const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>(airesultsLanding ? "airesults" : "management");
+  const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>("airesults");
   const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(airesultsLanding ? "airesults" : null);
-  const [salesPage, setSalesPage] = useState<SalesPage>("dashboard");
   const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsLanding ? "submit" : "overview");
-  const [researchPage, setResearchPage] = useState<ResearchPage>("dashboard");
-  const [procurementPage, setProcurementPage] = useState<ProcurementPage>("dashboard");
   const [knowledgeScope, setKnowledgeScope] = useState<"个人" | "公共">("个人");
   const knowledgeCopy = useStaticJson<typeof import("./components/knowledgeSidebar.json")>(section === "knowledge" ? new URL("./components/knowledgeSidebar.json?no-inline",import.meta.url).href : null);
   const [selectedKnowledgeTitle, setSelectedKnowledgeTitle] = useState(knowledgeItems[0].title);
@@ -195,7 +192,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const activeWorkbenchId = (section === "workbench" || assistant==='session') && enabledModules.workbench && openedWorkbenchId === selectedWorkbenchId && workbenchViewState === "ready" && visibleWorkbenchStatuses.some(item => item.id === openedWorkbenchId && item.mode === "active") ? openedWorkbenchId : null;
 
   const assistantAllowed=Boolean(activeWorkbenchId&&enabledModules.chat&&!workspace.denied);
-  const assistantContext=activeWorkbenchId?workbenchContext(activeWorkbenchId,{procurement:procurementPage,research:researchPage,sales:salesPage,airesults:airesultsPage}):'';
+  const assistantContext=activeWorkbenchId?workbenchContext(activeWorkbenchId,{airesults:airesultsPage}):'';
   useEffect(()=>{if(!assistantAllowed&&assistant!==null)setAssistant(null);},[assistantAllowed,assistant,setAssistant]);
   const closeAssistant=()=>{resumeAssistant.current=assistant==='full'?'full':assistant==='modal'||conversationView==='existing'?'modal':'floating';setAssistant('closed');requestAnimationFrame(()=>assistantLauncher.current?.focus({preventScroll:true}));};
   const openAssistant=async()=>{
@@ -394,7 +391,6 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     setSection(next);
     setFileLibraryOpen(false);setSkillsOpen(false);
     setOpenedWorkbenchId(null);
-    setProcurementPage("dashboard");
     setProfileOpen(false);
     setMobileOpen(false);
     if(!keepInspector)void closeContext();
@@ -434,16 +430,10 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         enabledModules={enabledModules}
         environment={runtimeEnvironment}
         openedWorkbenchId={section==='workbench'?activeWorkbenchId:null}
-        salesPage={salesPage}
-        onSalesPageChange={changeWorkbenchPage(setSalesPage)}
         airesultsPage={airesultsPage}
         onAiresultsPageChange={changeWorkbenchPage(setAiresultsPage)}
         workbenchStatuses={visibleWorkbenchStatuses}
         onWorkbenchSwitch={enterWorkbench}
-        researchPage={researchPage}
-        onResearchPageChange={changeWorkbenchPage(setResearchPage)}
-        procurementPage={procurementPage}
-        onProcurementPageChange={changeWorkbenchPage(setProcurementPage)}
         onSectionChange={afterLeave(showSection)}
         onNewConversation={afterLeave(()=>newConversation())}
         onConversationOpen={afterLeave((id,fromProject)=>openConversation(id,undefined,fromProject))}
@@ -473,7 +463,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         inspector={inConversation?{
           tab:workTab, target:contextOpen?workContent:null,
           select:setWorkTab,
-          scopes:[...visibleWorkbenchStatuses.filter(row=>enabledModules.workbench&&row.mode==='active'&&row.id!=='management').map(row=>row.id),
+          scopes:[...visibleWorkbenchStatuses.filter(row=>enabledModules.workbench&&row.mode==='active').map(row=>row.id),
             ...mcpScopes.filter(scope=>enabledModules.mcp&&currentUser.scope_levels[scope])],
           onTask:afterLeave(openTask),onCreate:afterLeave(()=>{workspace.discardDraft();setProjectDialog(selectedConversation?{associateWith:selectedConversation.id}:null);})
         }:undefined}
@@ -487,7 +477,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
           if(otherChanges&&!await confirmWorkbenchLeave())return;
           if(replyDraft){previousReply.current={...replyDraft,value};openConversation(replyDraft.conversation);}
         }}
-        onOpenSource={async scope=>{if(!await confirmWorkbenchLeave())return;showSection('workbench');setSelectedWorkbenchId(scope);setOpenedWorkbenchId(scope);setProcurementPage('materials');setResearchPage('products');setSalesPage('calculate');}}
+        onOpenSource={async scope=>{if(!await confirmWorkbenchLeave())return;showSection('workbench');setSelectedWorkbenchId(scope);setOpenedWorkbenchId(scope);}}
         savedDraft={selectedConversationId?priorQuestions.get(selectedConversationId):undefined}
         workbenchChat={assistantAllowed&&assistant?{label:assistantContext,workbenchId:activeWorkbenchId??undefined,presentation:assistant,close:closeAssistant,maximize:()=>setAssistant('full'),
           restore:()=>{setSection('workbench');setAssistant('modal');void closeContext();},
@@ -506,7 +496,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         workspace={workspace} onProjectChange={async id=>{if(conversationView!=='new')return;if(!replyDraft){if(!await confirmWorkbenchLeave())return;workspace.discardDraft();}setCurrentProjectId(id);}}
         onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
-      {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);setProcurementPage("dashboard");})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} salesPage={salesPage} onSalesPageChange={afterLeave(setSalesPage)} airesultsPage={airesultsPage} onAiresultsPageChange={afterLeave(setAiresultsPage)} airesultsLanding={airesultsLanding} onEnterWorkbench={enterWorkbench} researchPage={researchPage} onResearchPageChange={afterLeave(setResearchPage)} procurementPage={procurementPage} onProcurementPageChange={setProcurementPage} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
+      {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} airesultsPage={airesultsPage} onAiresultsPageChange={afterLeave(setAiresultsPage)} airesultsLanding={airesultsLanding} onEnterWorkbench={enterWorkbench} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
       {section === 'tasks' && enabledModules.tasks && !workspace.denied && <TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
         detailContainer={taskDetailsContainer} runId={selectedTaskRunId} onRunChange={afterLeave(setSelectedTaskRunId)} onTaskSaved={workspace.taskSaved}
         chatEnabled={enabledModules.chat} onNewTask={afterLeave(projectId=>{newConversation(projectId);setConversationMode('工作');})} onDataRetry={()=>void workspace.reload().catch(()=>{})} onSelectedTaskChange={afterLeave(task=>{setSelectedTaskId(task.id);setSelectedTaskRunId(null);})}
@@ -557,7 +547,6 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
             showSection("workbench");
             if(result.id!==`workbench:${result.sourceId}`){
               setOpenedWorkbenchId(result.sourceId as WorkbenchId);
-              setProcurementPage('materials');setResearchPage('products');setSalesPage('calculate');
             }
           } else {
             const task=tasks.find(row=>row.id===result.sourceId);if(task)openTask(task);
@@ -597,16 +586,15 @@ function GlobalSearchDialog({
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("全部");
   const [remote,setRemote]=useState<{key:string;rows:SearchRecord[];error:string}|null>(null);
-  const target=enabledModules.workbench&&(scope==='全部'||scope==='工作台')?workbenchStatuses.filter(row=>row.mode==='active').map(row=>row.id).join(','):'';
   const files=enabledModules.library&&(scope==='全部'||scope==='文件');
-  const key=JSON.stringify([owner,query.trim(),target,files]);
-  const searching=open&&!!query.trim()&&(!!target||files);
+  const key=JSON.stringify([owner,query.trim(),files]);
+  const searching=open&&!!query.trim()&&files;
   useEffect(()=>{
     setRemote(null);if(!searching)return;
     const controller=new AbortController();
-    const timer=setTimeout(()=>void searchRecords(query.trim(),target.split(','),files,owner,controller.signal).then(value=>{if(!controller.signal.aborted)setRemote({key,...value});}),200);
+    const timer=setTimeout(()=>void searchRecords(query.trim(),files,owner,controller.signal).then(value=>{if(!controller.signal.aborted)setRemote({key,...value});}),200);
     return()=>{clearTimeout(timer);controller.abort();};
-  },[key,searching,files,target,owner,query]);
+  },[key,searching,files,owner,query]);
   const found=remote?.key===key?remote:null;
   const pending=searching&&!found;
   const {contentRef,height}=useMeasuredContent(open&&!pending);

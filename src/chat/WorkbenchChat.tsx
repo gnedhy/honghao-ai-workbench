@@ -59,16 +59,7 @@ export function WorkbenchChatHeader({context,mode,onModeChange,locked,workEnable
 // reads 写明 AI 在该工作台能读到的数据，显示在欢迎语下方；AI成果共享只开放公开数据。
 type Welcome={title:string;prompts:string[]};
 type WorkbenchWelcome=Record<'聊天'|'工作',Welcome>&{reads:string[];placeholder:string};
-const dataWelcome=(subject:string,reads:string[]):WorkbenchWelcome=>({reads,placeholder:`问问${subject}的情况…`,
-  聊天:{title:`想了解哪些${subject}信息？`,prompts:[`查看当前${subject}`,`哪些${subject}变化较大？`,`哪些${subject}信息还不完整？`]},
-  工作:{title:`需要整理哪些${subject}数据？`,prompts:[`整理${subject}变化清单`,`核对缺少的${subject}信息`,`生成${subject}分析报告`]},
-});
 const WELCOME:Partial<Record<WorkbenchId,WorkbenchWelcome>>={
-  procurement:dataWelcome('原料价格',['原料台账','行情与库存价']),research:dataWelcome('产品成本',['产品成本','配方']),sales:dataWelcome('产品报价',['报价台账']),
-  management:{reads:['采购','研发','销售数据'],placeholder:'问问经营数据的情况…',
-    聊天:{title:'想了解哪些经营数据？',prompts:['本月经营数据有哪些变化？','哪些原料和产品成本波动最大？','哪些产品报价低于成本？']},
-    工作:{title:'需要整理哪些经营数据？',prompts:['生成本月经营简报','整理成本与报价对比清单','列出需要关注的异常数据']},
-  },
   airesults:{reads:['已发布案例','概况统计','我的提报'],placeholder:'问问 AI成果共享 的案例和提报…',
     聊天:{title:'想了解哪些 AI 成果？',prompts:['上期有哪些获奖案例？','财务部门有哪些可借鉴的 AI 用法？','帮我把我的用法整理成提报']},
     工作:{title:'需要整理哪些 AI 成果？',prompts:['整理上期获奖案例清单','汇总各部门的 AI 用法','起草一份 AI 成果提报']},

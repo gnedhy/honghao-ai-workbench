@@ -19,7 +19,7 @@ def test_department_hierarchy_membership_and_permissions(tmp_path):
         assert client.patch('/api/departments/'+purchase['id'], json={'name': '采购部', 'parent_id': child['id']}).status_code == 422
         assert client.patch('/api/departments/'+root['id'], json={'name': '总经办', 'parent_id': root['id']}).status_code == 422
         assert client.post('/api/departments', json={'name': '坏部门', 'parent_id': 'missing'}).status_code == 422
-        buyer = store.create_user(username='buyer', display_name='采购人员', department=None, password='Buyer-Password-2026', scope_levels={'procurement': 3})
+        buyer = store.create_user(username='buyer', display_name='采购人员', department=None, password='Buyer-Password-2026', scope_levels={'airesults': 3})
         url = f'/api/users/{buyer["id"]}/departments'
         membership = {'primary_department_id': child['id'], 'additional_department_ids': [root['id'], purchase['id']]}
         changed = client.put(url, json=membership)

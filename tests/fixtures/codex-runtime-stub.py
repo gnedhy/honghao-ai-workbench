@@ -45,7 +45,7 @@ def turn(thread, prompt):
         emit({'method':'turn/completed','params':{'threadId':thread,'turn':{'id':turn_id,'status':status}}})
         return
     if prompt.startswith('H08_BUSINESS'):
-        emit({'id':997,'method':'item/tool/call','params':{'threadId':thread,'turnId':'turn-1','callId':'business-1','tool':'business_query','arguments':{'scope':'procurement','resource':'list'}}})
+        emit({'id':997,'method':'item/tool/call','params':{'threadId':thread,'turnId':'turn-1','callId':'business-1','tool':'business_query','arguments':{'scope':'airesults','resource':'overview'}}})
         assert business_ready.wait(10)
     if prompt == 'H06_STEPS':
         for source, state in [('foreign-thread','pending'), (thread,'inProgress'), (thread,'inProgress'), (thread,'completed')]:

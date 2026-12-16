@@ -25,6 +25,8 @@ def sequence(node, values):
             ast.literal_eval(part.step) if part.step else None,
         )]
     result = ast.literal_eval(node)
+    # Literal["one"] subscripts a single constant rather than a tuple.
+    result = [result] if isinstance(result, str) else result
     assert isinstance(result, (tuple, list)) and all(isinstance(item, str) for item in result)
     return list(result)
 

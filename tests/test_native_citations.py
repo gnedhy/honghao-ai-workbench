@@ -19,7 +19,7 @@ def test_native_search_keeps_internal_and_offline_queries_out_of_web_tool():
 
 def test_workbench_public_question_and_link_tools():
     from api.native_sources import public_question, public_tools
-    header = '当前工作台：原料价格管理 / 采购看板\n\n'
+    header = '当前工作台：AI成果共享 / 案例库\n\n'
     question = '联网查一下 GLM 5.2 是什么时候发布的？'
     assert public_question(header + question) == question
     assert public_tools(public_question(header + question)) == ['deepseek_web_search']
@@ -34,7 +34,7 @@ def test_current_public_news_in_chat_without_explicit_search_command():
     for q in ('今天有什么值得留意的AI行业新闻', '最近人工智能行业有哪些新进展？', '本周科技要闻', '今日有哪些国际新闻？'):
         assert public_tools(q) == ['deepseek_web_search']
         assert '北京时间日期' in search_input(q)
-    q = public_question('当前工作台：产品成本计算 / 研发看板\n\n今天有什么值得留意的AI行业新闻')
+    q = public_question('当前工作台：AI成果共享 / 概览\n\n今天有什么值得留意的AI行业新闻')
     assert public_search(q)
     for q in ('把今天的AI新闻改写成通知', '今天有什么内部新闻', '今天的研发材料 X771 有什么AI新闻',
               '不联网，今天有什么AI新闻', '分析今天的采购台账', '128 + 64', '今天怎么样'):
@@ -73,7 +73,7 @@ def test_direct_read_uses_successful_page_without_inventing_an_inline_citation()
 
 def test_quick_web_only_accepts_public_facts_and_displays_public_sources():
     from api.native_sources import display_sources, link_numbered_sources, quick_query
-    prefix = '当前工作台：原料价格管理 / 采购看板\n\n'
+    prefix = '当前工作台：AI成果共享 / 案例库\n\n'
     assert quick_query(prefix+'今天有什么值得留意的AI行业新闻').startswith('今天有什么值得留意的AI行业新闻')
     assert quick_query('联网查一下 GLM 5.2 是什么时候发布的？')
     for question in ('请交叉核验 GLM 5.2 的发布日期', '结合客户名单查今天的AI新闻','请不要联网查今天的AI新闻','结合附件分析','今天的AI新闻 X771'):

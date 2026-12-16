@@ -45,10 +45,6 @@ def test_admin_can_read_environment_and_pending_module_settings(tmp_path: Path) 
             *[{"id": key, "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True} for key in ("library", "plugins", "skills", "mcp")],
         ],
         "workbenches": [
-            {"id": "management", "current_mode": "prototype", "pending_mode": "prototype", "can_reactivate": False, "can_change": False},
-            {"id": "procurement", "current_mode": "prototype", "pending_mode": "prototype", "can_reactivate": False, "can_change": True},
-            {"id": "research", "current_mode": "prototype", "pending_mode": "prototype", "can_reactivate": False, "can_change": True},
-            {"id": "sales", "current_mode": "prototype", "pending_mode": "prototype", "can_reactivate": False, "can_change": True},
             {"id": "airesults", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},
         ],
     }
@@ -568,7 +564,7 @@ def test_admin_confirmation_records_only_the_action_and_survives_restart(tmp_pat
         actor = client.get("/api/me").json()["id"]
         for kind, target, filename in (
             ("module", "chat", "runtime-config.json"),
-            ("workbench", "procurement", "workbench-runtime-config.json"),
+            ("workbench", "airesults", "workbench-runtime-config.json"),
         ):
             path = f"/api/admin/{kind}-settings/{target}"
             assert client.put(path, json={"mode": "active", "confirmed": False}).status_code == 422
@@ -582,4 +578,4 @@ def test_admin_confirmation_records_only_the_action_and_survives_restart(tmp_pat
             assert "checks" not in record
             assert config["activation_history"][-1]["activation_review"] == record
     restarted = Settings.from_data_dir(tmp_path, environment="production")
-    assert restarted.module_modes["chat"] == restarted.workbench_modes["procurement"] == "active"
+    assert restarted.module_modes["chat"] == restarted.workbench_modes["airesults"] == "active"

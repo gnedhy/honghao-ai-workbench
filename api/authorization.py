@@ -12,17 +12,10 @@ from api.modules import ModuleId
 
 
 AUTHORIZATION_SCHEMA_VERSION = 5
-SCOPE_IDS = ("management", "procurement", "research", "sales", "airesults", "knowledge")
-WORKBENCH_SCOPE_IDS = SCOPE_IDS[:5]
+SCOPE_IDS = ("airesults", "knowledge")
+WORKBENCH_SCOPE_IDS = ("airesults",)
 
-FIELD_CATALOG: tuple[tuple[str, str, str, str], ...] = (
-    ("procurement.material_unit_price", "采购", "原料采购单价", "供应商确认后的含税采购单价"),
-    ("procurement.supplier_quote", "采购", "供应商报价", "供应商原始报价与商务条件"),
-    ("research.product_cost", "研发", "产品成本", "产品配方与工艺形成的成本结果"),
-    ("sales.floor_price", "销售", "报价底价", "销售报价不可低于的内部控制价"),
-    ("sales.gross_margin", "销售", "销售毛利率", "报价对应的内部毛利率"),
-    ("management.operating_summary", "总经办", "经营汇总", "跨部门确认数据形成的经营汇总"),
-)
+FIELD_CATALOG: tuple[tuple[str, str, str, str], ...] = ()
 
 def can_use_mcp_service(scope_levels: dict[str, int], service: str) -> bool:
     return all(scope_levels.get(scope, 0) >= 2 for scope in ("plugins", "mcp", service))

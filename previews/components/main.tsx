@@ -3,12 +3,10 @@ import { useEffect, useState } from "react";
 import { Drawer } from "../../src/components/Drawer";
 import { DiscardChangesDialog, SettingsGroup, useUnsavedChanges } from "../../src/components/Interaction";
 import { Switch } from "../../src/components/Switch";
-import { DecimalInput } from "../../src/components/DecimalInput";
 import { LedgerPagination } from "../../src/components/LedgerPagination";
 import surface from "../../src/components/WorkbenchSurface.module.css";
 import { TrendMaterialMenu, PriceDateRangeMenu } from "../../src/components/WorkbenchMenus";
 import { FormFooter, DashboardPanel, PageState, WorkbenchLoading } from "../../src/components/WorkbenchLayout";
-import { PriceMovement } from "../../src/components/PriceMovement";
 import "../../src/styles.css";
 import "./preview.css";
 
@@ -28,8 +26,8 @@ function Examples() {
   return <main className="component-preview"><h1>组件与动效验收</h1><p>隔离示例，不访问业务数据。当前系统：{reduced ? "减少动态效果" : "标准动态效果"}。减少动态效果跟随系统设置。</p>
     <div className="preview-actions">{["正常","禁用","加载","失败"].map(item=><button type="button" className="secondary-button" aria-pressed={state===item} onClick={()=>setState(item)} key={item}>{item}</button>)}</div>
     {state==="加载"&&<WorkbenchLoading title="正在读取采购数据"/>}
-    <DashboardPanel><h2>输入、选择与开关</h2><div className="preview-actions"><label>金额 <DecimalInput aria-label="示例金额" value={value} disabled={state==="禁用"||state==="加载"} onChange={e=>setValue(e.target.value)}/> 元/kg</label><Switch aria-label="示例授权" aria-checked={enabled} disabled={state==="禁用"} busy={state==="加载"} onClick={()=>setConfirm(true)}/><span>{enabled?"已授权":"未授权"}</span><button type="button" className="secondary-button" onClick={()=>setDrawer(true)}>打开编辑抽屉</button></div>
-      <div className="preview-actions"><TrendMaterialMenu label="示例产品" materials={[{id:"1",code:"示例产品"},{id:"2",code:"长产品名称用于检查窄屏换行和定位稳定性"}]} selected={selected} onSelect={setSelected}/><PriceDateRangeMenu period={period} range={{start:"2026-09-01",end:"2026-09-14"}} onChange={setPeriod}/><PriceMovement value={2.7}/><PriceMovement value={null}/></div>
+    <DashboardPanel><h2>输入、选择与开关</h2><div className="preview-actions"><label>金额 <input inputMode="decimal" aria-label="示例金额" value={value} disabled={state==="禁用"||state==="加载"} onChange={e=>setValue(e.target.value)}/> 元/kg</label><Switch aria-label="示例授权" aria-checked={enabled} disabled={state==="禁用"} busy={state==="加载"} onClick={()=>setConfirm(true)}/><span>{enabled?"已授权":"未授权"}</span><button type="button" className="secondary-button" onClick={()=>setDrawer(true)}>打开编辑抽屉</button></div>
+      <div className="preview-actions"><TrendMaterialMenu label="示例产品" materials={[{id:"1",code:"示例产品"},{id:"2",code:"长产品名称用于检查窄屏换行和定位稳定性"}]} selected={selected} onSelect={setSelected}/><PriceDateRangeMenu period={period} range={{start:"2026-09-01",end:"2026-09-14"}} onChange={setPeriod}/></div>
       {state==="加载"&&<PageState>正在核验，已有金额保留：{value}</PageState>}{state==="失败"&&<PageState error onRetry={()=>setState("正常")}>模拟请求失败，输入保留。</PageState>}
     </DashboardPanel>
     {state==="加载"&&<DashboardPanel><h2>局部数据加载</h2><WorkbenchLoading local title="正在读取研发配方详情"/></DashboardPanel>}

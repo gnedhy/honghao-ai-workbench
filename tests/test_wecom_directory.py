@@ -198,7 +198,7 @@ def test_first_entry_waits_for_binding_when_same_name_account_exists(tmp_path, f
     settings = Settings.from_data_dir(tmp_path / "wecom")
     with authenticated_client(settings) as client:
         store = IdentityStore(settings.database_url)
-        old = store.create_user(username="xc", display_name="肖聪", department=None, password="Keep-Password-2026", scope_levels={"sales": 3})
+        old = store.create_user(username="xc", display_name="肖聪", department=None, password="Keep-Password-2026", scope_levels={"airesults": 3})
         client.post("/api/admin/directory/sync", json={})
         # 原账号还没绑定：不再另开一个空账号，提示找管理员绑定；管理员提前开通也同样拦下。
         with TestClient(create_app(settings)) as member:
@@ -295,7 +295,7 @@ def test_unconfigured_keeps_manual_directory_and_retain_only(tmp_path, monkeypat
         assert not client.get("/api/admin/directory").json()["managed"]
         department = client.post("/api/departments", json={"name": "采购部"}).json()
         keep = store.create_user(username="xc", display_name="肖聪", department=None, password="Keep-Password-2026", primary_department_id=department["id"])
-        drop = store.create_user(username="other", display_name="其他人", department="销售部", password="Drop-Password-2026", scope_levels={"sales": 3})
+        drop = store.create_user(username="other", display_name="其他人", department="销售部", password="Drop-Password-2026", scope_levels={"airesults": 3})
         directory = wecom.DirectoryStore(settings.database_url, None, store)
         with pytest.raises(ValueError):
             directory.retain_only(["肖聪"], apply=True)  # 没有保留管理员
@@ -306,7 +306,7 @@ def test_unconfigured_keeps_manual_directory_and_retain_only(tmp_path, monkeypat
         assert store.get_user(drop["id"])["is_active"] and len(client.get("/api/departments").json()) == 2
         assert directory.retain_only(["test-admin", "肖聪"], apply=True)["applied"]
         dropped = store.get_user(drop["id"])
-        assert not dropped["is_active"] and dropped["scope_levels"] == {"sales": 3}  # 数据和授权保留，可再启用
+        assert not dropped["is_active"] and dropped["scope_levels"] == {"airesults": 3}  # 数据和授权保留，可再启用
         assert store.get_user(keep["id"])["is_active"] and store.get_user(keep["id"])["department"] is None
         assert client.get("/api/departments").json() == []
         assert client.get("/api/me").status_code == 200

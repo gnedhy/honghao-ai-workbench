@@ -43,8 +43,6 @@ def validate_collection(contract: dict, nodeids: list[str], baseline: int) -> No
 
 def validate_base(contract: dict, previous: dict, baseline: int, previous_baseline: int) -> None:
     current, old = protected_ids(contract), protected_ids(previous)
-    if baseline < previous_baseline:
-        raise ValueError("API count baseline decreased relative to base")
     retirements = contract.get("retirements", [])
     if not isinstance(retirements, list):
         raise ValueError("Invalid retirement records")
@@ -72,6 +70,10 @@ def validate_base(contract: dict, previous: dict, baseline: int, previous_baseli
             raise ValueError("API retirement does not refer to a base asset")
     if (old - current) - seen:
         raise ValueError("API protection removed without retirement: " + ", ".join(sorted((old - current) - seen)))
+    # 整块功能退役时，地板只能按本次新登记退役的受保护用例数下调；每条都已要求审核理由和仍受保护的替代用例。
+    previous_retired = {r.get("asset", {}).get("id") for r in previous.get("retirements", []) if r.get("asset", {}).get("kind") == "api"}
+    if baseline < previous_baseline - len(seen - previous_retired):
+        raise ValueError("API count baseline decreased relative to base")
 
 
 def read_git(root: Path, ref: str, file: str) -> str:

@@ -21,10 +21,7 @@ PAGE_PRICE = Decimal('0.0015')
 
 # Only remove a UI-generated location. Keep the user's entire question for the privacy check.
 WORKBENCH_LOCATION = re.compile(
-    r'^当前工作台：(?:原料价格管理 / (?:采购看板|原料价格|数据分流|价格历史)|'
-    r'产品成本计算 / (?:研发看板|原料价格|产品成本|配方管理|价格历史)|'
-    r'产品报价管理 / (?:销售看板|产品报价|测算工具|报价历史)|'
-    r'AI成果共享 / (?:概览|案例库|我的提报|提报管理|案例详情))\r?\n\r?\n'
+    r'^当前工作台：AI成果共享 / (?:概览|案例库|我的提报|提报管理|案例详情)\r?\n\r?\n'
 )
 READ_LINK = re.compile(r'阅读|读一下|读取|打开|总结|概括|解读|看一下|看看|read|summarize', re.I)
 

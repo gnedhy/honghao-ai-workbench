@@ -84,3 +84,16 @@ def test_disabled_test_ast_rejects_aliases_but_ignores_comment_decoys() -> None:
     for source in ["import pytest as p\n@p.mark.skipif(False)\ndef test_ok(): pass", "from pytest import skip as ignore\ndef test_ok(): ignore('reason')", "import pytest\n@pytest.mark." + "xfail\ndef test_ok(): pass"]:
         with pytest.raises(ValueError, match="disabled"):
             validate_test_source("tests/test_sample.py", source)
+
+
+def test_baseline_drops_only_by_newly_registered_retirements() -> None:
+    before = contract(ONE, TWO, NEW)
+    after = contract(ONE)
+    after["retirements"] = [{"asset": {"kind": "api", "id": old}, "replacements": [{"kind": "api", "id": ONE}],
+                             "reason": "Whole feature retired; replacement proves the retired entry is gone"} for old in (TWO, NEW)]
+    validate_base(after, before, 8, 10)
+    with pytest.raises(ValueError, match="baseline decreased"):
+        validate_base(after, before, 7, 10)
+    # A retirement already recorded at base cannot be counted again.
+    with pytest.raises(ValueError, match="baseline decreased"):
+        validate_base(after, {**after, "api_nodeids": [ONE]}, 9, 10)

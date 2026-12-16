@@ -17,7 +17,7 @@ def business_evidence(run):
             arguments, end = decoder.raw_decode(event['detail'])
             result = json.loads(event['detail'][end:].strip())['untrusted_business_data']
             scope = arguments['scope']
-            if not key or scope not in ('procurement', 'research', 'sales', 'airesults', *TITLES):
+            if not key or scope not in ('airesults', *TITLES):
                 raise ValueError('invalid identity')
             if scope in TITLES:
                 if result['source'] != f"mcp://{scope}/{arguments['resource']}":
@@ -89,44 +89,6 @@ def _count(value):
     return type(value) is int and value >= 0
 
 
-def _aggregate_coverage(resource, data):
-    if resource=='price_changes':
-        up,down = data.get('up_total'),data.get('down_total')
-        if not _count(up) or not _count(down):
-            return 'unknown','缺少可核对的期间涨跌统计'
-        counts = f'上涨 {up} 项，下降 {down} 项'
-        distribution = data.get('distribution')
-        if not isinstance(distribution,dict) or not _count(distribution.get('comparable')):
-            return 'partial',counts+' · 缺少期间分布快照'
-        return 'complete',f"期间看板汇总 · {counts} · 分布中有 {distribution['comparable']} 项可比"
-    total,covered = data.get('total'),data.get('covered_count')
-    if not _count(total) or not _count(covered) or covered>total:
-        return 'unknown','覆盖范围未确认'
-    status = 'complete' if covered==total else 'partial'
-    label = ('全量覆盖' if status=='complete' else '部分覆盖')+f' · {covered}/{total} 项'
-    if resource=='explore' and _count(data.get('group_count')) and isinstance(data.get('groups'),list):
-        label+=f" · 展示 {len(data['groups'])}/{data['group_count']} 组"
-    return status,label
-
-
-def _explore_filters(parameters):
-    query = parameters.get('arguments',{})
-    fields = {'unit':'计量单位','catalog_source':'目录来源','published_price':'行情价','inventory_price':'库存价',
-              'department':'部门','owner':'负责人','status':'状态','latest_cost':'行情优先成本',
-              'inventory_cost':'库存优先成本','lines':'配方行数','day':'日期','month':'月份','mode':'报价模式','product_code':'产品编号'}
-    operators = {'eq':'等于','gte':'大于等于','lte':'小于等于','is_missing':'缺失','is_present':'有值'}
-    labels = []
-    if isinstance(query,dict) and isinstance(query.get('filters'),list):
-        for item in query['filters']:
-            if not isinstance(item,dict):
-                continue
-            field,op = item.get('field'),item.get('op')
-            if isinstance(field,str) and field in fields and isinstance(op,str) and op in operators:
-                value = str(item['value']) if item.get('value') is not None else ''
-                labels.append(fields[field]+operators[op]+value)
-    return '、'.join(labels)
-
-
 def _airesults_source(resource, parameters, data, receipt):
     """AI成果共享只读公开视图：案例库列表、单个案例、概况排行和本人提报。"""
     from api.airesults_reads import KINDS, TIERS
@@ -157,7 +119,9 @@ def for_run(connection, run):
     with connection.cursor() as db:
         queries = list(_query_receipts(db,run))
     sources = []
-    names = {'procurement':'采购价格台账','research':'研发工作台','sales':'销售工作台','airesults':'AI成果共享'}
+    names = {'airesults':'AI成果共享'}
+    # 采购/研发/销售工作台已退役；旧回执只保留来源名称与查询时间
+    retired = {'procurement':'采购价格台账','research':'研发工作台','sales':'销售工作台'}
     for parameters,queried,original_run,source in queries:
         scope,resource = parameters['scope'],parameters['resource']
         data = source['data'] if source else {}
@@ -184,53 +148,9 @@ def for_run(connection, run):
                             'price_dates':[],'units':[],'complete':bool(source),'inherited':original_run!=run,
                             **_airesults_source(resource,parameters,data if isinstance(data,dict) else {},bool(source))})
             continue
-        if resource in ('analysis','price_changes','explore'):
-            data = data if isinstance(data,dict) else {}
-            coverage,groups = _aggregate_coverage(resource,data)
-            if not source:
-                groups='缺少可唯一对应的原始查询回执'
-            period=' 至 '.join(parameters[k] for k in ('start','end') if parameters.get(k))
-            filters = _explore_filters(parameters) if resource=='explore' else ''
-            basis = (source or {}).get('cost_basis')
-            sources.append({'scope':scope,'title':names[scope], 'records':' · '.join(filter(None,[parameters.get('department'),period,filters])),
-                'queried_at':source['queried_at'] if source else queried.isoformat(),'price_dates':[],'units':[],
-                'basis':' · '.join(filter(None,['探索分析' if resource=='explore' else '',groups,basis if isinstance(basis,str) else ''])),
-                'coverage':coverage, 'complete':bool(source),'inherited':original_run!=run})
-            continue
-        if scope=='research' and resource=='product_summary':
-            total=data.get('total') if isinstance(data,dict) else None
-            covered=data.get('covered_count') if isinstance(data,dict) else None
-            complete=type(total) is int and type(covered) is int and covered==total and total>=0
-            sources.append({'scope':scope,'title':names[scope],'records':parameters.get('department') or '全部授权研发部门',
-                'queried_at':source['queried_at'] if source else queried.isoformat(),'price_dates':[],'units':[],
-                'basis':f'在用产品全量统计 · 覆盖 {covered}/{total} 项' if complete else '在用产品概况 · 缺少原始统计回执',
-                'complete':complete,'inherited':original_run!=run})
-            continue
-        rows = next((data[k] for k in ('materials','products','items') if isinstance(data,dict) and isinstance(data.get(k),list)),[data])
-        rows = [r for r in rows if isinstance(r,dict)]
-        labels = list(dict.fromkeys(str(r.get('code') or r.get('name')) for r in rows if r.get('code') or r.get('name')))
-        dates = list(dict.fromkeys(str(r['published_price_date']) for r in rows if r.get('published_price_date')))
-        units = list(dict.fromkeys('元/'+r['unit'] for r in rows if r.get('unit') and ('published_price' in r or 'inventory_price' in r)))
-        page=data.get('read_page',data) if isinstance(data,dict) else {}
-        coverage_note=''
-        page_status={}
-        if isinstance(page,dict) and _count(page.get('total')) and any(isinstance(data.get(k),list) for k in ('materials','products','items')):
-            total=page['total']
-            amount=len(rows)
-            status='unknown' if amount>total else 'partial' if amount<total else 'complete' if total else 'empty'
-            # Older receipts have rows and page totals only. New receipts also carry explicit page coverage.
-            reported=(source or {}).get('coverage')
-            if reported is not None and (not isinstance(reported,dict) or reported.get('status')!=status
-                    or reported.get('returned',amount)!=amount or reported.get('total',total)!=total):
-                status='unknown'
-            page_status['coverage']=status
-            coverage_note=f' · 本次返回 {amount}/{total} 项' if status!='unknown' else ' · 分页覆盖数据不一致'
-        sources.append({'scope':parameters['scope'],'title':names[parameters['scope']],
-            'records':'、'.join(labels[:3])+('等' if len(labels)>3 else ''),
-            'queried_at':source['queried_at'] if source else queried.isoformat(),
-            'price_dates':dates,'units':units,'complete':bool(source),'inherited':original_run!=run,**page_status,
-            'basis':('历史记录原值' if parameters['resource'].endswith('history') or parameters['resource'].endswith('history_detail') else
-                '行情价与库存价分别引用' if parameters['scope']=='procurement' or parameters['resource'].startswith('material_') else '行情优先与库存优先成本分别引用') + coverage_note})
+        sources.append({'scope':scope,'title':retired.get(scope,scope),'records':'',
+            'queried_at':source['queried_at'] if source else queried.isoformat(),'price_dates':[],'units':[],
+            'complete':bool(source),'inherited':original_run!=run,'basis':'已退役的工作台来源'})
     native=connection.execute('SELECT native_sources,owner_id FROM task_runs WHERE id=%s',(run,)).fetchone()
     references={}
     if native:

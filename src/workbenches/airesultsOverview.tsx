@@ -228,7 +228,7 @@ export function HBars({rows,unit,limit=6}:{rows:[string,number][];unit:string;li
  return <div className="air-hbars">{rows.slice(0,limit).map(([l,v])=><div key={l} title={`${l}：${v} ${unit}`}><span>{l}</span><div className="air-bar"><i style={{width:`${v/max*100}%`}}/></div><span className="num">{v}</span></div>)}</div>;
 }
 
-// 计时翻页，照采购／研发排行（useMoverPaging）：小圆点，当前页拉长成进度条倒计时，悬停暂停，到点整页翻转
+// 计时翻页：小圆点，当前页拉长成进度条倒计时，悬停暂停，到点整页翻转
 // 自动切换计时：暂停时记住剩余时间，继续时只等剩下的部分，和进度条（CSS 动画暂停后接着走）保持一致；换到新的一项才重新计满
 export function useDwell(run:boolean,dur:number,step:unknown,next:()=>void){
  const left=useRef(dur), since=useRef(0), nextRef=useRef(next); nextRef.current=next;
