@@ -128,6 +128,15 @@ BUSINESS_INSTRUCTIONS = (
 )
 
 
+def asks_user(text):
+    """回复最后一段是在向用户要信息（以问号结尾，或写明“请提供/请补充/请上传/请粘贴”）。"""
+    tail = [line.strip() for line in str(text or '').strip().splitlines() if line.strip()]
+    if not tail:
+        return False
+    last = tail[-1]
+    return last.endswith(('？', '?')) or bool(re.search(r'请(?:把|将)?[^。]{0,30}(?:提供|补充|上传|粘贴|发给我|贴出)', last))
+
+
 WEEKDAYS = '一二三四五六日'
 
 
@@ -877,6 +886,11 @@ class CodexRuntime:
         required = list(config.get('required_files', ()))
         for (message,) in db.execute("SELECT content FROM conversation_messages WHERE run_id=%s AND role='user' ORDER BY _order", (run['id'],)):
             required = requested_files(message, required)
+        if required and not any((cwd / 'outputs').iterdir()):
+            row = db.execute('SELECT output FROM task_runs WHERE id=%s', (run['id'],)).fetchone()
+            if row and asks_user(row[0]):
+                # 缺材料时模型先追问、一个文件都没生成：这是等用户补充，不算交付失败
+                required = []
         if config.get('publish_files', True) and 'library' in features:
             self.files.publish(run,cwd,required=required)
         elif required or any((cwd / 'outputs').iterdir()):

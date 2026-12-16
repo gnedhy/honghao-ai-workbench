@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "工作模式缺材料时模型先追问、一个文件都没生成，不再判为“要求交付的文件未生成”的失败，按正常结束等用户补充。",
+  "modules": [
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py"
+  ],
+  "consumers": [
+    "api/workspace_files.py"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构。",
+  "lifecycle": "新运行立即生效。",
+  "exits": "生成了部分文件或回复不是在追问时，仍按原规则检查交付。",
+  "compatibility": "无迁移。",
+  "recovery": "回滚上一版后端即可。",
+  "verification": {
+    "api": [
+      "tests/test_ask_ai_context.py::test_work_clarifying_question_is_not_a_missing_deliverable",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
