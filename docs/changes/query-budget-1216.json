@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "业务查询不再占用模型请求额度，改为每轮单独最多 20 次（时间上限与费用记录不变），一问多个客户或多个维度时不再查到一半被拒；CRM 场景这类不能分页但支持日期区间的查询被截断时，网关按日期对半拆分取全再合并。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/business_tools.py",
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/business_tools.py"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构。",
+  "lifecycle": "新运行立即生效。",
+  "exits": "达到 20 次时返回固定提示，请模型据已查数据作答并说明未查部分；拆分仍不完整时退回原截断结果。",
+  "compatibility": "无迁移。",
+  "recovery": "回滚上一版后端即可。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_truncated_scene_without_paging_is_split_by_date",
+      "tests/test_business_tools.py::test_business_budget_audit_revocation_and_inherited_report",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

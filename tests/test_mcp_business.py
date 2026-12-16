@@ -236,3 +236,22 @@ def test_employee_read_follows_upstream_pages_in_one_request(monkeypatch):
     calls.clear()
     read('mes', 'get_mo_status', date_from='2026-12-16', offset=100)
     assert len(calls) == 1
+
+
+def test_truncated_scene_without_paging_is_split_by_date(monkeypatch):
+    from datetime import date as day
+    rows = [{'d': f'2026-01-{i % 28 + 1:02d}', 'n': i} for i in range(140)]
+
+    def handle(_, args):
+        lo, hi = day.fromisoformat(args['date_from']), day.fromisoformat(args['date_to'])
+        hit = [r for r in rows if lo <= day.fromisoformat(r['d']) <= hi]
+        return page(hit[:args['limit']], truncated=len(hit) > args['limit'], total_count=None, has_more=None)
+
+    calls = bind(monkeypatch, 'crm', {'ask_scene': ('scene', 'date_from', 'date_to', 'limit')}, handle)
+    result = read('crm', 'ask_scene', scene='订单金额', date_from='2026-01-01', date_to='2026-01-28')
+    assert result['coverage']['status'] == 'complete'
+    assert sorted(r['n'] for r in result['data']['data']) == list(range(140))
+    assert len(calls) > 1 and all(c[1]['limit'] <= mcp.READ_LIMIT for c in calls)
+    calls.clear()
+    single = read('crm', 'ask_scene', scene='订单金额', date_from='2026-01-01', date_to='2026-01-01')
+    assert len(single['data']['data']) == 5 and len(calls) == 1

@@ -210,10 +210,11 @@ class Reader:
         # 模型只发一次请求：上游还有下一页时由这里接着取，省掉模型逐页续取的轮次
         page = await self.call(name, args)
         fields = self.tools[name].input_schema.get('properties', {})
-        if ('offset' in args or 'offset' not in fields or not isinstance(page, dict)
-                or not isinstance(page.get('data'), list)):
+        if 'offset' in args or not isinstance(page, dict) or not isinstance(page.get('data'), list):
             return page
         want = min(args['limit'], AUTO_ROWS) if type(args.get('limit')) is int else AUTO_ROWS
+        if 'offset' not in fields:
+            return await self._split_dates(name, args, page, want)
         rows, size, pages, last = list(page['data']), len(_dumps(page['data'])), 1, page
         while (last.get('has_more') and type(last.get('next_offset')) is int and len(rows) < want
                and pages < AUTO_PAGES):
@@ -244,6 +245,48 @@ class Reader:
         if not last.get('has_more'):
             merged.pop('next_offset', None)
         return merged
+
+    async def _split_dates(self, name, args, page, want):
+        # 不支持分页、但支持日期区间的查询（如 CRM 场景）被截断时，按日期对半拆开分别取，再合并
+        if not page.get('truncated') or len(page['data']) >= want:
+            return page
+        try:
+            start, end = (date.fromisoformat(args[k]) for k in ('date_from', 'date_to'))
+        except (KeyError, TypeError, ValueError):
+            return page
+        if start >= end:
+            return page
+        rows, size, calls = [], 0, 0
+
+        async def fetch(lo, hi):
+            nonlocal size, calls
+            if calls >= AUTO_PAGES * 3:
+                raise Incomplete('拆分次数已达上限。')
+            calls += 1
+            part = await self.call(name, {**args, 'date_from': lo.isoformat(), 'date_to': hi.isoformat(), 'limit': READ_LIMIT})
+            if not isinstance(part, dict) or not isinstance(part.get('data'), list):
+                raise Incomplete('上游响应异常。')
+            if part.get('truncated'):
+                if lo >= hi:
+                    raise Incomplete('单日记录超过单次读取上限。')
+                mid = lo + (hi - lo) // 2
+                await fetch(lo, mid)
+                await fetch(mid + timedelta(days=1), hi)
+                return
+            if part.get('truncated') is not False:
+                raise Incomplete('上游未确认完整覆盖。')
+            for row in part['data']:
+                size += len(_dumps(row)) + 1
+                if len(rows) >= want or size > AUTO_BYTES:
+                    raise Incomplete('记录超过本次读取上限。')
+                rows.append(row)
+
+        try:
+            await fetch(start, end)
+        except Incomplete:
+            return page
+        return {**page, 'data': rows, 'row_count': len(rows), 'total_count': len(rows), 'truncated': False,
+                'has_more': False, 'date_split_calls': calls}
 
     async def period_rows(self, resource, args, start, end):
         # These specific audited reads filter inclusive Beijing business dates.
