@@ -23,7 +23,8 @@ PAGE_PRICE = Decimal('0.0015')
 WORKBENCH_LOCATION = re.compile(
     r'^当前工作台：(?:原料价格管理 / (?:采购看板|原料价格|数据分流|价格历史)|'
     r'产品成本计算 / (?:研发看板|原料价格|产品成本|配方管理|价格历史)|'
-    r'产品报价管理 / (?:销售看板|产品报价|测算工具|报价历史))\r?\n\r?\n'
+    r'产品报价管理 / (?:销售看板|产品报价|测算工具|报价历史)|'
+    r'AI成果共享 / (?:概览|案例库|我的提报|提报管理|案例详情))\r?\n\r?\n'
 )
 READ_LINK = re.compile(r'阅读|读一下|读取|打开|总结|概括|解读|看一下|看看|read|summarize', re.I)
 
@@ -141,10 +142,32 @@ PUBLIC_ANSWER_FORMAT = (
 )
 
 
+# 问题带时间范围（最近、本周、今天……）或是新闻类时，把今天的日期和时间窗口一起给检索，
+# 查询词里写上日期，只采用窗口内的报道，不够就少列，不拿旧闻凑数。
+RECENT = re.compile(r'最近|近期|最新|近日|这几天|本周|这周|上周|一周|7\s*天|七天|今天|今日|昨天|昨日|本月|这个月|上个月|新闻|要闻|热点|资讯|动态')
+WINDOWS = ((re.compile(r'今天|今日'), 0), (re.compile(r'昨天|昨日'), 1), (re.compile(r'这几天|近日'), 3),
+           (re.compile(r'本周|这周|上周|一周|7\s*天|七天'), 7), (re.compile(r'本月|这个月|上个月|一个月|30\s*天'), 31))
+RECENCY_ANSWER = ('题目限定了时间范围（如最近一周、今天、本月）时，先核对每条来源的报道日期和事件日期，'
+                  '剔除不在范围内或日期不明的条目；符合的不够所要条数就少列，并说明只找到这些，不用旧闻凑数。')
+
+
+def recency_window(question, today):
+    if not RECENT.search(question):
+        return None
+    days = next((days for pattern, days in WINDOWS if pattern.search(question)), 7)
+    return today - timedelta(days=days), today
+
+
 def search_input(question, *, evidence_only=False):
     news = current_news(question)
-    if news:
-        today = datetime.now(timezone(timedelta(hours=8))).date()
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    window = recency_window(question, today) if news or public_search(question) else None
+    if window:
+        start, end = window
+        question += (f'\n当前北京时间日期为 {today}，本题时间范围为 {start} 至 {end}。检索时在查询词里写上年月（如 {today:%Y年%m月}），'
+                     '必要时用 after:/before: 限定日期；只采用报道日期在范围内的来源，核对报道日期和事件日期；'
+                     '没有当期可靠来源时请说明，不用旧闻凑数。')
+    elif news:
         question += f'\n当前北京时间日期为 {today}。请核对报道日期和事件日期；没有当期可靠来源时请说明。'
     if evidence_only:
         question += ('\n本轮仅为后续回答取证。每项一行：事实｜事件日期（报道日期不同则另列）｜原文引用。'

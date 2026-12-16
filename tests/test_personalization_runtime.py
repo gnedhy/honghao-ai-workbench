@@ -17,6 +17,11 @@ from tests.test_ai_runtime import controlled, endpoint, ended
 from tests.test_ai_workspace import submit
 
 
+
+def without_time(items):
+    # 代理每轮插入一条当前北京时间；比对转发内容时去掉它
+    return [item for item in items if not (item.get('role') == 'developer' and str(item.get('content', '')).startswith('当前北京时间：'))]
+
 def test_running_rules_are_frozen_next_turn_uses_frozen_project(controlled, monkeypatch):
     settings, client, users, _ = controlled
     store = PersonalizationStore(settings.database_url, settings.data_dir)
@@ -301,7 +306,7 @@ def test_public_search_only_sends_the_question_then_applies_private_rules(contro
         if len(sent) > 1:
             assert runtime.native_sources.PUBLIC_ANSWER_FORMAT not in sent[0].get('instructions', '')
         if quick:
-            assert len(sent) == 1 and sent[0]['input'][:-1] == inputs
+            assert len(sent) == 1 and without_time(sent[0]['input'])[:-1] == inputs
             assert sent[0]['reasoning'] == {'effort':'none'} and sent[0]['tools'] == []
             assert json.loads(sent[0]['input'][-1]['content'])['sources'][0]['excerpt'] == 'Public Q1'
         else:
@@ -315,7 +320,7 @@ def test_public_search_only_sends_the_question_then_applies_private_rules(contro
                 assert public_text == question
             assert sent[0]['tools'] == search_tool and 'private' not in str(sent[0])
             if rule:
-                assert sent[1]['input'][:len(inputs)] == inputs and sent[1]['tools'] == []
+                assert without_time(sent[1]['input'])[:len(inputs)] == inputs and sent[1]['tools'] == []
                 evidence = json.loads(next(item['content'] for item in sent[1]['input'] if item['content'].startswith('{"public_search_result"')))
                 assert evidence['partial'] == partial and evidence['sources'][0]['url'] == url
                 assert evidence['public_search_result'] == 'Published Q1'
@@ -416,7 +421,9 @@ def check_proxy_rules(controlled, monkeypatch, mode):
         with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)) as connection:
             connection.request('POST', '/responses', json.dumps({'model':'deepseek-flash', 'instructions':'Native setup', 'input':inputs}), {'Authorization':'Bearer loopback'})
             response = connection.getresponse(); response.read(); assert response.status == 200
-        assert sent[0]['input'] == inputs
+        # 当前北京时间插在最后一条用户消息前，其余输入原样转发
+        assert sent[0]['input'] == inputs[:2] + [{'role':'developer', 'content':run['time_note']}] + inputs[2:]
+        assert run['time_note'].startswith('当前北京时间：')
         assert runtime.SOURCE_REWRITE_INSTRUCTIONS in sent[0]['instructions']
         assert runtime.MEMORY_INSTRUCTIONS in sent[0]['instructions']
         assert 'Follow the effective AGENTS.md instructions discovered by the harness.' in sent[0]['instructions']

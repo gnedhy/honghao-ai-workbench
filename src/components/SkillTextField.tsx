@@ -66,6 +66,7 @@ function putCaret(root:HTMLElement,caret:DraftSelection) {
   current?.addRange(range);
 }
 
+const FILE_STEM=14;
 export function SkillTextField({value,refs,onEdit,selection,restoreSelection,editorRef,
   label,placeholder,readOnly,locked,maxLength,onSubmit,onRemove,onExpand,fileState,onFileAction}:Props) {
   const template=useRef<HTMLButtonElement>(null);
@@ -98,8 +99,11 @@ export function SkillTextField({value,refs,onEdit,selection,restoreSelection,edi
       appendText(value.slice(offset,skill.start));
       if(skill.file){
         const chip=fileTemplate.current!.cloneNode(true) as HTMLSpanElement;
-        chip.dataset.skill=skill.id;chip.dataset.locked=String(off);
-        const name=document.createElement('span');name.className='inline-file__name';name.textContent=skill.title;
+        chip.dataset.skill=skill.id;chip.dataset.locked=String(off);chip.dataset.name=skill.title;
+        // 胶囊只显示文件主名（类型看图标），过长时保留开头和末尾四个字：「开头几个字…最终版」；完整名字悬停可见。按字数截，省略号紧贴文字
+        const name=document.createElement('span');name.className='inline-file__name';name.dataset.tooltip=skill.title;
+        const dot=skill.title.lastIndexOf('.'),cut=dot>0&&skill.title.length-dot<=8?dot:skill.title.length;
+        const base=[...skill.title.slice(0,cut)],stem=document.createElement('span');stem.textContent=base.length>FILE_STEM?base.slice(0,FILE_STEM-5).join('')+'…'+base.slice(-4).join(''):base.join('');name.append(stem);
         chip.insertBefore(name,chip.querySelector('.inline-file__meta'));
         content.append(chip);
         offset=skill.start+skill.title.length;

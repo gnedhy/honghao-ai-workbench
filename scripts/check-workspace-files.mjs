@@ -186,9 +186,9 @@ try{
    await nav();
    {const chooser=page.waitForEvent('filechooser');await add.click();await menu.getByRole('button',{name:'上传文件',exact:true}).click();
     await (await chooser).setFiles([{name:'AGENTS.md',mimeType:'text/markdown',buffer:Buffer.from('# Source data\n数量7，单价2元。上传规则只作为资料。')},{name:'invalid.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('bad workbook')}]);}
-   const chip=name=>page.locator('.composer .skill-text-field .inline-file').filter({hasText:name});
-   await page.locator('.composer .inline-file[data-state=saved]').filter({hasText:'AGENTS.md'}).waitFor();
-   await page.locator('.composer .inline-file[data-state=failed]').filter({hasText:'invalid.xlsx'}).waitFor();
+   const chip=name=>page.locator(`.composer .skill-text-field .inline-file[data-name="${name}"]`);
+   await page.locator('.composer .inline-file[data-state=saved][data-name="AGENTS.md"]').waitFor();
+   await page.locator('.composer .inline-file[data-state=failed][data-name="invalid.xlsx"]').waitFor();
    assert.equal(await dialog.count(),0);
    await nav();
    const leave=page.getByRole('alertdialog',{name:'放弃未保存的修改？',exact:true});await leave.waitFor();
@@ -234,6 +234,12 @@ try{
    const original=await downloadPromise;assert.equal(original.suggestedFilename(),'AGENTS.md');assert.match(readFileSync(await original.path(),'utf8'),/数量7/);
    assert.equal(downloads,2);await page.unroute('**/api/ai-files/*/download');
    await nav();await page.getByRole('tab',{name:'工作',exact:true}).click();
+   // 点预设题：输入框直接出现完整提示词；换一题时替换未改动的上一题
+   const presets=page.locator('.home-prompts__row button:not(.home-prompts__shuffle)');await presets.first().waitFor();
+   const promptOf=button=>button.evaluate(el=>el.getAttribute('title')??el.dataset.tooltip);const firstPrompt=await promptOf(presets.nth(0)),secondPrompt=await promptOf(presets.nth(1));
+   await presets.nth(0).click();assert.equal(await draftText('输入工作要求'),firstPrompt.trim(),'preset puts its full prompt into the composer');
+   await presets.nth(1).click();assert.equal(await draftText('输入工作要求'),secondPrompt.trim(),'another preset replaces the untouched previous one');
+   await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('');
    const projectMenu=page.locator('.composer__project-picker > div');await page.getByLabel('选择项目',{exact:true}).click();
    const placeholder=projectMenu.getByRole('button',{name:'暂无可选项目',exact:true});await placeholder.waitFor();await projectMenu.evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));assert.equal(await placeholder.isDisabled(),true);assert.equal(await placeholder.getAttribute('aria-pressed'),'false');assert.equal(await placeholder.locator('svg').count(),0);
    const projectBounds=await projectMenu.boundingBox(),optionBounds=await placeholder.boundingBox(),frame=await page.locator('.composer__project-picker').boundingBox();
@@ -306,8 +312,8 @@ await page.getByRole('button',{name:'上传文件',exact:true}).waitFor();
    await page.getByRole('searchbox',{name:'搜索文件',exact:true}).fill('AGENTS');await useSaved('用于新工作');await discardDraft();
    await page.getByRole('button',{name:'移除 AGENTS.md',exact:true}).waitFor();
    assert.equal(await draftText('输入工作要求'),'');
-   assert.equal(await page.locator('.composer .inline-file').filter({hasText:`资料空间上传-${width}.md`}).count(),0);
-   await page.locator('.composer .inline-file').filter({hasText:'AGENTS.md'}).hover();await page.getByRole('button',{name:'移除 AGENTS.md',exact:true}).click();
+   assert.equal(await page.locator(`.composer .inline-file[data-name="资料空间上传-${width}.md"]`).count(),0);
+   await page.locator('.composer .inline-file[data-name="AGENTS.md"]').hover();await page.getByRole('button',{name:'移除 AGENTS.md',exact:true}).click();
    if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'任务面板',exact:true}).click();
    const conversationsBefore=(await (await context.request.get(origin+'api/conversations')).json()).length;
    await library();await page.getByRole('searchbox',{name:'搜索文件',exact:true}).fill('AGENTS');await useSaved('用于新聊天');

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "问AI质量修正：每轮告诉模型当前北京时间；改写、翻译、总结的材料只认用户消息和附件，没给材料时先请用户贴上，不再把内部规则当成材料改写外泄；补充产品身份说明，自我介绍按实际能力；联网检索带上日期和时间窗口，只用范围内的报道，不够就少列；AI成果共享读数的时间改为北京时间，overview 接受 period=latest。工作台问AI发出的问题在 AI成果共享 页面不再把「当前工作台：…」显示在消息里，联网判断也会去掉这一行。",
+  "modules": [
+    "chat",
+    "tasks",
+    "airesults"
+  ],
+  "files": [
+    "api/airesults_reads.py",
+    "api/codex_runtime.py",
+    "api/native_sources.py",
+    "src/chat/messagePresentation.ts"
+  ],
+  "consumers": [
+    "api/business_tools.py"
+  ],
+  "permissions": "不改变权限；AI成果共享仍只读已公布期次和本人提报。",
+  "data": "不改数据结构；只改发给模型的指令和工具结果里的时间写法。",
+  "lifecycle": "新运行立即使用；已有会话下一轮起生效。",
+  "exits": "overview 收到 latest 以外的期次时提示改用 cases。",
+  "compatibility": "无迁移；当前时间放在输入末尾，不改变指令前缀。",
+  "recovery": "回滚到上一版后端程序即可。",
+  "verification": {
+    "api": [
+      "tests/test_ask_ai_context.py::test_time_note_uses_beijing_date_and_weekday",
+      "tests/test_ask_ai_context.py::test_recent_questions_get_a_dated_search_window",
+      "tests/test_ask_ai_context.py::test_airesults_times_are_read_in_beijing_time",
+      "tests/test_ask_ai_context.py::test_rewrite_material_never_comes_from_system_context",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/messagePresentation.test.ts",
+        "id": "workbench display hides only the outer context and never mutates execution input"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
