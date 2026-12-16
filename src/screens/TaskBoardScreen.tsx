@@ -1,17 +1,17 @@
 import {SearchField} from "../components/SearchField";
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
-import {FilterX,RotateCw} from 'lucide-react';
+import {FilterX,ListTodo,RotateCw} from 'lucide-react';
 import {ViewButtons} from '../components/FileIcons';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
-import {PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
+import {EmptyState,PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import {useFadingScrollbars} from '../components/Interaction';
 import {HeaderCreate,TopBar,type ScreenChromeProps} from '../components/TopBar';
 import {useTaskRuns} from '../chat/useTaskRuns';
 import {taskTitle} from '../taskPresentation';
 import {taskBoardGroups as groups} from '../tasks/taskBoardGroups';
-import {BoardColumn} from '../tasks/BoardColumn';
+import {BoardColumn,TaskCard} from '../tasks/BoardColumn';
 import {TaskDetails,type TaskDetailAction} from '../tasks/TaskDetails';
 import {TaskListRows,TaskRunRows} from '../tasks/TaskPanelRows';
 import {matchesTaskFilters,matchesTaskSearch} from '../tasks/taskFilters';
@@ -19,7 +19,10 @@ import type {Conversation,Project,TaskItem} from '../types';
 
 const statusOptions=[{value:'all',label:'全部状态'},...groups.map(({id,label})=>({value:id,label}))];
 
-const mobileWidth=()=>matchMedia('(max-width:600px)');
+// 手机宽度（与全站 767px 断点一致）：看板换成按时间排的列表，顶部用状态页签筛选。
+const mobileWidth=()=>matchMedia('(max-width:767px)');
+// 手机状态页签顺序：先看需要我处理的。
+const mobileTabs=['review','running','attention','pending','completed'].map(id=>groups.find(group=>group.id===id)!);
 function watchWidth(notify:()=>void) {
   const media=mobileWidth();
   media.addEventListener('change',notify);
@@ -52,11 +55,11 @@ export function TaskBoardScreen({ownerId,tasks,projects,conversations,dataState,
   const history=useTaskRuns(isHistory||chrome.contextOpen?selected?.id:undefined,onAccessLost,ownerId);
   const runs=history.rows.filter(row=>row.task_id===selected?.id);
   const selectedStatuses=groups.find(group=>group.id===statusFilter)?.statuses??[];
-  const visible=tasks.filter(task=>
+  const scoped=tasks.filter(task=>
     matchesTaskSearch(task,query,project(task.project_id)+' '+conversation(task))&&
-    matchesTaskFilters(task,selectedStatuses)&&
     (projectFilter==='all'||(projectFilter==='none'?task.project_id===null:task.project_id===projectFilter))
   ).reverse();
+  const visible=scoped.filter(task=>matchesTaskFilters(task,selectedStatuses));
   const count=Number(projectFilter!=='all')+Number(statusFilter!=='all');
   const historyTask=tasks.find(task=>task.id===selected?.id);
   const clear=()=>{setQuery('');setProjectFilter('all');setStatusFilter('all');};
@@ -65,7 +68,17 @@ export function TaskBoardScreen({ownerId,tasks,projects,conversations,dataState,
   const refresh=<button className="icon-button" type="button" aria-label="刷新任务面板" onClick={()=>{onDataRetry();if(isHistory&&historyTask)history.reload()}}><RotateCw size={16} strokeWidth={1.75}/></button>;
   return <main ref={scrolling} className="app-main task-panel-screen fading-scrollbar"><TopBar {...chrome} title="任务面板" subtitle={`${!isHistory&&filtering?`${visible.length} / `:''}${tasks.length} 个任务`} tabs={<div className="module-tabs"><SegmentedControl value={tab} options={['任务','运行记录'] as const} onChange={setTab} label="任务面板视图"/></div>} action={<HeaderCreate label="创建任务" disabled={!chatEnabled} title={!chatEnabled?'聊天模块当前不可用':undefined} onClick={()=>onNewTask(projectFilter==='all'||projectFilter==='none'?null:projectFilter)}/>}/>
     <section className="task-board task-panel">
-      {!isHistory&&<div className="task-panel-toolbar">
+      {!isHistory&&mobile&&<>
+        <div className="task-panel-toolbar">
+          <SearchField label="搜索任务" placeholder="搜索任务、项目或会话" value={query} onValue={setQuery}/>
+          <WorkbenchOptionMenu label="筛选任务项目" value={projectFilter} className="task-panel-menu" options={[{value:'all',label:'全部项目'},{value:'none',label:'未关联项目'},...projects.map(row=>({value:row.id,label:row.title}))]} onSelect={setProjectFilter}/>
+          {refresh}
+        </div>
+        <div className="task-status-tabs" role="group" aria-label="按状态筛选">
+          {[{id:'all',label:'全部',statuses:[] as string[]},...mobileTabs].map(group=><button key={group.id} type="button" aria-pressed={statusFilter===group.id} onClick={()=>setStatusFilter(group.id)}>{group.label}<span>{group.id==='all'?scoped.length:scoped.filter(task=>(group.statuses as string[]).includes(task.status)).length}</span></button>)}
+        </div>
+      </>}
+      {!isHistory&&!mobile&&<div className="task-panel-toolbar">
           <SearchField className="search-field--short" label="搜索任务" placeholder="搜索任务、项目或会话" value={query} onValue={setQuery}/>
           <button type="button" className="secondary-button task-filter-toggle" popoverTarget="task-filters">筛选{count>0&&` · ${count}`}</button>
           <div id="task-filters" className="task-panel-filters" popover={mobile?'auto':undefined}>
@@ -78,8 +91,12 @@ export function TaskBoardScreen({ownerId,tasks,projects,conversations,dataState,
       </div>}
       {dataState==='loading'&&!tasks.length&&<WorkbenchLoading local skeleton="list" title="正在读取任务…"/>}
       {dataState==='error'&&<PageState error onRetry={onDataRetry}>任务刷新失败，已确认记录保留。</PageState>}
-      {showTasks&&!list&&<div className="task-panel-board">{groups.map(group=><BoardColumn key={group.id} group={group} tasks={visible.filter(task=>matchesTaskFilters(task,group.statuses))} project={project} ownerId={ownerId} chatEnabled={chatEnabled} onOpenTask={inspect} onOpenConversation={onTaskOpen}/>)}</div>}
-      {showTasks&&list&&<TaskListRows tasks={visible} ownerId={ownerId} project={project} conversation={conversation} selectedId={chrome.contextOpen?selected?.id:undefined} emptyText={dataState==='ready'?(filtering?'没有匹配任务，请调整筛选。':'暂无任务'):null} onInspect={inspect} onOpenConversation={onTaskOpen} chatEnabled={chatEnabled}/>}
+      {showTasks&&mobile&&<div className="task-mobile-list" role="region" aria-label="任务列表">
+        {visible.map(task=><TaskCard key={task.id} task={task} projectName={project(task.project_id)} ownerId={ownerId} chatEnabled={chatEnabled} onOpenTask={inspect} onOpenConversation={onTaskOpen} showStatus/>)}
+        {!visible.length&&dataState==='ready'&&<EmptyState inline icon={ListTodo} title={filtering||statusFilter!=='all'?'没有符合条件的任务':'暂无任务'}/>}
+      </div>}
+      {showTasks&&!mobile&&!list&&<div className="task-panel-board">{groups.map(group=><BoardColumn key={group.id} group={group} tasks={visible.filter(task=>matchesTaskFilters(task,group.statuses))} project={project} ownerId={ownerId} chatEnabled={chatEnabled} onOpenTask={inspect} onOpenConversation={onTaskOpen}/>)}</div>}
+      {showTasks&&!mobile&&list&&<TaskListRows tasks={visible} ownerId={ownerId} project={project} conversation={conversation} selectedId={chrome.contextOpen?selected?.id:undefined} emptyText={dataState==='ready'?(filtering?'没有匹配任务，请调整筛选。':'暂无任务'):null} onInspect={inspect} onOpenConversation={onTaskOpen} chatEnabled={chatEnabled}/>}
       {isHistory&&<>
         <div className="task-panel-history-choice" aria-busy={history.state==='loading'}>{tasks.length>0&&<><span>查看任务</span><WorkbenchOptionMenu label="选择运行记录任务" side="right" className="task-panel-menu task-panel-task-choice" value={historyTask?.id??''} display={historyTask?undefined:'选择任务'} options={[...tasks].reverse().map(task=>({value:task.id,label:taskTitle(task)}))} onSelect={id=>onSelectedTaskChange(tasks.find(task=>task.id===id)!)}/>{historyTask&&<small role="status">{history.state==='loading'?'正在读取…':`${runs.length} 次运行`}</small>}</>}{refresh}</div>
         {historyTask&&history.state==='error'&&<PageState error onRetry={history.reload}>运行记录读取失败，已确认记录保留。</PageState>}

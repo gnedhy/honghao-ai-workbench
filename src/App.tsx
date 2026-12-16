@@ -27,6 +27,7 @@ import type { Conversation, ConversationMessage, ConversationView, CurrentUser, 
 import {sectionNavigation,workbenches,workbenchContext} from "./workbenchRegistry";
 import {useChatWorkspace} from "./chat/useChatWorkspace";
 import {ProjectDrawer} from "./chat/ProjectDrawer";
+import {useKeyboardInset} from "./components/sheet";
 import {useAppFeedback} from "./appFeedback";
 import {taskTitle} from "./taskPresentation";
 import { EmptyState, PageState, WorkbenchLoading } from "./components/WorkbenchLayout";
@@ -331,6 +332,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [closeContext,profileOpen,mobileOpen]);
   useEffect(() => { mobileOpenRef.current = mobileOpen; }, [mobileOpen]);
+  useKeyboardInset();
 
   useEffect(() => () => {
     if (contextCloseTimer.current !== null) window.clearTimeout(contextCloseTimer.current);
@@ -449,16 +451,16 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onProfileChange={setProfileOpen}
         mobileOpen={mobileOpen}
         onMobileClose={closeNavigation}
-        onOpenSettings={() => { setProfileOpen(false); setSettingsOpen('general'); }}
+        onOpenSettings={() => { setProfileOpen(false); setMobileOpen(false); setSettingsOpen('general'); }}
         onOpenArchived={() => { setProfileOpen(false); setMobileOpen(false); setSettingsOpen('conversations'); }}
-        onOpenProfile={() => { setProfileOpen(false); setPersonalProfileOpen(true); }}
+        onOpenProfile={() => { setProfileOpen(false); setMobileOpen(false); setPersonalProfileOpen(true); }}
         onLogout={afterLeave(onLogout)}
       /></div>
       <div style={{display:"contents"}} inert={mobileOpen}>
       {(moduleRegistryState === "loading" || moduleRegistryState === "error" && !moduleStatuses.length) && <main className="app-main">{moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取模块状态"/> : <PageState error className="workspace-detail-empty"><strong>模块状态不可用</strong><p>请重新加载页面后重试。</p><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></PageState>}</main>}
       {(moduleRegistryState === "error" && moduleStatuses.length > 0 || workbenchRegistryState === "error" && visibleWorkbenchStatuses.length > 0) && <PageState error className="app-registry-status" onRetry={() => setRegistryRetry(value => value + 1)}>状态刷新失败，当前保留上次确认的入口和未保存输入。</PageState>}
       {(moduleRegistryState === "ready" || moduleRegistryState === "error" && moduleStatuses.length > 0) && !MODULE_IDS.some(id => enabledModules[id]) && <main className="app-main"><EmptyState icon={ShieldCheck} className="workspace-detail-empty" title="暂无可用模块">请联系管理员确认访问范围。</EmptyState></main>}
-      {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div ref={assistantHost} onClick={event=>{if(assistant==='modal'&&event.target===event.currentTarget)closeAssistant();}} role={assistant==='modal'?'dialog':undefined} aria-modal={assistant==='modal'||undefined} aria-label={assistant==='modal'?'工作台问答':undefined} className={section==='workbench'?`workbench-chat-host is-${assistant}${assistant==='closed'?' is-'+resumeAssistant.current:''}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} contextOpen={contextLayoutOpen} grantKey={permissions} admin={currentUser.is_system_admin}
+      {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div ref={assistantHost} onClick={event=>{if(assistant==='modal'&&event.target===event.currentTarget)closeAssistant();}} role={assistant==='modal'?'dialog':undefined} aria-modal={assistant==='modal'||undefined} aria-label={assistant==='modal'?'工作台问答':undefined} className={section==='workbench'?`workbench-chat-host is-${assistant}${assistant==='closed'?' is-'+resumeAssistant.current:''}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} onNewChat={afterLeave(()=>newConversation())} contextOpen={contextLayoutOpen} grantKey={permissions} admin={currentUser.is_system_admin}
         replyDraft={replyDraft?.access===permissions&&conversationView==='new'&&conversationMode==='工作'&&enabledModules.tasks?replyDraft:null}
         inspector={inConversation?{
           tab:workTab, target:contextOpen?workContent:null,

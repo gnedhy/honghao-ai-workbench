@@ -157,3 +157,10 @@
   .feedback-dialog[open],.feedback-dialog[open]::backdrop,.feedback-body,.feedback-filter[open]>div{animation:none!important;}
   .feedback-dialog :is(.feedback-icon,.feedback-mine,.feedback-item,.feedback-item-chevron){transition:none!important;transform:none!important;}
 }
+
+/* 意见反馈（移动端第 2 批）：手机全屏，列表与新建在同一面板内切换；底部操作栏留安全区。 */
+@media(max-width:767px){
+  .feedback-dialog{width:100%;height:100dvh;max-width:100%;max-height:100dvh;margin:0;border-radius:0;padding:var(--safe-top) var(--safe-right) 0 var(--safe-left);}
+  .feedback-actions{padding-bottom:max(var(--space-3),var(--safe-bottom));}
+  .feedback-body[data-view=list]{padding-bottom:max(var(--space-4),var(--safe-bottom));}
+}

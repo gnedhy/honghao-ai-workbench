@@ -33,7 +33,9 @@
 .skill-package ul { list-style: none; padding: 0; }
 .skill-package li { display: flex; gap: var(--space-2); padding-block: var(--space-1_5); overflow-wrap: anywhere; }
 .skill-package svg { flex-shrink: 0; }
-@media(min-width:601px) {
+/* 两列按内容区宽度判断：768 平板带侧栏时内容区约 480px，两列会把标题挤成一字一行 */
+.plugins-page { container: plugins / inline-size; }
+@container plugins (min-width: 640px) {
 .plugins-page .skills-list { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media(max-width:600px) {
 .plugins-page,.skill-detail-body { padding: var(--space-6) var(--space-5); }
@@ -85,7 +87,7 @@
 .plugin-actions { display: inline-flex; align-items: center; gap: var(--space-2); }
 .plugins-page .skills-header > .skills-filter { margin-bottom: 0; }
 .plugins-page .skills-header > .plugins-note { flex-basis: 100%; margin: calc(-1 * var(--space-2)) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .screen-header__actions .plugin-actions .header-action { display: inline-flex; justify-content: center; width: var(--control-md); padding: 0; }
   .plugin-actions .header-action span { display: none; }
 }
@@ -97,3 +99,12 @@
 .skill-reader .skill-reader__body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-6) var(--space-8) var(--space-8); background: rgb(var(--c-surface-container-lowest)); scrollbar-width: thin; scrollbar-gutter: stable; }
 .skill-reader .skill-reader__body .message-body { max-width: 72ch; margin: 0 auto; }
 @media (max-width: 560px) { .skill-reader .skill-reader__body { padding: var(--space-4); } }
+
+/* 第 4 批（手机）：「我的技能」与搜索同一行，搜索占满剩余宽度 */
+@media (max-width: 767px) {
+  .plugins-page .skills-header { flex-wrap: nowrap; gap: var(--space-2); }
+  .plugins-page .skills-toolbar { flex: 1 1 auto; min-width: 0; }
+  .plugins-page .skills-toolbar label.catalog-search, .library-tools .catalog-search { flex: 1 1 auto; width: auto; max-width: none; min-width: 0; }
+}
+/* 范围菜单从按钮左缘向右展开，避免在 768 平板上被侧栏盖住 */
+.skills-filter > details > div:not([popover]) { left: 0; right: auto; }

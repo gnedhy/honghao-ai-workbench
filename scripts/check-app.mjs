@@ -165,7 +165,7 @@ try{
      assert.equal(await page.getByRole('tab',{name:'回答反馈'}).count(),0);
    }finally{answer.release();}
  });
- async function about(page){const navigation=page.getByRole('button',{name:'打开导航',exact:true});if(page.viewportSize().width<=760)await navigation.click();await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();await page.getByRole('button',{name:'关于系统',exact:true}).click();}
+ async function about(page){const navigation=page.getByRole('button',{name:'打开导航',exact:true});if(page.viewportSize().width<=767)await navigation.click();await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();await page.getByRole('button',{name:'关于系统',exact:true}).click();}
  const stableChangelog=width=>async({page,held,pending})=>{
   await page.setViewportSize({width,height:900});await about(page);await held.promise;
   await page.getByText('正在读取更新日志…',{exact:true}).waitFor();await page.waitForTimeout(300);

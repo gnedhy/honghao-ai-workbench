@@ -14,6 +14,7 @@ type TopBarProps = ScreenChromeProps & {
   title: string;
   titleBadge?: ReactNode;
   subtitle?: string;
+  titleMenu?: ReactNode;
   tabs: ReactNode;
   action?: ReactNode;
   leading?: ReactNode;
@@ -27,6 +28,7 @@ export function TopBar({
   title,
   titleBadge,
   subtitle,
+  titleMenu,
   tabs,
   action,
   leading,
@@ -49,7 +51,7 @@ export function TopBar({
         {leading}
         <div className="screen-header__title">
           <div className="screen-header__headline"><strong title={title}>{title}{environment === "test" && <span className="mobile-environment-badge">测试</span>}</strong>{titleBadge}</div>
-          {(subtitle || moduleMode === "prototype") && <span>{moduleMode === "prototype" ? `功能原型 · 演示数据${subtitle ? ` · ${subtitle}` : ""}` : subtitle}</span>}
+          {titleMenu ? <div className="screen-header__menu">{titleMenu}</div> : (subtitle || moduleMode === "prototype") && <span>{moduleMode === "prototype" ? `功能原型 · 演示数据${subtitle ? ` · ${subtitle}` : ""}` : subtitle}</span>}
         </div>
       </div>
       <div className="screen-header__tabs">{tabs}</div>

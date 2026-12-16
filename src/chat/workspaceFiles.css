@@ -1,4 +1,4 @@
-dialog.workspace-file-dialog[class][open] {inset:0;margin:auto;width:min(560px,calc(100vw - 32px));height:fit-content;max-height:min(560px,calc(100dvh - 48px));border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-lg);}
+dialog.workspace-file-dialog[class][open]:not([data-sheet]) {inset:0;margin:auto;width:min(560px,calc(100vw - 32px));height:fit-content;max-height:min(560px,calc(100dvh - 48px));border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-lg);}
 .upload-guide {font:var(--type-label-sm);}
 .upload-guide summary {display:flex;align-items:center;justify-content:space-between;cursor:pointer;color:rgb(var(--c-on-surface-variant));min-height:var(--control-md);list-style:none;}
 .upload-guide summary::-webkit-details-marker {display:none;}
@@ -53,7 +53,7 @@ dialog.workspace-file-dialog[class][open] {inset:0;margin:auto;width:min(560px,c
 .workspace-file-downloads li>span,.workspace-file-downloads li>span small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .workspace-file-downloads li>.icon-button {width:var(--control-sm);height:var(--control-sm);}
 @media(max-width:560px) {
-dialog.workspace-file-dialog[class][open] {width:calc(100vw - 24px);max-height:min(560px,calc(100dvh - 24px));}
+dialog.workspace-file-dialog[class][open]:not([data-sheet]) {width:calc(100vw - 24px);max-height:min(560px,calc(100dvh - 24px));}
 .workspace-file-dialog__scroll {padding:var(--space-4);}
 .workspace-file-dialog__footer {padding:var(--space-3) var(--space-4);}
 :is(.workspace-file-dialog,.workspace-file-downloads) button:where(:not(.primary-button,.secondary-button,.icon-button)),.workspace-file-trigger {min-width:var(--control-md);min-height:var(--control-md);}
@@ -96,9 +96,9 @@ dialog.workspace-file-dialog[class][open] {width:calc(100vw - 24px);max-height:m
 .workspace-file-drop:hover:not(:disabled):not([data-dragging="true"]) {border-color:rgb(var(--c-on-surface-variant));}}
 
 /* Centered dialogs share a fade and a small desktop scale. */
-dialog:is(.workspace-file-dialog,.file-reader,.draft-editor)[class][open]{transform:none;transition:none}
+dialog:is(.workspace-file-dialog,.file-reader,.draft-editor)[class][open]:not([data-sheet]){transform:none;transition:none}
 @media(prefers-reduced-motion:no-preference){
-  html:not([data-input-modality="keyboard"]) dialog:is(.workspace-file-dialog,.file-reader)[class][open],
+  html:not([data-input-modality="keyboard"]) dialog:is(.workspace-file-dialog,.file-reader)[class][open]:not([data-sheet]),
   dialog.draft-editor[class][open]{
     --dialog-scale:.98;
     opacity:1;transform:scale(1);transition:opacity var(--motion-enter) var(--ease-out),transform var(--motion-enter) var(--ease-out);

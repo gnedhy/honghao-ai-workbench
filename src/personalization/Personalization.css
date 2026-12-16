@@ -73,7 +73,7 @@ dialog.personalization-instructions { inset: 0; margin: auto; width: min(1020px,
   .personalization-editor__footer button { margin-block:var(--space-1_5); }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   dialog.personalization-instructions { width: calc(100vw - 24px) !important; height: min(726px, calc(100dvh - 24px)); max-height: calc(100dvh - 24px); }
   .personalization-instructions .personalization-editor__dock { flex-wrap: wrap; padding: var(--space-3) var(--space-5) max(var(--space-4), env(safe-area-inset-bottom)); }
   .personalization-instructions .personalization-editor__status { flex-basis: 100%; }

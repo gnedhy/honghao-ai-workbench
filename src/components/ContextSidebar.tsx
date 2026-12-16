@@ -6,6 +6,7 @@ import {
   FileText,
   FolderClosed,
   History,
+  ArrowLeft,
   Menu,
   PanelRightClose,
   Rocket,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {useFadingScrollbars} from './Interaction';
+import {useSheetMode} from './sheet';
 import { taskTitle } from "../taskPresentation";
 import type { KnowledgeItem, Section, TaskItem } from "../types";
 
@@ -50,6 +52,8 @@ export function ContextSidebar({
   const [feedback, setFeedback] = useState<Feedback>(null);
   const scrolling=useRef<HTMLElement>(null);useFadingScrollbars(scrolling);
   const closer=useRef<HTMLButtonElement>(null);
+  // 手机上任务详情是全屏页：关闭按钮换成左上角返回。
+  const back=useSheetMode()&&section==='tasks';
   // 从顶栏按钮打开时把焦点移进面板（focusRequest 递增）；收起后焦点若留在面板里或丢失，就还给顶栏按钮。
   useEffect(()=>{
     if(!focusRequest)return;
@@ -71,11 +75,12 @@ export function ContextSidebar({
       {open && <button className={closing ? "context-backdrop is-closing" : "context-backdrop"} type="button" aria-label="关闭右侧工具栏" onClick={onClose} />}
       <aside ref={scrolling} className={`context-sidebar${section==='tasks' ? " task-context" : ""}${open ? " is-open" : ""}${closing ? " is-closing" : ""}`} aria-label={panelTitle} aria-hidden={!open} inert={!open||closing}>
         <header className="context-sidebar__header">
+          {back&&<button ref={closer} className="icon-button" type="button" onClick={onClose} aria-label="返回任务列表"><ArrowLeft size={18}/></button>}
           {section==='chat'&&onOpenNavigation&&<button type="button" className="mobile-nav-trigger icon-button" aria-label="打开会话导航" onClick={onOpenNavigation}><Menu size={16} strokeWidth={1.75}/></button>}
           {section==='chat'
             ? <div><strong>{panelTitle}</strong><span>{panelSubtitle}</span></div>
             : <div><span>{panelTitle}</span><strong title={section==='tasks'&&task?task.title??task.objective:panelSubtitle}>{panelSubtitle}</strong></div>}
-          <button ref={closer} className="icon-button" type="button" onClick={onClose} aria-label="收起右侧工具栏"><PanelRightClose size={18} /></button>
+          {!back&&<button ref={closer} className="icon-button" type="button" onClick={onClose} aria-label="收起右侧工具栏"><PanelRightClose size={18} /></button>}
         </header>
 
         <div className="context-sidebar__body fading-scrollbar">

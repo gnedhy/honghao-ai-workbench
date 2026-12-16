@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import {List,  CalendarDays, Check, ChevronRight, Search, Trash2 } from "lucide-react";
 import styles from "./WorkbenchSurface.module.css";
 import { compareCodes } from "../codeOrder";
+import { useSheetDrag, useSheetMode } from "./sheet";
 
 function closeMenu(element: HTMLDetailsElement | null, focus = false) {
   if (!element) return;
@@ -161,17 +162,22 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
   const parent=branch?options.find(option=>option.value===branch):undefined;
   const inline=parent&&!flyout.current;
   const menu = useRef<HTMLDetailsElement>(null);
+  // 手机宽度下菜单是底部面板：进顶层、带遮罩，子菜单在面板内展开。
+  const sheet=useSheetMode();
+  const layer=Boolean(side)||sheet;
+  const popup=()=>menu.current?.querySelector<HTMLDivElement>(':scope > div')??null;
+  const drag=useSheetDrag(popup,()=>{if(menu.current)menu.current.open=false;});
   const expand=(option:MenuOption,button:HTMLButtonElement)=>{
     trigger.current=button;
     const box=button.parentElement!.getBoundingClientRect();
-    flyout.current=matchMedia('(hover:hover)').matches&&Math.max(box.left,innerWidth-box.right)>=box.width;
+    flyout.current=!sheet&&matchMedia('(hover:hover)').matches&&Math.max(box.left,innerWidth-box.right)>=box.width;
     setBranch(option.value);
   };
   useEffect(() => { if (disabled && menu.current) menu.current.open = false; }, [disabled]);
   const close = () => closeMenu(menu.current, true);
   const place=()=>{
     const element=menu.current;
-    if(!side||!element?.open)return;
+    if(!side||sheet||!element?.open)return;
     const panel=element.querySelector<HTMLDivElement>(':scope > div')!;
     const anchor=(anchorSelector?element.closest(anchorSelector):element.querySelector('summary'))?.getBoundingClientRect();
     if(!anchor)return;
@@ -181,13 +187,13 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
     panel.style.left=`${Math.max(8,Math.min(anchor.left+(anchorSelector?0:6),innerWidth-bounds.width-8))}px`;
     panel.style.top=`${Math.max(8,anchor.bottom+bounds.height+gap+8<=innerHeight?anchor.bottom+gap:anchor.top-bounds.height-gap)}px`;
   };
-  useLayoutEffect(place,[inline,side,matchAnchorWidth,anchorSelector]);
+  useLayoutEffect(place,[inline,side,sheet,matchAnchorWidth,anchorSelector]);
   useEffect(()=>{
-    if(!side)return;
+    if(!side||sheet)return;
     const dismiss=(event:Event)=>{const element=menu.current;if(element?.querySelector(':scope > :popover-open')&&(event.target===window||!element.contains(event.target as Node)))element.open=false;};
     document.addEventListener('scroll',dismiss,true);window.addEventListener('resize',dismiss);
     return()=>{document.removeEventListener('scroll',dismiss,true);window.removeEventListener('resize',dismiss);};
-  },[side]);
+  },[side,sheet]);
   const optionButton=(option:MenuOption,child=false)=>{
     const back=!!inline&&option===parent;
     return <button type="button" key={option.value} data-option={option.value} disabled={disabled||option.disabled} title={option.title}
@@ -203,9 +209,10 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
   return <details ref={menu} className={`${styles.columnMenu} ${styles.personMenu} ${className}`}
     onToggle={event => {
       if(!event.currentTarget.open)setBranch(null);
-      if(side){
+      if(layer){
         const panel=event.currentTarget.querySelector<HTMLDivElement>(':scope > div');
-        if(!event.currentTarget.open){panel?.hidePopover();return;}
+        if(!event.currentTarget.open){if(panel?.matches(':popover-open'))panel.hidePopover();return;}
+        if(sheet&&panel){panel.style.cssText='';panel.scrollTop=0;}
         panel?.showPopover();place();
         return;
       }
@@ -225,7 +232,7 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
       if (disabled) event.preventDefault();
       else if (!menu.current?.open) onOpen?.();
     }}><span>{display ?? options.find(option => option.value === value)?.label ?? "请选择"}</span><ChevronRight size={14} /></summary>
-    <div popover={side?'auto':undefined} data-inline={inline||undefined} onToggle={side?event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}:undefined}>{header}{children ?? (options.length ? (inline?[parent,...parent.children!]:options).map(option => {
+    <div popover={layer?'auto':undefined} data-sheet={sheet||undefined} data-inline={inline||undefined} onToggle={layer?event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}:undefined}>{sheet&&<div className={styles.sheetGrip} {...drag}><span aria-hidden="true"/><strong>{label}</strong></div>}{header}{children ?? (options.length ? (inline?[parent,...parent.children!]:options).map(option => {
       const choose=optionButton(option);
       return onDelete ? <div className={styles.optionRow} key={option.value}>{choose}
         <button type="button" className={styles.optionDelete} disabled={disabled} aria-label={`删除“${option.label}”`}
