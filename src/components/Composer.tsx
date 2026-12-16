@@ -26,6 +26,16 @@ function GrowingDraft({skillDraft,value,onChange,onSubmit,label,placeholder,read
   const length=value.length;
   const probe=useMeasuredContent(Boolean(chat));
 
+  // 没有胶囊时输入框是普通 textarea：收到聚焦请求（如点了预设题）也要把光标放回指定位置
+  const focusRequest=skillDraft?.focusRequest,handledFocus=useRef(focusRequest);
+  useLayoutEffect(()=>{
+    if(focusRequest===handledFocus.current)return;
+    handledFocus.current=focusRequest;
+    const field=editing?editor.current:inline.current;
+    if(!(field instanceof HTMLTextAreaElement))return;
+    const {start,end}=selection.current;
+    field.focus({preventScroll:true});field.setSelectionRange(start,end);
+  },[focusRequest,editing,selection]);
   const previous=useRef({rich,editing});
   useLayoutEffect(()=>{
     const field=editing?editor.current:inline.current;

@@ -50,19 +50,26 @@
 .inline-prompt__icon {display: grid; flex: none; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-sm); background: rgb(var(--c-ai-container)); color: rgb(var(--c-on-ai-container));}
 .inline-prompt__name {overflow: hidden; text-overflow: ellipsis;}
 .inline-prompt__actions {
-  /* 按钮在胶囊内容右侧滑出：宽度从 0 展开，胶囊变长，正文随之换行，不遮挡胶囊文字 */
+  /* 按钮叠在胶囊内部右端，悬停或聚焦时淡入，盖住末尾的文件名和大小；胶囊宽度不变，
+     正文不会因为悬停而重新换行（按钮若撑宽胶囊，胶囊在行尾会被挤到下一行、鼠标移开又弹回，反复跳动） */
+  position: absolute;
+  inset-block: 0;
+  right: 0;
   display: inline-flex;
-  flex: none;
+  align-items: center;
   gap: 2px;
-  max-width: 0;
-  /* 收起时抵掉一个间距，胶囊右侧留白和左侧对称 */
-  margin-left: calc(-1 * var(--space-1_5));
-  overflow: hidden;
+  padding: 0 var(--space-1) 0 var(--space-4);
+  border-radius: 0 var(--radius-default) var(--radius-default) 0;
+  background: linear-gradient(to right, rgb(var(--c-surface-container-lowest) / 0), rgb(var(--c-surface-container-lowest)) var(--space-3));
   opacity: 0;
-  transition: max-width var(--motion-fast) var(--ease-out), margin-left var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-out);
 }
 .inline-prompt:is(:hover,:focus-within) .inline-prompt__actions,
-.inline-file:is(:hover,:focus-within) .inline-file__actions {max-width: 72px; margin-left: 0; opacity: 1;}
+.inline-file:is(:hover,:focus-within) .inline-file__actions {opacity: 1; pointer-events: auto;}
+/* 悬停时按钮占住大小／状态所在的位置，状态文字先隐去，不露出半个字 */
+@media(hover:hover){.inline-file:is(:hover,:focus-within) .inline-file__meta {opacity: 0;}}
+.inline-file__meta {transition: opacity var(--motion-fast) var(--ease-out);}
 .inline-prompt__actions button {
   display: grid;
   place-items: center;
@@ -108,12 +115,16 @@
 .inline-file[data-state=uploading] .inline-file__spinner {display: block;}
 .inline-file[data-state=uploading] img {opacity: .6;}
 .inline-file__name {overflow: hidden; text-overflow: ellipsis;}
+.inline-file {min-width: 76px;}
 .inline-file__meta {margin-left: calc(-1 * var(--space-0_5));}
+/* 已上传不显示附加信息，只在上传中、失败时显示状态 */
+.inline-file__meta[data-meta=""], .inline-file__meta:not([data-meta]) {display: none;}
 .inline-file__meta::after {content: attr(data-meta); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm);}
 .inline-file[data-state=failed] {outline-color: rgb(var(--c-error) / .5);}
 .inline-file[data-state=failed] .inline-file__meta::after {color: rgb(var(--c-error));}
 .inline-file__actions button[hidden] {display: none;}
 /* 触屏没有悬停，按钮一直显示 */
-@media(hover:none){.inline-prompt__actions,.inline-file__actions{max-width:none;margin-left:0;opacity:1}}
+/* 触屏没有悬停：按钮常驻，排在胶囊内容后面，不叠在文字上 */
+@media(hover:none){.inline-prompt__actions,.inline-file__actions{position:static;padding:0;background:none;opacity:1;pointer-events:auto}}
 /* 正文里有预设或附件胶囊时加大行高，胶囊之间、上下两行胶囊之间留出空隙，不挤在一起 */
 .conversation-composer .composer .draft-field .skill-text-field:has(.inline-prompt,.inline-file) {line-height: 30px;}

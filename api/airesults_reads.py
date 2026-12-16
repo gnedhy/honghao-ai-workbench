@@ -1,5 +1,5 @@
 """AI成果共享的业务查询：只读全员公开的数据，所有人按提报人（2 级）视角读取，评审人和管理员也一样。"""
-from datetime import UTC, datetime
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import re
@@ -47,15 +47,37 @@ class Query(BaseModel):
     @model_validator(mode='after')
     def resource_parameters(self):
         allowed = {'cases': {'period', 'department', 'main_kind', 'tier', 'awarded', 'recommended', 'search', 'page', 'limit'},
-                   'case': {'id'}, 'overview': {'limit'}, 'mine': set()}[self.resource]
+                   'case': {'id'}, 'overview': {'limit', 'period'}, 'mine': set()}[self.resource]
         extra = self.model_fields_set - allowed - {'scope', 'resource'}
         if extra:
             raise ValueError(f'airesults {self.resource} 可用参数为 ' + ('、'.join(sorted(allowed)) or '无'))
         if self.resource == 'case' and not self.id:
             raise ValueError('请先用 cases 列表返回的 id 读取案例')
+        if self.resource == 'overview' and self.period not in ('', 'latest'):
+            raise ValueError('airesults overview 固定返回当前期与最近一个已公布期，period 只能省略或为 latest；查指定期次的案例用 cases')
         if self.period and self.period != 'latest' and not re.fullmatch(r'[0-9]{4}-(0[1-9]|1[0-2])', self.period):
             raise ValueError('period 应为 YYYY-MM 或 latest')
         return self
+
+
+BEIJING = timezone(timedelta(hours=8), '北京时间')
+ISO_TIME = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?([+-][0-9]{2}:?[0-9]{2}|Z)')
+
+
+def _beijing(value):
+    """模型直接读这些时间：统一换成北京时间，免得把 UTC 的前一天当成开放日或截止日。"""
+    if isinstance(value, datetime):
+        return value.astimezone(BEIJING).isoformat(timespec='minutes') if value.tzinfo else value.isoformat(timespec='minutes')
+    if isinstance(value, str) and ISO_TIME.fullmatch(value):
+        try:
+            return _beijing(datetime.fromisoformat(value.replace('Z', '+00:00')))
+        except ValueError:
+            return value
+    if isinstance(value, dict):
+        return {key: _beijing(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_beijing(item) for item in value]
+    return value
 
 
 def _viewer(user):
@@ -185,8 +207,9 @@ def read(settings, actor, query):
         raise WorkspaceAccessError('业务来源权限已失效')
     store = AiResultsStore(settings.database_url, settings.data_dir)
     path, data, coverage = {'cases': _cases, 'case': _case, 'overview': _overview, 'mine': _mine}[query.resource](store, _viewer(user), query)
+    data = _beijing(data)
     version = hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
-    result = {'source': path, 'queried_at': datetime.now(UTC).isoformat(), 'data_version': version, 'reference': 'current',
+    result = {'source': path, 'queried_at': datetime.now(BEIJING).isoformat(timespec='minutes'), 'timezone': '时间均为北京时间（+08:00）', 'data_version': version, 'reference': 'current',
               'version_note': 'data_version 是查询结果变化标记，不是期次；期次看 period / period_id。', 'basis': NOTE, 'data': data}
     if coverage:
         result['coverage'] = coverage

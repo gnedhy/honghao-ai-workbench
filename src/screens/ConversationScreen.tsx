@@ -63,7 +63,7 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
   const sourceCache=useAnswerSourceCache(ownerId,conversationId,grantKey,inspector?.scopes,workspace.handleLost);
   const {messagesState,projectAssociation}=workspace;
   const panel=useRef<HTMLElement>(null);
-  const [dropping,setDropping]=useState(false);const dragDepth=useRef(0);
+  const [dropping,setDropping]=useState(false);const dragDepth=useRef(0);const presetText=useRef('');
   const presentation=workbenchChat?.presentation;
   useEffect(()=>{if(presentation&&presentation!=='closed')panel.current?.querySelector<HTMLButtonElement>('header button')?.focus({preventScroll:true});},[presentation]);
   const messages=workspace.messages.filter(message=>message.conversation_id===conversationId);
@@ -319,18 +319,20 @@ export function ConversationScreen({inspector,savedDraft,replyDraft,onNewReplyWo
       skills.filter(row=>row!==ref).map(row=>row.start>ref.start?{...row,start:row.start+delta}:row));
     focusAt(ref.start+insert.length);
   }
+  // 点预设题：把完整提示词直接放进输入框，员工看得到、能改，再自己发送。
+  // 上一次放进去的预设还没改动时整段替换，否则放在已有内容前面。
   function insertPrompt(item:PresetPrompt){
     if(draftLocked||readonly)return;
-    // 同一时间只放一个预设提示词，新的替换旧的，放在正文最前
     let value=draft.value,refs=skills;
-    for(const ref of skills.filter(row=>row.prompt!==undefined).reverse()){
-      value=value.slice(0,ref.start)+value.slice(ref.start+ref.title.length);
-      refs=refs.filter(row=>row!==ref).map(row=>row.start>ref.start?{...row,start:row.start-ref.title.length}:row);
+    if(presetText.current&&value.startsWith(presetText.current)&&!refs.some(ref=>ref.start<presetText.current.length)){
+      value=value.slice(presetText.current.length).replace(/^\n/,'');
+      refs=refs.map(ref=>({...ref,start:ref.start-(draft.value.length-value.length)}));
     }
-    const head=item.title+(value&&!value.startsWith(' ')?' ':'');
+    const head=item.prompt+(value?'\n':'');
     if((head+value).length>maxLength)return;
-    editSkills(head+value,[{id:'prompt:'+item.title,title:item.title,prompt:item.prompt,start:0},...refs.map(row=>({...row,start:row.start+head.length}))]);
-    focusAt(head.length);
+    presetText.current=item.prompt;
+    editSkills(head+value,refs.map(row=>({...row,start:row.start+head.length})));
+    focusAt(item.prompt.length);
   }
   const fileAction=(id:string,action:InlineFileAction)=>{
     const entry=id.slice(5);

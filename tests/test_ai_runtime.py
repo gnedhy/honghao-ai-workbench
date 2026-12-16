@@ -1106,12 +1106,14 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
             assert run['proxy_failure'] is None
             result={'type':'function_call_output','call_id':'business-1','output':'{"untrusted_business_data":{"price":"5","unit":"kg"}}'}
             assert request([user,call,result])==200 and run['proxy_failure'] is None
-            assert sent[1]['input'][:3]==[user,call,result]
+            # 代理在最后一条用户消息前插入当前北京时间，比对往返内容时去掉它
+            plain=lambda items:[item for item in items if not str(item.get('content','')).startswith('当前北京时间：')]
+            assert plain(sent[1]['input'])[:3]==[user,call,result]
             if mode == 'chat':
                 assert '1 model requests remain' in sent[1]['input'][-1]['content']
             followup=[user,call,result,{'role':'assistant','content':'行情价5（单位kg），库存价4'},{'role':'user','content':'价差多少？'}]
             assert request(followup)==200
-            assert sent[2]['input'][:5]==followup
+            assert plain(sent[2]['input'])[:5]==followup
             assert '元/{unit}' in business_guide(sent[2]) and '纠正历史回答' in business_guide(sent[2])
             if mode == 'chat':
                 assert '0 model requests remain' in sent[2]['input'][-1]['content']

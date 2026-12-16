@@ -3,7 +3,7 @@ import test from 'node:test';
 import {messageText} from '../src/chat/messagePresentation.ts';
 
 test('workbench display hides only the outer context and never mutates execution input',()=>{
- for(const title of ['原料价格管理','产品成本计算','产品报价管理']){
+ for(const title of ['原料价格管理','产品成本计算','产品报价管理','AI成果共享']){
   const question='CF007B 的行情价是多少？\n\n请保留我的段落。';
   const content=`当前工作台：${title} / 看板\n\n${question}`;
   const message={role:'user' as const,content};

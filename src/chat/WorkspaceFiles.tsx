@@ -156,7 +156,7 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
     const state=row.version?'saved':row.error?'failed':busy?'uploading':'waiting';
     // 上传进行中整批不能移除，传完或失败后才能移除
     return {path:row.path,glyph:fileGlyph(extensionOf(row.path)),state,thumb,previewable:source.previewable,removable:!busy,error:row.error??null,
-      meta:{saved:`v${row.version?.version}`,failed:'上传失败',uploading:'上传中…',waiting:'等待上传'}[state]};
+      meta:{saved:'',failed:'上传失败',uploading:'上传中…',waiting:'等待上传'}[state]};
   };
   const pick=()=>{if(!limits){toast('上传要求还没读取完成，请稍后再试。',{tone:'info'});return;}files.current?.click();};
   const selectSaved=useCallback((chosen:FileVersion[])=>{if(working.current)return;batch.current=null;setEntries(rows=>[...rows,...chosen.filter(file=>!rows.some(row=>row.version?.id===file.id)).map(file=>({id:createClientId(),path:file.path,version:file}))]);},[]);

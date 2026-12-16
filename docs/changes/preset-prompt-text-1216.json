@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "首页预设题点击后直接把完整提示词放进输入框，员工看得到、能补充和修改后再发送，光标回到输入框；附件胶囊只显示文件主名（类型看图标，不再显示扩展名和版本号），过长时保留开头和末尾四个字；预览、移除等按钮改为叠在胶囊内部右端，悬停时胶囊宽度不变，行尾的胶囊不再反复换行。中英互译预设写明翻译方向、只给译文。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/HomePrompts.tsx",
+    "src/chat/WorkspaceFiles.tsx",
+    "src/components/Composer.tsx",
+    "src/components/SkillTextField.tsx",
+    "src/components/skillTextField.css",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构；发送的仍是员工输入框里的文字。",
+  "lifecycle": "点预设只填入输入框，不会自动发送；员工改过的内容不会被下一次点击覆盖，新提示词放在前面。",
+  "exits": "超过输入长度上限时不填入；完整文件名悬停可见。",
+  "compatibility": "无迁移，旧会话不受影响。",
+  "recovery": "回滚到上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-files.mjs",
+        "id": "h06-files-chat-work-versions-download-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+      }
+    ]
+  }
+}
