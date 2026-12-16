@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "CRM/MES 问数由网关自动续取后续分页（最多 500 行、10 页、约 45KB），模型一次请求即可拿到全量，不再只凭首页作答；CRM 说明补充跟进类问题对应的拜访、拜访反馈、活动场景；CRM 预设改为查指定客户的拜访跟进。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/mcp_business.py",
+    "src/chat/HomePrompts.tsx"
+  ],
+  "consumers": [
+    "api/business_tools.py"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构。",
+  "lifecycle": "新运行立即生效。",
+  "exits": "超出行数或体积上限时保留 next_offset，覆盖状态为部分。",
+  "compatibility": "无迁移。",
+  "recovery": "回滚上一版后端即可。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_employee_read_follows_upstream_pages_in_one_request",
+      "tests/test_mcp_business.py::test_employee_read_over_ceiling_is_clamped_not_rejected",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
