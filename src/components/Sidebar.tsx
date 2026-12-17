@@ -6,7 +6,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
 import {Drawer} from './Drawer';
-import {useLongPress, useSheetMode, useSwipeClose} from './sheet';
+import {useSheetMode, useSwipeClose} from './sheet';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
 import { AIRESULTS_PAGE_LABELS, type AiresultsPage, type Conversation, type CurrentUser, type ModuleVisibility, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchStatus } from "../types";
@@ -185,15 +185,13 @@ export function Sidebar({
   }));
   const filterMenu=<WorkbenchOptionMenu side="right" label="会话筛选" value={recentFilter} display={<ListFilter size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'all',label:'全部'},{value:'chat',label:'聊天'},{value:'work',label:'工作'}]} onSelect={setRecentFilter}/>;
 
-  // 手机抽屉里会话行不常显「…」和图钉，长按整行弹出同一组操作（底部面板）。
   const phone=useSheetMode();
-  const longPress=useLongPress(element=>{const menu=element.closest('.sidebar-conversation')?.querySelector<HTMLDetailsElement>('details.sidebar-conversation-menu');if(menu&&menu.querySelector('summary')?.getAttribute('aria-disabled')!=='true')menu.open=true;});
   const swipe=useSwipeClose(phone&&mobileOpen,onMobileClose);
   const conversationRow=(row:Conversation,project=false)=>{
     const active=!skillsOpen&&!fileLibraryOpen&&activeSection==='chat'&&selectedConversationId===row.id&&selectedInProject===project;
     const targets=row.project_id?[...projectOptions,{value:'remove-project',label:'移出当前项目',icon:<LogOut size={14}/>}]:projectOptions;
     const pinLabel=row.pinned?'取消置顶':'置顶',pinIcon=row.pinned?<PinOff size={14}/>:<Pin size={14}/>;
-    return <div className="sidebar-conversation" key={row.id} {...(phone&&row.owner_id===currentUser.id?longPress:{})}>
+    return <div className="sidebar-conversation" key={row.id}>
     <button className={`${project?'project-thread':'conversation-row'}${active?' is-active':''}`} aria-current={active?'page':undefined} type="button" onClick={()=>openConversation(row.id,project)}>
       <ScrollingTitle>{row.title}</ScrollingTitle>{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="sidebar-running run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
     </button>

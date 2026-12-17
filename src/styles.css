@@ -2245,18 +2245,13 @@ dialog.settings-dialog:not([open]) { display: none; }
 
 /* 第 4 批：导航抽屉（手机） */
 @media (max-width: 767px) {
+  /* 测试环境标记在手机页头收窄，免得把「任务面板」等短标题挤成省略号 */
+  .screen-header__title .mobile-environment-badge { margin-left: var(--space-1); padding: 0 var(--space-1_5); font: var(--type-caption); }
   .sidebar { width: min(340px, 85vw); touch-action: pan-y; }
-  /* 会话行只显示标题：「…」和图钉不常显，长按整行弹出操作面板（面板仍挂在隐藏的菜单上） */
-  .sidebar-conversation { -webkit-touch-callout: none; user-select: none; }
-  .sidebar .sidebar-conversation-actions { opacity: 0; pointer-events: none; }
-  .sidebar .sidebar-conversation-pin { display: none; }
-  .sidebar .sidebar-conversation:has(.sidebar-conversation-actions) > button,
-  .sidebar .sidebar-conversation:has(.sidebar-conversation-actions) > button:has(.sidebar-running) { padding-right: var(--space-3); }
-  .sidebar .sidebar-conversation:has(.sidebar-running) .sidebar-conversation-actions { right: 4px; }
 }
 
-/* 768 平板触屏：会话行常显「…」与图钉占去约 76px，标题只剩几个字。图钉在「…」菜单里也有，这里只留「…」。 */
-@media (min-width: 768px) and (pointer: coarse) {
+/* 手机与平板触屏：会话行常显「…」与图钉占去约 76px，标题只剩几个字。图钉在「…」菜单里也有，这里只留「…」，点一下打开操作面板。 */
+@media (max-width: 767px), (pointer: coarse) {
   .sidebar .sidebar-conversation-pin { display: none; }
   .sidebar .sidebar-conversation:has(.sidebar-conversation-actions) > button { padding-right: calc(var(--control-md) + var(--space-2)); }
   .sidebar .sidebar-conversation:has(.sidebar-conversation-actions) > button:has(.sidebar-running) { padding-right: calc(var(--control-md) + var(--space-8)); }

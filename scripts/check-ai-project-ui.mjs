@@ -470,15 +470,15 @@ try{
   });
   await run('h05-mobile-navigation-draft-preservation',390,async({page,context,nav,get,origin})=>{
     assert.ok(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches));
-    assert.ok(await page.locator('.sidebar-conversation-actions').first().evaluate(node=>getComputedStyle(node).opacity==='0'&&getComputedStyle(node).pointerEvents==='none'),'Phone conversation actions open by long press, not a hover-only button');
+    assert.ok(await page.locator('.sidebar-conversation-actions').first().evaluate(node=>getComputedStyle(node).opacity==='1'),'Touch conversation actions must not depend on hover');
+    assert.equal(await page.locator('.sidebar-conversation-pin').first().isVisible(),false,'phone keeps pin inside the … menu');
     const touchResponse=await context.request.post(origin+'api/conversation-submissions',{data:{title:'H05 touch context',mode:'work',content:'H05 touch context',submission_key:crypto.randomUUID()}});assert.equal(touchResponse.status(),201);const touchReceipt=await touchResponse.json();
     const touchExecution=`api/conversations/${touchReceipt.conversation.id}/messages/${touchReceipt.message.id}/execution`;assert.equal((await context.request.post(origin+touchExecution,{data:{}})).status(),200);await page.waitForFunction(async path=>(await (await fetch(path)).json())?.phase==='ended','/'+touchExecution);
     await page.reload();await nav('H05 touch context');
     const touchContext=page.getByLabel('背景信息窗口：0.2% 已用',{exact:true});await touchContext.tap();assert.equal(await page.locator('#context-window-info').isVisible(),true);await touchContext.tap();assert.equal(await page.locator('#context-window-info').isVisible(),false);
     await page.getByRole('button',{name:'打开导航',exact:true}).tap();
     const touchMenu=page.locator('.sidebar-conversation-menu').filter({has:page.getByLabel('H05 touch context会话操作',{exact:true})});
-    const touchRow=page.locator('.sidebar-conversation').filter({has:page.getByLabel('H05 touch context会话操作',{exact:true})});
-    await touchRow.click({button:'right'});await page.waitForFunction(()=>document.querySelector('.sidebar-conversation-menu[open] > div[data-sheet]')?.matches(':popover-open'));
+    await touchMenu.locator('summary').tap();await page.waitForFunction(()=>document.querySelector('.sidebar-conversation-menu[open] > div[data-sheet]')?.matches(':popover-open'));
     await touchMenu.getByRole('button',{name:'项目',exact:true}).tap();
     const longProject=touchMenu.getByRole('button',{name:'P'.repeat(200),exact:true});
     await longProject.waitFor();

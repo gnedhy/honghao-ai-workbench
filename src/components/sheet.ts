@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 
 /** 手机宽度：下拉菜单、抽屉在此宽度下改为底部面板。与 CSS 的 767px 断点一致。 */
 export const SHEET_QUERY = "(max-width: 767px)";
@@ -88,44 +88,6 @@ export function useKeyboardInset() {
       root.removeAttribute("data-keyboard");
     };
   }, []);
-}
-
-/**
- * 触屏长按：按住 450ms 不动即触发（Android 同时会发 contextmenu，一并接住），
- * 触发后吞掉随之而来的 click，避免长按完又打开了这一行。
- */
-export function useLongPress(onLongPress: (element: HTMLElement) => void) {
-  const state = useRef<{ timer: number; x: number; y: number; fired: boolean }>({ timer: 0, x: 0, y: 0, fired: false });
-  const fire = (element: HTMLElement) => {
-    clearTimeout(state.current.timer);
-    state.current.fired = true;
-    navigator.vibrate?.(10);
-    onLongPress(element);
-  };
-  const cancel = () => clearTimeout(state.current.timer);
-  return {
-    onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      // 鼠标右键也会触发 contextmenu 打开菜单；下一次鼠标按下时清掉标记，免得吞掉正常点击。
-      if (event.pointerType === "mouse") { state.current.fired = false; return; }
-      const element = event.currentTarget;
-      state.current = { timer: window.setTimeout(() => fire(element), 450), x: event.clientX, y: event.clientY, fired: false };
-    },
-    onPointerMove: (event: PointerEvent<HTMLElement>) => {
-      if (Math.hypot(event.clientX - state.current.x, event.clientY - state.current.y) > 8) cancel();
-    },
-    onPointerUp: cancel,
-    onPointerCancel: cancel,
-    onContextMenu: (event: MouseEvent<HTMLElement>) => {
-      event.preventDefault();
-      if (!state.current.fired) fire(event.currentTarget);
-    },
-    onClickCapture: (event: MouseEvent<HTMLElement>) => {
-      if (!state.current.fired) return;
-      state.current.fired = false;
-      event.preventDefault();
-      event.stopPropagation();
-    },
-  };
 }
 
 /** 手机导航抽屉向左滑关闭：横向位移大于纵向才接管，越过 1/3 宽度或快速左滑即关闭。 */
