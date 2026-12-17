@@ -1197,6 +1197,16 @@
 .stage-share .air-factbox { background: rgb(var(--c-inverse-on-surface) / .06); box-shadow: none; outline-color: rgb(var(--c-inverse-on-surface) / .12); }
 .stage-share .air-factbox__title { border-bottom-color: rgb(var(--c-inverse-on-surface) / .12); color: rgb(var(--c-inverse-on-surface) / .65); }
 .stage-share .air-factbox__dl > div + div { border-left-color: rgb(var(--c-inverse-on-surface) / .12); }
+/* 宽屏手机（企业微信里 560–767px，如折叠屏）：卡片宽过 560 时上面两条容器规则不生效，但手机规则已把主体改成竖排，
+   固定 68px 高度会让日格、数字块和阶段节点叠在一起。手机宽度一律按窄卡片排。 */
+@media (max-width: 767px) {
+  .air-hero2__main { height: auto; }
+  .air-flow { flex-wrap: wrap; row-gap: var(--space-3); }
+  .air-flow__days { order: -1; flex: 0 0 100%; padding-top: 0; }
+  .air-flow__line--narrow { display: block; }
+  .air-flow__line { flex: 1 1 0; min-width: var(--space-3); }
+}
+
 @container (min-width: 561px) and (max-width: 960px) {
  .air-hero2__main:has(.air-factbox) .air-lead--v1.air-lead--plain:not(:has(.air-hero2__big--text)) { margin-top: calc(var(--space-1_5) * -1); }
  .air-hero2__main:has(.air-factbox) .air-lead--v1.air-lead--plain:has(.air-hero2__big--text) { margin-top: var(--space-2); }

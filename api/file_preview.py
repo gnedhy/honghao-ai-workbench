@@ -36,6 +36,9 @@ main>:first-child{margin-top:0}
 table{width:100%;border-collapse:collapse;font-size:.87rem;line-height:1.55;font-variant-numeric:tabular-nums}
 td{padding:.65em .8em;border-bottom:1px solid #dee5e8;min-width:4.2em;vertical-align:top}
 tr:nth-child(even){background:#f5f8f9}
+.sheet table{width:max-content;min-width:100%}
+.sheet td{max-width:20em;overflow-wrap:break-word}
+.sheet td.span{max-width:none}.sheet td.span>div{max-width:min(40em,calc(100vw - 64px))}
 .word tr:first-child{background:#e7eff2;color:#233f4e;font-weight:650;border-top:1px solid #90a7b2}
 @media(max-width:520px){html{font-size:15px}body{padding:10px 7px}main{padding:24px 15px}td{padding:.55em .6em}}
 @media print{html{background:white}body{padding:0}header{display:none}main{border:0;box-shadow:none;padding:0;max-width:none}.scroll{overflow:visible}tr,h2{break-inside:avoid}h2{break-after:avoid}}
@@ -46,6 +49,13 @@ def table_row(values):
     return '<tr>' + ''.join(f'<td>{escape(value)}</td>' for value in values) + '</tr>'
 
 
+def sheet_row(values):
+    # 只有首格有字的行多半是标题或说明（原表里是合并单元格），横跨整行显示，不把第一列撑宽。
+    if len(values) > 1 and values[0] and not any(values[1:]):
+        return f'<tr><td class="span" colspan="{len(values)}"><div>{escape(values[0])}</div></td></tr>'
+    return table_row(values)
+
+
 def workbook_chunks(path, prefix):
     # Uploaded and generated workbooks are validated on ingestion. download() verified
     # these exact immutable bytes before opening the preview.
@@ -54,12 +64,12 @@ def workbook_chunks(path, prefix):
         parts = [prefix]
         chunk_size = 40
         for sheet in workbook:
-            parts.append(f'<h2>{escape(sheet.title)}</h2><div class="scroll"><table>')
+            parts.append(f'<h2>{escape(sheet.title)}</h2><div class="scroll sheet"><table>')
             count = 0
             for row in sheet.values:
                 values = ['' if value is None else str(value) for value in row]
                 if any(values):
-                    parts.append(table_row(values))
+                    parts.append(sheet_row(values))
                     count += 1
                     if count == chunk_size:
                         yield ''.join(parts)

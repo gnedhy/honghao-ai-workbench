@@ -74,7 +74,8 @@ dialog.personalization-instructions { inset: 0; margin: auto; width: min(1020px,
 }
 
 @media (max-width: 767px) {
-  dialog.personalization-instructions { width: calc(100vw - 24px) !important; height: min(726px, calc(100dvh - 24px)); max-height: calc(100dvh - 24px); }
+  /* 手机上和系统设置一样整屏打开（不再是底部面板），宽高铺满，底部按钮贴底 */
+  dialog.personalization-instructions.personalization-instructions { width: 100% !important; max-width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
   .personalization-instructions .personalization-editor__dock { flex-wrap: wrap; padding: var(--space-3) var(--space-5) max(var(--space-4), env(safe-area-inset-bottom)); }
   .personalization-instructions .personalization-editor__status { flex-basis: 100%; }
   .personalization-instructions .personalization-editor__footer { flex: 1; }

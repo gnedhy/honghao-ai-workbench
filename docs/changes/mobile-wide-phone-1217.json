@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "企业微信真机第二批：宽屏手机（iPhone Duo，页面约 563–703px，落在手机规则内但卡片宽过 560px 容器断点）上的排版问题。手机侧栏上下不留内边距，顶部安全区由品牌栏承担，账号栏贴到屏幕底边（不再为底部横条留白），滚动时会话不再从账号栏下方露出；系统设置分类列表整屏灰底；个人记忆、个人指令在手机上整屏打开（不再是底部面板），宽高铺满；用户管理头部说明占满一行，「上次同步」与「立即同步」放在下一行两端；插件页「我的技能」不换行，MCP 搜索占满一行、检测说明放到下一行；任务面板搜索单独一行，「全部项目」与刷新在下一行；手机搜索框改为浅灰填充、输入字号不小于 16px；工作台打开模块后高度按剩余空间伸展，底部不再留白切掉内容；AI成果共享提报进度在手机宽度一律按窄卡片排（日格独占一行、阶段节点在下一行），不再与数字块叠在一起；表格（xlsx）预览列按内容宽度显示、可横向滚动，只有首格有字的标题行横跨整行。",
+  "modules": [
+    "chat",
+    "tasks",
+    "airesults"
+  ],
+  "files": [
+    "api/file_preview.py",
+    "src/chat/skills.css",
+    "src/components/DirectoryControls.css",
+    "src/personalization/Personalization.css",
+    "src/personalization/Personalization.tsx",
+    "src/styles.css",
+    "src/workbenches/airesults.css"
+  ],
+  "consumers": [
+    "api/workspace_files.py",
+    "api/airesults.py",
+    "src/chat/Skills.tsx",
+    "src/chat/McpConnections.tsx",
+    "src/components/DirectoryControls.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/personalization/Personalization.tsx",
+    "src/screens/TaskBoardScreen.tsx",
+    "src/workbenches/airesultsOverview.tsx"
+  ],
+  "permissions": "不新增权限。",
+  "data": "不改数据结构与接口；表格预览只改生成的 HTML 排版。",
+  "lifecycle": "样式改动只在手机宽度（≤767px）生效；表格预览的列宽规则对所有设备生效，宽屏下表格仍至少铺满版心。",
+  "exits": "不新增入口或出口；个人记忆、个人指令在手机上由底部面板改为整屏，关闭方式不变。",
+  "compatibility": "无数据库迁移；电脑端布局不变。",
+  "recovery": "将前端入口切回上一版已保留的静态资源，后端回滚到上一版发布目录。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files.py::test_artifacts_validate_real_content_keep_versions_and_download_exact_bytes",
+      "tests/test_personalization.py::test_rule_api",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission",
+      "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

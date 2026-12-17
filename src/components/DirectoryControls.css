@@ -7,7 +7,13 @@
 .directory-bar__action{display:flex;flex:none;align-items:center;gap:var(--space-3);}
 .directory-bar__action .directory-bar__when{color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);}
 .directory-badge{display:inline-flex;flex:none;align-items:center;gap:var(--space-1);margin-left:var(--space-2);padding:var(--space-0_5) var(--space-2);border-radius:var(--radius-full);background:rgb(var(--c-surface-container));color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);vertical-align:middle;}
-@media(max-width:767px){.directory-bar__action{flex-direction:column;align-items:flex-end;gap:var(--space-1_5);}}
+/* 手机：说明文字占满一行，「上次同步」和「立即同步」放在下面一行左右两端，不再挤成窄窄一列 */
+@media(max-width:767px){.directory-heading.directory-heading{flex-direction:column;align-items:stretch;gap:var(--space-3);}
+.directory-heading>div:first-child{min-width:0;}
+.directory-heading p{max-width:none;}
+.directory-heading .directory-bar__action{justify-content:space-between;gap:var(--space-3);}
+.directory-heading .directory-bar__action .directory-bar__when{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.directory-heading .directory-bar__action>button:only-child{margin-left:auto;}}
 .directory-bar__sync{min-width:104px;justify-content:center;}
 .directory-bar__sync[data-state="done"]{color:rgb(var(--c-success));}
 @keyframes directory-sync-spin{to{transform:rotate(360deg);}}

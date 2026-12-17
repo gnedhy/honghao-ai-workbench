@@ -102,8 +102,11 @@
 
 /* 第 4 批（手机）：「我的技能」与搜索同一行，搜索占满剩余宽度 */
 @media (max-width: 767px) {
-  .plugins-page .skills-header { flex-wrap: nowrap; gap: var(--space-2); }
-  .plugins-page .skills-toolbar { flex: 1 1 auto; min-width: 0; }
+  .plugins-page .skills-header { flex-wrap: wrap; gap: var(--space-2); }
+  .plugins-page .skills-toolbar { flex: 1 1 0; min-width: 0; }
+  /* 「我的技能」不换行；MCP 的检测说明放到搜索下面一行，搜索占满整行 */
+  .plugins-page .skills-filter > details > summary { white-space: nowrap; }
+  .plugins-page .skills-header > .plugins-note { margin: 0 var(--space-1); }
   .plugins-page .skills-toolbar label.catalog-search, .library-tools .catalog-search { flex: 1 1 auto; width: auto; max-width: none; min-width: 0; }
 }
 /* 范围菜单从按钮左缘向右展开，避免在 768 平板上被侧栏盖住 */
