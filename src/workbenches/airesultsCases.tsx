@@ -1,9 +1,10 @@
 // AI成果共享：案例库（卡片／列表）、成果详情、截图查看、分享 PPT 入口。数据来自 airesultsData，外观沿用设计预览。
 import {lazy,memo,startTransition,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,SearchCheck} from 'lucide-react';
+import {SlidersHorizontal,Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,SearchCheck} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {Drawer} from '../components/Drawer';
+import {useSheetMode} from '../components/sheet';
 import ImagePreview from '../chat/ImagePreview';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {LedgerPagination} from '../components/LedgerPagination';
@@ -140,6 +141,9 @@ export function CaseLibrary({role,initialTier='全部',period,onPeriod,onOpen,on
  // 档位只分 全部／获奖／推荐；「现场分享」与档位无关，单独作为开关筛选（概览「全部分享」进来时预先打开）
  const [tier,setTier]=useState<'全部'|'获奖'|'推荐'>(initialTier==='获奖'||initialTier==='推荐'?initialTier:'全部');
  const [shareOnly,setShareOnly]=useState(initialTier==='分享');
+ // 手机上只留搜索和类型横滑条；视图、档位、现场分享收进「筛选」底部面板。
+ const phone=useSheetMode();
+ const [filtersOpen,setFiltersOpen]=useState(false);
  const [query,setQuery]=useState('');
  const [form,setForm]=useState('');
  const [guide,setGuide]=useState(false);
@@ -190,10 +194,17 @@ export function CaseLibrary({role,initialTier='全部',period,onPeriod,onOpen,on
    </div>
    <div className="air-toolbar air-toolbar--lib">
     <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索成果、部门、提报人或做法" aria-label="搜索成果"/></label>
+    {phone?<button type="button" className="air-filterbtn" aria-haspopup="dialog" data-on={tier!=='全部'||shareOnly||view!=='卡片'||undefined} onClick={()=>setFiltersOpen(true)}><SlidersHorizontal size={16} strokeWidth={1.75} aria-hidden="true"/>筛选</button>:<>
     <span className="air-viewtoggle"><SegmentedControl value={view} options={['卡片','列表'] as const} onChange={setView} label="视图" renderOption={o=>o==='卡片'?<LayoutGrid size={16} strokeWidth={1.75} aria-label="卡片视图"/>:<List size={16} strokeWidth={1.75} aria-label="列表视图"/>}/></span>
     <span className="air-tierseg" data-on={tier!=='全部'||undefined}><SegmentedControl value={tier} options={['全部','获奖','推荐'] as const} onChange={setTier} label="档位"/></span>
     <button type="button" className="air-sharetoggle" aria-pressed={shareOnly} onClick={()=>setShareOnly(v=>!v)}>{shareOnly?<Check size={16} strokeWidth={1.75} aria-hidden="true"/>:<Presentation size={16} strokeWidth={1.75} aria-hidden="true"/>}只看现场分享</button>
+    </>}
    </div>
+   {phone&&filtersOpen&&<Drawer title="筛选" closeLabel="关闭筛选" className="air-filter-sheet" onClose={()=>setFiltersOpen(false)}><div className="air-filter-sheet__body">
+    <section><h3>视图</h3><span className="air-viewtoggle"><SegmentedControl value={view} options={['卡片','列表'] as const} onChange={setView} label="视图" renderOption={o=>o==='卡片'?<LayoutGrid size={16} strokeWidth={1.75} aria-label="卡片视图"/>:<List size={16} strokeWidth={1.75} aria-label="列表视图"/>}/></span></section>
+    <section><h3>档位</h3><span className="air-tierseg" data-on={tier!=='全部'||undefined}><SegmentedControl value={tier} options={['全部','获奖','推荐'] as const} onChange={setTier} label="档位"/></span></section>
+    <section><h3>现场分享</h3><button type="button" className="air-sharetoggle" aria-pressed={shareOnly} onClick={()=>setShareOnly(v=>!v)}>{shareOnly?<Check size={16} strokeWidth={1.75} aria-hidden="true"/>:<Presentation size={16} strokeWidth={1.75} aria-hidden="true"/>}只看现场分享</button></section>
+   </div></Drawer>}
    <div className="air-libactive-wrap" data-open={active.length>0||undefined} inert={active.length===0||undefined}><div className="air-libactive" aria-live="polite">
     <span className="air-libactive__label">已筛选</span>
     {active.map(([t,off])=>{const key=t.startsWith('搜索')?'搜索':t;return <button type="button" key={key} className={'air-libchip'+(leaving===key?' is-leaving':'')} onClick={()=>dropChip(key,off)} aria-label={'去掉条件：'+t}>{t}<X size={14} strokeWidth={1.75} aria-hidden="true"/></button>;})}

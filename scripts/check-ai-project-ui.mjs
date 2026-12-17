@@ -279,7 +279,8 @@ try{
     assert.ok(tableSize.scroll>tableSize.client,JSON.stringify(tableSize));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.equal(await page.locator('.work-thread__messages').evaluate(node=>getComputedStyle(node).scrollbarWidth),'none');
-    await page.getByRole('navigation',{name:'会话消息定位',exact:true}).getByRole('button').first().click();
+    assert.equal(await page.getByRole('navigation',{name:'会话消息定位',exact:true}).isVisible(),false,'phone hides the message locator rail');
+    await page.locator('.work-thread__messages').evaluate(node=>{node.scrollTop=0;});
     await page.waitForFunction(()=>document.querySelector('.work-thread__messages').scrollTop<80);
     await page.setViewportSize({width:1024,height:900});
     assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
@@ -401,18 +402,22 @@ try{
     const panelRuns=await get(`api/tasks/${first.id}/runs`);assert.equal(panelRuns.length,4);assert.equal(panelRuns.at(-1).status,'stopped');assert.equal((await get('api/tasks')).length,1);
     await page.setViewportSize({width:390,height:900});await page.screenshot({path:output+'/390-task-panel.png',fullPage:true});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await page.setViewportSize({width:390,height:480});
-    const mainScroll=page.locator('.task-panel-screen');const idleColor=await mainScroll.evaluate(node=>getComputedStyle(node).scrollbarColor);
-    await page.mouse.move(180,280);await page.mouse.wheel(0,500);await page.waitForFunction(()=>document.querySelector('.task-panel-screen').dataset.scrolling==='true');
+    // 手机上空列不再占高，一条任务的面板不足 480px；矮视口下才必然可滚
+    await page.setViewportSize({width:390,height:240});
+    const mainScroll=page.locator('.task-panel-screen');assert.ok(await mainScroll.evaluate(node=>node.scrollHeight>node.clientHeight+60),'phone task panel scrolls at this height');
+    const idleColor=await mainScroll.evaluate(node=>getComputedStyle(node).scrollbarColor);
+    await page.mouse.move(180,220);await page.mouse.wheel(0,500);await page.waitForFunction(()=>document.querySelector('.task-panel-screen').dataset.scrolling==='true');
     assert.equal(await mainScroll.evaluate(node=>getComputedStyle(node).scrollbarWidth),'thin');
     assert.notEqual(await mainScroll.evaluate(node=>getComputedStyle(node).scrollbarColor),idleColor);
     await page.waitForFunction(color=>getComputedStyle(document.querySelector('.task-panel-screen')).scrollbarColor===color,idleColor);
-    await page.getByRole('button',{name:'查看任务：H05 first work',exact:true}).click();assert.ok(await detail.evaluate(node=>Math.abs(node.getBoundingClientRect().width-Math.min(320,innerWidth-46))<1));
+    await page.setViewportSize({width:390,height:480});
+    await page.getByRole('button',{name:'查看任务：H05 first work',exact:true}).click();await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
+    assert.ok(await detail.evaluate(node=>Math.abs(node.getBoundingClientRect().width-innerWidth)<1),'phone task detail is a full-screen page');
     for(const name of ['任务信息','运行详情','本次回复'])await detail.getByLabel(name,{exact:true}).click();
     const sideScroll=detail.locator('.context-sidebar__body');await page.mouse.move(350,270);await page.mouse.wheel(0,500);await page.waitForFunction(()=>document.querySelector('.context-sidebar__body').dataset.scrolling==='true');
     assert.equal(await sideScroll.evaluate(node=>getComputedStyle(node).scrollbarWidth),'thin');
     await page.screenshot({path:output+'/390-task-context-expanded.png',fullPage:true});
-    await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();await detail.waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'返回任务列表',exact:true}).click();await detail.waitFor({state:'hidden'});
     await page.setViewportSize({width:1024,height:900});
     await page.locator('.status-attention .task-card').getByRole('button',{name:'继续处理',exact:true}).click();
     assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'');
@@ -469,18 +474,20 @@ try{
   await run('h05-mobile-navigation-draft-preservation',390,async({page,context,nav,get,origin})=>{
     assert.ok(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches));
     assert.ok(await page.locator('.sidebar-conversation-actions').first().evaluate(node=>getComputedStyle(node).opacity==='1'),'Touch conversation actions must not depend on hover');
+    assert.equal(await page.locator('.sidebar-conversation-pin').first().isVisible(),false,'phone keeps pin inside the … menu');
     const touchResponse=await context.request.post(origin+'api/conversation-submissions',{data:{title:'H05 touch context',mode:'work',content:'H05 touch context',submission_key:crypto.randomUUID()}});assert.equal(touchResponse.status(),201);const touchReceipt=await touchResponse.json();
     const touchExecution=`api/conversations/${touchReceipt.conversation.id}/messages/${touchReceipt.message.id}/execution`;assert.equal((await context.request.post(origin+touchExecution,{data:{}})).status(),200);await page.waitForFunction(async path=>(await (await fetch(path)).json())?.phase==='ended','/'+touchExecution);
     await page.reload();await nav('H05 touch context');
     const touchContext=page.getByLabel('背景信息窗口：0.2% 已用',{exact:true});await touchContext.tap();assert.equal(await page.locator('#context-window-info').isVisible(),true);await touchContext.tap();assert.equal(await page.locator('#context-window-info').isVisible(),false);
     await page.getByRole('button',{name:'打开导航',exact:true}).tap();
     const touchMenu=page.locator('.sidebar-conversation-menu').filter({has:page.getByLabel('H05 touch context会话操作',{exact:true})});
-    await touchMenu.locator('summary').tap();await touchMenu.getByRole('button',{name:'项目',exact:true}).tap();
+    await touchMenu.locator('summary').tap();await page.waitForFunction(()=>document.querySelector('.sidebar-conversation-menu[open] > div[data-sheet]')?.matches(':popover-open'));
+    await touchMenu.getByRole('button',{name:'项目',exact:true}).tap();
     const longProject=touchMenu.getByRole('button',{name:'P'.repeat(200),exact:true});
     await longProject.waitFor();
     assert.ok(await longProject.evaluate(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&node.parentElement.scrollWidth<=node.parentElement.clientWidth;}),'A long project name must fit inside the mobile submenu');
     await touchMenu.getByRole('button',{name:'返回',exact:true}).tap();
-    await touchMenu.locator('summary').tap();await page.locator('.sidebar__close').tap();
+    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.sidebar-conversation-menu[open]'));await page.locator('.sidebar__close').tap();
     await nav('H05 first work');
     let releaseOldTasks,oldTasksCaptured;
     const oldTasksGate=new Promise(resolve=>{releaseOldTasks=resolve;});const oldTasksRead=new Promise(resolve=>{oldTasksCaptured=resolve;});
@@ -610,8 +617,8 @@ try{
     assert.equal(await pinned.locator('.conversation-row').count(),1);assert.equal(await recent.locator('.conversation-row').count(),1);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();
     await actions.click();
-    // 菜单有 220ms 弹出动效，等动效结束再量位置
-    await actions.evaluate(node=>Promise.allSettled(node.parentElement.querySelector(':scope > div').getAnimations().map(animation=>animation.finished)));
+    // 菜单有 220ms 弹出动效；toggle 之后过渡才开始，所以等面板打开且不再有动效、缩放回到原值再量位置
+    await actions.evaluate(node=>new Promise(resolve=>{const panel=node.parentElement.querySelector(':scope > div'),started=performance.now();const check=()=>{if(performance.now()-started>3000||(panel.matches(':popover-open')&&!panel.getAnimations().length&&['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(panel).transform)))resolve();else requestAnimationFrame(check);};requestAnimationFrame(check);}));
     assert.ok(await actions.evaluate(node=>{const panel=node.parentElement.querySelector(':scope > div'),r=panel.getBoundingClientRect(),anchor=node.getBoundingClientRect();return panel.matches(':popover-open')&&Math.abs(r.x-anchor.left-6)<1&&r.y>=anchor.bottom&&r.right<=innerWidth&&[.2,.5,.8].every(y=>[.2,.5,.8].every(x=>panel.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));}),'Conversation menu must open below the trigger toward the right without clipping or background interception');
     await row.getByRole('button',{name:'重命名',exact:true}).click();
     await page.getByLabel('会话名称',{exact:true}).fill('H05 renamed pinned conversation');
@@ -652,7 +659,8 @@ try{
     assert.equal(await page.getByRole('dialog',{name:'项目详情',exact:true}).getByRole('button',{name:'H05 renamed pinned conversation',exact:true}).count(),0,'Archived conversations must leave project details');
     await page.getByLabel('关闭项目详情',{exact:true}).click();
     await page.getByLabel('最近列表操作',{exact:true}).click();await page.getByRole('button',{name:'已归档会话',exact:true}).click();
-    const settings=page.getByRole('dialog',{name:'系统设置',exact:true});
+    // 手机上设置窗口的标题会换成当前分类名，按元素找同一个窗口
+    await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');
     await settings.getByRole('heading',{name:'会话管理',exact:true}).waitFor();
     assert.equal(await page.getByRole('dialog',{name:'已归档会话',exact:true}).count(),0);
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('no matching synthetic conversation');
@@ -671,9 +679,14 @@ try{
     await settings.getByRole('button',{name:'恢复会话',exact:true}).click();
     await settings.getByText('暂无已归档会话',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:900});
+    // 手机上设置是两级页面：在详情里先返回分类列表再进入下一项（从桌面缩到手机时停在列表）
+    const settingsBack=async()=>{const body=settings.locator('.settings-dialog__body[data-stage]');await body.waitFor({state:'attached'});if(await body.getAttribute('data-stage')==='detail'){await settings.getByRole('button',{name:'返回设置分类',exact:true}).click();await settings.locator('.settings-dialog__body[data-stage="list"]').waitFor({state:'attached'});}};
+    await settingsBack();
     await settings.getByRole('button',{name:'常规设置',exact:true}).click();
     await settings.getByRole('slider',{name:'界面字号',exact:true}).waitFor();
+    await settingsBack();
     await settings.getByRole('button',{name:'会话管理',exact:true}).click();
+    await settings.getByText('暂无已归档会话',{exact:true}).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.screenshot({path:output+'/390-settings-archives.png',fullPage:true});await page.setViewportSize({width:1440,height:900});
     await settings.getByRole('button',{name:'关闭设置',exact:true}).click();await settings.waitFor({state:'detached'});
@@ -755,7 +768,7 @@ try{
     await page.screenshot({path:output+'/1440-task-column-scroll.png',fullPage:true});
     await page.setViewportSize({width:390,height:900});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    assert.ok(await column.evaluate(node=>node.scrollHeight>node.clientHeight));
+    // 手机上任务面板按列平铺、整页滚动，不再有列内滚动
     await page.screenshot({path:output+'/390-task-column-scroll.png',fullPage:true});await page.setViewportSize({width:1440,height:900});
     await column.evaluate(node=>node.scrollTo({top:0}));
     const pendingTasks=await get('api/tasks');const pending=pendingTasks.find(task=>task.objective===stopObjective);
@@ -851,7 +864,8 @@ try{
   },'bob');
   await run('h07-personal-project-instructions-and-memory',390,async({page,get,origin})=>{
     await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();
-    const settings=page.getByRole('dialog',{name:'系统设置',exact:true});await settings.getByRole('button',{name:'个性化',exact:true}).click();
+    // 手机上进入分类后窗口标题换成分类名，按元素找同一个窗口
+    await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');await settings.getByRole('button',{name:'个性化',exact:true}).click();
     assert.equal(await settings.getByRole('button',{name:'AI 配置',exact:true}).count(),0);
     const memory=settings.getByRole('switch',{name:'启用个人记忆',exact:true});await memory.waitFor();assert.equal(await memory.getAttribute('aria-checked'),'true');
     await memory.click();await page.waitForFunction(async()=>!(await(await fetch('/api/personalization')).json()).memory_enabled);await memory.click();await page.waitForFunction(async()=>(await(await fetch('/api/personalization')).json()).memory_enabled);
@@ -886,7 +900,8 @@ try{
     });
     await page.locator('.profile-trigger').click();
     await page.getByRole('menuitem',{name:/系统设置/}).click();
-    const settings = page.getByRole('dialog',{name:'系统设置',exact:true});
+    // 手机上进入分类后窗口标题换成分类名，按元素找同一个窗口
+    await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings = page.locator('dialog.settings-dialog');
     const ai = settings.getByRole('button',{name:'AI 配置',exact:true});
     await ai.click();
     try {

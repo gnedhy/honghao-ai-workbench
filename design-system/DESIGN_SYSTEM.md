@@ -241,13 +241,14 @@ AI 入口是唯一允许出现彩色渐变的地方：白色胶囊（`radius-ful
 | 10 | 产品名改为「AI小组」，标志改为黑金晶体标志 | 见 IMPLEMENTATION.md 第 9 节 |
 | 11 | 键盘焦点环用 `on-primary-tint`，不用琥珀 `primary`（琥珀在白底上约 1.5:1，看不清）；输入框类字段改用「边框加深到 `outline` + `shadow-field-ring`」，鼠标点入也显示 | `outline: 2px solid rgb(var(--c-on-primary-tint))` |
 | 12 | 菜单与下拉面板圆角统一 12px（含原 14px 的上传加号菜单） | `var(--radius-md)` |
-| 13 | 手机触控区保留 44px，看得见的控件仍按 28/32/40px | 用透明扩展点击区，不放大控件本身 |
+| 13 | 触屏设备可点区域至少 44px，看得见的控件仍按 28/32/40px（2026-12-16 扩到所有触屏设备） | `@media (pointer: coarse)` 下用透明内边距或伪元素扩展点击区，不放大控件本身 |
 | 14 | 开关开启态用深色 `on-surface`（照参考页 `5.html`），轨道只用一档尺寸 | 见 COMPONENTS.md「Switch」 |
 | 15 | 项目颜色（蓝、绿、琥珀、紫、玫红、岩灰六种）是用户保存的数据色，不受「无蓝色」限制 | 列为例外，见 IMPLEMENTATION.md 第 7 节 |
 | 16 | 任务状态按含义归入四类状态色 | 见 COMPONENTS.md「Badge」 |
 | 17 | 分段控件、单选、按钮保留各自现有的无障碍语义，只换外观 | 见 COMPONENTS.md「SegmentedControl」 |
 | 18 | 画布改为纯白，中性色换为 Zinc（去蓝调）；表面四层、文字四级、边框三级 | 见上文「颜色」，2026-12-15 |
 | 19 | 导航选中与悬停用墨色叠加（7% / 4.5%），不用琥珀 | `.nav-row.is-active` 等，见 COMPONENTS.md「NavItem」 |
+| 20 | 手机上下拉菜单改为底部面板，面板里每项至少 48px，左图标、右勾选（2026-12-16） | `WorkbenchOptionMenu` 在 `useSheetMode()` 下渲染 `[data-sheet]`，见 IMPLEMENTATION.md 第 5 节 |
 | 20 | 控件的值和状态一律墨色，包括滑轨已填部分 | 界面字号、推理强度滑轨 |
 | 21 | 新增说明色 `info`、AI 色 `ai`、状态浅边 `*-border`、图表色板 `chart-*` | tokens.json |
 | 22 | 品牌金只在深色荣誉表面与深色图表标注，装饰按设计稿保留，不按「一个焦点」收敛 | 用户 2026-12-15 看过收敛版后决定恢复 |

@@ -27,14 +27,15 @@ export function BoardColumn({group:{id,label},tasks,project,...actions}:Props) {
   </section>;
 }
 
-function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConversation}:Omit<Props,'group'|'tasks'|'project'>&{task:TaskItem;projectName:string}) {
+/** 手机任务列表复用同一张卡片；列表里没有列标题，所以状态始终显示（showStatus）。 */
+export function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpenConversation,showStatus=false}:Omit<Props,'group'|'tasks'|'project'>&{task:TaskItem;projectName:string;showStatus?:boolean}) {
   const readonly=task.owner_id!==ownerId;
   const action=(label:string,Icon:typeof Eye,click:()=>void,disabled=false)=><button type="button" onClick={click} disabled={disabled}><Icon size={14} strokeWidth={1.75}/>{label}</button>;
   const inspect=(label:string,Icon:typeof Eye,kind?:TaskDetailAction,disabled=false)=>action(label,Icon,()=>onOpenTask(task,kind),disabled);
   const resume=(label:string,Icon=MessageCircle)=>action(label,Icon,()=>onOpenConversation(task),!chatEnabled);
   return <article className={`task-card status-${task.status}`}>
     <button className="task-card-open" type="button" aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onOpenTask(task)}>
-      <div className="card-topline">{!columnStatuses.has(task.status)&&<span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span>}</div>
+      <div className="card-topline">{(showStatus||!columnStatuses.has(task.status))&&<span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span>}</div>
       <h3>{task.title??task.objective}</h3>{(task.progress_label||(task.title&&task.title!==task.objective))&&<p className="task-card-body">{task.progress_label??task.objective}</p>}<div className="task-card-meta"><span className="ui-meta-tag task-card-project" data-empty={!task.project_id||undefined} title={projectName}><Folder size={14} strokeWidth={1.75} aria-hidden="true"/><span>{projectName}</span></span>{readonly&&<span className="ui-meta-tag" title="历史只读"><Lock size={14} strokeWidth={1.75} aria-hidden="true"/><span>只读</span></span>}<span className="ui-meta-tag task-card-date"><CalendarDays size={14} strokeWidth={1.75} aria-hidden="true"/><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></span></div>
     </button>
     <footer>

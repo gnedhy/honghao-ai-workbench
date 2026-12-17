@@ -126,24 +126,26 @@ export function useUnloadGuard(dirty: boolean, busy?: {current: boolean}) {
   }, [dirty, busy]);
 }
 
-export function exitTransitionDuration() {
+export function exitTransitionDuration(token = "--motion-exit") {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
-  const value = getComputedStyle(document.documentElement).getPropertyValue("--motion-exit").trim();
+  const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
   // Production CSS may shorten 140ms to .14s.
   const duration = parseFloat(value);
   return Number.isFinite(duration) ? duration * (value.endsWith("s") && !value.endsWith("ms") ? 1000 : 1) : 140;
 }
 
-export function useExitTransition(onClosed: () => void) {
+export function useExitTransition(onClosed: () => void, durationToken = "--motion-exit") {
   const [closing, setClosing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const callback = useRef(onClosed);
   callback.current = onClosed;
+  const token = useRef(durationToken);
+  token.current = durationToken;
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
   const close = () => {
     if (timer.current !== null) return;
     setClosing(true);
-    timer.current = setTimeout(() => callback.current(), exitTransitionDuration());
+    timer.current = setTimeout(() => callback.current(), exitTransitionDuration(token.current));
   };
   return { closing, close };
 }

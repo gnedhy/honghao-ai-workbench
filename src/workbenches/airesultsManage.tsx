@@ -1,8 +1,9 @@
 // 提报管理：期次列表、本期分析、待跟进催报、评审结果分析、提报二维码、期次设置。数据全部来自 airesultsData。
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {CalendarCheck,CalendarDays,Check,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,CircleAlert,Clock,Download,FileUp,Inbox,PenLine,Plus,Presentation,QrCode,Search,Send,Settings,X,type LucideIcon} from 'lucide-react';
+import {CalendarCheck,CalendarDays,Check,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,CircleAlert,Clock,Download,MoreHorizontal,FileUp,Inbox,PenLine,Plus,Presentation,QrCode,Search,Send,Settings,X,type LucideIcon} from 'lucide-react';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {Drawer} from '../components/Drawer';
+import {useSheetMode} from '../components/sheet';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {LedgerPagination} from '../components/LedgerPagination';
 import {EmptyState,FormFooter} from '../components/WorkbenchLayout';
@@ -231,6 +232,7 @@ export function ResultAnalysis({period}:{period:AirPeriod}){
 /* ---------- 提报管理 ---------- */
 const PAGE=10;
 export function ManagePage(){
+ const phone=useSheetMode();
  const air=useAir(), periods=air.periods, level=air.level;
  const [picked,setPicked]=useState<string|null>(null);
  const [status,setStatus]=useState('全部');
@@ -271,22 +273,28 @@ export function ManagePage(){
   :period.stage==='reviewing'?<span className="air-status air-status--review">评审中</span>:<span className="air-status air-status--ok">已公布结果</span>;
  const stats:[string,number,string][]=published?[['提报',sub.length,'项'],['提报人',new Set(sub.map(r=>r.owner_user_id??r.owner_name)).size,'人'],['部门',new Set(sub.map(r=>r.owner_department)).size,'个'],['获奖',wonN,'项']]
   :[['已提交',sub.length,'项'],['提报人',new Set(sub.map(r=>r.owner_user_id??r.owner_name)).size,'人'],['部门',new Set(sub.map(r=>r.owner_department)).size,'个'],['草稿',all.length-sub.length,'项']];
+ // 手机上期次设置、二维码、导出、附件包收进「…」底部面板，页面只留期次、统计、搜索和状态。
+ const download=(file:'export.xlsx'|'attachments.zip')=>{const link=document.createElement('a');link.href=exportUrl(period.id,file);link.download='';link.click();};
  return <div className="air-page air-mgr-page">
   <div className="air-toolbar">
    {periods.length<=3?<SegmentedControl value={period.id} options={periods.map(p=>p.id)} onChange={switchPeriod} label="期次" renderOption={id=>periods.find(p=>p.id===id)?.label??id}/>
     :<span className="air-select-wrap"><WorkbenchOptionMenu className="air-select" label="期次" value={period.id} options={periods.map(p=>({value:p.id,label:`${pName(p.id)} · ${stageName(p.stage)}`}))} onSelect={switchPeriod} display={pName(period.id)}/></span>}
    {pill}
    <span className="air-toolbar__spacer"/>
+   {phone?<WorkbenchOptionMenu className="air-mgr-more" label="提报管理操作" value="" display={<MoreHorizontal size={18} strokeWidth={1.75} aria-label="更多操作"/>}
+     options={[{value:'settings',label:'期次设置',icon:<Settings size={16} strokeWidth={1.75}/>},{value:'qr',label:'提报二维码',icon:<QrCode size={16} strokeWidth={1.75}/>},
+      {value:'export',label:'导出 Excel',icon:<Download size={16} strokeWidth={1.75}/>},{value:'attachments',label:'下载附件包',icon:<Download size={16} strokeWidth={1.75}/>}]}
+     onSelect={value=>{if(value==='settings')setSettings(true);else if(value==='qr')setQr(true);else download(value==='export'?'export.xlsx':'attachments.zip');}}/>:<>
    <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={()=>setSettings(true)}><Settings size={16} strokeWidth={1.75}/>期次设置</button>
-   <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={()=>setQr(true)}><QrCode size={16} strokeWidth={1.75}/>提报二维码</button>
+   <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={()=>setQr(true)}><QrCode size={16} strokeWidth={1.75}/>提报二维码</button></>}
   </div>
   <div className="air-stats">{stats.map(([l,v,u])=><div key={l} className="air-stat"><span>{l}</span><strong className="num">{list.data?v:'—'}</strong><small>{u}</small></div>)}</div>
   <div className="air-toolbar">
    <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}} placeholder="搜索成果、提报人或编号" aria-label="搜索提报"/></label>
    <SegmentedControl key={period.id+String(published)} value={status as never} options={statusOpts} onChange={(v:string)=>{setStatus(v);setPage(1);}} label="状态"/>
    <span className="air-toolbar__spacer"/>
-   <a className="secondary-button" href={exportUrl(period.id,'export.xlsx')} download><Download size={16} strokeWidth={1.75}/>导出 Excel</a>
-   <a className="secondary-button" href={exportUrl(period.id,'attachments.zip')} download><Download size={16} strokeWidth={1.75}/>下载附件包</a>
+   {!phone&&<><a className="secondary-button" href={exportUrl(period.id,'export.xlsx')} download><Download size={16} strokeWidth={1.75}/>导出 Excel</a>
+   <a className="secondary-button" href={exportUrl(period.id,'attachments.zip')} download><Download size={16} strokeWidth={1.75}/>下载附件包</a></>}
   </div>
   {list.error&&<Notice>{list.error}</Notice>}
   <div className="air-table-frame"><table className="air-table"><thead><tr><th>编号</th><th>成果名称</th><th>部门</th><th>提报人</th><th>成果类型</th><th className="num">附件</th><th>{published?'总分':'提交时间'}</th><th>{published?'评审结果':'状态'}</th></tr></thead>

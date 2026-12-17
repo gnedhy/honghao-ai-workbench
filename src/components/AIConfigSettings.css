@@ -80,7 +80,7 @@
 .ai-config__saved{display:flex;align-items:center;gap:var(--space-1_5);color:rgb(var(--c-on-success-container));}
 .ai-config__error{color:rgb(var(--c-on-warning-container));}
 .ai-config__error>.secondary-button{margin-left:var(--space-3);}
-@media(max-width:760px){.settings-dialog__body article.settings-ai-content{padding-bottom:0;}
+@media(max-width:767px){.settings-dialog__body article.settings-ai-content{padding-bottom:0;}
 .ai-config__tabs{margin:var(--space-2) 0 var(--space-4);}
 .ai-config__card{padding:var(--space-3_5) var(--space-3);}
 .ai-config__fields{grid-template-columns:repeat(2,minmax(0,1fr));}
@@ -101,7 +101,7 @@
 .ai-config__user-row{flex-wrap:wrap;gap:var(--space-3);}
 .ai-config__user-row>.ai-config__field{width:100%;padding-left:var(--space-7);}
 .ai-config__user-row>.ai-config__tag{font:var(--type-caption);}}
-@media (max-width: 760px), (pointer: coarse) {
+@media (max-width: 767px), (pointer: coarse) {
   :is(.ai-config__tabs [role=tab],
       .ai-config__user-select,
       .ai-config__text-action,
@@ -111,7 +111,7 @@
     &::before { content: ""; position: absolute; inset: calc(-1 * var(--space-1_5)) 0; }
   }
 }
-@media (max-width: 760px), (pointer: coarse) {
+@media (max-width: 767px), (pointer: coarse) {
   .ai-config__field input { border-block: var(--space-1_5) solid transparent; min-height: calc(var(--control-md) + 2 * var(--space-1_5)); background-clip: padding-box; }
 }
 /* 模型名前带品牌图标；服务商用小标签，标签里带接入状态：已配置只亮绿点，未配置为灰点加文字 */

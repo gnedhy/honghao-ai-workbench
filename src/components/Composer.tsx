@@ -69,7 +69,7 @@ function GrowingDraft({skillDraft,value,onChange,onSubmit,label,placeholder,read
     {!rich&&field(false)}
   </div>
   {(chat?probe.height>1:height>72)&&<button type="button" className="icon-button draft-expand" aria-label="展开编辑" data-tooltip="展开编辑" onClick={()=>setEditing(true)}><LibraryIcon name="expand" size={16}/></button>}
-  {editing&&<Drawer title="编辑草稿" className="draft-editor" closeIcon="shrink" closeLabel="收起编辑" restoreFocus={()=>inline.current} onClose={()=>setEditing(false)}>
+  {editing&&<Drawer title="编辑草稿" className="draft-editor" mobileSheet={false} closeIcon="shrink" closeLabel="收起编辑" restoreFocus={()=>inline.current} onClose={()=>setEditing(false)}>
     {field(true)}
     <small data-near={length>=maxLength*.9||undefined}>{length.toLocaleString()} / {maxLength.toLocaleString()}</small>
   </Drawer>}</>;

@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
 import {Drawer} from './Drawer';
+import {useSheetMode, useSwipeClose} from './sheet';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
 import { AIRESULTS_PAGE_LABELS, type AiresultsPage, type Conversation, type CurrentUser, type ModuleVisibility, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchStatus } from "../types";
@@ -109,7 +110,7 @@ export function Sidebar({
   const navigationFocus=useRef<HTMLElement|null>(null);
   useEffect(()=>{
     const node=navigation.current;if(!node)return;
-    const media=window.matchMedia('(max-width: 760px)');
+    const media=window.matchMedia('(max-width: 767px)');
     if(mobileOpen&&media.matches)navigationFocus.current=document.activeElement as HTMLElement;
     const update=()=>{
       if(!media.matches&&mobileOpen)onMobileClose();
@@ -184,6 +185,8 @@ export function Sidebar({
   }));
   const filterMenu=<WorkbenchOptionMenu side="right" label="会话筛选" value={recentFilter} display={<ListFilter size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'all',label:'全部'},{value:'chat',label:'聊天'},{value:'work',label:'工作'}]} onSelect={setRecentFilter}/>;
 
+  const phone=useSheetMode();
+  const swipe=useSwipeClose(phone&&mobileOpen,onMobileClose);
   const conversationRow=(row:Conversation,project=false)=>{
     const active=!skillsOpen&&!fileLibraryOpen&&activeSection==='chat'&&selectedConversationId===row.id&&selectedInProject===project;
     const targets=row.project_id?[...projectOptions,{value:'remove-project',label:'移出当前项目',icon:<LogOut size={14}/>}]:projectOptions;
@@ -208,7 +211,7 @@ export function Sidebar({
   return (
     <>
       <button className="sidebar-backdrop" type="button" aria-hidden={!mobileOpen} tabIndex={-1} aria-label="关闭导航" onClick={onMobileClose} />
-      <aside ref={navigation} className={mobileOpen ? "sidebar is-mobile-open" : "sidebar"}>
+      <aside ref={navigation} className={mobileOpen ? "sidebar is-mobile-open" : "sidebar"} {...swipe}>
         <div className="sidebar__brand">
           <div className="brand-button">
             <BrandMark />

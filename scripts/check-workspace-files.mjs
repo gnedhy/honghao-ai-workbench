@@ -19,10 +19,11 @@ try{
    const recordMotion=async(name,selector,action,direction)=>{
      await page.evaluate(selector=>{
        window.__fileMotion=[];window.__fileMotionDone=false;const start=performance.now();
-       const sample=()=>{const node=document.querySelector(selector);if(node){const style=getComputedStyle(node);window.__fileMotion.push({time:performance.now()-start,opacity:Number(style.opacity),rendered:style.display!=='none'&&style.contentVisibility!=='hidden',animations:node.getAnimations().length,menuVisible:[...document.querySelectorAll('.workspace-file-menu>div')].some(menu=>menu.matches(':popover-open')&&Number(getComputedStyle(menu).opacity)>0)});}if(performance.now()-start<400)requestAnimationFrame(sample);else window.__fileMotionDone=true;};requestAnimationFrame(sample);
+       const sample=()=>{const node=document.querySelector(selector);if(node){const style=getComputedStyle(node);const shift=style.transform==='none'?0:Math.abs(new DOMMatrixReadOnly(style.transform).m42),height=node.getBoundingClientRect().height||1;window.__fileMotion.push({time:performance.now()-start,opacity:Math.min(Number(style.opacity),1-Math.min(1,shift/height)),rendered:style.display!=='none'&&style.contentVisibility!=='hidden',animations:node.getAnimations().length,menuVisible:[...document.querySelectorAll('.workspace-file-menu>div')].some(menu=>menu.matches(':popover-open')&&Number(getComputedStyle(menu).opacity)>0)});}if(performance.now()-start<400)requestAnimationFrame(sample);else window.__fileMotionDone=true;};requestAnimationFrame(sample);
      },selector);
      await action();await page.waitForFunction(()=>window.__fileMotionDone);
      const frames=await page.evaluate(()=>window.__fileMotion);writeFileSync(`${output}/${width}-${name}-frames.json`,JSON.stringify(frames));
+     // opacity 记的是可见进度：淡入淡出取透明度，手机底部面板取滑入的位移比例
      const moving=frames.filter(frame=>frame.opacity>0&&frame.opacity<1&&frame.rendered);
      assert.ok(moving.length>=2,`${name} has real intermediate painted frames`);
      assert.ok(moving.some(frame=>frame.animations>0),`${name} runs a browser animation`);
@@ -41,17 +42,27 @@ try{
    const checkMenu=async()=>{
      await page.waitForFunction(()=>document.querySelector('.workspace-file-menu>div')?.matches(':popover-open'));
      await menu.getByRole('button',{name:'上传文件',exact:true}).waitFor();
+     await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
      assert.equal(await page.locator('.app-shell').evaluate(el=>el.scrollLeft),0,'opening the menu never scrolls the shell');
      const rect=await menu.boundingBox(),frame=await composer.boundingBox(),button=await menu.locator('button[data-option]').first().boundingBox();
-     assert.equal(await menu.evaluate(node=>getComputedStyle(node).borderRadius),'12px');
-     assert.equal(await menu.locator('button[data-option]').first().evaluate(node=>getComputedStyle(node).borderRadius),'8px');
-     if(await menu.locator('button[data-option]').count()===1)assert.ok(Math.abs((button.y-rect.y)-(rect.y+rect.height-button.y-button.height))<1,'upload option has equal top and bottom insets');
-     assert.ok(Math.abs(rect.width-frame.width)<1,'add menu matches composer width');
-     assert.ok(Math.abs(rect.x-Math.max(8,Math.min(frame.x,width-rect.width-8)))<1,'upload popup aligns with composer edge');
-     assert.ok(Math.abs(rect.y-frame.y-frame.height-8)<1||Math.abs(frame.y-rect.y-rect.height-8)<1,'upload popup sits 8px outside composer');
-     assert.ok(rect.y>=8&&rect.x>=8&&rect.x+rect.width<=width-8&&rect.y+rect.height<=page.viewportSize().height-8,'upload popup stays in viewport '+JSON.stringify({rect,frame,width,vh:page.viewportSize().height}));
-     const hit=width===390?await menu.locator('button[data-option]').first().evaluate(node=>node.getBoundingClientRect().height-2*parseFloat(getComputedStyle(node,'::after').top)):button.height;
-     assert.ok(hit>=(width===390?44:32),'add menu option touch target');
+     const sheet=await menu.evaluate(node=>node.hasAttribute('data-sheet'));
+     assert.equal(sheet,width===390,'phone add menu opens as a bottom sheet');
+     if(sheet){
+      const vh=page.viewportSize().height;
+      assert.equal(await menu.evaluate(node=>getComputedStyle(node).borderRadius),'16px 16px 0px 0px');
+      assert.ok(Math.abs(rect.x)<1&&Math.abs(rect.width-width)<1&&Math.abs(rect.y+rect.height-vh)<1,'bottom sheet spans the viewport bottom '+JSON.stringify({rect,width,vh}));
+      assert.ok(button.height>=48,'sheet menu option is at least 48px');
+     }else{
+      assert.equal(await menu.evaluate(node=>getComputedStyle(node).borderRadius),'12px');
+      assert.equal(await menu.locator('button[data-option]').first().evaluate(node=>getComputedStyle(node).borderRadius),'8px');
+      if(await menu.locator('button[data-option]').count()===1)assert.ok(Math.abs((button.y-rect.y)-(rect.y+rect.height-button.y-button.height))<1,'upload option has equal top and bottom insets');
+      assert.ok(Math.abs(rect.width-frame.width)<1,'add menu matches composer width');
+      assert.ok(Math.abs(rect.x-Math.max(8,Math.min(frame.x,width-rect.width-8)))<1,'upload popup aligns with composer edge');
+      assert.ok(Math.abs(rect.y-frame.y-frame.height-8)<1||Math.abs(frame.y-rect.y-rect.height-8)<1,'upload popup sits 8px outside composer');
+      assert.ok(rect.y>=8&&rect.x>=8&&rect.x+rect.width<=width-8&&rect.y+rect.height<=page.viewportSize().height-8,'upload popup stays in viewport '+JSON.stringify({rect,frame,width,vh:page.viewportSize().height}));
+      const hit=width===390?await menu.locator('button[data-option]').first().evaluate(node=>node.getBoundingClientRect().height-2*parseFloat(getComputedStyle(node,'::after').top)):button.height;
+      assert.ok(hit>=(width===390?44:32),'add menu option touch target');
+     }
      const rows=await menu.locator('button[data-option]').evaluateAll(nodes=>nodes.map(node=>({top:node.getBoundingClientRect().top,bottom:node.getBoundingClientRect().bottom,x:node.querySelector('.workbench-option-label>span').getBoundingClientRect().x})));
      if(rows.length===3){assert.equal(rows[1].top-rows[0].bottom,rows[2].top-rows[1].bottom,'all add menu row gaps match');assert.ok(rows.every(row=>row.x===rows[0].x),'all add menu labels align');}
 
@@ -80,14 +91,14 @@ try{
    }
    await page.goto(origin);await page.locator('.sidebar__brand').waitFor();await nav();
    const primary=await page.locator('.primary-nav button').allTextContents();assert.deepEqual(primary.slice(0,4),['新聊天','插件','资料库','任务面板']);
-   await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
+   await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
    const composer=page.locator('.composer'),position=await composer.boundingBox();
    await recordMotion('chat-menu-enter','.workspace-file-menu>div',()=>add.click(),'enter');assert.equal(await dialog.count(),0,'plus opens a menu');
    const menu=page.locator('.workspace-file-menu > div');assert.deepEqual(await menu.locator('button[data-option]').allTextContents(),['上传文件']);
    assert.deepEqual(await composer.boundingBox(),position);
    assert.ok(await menu.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;}));
    await checkMenu();await page.screenshot({path:`${output}/${width}-chat-menu.png`});
-   await add.click();await menu.waitFor({state:'hidden'});
+   await (width===390?page.keyboard.press('Escape'):add.click());await menu.waitFor({state:'hidden'});
    assert.equal(await menu.evaluate(node=>getComputedStyle(node).display),'none','native dismissal removes the menu immediately');
    await add.click();await checkMenu();
    await page.keyboard.press('ArrowDown');assert.equal(await menu.getByRole('button',{name:'上传文件',exact:true}).evaluate(el=>el===document.activeElement),true);
@@ -95,7 +106,7 @@ try{
    await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});assert.equal(await add.evaluate(el=>el===document.activeElement),true);assert.equal(await menu.isVisible(),false);
    await page.emulateMedia({reducedMotion:'reduce'});await add.click();await checkMenu();
    assert.ok(Number.parseFloat(await menu.evaluate(el=>getComputedStyle(el).transitionDuration))<=.00001,'reduced motion skips menu animation');
-   await add.click();await menu.waitFor({state:'hidden'});await page.emulateMedia({reducedMotion:'no-preference'});
+   await (width===390?page.keyboard.press('Escape'):add.click());await menu.waitFor({state:'hidden'});await page.emulateMedia({reducedMotion:'no-preference'});
    let creates=0;page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/ai-files/uploads'))creates++;});
    // 输入框的「上传文件」直接打开系统选文件，选好即上传，不再经过上传窗口；上传窗口只在资料库里用
    {const chooser=page.waitForEvent('filechooser');await add.click();await menu.getByRole('button',{name:'上传文件',exact:true}).click();await (await chooser).setFiles([]);assert.equal(await dialog.count(),0,'composer upload skips the dialog');}
@@ -103,9 +114,11 @@ try{
    await recordMotion('dialog-enter','dialog.workspace-file-dialog[open]',openLibraryUpload,'enter');
    await dialog.getByRole('button',{name:'选择文件',exact:true}).waitFor({state:'visible'});
    await page.waitForFunction(()=>!document.querySelector('.workspace-file-drop').disabled);
-   const motion=await dialog.evaluate(node=>({properties:getComputedStyle(node).transitionProperty,duration:getComputedStyle(node).transitionDuration}));
-   assert.equal(motion.properties,'opacity, transform');assert.ok(motion.duration.split(',').every(value=>Number.parseFloat(value)>0&&Number.parseFloat(value)<.3));
-   await dialog.evaluate(node=>Promise.allSettled(node.getAnimations().filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished)));
+   const motion=await dialog.evaluate(node=>({sheet:node.hasAttribute('data-sheet'),properties:getComputedStyle(node).transitionProperty,duration:getComputedStyle(node).transitionDuration}));
+   // 手机上上传窗口是底部面板，从下滑入（300ms）；桌面是居中弹窗，淡入加轻微位移
+   assert.equal(motion.sheet,width===390,'phone upload dialog is a bottom sheet');
+   assert.equal(motion.properties,motion.sheet?'transform, translate':'opacity, transform');assert.ok(motion.duration.split(',').every(value=>Number.parseFloat(value)>0&&(motion.sheet?Number.parseFloat(value)<=.3:Number.parseFloat(value)<.3)));
+   await dialog.evaluate(node=>Promise.race([Promise.allSettled(node.getAnimations().filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished)),new Promise(r=>setTimeout(r,1500))]));
    await recordMotion('dialog-exit','dialog.workspace-file-dialog[open]',()=>dialog.getByRole('button',{name:'关闭详情',exact:true}).click(),'exit');
    await page.emulateMedia({reducedMotion:'reduce'});
    await openLibraryUpload();
@@ -143,7 +156,10 @@ try{
    const invalidChooser=page.waitForEvent('filechooser');await dialog.getByRole('button',{name:'选择文件',exact:true}).click();
    await (await invalidChooser).setFiles({name:'unsupported.exe',mimeType:'application/octet-stream',buffer:Buffer.from('synthetic')});
    await dialog.getByText('unsupported.exe：格式不支持或文件过大。',{exact:true}).waitFor();assert.equal(creates,0);
-   const geometry=await dialog.boundingBox();assert.ok(Math.abs(geometry.x+geometry.width/2-width/2)<2&&Math.abs(geometry.y+geometry.height/2-450)<2);
+   // 桌面上传窗口居中；手机是贴底的整宽底部面板
+   const geometry=await dialog.boundingBox(),viewport=page.viewportSize();
+   if(width===390)assert.ok(Math.abs(geometry.x)<1&&Math.abs(geometry.width-viewport.width)<1&&Math.abs(geometry.y+geometry.height-viewport.height)<1,'phone upload sheet sits flush at the bottom '+JSON.stringify(geometry));
+   else assert.ok(Math.abs(geometry.x+geometry.width/2-width/2)<2&&Math.abs(geometry.y+geometry.height/2-450)<2);
    await drag('dragenter');
    // Directory entries arrive in multiple readEntries batches, like a real dropped folder.
    await dialog.locator('.workspace-file-drop').evaluate((node,width)=>{
@@ -241,14 +257,21 @@ try{
    await presets.nth(1).click();assert.equal(await draftText('输入工作要求'),secondPrompt.trim(),'another preset replaces the untouched previous one');
    await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('');
    const projectMenu=page.locator('.composer__project-picker > div');await page.getByLabel('选择项目',{exact:true}).click();
-   const placeholder=projectMenu.getByRole('button',{name:'暂无可选项目',exact:true});await placeholder.waitFor();await projectMenu.evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));assert.equal(await placeholder.isDisabled(),true);assert.equal(await placeholder.getAttribute('aria-pressed'),'false');assert.equal(await placeholder.locator('svg').count(),0);
+   const placeholder=projectMenu.getByRole('button',{name:'暂无可选项目',exact:true});await placeholder.waitFor();await projectMenu.evaluate(node=>Promise.race([Promise.allSettled(node.getAnimations().map(animation=>animation.finished)),new Promise(r=>setTimeout(r,1500))]));assert.equal(await placeholder.isDisabled(),true);assert.equal(await placeholder.getAttribute('aria-pressed'),'false');assert.equal(await placeholder.locator('svg').count(),0);
    const projectBounds=await projectMenu.boundingBox(),optionBounds=await placeholder.boundingBox(),frame=await page.locator('.composer__project-picker').boundingBox();
+   if(await projectMenu.evaluate(node=>node.hasAttribute('data-sheet'))){
+    // 手机上项目选择是底部面板：整宽贴底，选项至少 48px
+    const viewport=page.viewportSize();assert.equal(width,390,'only phone uses the project sheet');
+    assert.ok(Math.abs(projectBounds.x)<1&&Math.abs(projectBounds.width-viewport.width)<1&&Math.abs(projectBounds.y+projectBounds.height-viewport.height)<1,'project sheet sits flush at the bottom '+JSON.stringify(projectBounds));
+    assert.ok(optionBounds.height>=48,'project sheet option is at least 48px');
+   }else{
    assert.ok(Math.abs(optionBounds.y-projectBounds.y-(projectBounds.y+projectBounds.height-optionBounds.y-optionBounds.height))<1);
    assert.ok(Math.abs(projectBounds.x-Math.max(8,Math.min(frame.x,width-projectBounds.width-8)))<1,'project menu aligns with picker, kept 8px inside the viewport '+JSON.stringify({projectBounds,frame}));assert.ok(Math.abs(projectBounds.y-frame.y-frame.height-8)<1||Math.abs(frame.y-projectBounds.y-projectBounds.height-8)<1);
+   }
    await page.screenshot({path:`${output}/${width}-project-menu.png`});await page.keyboard.press('Escape');
    await recordMotion('work-menu-enter','.workspace-file-menu>div',()=>add.click(),'enter');assert.equal(await dialog.count(),0);await checkMenu();await page.screenshot({path:`${output}/${width}-work-menu.png`});
    // 等菜单弹出、侧栏收起等动效结束，再记录输入框的基准位置
-   await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
+   await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
    const beforeMode=await composer.boundingBox();
    // 打开菜单不应让任何一层横向滚动（滚动会让整个输入区左右错位）
    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.scrollLeft>0).map(e=>e.className+':'+e.scrollLeft)),[],'opening menus never scrolls any layer sideways '+JSON.stringify(beforeMode));

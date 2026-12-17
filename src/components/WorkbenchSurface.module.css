@@ -259,7 +259,7 @@
 .ledgerTaskCounts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ledgerTaskCounts button { position: relative; min-height: var(--control-sm); padding: var(--space-0_5) var(--space-2); border-radius: var(--radius-full); color: rgb(var(--c-on-surface-variant)); background: rgb(var(--c-surface-container)); font: var(--type-label-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
 .ledgerTaskCounts button:hover { background: rgb(var(--c-surface-container-high)); }
-@media (max-width: 760px), (pointer: coarse) {
+@media (max-width: 767px), (pointer: coarse) {
   .ledgerTaskCounts { row-gap: var(--space-4); }
   .ledgerTaskCounts button::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2)) 0; }
 }
@@ -389,12 +389,12 @@ dialog.materialCreate > header { display: flex; align-items: center; justify-con
   .materialCreate footer > span { flex-basis: 100%; }
   .materialCreate input:not([type="checkbox"]), .materialCreate select { font: var(--type-title-md); }
 }
-@media (max-width: 760px) { .ledgerEditBar label { width: 100%; } }
+@media (max-width: 767px) { .ledgerEditBar label { width: 100%; } }
 .decisionTable :is(th, td)[data-column="draft_price"] { text-align: center; }
 .decisionTable tr[data-awaiting-publish] > td { background: rgb(var(--c-primary-tint)); }
 .decisionTable td[data-column="draft_price"] { color: rgb(var(--c-on-surface)); }
 .ledgerUpdate button:focus-visible:where(html:not([data-input-modality="pointer"]) *), .ledgerSchedule button:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: 2px; }
-@media (max-width: 760px), (max-height: 650px) {
+@media (max-width: 767px), (max-height: 650px) {
   .ledgerPage { overflow: auto; }
   .ledgerPage .ledgerSection { flex: none; overflow: visible; }
   .ledgerPage .ledgerTableWrap { flex: none; max-height: 65dvh; min-height: 180px; }
@@ -460,6 +460,26 @@ html:not([data-input-modality="pointer"]) .columnMenu > div, html:not([data-inpu
 .columnMenu > div label:hover { background: rgb(var(--c-on-surface) / .045); }
 .columnMenu summary em { display: inline-flex; min-width: 17px; height: 17px; align-items: center; justify-content: center; border-radius: var(--radius-default); color: rgb(var(--c-inverse-on-surface)); background: rgb(var(--c-outline)); font: var(--type-caption); font-style: normal; }
 .personMenu > div, .filterMenu > div { width: 148px; padding: var(--space-1); gap: 0; max-height: min(480px, 65dvh); overflow-y: auto; }
+/* 手机宽度：菜单改为底部面板（Tone mobileSheet）。顶部拖拽条可下拉关闭，选项 48px，底部留安全区。 */
+.sheetGrip { display: none; }
+@media (max-width: 767px) {
+  .columnMenu > div[data-sheet][popover] {
+    inset: auto 0 0; z-index: 40; width: auto; max-width: none; max-height: calc(100dvh - var(--safe-top) - var(--space-8) - var(--space-4));
+    padding: 0 var(--space-3) max(var(--space-4), var(--safe-bottom)); overflow-y: auto; overscroll-behavior: contain;
+    border-width: 1px 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; transform-origin: bottom center;
+  }
+  .columnMenu > div[data-sheet]:popover-open { opacity: 1; transform: none; transition: transform var(--motion-sheet) var(--ease-drawer), translate var(--motion-sheet) var(--ease-drawer), display var(--motion-sheet) allow-discrete, overlay var(--motion-sheet) allow-discrete; }
+  .columnMenu > div[data-sheet][popover]:not(:popover-open) { opacity: 1; transform: translateY(100%); transition: transform var(--motion-sheet-exit) var(--ease-drawer), display var(--motion-sheet-exit) allow-discrete, overlay var(--motion-sheet-exit) allow-discrete; }
+  @starting-style { .columnMenu > div[data-sheet]:popover-open { opacity: 1; transform: translateY(100%); } }
+  .columnMenu > div[data-sheet]::backdrop { background: var(--scrim-light); opacity: 1; transition: opacity var(--motion-sheet) var(--ease-out), display var(--motion-sheet) allow-discrete, overlay var(--motion-sheet) allow-discrete; }
+  .columnMenu > div[data-sheet]:not(:popover-open)::backdrop { opacity: 0; transition-duration: var(--motion-sheet-exit); }
+  @starting-style { .columnMenu > div[data-sheet]:popover-open::backdrop { opacity: 0; } }
+  .sheetGrip { position: sticky; top: 0; z-index: 1; display: grid; justify-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-3)) var(--space-1); padding: var(--space-2) var(--space-6) var(--space-2); background: inherit; touch-action: none; cursor: grab; }
+  .sheetGrip > span { width: calc(var(--space-8) + var(--space-2)); height: var(--space-1); border-radius: var(--radius-full); background: rgb(var(--c-outline-variant)); }
+  .sheetGrip > strong { justify-self: start; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
+  .columnMenu > div[data-sheet] > button, .columnMenu > div[data-sheet] .optionRow > button:first-child { min-height: var(--sheet-item-h); padding-inline: var(--space-3); font: var(--type-body-md); }
+  .columnMenu > div[data-sheet] .workbench-option-description { font: var(--type-body-sm); }
+}
 .displayMenu > div { display: flex; flex-direction: column; width: 288px; gap: var(--space-1); overflow: visible; overscroll-behavior: contain; }
 .displayMenu > div > * { flex: none; }
 .displayMenu > div > .columnGrid { flex: 0 1 auto; min-height: 0; padding-block: var(--space-1); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 4px; }
@@ -564,7 +584,7 @@ button.materialLink::after {
 .historyBatchStats .historyUp { color: rgb(var(--c-on-error-container)); background: rgb(var(--c-error-container)); }
 .historyBatchStats .historyDown { color: rgb(var(--c-on-success-container)); background: rgb(var(--c-success-container)); }
 
-@media (max-width: 1120px) and (min-width: 761px) {
+@media (max-width: 1120px) and (min-width: 768px) {
   .historyTimeline button { grid-template-columns: 150px minmax(0, 1fr) 18px; row-gap: var(--space-1_5); }
   .historyDate { grid-row: 1 / span 2; }
   .historySource { grid-column: 2; grid-row: 1; }
@@ -819,7 +839,7 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
   .summaryPage .compactMovers .panelHeading { min-height: var(--control-md); }
   .summaryPage .compactMovers .moverCaption { min-height: 22px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .header { display: block; }
   .header > button { margin-top: var(--space-4); }
   .actions { margin-top: var(--space-4); }
@@ -1024,3 +1044,29 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
 @keyframes noticeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { :where(.notice) { animation: noticeFade var(--motion-dismiss) ease-out; } }
 @keyframes noticeFade { from { opacity: 0; } to { opacity: 1; } }
+
+/* 手机宽度：抽屉与对话框改为底部面板（Tone mobileSheet）。高度随内容，最高留出顶部 48px；顶部拖拽条与标题栏可下拉关闭。
+   全屏预览（expandable）与草稿编辑器不走这里。 */
+@media (max-width: 767px) {
+  dialog.drawerDialog[data-sheet][open] {
+    inset: auto 0 0; width: 100%; max-width: 100%; height: auto; max-height: calc(100dvh - var(--safe-top) - var(--space-8) - var(--space-4));
+    margin: 0; padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left); border: 0; border-top: 1px solid rgb(var(--c-outline-variant));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-overlay);
+    opacity: 1; transform: none; transition: transform var(--motion-sheet) var(--ease-drawer), translate var(--motion-sheet) var(--ease-drawer);
+  }
+  dialog.drawerDialog[data-sheet].closing { transform: translateY(100%); transition-duration: var(--motion-sheet-exit); }
+  @starting-style { dialog.drawerDialog[data-sheet][open] { transform: translateY(100%); } }
+  dialog.drawerDialog[data-sheet]::backdrop { background: var(--scrim-light); }
+  dialog.drawerDialog[data-sheet] > .sheetGrip { position: static; flex: none; margin: 0; padding: var(--space-2) 0 0; background: transparent; }
+  dialog.drawerDialog[data-sheet] > .drawerHeader { min-height: 0; padding-top: var(--space-1); padding-bottom: var(--space-3); touch-action: none; }
+  dialog.drawerDialog[data-sheet] > .drawerBody { min-height: 0; overscroll-behavior: contain; }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  dialog.drawerDialog[data-sheet][open], dialog.drawerDialog[data-sheet].closing { transition-duration: .01ms; }
+  @starting-style { dialog.drawerDialog[data-sheet][open] { transform: none; } }
+}
+/* 键盘操作时底部面板不做滑入滑出，与桌面弹窗一致 */
+@media (max-width: 767px) {
+  html[data-input-modality="keyboard"] dialog.drawerDialog[data-sheet]:is([open], .closing) { transition: none; }
+  @starting-style { html[data-input-modality="keyboard"] dialog.drawerDialog[data-sheet][open] { transform: none; } }
+}

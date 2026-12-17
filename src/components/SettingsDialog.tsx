@@ -12,7 +12,8 @@ import { toast } from "./Toaster";
 import { SegmentedControl } from "./SegmentedControl";
 import { DirectoryBar, MemberPreview, PeopleDirectory, WecomBadge, WecomBinding, type PersonRow } from "./DirectoryControls";
 import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition, useMeasuredContent, useUnloadGuard } from "./Interaction";
-import { Puzzle, Archive, Check, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, X,  } from "lucide-react";
+import { useSheetMode } from "./sheet";
+import { ArrowLeft, Puzzle, Archive, Check, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, X,  } from "lucide-react";
 import { Fragment, type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
 import {
   createAIConfigReader,
@@ -144,6 +145,9 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   useEffect(() => () => aiConfigReader.clear(), [aiConfigReader]);
   const preloadAIConfig = () => {void aiConfigReader.read().catch(() => {});};
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  // 手机上按 Tone MobileNavStack：先看分类列表，点进详情横向推入，左上返回。从入口直达某一页时直接进详情。
+  const phone = useSheetMode();
+  const [stage, setStage] = useState<"list" | "detail">(initialTab === "general" ? "list" : "detail");
   const [loadState, setLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
@@ -362,9 +366,9 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
       onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!pendingLeave) requestLeave(exit.close); }}
       onMouseDown={event => { if (event.target !== event.currentTarget) return;
       event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestLeave(exit.close); }}>
-        <header><div><h1 id="settings-title">系统设置</h1><p>{isAdmin ? "管理账号、访问边界和安全记录。" : "查看当前系统运行状态。"}</p></div><button className="icon-button" type="button" aria-label="关闭设置" disabled={saving} onClick={() => requestLeave(exit.close)}><X size={18} /></button></header>
-        <div className="settings-dialog__body" ref={scrollBody}>
-          <nav aria-label="设置分类">{navItems.map(({ id, label, icon: Icon }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onPointerEnter={id === 'ai-config' ? preloadAIConfig : undefined} onFocus={id === 'ai-config' ? preloadAIConfig : undefined} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); }); }}><span><Icon size={16} />{label}</span></button>)}</nav>
+        <header>{phone && stage === "detail" && <button className="icon-button settings-back" type="button" aria-label="返回设置分类" disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setStage("list"); })}><ArrowLeft size={18} /></button>}<div><h1 id="settings-title">{phone && stage === "detail" ? navItems.find(item => item.id === tab)?.label ?? "系统设置" : "系统设置"}</h1><p>{isAdmin ? "管理账号、访问边界和安全记录。" : "查看当前系统运行状态。"}</p></div><button className="icon-button" type="button" aria-label="关闭设置" disabled={saving} onClick={() => requestLeave(exit.close)}><X size={18} /></button></header>
+        <div className="settings-dialog__body" ref={scrollBody} data-stage={phone ? stage : undefined}>
+          <nav aria-label="设置分类">{navItems.map(({ id, label, icon: Icon }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onPointerEnter={id === 'ai-config' ? preloadAIConfig : undefined} onFocus={id === 'ai-config' ? preloadAIConfig : undefined} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); setStage("detail"); }); else setStage("detail"); }}><span><Icon size={16} />{label}</span><ChevronRight className="settings-nav-chevron" size={16} aria-hidden="true" /></button>)}</nav>
           <article className={tab === "ai-config" ? "settings-ai-content" : tab === "accounts" ? "settings-accounts-content" : tab === "audit" || tab === "about" || tab === "conversations" ? "settings-log-content" : undefined}>
             {departmentToDelete && <DiscardChangesDialog title="删除部门？" description={<>将删除“{departments.find(d => d.id === departmentToDelete)?.name}”。仅可删除没有人员或子部门的空部门。{departmentError && <span role="alert" className="login-error">{departmentError}</span>}</>} cancelLabel="取消" confirmLabel="删除部门" disabled={saving} onCancel={() => { if (!busy.current) { setDepartmentToDelete(null); setDepartmentError(""); } }} onDiscard={async () => { if (busy.current) return; busy.current = true; setSaving(true); setDepartmentError(""); try { await deleteDepartment(departmentToDelete); setDepartmentToDelete(null); showNotice("部门已删除"); try { await refreshOrganization(); } catch { showNotice("部门已删除，列表刷新失败，请重新打开设置"); } } catch (error) { setDepartmentError(error instanceof Error ? error.message : "删除失败，请重试"); } finally { busy.current = false; setSaving(false); } }} />}
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}

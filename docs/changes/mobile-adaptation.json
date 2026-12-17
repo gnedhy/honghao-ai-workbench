@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "手机与平板适配：767px 断点统一，触屏可点区域 44px，手机菜单与抽屉改为底部面板；系统设置改为列表到详情两级，任务详情全屏；对话页模型选择进页头、输入框贴底、软键盘让位；侧栏左滑关闭、会话「…」打开操作面板；AI成果共享案例库筛选面板与提报管理「…」面板。",
+  "modules": ["chat", "tasks", "airesults"],
+  "files": [
+    "src/App.tsx",
+    "src/chat/WorkInspector.css",
+    "src/chat/WorkbenchChat.css",
+    "src/chat/skills.css",
+    "src/chat/workspaceFiles.css",
+    "src/components/AIConfigSettings.css",
+    "src/components/Composer.tsx",
+    "src/components/ContextSidebar.tsx",
+    "src/components/DirectoryControls.css",
+    "src/components/Drawer.tsx",
+    "src/components/FeedbackDialog.css",
+    "src/components/Interaction.tsx",
+    "src/components/OrganizationControls.css",
+    "src/components/SettingsDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/TopBar.tsx",
+    "src/components/WorkbenchMenus.tsx",
+    "src/components/WorkbenchSurface.module.css",
+    "src/components/sheet.ts",
+    "src/personalization/Personalization.css",
+    "src/screens/AutomationScreen.css",
+    "src/screens/ConversationScreen.tsx",
+    "src/screens/TaskBoardScreen.tsx",
+    "src/styles.css",
+    "src/tasks/BoardColumn.tsx",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsCases.tsx",
+    "src/workbenches/airesultsManage.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/components/Sidebar.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/components/WorkbenchMenus.tsx",
+    "src/workbenches/airesultsManage.tsx"
+  ],
+  "permissions": "不新增权限。会话「…」菜单只对本人的会话显示；提报管理「…」面板沿用原按钮的审核权限。",
+  "data": "不改数据结构与接口；导出与附件下载沿用原地址。",
+  "lifecycle": "屏幕宽度决定布局（手机 ≤767px、平板 768–1023px），是否触屏决定尺寸与交互；电脑宽度的界面与交互不变。",
+  "exits": "底部面板可下拉、点遮罩或按 Esc 关闭；手机设置详情和任务详情用左上角返回；导航抽屉可左滑或点遮罩关闭。",
+  "compatibility": "无数据库迁移；电脑端沿用原菜单、侧栏与设置布局。",
+  "recovery": "将前端入口切回上一版已保留的静态资源。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-ai-project-ui.mjs", "id": "h05-mobile-navigation-draft-preservation", "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"},
+      {"file": "scripts/check-ai-project-ui.mjs", "id": "h05-chat-work-draft-and-real-history", "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"},
+      {"file": "scripts/check-workspace-files.mjs", "id": "h06-files-chat-work-versions-download-mobile", "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"},
+      {"file": "scripts/check-workspace-modes.mjs", "id": "h06-modes-mobile", "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"},
+      {"file": "scripts/check-airesults.mjs", "id": "manage-page-only-in-reviewer-sidebar", "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"}
+    ]
+  }
+}

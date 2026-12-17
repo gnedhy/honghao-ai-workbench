@@ -2,15 +2,18 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { LibraryIcon } from './FileIcons';
 import { useExitTransition } from "./Interaction";
+import { useSheetDrag, useSheetMode } from "./sheet";
 import styles from "./WorkbenchSurface.module.css";
 import "./DrawerPanel.css";
 
-export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情", panel = false }: {
+export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情", panel = false, mobileSheet = true }: {
   expandable?: boolean; title: string; label?: string; titleAction?: ReactNode; children: ReactNode | ((requestClose: () => void) => ReactNode);
   onClose: () => void; onBack?: () => void; restoreFocus?: () => HTMLElement | null; backLabel?: string; beforeClose?: () => boolean | Promise<boolean>; busy?: boolean;
   className?: string; bodyClassName?: string; closeLabel?: string; closeIcon?: string;
   /** 会话侧栏样式（灰底、紧凑标题、副标题在下）；工作台内的抽屉保持原样。 */
   panel?: boolean;
+  /** 手机宽度下以底部面板呈现（默认）。全屏预览、自带布局的编辑器传 false。 */
+  mobileSheet?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previousFocus = useRef(document.activeElement as HTMLElement | null);
@@ -18,9 +21,10 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   restore.current = restoreFocus;
   const checking = useRef(false);
   const exitAction = useRef(onClose);
-  const { closing, close: finishClose } = useExitTransition(() => exitAction.current());
   // 宽屏时侧栏与「会话详情」一样停靠在右侧、与内容并排，不遮挡会话；窄屏仍以遮罩方式覆盖。
   const [docked] = useState(() => panel && window.matchMedia("(min-width: 1180px)").matches);
+  const sheet = useSheetMode() && mobileSheet && !expandable && !docked;
+  const { closing, close: finishClose } = useExitTransition(() => exitAction.current(), sheet ? "--motion-sheet-exit" : "--motion-exit");
   useLayoutEffect(() => {
     const previous = previousFocus.current;
     const element = dialog.current;
@@ -46,6 +50,7 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
     try { if (!beforeClose || await beforeClose()) { if (expandable && document.fullscreenElement === dialog.current?.firstElementChild) await document.exitFullscreen(); exitAction.current = action; finishClose(); } }
     finally { checking.current = false; }
   };
+  const drag = useSheetDrag(() => dialog.current, () => void close());
   const [expanded, setExpanded] = useState(false);
   const toggleFullscreen = async () => {
     // The Fullscreen API accepts the modal's content but rejects the dialog element.
@@ -60,10 +65,11 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   };
   const heading = <div>{label && <span>{label}</span>}<div className={styles.drawerTitle}><h2>{title}</h2>{expandable && <button type="button" className="icon-button preview-expand" aria-label={expanded ? "退出全屏" : "全屏预览"} data-tooltip={expanded ? "退出全屏" : "全屏预览"} aria-pressed={expanded} onClick={toggleFullscreen}><LibraryIcon name={expanded?'minimize':'maximize'} size={16}/></button>}{titleAction}</div></div>;
   const content = <>
-    <header inert={closing} className={styles.drawerHeader}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" aria-label={backLabel} data-tooltip={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={18}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} data-tooltip={closeLabel} disabled={busy || closing} onClick={() => void close()}>{closeIcon ? <LibraryIcon name={closeIcon} size={18}/> : <X size={18}/>}</button></header>
+    {sheet && <div className={styles.sheetGrip} {...drag}><span aria-hidden="true"/></div>}
+    <header inert={closing} className={styles.drawerHeader} {...(sheet ? drag : {})}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" aria-label={backLabel} data-tooltip={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={18}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} data-tooltip={closeLabel} disabled={busy || closing} onClick={() => void close()}>{closeIcon ? <LibraryIcon name={closeIcon} size={18}/> : <X size={18}/>}</button></header>
     <div inert={closing} className={`${styles.drawerBody} ${bodyClassName}`}>{typeof children === "function" ? children(() => void close()) : children}</div>
   </>;
-  return <dialog ref={dialog} className={`${styles.drawer} ${styles.drawerDialog} ${panel ? "drawer-panel" : ""} ${docked ? "drawer-panel--docked" : ""} ${className} ${closing ? styles.closing : ""}`} aria-label={title}
+  return <dialog ref={dialog} className={`${styles.drawer} ${styles.drawerDialog} ${panel ? "drawer-panel" : ""} ${docked ? "drawer-panel--docked" : ""} ${className} ${closing ? styles.closing : ""}`} data-sheet={sheet || undefined} aria-label={title}
     onCancel={event => { event.preventDefault(); event.stopPropagation(); if (expanded) void toggleFullscreen(); else void close(); }}
     onKeyDown={docked ? event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); void close(); } } : undefined}
     onMouseDown={event => {

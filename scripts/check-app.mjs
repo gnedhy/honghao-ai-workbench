@@ -165,16 +165,17 @@ try{
      assert.equal(await page.getByRole('tab',{name:'回答反馈'}).count(),0);
    }finally{answer.release();}
  });
- async function about(page){const navigation=page.getByRole('button',{name:'打开导航',exact:true});if(page.viewportSize().width<=760)await navigation.click();await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();await page.getByRole('button',{name:'关于系统',exact:true}).click();}
+ async function about(page){const navigation=page.getByRole('button',{name:'打开导航',exact:true});if(page.viewportSize().width<=767)await navigation.click();await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();await page.getByRole('button',{name:'关于系统',exact:true}).click();}
  const stableChangelog=width=>async({page,held,pending})=>{
   await page.setViewportSize({width,height:900});await about(page);await held.promise;
   await page.getByText('正在读取更新日志…',{exact:true}).waitFor();await page.waitForTimeout(300);
+  await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
   const timeline=page.getByRole('list',{name:'更新日志'}),before=await timeline.boundingBox();
   pending.release();await timeline.getByText('工作台读取提速',{exact:true}).waitFor();
   assert.deepEqual(await timeline.boundingBox(),before);
   await timeline.getByText('界面一致性',{exact:true}).scrollIntoViewIfNeeded();
   assert.ok(await timeline.evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollTop>0));
-  assert.ok(await page.getByRole('heading',{name:'关于系统',exact:true}).isVisible());
+  assert.ok(await page.getByRole('heading',{name:'关于系统',exact:true}).last().isVisible());
   assert.ok(await timeline.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
  };
  for(const width of [1440,390])await scenario(`changelog-lazy-stable-${width}`,'changelog-slow',async context=>stableChangelog(width)(context));
