@@ -2132,8 +2132,9 @@ dialog.settings-dialog:not([open]) { display: none; }
 .task-status-tabs { display: none; }
 @media (max-width: 767px) {
   .task-board.task-panel { width: 100%; padding: var(--space-3) var(--space-4) max(var(--space-6), var(--safe-bottom)); }
-  .task-panel-screen .task-panel-toolbar { flex-wrap: nowrap; margin-bottom: var(--space-3); }
-  .task-panel-screen .task-panel-toolbar .search-field { width: auto; min-width: 0; flex: 1; }
+  /* 搜索单独占一行，提示文字能完整显示；「全部项目」和刷新放在下一行两端 */
+  .task-panel-screen .task-panel-toolbar { flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: var(--space-2); margin-bottom: var(--space-3); }
+  .task-panel-screen .task-panel-toolbar .search-field { width: 100%; min-width: 0; flex: 1 1 100%; }
   .task-panel-screen .task-panel-toolbar .task-panel-menu { flex: none; min-width: 0; }
   .task-panel-screen .task-panel-toolbar .task-panel-menu > summary { max-width: 120px; margin-block: 0; }
   .task-status-tabs { display: flex; flex: none; gap: var(--space-2); margin: 0 calc(-1 * var(--space-4)) var(--space-3); padding: 0 var(--space-4) var(--space-1); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -2164,6 +2165,17 @@ dialog.settings-dialog:not([open]) { display: none; }
   .task-panel-screen .board-column:has(.column-empty) .column-header { padding-bottom: var(--space-3); }
 }
 
+/* 手机上打开工作台模块：高度按页头以下剩余空间伸展，不用「100% - 62px」估算，免得页面底部留一条白边把内容切掉 */
+@media (max-width: 767px) {
+  .app-main:has(> .workspace-layout--workbench.is-module-open) { display: flex; flex-direction: column; }
+  .app-main > .workspace-layout--workbench.is-module-open { flex: 1 1 0; height: auto; min-height: 0; }
+}
+/* 手机搜索框：和旁边的筛选菜单一样用浅灰填充、无描边，高度一致；获得焦点时才出现描边。输入字号不小于 16px，iOS 点进去不会放大页面。 */
+@media (max-width: 767px) {
+  .search-field { border-color: transparent; background: rgb(var(--c-surface-container-low)); box-shadow: none; }
+  .search-field:focus-within { border-color: rgb(var(--c-outline)); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--field-ring); }
+  .search-field input { font-size: var(--type-input-touch); }
+}
 /* 系统设置（第 2 批）：手机全屏；分类列表与详情两层，详情从右侧推入。 */
 .settings-nav-chevron, .settings-back { display: none; }
 @media (max-width: 767px) {
@@ -2174,7 +2186,10 @@ dialog.settings-dialog:not([open]) { display: none; }
   .settings-dialog h1 { font: var(--type-title-md); }
   .settings-dialog > header p { display: none; }
   .settings-dialog > header .settings-back { display: inline-grid; }
-  .settings-dialog__body[data-stage], .settings-dialog--admin .settings-dialog__body[data-stage] { display: block; position: relative; overflow: hidden; }
+  .settings-dialog__body[data-stage], .settings-dialog--admin .settings-dialog__body[data-stage] { display: block; position: relative; overflow: hidden; background: rgb(var(--c-surface-container-low)); }
+  /* 列表那一层整屏灰底：企业微信里正文区高度算不满时，列表下方会露出对话框的白底 */
+  dialog.settings-dialog.settings-dialog:has(> .settings-dialog__body[data-stage="list"]) { background: rgb(var(--c-surface-container-low)); }
+  dialog.settings-dialog:has(> .settings-dialog__body[data-stage="list"]) > header { background: rgb(var(--c-surface-container-lowest)); }
   .settings-dialog__body[data-stage] > nav { display: grid; grid-template-columns: none; gap: 0; height: 100%; margin: 0; padding: var(--space-3) var(--space-4) max(var(--space-4), var(--safe-bottom)); overflow-y: auto; align-content: start; background: rgb(var(--c-surface-container-low)); }
   html[data-font-size] .settings-dialog__body[data-stage] > nav { grid-template-columns: none; }
   .settings-dialog__body[data-stage] > nav button { justify-content: space-between; min-height: var(--sheet-item-h); padding: 0 var(--space-3) 0 var(--space-4); border-radius: 0; background: rgb(var(--c-surface-container-lowest)); font: var(--type-body-md); white-space: nowrap; }
@@ -2260,7 +2275,10 @@ dialog.settings-dialog:not([open]) { display: none; }
   .sidebar { width: min(340px, 85vw); touch-action: pan-y; }
   /* 手机上整栏一起滚：企业微信去掉标题栏后高度很矮，只让会话列表滚会只剩两三行。品牌栏和账号栏贴住上下不动。 */
   .sidebar { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
-  .sidebar > .sidebar__brand { position: sticky; top: 0; z-index: 2; flex: none; background: rgb(var(--c-surface)); }
+  /* 贴边是贴在侧栏内边距以内：安全区留白若放在侧栏上，滚动的会话会从留白里露出来（账号栏下面还能看到会话）。
+     所以手机上侧栏上下不留内边距：顶部安全区由品牌栏承担；账号栏贴到屏幕底边，不再为底部横条留白（只有这一行，点在行中间，不会误触横条）。 */
+  .sidebar { padding-top: 0; padding-bottom: 0; }
+  .sidebar > .sidebar__brand { position: sticky; top: 0; z-index: 2; flex: none; height: calc(68px + var(--safe-top)); padding-top: calc(var(--space-3) + var(--safe-top)); background: rgb(var(--c-surface)); }
   .sidebar > .primary-nav { flex: none; }
   .sidebar > .sidebar__scroll { flex: none; overflow: visible; }
   .sidebar > .profile-area { position: sticky; bottom: 0; z-index: 2; margin-top: auto; background: rgb(var(--c-surface)); }
