@@ -19,10 +19,11 @@ try{
    const recordMotion=async(name,selector,action,direction)=>{
      await page.evaluate(selector=>{
        window.__fileMotion=[];window.__fileMotionDone=false;const start=performance.now();
-       const sample=()=>{const node=document.querySelector(selector);if(node){const style=getComputedStyle(node);window.__fileMotion.push({time:performance.now()-start,opacity:Number(style.opacity),rendered:style.display!=='none'&&style.contentVisibility!=='hidden',animations:node.getAnimations().length,menuVisible:[...document.querySelectorAll('.workspace-file-menu>div')].some(menu=>menu.matches(':popover-open')&&Number(getComputedStyle(menu).opacity)>0)});}if(performance.now()-start<400)requestAnimationFrame(sample);else window.__fileMotionDone=true;};requestAnimationFrame(sample);
+       const sample=()=>{const node=document.querySelector(selector);if(node){const style=getComputedStyle(node);const shift=style.transform==='none'?0:Math.abs(new DOMMatrixReadOnly(style.transform).m42),height=node.getBoundingClientRect().height||1;window.__fileMotion.push({time:performance.now()-start,opacity:Math.min(Number(style.opacity),1-Math.min(1,shift/height)),rendered:style.display!=='none'&&style.contentVisibility!=='hidden',animations:node.getAnimations().length,menuVisible:[...document.querySelectorAll('.workspace-file-menu>div')].some(menu=>menu.matches(':popover-open')&&Number(getComputedStyle(menu).opacity)>0)});}if(performance.now()-start<400)requestAnimationFrame(sample);else window.__fileMotionDone=true;};requestAnimationFrame(sample);
      },selector);
      await action();await page.waitForFunction(()=>window.__fileMotionDone);
      const frames=await page.evaluate(()=>window.__fileMotion);writeFileSync(`${output}/${width}-${name}-frames.json`,JSON.stringify(frames));
+     // opacity 记的是可见进度：淡入淡出取透明度，手机底部面板取滑入的位移比例
      const moving=frames.filter(frame=>frame.opacity>0&&frame.opacity<1&&frame.rendered);
      assert.ok(moving.length>=2,`${name} has real intermediate painted frames`);
      assert.ok(moving.some(frame=>frame.animations>0),`${name} runs a browser animation`);
@@ -113,9 +114,11 @@ try{
    await recordMotion('dialog-enter','dialog.workspace-file-dialog[open]',openLibraryUpload,'enter');
    await dialog.getByRole('button',{name:'选择文件',exact:true}).waitFor({state:'visible'});
    await page.waitForFunction(()=>!document.querySelector('.workspace-file-drop').disabled);
-   const motion=await dialog.evaluate(node=>({properties:getComputedStyle(node).transitionProperty,duration:getComputedStyle(node).transitionDuration}));
-   assert.equal(motion.properties,'opacity, transform');assert.ok(motion.duration.split(',').every(value=>Number.parseFloat(value)>0&&Number.parseFloat(value)<.3));
-   await dialog.evaluate(node=>Promise.allSettled(node.getAnimations().filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished)));
+   const motion=await dialog.evaluate(node=>({sheet:node.hasAttribute('data-sheet'),properties:getComputedStyle(node).transitionProperty,duration:getComputedStyle(node).transitionDuration}));
+   // 手机上上传窗口是底部面板，从下滑入（300ms）；桌面是居中弹窗，淡入加轻微位移
+   assert.equal(motion.sheet,width===390,'phone upload dialog is a bottom sheet');
+   assert.equal(motion.properties,motion.sheet?'transform, translate':'opacity, transform');assert.ok(motion.duration.split(',').every(value=>Number.parseFloat(value)>0&&(motion.sheet?Number.parseFloat(value)<=.3:Number.parseFloat(value)<.3)));
+   await dialog.evaluate(node=>Promise.race([Promise.allSettled(node.getAnimations().filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished)),new Promise(r=>setTimeout(r,1500))]));
    await recordMotion('dialog-exit','dialog.workspace-file-dialog[open]',()=>dialog.getByRole('button',{name:'关闭详情',exact:true}).click(),'exit');
    await page.emulateMedia({reducedMotion:'reduce'});
    await openLibraryUpload();

@@ -2217,6 +2217,10 @@ dialog.settings-dialog:not([open]) { display: none; }
   .screen-header__headline > strong { min-width: 4em; }
   .screen-header__menu { display: flex; min-width: 0; }
   .screen-header__menu .conversation-model-controls { justify-content: flex-start; }
+  /* 背景信息窗口圆环随模型一起移到页头，放在模型名右侧，说明向下展开 */
+  .screen-header__menu .conversation-context-window { order: 1; margin-left: 0; }
+  .screen-header__menu .conversation-context-window > summary { height: var(--space-6); }
+  .screen-header__menu .conversation-context-window [role="tooltip"] { top: calc(100% + var(--space-1)); right: auto; bottom: auto; left: var(--space-3); }
   .screen-header__menu .conversation-model-controls details > summary { position: relative; min-width: 0; min-height: 0; height: var(--space-6); margin-left: calc(-1 * var(--space-1_5)); padding: 0 var(--space-1_5); font: var(--type-label-sm); }
   .screen-header__menu .conversation-model-controls details > summary::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2_5)) 0; }
   .header-new-chat.icon-button { display: grid; }
