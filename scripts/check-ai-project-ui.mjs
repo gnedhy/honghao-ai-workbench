@@ -618,7 +618,7 @@ try{
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();
     await actions.click();
     // 菜单有 220ms 弹出动效，等动效结束再量位置
-    await actions.evaluate(node=>Promise.allSettled(node.parentElement.querySelector(':scope > div').getAnimations().map(animation=>animation.finished)));
+    await actions.evaluate(node=>Promise.race([Promise.allSettled(node.parentElement.querySelector(':scope > div').getAnimations().map(animation=>animation.finished)),new Promise(r=>setTimeout(r,1500))]));
     assert.ok(await actions.evaluate(node=>{const panel=node.parentElement.querySelector(':scope > div'),r=panel.getBoundingClientRect(),anchor=node.getBoundingClientRect();return panel.matches(':popover-open')&&Math.abs(r.x-anchor.left-6)<1&&r.y>=anchor.bottom&&r.right<=innerWidth&&[.2,.5,.8].every(y=>[.2,.5,.8].every(x=>panel.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));}),'Conversation menu must open below the trigger toward the right without clipping or background interception');
     await row.getByRole('button',{name:'重命名',exact:true}).click();
     await page.getByLabel('会话名称',{exact:true}).fill('H05 renamed pinned conversation');
@@ -679,7 +679,7 @@ try{
     await settings.getByText('暂无已归档会话',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:900});
     // 手机上设置是两级页面：在详情里先返回分类列表再进入下一项（从桌面缩到手机时停在列表）
-    const settingsBack=async()=>{const back=settings.getByRole('button',{name:'返回设置分类',exact:true});if(await back.count())await back.click();};
+    const settingsBack=async()=>{const body=settings.locator('.settings-dialog__body[data-stage]');await body.waitFor({state:'attached'});if(await body.getAttribute('data-stage')==='detail'){await settings.getByRole('button',{name:'返回设置分类',exact:true}).click();await settings.locator('.settings-dialog__body[data-stage="list"]').waitFor({state:'attached'});}};
     await settingsBack();
     await settings.getByRole('button',{name:'常规设置',exact:true}).click();
     await settings.getByRole('slider',{name:'界面字号',exact:true}).waitFor();

@@ -156,7 +156,10 @@ try{
    const invalidChooser=page.waitForEvent('filechooser');await dialog.getByRole('button',{name:'选择文件',exact:true}).click();
    await (await invalidChooser).setFiles({name:'unsupported.exe',mimeType:'application/octet-stream',buffer:Buffer.from('synthetic')});
    await dialog.getByText('unsupported.exe：格式不支持或文件过大。',{exact:true}).waitFor();assert.equal(creates,0);
-   const geometry=await dialog.boundingBox();assert.ok(Math.abs(geometry.x+geometry.width/2-width/2)<2&&Math.abs(geometry.y+geometry.height/2-450)<2);
+   // 桌面上传窗口居中；手机是贴底的整宽底部面板
+   const geometry=await dialog.boundingBox(),viewport=page.viewportSize();
+   if(width===390)assert.ok(Math.abs(geometry.x)<1&&Math.abs(geometry.width-viewport.width)<1&&Math.abs(geometry.y+geometry.height-viewport.height)<1,'phone upload sheet sits flush at the bottom '+JSON.stringify(geometry));
+   else assert.ok(Math.abs(geometry.x+geometry.width/2-width/2)<2&&Math.abs(geometry.y+geometry.height/2-450)<2);
    await drag('dragenter');
    // Directory entries arrive in multiple readEntries batches, like a real dropped folder.
    await dialog.locator('.workspace-file-drop').evaluate((node,width)=>{
