@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "回复下方操作行：「查看来源」改为「来源」、「查看依据」改为「依据」（读屏说明不变）；手机上「验收此结果」「新建工作」紧跟在点踩后面同一行，不再被挤到下一行、分隔线悬在行尾；按钮改为浅金色（品牌色）圆角，与灰色的「来源」胶囊区分开，与图标垂直居中；380px 以下按钮只写「验收」，完整说法保留在 aria-label。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+        "src/chat/AnswerEvidence.tsx",
+    "src/chat/AnswerFeedback.css",
+    "src/chat/MessageBody.tsx"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不新增权限。",
+  "data": "不改数据结构与接口。",
+  "lifecycle": "来源按钮改名对所有设备生效；按钮排布只在手机宽度（≤767px）生效。",
+  "exits": "不新增入口或出口。",
+  "compatibility": "无数据库迁移；电脑端操作行顺序不变。",
+  "recovery": "将前端入口切回上一版已保留的静态资源。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
