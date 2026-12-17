@@ -105,7 +105,8 @@ export function useLongPress(onLongPress: (element: HTMLElement) => void) {
   const cancel = () => clearTimeout(state.current.timer);
   return {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      if (event.pointerType === "mouse") return;
+      // 鼠标右键也会触发 contextmenu 打开菜单；下一次鼠标按下时清掉标记，免得吞掉正常点击。
+      if (event.pointerType === "mouse") { state.current.fired = false; return; }
       const element = event.currentTarget;
       state.current = { timer: window.setTimeout(() => fire(element), 450), x: event.clientX, y: event.clientY, fired: false };
     },

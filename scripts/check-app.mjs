@@ -169,6 +169,7 @@ try{
  const stableChangelog=width=>async({page,held,pending})=>{
   await page.setViewportSize({width,height:900});await about(page);await held.promise;
   await page.getByText('正在读取更新日志…',{exact:true}).waitFor();await page.waitForTimeout(300);
+  await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
   const timeline=page.getByRole('list',{name:'更新日志'}),before=await timeline.boundingBox();
   pending.release();await timeline.getByText('工作台读取提速',{exact:true}).waitFor();
   assert.deepEqual(await timeline.boundingBox(),before);

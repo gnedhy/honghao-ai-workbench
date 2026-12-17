@@ -41,17 +41,27 @@ try{
    const checkMenu=async()=>{
      await page.waitForFunction(()=>document.querySelector('.workspace-file-menu>div')?.matches(':popover-open'));
      await menu.getByRole('button',{name:'上传文件',exact:true}).waitFor();
+     await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
      assert.equal(await page.locator('.app-shell').evaluate(el=>el.scrollLeft),0,'opening the menu never scrolls the shell');
      const rect=await menu.boundingBox(),frame=await composer.boundingBox(),button=await menu.locator('button[data-option]').first().boundingBox();
-     assert.equal(await menu.evaluate(node=>getComputedStyle(node).borderRadius),'12px');
-     assert.equal(await menu.locator('button[data-option]').first().evaluate(node=>getComputedStyle(node).borderRadius),'8px');
-     if(await menu.locator('button[data-option]').count()===1)assert.ok(Math.abs((button.y-rect.y)-(rect.y+rect.height-button.y-button.height))<1,'upload option has equal top and bottom insets');
-     assert.ok(Math.abs(rect.width-frame.width)<1,'add menu matches composer width');
-     assert.ok(Math.abs(rect.x-Math.max(8,Math.min(frame.x,width-rect.width-8)))<1,'upload popup aligns with composer edge');
-     assert.ok(Math.abs(rect.y-frame.y-frame.height-8)<1||Math.abs(frame.y-rect.y-rect.height-8)<1,'upload popup sits 8px outside composer');
-     assert.ok(rect.y>=8&&rect.x>=8&&rect.x+rect.width<=width-8&&rect.y+rect.height<=page.viewportSize().height-8,'upload popup stays in viewport '+JSON.stringify({rect,frame,width,vh:page.viewportSize().height}));
-     const hit=width===390?await menu.locator('button[data-option]').first().evaluate(node=>node.getBoundingClientRect().height-2*parseFloat(getComputedStyle(node,'::after').top)):button.height;
-     assert.ok(hit>=(width===390?44:32),'add menu option touch target');
+     const sheet=await menu.evaluate(node=>node.hasAttribute('data-sheet'));
+     assert.equal(sheet,width===390,'phone add menu opens as a bottom sheet');
+     if(sheet){
+      const vh=page.viewportSize().height;
+      assert.equal(await menu.evaluate(node=>getComputedStyle(node).borderRadius),'16px 16px 0px 0px');
+      assert.ok(Math.abs(rect.x)<1&&Math.abs(rect.width-width)<1&&Math.abs(rect.y+rect.height-vh)<1,'bottom sheet spans the viewport bottom '+JSON.stringify({rect,width,vh}));
+      assert.ok(button.height>=48,'sheet menu option is at least 48px');
+     }else{
+      assert.equal(await menu.evaluate(node=>getComputedStyle(node).borderRadius),'12px');
+      assert.equal(await menu.locator('button[data-option]').first().evaluate(node=>getComputedStyle(node).borderRadius),'8px');
+      if(await menu.locator('button[data-option]').count()===1)assert.ok(Math.abs((button.y-rect.y)-(rect.y+rect.height-button.y-button.height))<1,'upload option has equal top and bottom insets');
+      assert.ok(Math.abs(rect.width-frame.width)<1,'add menu matches composer width');
+      assert.ok(Math.abs(rect.x-Math.max(8,Math.min(frame.x,width-rect.width-8)))<1,'upload popup aligns with composer edge');
+      assert.ok(Math.abs(rect.y-frame.y-frame.height-8)<1||Math.abs(frame.y-rect.y-rect.height-8)<1,'upload popup sits 8px outside composer');
+      assert.ok(rect.y>=8&&rect.x>=8&&rect.x+rect.width<=width-8&&rect.y+rect.height<=page.viewportSize().height-8,'upload popup stays in viewport '+JSON.stringify({rect,frame,width,vh:page.viewportSize().height}));
+      const hit=width===390?await menu.locator('button[data-option]').first().evaluate(node=>node.getBoundingClientRect().height-2*parseFloat(getComputedStyle(node,'::after').top)):button.height;
+      assert.ok(hit>=(width===390?44:32),'add menu option touch target');
+     }
      const rows=await menu.locator('button[data-option]').evaluateAll(nodes=>nodes.map(node=>({top:node.getBoundingClientRect().top,bottom:node.getBoundingClientRect().bottom,x:node.querySelector('.workbench-option-label>span').getBoundingClientRect().x})));
      if(rows.length===3){assert.equal(rows[1].top-rows[0].bottom,rows[2].top-rows[1].bottom,'all add menu row gaps match');assert.ok(rows.every(row=>row.x===rows[0].x),'all add menu labels align');}
 
