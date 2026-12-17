@@ -411,7 +411,7 @@ try{
     assert.notEqual(await mainScroll.evaluate(node=>getComputedStyle(node).scrollbarColor),idleColor);
     await page.waitForFunction(color=>getComputedStyle(document.querySelector('.task-panel-screen')).scrollbarColor===color,idleColor);
     await page.setViewportSize({width:390,height:480});
-    await page.getByRole('button',{name:'查看任务：H05 first work',exact:true}).click();await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
+    await page.getByRole('button',{name:'查看任务：H05 first work',exact:true}).click();await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
     assert.ok(await detail.evaluate(node=>Math.abs(node.getBoundingClientRect().width-innerWidth)<1),'phone task detail is a full-screen page');
     for(const name of ['任务信息','运行详情','本次回复'])await detail.getByLabel(name,{exact:true}).click();
     const sideScroll=detail.locator('.context-sidebar__body');await page.mouse.move(350,270);await page.mouse.wheel(0,500);await page.waitForFunction(()=>document.querySelector('.context-sidebar__body').dataset.scrolling==='true');

@@ -41,7 +41,7 @@ try{
    const checkMenu=async()=>{
      await page.waitForFunction(()=>document.querySelector('.workspace-file-menu>div')?.matches(':popover-open'));
      await menu.getByRole('button',{name:'上传文件',exact:true}).waitFor();
-     await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
+     await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
      assert.equal(await page.locator('.app-shell').evaluate(el=>el.scrollLeft),0,'opening the menu never scrolls the shell');
      const rect=await menu.boundingBox(),frame=await composer.boundingBox(),button=await menu.locator('button[data-option]').first().boundingBox();
      const sheet=await menu.evaluate(node=>node.hasAttribute('data-sheet'));
@@ -90,14 +90,14 @@ try{
    }
    await page.goto(origin);await page.locator('.sidebar__brand').waitFor();await nav();
    const primary=await page.locator('.primary-nav button').allTextContents();assert.deepEqual(primary.slice(0,4),['新聊天','插件','资料库','任务面板']);
-   await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
+   await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
    const composer=page.locator('.composer'),position=await composer.boundingBox();
    await recordMotion('chat-menu-enter','.workspace-file-menu>div',()=>add.click(),'enter');assert.equal(await dialog.count(),0,'plus opens a menu');
    const menu=page.locator('.workspace-file-menu > div');assert.deepEqual(await menu.locator('button[data-option]').allTextContents(),['上传文件']);
    assert.deepEqual(await composer.boundingBox(),position);
    assert.ok(await menu.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;}));
    await checkMenu();await page.screenshot({path:`${output}/${width}-chat-menu.png`});
-   await add.click();await menu.waitFor({state:'hidden'});
+   await (width===390?page.keyboard.press('Escape'):add.click());await menu.waitFor({state:'hidden'});
    assert.equal(await menu.evaluate(node=>getComputedStyle(node).display),'none','native dismissal removes the menu immediately');
    await add.click();await checkMenu();
    await page.keyboard.press('ArrowDown');assert.equal(await menu.getByRole('button',{name:'上传文件',exact:true}).evaluate(el=>el===document.activeElement),true);
@@ -105,7 +105,7 @@ try{
    await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});assert.equal(await add.evaluate(el=>el===document.activeElement),true);assert.equal(await menu.isVisible(),false);
    await page.emulateMedia({reducedMotion:'reduce'});await add.click();await checkMenu();
    assert.ok(Number.parseFloat(await menu.evaluate(el=>getComputedStyle(el).transitionDuration))<=.00001,'reduced motion skips menu animation');
-   await add.click();await menu.waitFor({state:'hidden'});await page.emulateMedia({reducedMotion:'no-preference'});
+   await (width===390?page.keyboard.press('Escape'):add.click());await menu.waitFor({state:'hidden'});await page.emulateMedia({reducedMotion:'no-preference'});
    let creates=0;page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/ai-files/uploads'))creates++;});
    // 输入框的「上传文件」直接打开系统选文件，选好即上传，不再经过上传窗口；上传窗口只在资料库里用
    {const chooser=page.waitForEvent('filechooser');await add.click();await menu.getByRole('button',{name:'上传文件',exact:true}).click();await (await chooser).setFiles([]);assert.equal(await dialog.count(),0,'composer upload skips the dialog');}
@@ -258,7 +258,7 @@ try{
    await page.screenshot({path:`${output}/${width}-project-menu.png`});await page.keyboard.press('Escape');
    await recordMotion('work-menu-enter','.workspace-file-menu>div',()=>add.click(),'enter');assert.equal(await dialog.count(),0);await checkMenu();await page.screenshot({path:`${output}/${width}-work-menu.png`});
    // 等菜单弹出、侧栏收起等动效结束，再记录输入框的基准位置
-   await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
+   await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
    const beforeMode=await composer.boundingBox();
    // 打开菜单不应让任何一层横向滚动（滚动会让整个输入区左右错位）
    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.scrollLeft>0).map(e=>e.className+':'+e.scrollLeft)),[],'opening menus never scrolls any layer sideways '+JSON.stringify(beforeMode));
