@@ -14,3 +14,17 @@
   .icon-button.reply-new-work { position: relative; margin-block: var(--space-1_5); }
   .icon-button.reply-new-work::after { content: ""; position: absolute; inset: calc(-1 * var(--space-1_5)) 0; }
 }
+
+/* 手机上「新建工作」「验收此结果」和来源、评价按钮同一行：「查看来源」缩成「来源」后一行放得下（360 宽也够）。
+   不要分隔线，按钮做成和「来源」同款的浅底圆角胶囊，紧跟在点踩后面，读作这条回复的下一步；图标与胶囊垂直居中。 */
+.reply-next { display: contents; }
+@media (max-width: 767px) {
+  .message-body__actions { align-items: center; }
+  .message-body__actions > .reply-next { display: flex; margin-left: var(--space-1_5); }
+  .reply-next > .reply-action-divider { display: none; }
+  .reply-next > .icon-button.reply-new-work { height: var(--control-md); margin-block: 0; padding: 0 var(--space-3_5) 0 var(--space-3); border-radius: var(--radius-full); background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface)); font: var(--type-label-md); }
+  .reply-next > .icon-button.reply-new-work:active { background: rgb(var(--c-surface-container)); }
+  .reply-next > .icon-button.reply-accepted { background: rgb(var(--c-success-container)); color: rgb(var(--c-on-success-container)); }
+}
+/* 360 宽这类窄屏一行差二十来像素：按钮只写「验收」（完整说法留在 aria-label），左右内边距收紧，「新建工作」也放得下 */
+@media (max-width: 380px) { .reply-next__more { display: none; } .message-body__actions > .reply-next { margin-left: 0; } .reply-next > .icon-button.reply-new-work { padding: 0 var(--space-2_5) 0 var(--space-2); } }

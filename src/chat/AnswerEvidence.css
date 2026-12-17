@@ -1,19 +1,21 @@
 .answer-evidence{margin:var(--space-5) 0 var(--space-3_5);font:var(--type-body-sm);}
 .answer-evidence summary{display:flex;align-items:center;gap:var(--space-2);width:fit-content;cursor:pointer;color:rgb(var(--c-on-surface-variant));list-style:none}
-.message-body__actions > .answer-evidence { margin: 0 var(--space-1) 0 0; }
+/* 没有底色后，图标往左收一个内边距，和正文左边对齐 */
+.message-body__actions > .answer-evidence { margin: 0 var(--space-1) 0 calc(-1 * var(--space-2)); }
 .message-body__actions > .answer-evidence[open] { flex-basis: 100%; margin-bottom: var(--space-2); }
-/* 胶囊是组件默认样式：对话回复与反馈详情一致 */
+/* 「来源」只留图标、文字和数量，不加底色和边框：回复下方的「验收此结果」「新建工作」是浅底圆角按钮，
+   来源若也是胶囊，两类看起来一样。悬停、按下、展开时才给浅底，提示可以点开（对话回复与反馈详情一致）。 */
 .answer-evidence > summary {
-  min-height: var(--control-sm); padding: var(--space-1) var(--space-2_5);
-  border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-full);
-  background: rgb(var(--c-surface-container-low)); font: var(--type-label-sm);
+  min-height: var(--control-sm); padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full); font: var(--type-label-sm);
 }
+.answer-evidence > summary:hover, .answer-evidence > summary:active, .answer-evidence[open] > summary { background: rgb(var(--c-surface-container-low)); }
 @media (pointer: coarse), (max-width: 600px) {
   .message-body__actions > .answer-evidence > summary { position: relative; margin-block: var(--space-2); }
   .message-body__actions > .answer-evidence > summary::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2)) 0; }
 }
 .answer-evidence summary::-webkit-details-marker{display:none}
-/* 计数胶囊嵌在 surface-container-low 胶囊里，按规范再深一级用 -high 才分得开 */
+/* 计数胶囊：悬停或展开时外层是 surface-container-low 浅底，用 -high 才分得开 */
 .answer-evidence .answer-evidence__count{background:rgb(var(--c-surface-container-high));color:rgb(var(--c-on-surface-secondary));}
 .answer-evidence summary svg:last-child{transition:transform var(--motion-enter) var(--ease-out)}
 .answer-evidence[open] summary svg:last-child{transform:rotate(180deg)}
