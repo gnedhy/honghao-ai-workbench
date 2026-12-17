@@ -36,8 +36,8 @@
   "recovery": "将前端入口切回上一版已保留的静态资源，后端回滚到上一版发布目录。",
   "verification": {
     "api": [
-      "tests/test_workspace_files.py",
-      "tests/test_personalization.py",
+      "tests/test_workspace_files.py::test_artifacts_validate_real_content_keep_versions_and_download_exact_bytes",
+      "tests/test_personalization.py::test_rule_api",
       "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
       "tests/test_airesults_ui.py::test_browser_airesults_submission",
       "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers",
