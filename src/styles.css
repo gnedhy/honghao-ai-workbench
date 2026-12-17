@@ -583,6 +583,8 @@ button:disabled { cursor: default; }
 .composer__project-picker > div > button[data-option] {min-height:var(--control-md);}
 .composer__project-picker > div > button:disabled {background:transparent;}
 @media(max-width:767px), (pointer:coarse) {.composer__project-picker > div > button[data-option] {min-height:var(--control-md);}}
+/* 手机底部面板里的选项统一 48px：各菜单桌面尺寸规则特异度与面板规则相同，构建顺序会让桌面尺寸胜出，这里用更高特异度兜住 */
+@media (max-width: 767px) { div[data-sheet][popover] > button[data-option] { min-height: var(--sheet-item-h); padding-inline: var(--space-3); font: var(--type-body-md); } }
 .composer__project--selected > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .conversation-composer { width: min(750px, 100%); margin: 0 auto; flex: none; }
 .conversation-composer__context { display: flex; min-height: calc(var(--control-md) + 2 * var(--space-1_5)); align-items: center; margin: calc(-1 * var(--space-2_5)) var(--space-3) 0; gap: var(--space-1_5); padding: var(--space-3_5) var(--space-2) var(--space-1); border-radius: 0 0 var(--radius-md) var(--radius-md); background: rgb(var(--c-surface-container-low)); }

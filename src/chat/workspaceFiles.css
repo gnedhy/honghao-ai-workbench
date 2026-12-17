@@ -64,10 +64,6 @@ dialog.workspace-file-dialog[class][open]:not([data-sheet]) {width:calc(100vw - 
   .workspace-file-menu>div>button[data-option] {position:relative;margin-block:var(--space-1_5)!important;}
   .workspace-file-menu>div>button[data-option]::after {content:"";position:absolute;inset:calc(-1 * var(--space-1_5)) 0;}
 }
-/* 手机上加号菜单是底部面板：选项与其他面板一致为 48px，压过上面按钮的桌面尺寸（两处特异度相同，构建后先后顺序不定） */
-@media(max-width:767px) {
-  .workspace-file-menu>div[data-sheet]>button[data-option] {min-height:var(--sheet-item-h);padding-inline:var(--space-3);font:var(--type-body-md);}
-}
 
 .workspace-file-drop {position:relative;isolation:isolate;display:flex;width:100%;background:rgb(var(--c-surface-container-low));color:rgb(var(--c-on-surface));flex-direction:column;align-items:center;justify-content:center;gap:var(--space-1);padding:var(--space-5) var(--space-4);margin-bottom:var(--space-2);border:1px dashed rgb(var(--c-outline-variant));border-radius:var(--radius-md);text-align:center;}
 .workspace-file-drop>svg {margin-bottom:var(--space-1);box-sizing:content-box;padding:var(--space-2_5);background:rgb(var(--c-surface-container-low));border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-md);}

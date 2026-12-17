@@ -257,10 +257,17 @@ try{
    await presets.nth(1).click();assert.equal(await draftText('输入工作要求'),secondPrompt.trim(),'another preset replaces the untouched previous one');
    await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('');
    const projectMenu=page.locator('.composer__project-picker > div');await page.getByLabel('选择项目',{exact:true}).click();
-   const placeholder=projectMenu.getByRole('button',{name:'暂无可选项目',exact:true});await placeholder.waitFor();await projectMenu.evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));assert.equal(await placeholder.isDisabled(),true);assert.equal(await placeholder.getAttribute('aria-pressed'),'false');assert.equal(await placeholder.locator('svg').count(),0);
+   const placeholder=projectMenu.getByRole('button',{name:'暂无可选项目',exact:true});await placeholder.waitFor();await projectMenu.evaluate(node=>Promise.race([Promise.allSettled(node.getAnimations().map(animation=>animation.finished)),new Promise(r=>setTimeout(r,1500))]));assert.equal(await placeholder.isDisabled(),true);assert.equal(await placeholder.getAttribute('aria-pressed'),'false');assert.equal(await placeholder.locator('svg').count(),0);
    const projectBounds=await projectMenu.boundingBox(),optionBounds=await placeholder.boundingBox(),frame=await page.locator('.composer__project-picker').boundingBox();
+   if(await projectMenu.evaluate(node=>node.hasAttribute('data-sheet'))){
+    // 手机上项目选择是底部面板：整宽贴底，选项至少 48px
+    const viewport=page.viewportSize();assert.equal(width,390,'only phone uses the project sheet');
+    assert.ok(Math.abs(projectBounds.x)<1&&Math.abs(projectBounds.width-viewport.width)<1&&Math.abs(projectBounds.y+projectBounds.height-viewport.height)<1,'project sheet sits flush at the bottom '+JSON.stringify(projectBounds));
+    assert.ok(optionBounds.height>=48,'project sheet option is at least 48px');
+   }else{
    assert.ok(Math.abs(optionBounds.y-projectBounds.y-(projectBounds.y+projectBounds.height-optionBounds.y-optionBounds.height))<1);
    assert.ok(Math.abs(projectBounds.x-Math.max(8,Math.min(frame.x,width-projectBounds.width-8)))<1,'project menu aligns with picker, kept 8px inside the viewport '+JSON.stringify({projectBounds,frame}));assert.ok(Math.abs(projectBounds.y-frame.y-frame.height-8)<1||Math.abs(frame.y-projectBounds.y-projectBounds.height-8)<1);
+   }
    await page.screenshot({path:`${output}/${width}-project-menu.png`});await page.keyboard.press('Escape');
    await recordMotion('work-menu-enter','.workspace-file-menu>div',()=>add.click(),'enter');assert.equal(await dialog.count(),0);await checkMenu();await page.screenshot({path:`${output}/${width}-work-menu.png`});
    // 等菜单弹出、侧栏收起等动效结束，再记录输入框的基准位置

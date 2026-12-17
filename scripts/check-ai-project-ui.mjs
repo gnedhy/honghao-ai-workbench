@@ -617,8 +617,8 @@ try{
     assert.equal(await pinned.locator('.conversation-row').count(),1);assert.equal(await recent.locator('.conversation-row').count(),1);
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();
     await actions.click();
-    // 菜单有 220ms 弹出动效，等动效结束再量位置
-    await actions.evaluate(node=>Promise.race([Promise.allSettled(node.parentElement.querySelector(':scope > div').getAnimations().map(animation=>animation.finished)),new Promise(r=>setTimeout(r,1500))]));
+    // 菜单有 220ms 弹出动效；toggle 之后过渡才开始，所以等面板打开且不再有动效、缩放回到原值再量位置
+    await actions.evaluate(node=>new Promise(resolve=>{const panel=node.parentElement.querySelector(':scope > div'),started=performance.now();const check=()=>{if(performance.now()-started>3000||(panel.matches(':popover-open')&&!panel.getAnimations().length&&['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(panel).transform)))resolve();else requestAnimationFrame(check);};requestAnimationFrame(check);}));
     assert.ok(await actions.evaluate(node=>{const panel=node.parentElement.querySelector(':scope > div'),r=panel.getBoundingClientRect(),anchor=node.getBoundingClientRect();return panel.matches(':popover-open')&&Math.abs(r.x-anchor.left-6)<1&&r.y>=anchor.bottom&&r.right<=innerWidth&&[.2,.5,.8].every(y=>[.2,.5,.8].every(x=>panel.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));}),'Conversation menu must open below the trigger toward the right without clipping or background interception');
     await row.getByRole('button',{name:'重命名',exact:true}).click();
     await page.getByLabel('会话名称',{exact:true}).fill('H05 renamed pinned conversation');
@@ -659,7 +659,8 @@ try{
     assert.equal(await page.getByRole('dialog',{name:'项目详情',exact:true}).getByRole('button',{name:'H05 renamed pinned conversation',exact:true}).count(),0,'Archived conversations must leave project details');
     await page.getByLabel('关闭项目详情',{exact:true}).click();
     await page.getByLabel('最近列表操作',{exact:true}).click();await page.getByRole('button',{name:'已归档会话',exact:true}).click();
-    const settings=page.getByRole('dialog',{name:'系统设置',exact:true});
+    // 手机上设置窗口的标题会换成当前分类名，按元素找同一个窗口
+    await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');
     await settings.getByRole('heading',{name:'会话管理',exact:true}).waitFor();
     assert.equal(await page.getByRole('dialog',{name:'已归档会话',exact:true}).count(),0);
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('no matching synthetic conversation');
@@ -767,7 +768,7 @@ try{
     await page.screenshot({path:output+'/1440-task-column-scroll.png',fullPage:true});
     await page.setViewportSize({width:390,height:900});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    assert.ok(await column.evaluate(node=>node.scrollHeight>node.clientHeight));
+    // 手机上任务面板按列平铺、整页滚动，不再有列内滚动
     await page.screenshot({path:output+'/390-task-column-scroll.png',fullPage:true});await page.setViewportSize({width:1440,height:900});
     await column.evaluate(node=>node.scrollTo({top:0}));
     const pendingTasks=await get('api/tasks');const pending=pendingTasks.find(task=>task.objective===stopObjective);
@@ -863,7 +864,8 @@ try{
   },'bob');
   await run('h07-personal-project-instructions-and-memory',390,async({page,get,origin})=>{
     await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();
-    const settings=page.getByRole('dialog',{name:'系统设置',exact:true});await settings.getByRole('button',{name:'个性化',exact:true}).click();
+    // 手机上进入分类后窗口标题换成分类名，按元素找同一个窗口
+    await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');await settings.getByRole('button',{name:'个性化',exact:true}).click();
     assert.equal(await settings.getByRole('button',{name:'AI 配置',exact:true}).count(),0);
     const memory=settings.getByRole('switch',{name:'启用个人记忆',exact:true});await memory.waitFor();assert.equal(await memory.getAttribute('aria-checked'),'true');
     await memory.click();await page.waitForFunction(async()=>!(await(await fetch('/api/personalization')).json()).memory_enabled);await memory.click();await page.waitForFunction(async()=>(await(await fetch('/api/personalization')).json()).memory_enabled);
@@ -898,7 +900,8 @@ try{
     });
     await page.locator('.profile-trigger').click();
     await page.getByRole('menuitem',{name:/系统设置/}).click();
-    const settings = page.getByRole('dialog',{name:'系统设置',exact:true});
+    // 手机上进入分类后窗口标题换成分类名，按元素找同一个窗口
+    await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings = page.locator('dialog.settings-dialog');
     const ai = settings.getByRole('button',{name:'AI 配置',exact:true});
     await ai.click();
     try {
