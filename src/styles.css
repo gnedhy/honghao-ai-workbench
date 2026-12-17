@@ -2227,7 +2227,7 @@ dialog.settings-dialog:not([open]) { display: none; }
   .chat-entry :is(.composer__phone-context .composer__project-picker, .conversation-reasoning-menu)[open] > summary { background: rgb(var(--c-surface-container)); }
   .composer__phone-context :is(.composer__project, .composer__project-picker > summary) span:not(.composer__project-icon, .composer__project-icon *, .project-mark) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .composer__phone-context .composer__project-picker > summary > span, .chat-entry .conversation-reasoning-menu > summary > span { display: inline-flex; min-width: 0; align-items: center; gap: 6px; }
-  .composer__phone-context .composer__project-icon { width: 24px; height: 24px; }
+  .composer__phone-context .composer__project-icon:not(.composer-plan-close) { width: 24px; height: 24px; }
   /* 图标位：24px 圆。项目用自己的颜色，没选项目时是空心虚线圈，模型是白底品牌图标 */
   .composer__phone-context .project-mark, .chat-entry .conversation-reasoning-menu > summary .model-brand-icon { width: 24px; height: 24px; flex: none; border-radius: var(--radius-full); }
   .composer__phone-context .project-mark svg { width: 14px; height: 14px; }
