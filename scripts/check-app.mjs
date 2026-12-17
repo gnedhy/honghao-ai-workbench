@@ -175,7 +175,7 @@ try{
   assert.deepEqual(await timeline.boundingBox(),before);
   await timeline.getByText('界面一致性',{exact:true}).scrollIntoViewIfNeeded();
   assert.ok(await timeline.evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollTop>0));
-  assert.ok(await page.getByRole('heading',{name:'关于系统',exact:true}).isVisible());
+  assert.ok(await page.getByRole('heading',{name:'关于系统',exact:true}).last().isVisible());
   assert.ok(await timeline.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
  };
  for(const width of [1440,390])await scenario(`changelog-lazy-stable-${width}`,'changelog-slow',async context=>stableChangelog(width)(context));

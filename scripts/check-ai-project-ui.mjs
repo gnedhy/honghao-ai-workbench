@@ -402,12 +402,16 @@ try{
     const panelRuns=await get(`api/tasks/${first.id}/runs`);assert.equal(panelRuns.length,4);assert.equal(panelRuns.at(-1).status,'stopped');assert.equal((await get('api/tasks')).length,1);
     await page.setViewportSize({width:390,height:900});await page.screenshot({path:output+'/390-task-panel.png',fullPage:true});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await page.setViewportSize({width:390,height:480});
-    const mainScroll=page.locator('.task-panel-screen');const idleColor=await mainScroll.evaluate(node=>getComputedStyle(node).scrollbarColor);
-    await page.mouse.move(180,280);await page.mouse.wheel(0,500);await page.waitForFunction(()=>document.querySelector('.task-panel-screen').dataset.scrolling==='true');
+    // 手机上空列不再占高，一条任务的面板可能不足 480px，按内容高度取一个必然可滚的视口
+    const panelHeight=await page.locator('.task-panel-screen').evaluate(node=>Math.max(...[...node.children].map(child=>child.getBoundingClientRect().bottom))-node.getBoundingClientRect().top);
+    await page.setViewportSize({width:390,height:Math.max(240,Math.min(480,panelHeight-160))});
+    const mainScroll=page.locator('.task-panel-screen');assert.ok(await mainScroll.evaluate(node=>node.scrollHeight>node.clientHeight+100),'phone task panel scrolls at this height');
+    const idleColor=await mainScroll.evaluate(node=>getComputedStyle(node).scrollbarColor);
+    await page.mouse.move(180,200);await page.mouse.wheel(0,500);await page.waitForFunction(()=>document.querySelector('.task-panel-screen').dataset.scrolling==='true');
     assert.equal(await mainScroll.evaluate(node=>getComputedStyle(node).scrollbarWidth),'thin');
     assert.notEqual(await mainScroll.evaluate(node=>getComputedStyle(node).scrollbarColor),idleColor);
     await page.waitForFunction(color=>getComputedStyle(document.querySelector('.task-panel-screen')).scrollbarColor===color,idleColor);
+    await page.setViewportSize({width:390,height:480});
     await page.getByRole('button',{name:'查看任务：H05 first work',exact:true}).click();await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
     assert.ok(await detail.evaluate(node=>Math.abs(node.getBoundingClientRect().width-innerWidth)<1),'phone task detail is a full-screen page');
     for(const name of ['任务信息','运行详情','本次回复'])await detail.getByLabel(name,{exact:true}).click();
