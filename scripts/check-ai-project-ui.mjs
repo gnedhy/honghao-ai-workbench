@@ -147,7 +147,10 @@ try{
     await page.setViewportSize({width:390,height:844});await page.reload();
     await page.getByRole('button',{name:'打开导航',exact:true}).click();
     await page.getByRole('button',{name:`在${longName}中新建会话`,exact:true}).click();
-    await page.getByRole('button',{name:`移除项目：${longName}`,exact:true}).waitFor();
+    // 手机上项目放在输入框里模型左边，点开面板换项目；超长名称省略，不挤占模型和发送
+    const phoneProject=page.locator('.composer__phone-context .composer__project-picker > summary').filter({hasText:longName});await phoneProject.waitFor();
+    assert.ok(await page.locator('.chat-entry').evaluate(node=>{const p=node.querySelector('.composer__phone-context').getBoundingClientRect(),m=node.querySelector('.conversation-model-controls').getBoundingClientRect(),s=node.querySelector('.composer__submit').getBoundingClientRect(),f=node.querySelector('.workspace-file-trigger').getBoundingClientRect();return p.left>=f.right&&p.right<=m.left&&m.right<=s.left&&s.right<=node.getBoundingClientRect().right;}),'Phone project sits left of the model and long names do not push controls out');
+    assert.equal(await page.locator('.conversation-composer__context').count(),0,'Phone composer has no tray below it');
     assert.equal(await page.locator('.sidebar').evaluate(node=>node.classList.contains('is-mobile-open')),false);
     assert.ok(await page.locator('.new-conversation-empty h1').evaluate(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;}));
     await page.screenshot({path:output+'/390-long-project-title.png',fullPage:true});await page.setViewportSize({width:1440,height:900});

@@ -573,7 +573,7 @@ button:disabled { cursor: default; }
 .composer__project-icon-remove { position: absolute; inset: 3px; display: grid; place-items: center; border-radius: var(--radius-full); color: rgb(var(--c-inverse-on-surface)); background: rgb(var(--c-outline)); opacity: 0; transition: opacity 120ms ease; }
 .composer__project--selected:is(:hover,:focus-visible) .composer__project-icon-default { opacity: 0; }
 .composer__project--selected:is(:hover,:focus-visible) .composer__project-icon-remove { opacity: 1; }
-.composer__project .project-mark { background: transparent; }
+.composer__project:not(.composer__phone-context *) .project-mark { background: transparent; }
 .composer__project-picker { position: relative; display: flex; }
 .composer__project-picker > summary { height: var(--control-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-default); background: transparent; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 .composer__project-picker > summary > span { display: inline-flex; align-items: center; gap: var(--space-1_5); }
@@ -633,7 +633,7 @@ button:disabled { cursor: default; }
 /* 聊天单行输入里放入胶囊时，内边距已由外层 draft-measure 给出，不再叠加 */
 .chat-entry:not(:has(.draft-expand)) .draft-field .skill-text-field {min-height:0;padding:0;}
 .chat-entry:has(.draft-expand) .draft-field {grid-column:1/-1;min-height:60px;margin-bottom:calc(var(--actions-height) + var(--space-1));}
-@media (max-width: 480px) {
+@media (max-width: 767px) {
   .chat-entry { grid-template-rows: auto auto; }
   .chat-entry .draft-field, .chat-entry .draft-probe { grid-area: 1 / 1 / 2 / -1; }
   .chat-entry:has(.draft-expand) .draft-field { margin-bottom: 0; }
@@ -2167,7 +2167,7 @@ dialog.settings-dialog:not([open]) { display: none; }
 /* 系统设置（第 2 批）：手机全屏；分类列表与详情两层，详情从右侧推入。 */
 .settings-nav-chevron, .settings-back { display: none; }
 @media (max-width: 767px) {
-  dialog.settings-dialog.settings-dialog { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; box-shadow: none; padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
+  dialog.settings-dialog.settings-dialog { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: rgb(var(--c-surface-container-lowest)); padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); } /* 手机上全屏，底色不透，免得下层页面透出来 */
   .settings-dialog > header { align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); }
   .settings-dialog > header:has(.settings-back) { padding-left: var(--space-2); }
   .settings-dialog > header > div { flex: 1; min-width: 0; }
@@ -2204,7 +2204,7 @@ dialog.settings-dialog:not([open]) { display: none; }
   .header-create > span { display: none; }
 }
 
-/* 对话主线（第 3 批）：页头一行、模型在标题下、输入框一行贴底、键盘上方、隐藏段落定位。 */
+/* 对话主线（第 3 批）：页头一行、输入框贴底、键盘上方、隐藏段落定位。模型选择留在输入框里。 */
 .screen-header__menu { display: none; }
 .header-new-chat { display: none; }
 @media (max-width: 767px) {
@@ -2217,15 +2217,27 @@ dialog.settings-dialog:not([open]) { display: none; }
   .screen-header__tabs .segmented-control__item { min-width: 0; padding-inline: var(--space-2_5); font: var(--type-label-sm); }
   .screen-header :is(.header-count, .library-count-slot) { display: none; }
   .screen-header__headline > strong { min-width: 4em; }
-  .screen-header__menu { display: flex; min-width: 0; }
-  .screen-header__menu .conversation-model-controls { justify-content: flex-start; }
-  /* 背景信息窗口圆环随模型一起移到页头，放在模型名右侧，说明向下展开 */
-  .screen-header__menu .conversation-context-window { order: 1; margin-left: 0; }
-  .screen-header__menu .conversation-context-window > summary { height: var(--space-6); }
-  .screen-header__menu .conversation-context-window [role="tooltip"] { top: calc(100% + var(--space-1)); right: auto; bottom: auto; left: var(--space-3); }
-  .screen-header__menu .conversation-model-controls details > summary { position: relative; min-width: 0; min-height: 0; height: var(--space-6); margin-left: calc(-1 * var(--space-1_5)); padding: 0 var(--space-1_5); font: var(--type-label-sm); }
-  .screen-header__menu .conversation-model-controls details > summary::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2_5)) 0; }
   .header-new-chat.icon-button { display: grid; }
+  /* 输入框第二行：「+」在左，项目（及计划／目标模式）紧挨模型左边，过长时省略。
+     项目和模型是两个主要操作：同高、同圆角、同字重，左边圆形图标位，按下有反馈。 */
+  .chat-entry .composer__phone-context { grid-area: 2 / 2; justify-self: end; display: flex; min-width: 0; max-width: 100%; align-items: center; gap: var(--space-1); }
+  .composer__phone-context > * { min-width: 0; flex: 0 1 auto; }
+  .chat-entry :is(.composer__phone-context :is(.composer__project, .composer__project-picker > summary), .conversation-reasoning-menu > summary) { display: inline-flex; min-width: 0; max-width: 100%; height: 34px; min-height: 34px; align-items: center; gap: 6px; padding: 0 var(--space-2_5) 0 5px; border: 0; border-radius: var(--radius-full); background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); font-weight: 500; -webkit-tap-highlight-color: transparent; transition: background-color var(--motion-micro) var(--ease-out), scale var(--motion-micro) var(--ease-out); }
+  .chat-entry :is(.composer__phone-context .composer__project-picker > summary, .conversation-reasoning-menu > summary):active { background: rgb(var(--c-surface-container)); scale: .97; }
+  .chat-entry :is(.composer__phone-context .composer__project-picker, .conversation-reasoning-menu)[open] > summary { background: rgb(var(--c-surface-container)); }
+  .composer__phone-context :is(.composer__project, .composer__project-picker > summary) span:not(.composer__project-icon, .composer__project-icon *, .project-mark) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .composer__phone-context .composer__project-picker > summary > span, .chat-entry .conversation-reasoning-menu > summary > span { display: inline-flex; min-width: 0; align-items: center; gap: 6px; }
+  .composer__phone-context .composer__project-icon { width: 24px; height: 24px; }
+  /* 图标位：24px 圆。项目用自己的颜色，没选项目时是空心虚线圈，模型是白底品牌图标 */
+  .composer__phone-context .project-mark, .chat-entry .conversation-reasoning-menu > summary .model-brand-icon { width: 24px; height: 24px; flex: none; border-radius: var(--radius-full); }
+  .composer__phone-context .project-mark svg { width: 14px; height: 14px; }
+  .composer__phone-context .composer__project-picker > summary > span > .lucide { box-sizing: border-box; width: 24px; height: 24px; flex: none; padding: 4px; border: 1px dashed rgb(var(--c-outline)); border-radius: var(--radius-full); color: rgb(var(--c-on-surface-variant)); }
+  .composer__phone-context .composer__project-picker > summary:has(> span > .lucide) { color: rgb(var(--c-on-surface-variant)); }
+  .chat-entry .conversation-reasoning-menu > summary .model-brand-icon { box-sizing: border-box; padding: 4px; background: rgb(var(--c-surface-container-lowest)); box-shadow: 0 0 0 1px rgb(var(--c-outline-variant) / .6); }
+  .chat-entry .conversation-reasoning-menu > summary small { color: rgb(var(--c-on-surface-variant)); font-weight: 400; }
+  .chat-entry .conversation-reasoning-menu > summary small::before { content: "·"; margin-inline: 1px 3px; }
+  /* 手机一行放不下两个下拉箭头：去掉箭头把宽度留给项目名，按下和打开时底色加深表示可点 */
+  .chat-entry :is(.composer__phone-context .composer__project-picker, .conversation-reasoning-menu) > summary > svg:last-child { display: none; }
 
   .app-main.conversation-screen:not(.workbench-chat-host > *) { display: flex; flex-direction: column; height: calc(100dvh - var(--keyboard-inset, 0px)); min-height: 0; overflow: hidden; }
   .conversation-screen > :not(.work-thread, .new-conversation-empty, .ask-start) { flex: none; }
@@ -2235,15 +2247,7 @@ dialog.settings-dialog:not([open]) { display: none; }
   .conversation-screen > .new-conversation-empty > .new-conversation-empty__input { display: flex; flex-direction: column-reverse; gap: var(--space-3); }
   .conversation-map, .conversation-map__label { display: none; }
   .conversation-map ~ .work-thread .work-thread__messages { margin-inline: 0; }
-  .thread-jump .icon-button { bottom: var(--space-3); }
 
-  /* 输入框一行：左「+」、中间输入、右发送；多行时两侧按钮贴底 */
-  .chat-entry, .chat-entry:has(.draft-expand) { grid-template: auto / auto minmax(0, 1fr) auto; align-items: end; min-height: 0; padding: var(--space-1); }
-  .chat-entry .workspace-file-trigger { grid-area: 1 / 1; }
-  .chat-entry .draft-field, .chat-entry .draft-probe, .chat-entry:has(.draft-expand) .draft-field { grid-area: 1 / 2; min-height: var(--control-lg); margin-bottom: 0; }
-  .chat-entry .draft-actions { grid-area: 1 / 3; }
-  .chat-entry > :not(.workspace-file-trigger, .draft-field, .draft-probe, .draft-actions, .draft-expand) { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
-  .conversation-composer .chat-entry .composer__submit { margin: var(--space-1); }
 }
 @media (max-width: 767px) {
   .screen-header__tabs .module-tabs { width: auto; }
@@ -2254,6 +2258,12 @@ dialog.settings-dialog:not([open]) { display: none; }
   /* 测试环境标记在手机页头收窄，免得把「任务面板」等短标题挤成省略号 */
   .screen-header__title .mobile-environment-badge { margin-left: var(--space-1); padding: 0 var(--space-1_5); font: var(--type-caption); }
   .sidebar { width: min(340px, 85vw); touch-action: pan-y; }
+  /* 手机上整栏一起滚：企业微信去掉标题栏后高度很矮，只让会话列表滚会只剩两三行。品牌栏和账号栏贴住上下不动。 */
+  .sidebar { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  .sidebar > .sidebar__brand { position: sticky; top: 0; z-index: 2; flex: none; background: rgb(var(--c-surface)); }
+  .sidebar > .primary-nav { flex: none; }
+  .sidebar > .sidebar__scroll { flex: none; overflow: visible; }
+  .sidebar > .profile-area { position: sticky; bottom: 0; z-index: 2; margin-top: auto; background: rgb(var(--c-surface)); }
 }
 
 /* 手机与平板触屏：会话行常显「…」与图钉占去约 76px，标题只剩几个字。图钉在「…」菜单里也有，这里只留「…」，点一下打开操作面板。 */

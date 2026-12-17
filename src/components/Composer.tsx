@@ -5,6 +5,7 @@ import type {Project} from '../types';
 import {useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {LibraryIcon} from './FileIcons';
 import {Drawer} from './Drawer';
+import {useSheetMode} from './sheet';
 import {useMeasuredContent} from './Interaction';
 import {SkillTextField,type DraftSelection,type InlineFileAction,type InlineFileState,type InlineSkillRef} from './SkillTextField';
 
@@ -98,6 +99,7 @@ export function Composer({placeholder,compact,empty,mode,value,onChange,onSubmit
   modelControl?:ReactNode;fileControl?:ReactNode;
 }) {
   const work=mode==='工作';
+  const phone=useSheetMode();
 
   const project=projects.find(project=>project.id===projectId);
   const availableProjects=projects.filter(project=>!project.removed);
@@ -118,14 +120,24 @@ export function Composer({placeholder,compact,empty,mode,value,onChange,onSubmit
     disabled={onStop?readOnly||stopDisabled:!canSubmit} onClick={onStop??onSubmit}>
     {busy&&(!onStop||stopDisabled)?<LoaderCircle size={16} strokeWidth={1.75} className="composer__busy"/>:onStop?<Square size={16} strokeWidth={1.75} fill="currentColor"/>:sendIcon}
   </button></div>;
+  // 手机上不放输入框下方那一栏：文件、插件已在「+」里；项目放在模型左边。项目下的新对话也在这里显示所属项目。
+  // 手机没有悬停，已选项目不能「点一下就移除」：点开面板换项目，面板里给「不关联项目」
+  const phonePicker=<WorkbenchOptionMenu className="composer__project-picker" label="选择项目" value={project?.id??''} side="right" anchorSelector=".composer__project-picker"
+    display={project?<><ProjectMark icon={project.icon} color={project.color}/><span>{project.title}</span></>:<><FolderClosed size={14}/><span>选择项目</span></>}
+    options={[...(project?[{value:'',label:'不关联项目',disabled:projectSaving}]:[]),...(availableProjects.length?availableProjects.map(item=>({value:item.id,label:item.title,disabled:projectSaving})):[{value:'unavailable',label:'暂无可选项目',disabled:true}])]}
+    onSelect={id=>{if(!projectSaving&&id!==(project?.id??''))onProjectChange?.(id||null);}}/>;
+  const phoneProject=empty&&(work?phonePicker:project&&<span className="composer__project composer__project--static" title={project.title}>
+    <span className="composer__project-icon" aria-hidden="true"><ProjectMark icon={project.icon} color={project.color}/></span><span>{project.title}</span></span>);
+  const phoneMode=work&&modeControl;
+  const phoneContext=(phoneProject||phoneMode)&&<div className="composer__phone-context">{phoneProject}{phoneMode}</div>;
   return <div className="conversation-composer">
     <div className={`composer${compact?' composer--compact':''}`}>
       {sourceContext}
       {!compact&&<div className="draft-body">{input}</div>}
       <div className={compact?'chat-entry':'composer__toolbar'}>
-        {fileControl}{compact&&input}{!empty&&work&&modeControl}{modelControl}{submit}
+        {fileControl}{compact&&input}{phone?phoneContext:!empty&&work&&modeControl}{modelControl}{submit}
       </div>
     </div>
-    {empty&&work&&<div className="conversation-composer__context">{projectControl}{workActions}{modeControl}</div>}
+    {!phone&&empty&&work&&<div className="conversation-composer__context">{projectControl}{workActions}{modeControl}</div>}
   </div>;
 }
