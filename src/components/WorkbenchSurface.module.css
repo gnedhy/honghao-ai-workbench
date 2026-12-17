@@ -1063,8 +1063,10 @@ dialog.importPanel[data-has-file="false"] { width: min(560px, calc(100% - 32px))
 }
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   dialog.drawerDialog[data-sheet][open], dialog.drawerDialog[data-sheet].closing { transition-duration: .01ms; }
+  @starting-style { dialog.drawerDialog[data-sheet][open] { transform: none; } }
 }
 /* 键盘操作时底部面板不做滑入滑出，与桌面弹窗一致 */
 @media (max-width: 767px) {
   html[data-input-modality="keyboard"] dialog.drawerDialog[data-sheet]:is([open], .closing) { transition: none; }
+  @starting-style { html[data-input-modality="keyboard"] dialog.drawerDialog[data-sheet][open] { transform: none; } }
 }

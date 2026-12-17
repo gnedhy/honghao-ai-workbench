@@ -678,8 +678,8 @@ try{
     await settings.getByRole('button',{name:'恢复会话',exact:true}).click();
     await settings.getByText('暂无已归档会话',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:900});
-    // 手机上设置是两级页面：先返回分类列表再进入下一项
-    const settingsBack=()=>settings.getByRole('button',{name:'返回设置分类',exact:true}).click();
+    // 手机上设置是两级页面：在详情里先返回分类列表再进入下一项（从桌面缩到手机时停在列表）
+    const settingsBack=async()=>{const back=settings.getByRole('button',{name:'返回设置分类',exact:true});if(await back.count())await back.click();};
     await settingsBack();
     await settings.getByRole('button',{name:'常规设置',exact:true}).click();
     await settings.getByRole('slider',{name:'界面字号',exact:true}).waitFor();
