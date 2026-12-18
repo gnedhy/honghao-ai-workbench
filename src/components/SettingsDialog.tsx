@@ -1,4 +1,5 @@
 import {useStaticJson} from '../useStaticJson';
+import { AccessRoleHelp, ROLE_MATRICES } from "./AccessRoleHelp";
 import { UserAvatar } from "./UserAvatar";
 import {aiScopes,mcpScopes} from '../moduleAccess';
 import {PersonalizationSettingsPanel} from '../personalization/Personalization';
@@ -98,7 +99,7 @@ const WORKBENCH_OPTIONS = workbenchSettings;
 type SettingId = ModuleId | WorkbenchId;
 function isWorkbench(id: SettingId): id is WorkbenchId { return id in workbenchLabels; }
 
-const AIRESULTS_ROLE_LABELS: Record<AccessLevel, string> = { 2: "提报人", 3: "评审人", 4: "管理员" };
+const AIRESULTS_ROLE_LABELS: Record<AccessLevel, string> = { 2: "提报", 3: "评审", 4: "管理" };
 const ACCESS_LEVELS: { id: AccessLevel; label: string; summary: string }[] = [
   { id: 2, label: "查看", summary: "查看授权范围内的数据，不可修改。" },
   { id: 3, label: "编辑", summary: "包含查看权限，可新增和修改数据。" },
@@ -550,7 +551,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
   const summary = (scopes: AccessScope[], additional = 0) => countTag(scopes.filter(scope => scopeLevels[scope]).length + additional);
   const showKnowledge = runtime.moduleRegistryState === "ready" && runtime.moduleStatuses.some(item => item.id === "knowledge" && item.mode === "active");
   const enabled = (id: WorkbenchId) => !paused.includes(id) && (isSystemAdmin || !!scopeLevels[id]);
-  // 面板走顶层（side），不然会被可折叠分组的 overflow 裁掉；AI成果共享的级别是业务角色：提报人／评审人／管理员
+  // 面板走顶层（side），不然会被可折叠分组的 overflow 裁掉；AI成果共享的级别是业务角色：提报／评审／管理
   const levelMenu = (id: AccessScope) => <WorkbenchOptionMenu label="业务权限" side="right" value={String(scopeLevels[id] || 0)}
     options={[...(id === "knowledge" ? [{value:"0",label:"未授权"}] : []), ...ACCESS_LEVELS.map(level=>({value:String(level.id),label:id === "airesults" ? AIRESULTS_ROLE_LABELS[level.id] : level.label}))]}
     onSelect={value=>onScopeLevelChange(id,Number(value) as AccessLevel || null)}/>;
@@ -560,7 +561,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     const running = runtime.moduleStatuses.find(item=>item.id==="workbench")?.mode === "active"
       ? runtime.workbenchStatuses.find(item => item.id === id)?.mode : "off";
     if (runtime.moduleRegistryState === "ready" && runtime.workbenchRegistryState === "ready" && running !== "active" && running !== "prototype") return null;
-    return <div className="permission-toggle-row" key={id}><span>{label}<small>{running === "active" ? "" : running === "prototype" ? "工作台原型" : "工作台未启用"}</small></span>
+    return <div className="permission-toggle-row" key={id}><span>{label}{id === "airesults" && <AccessRoleHelp matrix={ROLE_MATRICES.airesults} current={isSystemAdmin ? "管理" : checked && scopeLevels[id] ? AIRESULTS_ROLE_LABELS[scopeLevels[id]!] : undefined} />}<small>{running === "active" ? "" : running === "prototype" ? "工作台原型" : "工作台未启用"}</small></span>
       <div className="account-workbench-controls">{checked && !isSystemAdmin && levelMenu(id)}
         <Switch aria-label={label+"使用权"} aria-checked={checked} onClick={()=>{
           if (!checked && !isSystemAdmin && !scopeLevels[id]) onScopeLevelChange(id,2);
@@ -587,7 +588,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
   const moduleRows = [aiRow('chat'), aiRow('tasks'), aiRow('library'), aiRow('plugins', <>
           {aiRow('skills')}{aiRow('mcp', mcpScopes.map(scope => aiRow(scope)))}
         </>)].filter(Boolean);
-  const knowledgeRow = showKnowledge && <div className="permission-toggle-row">资料库 · 知识{!isSystemAdmin && levelMenu("knowledge")}</div>;
+  const knowledgeRow = showKnowledge && <div className="permission-toggle-row"><span>资料库 · 知识<AccessRoleHelp matrix={ROLE_MATRICES.knowledge} current={isSystemAdmin ? "管理" : scopeLevels.knowledge ? ACCESS_LEVELS.find(level => level.id === scopeLevels.knowledge)?.label : undefined} /></span>{!isSystemAdmin && <div className="account-workbench-controls">{levelMenu("knowledge")}</div>}</div>;
   return <fieldset className="scope-access-editor" data-admin={isSystemAdmin}>
       <legend className="scope-access-help">访问权限</legend>
       <label className="system-admin-option" data-selected={isSystemAdmin}><input type="checkbox" checked={isSystemAdmin} disabled={disabledAdmin} onChange={event => onAdminChange(event.target.checked)} /><span><strong>系统管理</strong><small>可管理账号、模块配置与审计。</small></span></label>

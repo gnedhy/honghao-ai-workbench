@@ -123,17 +123,17 @@ try{
    const access=page.locator('.permission-toggle-row').filter({has:page.getByRole('switch',{name:'AI成果共享使用权',exact:true})});
    const level=access.locator('summary[aria-label="业务权限"]');
    await level.click();
-   await access.getByRole('button',{name:'评审人',exact:true}).click();
+   await access.getByRole('button',{name:'评审',exact:true}).click();
    await page.getByRole('button',{name:'停用账号',exact:true}).click();
    await page.getByText('账号已停用',{exact:true}).waitFor();
-   assert.equal(await level.innerText(),'评审人');
+   assert.equal(await level.innerText(),'评审');
    await page.getByRole('button',{name:'启用账号',exact:true}).click();
    await page.getByText('账号已启用',{exact:true}).waitFor();
-   assert.equal(await level.innerText(),'评审人');
+   assert.equal(await level.innerText(),'评审');
    await page.getByText('授权有未保存修改',{exact:true}).waitFor();
    await page.keyboard.press('Escape');
    await cancel(page);
-   assert.equal(await level.innerText(),'评审人');
+   assert.equal(await level.innerText(),'评审');
  });
  await scenario('profile-avatar-picker-saves-preset-avatar','',async({page})=>{
    await page.locator('.profile-trigger').click();

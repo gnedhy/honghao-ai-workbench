@@ -896,9 +896,33 @@ dialog.personal-profile.personal-profile--account { width: min(640px, calc(100% 
 .personal-access-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 40px; padding: var(--space-2) var(--space-3); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); font: var(--type-label-sm); }
 .personal-access-list li[data-on="true"] { border-color: transparent; background: rgb(var(--c-surface-container-low)); }
 .personal-access-list li[data-on="false"] { color: rgb(var(--c-on-surface-variant)); }
-.personal-access-state { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+.personal-access-name { flex: 1 1 auto; min-width: 0; }
+.personal-access-role { display: inline-flex; flex: none; align-items: center; gap: 2px; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+.personal-access-state { display: inline-flex; flex: none; align-items: center; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
 li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
-@media (max-width: 340px) { .personal-access-list { grid-template-columns: minmax(0,1fr); } }
+/* 复用访问权限旁的说明按钮样式（.access-policy-help），这里只让它跟在文字后面、和文字垂直居中。 */
+.access-policy-help.access-role-help__trigger { display: inline-grid; margin-left: var(--space-1); vertical-align: middle; position: relative; top: -1px; }
+.access-role-help { position: fixed; inset: auto; margin: 0; width: min(384px, calc(100vw - 24px)); padding: var(--space-4) var(--space-4) var(--space-3_5); border: 1px solid rgb(var(--c-outline-variant) / .8); border-radius: var(--radius-lg); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); box-shadow: var(--shadow-overlay); font: var(--type-body-sm); }
+.access-role-help__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+.access-role-help__title { margin: 0; font: var(--type-label-md); }
+.access-role-help__sub { margin: 2px 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+.access-role-help__legend { display: flex; flex: none; gap: var(--space-2_5); margin: 2px 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+.access-role-help__legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.access-role-help table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.access-role-help th, .access-role-help td { height: 30px; padding: 0 var(--space-1); text-align: center; vertical-align: middle; white-space: nowrap; font: var(--type-caption); }
+.access-role-help thead th { height: 28px; color: rgb(var(--c-on-surface-variant)); font-weight: 400; }
+.access-role-help th:first-child { width: auto; padding-left: 0; text-align: left; }
+.access-role-help thead th:not(:first-child) { width: 52px; }
+.access-role-help tbody th { padding-block: 6px; color: rgb(var(--c-on-surface)); font: var(--type-body-sm); font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 440px) { .access-role-help thead th:not(:first-child) { width: 44px; } }
+.access-role-help tbody tr + tr > * { box-shadow: inset 0 1px rgb(var(--c-outline-variant) / .5); }
+.access-role-help [data-current] { background: rgb(var(--c-surface-container-low)); }
+.access-role-help thead th[data-current] { color: rgb(var(--c-on-surface)); font-weight: 600; border-radius: var(--radius-default) var(--radius-default) 0 0; }
+.access-role-help tbody tr:last-child td[data-current] { border-radius: 0 0 var(--radius-default) var(--radius-default); }
+.access-role-help__light { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; background: rgb(var(--c-error)); }
+.access-role-help__light[data-ok="true"] { background: rgb(var(--c-success)); }
+.access-role-help__note { margin: var(--space-3) 0 0; padding-top: var(--space-2_5); border-top: 1px solid rgb(var(--c-outline-variant) / .6); color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+@media (max-width: 440px) { .personal-access-list { grid-template-columns: minmax(0,1fr); } }
 .personal-profile__usage { margin-bottom: 0; }
 .ai-usage-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
 .ai-usage-heading h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: var(--type-label-lg); }
