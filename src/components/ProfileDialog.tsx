@@ -1,17 +1,19 @@
-import {aiScopes,workbenchAllowed} from '../moduleAccess';
+import {ModuleAccess} from '../moduleAccess';
 import { UserAvatar } from "./UserAvatar";
-import { AvatarPicker } from "./AvatarPicker";
+import { AvatarDialog } from "./AvatarPicker";
 import {WorkbenchLoading} from './WorkbenchLayout';
-import { Check, ChevronRight, Eye, EyeOff, KeyRound, LoaderCircle, X } from "lucide-react";
-import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { Check, ChevronRight, CircleCheck, Pencil, Eye, EyeOff, KeyRound, LoaderCircle, X } from "lucide-react";
+import { useContext, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { changeMyPassword, fetchPersonalProfile, fetchAIUsage, updateMyAvatar } from "../api";
-import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition, useUnloadGuard } from "./Interaction";
-import type { AIUsage, CurrentUser, PersonalProfile, WorkbenchId } from "../types";
+import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useUnloadGuard } from "./Interaction";
+import type { AIUsage, CurrentUser, ModuleId, PersonalProfile } from "../types";
 import {AIUsageView} from './AIUsageView';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
 
-const SCOPE_NAMES: Record<string, string> = { ...aiScopes, airesults: "AI成果共享", knowledge: "资料库 · 知识" };
-const LEVEL_NAMES: Record<number, string> = { 2: "查看", 3: "编辑", 4: "管理" };
+// 资料页列出系统里在运行的全部功能，逐项标明本人是否开通（开通判断和侧边栏同一套）。
+// AI成果共享的级别是业务角色：2 能进去查看和提报，3 评审，4 管理。
+const KNOWLEDGE_LEVELS: Record<number, string> = { 2: "查看", 3: "编辑", 4: "管理" };
+const AIRESULTS_ROLES: Record<number, string> = { 2: "提报", 3: "评审", 4: "管理" };
 
 function PasswordInput({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
   const [visible, setVisible] = useState(false);
@@ -33,14 +35,14 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
   const [profile, setProfile] = useState<PersonalProfile | null>(null);
   const [loadError, setLoadError] = useState("");
   const [avatarOpen, setAvatarOpen] = useState(false);
-  // 第一次展开后才加载 100 张头像，收起时保留内容以便动画收回。
-  const [avatarLoaded, setAvatarLoaded] = useState(false);
   const [reload, setReload] = useState(0);
   const [usage,setUsage]=useState<{actor:string;data:AIUsage}|null>(null);
   const [usageLoading,setUsageLoading]=useState(false);
   const [usageError,setUsageError]=useState(false);
   const [usageReload,setUsageReload]=useState(0);
   const [usagePeriod,setUsagePeriod]=useState<'7'|'30'|'all'>('30');
+  const access=useContext(ModuleAccess);
+  const showUsage=access.chat||access.tasks;
   useEffect(() => { const refresh = () => setReload(n => n + 1); window.addEventListener("activation-grants-changed", refresh); return () => window.removeEventListener("activation-grants-changed", refresh); }, []);
   const [expanded, setExpanded] = useState(false);
   const [instant, setInstant] = useState(false);
@@ -68,7 +70,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     return () => controller.abort();
   }, [reload, onUserChanged]);
 
-  const actor=profile?.id;
+  const actor=showUsage?profile?.id:undefined;
   const currentUsage=usage&&usage.actor===actor?usage.data:null;
   useEffect(()=>{
     if(!actor)return;
@@ -116,25 +118,25 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     {discardOpen && <DiscardChangesDialog description="关闭后，未保存的密码输入将不会保留。" confirmLabel="放弃并关闭" onCancel={() => setDiscardOpen(false)} onDiscard={() => { setDiscardOpen(false); exit.close(); }} />}
     <div className="personal-profile__body">
       {loadError ? <div role="alert"><p>{loadError}</p><button className="secondary-button" onClick={() => setReload((value) => value + 1)}>重新读取</button></div> : !profile ? <WorkbenchLoading local title="正在读取我的账号…"/> : <>
-        <div className="personal-profile__identity"><UserAvatar user={profile} className="avatar" /><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div><button className="secondary-button" type="button" aria-expanded={avatarOpen} aria-controls="profile-avatar-picker" onClick={() => { setAvatarLoaded(true); setAvatarOpen(open => !open); }}>{avatarOpen ? "收起" : "更换头像"}</button></div>
-        <div id="profile-avatar-picker" className="personal-profile__collapse personal-profile__avatars" data-open={avatarOpen} aria-hidden={!avatarOpen} inert={!avatarOpen}><div>{avatarLoaded && <AvatarPicker current={profile.avatar_id} onPick={async id => { const user = await updateMyAvatar(id); setProfile(user); onUserChanged(user); }} />}</div></div>
-        <div className="personal-profile__scroll" tabIndex={0} role="region" aria-label="AI使用情况、我的权限范围与密码设置">
-        <section className="personal-profile__usage" aria-labelledby="my-ai-usage-title" aria-busy={usageLoading}>
+        <div className="personal-profile__identity"><button type="button" className="personal-profile__avatar-edit" aria-label="更换头像" aria-haspopup="dialog" onClick={() => setAvatarOpen(true)}><UserAvatar user={profile} className="avatar" /><span className="personal-profile__avatar-pen" aria-hidden="true"><Pencil size={12} /></span></button><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div></div>
+        {avatarOpen && <AvatarDialog name={profile.display_name} current={profile.avatar_id} onClose={() => setAvatarOpen(false)} onPick={async id => { const user = await updateMyAvatar(id); setProfile(current => current && { ...current, ...user }); onUserChanged(user); }} />}
+        <div className="personal-profile__scroll" tabIndex={0} role="region" aria-label={showUsage?"AI使用情况、功能权限与密码设置":"功能权限与密码设置"}>
+        {showUsage&&<section className="personal-profile__usage" aria-labelledby="my-ai-usage-title" aria-busy={usageLoading}>
             <div className="ai-usage-heading"><h2 id="my-ai-usage-title">AI使用情况{usageLoading&&<LoaderCircle size={14} className="run-activity__spinner" role="status" aria-label="正在更新使用情况"/>}</h2><WorkbenchOptionMenu label="统计范围" value={usagePeriod} className="ai-usage-range" options={[{value:'7',label:'近 7 天'},{value:'30',label:'近 30 天'},{value:'all',label:'全部记录'}]} onSelect={value=>setUsagePeriod(value as typeof usagePeriod)}/></div>
-            {currentUsage?<AIUsageView usage={currentUsage}/>:!usageError&&<WorkbenchLoading compact title="正在读取使用情况…"/>}
+            {currentUsage?<AIUsageView usage={currentUsage} tasks={access.tasks}/>:!usageError&&<WorkbenchLoading compact title="正在读取使用情况…"/>}
             {usageError&&<p className="ai-usage-note" role="alert">AI使用情况读取失败。{currentUsage&&'当前仍显示上次结果。'}<button className="secondary-button" type="button" onClick={()=>setUsageReload(n=>n+1)}>重试</button></p>}
-        </section>
-        <section className="personal-profile__access personal-account-permissions" aria-label="我的权限范围">
-          <SettingsGroup id="my-permissions" title="我的权限范围" description="查看功能模块与工作台的授权范围。" summary={profile.is_system_admin ? "系统管理员" : `${Object.keys(profile.scope_levels).filter(id=>!profile.disabled_workbenches?.includes(id as WorkbenchId)).length + Number(!!profile.ai_enabled)} 项已授权`}>
-            <div className="personal-account-scope-heading"><span>聊天</span><span>{profile.ai_enabled ? "已授权" : "未授权"}</span></div>
-            {profile.is_system_admin && <p className="personal-profile__hint">拥有系统管理权限。</p>}
-            {[{ id: "modules", title: "功能模块", scopes: ["tasks","library","knowledge"] }, {id:"plugins",title:"插件",scopes:["plugins","skills","mcp","crm","mes"]}, { id: "workbenches", title: "工作台", scopes: ["airesults"] }].map(group => ({ ...group, scopes: group.scopes.filter(scope => group.id === "workbenches" ? workbenchAllowed(profile,scope as WorkbenchId) : (profile.is_system_admin && !(scope in aiScopes)) || (profile.scope_levels[scope as keyof typeof profile.scope_levels] ?? 0) >= 2) })).filter(group => group.scopes.length > 0).map(group => <SettingsGroup key={group.id} id={"my-permissions-" + group.id} title={group.title} description={group.id === "workbenches" ? "查看各工作台的业务操作权限。" : "查看当前账号的授权范围。"} summary={`${group.scopes.length} 项已授权`}>
-              {group.scopes.map(scope => <div className="personal-account-scope" key={scope}>
-                <div className="personal-account-scope-heading"><span>{scope === 'plugins' ? '插件使用权' : scope === 'crm' || scope === 'mes' ? 'MCP · '+SCOPE_NAMES[scope] : SCOPE_NAMES[scope]}</span><span>{scope in aiScopes ? "已授权" : profile.is_system_admin ? "管理" : LEVEL_NAMES[profile.scope_levels[scope as keyof typeof profile.scope_levels]!] || "未授权"}</span></div>
-              </div>)}
-            </SettingsGroup>)}
-            <p className="personal-profile__hint">{!profile.is_system_admin && !profile.ai_enabled && !Object.values(profile.scope_levels).some(level => level >= 2) ? "暂无已授权的功能模块或工作台。" : "业务功能仍受模块启用状态限制。"}</p>
-          </SettingsGroup>
+        </section>}
+        <section className="personal-profile__access" aria-labelledby="my-access-title"><h2 id="my-access-title">功能权限</h2>
+          {(() => {
+            const running = (id: ModuleId) => profile.running_modules?.includes(id);
+            const level = (scope: "knowledge" | "airesults") => profile.is_system_admin ? 4 : profile.scope_levels[scope] ?? 0;
+            const rows = ([["chat", "聊天", access.chat], ["tasks", "工作与任务", access.tasks], ["library", "资料库 · 文件", access.library], ["knowledge", "资料库 · 知识", access.knowledge, KNOWLEDGE_LEVELS[level("knowledge")]], ["plugins", "插件", access.plugins], ["skills", "技能", access.skills], ["mcp", "MCP", access.mcp], ["workbench", "AI成果共享", access.workbench, AIRESULTS_ROLES[level("airesults")]]] as [ModuleId, string, boolean, string?][]).filter(([id]) => running(id));
+            return <>
+              {profile.is_system_admin && <p className="personal-profile__hint">系统管理员，可管理账号、权限和系统设置。</p>}
+              <ul className="personal-access-list">{rows.map(([id, name, on, role]) => <li key={id} data-on={on}><span className="personal-access-name">{name}</span>{on && role && <span className="personal-access-role">{role}</span>}<span className="personal-access-state">{on ? <CircleCheck size={16} strokeWidth={1.75} role="img" aria-label="已开通" /> : "未开通"}</span></li>)}</ul>
+              {!rows.some(([, , on]) => on) && <p className="personal-profile__hint">如需使用，请联系管理员开通。</p>}
+            </>;
+          })()}
         </section>
         <section className="personal-profile__security" aria-label="账号安全">
           <button className="personal-profile__password-toggle" type="button" aria-expanded={expanded} aria-controls="profile-password-form" disabled={submitting} onClick={(event) => { setInstant(event.detail === 0); setExpanded(!expanded); }}><span><KeyRound size={16} />修改密码</span><ChevronRight size={16} /></button>

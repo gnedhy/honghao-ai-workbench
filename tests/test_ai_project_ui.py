@@ -29,9 +29,11 @@ def test_my_ai_usage_is_private_includes_archives_and_filters_days(controlled):
     assert client.get('/api/me/ai-usage?period=all').json()['tokens']==3000
     assert client.get('/api/me/ai-usage?period=90').status_code==422
     assert client.get('/api/me/ai-usage',headers={'X-Workspace-Actor':users[1]['id']}).status_code==401
+    assert not {'cost_cny','pending_cny','accounting_since'}&summary.keys()
     for username in ('bob','test-admin'):
         login(client,username);private=client.get('/api/me/ai-usage').json()
         assert private['tokens']==private['executions']==private['accepted_tasks']==0 and private['activity']==[]
+        assert ('cost_cny' in private)==(username=='test-admin')
     login(client,'alice')
     assert client.get('/api/me/ai-usage?owner_id='+users[1]['id']).json()['tokens']==3000
 
