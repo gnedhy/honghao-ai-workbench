@@ -6,7 +6,6 @@
     "chat"
   ],
   "files": [
-    "scripts/check-workspace-files.mjs",
     "src/chat/AnswerEvidence.css",
     "src/chat/AnswerEvidence.tsx",
     "src/chat/AnswerFeedback.css",
