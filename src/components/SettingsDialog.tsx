@@ -98,6 +98,7 @@ const WORKBENCH_OPTIONS = workbenchSettings;
 type SettingId = ModuleId | WorkbenchId;
 function isWorkbench(id: SettingId): id is WorkbenchId { return id in workbenchLabels; }
 
+const AIRESULTS_ROLE_LABELS: Record<AccessLevel, string> = { 2: "提报人", 3: "评审人", 4: "管理员" };
 const ACCESS_LEVELS: { id: AccessLevel; label: string; summary: string }[] = [
   { id: 2, label: "查看", summary: "查看授权范围内的数据，不可修改。" },
   { id: 3, label: "编辑", summary: "包含查看权限，可新增和修改数据。" },
@@ -549,8 +550,9 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
   const summary = (scopes: AccessScope[], additional = 0) => countTag(scopes.filter(scope => scopeLevels[scope]).length + additional);
   const showKnowledge = runtime.moduleRegistryState === "ready" && runtime.moduleStatuses.some(item => item.id === "knowledge" && item.mode === "active");
   const enabled = (id: WorkbenchId) => !paused.includes(id) && (isSystemAdmin || !!scopeLevels[id]);
-  const levelMenu = (id: AccessScope) => <WorkbenchOptionMenu label="业务权限" value={String(scopeLevels[id] || 0)}
-    options={[...(id === "knowledge" ? [{value:"0",label:"未授权"}] : []), ...ACCESS_LEVELS.map(level=>({value:String(level.id),label:level.label}))]}
+  // 面板走顶层（side），不然会被可折叠分组的 overflow 裁掉；AI成果共享的级别是业务角色：提报人／评审人／管理员
+  const levelMenu = (id: AccessScope) => <WorkbenchOptionMenu label="业务权限" side="right" value={String(scopeLevels[id] || 0)}
+    options={[...(id === "knowledge" ? [{value:"0",label:"未授权"}] : []), ...ACCESS_LEVELS.map(level=>({value:String(level.id),label:id === "airesults" ? AIRESULTS_ROLE_LABELS[level.id] : level.label}))]}
     onSelect={value=>onScopeLevelChange(id,Number(value) as AccessLevel || null)}/>;
   const workbenchRow = (id: WorkbenchId) => {
     const label = workbenchLabels[id];

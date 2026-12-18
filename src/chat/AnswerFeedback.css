@@ -5,8 +5,8 @@
 .answer-feedback-form small,.answer-feedback-form .primary-button{width:100%}
 .reply-action-divider{align-self:center;width:1px;height:13px;margin:0 var(--space-1);background:rgb(var(--c-outline-variant))}
 .icon-button.reply-new-work {grid-auto-flow:column;width:auto;height:var(--control-sm);gap:var(--space-1_5);padding:0 var(--space-2);font:var(--type-label-sm);}
-/* 会话内验收后的只读标记：成功色，不响应悬停 */
-.icon-button.reply-accepted{color:rgb(var(--c-on-success-container));cursor:default;pointer-events:none;}
+/* 会话内验收后的只读标记：图标和文字都用成功绿（--c-success，深绿在小字号下像灰色），不响应悬停 */
+.icon-button.reply-accepted{color:rgb(var(--c-success));cursor:default;pointer-events:none;}
 @media(pointer:coarse){
 .reply-new-work{min-height:var(--control-md)}}
 
@@ -27,7 +27,7 @@
   .reply-next > .icon-button.reply-new-work svg { width: 14px; height: 14px; }
   .reply-next > .icon-button.reply-new-work::after { inset: calc(-1 * var(--space-2)) 0; }
   .reply-next > .icon-button.reply-new-work:active { background: rgb(var(--c-brand-gold) / .36); }
-  .reply-next > .icon-button.reply-accepted { background: rgb(var(--c-success-container)); color: rgb(var(--c-on-success-container)); }
+  .reply-next > .icon-button.reply-accepted { background: none; color: rgb(var(--c-success)); }
 }
 /* 360 宽这类窄屏一行差二十来像素：按钮只写「验收」（完整说法留在 aria-label），左右内边距收紧，「新建工作」也放得下 */
 @media (max-width: 380px) { .reply-next__more { display: none; } .message-body__actions > .reply-next { margin-left: 0; } .reply-next > .icon-button.reply-new-work { padding-inline: var(--space-2); } }

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "我的账号按开通的模块显示：开了聊天才显示 AI 使用情况（聊天轮次、Token、活跃天数和近一年活动）；开了工作与任务再显示工作运行、已验收任务和成功／失败／停止一行；预估费用只给管理员。「我的权限范围」改为「功能权限」：系统里在运行的功能全部两列列出，开通的写绿色「已开通」（AI成果共享写提报人／评审人／管理员，资料库 · 知识写查看／编辑／管理），没开通的写「未开通」；访客全部未开通时提示联系管理员。界面减负：数字去外框和分隔线、不用等宽数字，日历标题写明共多少次运行、不随统计范围变化，运行结果和费用各压成一行，统计口径一行小字放在末尾。用户管理里模块级别下拉框改走顶层浮层，不再被可折叠分组裁掉；AI成果共享的级别选项改为提报人／评审人／管理员。会话里「已验收」标记的图标和文字改用成功绿，手机上不再加浅绿底色；更换头像改为单独窗口（手机为底部面板），点资料页头像打开，先预览，按「使用这个头像」才保存。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/main.py",
+    "src/chat/AnswerFeedback.css",
+    "src/components/AIUsageView.tsx",
+    "src/components/AvatarPicker.css",
+    "src/components/AvatarPicker.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/styles.css",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx",
+    "src/components/AIUsageView.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不新增权限。/api/me/ai-usage 对非管理员不再返回 cost_cny、pending_cny、accounting_since。/api/me/profile 新增 running_modules：系统里没关掉的模块列表，不按本人权限过滤，只是模块名。",
+  "data": "不改数据结构；/api/me/profile 增加 running_modules 字段，/api/me/ai-usage 只对非管理员去掉费用字段。未开通聊天和工作与任务的账号不再请求使用情况。",
+  "lifecycle": "资料页在电脑和手机都生效；指标在 420px 以下排成两列，功能权限在 340px 以下排成一列。",
+  "exits": "入口仍是头像菜单的「我的账号」，不新增入口或出口。",
+  "compatibility": "无数据库迁移；前端只在有费用字段时显示费用行，旧接口返回也能正常显示。",
+  "recovery": "将前端入口和 API 切回上一版发布目录。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui.py::test_my_ai_usage_is_private_includes_archives_and_filters_days",
+      "tests/test_personal_profile.py::test_profile_self_only_and_independent_of_disabled_modules",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

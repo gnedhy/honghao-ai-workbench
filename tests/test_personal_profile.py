@@ -38,6 +38,8 @@ def test_profile_self_only_and_independent_of_disabled_modules(account):
     settings, client, store, admin, buyer, empty = account
     data = client.get("/api/me/profile").json()
     assert data["is_system_admin"]
+    running = data["running_modules"]
+    assert "chat" not in running and "tasks" not in running
     sign_in(client)
     data = client.get("/api/me/profile").json()
     assert data["id"] == buyer["id"] and data["scope_levels"] == {"airesults": 3, "knowledge": 2}
@@ -48,6 +50,7 @@ def test_profile_self_only_and_independent_of_disabled_modules(account):
     sign_in(client, "temporary-empty")
     data = client.get("/api/me/profile").json()
     assert data["department"] is None and data["scope_levels"] == {}
+    assert data["running_modules"] == running
     client.post("/api/logout")
     assert client.get("/api/me/profile").status_code == 401
     assert change(client).status_code == 401

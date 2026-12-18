@@ -37,7 +37,7 @@ export type CurrentUser = {
   avatar_id?: number | null;
 };
 
-export type PersonalProfile = CurrentUser;
+export type PersonalProfile = CurrentUser & { running_modules: ModuleId[] };
 export type AIUsage = {
   cost_cny?:string;pending_cny?:string;accounting_since?:string|null;
   executions:number;chats:number;work:number;tokens:number;active_days:number;accepted_tasks:number;
