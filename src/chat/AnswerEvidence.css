@@ -14,7 +14,8 @@
 }
 .answer-evidence summary::-webkit-details-marker{display:none}
 /* 计数胶囊嵌在 surface-container-low 胶囊里，按规范再深一级用 -high 才分得开 */
-.answer-evidence .answer-evidence__count{background:rgb(var(--c-surface-container-high));color:rgb(var(--c-on-surface-secondary));}
+/* 数字小圆底定高 18px（与胶囊文字行高一致）：有没有数字，「来源」胶囊都是同一高度（28px），和后面的「新建工作」「验收」按钮对齐 */
+.answer-evidence .answer-evidence__count{box-sizing:border-box;height:18px;padding-block:0;background:rgb(var(--c-surface-container-high));color:rgb(var(--c-on-surface-secondary));}
 .answer-evidence summary svg:last-child{transition:transform var(--motion-enter) var(--ease-out)}
 .answer-evidence[open] summary svg:last-child{transform:rotate(180deg)}
 .answer-evidence small,.answer-evidence p,.answer-evidence dt{color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm)}

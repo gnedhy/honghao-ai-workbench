@@ -1297,8 +1297,8 @@
 .air-feed--fill li > span:nth-child(2) { display: grid; gap: 2px; min-width: 0; }
 .air-feed--fill li > .air-feed__type { display: inline-block; min-width: auto; }
 /* ===== 会后分享卡「讲稿」（定稿）：深色讲台上一页标题讲稿，下方是讲者名牌，右下角是主题图标水印。
-   平时只露一页讲稿、不打光；悬停／键盘选中时身后那页滑出，一束金光从右上角照向讲者，光在束里流动、光粒子飘落。
-   手机每页一张时（data-lit）保持展开亮灯。背景与获奖名单封面相同（墨色渐变＋金色细网格；封面右侧那团金色光晕不用，窄卡上会透在讲稿右边发黄），再叠细颗粒肌理 ===== */
+   平时只露一页讲稿；悬停／键盘选中时身后那页滑出。
+   手机每页一张时（data-lit）保持展开。背景与获奖名单封面相同（墨色渐变＋金色细网格；封面右侧那团金色光晕不用，窄卡上会透在讲稿右边发黄），再叠细颗粒肌理 ===== */
 .air-sc.air-talk { position: relative; container-type: inline-size; grid-template-rows: auto auto; gap: var(--space-2); border-color: rgb(var(--c-brand-ink-top));
   background: var(--honor-surface); }
 .air-sc.air-talk::before { content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none; opacity: .22; mix-blend-mode: overlay;
@@ -1349,58 +1349,7 @@
   .air-talk__mark { right: var(--space-4); bottom: var(--space-2_5); transform: scale(1.3); transform-origin: 100% 100%; }
 }
 
-/* 聚光：图层整体淡入；光柱形状（clip-path）在子层、模糊在父层，边缘才柔和；color-dodge 让墨色被金光提亮染色 */
-.air-spot { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity calc(var(--motion-enter) * 3) var(--ease-out); }
-.air-spot__beam { position: absolute; inset: 0; filter: blur(var(--space-3)); mix-blend-mode: color-dodge; opacity: 0; transition: opacity calc(var(--motion-enter) * 4) var(--ease-out); }
-.air-spot__beam::before, .air-spot__beam::after { content: ""; position: absolute; inset: 0; clip-path: polygon(90% -6%, 106% 4%, 64% 106%, -6% 106%, -6% 56%); }
-.air-spot__beam::before { background: linear-gradient(to bottom left, rgb(var(--c-brand-gold-light) / .55), rgb(var(--c-brand-gold) / .3) 50%, rgb(var(--c-brand-gold-deep) / .14) 80%, rgb(var(--c-brand-gold-deep) / .08)); }
-/* 流动亮带：沿光柱从右上往左下移动 */
-.air-spot__beam::after { background: linear-gradient(to bottom left, transparent 0%, rgb(var(--c-brand-gold-light) / .55) 8%, transparent 18%) 0 0 / 220% 220% no-repeat; }
-/* 光斑：收在头像上，姓名和部门只留很弱的余光 */
-.air-spot__pool { position: absolute; left: 0; bottom: 0; width: 62%; height: 44%; filter: blur(var(--space-2_5)); mix-blend-mode: color-dodge;
-  background: radial-gradient(30% 40% at 26% 64%, rgb(var(--c-brand-gold-light) / .85), rgb(var(--c-brand-gold) / .45) 45%, rgb(var(--c-brand-gold-deep) / .12) 75%, transparent 92%); }
-/* 光粒子：沿光束分布，向讲者方向缓慢飘落、明灭 */
-.air-spot__dust { position: absolute; inset: 0; mix-blend-mode: color-dodge; }
-.air-spot__dust i { position: absolute; left: var(--x); top: var(--y); width: calc(var(--s, var(--space-1_5)) * 1.4); height: calc(var(--s, var(--space-1_5)) * 1.4); border-radius: var(--radius-full); opacity: 0;
-  background: radial-gradient(circle, rgb(var(--c-brand-gold-light)), rgb(var(--c-brand-gold-light) / 0) 70%); }
-.air-spot__dust i:nth-child(1)  { --x: 86%; --y: 10%; --d: 13; --t: 0s; }
-.air-spot__dust i:nth-child(2)  { --x: 74%; --y: 22%; --d: 17; --t: -1.2s; --s: var(--space-1); }
-.air-spot__dust i:nth-child(3)  { --x: 66%; --y: 30%; --d: 15; --t: -2.6s; --o: .7; }
-.air-spot__dust i:nth-child(4)  { --x: 80%; --y: 34%; --d: 19; --t: -.6s; --s: var(--space-1); --o: .6; }
-.air-spot__dust i:nth-child(5)  { --x: 56%; --y: 44%; --d: 14; --t: -3.1s; }
-.air-spot__dust i:nth-child(6)  { --x: 62%; --y: 56%; --d: 18; --t: -1.8s; --s: var(--space-1); --o: .7; }
-.air-spot__dust i:nth-child(7)  { --x: 44%; --y: 58%; --d: 16; --t: -.3s; --s: var(--space-2); --o: .5; }
-.air-spot__dust i:nth-child(8)  { --x: 50%; --y: 70%; --d: 13; --t: -2.2s; --s: var(--space-1); }
-.air-spot__dust i:nth-child(9)  { --x: 34%; --y: 66%; --d: 20; --t: -1s; --o: .6; }
-.air-spot__dust i:nth-child(10) { --x: 92%; --y: 20%; --d: 15; --t: -2.9s; --s: var(--space-1); --o: .8; }
-.air-spot__dust i:nth-child(11) { --x: 70%; --y: 46%; --d: 17; --t: -3.6s; --s: var(--space-1); --o: .6; }
-.air-spot__dust i:nth-child(12) { --x: 40%; --y: 76%; --d: 14; --t: -.9s; --s: var(--space-1_5); --o: .5; }
-@keyframes air-flow-diag { from { background-position: 100% 0%; } to { background-position: 0% 100%; } }
-@keyframes air-breathe { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
-@keyframes air-dust { 0% { opacity: 0; transform: translate(0, 0); } 20% { opacity: var(--o, .9); } 80% { opacity: calc(var(--o, .9) * .6); } 100% { opacity: 0; transform: translate(calc(var(--space-6) * -1), var(--space-8)); } }
-.air-talk:is(:hover, :focus-visible, [data-lit]) :is(.air-spot, .air-spot__beam) { opacity: 1; }
-.air-talk:is(:hover, :focus-visible, [data-lit]) .air-spot__beam::after { animation: air-flow-diag calc(var(--motion-enter) * 12) linear infinite; }
-.air-talk:is(:hover, :focus-visible, [data-lit]) .air-spot__pool { animation: air-breathe calc(var(--motion-enter) * 16) var(--ease-in-out) infinite; }
-.air-talk:is(:hover, :focus-visible, [data-lit]) .air-spot__dust i { animation: air-dust calc(var(--motion-enter) * var(--d, 14)) linear var(--t, 0s) infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .air-talk__sheet, .air-talk__slide, .air-spot, .air-spot__beam { transition: none; }
-  .air-spot__beam::after { opacity: 0; }
-  .air-talk .air-spot__beam::after, .air-talk .air-spot__pool, .air-talk .air-spot__dust i { animation: none !important; }
-  .air-talk:is(:hover, :focus-visible, [data-lit]) .air-spot__dust i { opacity: calc(var(--o, .9) * .5); }
-}
 /* 案例分享面板只有标题和轮播两行；面板默认的第三行（空）会多出一道间距，让底部留白比顶部多 12px */
-.air-panel:has(> .air-carousel) { grid-template-rows: auto minmax(0, 1fr); }
-/* 光源：平时右上角一团暗金色微光（像还没打开的灯），悬停时它变亮，光束从这里打向讲者 */
-.air-sc.air-talk::after { content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(circle at 100% 0%, rgb(var(--c-brand-gold) / .26), rgb(var(--c-brand-gold) / .08) 22%, transparent 42%);
-  transition: opacity calc(var(--motion-enter) * 3) var(--ease-out), filter calc(var(--motion-enter) * 3) var(--ease-out); }
-.air-talk:is(:hover, :focus-visible, [data-lit])::after { filter: brightness(1.6); }
-@media (prefers-reduced-motion: reduce) { .air-sc.air-talk::after { transition: none; } }
-/* 悬停时右上角有规律地闪：流动亮带每圈都从右上角出发，加上两颗离光源很近的光粒子会周期性亮起。
-   给亮带和光粒子加同方向的渐隐遮罩，靠近光源处不显示，往讲者方向才慢慢出现；光源本身只保持稳定的亮光 */
-.air-spot__beam::after, .air-spot__dust {
-  -webkit-mask-image: linear-gradient(to bottom left, transparent 18%, rgb(var(--c-on-surface)) 48%);
-          mask-image: linear-gradient(to bottom left, transparent 18%, rgb(var(--c-on-surface)) 48%); }
 /* 减少动效：趋势图终点和数字标签的入场规则带 :has(.air-trend__draw)，比原来的关闭规则更具体，导致仍会弹出；这里用同样的选择器关闭 */
 @media (prefers-reduced-motion: reduce) {
   .air-trend:has(.air-trend__draw) :is(.air-trend__dot, .air-trend__callout > *, .air-trend__ghost, .air-trend__key, .air-trend__callout--ghost) { animation: none !important; }

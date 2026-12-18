@@ -22,9 +22,12 @@
   .message-body__actions { align-items: center; }
   .message-body__actions > .reply-next { display: flex; margin-left: var(--space-1_5); }
   .reply-next > .reply-action-divider { display: none; }
-  .reply-next > .icon-button.reply-new-work { height: var(--control-md); margin-block: 0; padding: 0 var(--space-3_5) 0 var(--space-3); border-radius: var(--radius-full); background: rgb(var(--c-brand-gold) / .22); color: rgb(var(--c-on-surface)); font: var(--type-label-md); }
+  /* 尺寸与左边「来源」胶囊一致（高度、内边距、1px 边框、字号、14px 图标），只换底色；手指点按范围靠上面 ::after 往外扩，不靠放大按钮 */
+  .reply-next > .icon-button.reply-new-work { height: auto; min-height: var(--control-sm); margin-block: var(--space-2); padding: var(--space-1) var(--space-2_5); gap: var(--space-2); border: 1px solid transparent; border-radius: var(--radius-full); background: rgb(var(--c-brand-gold) / .22); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); }
+  .reply-next > .icon-button.reply-new-work svg { width: 14px; height: 14px; }
+  .reply-next > .icon-button.reply-new-work::after { inset: calc(-1 * var(--space-2)) 0; }
   .reply-next > .icon-button.reply-new-work:active { background: rgb(var(--c-brand-gold) / .36); }
   .reply-next > .icon-button.reply-accepted { background: rgb(var(--c-success-container)); color: rgb(var(--c-on-success-container)); }
 }
 /* 360 宽这类窄屏一行差二十来像素：按钮只写「验收」（完整说法留在 aria-label），左右内边距收紧，「新建工作」也放得下 */
-@media (max-width: 380px) { .reply-next__more { display: none; } .message-body__actions > .reply-next { margin-left: 0; } .reply-next > .icon-button.reply-new-work { padding: 0 var(--space-2_5) 0 var(--space-2); } }
+@media (max-width: 380px) { .reply-next__more { display: none; } .message-body__actions > .reply-next { margin-left: 0; } .reply-next > .icon-button.reply-new-work { padding-inline: var(--space-2); } }
