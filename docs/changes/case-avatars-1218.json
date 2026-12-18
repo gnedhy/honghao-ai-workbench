@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "AI成果共享的案例分享卡片（讲稿卡）把提报人的姓氏方块换成预设头像。有账号的用账号现在的头像，本人换了卡片跟着换；提报还没归到账号名下时按企业微信成员 ID 找账号。还没开账号的成员按企业微信成员 ID 固定算出一个预设头像；他第一次从企业微信登录开账号、或老账号还没分到头像时，分配的也是这一个，不再随机，保证卡片和登录后的头像一致。合作提报的第二人仍显示姓氏方块。另修：用户管理里展开分组的动效期间立即打开级别下拉框，会被折叠盒发出的滚动事件立刻收起（浏览器回归偶发失败的原因）；顶层下拉框现在只在用户滚动页面或可滚动区域时收起，布局动效引起的滚动只重新定位。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/airesults.py",
+    "api/identity.py",
+    "api/wecom.py",
+    "src/components/WorkbenchMenus.tsx",
+    "src/workbenches/airesultsData.ts",
+    "src/workbenches/airesultsOverview.tsx"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/workbenches/airesultsOverview.tsx"
+  ],
+  "permissions": "不新增权限。成果和提报数据多返回 owner_avatar_id（预设头像编号 1—100），不返回企业微信成员 ID。",
+  "data": "不改数据结构。企业微信新开的账号和还没有头像的企业微信账号按成员 ID 分配头像；已有头像不变。",
+  "lifecycle": "电脑和手机都生效。",
+  "exits": "入口不变。",
+  "compatibility": "无数据库迁移；前端没有头像编号时仍显示姓氏方块。",
+  "recovery": "将前端入口和 API 切回上一版发布目录。",
+  "verification": {
+    "api": [
+      "tests/test_airesults.py::test_imported_submissions_follow_member_to_new_account",
+      "tests/test_wecom_directory.py::test_wecom_login_assigns_preset_avatar_without_fetching",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

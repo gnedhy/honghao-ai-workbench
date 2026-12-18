@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 from PIL import Image
 
 from api import airesults, postgres, wecom
+from api.identity import wecom_avatar
 from api.cli import main as cli
 from api.main import create_app
 from api.settings import Settings
@@ -329,8 +330,16 @@ def test_imported_submissions_follow_member_to_new_account(settings, clock, monk
         assert json.loads(capsys.readouterr().out)["unmatched"] == []
         listed = admin.get(f"{BASE}/periods/2026-12/submissions").json()["items"][0]
         assert (listed["owner_user_id"], listed["owner_department_path"]) == (None, "宏昊化工 / 研发部 / 配方组")
+        # 还没开账号也先有头像：按企业微信成员号固定算出，开账号后账号头像就是这一个。
+        assert listed["owner_avatar_id"] == wecom_avatar("xiao@hh")
         xiao = TestClient(create_app(settings))
         assert wecom_login(xiao, fake, "xiao@hh").status_code == 303
+        assert xiao.get("/api/me").json()["avatar_id"] == wecom_avatar("xiao@hh")
+        assert admin.get(f"{BASE}/periods/2026-12/submissions").json()["items"][0]["owner_avatar_id"] == wecom_avatar("xiao@hh")
+        # 本人换了头像，提报还没归到账号名下时卡片也跟着换。
+        changed = wecom_avatar("xiao@hh") % 100 + 1
+        assert xiao.patch("/api/me/avatar", json={"avatar_id": changed}).status_code == 200
+        assert admin.get(f"{BASE}/periods/2026-12/submissions").json()["items"][0]["owner_avatar_id"] == changed
         # 第一次打开「我的提报」就归到本人名下，截止前可以自己补改。
         mine = xiao.get(f"{BASE}/submissions/mine").json()["current"]
         assert [(item["code"], item["status"]) for item in mine] == [("2026-12-001", "submitted")]

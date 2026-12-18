@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from api.authorization import AuthorizationStore
+from api.identity import wecom_avatar
 from api.postgres import transaction
 from api.raster_images import FORMATS as IMAGE_FORMATS
 from api.wecom import WeComClient, WeComError, _path
@@ -365,6 +366,16 @@ class AiResultsStore:
             for attachment in submission["attachments"]:
                 roles[attachment["role"]] = roles.get(attachment["role"], 0) + 1
             submission["missing"] = _missing(submission, roles)
+        if submissions:
+            # 提报人头像：有账号用账号现在的头像（本人换了这里跟着换；提报还没归到账号时按企业微信成员 ID 找账号）；
+            # 还没开账号的按成员 ID 固定算一个，开账号时给的也是这一个。
+            avatars = {row[0]: row[1] or (wecom_avatar(row[2]) if row[2] else None) for row in db.execute(
+                "SELECT s.id,COALESCE(u.avatar_id,w.avatar_id),s.owner_wecom_userid FROM airesults_submissions s "
+                "LEFT JOIN identity_users u ON u.id=s.owner_user_id "
+                "LEFT JOIN identity_users w ON s.owner_user_id IS NULL AND w.wecom_userid=s.owner_wecom_userid "
+                "WHERE s.id = ANY(%s)", ([submission["id"] for submission in submissions],))}
+            for submission in submissions:
+                submission["owner_avatar_id"] = avatars.get(submission["id"])
         return submissions
 
     def _submission(self, db, submission_id: str, *, lock: bool = False) -> dict[str, Any]:
@@ -1155,7 +1166,8 @@ def _case(submission: dict[str, Any], result: dict[str, Any], *, reviewer: bool,
     attachments = submission["attachments"]
     case = {
         "id": submission["id"], "code": submission["code"], "period_id": submission["period_id"], "name": submission["name"],
-        "owner_name": submission["owner_name"], "department": submission["owner_department"], "department_path": submission["owner_department_path"],
+        "owner_name": submission["owner_name"], "owner_avatar_id": submission.get("owner_avatar_id"),
+        "department": submission["owner_department"], "department_path": submission["owner_department_path"],
         "reuse_scope": submission["reuse_scope"], **_public_result(result),
         "before_text": result["before_text"], "after_text": result["after_text"], "effect_text": result["effect_text"],
         "pictures": [{"id": a["id"], "label": PurePosixPath(a["filename"]).stem} for a in attachments if a["image"] and a["role"] != "deck"],

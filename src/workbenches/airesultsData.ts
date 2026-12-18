@@ -21,7 +21,7 @@ export type AirOverview={period:AirPeriod|null;level:number;current:{submitted:n
  library:{total:number;awarded:number;recommended:number;latest_period:string|null;latest_added:number};
  leaderboard:{owner_name:string;department:string;department_path:string;submitted:number;awarded:number}[];center_sizes?:Record<string,number>};
 export type AirMine={period:AirPeriod|null;current:AirSubmission[];past:{period:AirPeriod;items:AirSubmission[]}[]};
-type ApiCase={id:string;code:string;period_id:string;name:string;owner_name:string;department:string;department_path:string;reuse_scope:string;main_kind:string;sub_kinds:string[];
+type ApiCase={id:string;code:string;period_id:string;name:string;owner_name:string;owner_avatar_id?:number|null;department:string;department_path:string;reuse_scope:string;main_kind:string;sub_kinds:string[];
  tier:number|null;recommended:boolean;share_order:number|null;before_text:string;after_text:string;effect_text:string;pictures:{id:string;label:string}[];
  decks:{id:string;filename:string;size:number}[];rank:number|null;score?:number|null;standing?:string;legacy_forms?:string;problem?:string;usage?:string;effect?:string;
  method_text?:string;playbook?:AirPlaybook|null;rubric?:string[];review_comment?:string;review_ask?:string;review_compare?:string;files?:AirAttachment[]};
@@ -30,7 +30,7 @@ export type AirPlaybook={summary?:string;nodes?:string[];pattern?:string;scenes?
  cover?:{icon?:string;pain:string;change:string;fig?:string;unit?:string;note?:string;flow:string[]}};
 
 /** 界面用的成果：沿用设计预览的字段名，页面组件不用关心接口形状。 */
-export type Case={id:string;code:string;period:string;month:string;rank:number;name:string;dept:string;deptPath:string;owner:string;score:number|null;
+export type Case={id:string;code:string;period:string;month:string;rank:number;name:string;dept:string;deptPath:string;owner:string;ownerAvatar:number|null;score:number|null;
  /** 拟一档／拟二档／拟三档；未获奖时是评审内部状态（如候补）或空。 */ award:string; /** 一档／二档／三档，或评审内部状态。 */ group:string;
  tier:number|null;rec:boolean;shareOrder:number|null;kinds:string[];mainKind:string;forms:string;declared:string;
  before:string;after:string;why:string;method:string;origin:string;usage:string;decision:string;ask:string;compare:string;rubric:string[];
@@ -45,7 +45,7 @@ export const periodLabel=(period:string)=>`${Number(period.slice(5))} 月期`;
 function toCase(row:ApiCase,index:number,state:AirState):Case{
  const tier=row.tier, group=tier?TIER_NAMES[tier]:(row.standing??'');
  return {id:row.id,code:row.code,period:row.period_id,month:monthOf(row.period_id),rank:row.rank??index+1,name:row.name,dept:row.department,deptPath:row.department_path,
-  owner:row.owner_name,score:row.score??null,award:tier?'拟'+TIER_NAMES[tier]:(row.standing??''),group,tier,rec:row.recommended,shareOrder:row.share_order,
+  owner:row.owner_name,ownerAvatar:row.owner_avatar_id??null,score:row.score??null,award:tier?'拟'+TIER_NAMES[tier]:(row.standing??''),group,tier,rec:row.recommended,shareOrder:row.share_order,
   kinds:[row.main_kind,...row.sub_kinds].map(kind=>state.kinds[kind]??kind),mainKind:state.kinds[row.main_kind]??row.main_kind,forms:row.legacy_forms??'',
   declared:state.reuse_scopes[row.reuse_scope]??'',before:row.before_text,after:row.after_text,why:row.effect_text,method:row.method_text??'',origin:row.problem??'',
   usage:row.usage??'',decision:row.review_comment??'',ask:row.review_ask??'',compare:row.review_compare??'',rubric:row.rubric??[],

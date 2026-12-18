@@ -26,6 +26,11 @@ AVATAR_COUNT = 100
 def random_avatar() -> int:
     return 1 + secrets.randbelow(AVATAR_COUNT)
 
+
+def wecom_avatar(wecom_userid: str) -> int:
+    """企业微信成员的预设头像：由成员 ID 算出，固定不变。还没开账号的成员在成果卡片上先显示它，开账号时也给这一个，两处一致。"""
+    return 1 + int.from_bytes(hashlib.sha256(wecom_userid.encode()).digest()[:8], "big") % AVATAR_COUNT
+
 SCOPE_ACCESS_LEVELS = (2, 3, 4)
 AI_SCOPES = ("tasks", "library", "plugins", "skills", "mcp", "crm", "mes")
 SCOPE_IDS = ("airesults", "knowledge", *AI_SCOPES)
@@ -299,12 +304,14 @@ class IdentityStore:
         }
 
     def set_avatar(self, user_id: str, avatar_id: int | None = None) -> dict[str, Any] | None:
-        """换成指定的预设头像；avatar_id 为 None 时只给还没有头像的账号随机分配一个。"""
+        """换成指定的预设头像；avatar_id 为 None 时只给还没有头像的账号分配一个：企业微信成员按成员 ID 固定，其余随机。"""
         if avatar_id is not None and not 1 <= avatar_id <= AVATAR_COUNT:
             raise ValueError("头像编号超出范围")
         with transaction(self.url, write=True) as connection:
             if avatar_id is None:
-                connection.execute("UPDATE identity_users SET avatar_id = %s WHERE id = %s AND avatar_id IS NULL", (random_avatar(), user_id))
+                row = connection.execute("SELECT wecom_userid FROM identity_users WHERE id = %s", (user_id,)).fetchone()
+                avatar = wecom_avatar(row[0]) if row and row[0] else random_avatar()
+                connection.execute("UPDATE identity_users SET avatar_id = %s WHERE id = %s AND avatar_id IS NULL", (avatar, user_id))
             else:
                 connection.execute("UPDATE identity_users SET avatar_id = %s WHERE id = %s", (avatar_id, user_id))
         return self.get_user(user_id)
