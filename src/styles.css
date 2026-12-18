@@ -996,6 +996,23 @@ dialog.personal-profile.personal-profile--account { width: min(640px, calc(100% 
 }
 .settings-dialog--admin .settings-dialog__body { grid-template-columns: 205px minmax(0, 1fr); }
 .settings-dialog--admin .settings-dialog__body nav button > span { display: flex; align-items: center; gap: var(--space-2); }
+/* 设置分类：顶部账号卡片 + 分组（通用 / 管理 / 关于），每类一个浅色底小图标，右侧可带一项已知状态 */
+.settings-dialog__body nav { gap: 0; }
+.settings-account { display: flex; align-items: center; gap: var(--space-2_5); min-width: 0; margin-bottom: var(--space-2); padding: var(--space-2) var(--space-2_5); border: 0; border-radius: var(--radius-md); background: transparent; color: rgb(var(--c-on-surface)); text-align: left; cursor: pointer; transition: background-color 140ms ease; }
+.settings-account:hover { background: rgb(var(--c-on-surface) / .05); }
+.settings-dialog__body nav .settings-account > .settings-account__avatar { display: flex; justify-content: center; align-items: center; width: 36px; height: 36px; flex: none; place-items: center; overflow: hidden; border-radius: var(--radius-full); background: rgb(var(--c-brand-gold) / .2); color: rgb(var(--c-on-surface)); font: var(--type-label-md); font-weight: 600; }
+.settings-account__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.settings-dialog__body nav .settings-account > .settings-account__text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.settings-account__text strong { overflow: hidden; font: var(--type-label-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.settings-account__text span { overflow: hidden; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); text-overflow: ellipsis; white-space: nowrap; }
+.settings-nav-group { display: grid; gap: var(--space-0_5); }
+.settings-nav-group + .settings-nav-group { margin-top: var(--space-3); }
+.settings-nav-group__label { margin: 0; padding: var(--space-1) var(--space-2_5); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
+.settings-nav-icon { display: inline-grid; width: 24px; height: 24px; flex: none; place-items: center; color: rgb(var(--c-on-surface-variant)); }
+.settings-dialog__body nav .settings-nav-icon svg { display: block; }
+.settings-nav-status { margin-left: auto; padding-left: var(--space-2); overflow: hidden; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); text-overflow: ellipsis; white-space: nowrap; }
+/* 桌面左栏太窄，状态只在手机列表显示 */
+@media (min-width: 768px) { .settings-dialog .settings-dialog__body nav button > .settings-nav-status { display: none; } }
 .settings-dialog__body article { position: relative; }
 .admin-settings-section { min-width: 0; animation: reduced-fade-in 150ms ease-out; }
 .settings-dialog__body .admin-settings-section { animation: fade-in var(--motion-page) var(--ease-out); }
@@ -2170,6 +2187,16 @@ dialog.settings-dialog:not([open]) { display: none; }
   .app-main:has(> .workspace-layout--workbench.is-module-open) { display: flex; flex-direction: column; }
   .app-main > .workspace-layout--workbench.is-module-open { flex: 1 1 0; height: auto; min-height: 0; }
 }
+/* 手机输入框上方的计划/目标模式：单独一行，浅金底胶囊（和「工作模式」同色系），左边灯泡/靶心只作标识，行尾 × 关闭。
+   × 看起来 24px，点按范围靠 ::after 往外扩到 44px，不把胶囊撑开。 */
+@media (max-width: 767px) {
+  .composer__phone-mode { display: flex; padding: var(--space-2) var(--space-2_5) 0; }
+  .composer__phone-mode > .composer-plan-preview--phone { display: inline-flex; height: 28px; min-width: 0; align-items: center; gap: var(--space-1_5); padding: 0 2px 0 var(--space-2_5); border-radius: var(--radius-full); background: rgb(var(--c-brand-gold) / .18); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); font-weight: 500; }
+  .composer__phone-mode > .composer-plan-preview--phone > .composer__project-icon { width: 14px; height: 14px; }
+  .composer__phone-mode .composer-plan-close.composer__project-icon { position: relative; width: 24px; height: 24px; margin: 0; border-radius: var(--radius-full); color: rgb(var(--c-on-surface-variant)); }
+  .composer__phone-mode .composer-plan-close.composer__project-icon:active { background: rgb(var(--c-brand-gold) / .3); }
+  .composer__phone-mode .composer-plan-close::after { content: ""; position: absolute; inset: -10px; }
+}
 /* 手机搜索框：和旁边的筛选菜单一样用浅灰填充、无描边，高度一致；获得焦点时才出现描边。输入字号不小于 16px，iOS 点进去不会放大页面。 */
 @media (max-width: 767px) {
   .search-field { border-color: transparent; background: rgb(var(--c-surface-container-low)); box-shadow: none; }
@@ -2201,6 +2228,28 @@ dialog.settings-dialog:not([open]) { display: none; }
   .settings-dialog__body[data-stage] > nav button > span { gap: var(--space-3); }
   .settings-dialog__body[data-stage] > nav svg { display: block; flex: none; color: rgb(var(--c-on-surface-variant)); }
   .settings-dialog__body[data-stage] .settings-nav-chevron { display: block; }
+  /* 手机设置首页：账号卡片单独一块，分组各成一张圆角卡片，组名在卡片上方 */
+  .settings-dialog__body[data-stage] > nav .settings-account.settings-account { justify-content: flex-start; gap: var(--space-3); border-radius: var(--radius-md); min-height: 72px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); white-space: normal; }
+  .settings-dialog__body[data-stage] > nav .settings-account:active { background: rgb(var(--c-surface-container)); }
+  .settings-dialog__body[data-stage] > nav .settings-account__avatar { width: 44px; height: 44px; font: var(--type-title-sm); }
+  .settings-dialog__body[data-stage] > nav .settings-account__text { flex: 1; }
+  .settings-dialog__body[data-stage] > nav .settings-account__text strong { font: var(--type-title-sm); }
+  .settings-dialog__body[data-stage] > nav .settings-account__text span { font: var(--type-label-md); }
+  .settings-dialog__body[data-stage] > nav .settings-nav-group { gap: 0; }
+  .settings-dialog__body[data-stage] > nav .settings-nav-group + .settings-nav-group { margin-top: var(--space-5); }
+  .settings-dialog__body[data-stage] > nav .settings-nav-group__label { padding: 0 var(--space-4) var(--space-1_5); }
+  .settings-dialog__body[data-stage] > nav .settings-nav-group__label + button { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+  .settings-dialog__body[data-stage] > nav .settings-nav-group__label + button:last-child { border-radius: var(--radius-md); }
+  .settings-dialog__body[data-stage] > nav .settings-nav-group > button { position: relative; }
+  .settings-dialog__body[data-stage] > nav button + button { border-top: 0; }
+  .settings-dialog__body[data-stage] > nav button + button::before { content: ""; position: absolute; top: 0; right: 0; left: calc(var(--space-4) + 18px + var(--space-3)); border-top: 1px solid rgb(var(--c-outline-variant) / .7); }
+  .settings-dialog__body[data-stage] > nav .settings-nav-icon { width: 18px; height: 28px; }
+  .settings-dialog__body[data-stage] > nav .settings-nav-icon svg { width: 18px; height: 18px; color: inherit; }
+  .settings-dialog__body[data-stage] > nav .settings-nav-status { font: var(--type-body-sm); }
+  .settings-dialog__body[data-stage] > nav .settings-nav-status + .settings-nav-chevron { margin-left: var(--space-1); }
+  /* 进入某一项后，顶栏已经写着这一项的名字，正文里不再重复一个大标题 */
+  .settings-dialog__body[data-stage] > article > :is(section, div) > h2:first-child,
+  .settings-dialog__body[data-stage] > article .admin-section-heading > div > h2:first-child { display: none; }
   .settings-dialog__body[data-stage] > article { position: absolute; inset: 0; padding-bottom: max(var(--space-7), var(--safe-bottom)); background: rgb(var(--c-surface-container-lowest)); }
   .settings-dialog__body[data-stage="list"] > article { visibility: hidden; transform: translateX(100%); transition: transform var(--motion-sheet-exit) var(--ease-drawer), visibility 0s linear var(--motion-sheet-exit); }
   .settings-dialog__body[data-stage="detail"] > article { visibility: visible; transform: none; transition: transform var(--motion-sheet) var(--ease-drawer); }

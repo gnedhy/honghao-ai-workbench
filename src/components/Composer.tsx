@@ -79,9 +79,15 @@ function GrowingDraft({skillDraft,value,onChange,onSubmit,label,placeholder,read
 export function RemovableTag({label,action,icon,disabled,onRemove,busy,description}: {
   label:string;action:string;icon:ReactNode;disabled:boolean;onRemove:()=>void;busy?:boolean;description?:string;
 }) {
+  const phone=useSheetMode();
   const glyph=<><span className="composer__project-icon-default">{icon}</span><span className="composer__project-icon-remove"><X size={14} strokeWidth={1.75}/></span></>;
   const text=<span>{label}</span>;
   const props={type:'button' as const,disabled,'aria-label':action,onClick:onRemove};
+  // 手机没有悬停，看不出「点图标就关闭」：图标只作标识，关闭用行尾明确的 ×。
+  if(phone)return <span className="composer__project composer-plan-preview composer-plan-preview--phone" title={description}>
+    <span className="composer__project-icon" aria-hidden="true">{icon}</span>{text}
+    <button {...props} className="composer__project-icon composer-plan-close" aria-busy={busy}><X size={14} strokeWidth={1.75}/></button>
+  </span>;
   if(description)return <span className="composer__project composer-plan-preview" title={description}>
     <button {...props} className="composer__project-icon composer-plan-close">{glyph}</button>{text}
   </span>;
@@ -128,11 +134,13 @@ export function Composer({placeholder,compact,empty,mode,value,onChange,onSubmit
     onSelect={id=>{if(!projectSaving&&id!==(project?.id??''))onProjectChange?.(id||null);}}/>;
   const phoneProject=empty&&(work?phonePicker:project&&<span className="composer__project composer__project--static" title={project.title}>
     <span className="composer__project-icon" aria-hidden="true"><ProjectMark icon={project.icon} color={project.color}/></span><span>{project.title}</span></span>);
-  const phoneMode=work&&modeControl;
-  const phoneContext=(phoneProject||phoneMode)&&<div className="composer__phone-context">{phoneProject}{phoneMode}</div>;
+  // 计划/目标模式单独放在输入框上方一行：和项目、模型挤在同一行时，窄屏上三个胶囊都会被压到只剩图标。
+  const phoneMode=work&&modeControl&&<div className="composer__phone-mode">{modeControl}</div>;
+  const phoneContext=phoneProject&&<div className="composer__phone-context">{phoneProject}</div>;
   return <div className="conversation-composer">
     <div className={`composer${compact?' composer--compact':''}`}>
       {sourceContext}
+      {phone&&phoneMode}
       {!compact&&<div className="draft-body">{input}</div>}
       <div className={compact?'chat-entry':'composer__toolbar'}>
         {fileControl}{compact&&input}{phone?phoneContext:!empty&&work&&modeControl}{modelControl}{submit}

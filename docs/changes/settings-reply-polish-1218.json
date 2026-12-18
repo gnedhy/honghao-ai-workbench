@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "系统设置改版：顶部账号卡片（头像、姓名、身份，点开个人资料）；分类分「通用／管理／关于」三组，管理组只对管理员显示；每类前加灰色细线图标；手机列表右侧显示已加载的状态（字号、版本号），桌面左栏不显示；手机进入某一项后不再重复大标题；桌面去掉顶部说明文字。回复操作行：「来源」按钮固定叫「来源」，没有任何来源时不显示，手机上「新建工作／验收」按钮与来源胶囊同高。新工作页去掉与标题重复的「工作模式」标签；手机上计划／目标模式移到输入框上方单独一行，改为带关闭按钮的金色胶囊，宽屏不再出现图标与文字分离。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/AnswerEvidence.css",
+    "src/chat/AnswerEvidence.tsx",
+    "src/chat/AnswerFeedback.css",
+    "src/components/Composer.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/chat/AnswerEvidence.tsx",
+    "src/components/Composer.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不新增权限；管理组仍只对管理员显示。",
+  "data": "不改数据结构与接口；设置页状态只用页面已加载的数据，不新增请求。",
+  "lifecycle": "设置页分组与账号卡片在电脑和手机都生效；状态文字、计划模式单独一行只在手机宽度（≤767px）生效。",
+  "exits": "账号卡片打开已有的个人资料窗口，不新增入口或出口。",
+  "compatibility": "无数据库迁移；分类按钮的可访问名称不变。",
+  "recovery": "将前端入口切回上一版已保留的静态资源。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

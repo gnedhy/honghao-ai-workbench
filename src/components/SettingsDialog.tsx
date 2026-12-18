@@ -349,26 +349,44 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const personalizationNotice = !currentUser.ai_enabled ? "当前账号尚未获得聊天使用权。"
     : moduleRegistryState === "error" ? "暂时无法读取聊天模块状态。"
     : moduleStatuses.some(m => m.id === "chat" && m.mode !== "off") ? "" : "聊天模块未启用，启用后可设置个人指令和记忆。";
-  const navItems: { id: SettingsTab; label: string; icon: typeof CircleUserRound }[] = [
-    { id: "general", label: "常规设置", icon: PanelsTopLeft },
-    ...(isAdmin ? [{id: 'ai-config' as const, label: 'AI 配置', icon: Server}] : []),
-    {id:"personalization",label:"个性化",icon:PenLine},
-    ...(conversationManagement?[{id:'conversations' as const,label:'会话管理',icon:Archive}]:[]),
-    ...(isAdmin ? [
+  // 分类分三组：通用、管理（仅管理员）、关于。每类前面一个灰色细线图标；右侧状态只在手机列表显示，且只用页面已经拿到的数据，不为它多发请求。
+  type NavItem = { id: SettingsTab; label: string; icon: typeof CircleUserRound; status?: string };
+  const fontLabel = UI_FONT_SIZES[uiFontSize - 1]?.label;
+  const navGroups: { label: string; items: NavItem[] }[] = [
+    { label: "通用", items: [
+      { id: "general", label: "常规设置", icon: PanelsTopLeft, status: fontLabel && `字号 ${fontLabel}` },
+      { id: "personalization", label: "个性化", icon: PenLine },
+      ...(conversationManagement ? [{ id: "conversations" as const, label: "会话管理", icon: Archive }] : []),
+    ] },
+    ...(isAdmin ? [{ label: "管理", items: [
+      { id: "ai-config" as const, label: "AI 配置", icon: Server },
       { id: "accounts" as const, label: "用户管理", icon: CircleUserRound },
       { id: "audit" as const, label: "审计日志", icon: ClipboardList },
-    ] : []),
-    { id: "about", label: "关于系统", icon: Info },
+    ] }] : []),
+    { label: "关于", items: [
+      { id: "about", label: "关于系统", icon: Info, status: serviceConnection.state === "online" ? `v${serviceConnection.health.api_version}` : undefined },
+    ] },
   ];
+  const navItems = navGroups.flatMap(group => group.items);
 
   return (
     <dialog inert={exit.closing} ref={modal} className="settings-dialog settings-dialog--admin" data-closing={exit.closing || undefined} aria-labelledby="settings-title"
       onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!pendingLeave) requestLeave(exit.close); }}
       onMouseDown={event => { if (event.target !== event.currentTarget) return;
       event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestLeave(exit.close); }}>
-        <header>{phone && stage === "detail" && <button className="icon-button settings-back" type="button" aria-label="返回设置分类" disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setStage("list"); })}><ArrowLeft size={18} /></button>}<div><h1 id="settings-title">{phone && stage === "detail" ? navItems.find(item => item.id === tab)?.label ?? "系统设置" : "系统设置"}</h1><p>{isAdmin ? "管理账号、访问边界和安全记录。" : "查看当前系统运行状态。"}</p></div><button className="icon-button" type="button" aria-label="关闭设置" disabled={saving} onClick={() => requestLeave(exit.close)}><X size={18} /></button></header>
+        <header>{phone && stage === "detail" && <button className="icon-button settings-back" type="button" aria-label="返回设置分类" disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setStage("list"); })}><ArrowLeft size={18} /></button>}<div><h1 id="settings-title">{phone && stage === "detail" ? navItems.find(item => item.id === tab)?.label ?? "系统设置" : "系统设置"}</h1></div><button className="icon-button" type="button" aria-label="关闭设置" disabled={saving} onClick={() => requestLeave(exit.close)}><X size={18} /></button></header>
         <div className="settings-dialog__body" ref={scrollBody} data-stage={phone ? stage : undefined}>
-          <nav aria-label="设置分类">{navItems.map(({ id, label, icon: Icon }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onPointerEnter={id === 'ai-config' ? preloadAIConfig : undefined} onFocus={id === 'ai-config' ? preloadAIConfig : undefined} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); setStage("detail"); }); else setStage("detail"); }}><span><Icon size={16} />{label}</span><ChevronRight className="settings-nav-chevron" size={16} aria-hidden="true" /></button>)}</nav>
+          <nav aria-label="设置分类">
+            <button className="settings-account" type="button" disabled={saving} onClick={() => requestLeave(onOpenProfile)}>
+              <UserAvatar user={currentUser} className="settings-account__avatar" />
+              <span className="settings-account__text"><strong>{currentUser.display_name}</strong><span>{isAdmin ? "系统管理员" : currentUser.department ?? "个人资料"}</span></span>
+              <ChevronRight className="settings-nav-chevron" size={16} aria-hidden="true" />
+            </button>
+            {navGroups.map(group => <div className="settings-nav-group" key={group.label} role="group" aria-label={group.label}>
+              <p className="settings-nav-group__label" aria-hidden="true">{group.label}</p>
+              {group.items.map(({ id, label, icon: Icon, status }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onPointerEnter={id === 'ai-config' ? preloadAIConfig : undefined} onFocus={id === 'ai-config' ? preloadAIConfig : undefined} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); setStage("detail"); }); else setStage("detail"); }}><span><span className="settings-nav-icon" aria-hidden="true"><Icon size={15} /></span>{label}</span>{status && <span className="settings-nav-status" aria-hidden="true">{status}</span>}<ChevronRight className="settings-nav-chevron" size={16} aria-hidden="true" /></button>)}
+            </div>)}
+          </nav>
           <article className={tab === "ai-config" ? "settings-ai-content" : tab === "accounts" ? "settings-accounts-content" : tab === "audit" || tab === "about" || tab === "conversations" ? "settings-log-content" : undefined}>
             {departmentToDelete && <DiscardChangesDialog title="删除部门？" description={<>将删除“{departments.find(d => d.id === departmentToDelete)?.name}”。仅可删除没有人员或子部门的空部门。{departmentError && <span role="alert" className="login-error">{departmentError}</span>}</>} cancelLabel="取消" confirmLabel="删除部门" disabled={saving} onCancel={() => { if (!busy.current) { setDepartmentToDelete(null); setDepartmentError(""); } }} onDiscard={async () => { if (busy.current) return; busy.current = true; setSaving(true); setDepartmentError(""); try { await deleteDepartment(departmentToDelete); setDepartmentToDelete(null); showNotice("部门已删除"); try { await refreshOrganization(); } catch { showNotice("部门已删除，列表刷新失败，请重新打开设置"); } } catch (error) { setDepartmentError(error instanceof Error ? error.message : "删除失败，请重试"); } finally { busy.current = false; setSaving(false); } }} />}
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}
