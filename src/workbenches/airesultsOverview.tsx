@@ -3,6 +3,7 @@ import {Fragment,useEffect,useLayoutEffect,useRef,useState,type CSSProperties,ty
 import {Pause,Play,Presentation,ClipboardCheck,Megaphone,LayoutDashboard,ArrowRight,CalendarDays,ChevronLeft,Clock,ChevronRight,ClipboardList,FileText,FileUp,Inbox,Library,PenLine,Settings,Trophy,Upload,Users,ChevronDown} from 'lucide-react';
 import {GitCompareArrows,CalendarCheck,FlaskConical,SquareKanban,Droplets,ScanSearch,ReceiptText,Handshake,RefreshCw,Package,type LucideIcon} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
+import {UserAvatar} from '../components/UserAvatar';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {EmptyState} from '../components/WorkbenchLayout';
@@ -352,8 +353,8 @@ export function ShareDeck({c,no,delay,lit,onOpen}:{c:Case;no:number;delay:number
   </span>
   <span className="air-talk__mark" aria-hidden="true"><I size={56} strokeWidth={1.25}/>{/* ds-allow: 桌面水印插画，不是界面图标 */}</span>
   <span className="air-talk__who">
-   {/* 头像：成果上没有提报人的账号，取不到企业微信头像，显示姓氏方块 */}
-   <span className="air-talk__avatars" aria-hidden="true">{os.slice(0,2).map((o,n)=><span key={n}>{o[0]}</span>)}</span>
+   {/* 头像：第一位是提报人，用他的预设头像（和他登录后的头像一致）；合作者没有账号信息，显示姓氏方块 */}
+   <span className="air-talk__avatars" aria-hidden="true">{os.slice(0,2).map((o,n)=>n===0&&c.ownerAvatar?<UserAvatar key={n} className="air-talk__avatar" user={{id:c.id,display_name:o,avatar_id:c.ownerAvatar}}/>:<span key={n}>{o[0]}</span>)}</span>
    <span className="air-talk__person"><b title={c.owner}>{os.join('、')}</b><small>{c.dept}</small></span>
    {c.decks.length>0&&<span className="sr-only">，有分享 PPT</span>}
   </span>

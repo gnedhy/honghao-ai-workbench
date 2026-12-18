@@ -26,7 +26,7 @@ import psycopg
 
 from api import organization
 from api.authorization import AuthorizationStore
-from api.identity import IdentityStore, _hash_password, random_avatar
+from api.identity import IdentityStore, _hash_password, wecom_avatar
 from api.postgres import transaction
 
 API_BASE = "https://qyapi.weixin.qq.com"
@@ -459,7 +459,7 @@ class DirectoryStore:
                     username = f"{base}-{suffix}"
                 # 随机密码不告诉任何人：这类账号只能从企业微信进入。
                 db.execute("INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches, wecom_userid, source, avatar_id) VALUES (%s,%s,%s,NULL,%s,%s,1,1,%s,0,false,%s,%s,'wecom',%s)",
-                           (account_id, username, member["name"][:100], salt, _hash_password(secrets.token_urlsafe(32), salt), _now(), [], userid, random_avatar()))
+                           (account_id, username, member["name"][:100], salt, _hash_password(secrets.token_urlsafe(32), salt), _now(), [], userid, wecom_avatar(userid)))
                 if listed is None:
                     db.execute("INSERT INTO wecom_members (userid,name,department_ids,main_department_id) VALUES (%s,%s,%s,%s) ON CONFLICT (userid) DO NOTHING",
                                (userid, member["name"][:100], member["department_ids"], member["main_department_id"]))
