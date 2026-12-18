@@ -219,7 +219,8 @@ class UserUpdate(BaseModel):
 
 
 class ProfileResponse(CurrentUserResponse):
-    pass
+    # 系统里没关掉的模块，不按本人权限过滤：资料页据此逐项标明「已开通／未开通」。
+    running_modules: list[ModuleId] = Field(default_factory=list)
 
 
 class ProfileUpdate(BaseModel):
@@ -786,11 +787,18 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     @app.get("/api/me/profile", response_model=ProfileResponse)
     def me_profile(request: Request) -> ProfileResponse:
-        return ProfileResponse(**current_user(request))
+        running = [module_id for module_id in MODULE_IDS if effective_module_mode(runtime_settings.module_modes, module_id) != "off"]
+        return ProfileResponse(**current_user(request), running_modules=running)
 
     @app.get('/api/me/ai-usage')
     def me_ai_usage(request: Request, period: Literal['7','30','all']='30'):
-        return request.app.state.database.ai_usage(actor_id=current_user(request)['id'], days=None if period=='all' else int(period))
+        user = current_user(request)
+        usage = request.app.state.database.ai_usage(actor_id=user['id'], days=None if period=='all' else int(period))
+        if not user['is_system_admin']:
+            # 费用属于管理信息：普通账号的资料页只看用量，不看金额。
+            for key in ('cost_cny', 'pending_cny', 'accounting_since'):
+                usage.pop(key, None)
+        return usage
 
     @app.patch("/api/me/profile", response_model=UserResponse)
     def update_me_profile(update: ProfileUpdate, request: Request) -> UserResponse:
