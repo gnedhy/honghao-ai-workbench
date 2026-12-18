@@ -332,7 +332,7 @@ def test_file_backup_restores_versions_workcopies_and_cost_ledger(controlled,tmp
 def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(second_pg,tmp_path,monkeypatch):
     from api import postgres
     files=postgres._migration_files();url=second_pg['migration_url'];canonical=postgres.MIGRATIONS
-    assert len(files) == 60
+    assert len(files) == 61
     # Protect the names, order and bytes recorded in the deployed 22-entry ledger.
     import hashlib
     history_bytes = ''.join(f'{v}:{name}:{digest}\n' for v, name, digest, _ in files[:22]).encode()
@@ -348,6 +348,7 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
         '0051_reply_work_sources.sql', '0052_reply_work_context.sql', '0053_reply_handoff_summary.sql',
         '0054_handoff_revision.sql', '0055_feedback_evaluation_run.sql', '0056_project_creation_instructions.sql',
         '0057_wecom_directory.sql', '0058_wecom_avatars.sql', '0059_airesults.sql', '0060_airesults_business_queries.sql',
+        '0061_preset_avatars.sql',
     ]
     formal = tmp_path / 'formal-twenty-two'
     formal.mkdir()

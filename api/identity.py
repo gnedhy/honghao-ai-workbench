@@ -19,6 +19,12 @@ SESSION_COOKIE_NAME = "honghao_session"
 SYSTEM_ADMIN_ROLE_ID = "system-admin"
 # Explicit deployment policy for new and administrator-reset credentials.
 INITIAL_ACCOUNT_PASSWORD = "123456"
+# 预设头像的数量，图片在 public/avatars/001.webp … 100.webp。
+AVATAR_COUNT = 100
+
+
+def random_avatar() -> int:
+    return 1 + secrets.randbelow(AVATAR_COUNT)
 
 SCOPE_ACCESS_LEVELS = (2, 3, 4)
 AI_SCOPES = ("tasks", "library", "plugins", "skills", "mcp", "crm", "mes")
@@ -77,8 +83,8 @@ class IdentityStore:
             with transaction(self.url, write=True) as connection:
 
                 connection.execute(
-                    "INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s)",
-                    (user_id, username, display_name, department, salt, password_hash, 5 if is_system_admin else 1, created_at, int(bool(ai_enabled)), customized, sorted(set(disabled_workbenches or []))),
+                    "INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches, avatar_id) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s)",
+                    (user_id, username, display_name, department, salt, password_hash, 5 if is_system_admin else 1, created_at, int(bool(ai_enabled)), customized, sorted(set(disabled_workbenches or [])), random_avatar()),
                 )
                 connection.cursor().executemany(
                     "INSERT INTO identity_user_scopes (user_id, scope_id, access_level) VALUES (%s, %s, %s)",
@@ -259,7 +265,7 @@ class IdentityStore:
     def get_user(self, user_id: str) -> dict[str, Any] | None:
         with transaction(self.url) as connection:
             row = connection.execute(
-                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at, (SELECT updated_at FROM wecom_avatars a WHERE a.user_id = identity_users.id) FROM identity_users WHERE id = %s",
+                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at, avatar_id FROM identity_users WHERE id = %s",
                 (user_id,),
             ).fetchone()
             if row is None:
@@ -289,8 +295,19 @@ class IdentityStore:
             "source": str(row[9]),
             "wecom_userid": row[10],
             "left_directory": row[11] is not None,
-            "avatar_version": row[12],
+            "avatar_id": row[12],
         }
+
+    def set_avatar(self, user_id: str, avatar_id: int | None = None) -> dict[str, Any] | None:
+        """换成指定的预设头像；avatar_id 为 None 时只给还没有头像的账号随机分配一个。"""
+        if avatar_id is not None and not 1 <= avatar_id <= AVATAR_COUNT:
+            raise ValueError("头像编号超出范围")
+        with transaction(self.url, write=True) as connection:
+            if avatar_id is None:
+                connection.execute("UPDATE identity_users SET avatar_id = %s WHERE id = %s AND avatar_id IS NULL", (random_avatar(), user_id))
+            else:
+                connection.execute("UPDATE identity_users SET avatar_id = %s WHERE id = %s", (avatar_id, user_id))
+        return self.get_user(user_id)
 
     def list_users(self) -> list[dict[str, Any]]:
         # ponytail: account lists are small locally; replace with one joined query if volume grows.
