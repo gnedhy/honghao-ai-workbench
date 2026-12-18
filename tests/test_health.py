@@ -29,6 +29,17 @@ def test_health_reports_database_schema_after_repeated_startup(tmp_path: Path) -
     assert restarted_response.json() == expected
 
 
+def test_readiness_ignores_tables_dropped_by_later_migrations(tmp_path: Path) -> None:
+    # 0058 建的 wecom_avatars 被 0062 删掉，不能再算作缺表；仍在用的表缺了照样未就绪。
+    settings = Settings.from_data_dir(tmp_path / "data")
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/readiness").json()["checks"]["schema_versions"] == "ok"
+        with transaction(os.environ["HONGHAO_TEST_MIGRATION_URL"], write=True) as connection:
+            assert connection.execute("SELECT to_regclass('wecom_avatars')").fetchone()[0] is None
+            connection.execute("DROP TABLE wecom_sync_runs")
+        assert client.get("/api/readiness").json()["checks"]["schema_versions"] == "failed"
+
+
 def test_readiness_reports_runtime_dependencies_and_detects_missing_database(
     tmp_path: Path,
 ) -> None:

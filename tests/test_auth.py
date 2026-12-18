@@ -84,8 +84,9 @@ def test_account_without_avatar_gets_a_random_one(tmp_path: Path) -> None:
     settings = Settings.from_data_dir(tmp_path / "data")
     with TestClient(create_app(settings)) as client:
         create_admin(settings)
-        # 清理脚本跑过之前的老账号：头像为空。
+        # 迁移 0061 之前的老账号：头像为空；存企业微信头像的旧表已被迁移 0062 删掉。
         with transaction(settings.database_url, write=True) as db:
+            assert db.execute("SELECT to_regclass('wecom_avatars')").fetchone()[0] is None
             db.execute("UPDATE identity_users SET avatar_id = NULL")
         client.post("/api/login", json={"username": "admin", "password": "Correct-Horse-2026"})
         first = client.get("/api/me").json()["avatar_id"]
