@@ -1,5 +1,5 @@
 import {EmptyState,WorkbenchLoading} from "./WorkbenchLayout";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {List,  CalendarDays, Check, ChevronRight, Search, Trash2 } from "lucide-react";
 import styles from "./WorkbenchSurface.module.css";
 import { compareCodes } from "../codeOrder";
@@ -175,7 +175,7 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
   };
   useEffect(() => { if (disabled && menu.current) menu.current.open = false; }, [disabled]);
   const close = () => closeMenu(menu.current, true);
-  const place=()=>{
+  const place=useCallback(()=>{
     const element=menu.current;
     if(!side||sheet||!element?.open)return;
     const panel=element.querySelector<HTMLDivElement>(':scope > div')!;
@@ -186,14 +186,20 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
     const bounds={width:panel.offsetWidth,height:panel.offsetHeight},gap=anchorSelector?8:4;
     panel.style.left=`${Math.max(8,Math.min(anchor.left+(anchorSelector?0:6),innerWidth-bounds.width-8))}px`;
     panel.style.top=`${Math.max(8,anchor.bottom+bounds.height+gap+8<=innerHeight?anchor.bottom+gap:anchor.top-bounds.height-gap)}px`;
-  };
-  useLayoutEffect(place,[inline,side,sheet,matchAnchorWidth,anchorSelector]);
+  },[side,sheet,matchAnchorWidth,anchorSelector]);
+  useLayoutEffect(place,[inline,place]);
   useEffect(()=>{
     if(!side||sheet)return;
-    const dismiss=(event:Event)=>{const element=menu.current;if(element?.querySelector(':scope > :popover-open')&&(event.target===window||!element.contains(event.target as Node)))element.open=false;};
+    // 只在用户滚动页面或可滚动区域时收起；展开动效里 overflow:hidden 的折叠盒也会发 scroll 事件，那时只跟着重新定位，不收起。
+    const dismiss=(event:Event)=>{
+      const element=menu.current,target=event.target;
+      if(!element?.querySelector(':scope > :popover-open')||(target instanceof Node&&element.contains(target)))return;
+      const scrollable=!(target instanceof Element)||/(auto|scroll)/.test(getComputedStyle(target).overflowY+getComputedStyle(target).overflowX);
+      if(scrollable)element.open=false;else place();
+    };
     document.addEventListener('scroll',dismiss,true);window.addEventListener('resize',dismiss);
     return()=>{document.removeEventListener('scroll',dismiss,true);window.removeEventListener('resize',dismiss);};
-  },[side,sheet]);
+  },[side,sheet,place]);
   const optionButton=(option:MenuOption,child=false)=>{
     const back=!!inline&&option===parent;
     return <button type="button" key={option.value} data-option={option.value} disabled={disabled||option.disabled} title={option.title}
