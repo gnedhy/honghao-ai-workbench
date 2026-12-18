@@ -275,10 +275,15 @@ try{
    const beforeMode=await composer.boundingBox();
    // 打开菜单不应让任何一层横向滚动（滚动会让整个输入区左右错位）
    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.scrollLeft>0).map(e=>e.className+':'+e.scrollLeft)),[],'opening menus never scrolls any layer sideways '+JSON.stringify(beforeMode));
+   // 手机上计划／目标模式单独占输入框上方一行：输入框向上长高，底边、左边和宽度不动；其他宽度位置完全不变
+   const steadyComposer=async label=>{const now=await composer.boundingBox();
+    if(width!==390){assert.deepEqual(now,beforeMode,label);return;}
+    assert.ok(Math.abs(now.x-beforeMode.x)<1&&Math.abs(now.width-beforeMode.width)<1&&Math.abs(now.y+now.height-beforeMode.y-beforeMode.height)<1,label+' '+JSON.stringify({now,beforeMode}));
+    const row=await page.locator('.composer__phone-mode').boundingBox(),draft=await page.locator('.composer textarea').first().boundingBox();assert.ok(row&&draft&&row.y+row.height<=draft.y+1,'phone mode row sits above the draft');};
    await menu.getByRole('button',{name:'计划模式',exact:false}).click();
-   assert.deepEqual(await composer.boundingBox(),beforeMode,'enabling plan never moves composer');
+   await steadyComposer('enabling plan never moves composer');
    await page.getByRole('button',{name:'关闭计划模式',exact:true}).waitFor();
-   const modeLabel=page.locator('.composer-plan-preview>span');
+   const modeLabel=page.locator('.composer-plan-preview>span:not(.composer__project-icon)');
    // 文字本身不接收指针事件，按文字所在位置真实点击，确认不会关闭计划模式。
    {const box=await modeLabel.boundingBox();await page.mouse.click(box.x+box.width/2,box.y+box.height/2);}
    assert.equal(await page.getByRole('button',{name:'关闭计划模式',exact:true}).count(),1,'clicking mode text never closes it');
@@ -297,7 +302,7 @@ try{
    await add.click();await menu.getByRole('button',{name:'目标模式',exact:false}).click();
    assert.equal(await page.getByRole('button',{name:'关闭计划模式',exact:true}).count(),0);
    await page.getByRole('button',{name:'关闭目标模式',exact:true}).waitFor();
-   assert.deepEqual(await composer.boundingBox(),beforeMode,'switching goal never moves composer '+JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.scrollLeft>0).map(e=>e.className+':'+e.scrollLeft))));
+   await steadyComposer('switching goal never moves composer');
    await add.click();assert.equal(await menu.getByRole('button',{name:'目标模式',exact:false}).getAttribute('aria-pressed'),'true');await page.keyboard.press('Escape');
    await page.screenshot({path:`${output}/${width}-goal-preview.png`});
    await page.getByRole('tab',{name:'聊天',exact:true}).click();assert.equal(await page.getByRole('button',{name:'关闭目标模式',exact:true}).count(),0);

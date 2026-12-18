@@ -6,6 +6,7 @@
     "chat"
   ],
   "files": [
+    "scripts/check-workspace-files.mjs",
     "src/chat/AnswerEvidence.css",
     "src/chat/AnswerEvidence.tsx",
     "src/chat/AnswerFeedback.css",
@@ -24,12 +25,13 @@
   "data": "不改数据结构与接口；设置页状态只用页面已加载的数据，不新增请求。",
   "lifecycle": "设置页分组与账号卡片在电脑和手机都生效；状态文字、计划模式单独一行只在手机宽度（≤767px）生效。",
   "exits": "账号卡片打开已有的个人资料窗口，不新增入口或出口。",
-  "compatibility": "无数据库迁移；分类按钮的可访问名称不变。",
+  "compatibility": "无数据库迁移；分类按钮的可访问名称不变。手机上开计划／目标模式时输入框向上长一行（底边不动），回归脚本按此断言。",
   "recovery": "将前端入口切回上一版已保留的静态资源。",
   "verification": {
     "api": [
       "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
-      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
     ],
     "node": [],
     "browser": []
