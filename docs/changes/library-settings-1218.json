@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "资料库页签改名为「文件 / 成果 / 知识」，空状态改为「暂无文件」「暂无成果」。系统设置 → 常规设置 → 功能模块里，原来分开的「资料库 · 文件」和锁定的「资料库 · 知识」合成一个可展开的「资料库」分组（同插件），展开后有「文件和成果」「知识」两行，各自有开关；分组右侧显示启用了几项。知识模块不再锁定，管理员可以直接开关。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/modules.py",
+    "src/App.tsx",
+    "src/chat/FileLibrary.tsx",
+    "src/components/LibraryTabs.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/components/LibraryTabs.tsx"
+  ],
+  "permissions": "不新增权限。knowledge 模块加入管理员可切换的模块列表，切换仍走原有的模块设置接口、审计和生产环境确认。",
+  "data": "不改数据结构。",
+  "lifecycle": "电脑和手机都生效；手机上资料库分组和插件一样展开在原位置。",
+  "exits": "入口不变：侧栏「资料库」和系统设置的常规设置。",
+  "compatibility": "无数据库迁移；知识模块默认状态不变，只是可以在设置里切换。",
+  "recovery": "将前端入口和 API 切回上一版发布目录。",
+  "verification": {
+    "api": [
+      "tests/test_module_owner_controls.py::test_disabled_modules_and_management_locked_for_all_admins",
+      "tests/test_modules.py::test_admin_can_read_environment_and_pending_module_settings",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

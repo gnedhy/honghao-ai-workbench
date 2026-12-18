@@ -82,7 +82,8 @@ const UI_FONT_SIZES: { id: UiFontSize; label: string }[] = [
   { id: 5, label: "大" },
 ];
 
-// 顺序与左侧导航一致：新聊天、插件（技能、MCP）、资料库（文件、知识）、工作台、任务面板。
+// 顺序与左侧导航一致：新聊天、插件（技能、MCP）、资料库（文件和成果、知识）、工作台、任务面板。
+// 资料库本身不是模块，只是把 library 和 knowledge 两个模块收在一个可展开的分组里。
 // 自动化页面目前在前端固定关闭（见 moduleAccess），这里不提供无效开关。
 const navigationItem=(id:typeof sectionNavigation[number]['id'])=>sectionNavigation.find(item=>item.id===id)!;
 const MODULE_OPTIONS = [
@@ -90,8 +91,8 @@ const MODULE_OPTIONS = [
   {id:'plugins',label:'插件',description:'统一控制技能和 MCP，关闭时保留子项设置。',icon:Puzzle},
   {id:'skills',label:'技能',description:'技能管理和工作调用',icon:ClipboardList},
   {id:'mcp',label:'MCP',description:'外部服务连接与只读调用',icon:Server},
-  {id:'library',label:'资料库 · 文件',description:'资料库的原始文件和生成成果：上传、搜索、预览及下载',icon:Archive},
-  {...navigationItem('knowledge'),label:'资料库 · 知识',description:'资料库的知识页签，目前为演示页面'},
+  {id:'library',label:'文件和成果',description:'资料库的文件和成果页签：上传、搜索、预览及下载',icon:Archive},
+  {...navigationItem('knowledge'),label:'知识',description:'资料库的知识页签：按级别查看和上传资料'},
   navigationItem('workbench'),
   navigationItem('tasks'),
 ] as const;
@@ -686,8 +687,20 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
   }
   const hasParent = list.some(item => item.id === "plugins");
   const submodules = list.filter(child);
-  const moduleRows = list.filter(item => !hasParent || !child(item)).map(item =>
-    moduleRow(item, item.id === "plugins" && submodules.length > 0 ? submodules.map(sub => moduleRow(sub)) : undefined));
+  const libraryItems = list.filter(item => item.id === "library" || item.id === "knowledge");
+  const libraryOn = libraryItems.filter(item => {
+    const managed = adminModuleSettings?.modules.find(module => module.id === item.id);
+    return selected.includes(item.id) || (managed?.pending_mode ?? "active") !== "off";
+  }).length;
+  const libraryGroup = <PluginBranch key="library-group" label="资料库" row={trigger => <div className="module-setting-row">
+    <span className="module-setting-row__icon"><Archive size={16}/></span>
+    <div><strong>{trigger}</strong><p>文件和成果、知识</p></div>
+    {isAdmin ? <div className="settings-mode-control"><span>{libraryOn} / {libraryItems.length} 项启用</span></div> : <span className="module-mode-label" data-mode="active">已启用</span>}
+  </div>}>{libraryItems.map(item => moduleRow(item))}</PluginBranch>;
+  const moduleRows = list.filter(item => !hasParent || !child(item)).flatMap(item =>
+    item.id === "knowledge" && libraryItems[0]?.id !== "knowledge" ? []
+      : item.id === libraryItems[0]?.id ? [libraryGroup]
+      : [moduleRow(item, item.id === "plugins" && submodules.length > 0 ? submodules.map(sub => moduleRow(sub)) : undefined)]);
   return <section className="admin-settings-section settings-general"><h2>常规设置</h2>{pendingCount > 0 && <p className="settings-availability-note" role="status">{pendingCount} 项设置待重启生效</p>}{isAdmin && <><h3 className="settings-section-label" id="module-panel-title">模块与工作台</h3><section className="settings-module-panel" aria-labelledby="module-panel-title"><SettingsGroup id="module-settings" title="功能模块" description="状态只影响当前服务器；关闭时入口和业务接口同时停用。" summary={moduleRegistryState === "ready" ? `${enabledCount} 个运行中` : moduleRegistryState === "loading" ? "读取中" : "状态不可用"}><div className="module-settings__list">{moduleRows}</div></SettingsGroup><SettingsGroup id="workbench-settings" title="工作台" description="每个工作台独立启用、停用和回退。" summary={workbenchRegistryState === "ready" ? `${visibleWorkbenches.length} 个工作台` : workbenchRegistryState === "loading" ? "读取中" : "状态不可用"}><div className="module-settings__list">{visibleWorkbenches.map((item) => { const managed = adminModuleSettings?.workbenches.find((workbench) => workbench.id === item.id); const currentMode = managed?.current_mode ?? workbenchStatuses.find((workbench) => workbench.id === item.id)?.mode ?? "off"; const pendingMode = managed?.pending_mode ?? currentMode; const staged = selected.includes(item.id); const hasPending = currentMode !== pendingMode; return <div className="module-setting-row" key={item.id}><span className="module-setting-row__icon"><PanelsTopLeft size={16} /></span><div><strong>{item.label}</strong><p>{item.description}{hasPending ? ` · 当前${modeLabel(currentMode)}` : ""}</p></div>{isAdmin && adminModuleSettings ? <div className="settings-mode-control"><span>{staged ? "待确认" : hasPending ? `待重启 · ${modeLabel(pendingMode)}` : modeLabel(pendingMode)}</span><Switch type="button" role="switch" className="settings-mode-switch" aria-label={`${item.label}启用`} aria-checked={staged || pendingMode !== "off"} disabled={changingMode || !managed?.can_change} onClick={() => chooseMode(item.id, pendingMode === "off" ? (item.id === "airesults" || currentMode === "active" ? "active" : "prototype") : "off")}><span /></Switch></div> : <span className="module-mode-label" data-mode={currentMode}>{modeLabel(currentMode)}</span>}</div>; })}</div></SettingsGroup></section></>}{!isAdmin && <section className="module-settings" aria-labelledby="available-settings-title"><div className="module-settings__heading"><strong id="available-settings-title">可用功能</strong></div><div className="module-settings__list">{moduleRows}{visibleWorkbenches.map((item) => <div className="module-setting-row" key={item.id}><span className="module-setting-row__icon"><PanelsTopLeft size={16} /></span><div><strong>{item.label}</strong><p>{item.description}</p></div><span className="module-mode-label" data-mode="active">已启用</span></div>)}</div>{(moduleRegistryState !== "ready" || workbenchRegistryState !== "ready") ? <p className="settings-availability-note" role="status">{moduleRegistryState === "error" || workbenchRegistryState === "error" ? "可用功能暂时无法读取，请刷新重试。" : "正在读取可用功能…"}</p> : visibleModules.every((item) => item.id === "workbench") && visibleWorkbenches.length === 0 && <p className="settings-availability-note">暂无可用功能。</p>}</section>}{selected.length > 0 && <section className="production-review-gate" aria-label="启用确认">
     <span role="status">{selected.length} 项待启用 · 重启后生效</span>
     <div className="admin-form-actions">

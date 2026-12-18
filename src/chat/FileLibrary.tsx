@@ -176,7 +176,7 @@ function LibraryPage({scope,kind,list,term,hidden,revision,refresh,names,childre
     {folderError}
     <FileVersions {...actions} compact={!list} onHistory={onHistory} folders={children} files={visible??[]} projectNames={term&&!scope?names:undefined}/>
     {loading?<WorkbenchLoading local compact={!!rows?.length||!!children} title="正在读取文件…"/>:error?<p role="alert">{error} <button onClick={()=>void read()}>重试</button></p>:
-     !rows?.length&&!children?<EmptyState icon={FileText} title={term?'没有匹配的文件':kind==='original'?'暂无原始文件':'暂无生成成果'}/>:
+     !rows?.length&&!children?<EmptyState icon={FileText} title={term?'没有匹配的文件':kind==='original'?'暂无文件':'暂无成果'}/>:
      more&&<button className="secondary-button" onClick={()=>void read(rows!.at(-1)!.id)}>加载更多</button>}
   </div>;
 }

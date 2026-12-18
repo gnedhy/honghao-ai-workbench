@@ -30,7 +30,7 @@ try{
      assert.ok(direction==='enter'?moving[0].opacity<moving.at(-1).opacity:moving[0].opacity>moving.at(-1).opacity,`${name} moves in the expected direction`);
      if(name==='dialog-enter')assert.ok(frames.every(frame=>!frame.menuVisible),'opening the dialog never retains the file menu on top');
    };
-   const library=async()=>{if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'资料库',exact:true}).click();{const raw=page.getByRole('tab',{name:'原始文件',exact:true});if(await raw.count())await raw.click();}await page.getByRole('button',{name:'列表视图',exact:true}).click();};
+   const library=async()=>{if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'资料库',exact:true}).click();{const raw=page.getByRole('tab',{name:'文件',exact:true});if(await raw.count())await raw.click();}await page.getByRole('button',{name:'列表视图',exact:true}).click();};
    const useSaved=async label=>{
      await page.locator('.workspace-file-library__scroll:visible').getByLabel('选用 AGENTS.md v1',{exact:true}).click();
      await page.getByRole('button',{name:label,exact:true}).click();
@@ -226,9 +226,9 @@ try{
    await page.getByRole('button',{name:'加载更多',exact:true}).click();await page.getByRole('button',{name:'下载 分页旧文件.md v1',exact:true}).waitFor();
    assert.equal(await page.getByRole('tabpanel').locator('li').count(),101);
    const scroll=page.getByRole('tabpanel').locator('.workspace-file-library__scroll:visible');const scrollOffset=await scroll.evaluate(el=>el.scrollTop);
-   await page.getByRole('tab',{name:'生成成果',exact:true}).click();await page.getByText('暂无生成成果',{exact:true}).waitFor();
+   await page.getByRole('tab',{name:'成果',exact:true}).click();await page.getByText('暂无成果',{exact:true}).waitFor();
    await page.getByRole('searchbox',{name:'搜索文件',exact:true}).fill('成果独立搜索');
-   await page.getByRole('tab',{name:'原始文件',exact:true}).click();assert.equal(await page.getByRole('searchbox',{name:'搜索文件',exact:true}).inputValue(),'');assert.equal(await scroll.evaluate(el=>el.scrollTop),scrollOffset);
+   await page.getByRole('tab',{name:'文件',exact:true}).click();assert.equal(await page.getByRole('searchbox',{name:'搜索文件',exact:true}).inputValue(),'');assert.equal(await scroll.evaluate(el=>el.scrollTop),scrollOffset);
    await page.unroute('**/api/ai-files?*limit=100*');
    const search=page.getByRole('searchbox',{name:'搜索文件',exact:true});await search.fill('没有这样的文件');
    await page.getByRole('tabpanel').getByText('没有匹配的文件',{exact:true}).waitFor();
@@ -324,11 +324,11 @@ try{
    assert.ok(await menu.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;}));
    {const chooser=page.waitForEvent('filechooser');await menu.getByRole('button',{name:'上传文件',exact:true}).click();await (await chooser).setFiles([]);assert.equal(await dialog.count(),0);}await page.setViewportSize({width,height:900});
    await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('保留的工作草稿');
-   await library();await page.getByRole('tab',{name:'生成成果',exact:true}).click();
+   await library();await page.getByRole('tab',{name:'成果',exact:true}).click();
    await page.getByRole('button',{name:'下载 核对结果.xlsx v1',exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:'下载 AGENTS.md v1',exact:true}).count(),0);
    await page.screenshot({path:`${output}/${width}-library-artifacts.png`});
-   await page.getByRole('tab',{name:'原始文件',exact:true}).click();await page.getByRole('searchbox',{name:'搜索文件',exact:true}).fill('AGENTS');
+   await page.getByRole('tab',{name:'文件',exact:true}).click();await page.getByRole('searchbox',{name:'搜索文件',exact:true}).fill('AGENTS');
    await useSaved('用于新聊天');
    await page.getByRole('alertdialog',{name:'放弃未保存的修改？',exact:true}).getByRole('button',{name:'继续编辑',exact:true}).click();
 await page.getByRole('button',{name:'上传文件',exact:true}).waitFor();
