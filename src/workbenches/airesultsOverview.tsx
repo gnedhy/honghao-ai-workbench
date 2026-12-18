@@ -342,7 +342,6 @@ export function ShareDeck({c,no,delay,lit,onOpen}:{c:Case;no:number;delay:number
  const I=coverOf(c)?.icon??Presentation, f=mainForm(c).key, os=c.owner.split('、').map(o=>o.trim()).filter(Boolean);
  return <button type="button" className="air-sc air-talk" data-lit={lit||undefined} style={{transitionDelay:`${delay}ms`}} onClick={()=>onOpen(c)}>
   {/* 悬停／键盘选中时：右上角打向讲者的金色光束（光在束里流动）、头像上的光斑、光里飘动的光粒子 */}
-  <span className="air-spot" aria-hidden="true"><span className="air-spot__beam"/><span className="air-spot__pool"/><span className="air-spot__dust">{Array.from({length:12},(_,i)=><i key={i}/>)}</span></span>
   <span className="air-talk__stage">
    <span className="air-talk__sheet" aria-hidden="true"/>
    <span className="air-talk__slide">
