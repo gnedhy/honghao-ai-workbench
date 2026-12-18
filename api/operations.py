@@ -508,8 +508,11 @@ def readiness_checks(settings: Settings) -> dict[str, str]:
     try:
         versions = _schema_versions(settings.database_url)
         with transaction(settings.database_url) as db:
-            required = {name.strip('"') for _, _, _, content in _migration_files() for name in
-                        re.findall(r'CREATE\s+(?:UNIQUE\s+)?(?:TABLE|INDEX|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?([\w."]+)', content, re.IGNORECASE)}
+            # 按迁移顺序累计：后面的迁移删掉的表、索引、视图不再要求存在。
+            required: set[str] = set()
+            for _, _, _, content in _migration_files():
+                for verb, name in re.findall(r'(CREATE|DROP)\s+(?:UNIQUE\s+)?(?:TABLE|INDEX|VIEW)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?([\w."]+)', content, re.IGNORECASE):
+                    (required.add if verb.upper() == 'CREATE' else required.discard)(name.strip('"'))
             names = [name if '.' in name else 'public.' + name for name in required]
             objects_ready = db.execute('SELECT bool_and(to_regclass(name) IS NOT NULL) FROM unnest(%s::text[]) AS object(name)', (names,)).fetchone()[0]
         if not _core_schema_versions_valid(versions) or not objects_ready:

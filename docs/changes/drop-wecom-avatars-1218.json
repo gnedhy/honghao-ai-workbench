@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "删除已经不用的企业微信头像表 wecom_avatars：头像已改用预设头像，正式库里的旧头像已清空。就绪检查改为按迁移顺序计算，后面迁移删掉的表不再算缺表。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/migrations/postgresql/0062_drop_wecom_avatars.sql",
+    "api/operations.py"
+  ],
+  "consumers": [
+    "src/components/UserAvatar.tsx"
+  ],
+  "permissions": "不涉及权限变化。",
+  "data": "迁移 0062 删除 wecom_avatars 表。正式库这张表在 2026-12-18 已清空，删除不丢数据。",
+  "lifecycle": "不改头像的分配和更换方式。",
+  "exits": "无新的出错路径。",
+  "compatibility": "当前代码已不读写这张表；回退到 0173e1b 及更早版本前要先撤销本迁移。",
+  "recovery": "撤销：按 0058_wecom_avatars.sql 重建空表，删除第 62 条迁移记录。",
+  "verification": {
+    "api": [
+      "tests/test_health.py::test_readiness_ignores_tables_dropped_by_later_migrations",
+      "tests/test_auth.py::test_account_without_avatar_gets_a_random_one",
+      "tests/test_workspace_files.py::test_combined_upgrade_keeps_main_history_generated_columns_and_core_version",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "profile-avatar-picker-saves-preset-avatar",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
