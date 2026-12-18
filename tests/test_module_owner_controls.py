@@ -7,7 +7,9 @@ def test_disabled_modules_and_management_locked_for_all_admins(tmp_path):
     settings = Settings.from_data_dir(tmp_path)
     with authenticated_client(settings) as client:
         modes = client.get('/api/admin/module-settings').json()
-        disabled = 'knowledge'
+        disabled = 'automation'
+        # 资料库 · 知识可以由管理员开关；自动化仍然锁定。
+        assert next(m for m in modes['modules'] if m['id'] == 'knowledge')['can_change']
         assert not next(m for m in modes['modules'] if m['id'] == disabled)['can_change']
         # 总经办占位已退役：不再列出，也不能再切换。
         assert 'management' not in [m['id'] for m in modes['workbenches']]

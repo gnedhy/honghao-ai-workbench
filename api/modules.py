@@ -206,7 +206,8 @@ def effective_module_mode(modes: Mapping[ModuleId, ModuleMode], module_id: Modul
 
 def managed_module_ids(data_dir: Path, modes: Mapping[ModuleId, ModuleMode]) -> set[str]:
     # Previously active modules stay manageable after an operator disables them.
-    managed = {key for key, mode in modes.items() if mode == "active"} | set(AI_MODULES)
+    # 资料库 · 知识和资料库 · 文件一起放在设置的「资料库」下，管理员可以直接开关（2026-12-18 确认）。
+    managed = {key for key, mode in modes.items() if mode == "active"} | set(AI_MODULES) | {"knowledge"}
     path = data_dir / "runtime-config.json"
     if path.exists():
         config = json.loads(path.read_text(encoding="utf-8"))

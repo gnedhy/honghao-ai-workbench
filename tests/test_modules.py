@@ -38,7 +38,7 @@ def test_admin_can_read_environment_and_pending_module_settings(tmp_path: Path) 
         "environment": "test",
         "modules": [
             {"id": "chat", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},
-            {"id": "knowledge", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": False},
+            {"id": "knowledge", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},
             {"id": "automation", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": False},
             {"id": "workbench", "current_mode": "active", "pending_mode": "active", "can_reactivate": False, "can_change": True},
             {"id": "tasks", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},

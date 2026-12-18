@@ -1,7 +1,7 @@
 import {createContext,useContext} from 'react';
 import {SegmentedControl} from './SegmentedControl';
 
-/** 资料库的三个页签：原始文件和生成成果来自 library 模块，知识来自 knowledge 模块（目前为演示页面，排在最后）。 */
+/** 资料库的三个页签：文件和成果来自 library 模块，知识来自 knowledge 模块（排在最后）。 */
 export type LibraryView='knowledge'|'original'|'artifact';
 export type LibraryNavigation={
   view:LibraryView;
@@ -14,7 +14,7 @@ export type LibraryNavigation={
 export const LibraryNav=createContext<LibraryNavigation|null>(null);
 export const useLibraryNav=()=>useContext(LibraryNav);
 
-const labels:Record<LibraryView,string>={knowledge:'知识',original:'原始文件',artifact:'生成成果'};
+const labels:Record<LibraryView,string>={knowledge:'知识',original:'文件',artifact:'成果'};
 
 export function LibraryTabs({idPrefix}:{idPrefix?:string}){
   const nav=useLibraryNav();

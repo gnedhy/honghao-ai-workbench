@@ -402,7 +402,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     return afterLeave((page:Page)=>{setAssistant(null);change(page);});
   }
   const openProject=afterLeave((id:string|null)=>{workspace.discardDraft();setProjectDialog(id);});
-  // 资料库：原始文件、生成成果（library 模块）与知识（knowledge 模块）共用一个入口和页签。
+  // 资料库：文件、成果（library 模块）与知识（knowledge 模块）共用一个入口和页签。
   const openLibrary=async(target?:LibraryView)=>{
     let next=target??libraryView;
     if(next==='knowledge'&&!enabledModules.knowledge)next='original';
