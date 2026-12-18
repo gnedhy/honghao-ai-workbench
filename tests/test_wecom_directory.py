@@ -26,7 +26,6 @@ class FakeWeCom:
         self.codes = {}
         self.error = None
         self.calls = []
-        self.avatar_url = "https://wework.qpic.cn/wwpic/abc/0"
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path, query = request.url.path, dict(request.url.params)
@@ -34,8 +33,7 @@ class FakeWeCom:
         if path == "/cgi-bin/gettoken":
             assert query == {"corpid": "corp", "corpsecret": "app-secret"}
             return httpx.Response(200, json={"errcode": 0, "access_token": "token", "expires_in": 7200})
-        if request.url.host != "wework.qpic.cn":
-            assert query.pop("access_token") == "token"
+        assert query.pop("access_token") == "token"
         if self.error:
             return httpx.Response(200, json={"errcode": self.error, "errmsg": "x"})
         if path == "/cgi-bin/department/list":
@@ -45,11 +43,6 @@ class FakeWeCom:
             return httpx.Response(200, json={"errcode": 0, "userlist": members})
         if path == "/cgi-bin/auth/getuserinfo":
             return httpx.Response(200, json={"errcode": 0, **self.codes.get(query["code"], {"openid": "outsider"})})
-        if path == "/cgi-bin/auth/getuserdetail":
-            return httpx.Response(200, json={"errcode": 0, "userid": "x", "avatar": self.avatar_url})
-        if request.url.host == "wework.qpic.cn":
-            assert path.endswith("/100")
-            return httpx.Response(200, content=b"\x89PNG-avatar", headers={"content-type": "image/png"})
         if path == "/cgi-bin/user/get":
             user = self.users.get(query["userid"])
             return httpx.Response(200, json={"errcode": 0, **user} if user else {"errcode": 60111, "errmsg": "x"})
@@ -230,34 +223,21 @@ def test_retain_only_keeps_synced_departments(tmp_path, fake):
         assert result["departments_removed"] == 0 and len(client.get("/api/departments").json()) == synced
 
 
-def test_avatar_after_member_consent(tmp_path, fake):
+def test_wecom_login_assigns_preset_avatar_without_fetching(tmp_path, fake):
     settings = Settings.from_data_dir(tmp_path / "wecom")
     with authenticated_client(settings) as client:
         client.post("/api/admin/directory/sync", json={})
         with TestClient(create_app(settings)) as member:
-            # 进入时一律静默授权；本人点「同步头像」才走手动授权。
-            assert "scope=snsapi_base" in member.get("/api/auth/wecom/start", follow_redirects=False).headers["location"]
+            # 一律静默授权；旧的「同步头像」参数不再走手动授权。
             first = member.get("/api/auth/wecom/start", params={"avatar": "1"}, follow_redirects=False)
-            assert "scope=snsapi_privateinfo" in first.headers["location"]
+            assert "scope=snsapi_base" in first.headers["location"] and "snsapi_privateinfo" not in first.headers["location"]
             state = httpx.URL(first.headers["location"].split("#")[0]).params["state"]
             fake.codes["agreed"] = {"userid": "zhang", "user_ticket": "ticket-1"}
             assert member.get("/api/auth/wecom/callback", params={"code": "agreed", "state": state}, follow_redirects=False).status_code == 303
             me = member.get("/api/me").json()
-            assert me["avatar_version"]
-            picture = member.get(f"/api/users/{me['id']}/avatar")
-            assert picture.status_code == 200 and picture.content == b"\x89PNG-avatar" and picture.headers["content-type"] == "image/png"
-        assert client.get(f"/api/users/{me['id']}/avatar").status_code == 200
-        assert client.get(f"/api/users/{client.get('/api/me').json()['id']}/avatar").status_code == 404
-        with TestClient(create_app(settings)) as stranger:
-            assert stranger.get(f"/api/users/{me['id']}/avatar").status_code == 401
-        # 没同意、头像地址不是腾讯域名或取图失败：照常登录，只是没有头像。
-        fake.avatar_url = "http://169.254.169.254/latest/0"
-        with TestClient(create_app(settings)) as member:
-            start = member.get("/api/auth/wecom/start", params={"avatar": "1"}, follow_redirects=False)
-            state = httpx.URL(start.headers["location"].split("#")[0]).params["state"]
-            fake.codes["other"] = {"userid": "xiao@hh", "user_ticket": "ticket-2"}
-            assert member.get("/api/auth/wecom/callback", params={"code": "other", "state": state}, follow_redirects=False).status_code == 303
-            assert member.get("/api/me").json()["avatar_version"] is None
+            assert 1 <= me["avatar_id"] <= 100 and "avatar_version" not in me
+            assert member.get(f"/api/users/{me['id']}/avatar").status_code == 404
+        assert "/cgi-bin/auth/getuserdetail" not in fake.calls
 
 
 def test_mass_departure_needs_confirmation(tmp_path, fake):

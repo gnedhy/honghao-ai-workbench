@@ -1,9 +1,10 @@
 import {aiScopes,workbenchAllowed} from '../moduleAccess';
 import { UserAvatar } from "./UserAvatar";
+import { AvatarPicker } from "./AvatarPicker";
 import {WorkbenchLoading} from './WorkbenchLayout';
 import { Check, ChevronRight, Eye, EyeOff, KeyRound, LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
-import { changeMyPassword, fetchPersonalProfile, fetchAIUsage } from "../api";
+import { changeMyPassword, fetchPersonalProfile, fetchAIUsage, updateMyAvatar } from "../api";
 import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition, useUnloadGuard } from "./Interaction";
 import type { AIUsage, CurrentUser, PersonalProfile, WorkbenchId } from "../types";
 import {AIUsageView} from './AIUsageView';
@@ -31,7 +32,9 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
   const busy = useRef(false);
   const [profile, setProfile] = useState<PersonalProfile | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [avatarPrompt, setAvatarPrompt] = useState(false);
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  // 第一次展开后才加载 100 张头像，收起时保留内容以便动画收回。
+  const [avatarLoaded, setAvatarLoaded] = useState(false);
   const [reload, setReload] = useState(0);
   const [usage,setUsage]=useState<{actor:string;data:AIUsage}|null>(null);
   const [usageLoading,setUsageLoading]=useState(false);
@@ -113,8 +116,8 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     {discardOpen && <DiscardChangesDialog description="关闭后，未保存的密码输入将不会保留。" confirmLabel="放弃并关闭" onCancel={() => setDiscardOpen(false)} onDiscard={() => { setDiscardOpen(false); exit.close(); }} />}
     <div className="personal-profile__body">
       {loadError ? <div role="alert"><p>{loadError}</p><button className="secondary-button" onClick={() => setReload((value) => value + 1)}>重新读取</button></div> : !profile ? <WorkbenchLoading local title="正在读取我的账号…"/> : <>
-        <div className="personal-profile__identity"><UserAvatar user={profile} className="avatar" /><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div>{/wxwork/i.test(navigator.userAgent) && <button className="secondary-button" type="button" title="重新向企业微信取一次头像，需要你在授权页点同意" onClick={() => setAvatarPrompt(true)}>同步头像</button>}</div>
-        {avatarPrompt && <DiscardChangesDialog intent="primary" title="同步企业微信头像" description="接下来会打开企业微信的授权页。请只勾选「头像」，其他信息都不要勾选，再点同意。" cancelLabel="取消" confirmLabel="去授权" onCancel={() => setAvatarPrompt(false)} onDiscard={() => window.location.assign("/api/auth/wecom/start?avatar=1&next=%2F")} />}
+        <div className="personal-profile__identity"><UserAvatar user={profile} className="avatar" /><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div><button className="secondary-button" type="button" aria-expanded={avatarOpen} aria-controls="profile-avatar-picker" onClick={() => { setAvatarLoaded(true); setAvatarOpen(open => !open); }}>{avatarOpen ? "收起" : "更换头像"}</button></div>
+        <div id="profile-avatar-picker" className="personal-profile__collapse personal-profile__avatars" data-open={avatarOpen} aria-hidden={!avatarOpen} inert={!avatarOpen}><div>{avatarLoaded && <AvatarPicker current={profile.avatar_id} onPick={async id => { const user = await updateMyAvatar(id); setProfile(user); onUserChanged(user); }} />}</div></div>
         <div className="personal-profile__scroll" tabIndex={0} role="region" aria-label="AI使用情况、我的权限范围与密码设置">
         <section className="personal-profile__usage" aria-labelledby="my-ai-usage-title" aria-busy={usageLoading}>
             <div className="ai-usage-heading"><h2 id="my-ai-usage-title">AI使用情况{usageLoading&&<LoaderCircle size={14} className="run-activity__spinner" role="status" aria-label="正在更新使用情况"/>}</h2><WorkbenchOptionMenu label="统计范围" value={usagePeriod} className="ai-usage-range" options={[{value:'7',label:'近 7 天'},{value:'30',label:'近 30 天'},{value:'all',label:'全部记录'}]} onSelect={value=>setUsagePeriod(value as typeof usagePeriod)}/></div>

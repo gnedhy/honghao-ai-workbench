@@ -135,6 +135,20 @@ try{
    await cancel(page);
    assert.equal(await level.innerText(),'编辑');
  });
+ await scenario('profile-avatar-picker-saves-preset-avatar','',async({page})=>{
+   await page.locator('.profile-trigger').click();
+   await page.getByRole('menuitem',{name:'我的账号',exact:true}).click();
+   await page.getByRole('button',{name:'更换头像',exact:true}).click();
+   const picked=page.getByRole('radiogroup',{name:'选择头像',exact:true}).getByRole('radio',{name:'头像 37',exact:true});
+   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/me/avatar'&&r.request().method()==='PATCH');
+   await picked.click();
+   assert.equal((await (await saved).json()).avatar_id,37);
+   await page.waitForFunction(()=>document.querySelector('[role="radio"][aria-label="头像 37"]')?.getAttribute('aria-checked')==='true');
+   assert.match(await page.locator('.personal-profile__identity img').getAttribute('src'),/\/avatars\/037\.webp$/);
+   await page.getByRole('button',{name:'关闭我的账号',exact:true}).click();
+   await page.getByRole('dialog',{name:'我的账号'}).waitFor({state:'hidden'});
+   assert.match(await page.locator('.profile-trigger img').getAttribute('src'),/\/avatars\/037\.webp$/);
+ });
  await scenario('feedback-old-list-failure-does-not-contaminate-compose','list-late',async({page,held,pending})=>{await feedback(page);await page.getByRole('button',{name:'新建反馈',exact:true}).click();await page.getByRole('button',{name:'返回列表',exact:true}).first().click();await held.promise;await page.getByRole('button',{name:'新建反馈',exact:true}).click();pending.release();await page.waitForTimeout(200);assert.equal(await page.getByText('W8 旧列表失败',{exact:true}).count(),0);});
  await scenario('feedback-real-conflict-preserves-admin-input','',async({page,send,get})=>{const row=await send('/api/feedback',{kind:'问题反馈',text:'W8 管理冲突'});await feedback(page);await page.getByRole('button').filter({hasText:'W8 管理冲突'}).click();await page.getByRole('tablist',{name:'处理状态'}).getByRole('tab',{name:'已处理',exact:true}).click();await page.getByLabel('处理结果',{exact:false}).fill('W8 我的结果');await send('/api/feedback/'+row.id,{revision:row.revision,status:'处理中',result:''},'PATCH');await page.getByRole('button',{name:'保存处理',exact:true}).click();await page.getByText('该反馈已被其他管理员更新。你的输入已保留，请核对最新状态后再保存。',{exact:true}).waitFor();assert.equal(await page.getByLabel('处理结果',{exact:false}).inputValue(),'W8 我的结果');await page.getByRole('button',{name:'保存处理',exact:true}).click();await page.getByText('处理结果已保存。',{exact:true}).waitFor();assert.equal((await get('/api/feedback')).find(r=>r.id===row.id).result,'W8 我的结果');});
  await scenario('feedback-old-retry-error-does-not-contaminate-compose','retry-late',async({page,get,held,pending,registryReady,requests})=>{

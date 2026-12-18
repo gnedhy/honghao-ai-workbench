@@ -54,13 +54,44 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path,monkeypatch) -
         "disabled_workbenches": [],
         "ai_enabled": True,
         "scope_levels": dict.fromkeys(AI_SCOPES, 2),
-        "avatar_version": None,
+        "avatar_id": login.json()["avatar_id"],
     }
+    assert 1 <= login.json()["avatar_id"] <= 100
     assert current.status_code == 200
     assert current.json() == login.json()
     assert "HttpOnly" in login.headers["set-cookie"]
     assert "SameSite=strict" in login.headers["set-cookie"]
     assert "Correct-Horse-2026" not in login.text
+
+
+def test_member_picks_a_preset_avatar(tmp_path: Path) -> None:
+    settings = Settings.from_data_dir(tmp_path / "data")
+    with TestClient(create_app(settings)) as client:
+        create_admin(settings)
+        client.post("/api/login", json={"username": "admin", "password": "Correct-Horse-2026"})
+        picked = client.patch("/api/me/avatar", json={"avatar_id": 37})
+        assert picked.status_code == 200 and picked.json()["avatar_id"] == 37
+        assert client.get("/api/me").json()["avatar_id"] == 37
+        for wrong in (0, 101, "12", None, 3.5):
+            assert client.patch("/api/me/avatar", json={"avatar_id": wrong}).status_code == 422
+        assert client.patch("/api/me/avatar", json={"avatar_id": 5, "user_id": "other"}).status_code == 422
+        assert client.get("/api/me").json()["avatar_id"] == 37
+    with TestClient(create_app(settings)) as stranger:
+        assert stranger.patch("/api/me/avatar", json={"avatar_id": 5}).status_code == 401
+
+
+def test_account_without_avatar_gets_a_random_one(tmp_path: Path) -> None:
+    settings = Settings.from_data_dir(tmp_path / "data")
+    with TestClient(create_app(settings)) as client:
+        create_admin(settings)
+        # 清理脚本跑过之前的老账号：头像为空。
+        with transaction(settings.database_url, write=True) as db:
+            db.execute("UPDATE identity_users SET avatar_id = NULL")
+        client.post("/api/login", json={"username": "admin", "password": "Correct-Horse-2026"})
+        first = client.get("/api/me").json()["avatar_id"]
+        assert 1 <= first <= 100
+        # 分配后固定下来，不会每次进来都换。
+        assert client.get("/api/me").json()["avatar_id"] == first
 
 
 def test_logout_invalidates_the_server_session(tmp_path: Path,monkeypatch) -> None:

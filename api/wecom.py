@@ -26,16 +26,13 @@ import psycopg
 
 from api import organization
 from api.authorization import AuthorizationStore
-from api.identity import IdentityStore, _hash_password
+from api.identity import IdentityStore, _hash_password, random_avatar
 from api.postgres import transaction
 
 API_BASE = "https://qyapi.weixin.qq.com"
 AUTHORIZE_URL = "https://open.weixin.qq.com/connect/oauth2/authorize"
 STATE_TTL_SECONDS = 10 * 60
 STATE_COOKIE_NAME = "honghao_wecom_state"
-AVATAR_HOSTS = ("qpic.cn", "qlogo.cn", "weixin.qq.com")
-AVATAR_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
-AVATAR_MAX_BYTES = 512 * 1024
 AUTO_SYNC_AFTER = timedelta(hours=24)
 AUTO_RETRY_AFTER = timedelta(hours=1)
 # 一次同步要停用的账号超过这个数量和比例时，先让管理员确认：可见范围配错会让大批成员“消失”。
@@ -99,10 +96,10 @@ class WeComConfig:
     def secure_cookies(self) -> bool:
         return self.public_url.startswith("https://")
 
-    def authorize_url(self, state: str, *, private: bool = False) -> str:
-        """private=True 用手动授权：成员同意后才能取到头像。"""
+    def authorize_url(self, state: str) -> str:
+        """一律静默授权，只换成员 userid，不取头像等个人信息。"""
         return (f"{AUTHORIZE_URL}?appid={quote(self.corp_id, safe='')}&redirect_uri={quote(self.callback_url, safe='')}"
-                f"&response_type=code&scope={'snsapi_privateinfo' if private else 'snsapi_base'}&state={quote(state, safe='')}&agentid={quote(self.agent_id, safe='')}#wechat_redirect")
+                f"&response_type=code&scope=snsapi_base&state={quote(state, safe='')}&agentid={quote(self.agent_id, safe='')}#wechat_redirect")
 
     def _state_key(self) -> bytes:
         return hashlib.sha256(b"honghao-wecom-state:" + self.secret.encode("utf-8")).digest()
@@ -175,36 +172,11 @@ class WeComClient:
                 raise
         return self._request(method, path, {**(params or {}), "access_token": self._access_token(refresh=True)}, body)
 
-    def identity_for_code(self, code: str) -> tuple[str | None, str | None]:
-        """网页授权 code 换成员 userid 和 user_ticket；不是本企业成员时 userid 为 None，没有手动授权时没有 ticket。"""
+    def userid_for_code(self, code: str) -> str | None:
+        """网页授权 code 换成员 userid；不是本企业成员时为 None。"""
         data = self.call("GET", "/cgi-bin/auth/getuserinfo", {"code": code})
         userid = data.get("userid") or data.get("UserId")
-        ticket = data.get("user_ticket")
-        return (str(userid) if userid else None, str(ticket) if ticket else None)
-
-    def userid_for_code(self, code: str) -> str | None:
-        return self.identity_for_code(code)[0]
-
-    def avatar(self, user_ticket: str) -> tuple[bytes, str] | None:
-        """用成员授权的 ticket 取头像图片；取不到或不是图片时返回 None，不影响登录。"""
-        url = str(self.call("POST", "/cgi-bin/auth/getuserdetail", body={"user_ticket": user_ticket}).get("avatar") or "")
-        host = (httpx.URL(url).host if url.startswith(("http://", "https://")) else "").lower()
-        # 只去腾讯的头像域名取图，避免接口返回被改写后去请求内网地址。
-        if not any(host == name or host.endswith("." + name) for name in AVATAR_HOSTS):
-            return None
-        if url.endswith("/0"):
-            url = url[:-2] + "/100"  # 企业微信头像地址末尾是尺寸，100 像素够用。
-        try:
-            with httpx.Client(timeout=10, transport=TRANSPORT) as http:
-                response = http.get(url)
-                response.raise_for_status()
-        except httpx.HTTPError:
-            return None
-        kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
-        content = response.content
-        if kind not in AVATAR_TYPES or not 0 < len(content) <= AVATAR_MAX_BYTES:
-            return None
-        return content, kind
+        return str(userid) if userid else None
 
     def send_text(self, userids: list[str] | None, content: str) -> list[str]:
         """发应用文本消息；userids 为 None 时发给应用可见范围内的全员。返回企业微信没能送达的 userid。"""
@@ -486,8 +458,8 @@ class DirectoryStore:
                     suffix += 1
                     username = f"{base}-{suffix}"
                 # 随机密码不告诉任何人：这类账号只能从企业微信进入。
-                db.execute("INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches, wecom_userid, source) VALUES (%s,%s,%s,NULL,%s,%s,1,1,%s,0,false,%s,%s,'wecom')",
-                           (account_id, username, member["name"][:100], salt, _hash_password(secrets.token_urlsafe(32), salt), _now(), [], userid))
+                db.execute("INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches, wecom_userid, source, avatar_id) VALUES (%s,%s,%s,NULL,%s,%s,1,1,%s,0,false,%s,%s,'wecom',%s)",
+                           (account_id, username, member["name"][:100], salt, _hash_password(secrets.token_urlsafe(32), salt), _now(), [], userid, random_avatar()))
                 if listed is None:
                     db.execute("INSERT INTO wecom_members (userid,name,department_ids,main_department_id) VALUES (%s,%s,%s,%s) ON CONFLICT (userid) DO NOTHING",
                                (userid, member["name"][:100], member["department_ids"], member["main_department_id"]))
@@ -503,27 +475,6 @@ class DirectoryStore:
                 raise
             account_id = row[0]
         return self.identities.get_user(account_id)
-
-    def save_avatar(self, account_id: str, user_ticket: str) -> bool:
-        """成员授权后取回头像存库；任何一步失败都只是没有头像。"""
-        if self.client is None:
-            return False
-        try:
-            found = self.client.avatar(user_ticket)
-            if found is None:
-                return False
-            with transaction(self.url, write=True) as db:
-                db.execute("INSERT INTO wecom_avatars (user_id,content,content_type,updated_at) VALUES (%s,%s,%s,%s) "
-                           "ON CONFLICT (user_id) DO UPDATE SET content=EXCLUDED.content,content_type=EXCLUDED.content_type,updated_at=EXCLUDED.updated_at",
-                           (account_id, found[0], found[1], _now()))
-            return True
-        except (WeComError, psycopg.Error, ValueError):
-            return False
-
-    def avatar(self, account_id: str) -> tuple[bytes, str] | None:
-        with transaction(self.url) as db:
-            row = db.execute("SELECT content,content_type FROM wecom_avatars WHERE user_id=%s", (account_id,)).fetchone()
-        return (bytes(row[0]), row[1]) if row else None
 
     def open_account(self, userid: str, *, actor_id: str) -> dict[str, Any]:
         """管理员提前为通讯录成员开通账号，便于在其第一次进入前设好授权。"""

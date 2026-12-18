@@ -157,6 +157,10 @@ export function changeMyPassword(input: { current_password: string; new_password
   return fetchJson("/api/me/password", workspaceJson('POST', input));
 }
 
+export function updateMyAvatar(avatar_id: number): Promise<import('./types').CurrentUser> {
+  return fetchJson("/api/me/avatar", workspaceJson('PATCH', { avatar_id }));
+}
+
 export function fetchWecomLogin(signal?: AbortSignal): Promise<{ enabled: boolean }> {
   return fetchJson('/api/auth/wecom/config', { signal });
 }

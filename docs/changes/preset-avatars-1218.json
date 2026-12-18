@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "头像不再从企业微信同步，改为 100 个统一风格的预设头像：新账号和清掉头像的老账号随机分配一个，成员可在「我的账号」里自己更换。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/identity.py",
+    "api/main.py",
+    "api/migrations/postgresql/0061_preset_avatars.sql",
+    "api/wecom.py",
+    "src/api.ts",
+    "src/components/AvatarPicker.css",
+    "src/components/AvatarPicker.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/UserAvatar.tsx",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/components/ProfileDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "PATCH /api/me/avatar 只改当前登录账号自己的头像，需要登录。原来的 GET /api/users/{id}/avatar 和企业微信手动授权（snsapi_privateinfo）一并去掉，进入时一律静默授权。",
+  "data": "迁移 0061 给 identity_users 加可空的 avatar_id（1–100），不改已有数据。wecom_avatars 表保留，由 scripts/sql/reset-avatars.sql 一次性清空并给老账号分配头像。",
+  "lifecycle": "新账号建号时随机分配；还没有头像的账号在第一次读取 /api/me 时随机分配，之后固定。点选头像即保存。",
+  "exits": "保存失败时选择器显示原因，原头像不变。图片加载失败时显示姓名首字。",
+  "compatibility": "旧版本前端读取的 avatar_version 字段不再返回，旧前端显示姓名首字。",
+  "recovery": "程序回退前先撤销迁移 0061：删除 identity_users.avatar_id 字段和第 61 条迁移记录。清理脚本删掉的企业微信头像只能从清理前的备份恢复。",
+  "verification": {
+    "api": [
+      "tests/test_auth.py::test_member_picks_a_preset_avatar",
+      "tests/test_auth.py::test_account_without_avatar_gets_a_random_one",
+      "tests/test_auth.py::test_admin_can_log_in_and_read_current_session",
+      "tests/test_wecom_directory.py::test_wecom_login_assigns_preset_avatar_without_fetching",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "profile-avatar-picker-saves-preset-avatar",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

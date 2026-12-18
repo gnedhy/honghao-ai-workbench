@@ -23,7 +23,7 @@ from api.mcp_connections import create_mcp_router
 from api.workspace_skills import create_skills_router
 from api.personalization import create_personalization_router
 from api.database import Database, SubmissionConflictError, WorkspaceAccessError, WorkspaceNotFoundError, WorkspaceConflictError
-from api.identity import AI_SCOPES, DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
+from api.identity import AI_SCOPES, AVATAR_COUNT, DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
 from api import wecom
 from api.knowledge import InvalidKnowledgeSourceError, KnowledgeStore
 from api.modules import (
@@ -161,7 +161,12 @@ class CurrentUserResponse(BaseModel):
     is_system_admin: bool
     ai_enabled: bool = False
     scope_levels: dict[AccessScope, AccessLevel]
-    avatar_version: str | None = None
+    avatar_id: int | None = None
+
+
+class AvatarUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    avatar_id: Annotated[int, Field(ge=1, le=AVATAR_COUNT, strict=True)]
 
 
 class UserResponse(CurrentUserResponse):
@@ -723,13 +728,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         return response
 
     @app.get("/api/auth/wecom/start")
-    def wecom_start(next: str = "/", avatar: bool = False) -> RedirectResponse:
+    def wecom_start(next: str = "/") -> RedirectResponse:
         config = directory.config
         if config is None:
             raise HTTPException(status_code=404, detail="企业微信登录未启用")
         nonce = wecom.secrets.token_hex(16)
-        # 进入时一律静默授权，不取头像；本人在「我的账号」点「同步头像」时才走手动授权。
-        response = RedirectResponse(config.authorize_url(nonce, private=avatar), status_code=302)
+        # 一律静默授权；头像用预设头像，不再向企业微信取。
+        response = RedirectResponse(config.authorize_url(nonce), status_code=302)
         # Lax：从企业微信授权页跳回来时浏览器要带上它。
         response.set_cookie(wecom.STATE_COOKIE_NAME, config.sign_state(next, nonce), max_age=wecom.STATE_TTL_SECONDS,
                             httponly=True, samesite="lax", secure=config.secure_cookies, path="/api/auth/wecom")
@@ -744,7 +749,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         if target is None:
             return _wecom_failed("wecom_state")
         try:
-            userid, ticket = directory.client.identity_for_code(code)
+            userid = directory.client.userid_for_code(code)
             if userid is None:
                 raise wecom.LoginDenied("not_member")
             user = directory.account_for_login(userid)
@@ -758,25 +763,26 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             authorization.audit("login.failed", actor_user_id=None, target_type="account", target_id="wecom:error")
             return _wecom_failed("wecom_failed")
         authorization.audit("login.succeeded", actor_user_id=user["id"], target_type="account", target_id=user["id"])
-        if ticket:
-            directory.save_avatar(user["id"], ticket)
         response = RedirectResponse(target, status_code=303)
         response.delete_cookie(wecom.STATE_COOKIE_NAME, path="/api/auth/wecom")
         response.set_cookie(SESSION_COOKIE_NAME, token, max_age=runtime_settings.session_ttl_seconds,
                             httponly=True, samesite="strict", secure=config.secure_cookies, path="/api")
         return response
 
-    @app.get("/api/users/{user_id}/avatar")
-    def user_avatar(user_id: str, request: Request) -> Response:
-        current_user(request)
-        found = directory.avatar(user_id)
-        if found is None:
-            raise HTTPException(status_code=404, detail="没有头像")
-        return Response(found[0], media_type=found[1], headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
-
     @app.get("/api/me", response_model=CurrentUserResponse)
     def me(request: Request) -> CurrentUserResponse:
-        return CurrentUserResponse(**current_user(request))
+        user = current_user(request)
+        if user["avatar_id"] is None:
+            # 清掉旧头像后还没分配的老账号：第一次进来时随机给一个。
+            user = {**user, "avatar_id": (identities.set_avatar(user["id"]) or user)["avatar_id"]}
+        return CurrentUserResponse(**user)
+
+    @app.patch("/api/me/avatar", response_model=CurrentUserResponse)
+    def me_avatar(update: AvatarUpdate, request: Request) -> CurrentUserResponse:
+        user = identities.set_avatar(current_user(request)["id"], update.avatar_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        return CurrentUserResponse(**user)
 
     @app.get("/api/me/profile", response_model=ProfileResponse)
     def me_profile(request: Request) -> ProfileResponse:
