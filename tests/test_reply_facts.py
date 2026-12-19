@@ -159,3 +159,51 @@ def test_tidied_text_replaces_every_copy_in_the_stream():
         {'type': 'response.output_item.done', 'item': {'content': [{'text': '旧'}]}})]
     events = [facts._event(line) for line in facts._retold(lines, old, '新')]
     assert [event.get('delta') for event in events] == ['新', None] and events[1]['item']['content'][0]['text'] == '新'
+
+
+def test_list_with_digits_in_row_names_and_units_after_values():
+    source = '11 月 城东 128,600 城西 96,400；10 月 119,800 101,300；纸箱 3200 个（2500） 胶带 180 卷（300）'
+    text = block('11月营业额[元]: 城东=128600, 城西=96400\n10 月营业额[元]: 城东=119800, 城西=101300')
+    data, units = facts.parse(text, source)
+    assert facts.copied(text, source) == [] and list(data) == ['十一月营业额', '十月营业额']
+    told = facts.table(data, units)
+    assert '【十一月营业额 与 十月营业额 比】' in told and '减少的 1 项：城西' in told and '城西 减少 4900 元（4.8%）' in told
+    text = block('库存: 纸箱=3200个, 胶带=180卷\n安全库存: 纸箱=2500个, 胶带=300卷')
+    data, units = facts.parse(text, source)
+    told = facts.table(data, units)
+    assert units['库存'] == '个/卷' and '库存低于安全库存的 1 项：胶带' in told and '合计' not in told and '个/卷' not in told
+    assert facts.copied(block('库存: 纸箱=999个, 胶带=180卷'), source) == ['999']
+
+
+def test_january_follows_december():
+    assert facts._follows('一月费用', '十二月费用') is True and facts._follows('十月', '十一月') is False
+    assert facts._follows('一月费用', '二月收入') is None and facts._follows('单价', '成本') is None
+
+
+def test_amounts_and_ratios_the_list_left_out():
+    told = facts.table(*facts.parse(block('原料价格[元/吨]: 一月=7850, 二月=7920, 三月=8310\n每月用量[吨]: 40')))
+    assert '【每月用量对应金额】' in told and '三月 较 一月 增加 18400 元（5.9%）' in told
+    told = facts.table(*facts.parse(block('用水[吨]: 甲=320, 乙=410, 丙=150\n产出[件]: 甲=800, 乙=1250, 丙=300')))
+    assert '【每件用水】' in told and '第3 乙 0.33 吨' in told
+    told = facts.table(*facts.parse(block('加班时长[小时]: 甲=420, 乙=150\n人数[人]: 甲=35, 乙=10')))
+    assert '第1 乙 15 小时；第2 甲 12 小时' in told and '每小时人数' not in told
+    told = facts.table(*facts.parse(block('营收[万元]: 一月=120, 二月=98, 三月=168\n利润[万元]: 一月=18, 二月=11, 三月=31')))
+    assert '【利润率】' in told and '第1 三月 18.5%' in told
+    told = facts.table(*facts.parse(block('销量[件]: 甲=1200, 乙=800\n单价[元]: 甲=25, 乙=42\n成本[元]: 甲=16, 乙=30')))
+    assert '【毛利额】共 2 项，合计 20400 元' in told and '每件' not in told
+    assert '【毛利率】' in told and '第1 甲 36%' in told and '第2 乙 28.6%' in told
+
+
+def test_unreadable_list_is_asked_for_once_more():
+    text, _, requests, _ = play(block('营业额 128600 96400'), DATA, GOOD, '通过')
+    assert text == GOOD and '格式读不懂' in requests[1]['input'][-1]['content']
+
+
+def test_slow_replies_with_small_flaws_are_delivered(monkeypatch):
+    monkeypatch.setattr(facts, 'PATIENCE', -1)
+    flawed = GOOD.replace('FollowUpBlock', 'TagBlock')
+    text, _, requests, _ = play(DATA, flawed, '通过', flawed, flawed)
+    assert 'TagBlock' in text and len(requests) == 5  # 不再回到更慢的普通请求
+    invented = GOOD.replace('城东最高', '城东最高，比上年多 987654 元')
+    text, _, requests, _ = play(DATA, invented, '通过', invented, invented, '普通回答')
+    assert text == '普通回答'

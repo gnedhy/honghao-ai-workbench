@@ -46,12 +46,41 @@ def _numbers(text):
 _APART = re.compile(r'满分|目标|计划|合计|总计|总数|总额|标准|平均')
 
 
+def _chinese(match):
+    number, digits = int(match[0]), '零一二三四五六七八九'
+    if number > 99:
+        return ''.join(digits[int(item)] for item in match[0])
+    ten, one = divmod(number, 10)
+    return (('' if ten == 1 else digits[ten]) + '十' if ten else '') + (digits[one] if one or not ten else '')
+
+
+def _listing(text):
+    """取出清单，统一常见写法：行名里的数字改成中文（11月 → 十一月），数值后的单位（3200个）移到行名后面。"""
+    block = re.search(r'```[ \t]*(?:\r?\n)?data[ \t]*\r?\n(.*?)(?:```|\Z)', text, re.S)
+    if not block:
+        return None
+    block = re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', block[1])  # 128,600 的逗号不是分隔
+    names = {name.strip() for name in re.findall(r'^([^\[\]［］(（【:：=\n]+?)[ \t]*(?=[\[［(（【:：])', block, re.M)}
+    for name in sorted(names, key=len, reverse=True):
+        plain = re.sub(r'\d+', _chinese, re.sub(r'\s+', '', name))
+        if plain != name and plain not in names:
+            block = re.sub(r'(?<![\w.])' + re.escape(name) + r'(?=\s*[\[［(（【:：])', plain, block)
+    lines = []
+    for line in block.splitlines():
+        found = []
+        line = re.sub(r'([=:：]\s*-?\d+(?:\.\d+)?)\s*((?![万亿千百])[^\W\d_]{1,3})(?=\s*(?:[,，;；、]|$))', lambda match: found.append(match[2]) or match[1], line)
+        if found and not re.match(r'[^:：=]*[\[［(（【]', line):
+            line = re.sub(r'\s*([:：])', lambda match: '[' + '/'.join(dict.fromkeys(found)) + ']' + match[1], line, count=1)
+        lines.append(line)
+    return '\n'.join(lines)
+
+
 def copied(text, source):
     """清单里直接写出的数字必须来自原话；返回对不上的数字。算式和名称里的数字不查。"""
-    block = re.search(r'```[ \t]*(?:\r?\n)?data[ \t]*\r?\n(.*?)(?:```|\Z)', text, re.S)
+    block = _listing(text)
     spoken = _numbers(source)
     known = set(spoken)
-    values = re.findall(r'(?:=|[:：])\s*-?(\d+(?:\.\d+)?)\s*%?\s*(?=[,，;；\n]|\Z)', re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', block[1].strip()) if block else '')
+    values = re.findall(r'(?:=|[:：])\s*-?(\d+(?:\.\d+)?)\s*%?\s*(?=[,，;；\n]|\Z)', (block or '').strip())
     used = [Decimal(item) for item in values]
     # 原话说一次的大数被填进好几项，也算抄错
     return [item for item in dict.fromkeys(values) if Decimal(item) not in known or Decimal(item) > 100 and used.count(Decimal(item)) > max(2, spoken.count(Decimal(item)))]
@@ -80,12 +109,11 @@ def _set_apart(data, units):
 
 def parse(text, source=''):
     """数据清单 → (数据, 单位)；没有可用数据返回 (None, {})。"""
-    block = re.search(r'```[ \t]*(?:\r?\n)?data[ \t]*\r?\n(.*?)(?:```|\Z)', text, re.S)
+    block = _listing(text)
     if not block:
         return None, {}
-    block = [block[0], re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', block[1])]  # 128,600 的逗号不是分隔
-    units = {match[1].strip(): match[2].strip() for match in _UNIT.finditer(block[1])}
-    data = parse_data(_UNIT.sub(r'\1', block[1]))
+    units = {match[1].strip(): match[2].strip() for match in _UNIT.finditer(block)}
+    data = parse_data(_UNIT.sub(r'\1', block))
     if not data or sum(len(row) if isinstance(row, dict) else 1 for row in data.values()) > MAX_ITEMS:
         return None, {}
     percents = {Decimal(item) for item in re.findall(r'(\d+(?:\.\d+)?)\s*[%％]', source)}
@@ -117,8 +145,46 @@ def _listed(names):
     return f'{len(names)} 项' + ('：' + '、'.join(names) if names else '')
 
 
+def derived(data, units):
+    """回答常要用、模型又常漏列的推算：按用量折算的金额、人均、单耗、利润率、毛利率、毛利额。返回 (数据, 单位)。"""
+    rows = {name: row for name, row in data.items() if isinstance(row, dict) and len(row) > 1 and '阶段' not in units.get(name, '')}
+    result, marks = {}, {}
+
+    def add(name, unit, values):
+        if name not in data and not any(values == row for row in data.values()):
+            result[name], marks[name] = values, unit
+
+    def unit_of(name):
+        return units.get(name, '')
+
+    for price, row in rows.items():
+        rate = re.fullmatch(r'(万?元)\s*/\s*(\w+)', unit_of(price))
+        for amount, value in data.items() if rate else ():
+            if isinstance(value, Decimal) and unit_of(amount) == rate[2]:
+                add(amount + '对应金额', rate[1], {item: each * value for item, each in row.items()})
+    for first, a in rows.items():
+        for second, b in rows.items():
+            if first == second or set(a) != set(b) or min(b.values()) <= 0:
+                continue
+            one, other = unit_of(first), unit_of(second)
+            countable = all(unit and not re.search(r'[%％元分天度/]', unit) for unit in (one, other)) and one != other
+            if countable and (other == '人' or re.search(r'产出|产量|件数|完成', second) and re.search(r'用|耗|工时|加班', first)):
+                add(f'每{other}{first}', one, {item: a[item] / b[item] for item in a})
+            if one == other and re.search(r'利润$', first) and re.search(r'营收|收入|销售额|营业额', second) and not any('利润率' in name for name in data):
+                add(first + '率', '%', {item: _Percent(a[item] / b[item] * 100) for item in a})
+            if one == other and re.search(r'单价|售价', first) and re.fullmatch(r'(单位|单件)?成本', second):
+                if min(a.values()) > 0 and not any('毛利率' in name for name in data):
+                    add('毛利率', '%', {item: _Percent((a[item] - b[item]) / a[item] * 100) for item in a})
+                sold = next((name for name, row in rows.items() if '销量' in name and set(row) == set(a)), None)
+                if sold:
+                    add('毛利额', one, {item: (a[item] - b[item]) * rows[sold][item] for item in a})
+    return result, marks
+
+
 def table(data, units):
     """把每组数据能得出的结论写成文字，模型只需引用。"""
+    extra, marks = derived(data, units)
+    data, units = {**data, **extra}, {**units, **marks}
     lines = []
     stages = [name for name in data if '阶段' in units.get(name, '')]
     units = {name: re.sub(r'[，,、\s]*阶段', '', unit) for name, unit in units.items()}
@@ -126,7 +192,8 @@ def table(data, units):
     singles = {name: value for name, value in data.items() if isinstance(value, Decimal)}
     # 比率、单价、分数这类数据相加没有意义
     adds = {name: units.get(name, '') not in ('%', '分', '天', '度', '℃') and not any(isinstance(item, _Percent) for item in row.values())
-            and name not in stages and not re.search(r'率|比|均|价|分$|评分|满意', name) for name, row in rows.items()}
+            and name not in stages and not re.search(r'率|比|均|价|分$|评分|满意|^每', name) and '/' not in units.get(name, '')
+            and not (name.endswith('成本') and any(re.search(r'单价|售价', other) for other in rows)) for name, row in rows.items()}
     with localcontext() as context:
         context.prec = 40
         for name, value in singles.items():
@@ -146,6 +213,9 @@ def table(data, units):
             if name in stages:
                 continue
             unit, ordered, total = units.get(name, ''), _ranked(row), sum(row.values(), Decimal(0))
+            if _mixed(unit):
+                lines.append(f'【{name}】共 {len(row)} 项，单位各不相同，不能相加、平均或互相排名：' + '、'.join(f'{item} {_render(value)}' for item, value in row.items()))
+                continue
             share = adds[name] and total > 0 and min(row.values()) >= 0
             head = f'【{name}】共 {len(row)} 项'
             if adds[name]:
@@ -185,18 +255,20 @@ def table(data, units):
         names = list(rows)
         for i, first in enumerate(names):
             for second in names[i + 1:]:
-                if set(rows[first]) != set(rows[second]) or units.get(first, '') != units.get(second, ''):
+                if set(rows[first]) != set(rows[second]) or units.get(first, '') != units.get(second, '') or first in extra or second in extra:
                     continue
                 if any(isinstance(value, _Percent) for value in [*rows[first].values(), *rows[second].values()]) and units.get(first, '') != '%':
                     continue  # 已经是算出来的幅度，不再拿去比
                 earlier = re.compile(r'前|上[月周年季期]|去年|同期|计划|目标|预算|原')
                 later = re.compile(r'后|本[月周年季期]|今年|实际|现')
-                if not (earlier.search(first) or earlier.search(second) or later.search(first) or later.search(second)):
+                order = _follows(first, second)
+                if order is None and not (earlier.search(first) or earlier.search(second) or later.search(first) or later.search(second)):
                     # 两个不同的量（如单价和成本），没有先后，只说高低和相差多少
-                    a, b, unit = rows[first], rows[second], units.get(first, '')
-                    lines.append(f'【{first} 与 {second}】逐项：' + '；'.join(f'{item} {first}{_level(a[item], b[item], second, unit)}' for item in a))
+                    a, b, unit = rows[first], rows[second], '' if _mixed(units.get(first, '')) else units.get(first, '')
+                    lines.append(f'【{first} 与 {second}】逐项：' + '；'.join(f'{item} {first}{_level(a[item], b[item], second, unit)}' for item in a)
+                                 + f'；{first}低于{second}的 {_listed([item for item in a if a[item] < b[item]])}')
                     continue
-                now, before = (second, first) if earlier.search(first) or later.search(second) and not later.search(first) else (first, second)
+                now, before = (first, second) if order else (second, first) if order is False or earlier.search(first) or later.search(second) and not later.search(first) else (first, second)
                 a, b, unit = rows[now], rows[before], units.get(now, '')
                 moves = {item: Decimal(a[item]) - Decimal(b[item]) for item in a}
                 more, less = [k for k, v in moves.items() if v > 0], [k for k, v in moves.items() if v < 0]
@@ -211,6 +283,31 @@ def table(data, units):
                     worst = min(moves.values())
                     lines.append('  减少最多：' + '、'.join(k for k in less if moves[k] == worst) + ' ' + _with(-worst, '个百分点' if unit == '%' else unit) + _widest(a, b, less, '降幅', min))
     return '\n'.join(lines)
+
+
+_PERIODS = '一二三四五六七八九十'
+
+
+def _period(name):
+    """行名开头的月份或季度 → (序号, 其余文字)；不是则返回 None。"""
+    match = re.match(r'([一二三四五六七八九十]{1,2})(月份?|季度|周)(.*)$', name)
+    if not match:
+        return None
+    ten, _, one = match[1].rpartition('十')
+    return (10 if '十' in match[1] else 0) + (_PERIODS.index(one) + 1 if one else 0), match[2] + match[3]
+
+
+def _follows(first, second):
+    """同一个量的两个时期：first 在 second 之后为 True，之前为 False，看不出为 None。"""
+    a, b = _period(first), _period(second)
+    if not a or not b or a[1] != b[1] or a[0] == b[0]:
+        return None
+    return a[0] > b[0] if abs(a[0] - b[0]) < 11 else a[0] < b[0]  # 一月在十二月之后
+
+
+def _mixed(unit):
+    """个/卷/张 这样各项单位不同；元/吨 是单价，不算。"""
+    return '/' in unit and '元' not in unit and all(len(part) == 1 for part in unit.split('/'))
 
 
 def _level(value, other, name, unit):
@@ -442,7 +539,8 @@ def _add(total, usage):
 # 用户选的推理强度 → (写回复, 核对)。自动是默认档；手动调高时写得更细，数字依据相同
 EFFORTS = {'auto': ('none', 'low'), 'low': ('none', 'low'), 'high': ('low', 'low'), 'max': ('high', 'low')}
 CHECK_TOKENS = 1200  # 自动档核对的思考上限，约 4 秒
-PATIENCE = 9  # 自动档改写后超过这个秒数，只做程序检查就交付
+PATIENCE = 7  # 自动档改写后超过这个秒数，只做程序检查就交付
+MINOR = re.compile(r'从高到低|缺少 FollowUpBlock|行数不一致|相差十倍')  # 影响观感、不影响数字对错的毛病
 ENDED = ('response.completed', 'response.incomplete', 'response.failed')
 
 
@@ -497,9 +595,10 @@ def _compose(ask, body, rules, note, write, check, talk, source):
     """返回可以直接交出去的模型数据流；不适合先算时返回 None。"""
     text, _ = yield from ask(EXTRACT_INSTRUCTIONS, talk, 'none', 2000)
     wrong = copied(text or '', source)
-    if wrong:
+    unread = not wrong and text and _listing(text) and not parse(text, source)[0]
+    if wrong or unread:
         text, _ = yield from ask(EXTRACT_INSTRUCTIONS, [*talk, {'role': 'assistant', 'content': text}, {'role': 'user', 'content':
-            '这些数和原话对不上：' + '、'.join(wrong) + '。重新输出完整的数据块：只抄原话里的数字，总数和目标只写一次，推算的写成算式。'}], 'none', 2000)
+            ('这些数和原话对不上：' + '、'.join(wrong) if wrong else '格式读不懂：每行写成 行名[单位]: 项目=数字, 项目=数字，行名不含数字和空格，数字后不带单位') + '。重新输出完整的数据块：只抄原话里的数字，总数和目标只写一次，推算的写成算式。'}], 'none', 2000)
     if not text or copied(text, source):
         return None
     data, units = parse(text, source)
@@ -520,8 +619,14 @@ def _compose(ask, body, rules, note, write, check, talk, source):
         neat = tidy(text)
         lines, text = list(_retold(lines, text, neat)) if neat != text else lines, neat
         certain = problems(source, facts, text)
-        if attempt == 2 or attempt and not certain and quick and time.monotonic() - began > PATIENCE:
-            return None if certain else lines
+        late = attempt and quick and time.monotonic() - began > PATIENCE
+        if attempt == 2 or late and not certain:
+            # 剩下的只是观感问题就交付：重新走普通请求更慢，也更容易写错数
+            return lines if all(map(MINOR.search, certain)) else None
+        if late:
+            note(f'还有 {len(certain)} 处要改，正在改写')
+            text, lines = yield from ask(rules, [*inputs, {'role': 'assistant', 'content': text}, {'role': 'user', 'content': REWRITE_NOTICE + '\n'.join(certain)}], write)
+            continue
         note('正在核对数字和结论')
         question = [{'role': 'user', 'content': f'【用户原话】\n{source}\n\n【事实表】\n{facts}\n\n【回答】\n{text}'}]
         answer, _ = yield from ask(CHECK_INSTRUCTIONS, question, check, CHECK_TOKENS if check == 'low' and write == 'none' else 3500)

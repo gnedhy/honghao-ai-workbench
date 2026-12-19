@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "适合用图表说明的聊天回复用 OpenUI 组件呈现，末尾可以接着问。用户给出一组数据时，合计、占比、增减、单耗、利润率等由程序先算好，模型照着写，再核对一遍。回答时逐步显示处理过程，答完收成一行，旧对话也能点开。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/database.py",
+    "api/main.py",
+    "api/reply_facts.py",
+    "api/reply_visuals.py",
+    "src/chat/MessageBody.tsx",
+    "src/chat/ReplyVisual.css",
+    "src/chat/ReplyVisual.tsx",
+    "src/chat/RunActivity.tsx",
+    "src/chat/messagePresentation.ts",
+    "src/chat/useMessageDraft.ts",
+    "src/chat/visualBlocks.ts",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/chat/ReplySource.tsx",
+    "src/tasks/TaskDetails.tsx"
+  ],
+  "permissions": "不改变权限。处理过程沿用原有的执行记录接口和归属校验。",
+  "data": "不改数据结构。消息列表多返回一个步骤数；几次模型请求的用量合并计入同一次回复。",
+  "lifecycle": "新回复生效；旧对话可以点开回看处理过程。组件库在开始生成回复或出现可视化回复时才加载。",
+  "exits": "数据列不出来、对不上原话或不适合先算时，退回普通请求；没有可视化内容的回复照旧显示文字。",
+  "compatibility": "无数据库迁移。旧版前端会把可视化回复显示为代码块。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_reply_facts.py::test_stream_writes_from_facts_and_adds_up_usage",
+      "tests/test_reply_facts.py::test_stream_falls_back_to_the_ordinary_request",
+      "tests/test_reply_facts.py::test_amounts_and_ratios_the_list_left_out",
+      "tests/test_ai_runtime.py::test_chat_reply_numbers_are_calculated_before_saving",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/visualBlocks.test.ts",
+        "id": "text and visual parts keep their order and theme"
+      },
+      {
+        "file": "tests_ui/visualBlocks.test.ts",
+        "id": "visuals cannot load outside images or open unsafe links"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}
