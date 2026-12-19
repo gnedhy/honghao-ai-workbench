@@ -4,7 +4,7 @@ import {useAnswerSourceCache} from '../chat/useAnswerSourceCache';
 import {useReplyContext} from '../chat/useHandoff';
 import {ReplySource} from '../chat/ReplySource';
 import {ModuleAccess} from '../moduleAccess';
-import {messageText} from '../chat/messagePresentation';
+import {loadingText,messageText} from '../chat/messagePresentation';
 import {lazy,Suspense,useContext,useEffect,useLayoutEffect,useRef,useState,type DragEvent} from 'react';
 import {useSheetMode} from '../components/sheet';
 import {ArrowLeft,ArrowUp,Files,SquarePen,Puzzle,Lightbulb,LoaderCircle,MessageCircle,RotateCw,Target,Upload} from 'lucide-react';
@@ -231,6 +231,9 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
       if(!accepted.steerRun){files.clear();setSelectedInput(null);}
     });
   };
+  // 点“接着问”直接发送这一句，输入框里的草稿和附件保持不动
+  const canFollowUp=mode==='聊天'&&!readonly&&!changing&&!preparing&&inputAllowed&&!draft.unknown&&messagesState==='ready';
+  const askFollowUp=(value:string)=>{follow.current=true;void draft.submit(accepted=>{if(!accepted.steerRun)setSelectedInput(null);},value);};
   const submitIssue=draft.error&&<PageState error onRetry={draft.unknown?submit:undefined}>{draft.error}</PageState>;
   const failed=execution.run?.phase==='ended'&&['failed','blocked'].includes(execution.run.status)&&input?.id===latestInput?.id;
   const retry=async()=>{
@@ -418,10 +421,10 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
           const artifacts=access.library&&runId&&terminal&&<FileVersions key={`${ownerId}/${runId}/artifacts`} owner={ownerId} runId={runId} terminal onAccessLost={workspace.handleLost}/>;
           const attachments=access.library&&Boolean(message.file_ids?.length)&&<FileVersions key={`${ownerId}/${message.id}/files`} owner={ownerId} ids={message.file_ids} onAccessLost={workspace.handleLost}/>;
           return <div className={`conversation-entry conversation-entry--${assistant?'assistant':'user'}`} key={message.id} id={`message-${message.id}`}>
-          <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{message.content}</p>}><MessageBody content={message.content} onNewWork={newWork} review={review} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
+          <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} onFollowUp={canFollowUp&&index===messages.length-1?askFollowUp:undefined} onNewWork={newWork} review={review} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
           {assistant?attachments:attachments&&<div className="user-attachments">{attachments}</div>}
         {message.role==='user'&&((currentInput&&execution.run)||message.execution_status)&&!readonly&&<RunActivity ownerId={ownerId} key={`${ownerId}/${message.id}`} message={message} liveRun={currentInput?execution.run:null} onAccessLost={onAccessLost}/>}
-          {message.id===liveAnchor&&execution.run?.output&&!messages.some(row=>row.role==='assistant'&&row.run_id===execution.run?.id)&&<div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{execution.run.output}</p>}><MessageBody content={execution.run.output} pending={execution.active}>{artifacts}</MessageBody></Suspense></div>}
+          {message.id===liveAnchor&&execution.run?.output&&!messages.some(row=>row.role==='assistant'&&row.run_id===execution.run?.id)&&<div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{loadingText(execution.run.output)}</p>}><MessageBody content={execution.run.output} pending={execution.active}>{artifacts}</MessageBody></Suspense></div>}
           {message.role==='user'&&!messages.some(row=>row.role==='assistant'&&row.run_id===runId)&&!(currentInput&&execution.run?.output)&&artifacts}
         </div>;})}
         {eligible&&execution.run?.goal&&<p className="conversation-state" role="status">目标：{({active:'进行中',complete:'已完成',paused:'已暂停',blocked:'等待处理',budgetLimited:'已达目标 Token 上限',usageLimited:'达到用量限制'} as Record<string,string>)[execution.run.goal.status]??'已停止'}</p>}

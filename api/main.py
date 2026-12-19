@@ -356,6 +356,7 @@ class MessageResponse(BaseModel):
     execution_status: Literal['queued','running','waiting','completed','stopped','failed','blocked'] | None = None
     execution_started_at: str | None = None
     execution_ended_at: str | None = None
+    execution_steps: int = 0
     owner_id: str | None
     role: Literal["user", "assistant", "tool"]
     id: str

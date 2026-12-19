@@ -67,8 +67,50 @@ function shareChartHelpers(): Plugin {
   };
 }
 
+// OpenUI hard-codes English labels and K/M/B units. Replace them at build time so replies stay Chinese.
+// Every entry must still match, so an upgrade that moves a label fails the build instead of showing English.
+const replyTexts: [RegExp, [string | RegExp, string][]][] = [
+  [/@openuidev\/react-ui\/dist\/genui-lib\/index\.mjs$/, [
+    ['"Select a date"', '"选择日期"'], ['"Select a range"', '"选择起止日期"'], ['"Select a month"', '"请选择"'], ['"MMM d, yyyy"', '"yyyy-MM-dd"'],
+    ['captionLayout: "dropdown",', 'captionLayout: "dropdown", locale: replyLocale,'],
+    ['import { DayPicker, getDefaultClassNames } from "react-day-picker";', 'import { DayPicker, getDefaultClassNames } from "react-day-picker";\nimport { zhCN as replyLocale } from "react-day-picker/locale/zh-CN";'],
+    ['resetLabel = "Reset", saveLabel = "Save Changes"', 'resetLabel = "还原", saveLabel = "保存修改"'], ['triggerAction("Save Changes"', 'triggerAction("保存修改"'],
+    ['"No data available"', '"暂无数据"'], ['"No data"', '"暂无数据"'], ['"Show less" : "Show more"', '"收起" : "展开"'], ['"All Photos"', '"全部图片"'],
+    ['"Copied to clipboard" : "Copy code"', '"已复制" : "复制代码"'], ['"Select an option"', '"请选择"'], ['"Invalid number"', '"请输入数字"'],
+    [/(const numberTickFormatter = )[\s\S]*?(?=\nconst createAxisTickFormatter)/, '$1(value) => typeof value !== "number" ? String(value) : Math.abs(value) >= 1e8 ? Number((value / 1e8).toFixed(2)) + "亿" : Math.abs(value) >= 1e4 ? Number((value / 1e4).toFixed(2)) + "万" : String(Number(value.toFixed(2)));'],
+    ['if (absValue < 1e5) return', 'if (absValue < 1e15) return'],
+    ['"X-Axis:"', '"横轴："'], ['"Y-Axis:"', '"纵轴："'], ['label: props.label || field.name,', 'label: props.label,'],
+    // Take palette colours in order so no two series share one; fill areas with a flat tint.
+    [/(const getDistributedColors = )[\s\S]*?\n};/, '$1(colors, dataLength) => colors.length ? Array.from({ length: Math.max(dataLength, 0) }, (_, i) => colors[i % colors.length]) : [];'],
+    [/const GRADIENT_TOP_OPACITY = [^;]+;/, 'const GRADIENT_TOP_OPACITY = .14;'], [/const GRADIENT_BOTTOM_OPACITY = [^;]+;/, 'const GRADIENT_BOTTOM_OPACITY = .14;'],
+  ]],
+  [/@openuidev\/lang-core\/dist\/validation-[^/]+\.mjs$/, [
+    ['"This field is required"', '"请填写这一项"'], ['"At least one option is required"', '"请至少选择一项"'], ['"Please enter a valid email"', '"邮箱格式不对"'], ['"Please enter a valid URL"', '"网址格式不对"'],
+    ['"Must be a number"', '"请输入数字"'], ['`Must be at least ${min} characters`', '`至少 ${min} 个字`'], ['`Must be no more than ${max} characters`', '`最多 ${max} 个字`'],
+    ['`Must be at least ${min}`', '`不能小于 ${min}`'], ['`Must be no more than ${max}`', '`不能大于 ${max}`'], ['"Invalid format"', '"格式不对"'],
+  ]],
+];
+function localizeReplies() {
+  return {
+    name: "localize-replies",
+    // The inspector loads a script from a public CDN during development.
+    resolveId(id: string) { if (id === "@openuidev/devtools") return "\0no-devtools"; },
+    load(id: string) { if (id === "\0no-devtools") return "export const OpenUIDevtools = () => null;"; },
+    transform(code: string, id: string) {
+      const texts = replyTexts.find(([file]) => file.test(id.replaceAll("\\", "/")))?.[1];
+      if (!texts) return;
+      for (const [from, to] of texts) {
+        if (typeof from === "string" ? !code.includes(from) : !from.test(code)) throw new Error("OpenUI text moved: " + from);
+        code = typeof from === "string" ? code.replaceAll(from, () => to) : code.replace(from, to);
+      }
+      return { code, map: null };
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), shareChartHelpers(), {
+  optimizeDeps: { rolldownOptions: { plugins: [localizeReplies()] } },
+  plugins: [react(), shareChartHelpers(), localizeReplies(), {
     name: "compact-static-icon-keys",
     enforce: "pre",
     apply: "build",
@@ -94,7 +136,7 @@ export default defineConfig({
     load(id) {
       if (id === "\0react-bindings") return `import React from "react";
         export default React;
-        export const { Component, Fragment, StrictMode, Suspense, createContext, forwardRef, lazy, memo, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, useReducer, createElement, startTransition } = React;`;
+        export const { Component, Fragment, StrictMode, Suspense, createContext, forwardRef, lazy, memo, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, useReducer, createElement, startTransition, cloneElement, isValidElement } = React;`;
       if (id === "\0jsx-runtime-bindings") return `import runtime from "react/jsx-runtime";
         export const { Fragment, jsx } = runtime;
         ${require("react/jsx-runtime").jsx === require("react/jsx-runtime").jsxs ? "export { jsx as jsxs };" : "export const jsxs = runtime.jsxs;"}

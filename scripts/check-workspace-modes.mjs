@@ -45,7 +45,6 @@ try{
    const planSubmit=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/api/conversation-submissions'));
    await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();assert.equal((await (await planSubmit).json()).message.execution_mode,'plan');
    await page.getByRole('group',{name:'使用哪种格式？',exact:true}).waitFor();
-   await page.locator('.run-activity > summary').click();
    await page.getByText('我先确认报告格式，再整理计划。',{exact:true}).waitFor();
    await page.getByText('需要先了解你的偏好。',{exact:true}).waitFor();
    assert.equal(await page.locator('.chat-turn--assistant').count(),0);
@@ -57,7 +56,6 @@ try{
    assert.equal(await page.locator('.work-thread__messages .execution-questions').count(),0);
    assert.equal(await page.locator('.conversation-composer').count(),0);
    assert.equal(await page.locator('.execution-questions textarea').count(),0);
-   await page.locator('.run-activity > summary').click();
    await page.getByText('我先确认报告格式，再整理计划。',{exact:true}).waitFor();
    assert.equal(await page.getByText('模型未提供可展示的思考摘要。',{exact:true}).count(),0);
    await page.screenshot({path:`${output}/${width}-native-plan-question.png`});

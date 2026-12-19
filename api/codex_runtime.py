@@ -39,6 +39,8 @@ from api.file_delivery import requested_files, fulfilled
 from api.ai_control import AIControlStore, MODEL_OUTPUT_WINDOW
 from api.authorization import AuthorizationStore
 from api.modules import effective_module_mode
+from api import reply_facts
+from api.reply_visuals import DATA_REQUEST, ReplyCalculator, VISUAL_INSTRUCTIONS
 
 VERSION = '0.177.4'
 BINARY_HASH = '3a06dba71debee8e224a2456767df20081b94478eae5341af05a8ba5f132885f'
@@ -1186,8 +1188,14 @@ class CodexRuntime:
             resume_anchor = pending_anchor = ''
             resumed_from_bytes = None
             pending_item_id = None
-            def append_answer(item_id, delta):
+            calculator = ReplyCalculator()
+            data_reply = None  # 补要数据块时收到的回答，不进正文
+            def append_answer(item_id, delta, *, final=False):
                 nonlocal output_bytes, output_tail
+                # 数据块不进正文，公式换成算好的数字；未收完的公式先留在计算器里
+                delta = calculator.feed(delta) + (calculator.finish() if final else '')
+                if not delta:
+                    return
                 output_bytes += len(delta.encode())
                 _require(output_bytes <= MODEL_REQUEST_BYTES, 'output_budget')
                 _require('<｜｜DSML｜｜' not in output_tail[-9:] + delta, 'tool_unavailable')
@@ -1202,6 +1210,7 @@ class CodexRuntime:
             def flush_preamble():
                 nonlocal output_bytes, output_tail
                 # Legacy providers omit phase; only move text when a real tool follows it.
+                calculator.reset()
                 text=''.join(unclassified)
                 if not text:return
                 with transaction(self.url,write=True) as db:
@@ -1403,6 +1412,10 @@ class CodexRuntime:
                         resume_anchor = pending_anchor = ''
                         if not delta:
                             continue
+                    if data_reply is not None:
+                        _require(len(data_reply) + len(delta) <= 65536, 'output_budget')
+                        data_reply += delta
+                        continue
                     append_answer(params.get('itemId'), delta)
                 elif method in ('item/started', 'item/completed'):
                     item_type=params.get('item',{}).get('type')
@@ -1425,6 +1438,7 @@ class CodexRuntime:
                         with transaction(self.url,write=True) as db:
                             _actor(db,run['owner_id'])
                             # The completed item is authoritative; phase can arrive after the deltas.
+                            calculator.reset()
                             streamed = ''.join(message_deltas.pop(item['id'], []))
                             output = db.execute('SELECT output FROM task_runs WHERE id=%s FOR UPDATE',(run['id'],)).fetchone()[0]
                             if streamed and output.endswith(streamed):
@@ -1434,6 +1448,8 @@ class CodexRuntime:
                                 db.execute('UPDATE task_runs SET output=%s WHERE id=%s',(output,run['id']))
                                 unclassified.clear()
                             _event(db,run['id'],'state',{'output':output,'progress':{'kind':'message','id':item['id'],'text':text,'replace':True}})
+                    elif method=='item/completed' and item_type=='agentMessage' and not calculator.needs_data():
+                        append_answer(item.get('id'), '', final=True)
                     if method=='item/completed' and item_type in ('commandExecution','fileChange'):
                         failed=item.get('status') in ('failed','declined') or (item_type=='commandExecution' and item.get('exitCode') not in (None,0))
                         label='命令执行失败' if failed else '已执行命令'
@@ -1476,6 +1492,19 @@ class CodexRuntime:
                         # Only a full join marker is an echo. Preserve shorter new text.
                         append_answer(pending_item_id, pending_anchor)
                         resume_anchor = pending_anchor = ''
+                    if data_reply is not None:
+                        calculator.supply(data_reply)
+                    elif (native == 'completed' and not file_work and not run.get('output_truncated') and not current['stop_requested']
+                            and calculator.needs_data() and current['model_tokens'] < config['tokens'] and current['model_requests'] < config['requests']):
+                        # 模型写了公式却漏了数据：只补要一次数据块，正文先留着不显示
+                        data_reply = ''
+                        turn = rpc.call('turn/start', {**turn_params, 'input':[{'type':'text','text':DATA_REQUEST}]}, deadline)['turn']['id']
+                        if config['text_agents']:
+                            config['agent_turn'] = turn
+                        with transaction(self.url, write=True) as db:
+                            db.execute('UPDATE task_runs SET turn_id=%s WHERE id=%s', (turn,run['id']))
+                        continue
+                    append_answer(pending_item_id, '', final=True)
                     if run.pop('output_truncated', False) and not current['stop_requested']:
                         # The proxy admits the actual continuation payload, including
                         # native compaction and tool history, before any provider call.
@@ -1860,6 +1889,9 @@ if sys.argv[4]=="plan":
                                 'reasoning':{'effort':config.get('effort','high')}, 'input':messages,'tools':tools,'tool_choice':'auto' if tools else 'none'}
                         if not compaction:
                             body['instructions'] += '\n' + SOURCE_REWRITE_INSTRUCTIONS
+                        if root_response and not file_work:
+                            # 工作模式交付的是文件，图表只用于聊天回复
+                            body['instructions'] += '\n' + VISUAL_INSTRUCTIONS
                     if not title_request and not memory_request and not config.get('public_search') and config.get('business_tools'):
                         guide = GUIDE_NOTICE + BUSINESS_LOOKUP + ' ' + BUSINESS_INSTRUCTIONS
                         if 'business_scopes' in config:
@@ -2003,9 +2035,38 @@ if sys.argv[4]=="plan":
                     upstream = connection.sock
                     self.server.track_socket(upstream)
                     provider_sent = True
-                    connection.request('POST', '/responses', payload, {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
-                    response = connection.getresponse()
-                    _require(response.status == 200, 'model_network')
+
+                    def send(request):
+                        # 一次回复里的几次请求共用这条连接；断开后 http.client 会自动重连
+                        nonlocal upstream
+                        data = payload if request is body else json.dumps(request, ensure_ascii=False).encode('utf-8')
+                        _require(len(data) <= MODEL_REQUEST_BYTES, 'model_request')
+                        connection.request('POST', '/responses', data, {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
+                        if connection.sock is not None and connection.sock is not upstream:
+                            self.server.release_socket(upstream)
+                            upstream = connection.sock
+                            self.server.track_socket(upstream)
+                        answer = connection.getresponse()
+                        _require(answer.status == 200, 'model_network')
+                        while line := answer.readline(1048577):
+                            yield line
+
+                    # 聊天里给了一组数据：先由程序算好，再让模型照着写
+                    facts_first = (root_response and not file_work and chosen_model == 'deepseek-flash' and not native_search
+                        and not config.get('layout_inputs') and not run.get('search_continuation') and reply_facts.source_of(body['input']))
+                    if facts_first:
+                        def note(text):
+                            with transaction(controller.url, write=True) as db:
+                                _actor(db, run['owner_id'])
+                                _event(db, run['id'], 'state', {'progress':{'kind':'status','id':'facts','text':text}})
+                        write, check = reply_facts.EFFORTS.get(choice.get('selected_effort') or choice.get('effort'), ('none','low'))
+                        lines = reply_facts.stream(send, body, body['instructions'].replace(VISUAL_INSTRUCTIONS, reply_facts.WRITE_INSTRUCTIONS), note, write, check)
+                        read_line = lambda: next(lines, b'')
+                    else:
+                        connection.request('POST', '/responses', payload, {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
+                        response = connection.getresponse()
+                        _require(response.status == 200, 'model_network')
+                        read_line = lambda: response.readline(1048577)
                     if title_request:
                         raw=response.read(65537);_require(len(raw)<=65536,'output_budget');result=json.loads(raw)
                         controller.control.settle_request(usage_id,result.get('usage',{}));usage_seen=True
@@ -2042,7 +2103,7 @@ if sys.argv[4]=="plan":
                     web_calls = {}
                     extracting_facts = False
                     while True:
-                        line = response.readline(1048577)
+                        line = read_line()
                         if not line:
                             break
                         _require(len(line) <= 1048576, 'model_budget')

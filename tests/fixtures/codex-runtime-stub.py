@@ -25,7 +25,7 @@ def emit(value):
 def turn(thread, prompt):
     prompt = prompt.rsplit('\nCurrent message:\n',1)[-1]
     prompt = prompt.split('\n\nSelected file references:',1)[0].split('\n\nSelected reference data',1)[0]
-    if prompt == 'CHAT_TRUNCATION' or prompt.startswith('Continue the same answer'):
+    if prompt == 'CHAT_TRUNCATION' or prompt.startswith(('Continue the same answer', 'The answer above uses formulas')):
         turn_id = 'turn-1' if prompt == 'CHAT_TRUNCATION' else 'turn-resumed'
         config = tomllib.loads(open(os.path.join(os.environ['CODEX_HOME'], 'config.toml')).read())
         request = urllib.request.Request(config['model_providers']['deepseek']['base_url'] + '/responses',
@@ -206,7 +206,7 @@ for line in sys.stdin:
             emit({'id':request['id'],'error':{'code':-32000,'message':'PRIVATE_NATIVE_ERROR_NOT_FOR_LOG_OR_UI'}})
             continue
         history.append({'role':'user','content':params['input'][0]['text']})
-        result = {'turn': {'id': 'turn-resumed' if params['input'][0]['text'].startswith('Continue the same answer') else 'turn-1'}}
+        result = {'turn': {'id': 'turn-resumed' if params['input'][0]['text'].startswith(('Continue the same answer', 'The answer above uses formulas')) else 'turn-1'}}
     elif method == 'turn/steer':
         if params['expectedTurnId'] != 'turn-1' or params['input'][0]['text']=='STUB_REJECT':
             emit({'id':request['id'],'error':{'code':-32602,'message':'turn mismatch'}})

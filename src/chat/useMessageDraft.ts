@@ -13,7 +13,7 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [unknown,setUnknown]=useState(false);
-  const pending=useRef<{request:Submission;original:string}|null>(null);
+  const pending=useRef<{request:Submission;original:string|null}|null>(null);
   const running=useRef(false);
   const live=useRef(true);
   const current=useRef(binding);current.current=binding;
@@ -25,13 +25,14 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
   }},[binding,request.conversationId,initialValue]);
   useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
   const leave=useUnsavedChanges(Boolean(value.trim())&&value!==initialValue||unknown||Boolean(files?.dirty),busy||Boolean(files?.busy),'放弃当前草稿？已接收的消息会保留。','workbench-before-leave');
-  const submit=async(onStored:(sent:Submission,unchanged:boolean)=>void)=>{
-    if(running.current||files?.busy||files?.pending||(!pending.current&&!value.trim()))return;
+  // direct：直接发送这段文字（例如点“接着问”），输入框里的草稿保持不动
+  const submit=async(onStored:(sent:Submission,unchanged:boolean)=>void,direct?:string)=>{
+    if(running.current||files?.busy||files?.pending||(!pending.current&&!(direct??value).trim())||(direct&&pending.current))return;
     running.current=true;setBusy(true);setError('');
     const target=binding;
     if(!pending.current){
-      pending.current={request:{...request,content:(expand?expand(value):value).trim(),key:createClientId()},original:value};
-      edited.current=false;
+      pending.current={request:{...request,...(direct?{content:direct.trim(),fileIds:[],skillIds:[]}:{content:(expand?expand(value):value).trim()}),key:createClientId()},original:direct?null:value};
+      edited.current=Boolean(direct);
     }
     const {request:snapshot,original}=pending.current;
     if(!edited.current)write('');
@@ -46,7 +47,7 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
     }catch(failure){
       if(!live.current||current.current!==target)return;
       if(onAccessLost(failure)){write('');pending.current=null;setUnknown(false);return;}
-      if(!edited.current)write(original);
+      if(!edited.current&&original!==null)write(original);
       const status=(failure as {status?:number}).status;
       if(status&&status<500){pending.current=null;setUnknown(false);setError('提交未被接受。'+(edited.current?'待重发原文：'+snapshot.content:'原文已恢复，请核对后重试。'));}
       else{setUnknown(true);setError('提交结果尚未确认，请重试原请求。');}
