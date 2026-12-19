@@ -39,7 +39,7 @@ from api.file_delivery import requested_files, fulfilled
 from api.ai_control import AIControlStore, MODEL_OUTPUT_WINDOW
 from api.authorization import AuthorizationStore
 from api.modules import effective_module_mode
-from api import answer_deadline, reply_facts
+from api import answer_check, answer_deadline, reply_facts, run_notes
 from api.reply_visuals import DATA_REQUEST, ReplyCalculator, VISUAL_INSTRUCTIONS
 
 VERSION = '0.177.4'
@@ -49,12 +49,13 @@ CATALOG_HASH = '58d5ee5823efdd60cbba574c2dad3c3663c9933966fd1d1f0497875fa2753391
 ACTIVE = ('queued', 'running', 'waiting')
 PUBLIC_COLUMNS = "id,task_id,conversation_id,input_message_id,status,phase,started_at,ended_at,stop_reason,stop_requested,output,runtime_version,event_seq,model_requests,model_tokens AS reported_model_tokens,model_network_ms,EXISTS(SELECT 1 FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.kind='state' AND e.payload->>'model_stream_started'='true') AS model_stream_started"
 PUBLIC_COLUMNS += ",COALESCE((SELECT string_agg(e.payload->>'thinking_delta','' ORDER BY e.seq) FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.kind='state' AND e.payload ? 'thinking_delta'),'') AS thinking_summary,EXISTS(SELECT 1 FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload->>'thinking_started'='true') AS thinking_started,COALESCE((SELECT jsonb_agg(jsonb_build_object('seq',e.seq,'at',e.payload->>'at','status',e.payload->>'status','phase',e.payload->>'phase','thinking',e.payload->'thinking_started','model_stream_started',e.payload->'model_stream_started') ORDER BY e.seq) FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.kind='state' AND e.payload->>'status' IS NOT NULL AND e.payload->>'phase' IS NOT NULL AND NOT e.payload ? 'thinking_delta' AND NOT e.payload ? 'context_usage' AND NOT e.payload ? 'context_compacting' AND NOT e.payload ? 'conversation' AND NOT e.payload ? 'task_title' AND NOT e.payload ? 'task_title_requested'),'[]'::jsonb) AS activity"
-PUBLIC_COLUMNS += ",COALESCE((SELECT jsonb_agg(jsonb_build_object('seq',e.seq,'kind',e.payload->'progress'->>'kind','id',e.payload->'progress'->>'id','text',e.payload->'progress'->>'text','replace',e.payload->'progress'->'replace','detail',e.payload->'progress'->>'detail','references',e.payload->'progress'->'references') ORDER BY e.seq) FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'progress'),'[]'::jsonb) AS progress"
+PUBLIC_COLUMNS += ",COALESCE((SELECT jsonb_agg(jsonb_build_object('seq',e.seq,'kind',e.payload->'progress'->>'kind','id',e.payload->'progress'->>'id','text',e.payload->'progress'->>'text','replace',e.payload->'progress'->'replace','detail',e.payload->'progress'->>'detail','label',e.payload->'progress'->>'label','references',e.payload->'progress'->'references') ORDER BY e.seq) FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'progress'),'[]'::jsonb) AS progress"
 PUBLIC_COLUMNS += ", (SELECT jsonb_build_object('id',c.id,'title',c.title,'project_id',c.project_id,'owner_id',c.owner_id,'revision',c.revision,'pinned',c.pinned,'archived',c.archived) FROM conversations c WHERE c.id=task_runs.conversation_id) AS conversation"
 PUBLIC_COLUMNS += f", (SELECT {TASK_TITLE_SQL} FROM tasks t WHERE t.id=task_runs.task_id) AS task_title"
 PUBLIC_COLUMNS += ", (SELECT e.payload->'context_usage' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'context_usage' ORDER BY e.seq DESC LIMIT 1) AS context_usage,(SELECT (e.payload->>'context_compacting')::boolean FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'context_compacting' ORDER BY e.seq DESC LIMIT 1) AS context_compacting"
 MODEL_CONTEXT_WINDOW = 1048576
 MODEL_STREAM_IDLE_SECONDS = 45
+READY_SECONDS = 8  # 数据取全后最多再想几秒就开始写
 AUTO_COMPACT_TOKENS = MODEL_CONTEXT_WINDOW * 9 // 10
 PUBLIC_COLUMNS += f", {AUTO_COMPACT_TOKENS} AS configured_auto_compact_tokens"
 PUBLIC_COLUMNS += ",file_snapshot,queued_at,model_config_snapshot->>'model' AS model,COALESCE(model_config_snapshot->>'selected_effort',model_config_snapshot->>'effort') AS effort,(model_config_snapshot->>'revision')::int AS model_config_revision"
@@ -536,7 +537,8 @@ class CodexRuntime:
             _require(not self.closing and not self.failure, 'runtime_unavailable')
             self.workers = {key: value for key, value in self.workers.items() if value.is_alive()}
             try:
-                config = self._config()
+                # 紧接着的 _dispatch 会在执行前完整校验程序文件，这里只查文件有没有换过
+                config = self._config(diagnostic=True)
             except (OSError, ValueError, TypeError, KeyError):
                 raise RuntimeBlocked('runtime_configuration') from None
             with transaction(self.url, write=True) as db:
@@ -1109,7 +1111,7 @@ class CodexRuntime:
             rpc.allow_business_tools=bool(config.get('business_tools'))
             dynamic_tools=(web_tools.TOOLS if rpc.allow_web_tools else [])+(business_tools.definitions(config.get('mcp_tools'),config['business_scopes']) if rpc.allow_business_tools else [])
             rpc.allow_questions=config['execution_mode'] in ('plan','goal')
-            rpc.coalesce_output=bool(config.get('public_search'))
+            rpc.coalesce_output=not file_work or bool(config.get('public_search'))
             rpc.call('initialize', {'clientInfo': {'name': 'honghao_workbench', 'version': '1'}, 'capabilities': {'experimentalApi': True}}, deadline)
             rpc.send({'method': 'initialized', 'params': {}})
             try: skill_inputs=native_skills.configure(rpc,cwd,skill_paths,deadline)
@@ -1311,6 +1313,14 @@ class CodexRuntime:
                     flush_preamble()
                     name=params['tool'];arguments=params.get('arguments')
                     tool_deadline = min(deadline, time.monotonic() + config['seconds'])
+                    # 聊天里查业务数据时，用一两句话告诉用户在查什么、查到多少；文字由程序写，不占模型时间
+                    step = run_notes.step(arguments) if business and not file_work else ''
+                    if step:
+                        with transaction(self.url,write=True) as db:
+                            _actor(db,run['owner_id'])
+                            _event(db,run['id'],'state',{'progress':{'kind':'message','id':'note-'+params['callId'],'text':run_notes.before(arguments,run.get('business_noted',False))}})
+                            _event(db,run['id'],'state',{'progress':{'kind':'status','id':'query-'+params['callId'],'text':'正在查询'+step}})
+                        run['business_noted'] = True
                     ok,result=(business_tools if business else web_tools).execute(self,run,config,name,arguments,tool_deadline)
                     if business and not ok:
                         business_tools.note_failed_call(run,params['callId'],name,arguments,result)
@@ -1324,7 +1334,11 @@ class CodexRuntime:
                         _event(db,run['id'],'state',{'progress':{'kind':'tool','id':params['callId'],
                             **({'business_denied':True} if business and not ok and result in (business_tools.ACCESS_DENIED,business_tools.ACCESS_CHANGED) else {}),
                             **({'business_query_id':run.pop('business_query_id')} if business and ok and 'business_query_id' in run else {}),
-                            'text':('已查询业务数据' if business else '已搜索图片' if name=='web_image_search' else '已搜索网页' if name=='web_search' else '已读取网页') if ok else '业务查询未完成' if business else '网页工具未完成','detail':json.dumps(arguments,ensure_ascii=False)+'\n'+result}})
+                            'text':('已查询业务数据' if business else '已搜索图片' if name=='web_image_search' else '已搜索网页' if name=='web_search' else '已读取网页') if ok else '业务查询未完成' if business else '网页工具未完成',
+                            **({'label':'已查询'+step if ok else step+'没有查成'} if step else {}),'detail':json.dumps(arguments,ensure_ascii=False)+'\n'+result}})
+                        found = run_notes.after(arguments,result) if step and ok else ''
+                        if found:
+                            _event(db,run['id'],'state',{'progress':{'kind':'message','id':'note-'+params['callId']+('-none' if found.startswith('这个范围里没有') else '-found'),'text':found}})
                     rpc.send({'id':event['id'],'result':{'success':ok,'contentItems':[{'type':'inputText','text':result}]}})
                     continue
                 if method=='item/tool/requestUserInput' and 'id' in event:
@@ -2077,7 +2091,13 @@ if sys.argv[4]=="plan":
                         lines = reply_facts.stream(send, body, body['instructions'].replace(VISUAL_INSTRUCTIONS, reply_facts.WRITE_INSTRUCTIONS), note, write, check)
                         read_line = lambda: next(lines, b'')
                     elif root_response and not file_work and not native_search:
-                        lines = answer_deadline.stream(send, body, expiry, restart, hurry)
+                        # 业务数据已经取全：自动档的查数问题少想一会儿就写，分析类问题照常思考；写出的数字都由程序核对
+                        facts = answer_check.gathered(body['input']) if config.get('business_tools') and not finish_repeated_query else None
+                        quick = bool(facts) and choice.get('selected_effort') == 'auto' and answer_check.plain_lookup(run.get('input_content') or '')
+                        request = {**body, 'reasoning':{'effort':'low'}, 'input':[*body['input'], {'role':'developer','content':answer_check.READY_NOTICE}]} if quick else body
+                        lines = answer_deadline.stream(send, request, expiry, restart, hurry, READY_SECONDS if quick else None, answer_check.READY_NOTICE)
+                        if facts:
+                            lines = answer_check.stream(lines, facts, send, body)
                         read_line = lambda: next(lines, b'')
                     else:
                         connection.request('POST', '/responses', payload, {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
@@ -2150,7 +2170,8 @@ if sys.argv[4]=="plan":
                                 memory_accounted = count
                                 _require(current['model_tokens']+previous+delta<=config['tokens'],'model_budget')
                         _require(time.monotonic() < expiry, 'time_budget')
-                        if line.strip():
+                        # 事件名和空行不含内容；每条数据和等待时的心跳仍逐条核对停止和权限
+                        if line.startswith((b'data:', b':')):
                             current = controller._native_memory_current(run,guard_db) if memory_request else controller._current(run, guard_db)
                         stopped = current['stop_requested'] or self.server.stopping.is_set()
                         if stopped and not (event and event.get('type') in ('response.completed','response.failed','response.incomplete')):

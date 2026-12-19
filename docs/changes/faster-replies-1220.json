@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "缩短聊天回复的等待，并在查业务数据时用文字说明正在查什么、查到多少。自动档的查数问题少想就写，数字由程序在后台核对；去掉重复的文件校验和重放。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/answer_check.py",
+    "api/answer_deadline.py",
+    "api/reply_facts.py",
+    "api/codex_runtime.py",
+    "api/run_notes.py",
+    "api/database.py",
+    "src/api.ts",
+    "src/chat/RunActivity.tsx"
+  ],
+  "consumers": [
+    "api/codex_runtime.py",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不改变权限；每条模型数据仍逐条核对停止和权限。程序文件在每次执行前仍完整校验一遍。",
+  "data": "不改数据。",
+  "lifecycle": "只影响新的聊天回复；分析类问题，以及手动选择低、高、最高时，思考强度不变。",
+  "exits": "数据没取全或最近一次查询失败时，照原来的方式思考。",
+  "compatibility": "处理记录多一个可选的显示字段 label；原有文字不变，来源核对和旧记录不受影响。无数据库变化。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_answer_check.py::test_unfounded_number_holds_the_line_until_it_is_corrected",
+      "tests/test_ai_runtime.py::test_program_files_are_fully_verified_once_before_each_run",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers",
+      "tests/test_run_notes.py::test_reports_only_what_was_really_found"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

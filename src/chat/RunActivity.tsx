@@ -30,10 +30,13 @@ export function RunActivity({ownerId,message,liveRun,onAccessLost}:{ownerId:stri
   const progress:NonNullable<ConversationExecution['progress']>=[];
   for(const entry of run?.progress??[]){
     const last=entry.kind==='message'?progress.find(row=>row.kind==='message'&&row.id===entry.id):undefined;
+    const query=entry.kind==='tool'&&entry.id?progress.findIndex(row=>row.id==='query-'+entry.id):-1;
     if(last)last.text=entry.replace?entry.text:last.text+entry.text;
+    else if(query>=0)progress[query]={...entry}; // 正在查询 → 已查询，留在原位
     else progress.push({...entry});
   }
-  const steps=run?progress.length:message.execution_steps??0;
+  // 查询前后的说明文字不算步骤
+  const steps=run?progress.filter(row=>!row.id?.startsWith('note-')).length:message.execution_steps??0;
   const shown=choice??(active&&steps>0);
   useEffect(()=>{
     if(shown){wasShown.current=true;setClosing(false);return;}
@@ -53,11 +56,13 @@ export function RunActivity({ownerId,message,liveRun,onAccessLost}:{ownerId:stri
   if(compacting)return <div className="conversation-retry conversation-compaction" role="status"><span><FileText size={14} aria-hidden="true"/>{message.mode==='work'?'正在精简上下文':'正在整理较早的对话…'}</span></div>;
   const references=active?Array.from(new Map((run?.progress??[]).flatMap(step=>step.references??[]).map(ref=>[ref.url,ref])).values()):[];
   const toggle=()=>{setChoice(!shown);if(shown)read.current?.abort();else if(!run&&!loading)void load();};
-  const working=active&&!run?.output&&/正在/.test(progress.at(-1)?.text??'')&&progress.at(-1)?.kind!=='message';
+  // 查到数据后，回答写出来之前
+  const composing=active&&!run?.output&&!run?.stop_requested&&/^note-.*-found$/.test(progress.at(-1)?.id??'');
+  const working=composing||active&&!run?.output&&/正在/.test(progress.at(-1)?.text??'')&&progress.at(-1)?.kind!=='message';
   const step=(entry:(typeof progress)[number],index:number)=>{
     const last=index===progress.length-1;
-    const state=last&&working?'current':last&&!active&&status!=='completed'?'stopped':'done';
-    const text=state==='done'?doneText(entry.text==='已执行命令'?'运行了命令':entry.text):entry.text;
+    const state=last&&working&&!composing?'current':last&&!active&&status!=='completed'?'stopped':'done';
+    const text=state==='done'?doneText(entry.label??(entry.text==='已执行命令'?'运行了命令':entry.text)):entry.label??entry.text;
     const mark=state==='current'?<LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/>:state==='done'?<Check size={14} aria-hidden="true"/>:<Minus size={14} aria-hidden="true"/>;
     if(entry.kind==='message')return <div className="run-activity__message" key={entry.seq}><Suspense fallback={<p>{entry.text}</p>}><MessageBody content={entry.text} pending/></Suspense></div>;
     if(entry.kind==='tool'&&entry.detail)return <details className="run-activity__tool" key={entry.seq}><summary className="run-activity__action" data-state={state}>{mark}<span>{text}</span>{chevron}</summary><pre className="run-activity__tool-detail">{entry.detail}</pre></details>;
@@ -69,7 +74,7 @@ export function RunActivity({ownerId,message,liveRun,onAccessLost}:{ownerId:stri
       {loading&&!run&&<WorkbenchLoading compact title="正在读取处理记录…"/>}
       {error&&<p role="alert">{error}<button className="secondary-button" type="button" onClick={()=>void load()}>重试读取</button></p>}
       {run&&<>
-        {progress.length>0?<div className="run-activity__timeline">{hidden>0&&<button type="button" className="run-activity__earlier" onClick={()=>setChoice(true)}>前面还有 {hidden} 步</button>}{progress.map(step).slice(hidden)}</div>:<p className="run-activity__note">{active?'正在处理…':'本次没有可展示的过程记录。'}</p>}
+        {progress.length>0?<div className="run-activity__timeline">{hidden>0&&<button type="button" className="run-activity__earlier" onClick={()=>setChoice(true)}>前面还有 {hidden} 步</button>}{progress.map(step).slice(hidden)}{composing&&<p className="run-activity__action" data-state="current"><LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/><span>正在整理回答</span></p>}</div>:<p className="run-activity__note">{active?'正在处理…':'本次没有可展示的过程记录。'}</p>}
         {run.stop_reason&&<p>{taskStatusLabel(run.status)}，已生成的内容保留。</p>}
         {message.mode==='work'&&run.context_compacting===false&&<p className="run-activity__note">已整理较早的上下文。</p>}
       </>}

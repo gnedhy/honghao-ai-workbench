@@ -197,7 +197,11 @@ def test_native_chat_reads_business_without_creating_task_and_rechecks_revocatio
     assert any(p['text'] == '已查询业务数据' for p in run['progress'])
     with transaction(settings.database_url) as db:
         assert business_sources.has_sources(db, run['id'])
+    rows = [(p['kind'], p['id'], p.get('label') or p['text']) for p in run['progress']]
+    assert rows[:3] == [('message', 'note-business-1', '我先查一下 AI成果共享 数据。'), ('status', 'query-business-1', '正在查询 AI成果共享 数据'),
+                        ('tool', 'business-1', '已查询 AI成果共享 数据')], '查询前说一句，查完在原位改成已查询'
     answers = client.get('/api/conversations/' + run['conversation_id'] + '/messages').json()
+    assert next(row for row in answers if row['role'] == 'user')['execution_steps'] == len(rows) - sum(ident is not None and ident.startswith(('note-', 'query-')) for _, ident, _ in rows)
     source = next(row for row in answers if row['role'] == 'assistant')
     # A newer exchange must never enter work created from an older reply.
     client.post('/api/conversations/' + run['conversation_id'] + '/submissions', json={
