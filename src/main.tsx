@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { fetchCurrentUser, fetchServiceHealth, login, logout } from "./api";
 import { LoginScreen } from "./screens/LoginScreen";
+import { BootScreen, finishBoot } from "./components/BootScreen";
 import { Toaster } from "./components/Toaster";
 import { TooltipLayer } from "./components/Tooltip";
 import "@fontsource/commissioner/400.css";
@@ -54,7 +55,7 @@ function Root() {
     return () => controller.abort();
   }, []);
 
-  if (user === undefined || environment === undefined) return <main className="auth-loading" aria-label="正在验证登录状态"><span /></main>;
+  if (user === undefined || environment === undefined) return <BootScreen />;
   if (user === null) {
     return <LoginScreen environment={environment} notice={loginNotice} onLogin={async (username, password) => {
       try {
@@ -72,6 +73,7 @@ function Root() {
 // 没有被接住的错误会让整个页面变空白，改为显示说明和重新加载；样式在 index.html
 const showCrash = (error: unknown) => {
   console.error(error);
+  finishBoot();
   const page = document.createElement("main"), body = document.createElement("div"), text = document.createElement("p"), button = document.createElement("button");
   page.className = "boot";
   text.setAttribute("role", "alert");

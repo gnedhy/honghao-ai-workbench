@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "问拜访情况时查全部客户的记录；只含大客户的视图在目录和结果里标明范围，不再被当成全公司的数。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/business_tools.py"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据。",
+  "lifecycle": "只影响新的查询结果说明。",
+  "exits": "明确问大客户时仍可查大客户视图，结果注明范围。",
+  "compatibility": "无接口和数据库变化。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_key_account_views_are_never_presented_as_all_customers",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

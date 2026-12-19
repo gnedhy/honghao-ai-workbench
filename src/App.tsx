@@ -30,6 +30,7 @@ import {ProjectDrawer} from "./chat/ProjectDrawer";
 import {useKeyboardInset} from "./components/sheet";
 import {useAppFeedback} from "./appFeedback";
 import {taskTitle} from "./taskPresentation";
+import { finishBoot } from "./components/BootScreen";
 import { EmptyState, PageState, WorkbenchLoading } from "./components/WorkbenchLayout";
 import {LibraryNav,type LibraryView} from "./components/LibraryTabs";
 
@@ -79,6 +80,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   sessionCallbacks.current={onUserChanged,onSessionInvalid};
   const [moduleStatuses, setModuleStatuses] = useState<ModuleStatus[]>([]);
   const [moduleRegistryState, setModuleRegistryState] = useState<"loading" | "ready" | "error">("loading");
+  useEffect(() => { if (moduleRegistryState !== "loading") finishBoot(); }, [moduleRegistryState]);
   const [registryRetry, setRegistryRetry] = useState(0);
   const enabledModules = useMemo(() => moduleAccess(currentUser,moduleStatuses), [moduleStatuses,currentUser]);
   const [feedbackAccess,setFeedbackAccess]=useState({chat:enabledModules.chat,revision:0});
