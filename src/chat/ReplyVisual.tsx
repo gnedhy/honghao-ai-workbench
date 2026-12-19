@@ -62,7 +62,7 @@ type Item={props:Props};
 function Metrics({items}:{items:Item[]}) {
   return <dl className="rv-metrics" data-count={items.length}>{items.map(({props},index)=>{
     const top=(props.top as Item|undefined)?.props,bottom=(props.bottom as Item|undefined)?.props??{};
-    const value=String(bottom.value??''),parts=/^([+\-−±~约↑↓]*\s*\d[\d.,]*)\s*(.*)$/.exec(value);
+    const value=String(bottom.value??''),parts=value.match(/^([+\-−±~约↑↓]*\s*\d[\d.,]*)\s*(.*)$/);
     const trend=bottom.trend as {direction?:string;value?:unknown}|undefined,change=number(trend?.value);
     const note=[change===null?'':`${trend?.direction==='down'?'↓':'↑'}${format(Math.abs(change))}%`,String(bottom.subtext??'')].filter(Boolean).join(' ');
     return <div key={index}><dt>{String(top?.title??top?.value??'')}</dt><dd data-text={!parts||undefined}>{parts?parts[1]:value}{parts?.[2]&&<small>{parts[2]}</small>}</dd>{note&&<dd className="rv-metrics__note">{note}</dd>}</div>;
