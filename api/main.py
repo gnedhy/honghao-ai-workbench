@@ -1719,6 +1719,17 @@ HASHED_ASSET = re.compile(r"assets/[^/]+-[A-Za-z0-9_-]{8}\.[a-z0-9]+")
 COMPRESSED_SUFFIXES = {".css", ".html", ".js", ".json", ".svg", ".txt"}
 
 
+# A page opened before a release asks for scripts that no longer exist. Replace its stored copy and reload once;
+# a second miss within a minute fails normally instead of reloading forever.
+REFRESH_STALE_PAGE = """const last = Number(sessionStorage.getItem("page-refreshed") || 0);
+if (Date.now() - last < 60000) throw new Error("This page is out of date");
+sessionStorage.setItem("page-refreshed", String(Date.now()));
+await fetch(location.href, { cache: "reload" });
+location.reload();
+await new Promise(() => {});
+"""
+
+
 @lru_cache(maxsize=512)
 def _compressed(path: Path, modified: int, size: int) -> bytes:
     return gzip.compress(path.read_bytes(), 9, mtime=0)
@@ -1754,6 +1765,10 @@ def _mount_static_frontend(app: FastAPI, static_root: Path) -> None:
         candidate = (static_root / frontend_path).resolve()
         if candidate.is_relative_to(static_root) and candidate.is_file():
             return _static_response(candidate, request, HASHED_ASSET.fullmatch(frontend_path) is not None)
+        if frontend_path.startswith("assets/"):
+            if frontend_path.endswith(".js"):
+                return Response(REFRESH_STALE_PAGE, media_type="text/javascript", headers={"Cache-Control": "no-store"})
+            raise HTTPException(status_code=404, detail="Not found")
         if not index_path.is_file():
             raise HTTPException(status_code=503, detail="Frontend build not available")
         return _static_response(index_path, request, False)

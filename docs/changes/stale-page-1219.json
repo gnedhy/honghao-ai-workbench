@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "发布新版后，手机里仍开着旧页面的人不再白屏：旧页面请求已经不存在的脚本时，服务器让它自动更新到新版；页面出错时显示说明和重新加载按钮，不再变成空白。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/main.py",
+    "src/main.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/chat/LazyMessageBody.ts"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构，不写数据库；已发送的消息和回答不受影响。",
+  "lifecycle": "旧页面一分钟内最多自动更新一次；输入框里没发送的文字会丢失。",
+  "exits": "更新后仍缺文件时正常报错，不会反复刷新；缺少的样式和图片返回 404。",
+  "compatibility": "无数据库迁移，接口内容不变。对发布前已经打开的旧页面同样有效。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_health.py::test_static_files_are_compressed_and_kept_by_the_browser",
+      "tests/test_health.py::test_production_app_serves_static_assets_and_spa_routes",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/retry.test.ts",
+        "id": "a download that keeps failing is reported after the last try"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}
