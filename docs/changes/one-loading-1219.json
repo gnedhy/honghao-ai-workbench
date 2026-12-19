@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "打开主页只显示一次加载，不再中途换成另一个加载画面；加载图标和文字作为整体，在各种屏幕上居中。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/BootScreen.tsx",
+    "src/main.tsx",
+    "src/App.tsx",
+    "src/screens/LoginScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/App.tsx"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据。",
+  "lifecycle": "加载画面从打开页面留到主页或登录页准备好；企业微信免登录确认前不再闪出登录表单。",
+  "exits": "下载失败、模块读取失败或页面出错时，撤掉加载画面并显示说明。",
+  "compatibility": "无接口和数据库变化。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/retry.test.ts",
+        "id": "a download that keeps failing is reported after the last try"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

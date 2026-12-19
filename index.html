@@ -9,22 +9,22 @@
     <!-- 样式和脚本下载完之前先显示这一段，所以写在页面里，不引用样式文件。颜色与 tokens.css 一致 -->
     <style>
       body { margin: 0; }
-      .boot { position: relative; display: grid; min-height: 100dvh; place-items: center; background: #fff; color: #4e4e57; font: 400 15px/22px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif; }
-      .boot > span { box-sizing: border-box; width: 20px; height: 20px; border: 2px solid #d4d4d8; border-top-color: #09090b; border-radius: 50%; animation: boot-spin 650ms linear infinite; }
-      .boot > div { position: absolute; top: calc(50% + 26px); right: 24px; left: 24px; text-align: center; }
+      .boot { position: fixed; z-index: 2147483647; inset: 0; display: flex; box-sizing: border-box; padding: 24px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; background: #fff; color: #4e4e57; font: 400 15px/22px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif; }
+      .boot > span { box-sizing: border-box; flex: none; width: 20px; height: 20px; border: 2px solid #d4d4d8; border-top-color: #09090b; border-radius: 50%; animation: boot-spin 650ms linear infinite; }
       .boot p { margin: 0; }
       .boot button { min-height: 44px; margin-top: 16px; padding: 0 20px; border: 1px solid #cfd0d6; border-radius: 8px; background: #fff; color: #09090b; font: inherit; font-weight: 500; cursor: pointer; }
       .boot [hidden] { display: none; }
-      .boot[data-failed] > span { visibility: hidden; }
+      .boot[data-failed] > span { display: none; }
       @keyframes boot-spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { .boot > span { animation: none; } }
     </style>
   </head>
   <body>
-    <div id="root"><main class="boot"><span></span><div><p role="status">正在加载…</p><button type="button" hidden>重新加载</button></div></main></div>
+    <div id="boot" class="boot"><span></span><div><p role="status">正在加载…</p><button type="button" hidden>重新加载</button></div></div>
+    <div id="root"></div>
     <script>
       (function () {
-        var boot = document.querySelector(".boot"), text = boot.querySelector("p"), button = boot.querySelector("button");
+        var boot = document.getElementById("boot"), text = boot.querySelector("p"), button = boot.querySelector("button");
         function say(message, retry) { if (boot.isConnected && !boot.dataset.failed) { text.textContent = message; button.hidden = !retry; } }
         button.onclick = function () { location.reload(); };
         // 重新打开会从头下载，所以先请用户等一等，很久没好才给按钮

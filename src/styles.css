@@ -70,9 +70,7 @@ html[data-font-size="3"] { --ui-font-offset: 1px; }
 html[data-font-size="4"] { --ui-font-offset: 2px; }
 html[data-font-size="5"] { --ui-font-offset: 3px; }
 
-.auth-loading, .login-screen { min-height: 100dvh; }
-.auth-loading { display: grid; place-items: center; background: rgb(var(--c-background)); }
-.auth-loading span { width: var(--icon-lg); height: var(--icon-lg); border: 2px solid rgb(var(--c-outline-variant)); border-top-color: rgb(var(--c-on-surface)); border-radius: var(--radius-full); animation: auth-spin var(--spin-duration) linear infinite; }
+.login-screen { min-height: 100dvh; }
 .login-screen {
   display: grid;
   height: 100dvh;
@@ -103,7 +101,6 @@ html[data-font-size="5"] { --ui-font-offset: 3px; }
 .login-help, .login-error { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 .login-card > .login-help:last-child { margin: var(--space-7) 0 0; padding-top: var(--space-4); text-align: center; border-top: 1px solid rgb(var(--c-outline-variant)); }
 .login-error { margin: 0; color: rgb(var(--c-on-error-container)); }
-@keyframes auth-spin { to { transform: rotate(360deg); } }
 
 .settings-dialog::backdrop{ background: var(--scrim-heavy); }
 
@@ -1502,7 +1499,6 @@ to { opacity: 1; } }
   .settings-grants-collapse { transition: opacity 80ms ease !important; }
   .settings-grants-chevron { transition: none !important; }
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
-  .auth-loading span { animation: none !important; }
   .context-sidebar.is-closing {animation:none;}
   .profile-menu, .tool-feedback, .project-thread-list, .app-main > section, .settings-dialog, .context-backdrop {
     animation: reduced-fade-in 120ms ease-out both !important;

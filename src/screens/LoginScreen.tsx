@@ -10,6 +10,7 @@ const wecomErrors: Record<string, string> = {
   wecom_state: "登录已过期，请回到企业微信工作台重新打开。",
   wecom_failed: "暂时连不上企业微信，请稍后重新打开。",
 };
+import { BootScreen, finishBoot } from "../components/BootScreen";
 import { BrandMark } from "../components/BrandMark";
 import type { RuntimeEnvironment } from "../types";
 
@@ -27,14 +28,18 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
   const [error, setError] = useState(false);
   const inWecom = /wxwork/i.test(navigator.userAgent);
   const [wecomError] = useState(() => wecomErrors[new URLSearchParams(window.location.search).get("login_error") ?? ""] ?? "");
-  const [wecomEnabled, setWecomEnabled] = useState(false);
+  const [wecomEnabled, setWecomEnabled] = useState<boolean>();
   // 在企业微信里打开且没有报错时直接走免登录；登录后回到原来要去的页面。
-  const redirecting = wecomEnabled && inWecom && !wecomError && !notice;
+  const automatic = inWecom && !wecomError && !notice;
+  const redirecting = wecomEnabled && automatic;
+  // 还不知道能否免登录时先不显示登录表单，免得一闪而过
+  const waiting = automatic && wecomEnabled !== false;
   useEffect(() => {
     const controller = new AbortController();
-    void fetchWecomLogin(controller.signal).then(config => setWecomEnabled(config.enabled)).catch(() => {});
+    void fetchWecomLogin(controller.signal).then(config => setWecomEnabled(config.enabled)).catch(() => { if (!controller.signal.aborted) setWecomEnabled(false); });
     return () => controller.abort();
   }, []);
+  useEffect(() => { if (!waiting) finishBoot(); }, [waiting]);
   useEffect(() => {
     if (redirecting) window.location.replace("/api/auth/wecom/start?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash));
   }, [redirecting]);
@@ -49,7 +54,7 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
     if (!succeeded) setError(true);
   };
 
-  if (redirecting) return <main className="auth-loading" aria-label="正在通过企业微信登录"><span /></main>;
+  if (waiting) return <BootScreen />;
   return (
     <main className="login-screen">
       <header className="login-masthead"><strong>AI小组</strong><span>企业智能运营工作台</span></header>
