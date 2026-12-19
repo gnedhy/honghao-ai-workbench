@@ -664,6 +664,8 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 .conversation-entry--user:has(> .run-activity) { margin-bottom: var(--space-3); }
 .message-body { min-width: 0; }
 .message-body__text { overflow-wrap: anywhere; line-height: 1.6; }
+/* 晚一点才出现：已经下载过时不闪 */
+.message-body__text .message-body__visual-state { color: rgb(var(--c-on-surface-variant)); animation: reduced-fade-in 150ms ease-out 400ms backwards; }
 .message-body__text > :first-child { margin-top: 0; }
 .message-body__text > :last-child { margin-bottom: 0; }
 .message-body__text p { margin: 0 0 var(--space-3_5); white-space: pre-line; }
