@@ -119,7 +119,7 @@ try{
     assert.ok(await page.getByLabel('编辑项目设置',{exact:true}).evaluate(node=>document.activeElement===node));
     assert.equal(await page.getByRole('button',{name:'编辑项目名称',exact:true}).count(),0);
     await page.getByLabel('编辑项目设置',{exact:true}).hover();
-    await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
+    await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))));
     assert.equal(await page.locator('.ai-project-appearance-edit').evaluate(node=>getComputedStyle(node).opacity),'1');
     await page.screenshot({path:output+'/1440-project-details.png',fullPage:true});
     await page.getByRole('button',{name:'关闭项目详情',exact:true}).click();
@@ -363,7 +363,7 @@ try{
     await reviewCard.getByRole('button',{name:'查看并验收',exact:true}).click();
     await detail.getByRole('heading',{name:'合成排班表',exact:true}).waitFor();
     assert.equal((await get(`api/tasks/${first.id}/runs`)).length,3,'Viewing results must not start another run');
-    await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{}))));
+    await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity&&animation.effect.target?.checkVisibility()).map(animation=>animation.finished.catch(()=>{}))));
     await page.waitForFunction(()=>{const button=document.querySelector('.task-panel-detail .tool-action');return button&&!button.disabled;});
     assert.ok(await reviewCard.evaluate(node=>node.getBoundingClientRect().bottom<=node.parentElement.getBoundingClientRect().bottom),'Desktop review column must show at least one complete card including its actions');
     assert.equal(await reviewCard.getByRole('button',{name:'继续修改',exact:true}).count(),0);assert.equal(await detail.getByRole('button',{name:'继续修改',exact:true}).count(),1);
@@ -752,7 +752,7 @@ try{
     const column=page.getByRole('region',{name:'待执行任务列表',exact:true});
     await column.locator('.task-card').last().waitFor();assert.equal(await column.locator('.task-card').count(),7);
     await page.setViewportSize({width:1702,height:1600});
-    await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{}))));
+    await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity&&animation.effect.target?.checkVisibility()).map(animation=>animation.finished.catch(()=>{}))));
     const metrics=await column.evaluate(node=>{const css=getComputedStyle(node);return {height:node.clientHeight,scroll:node.scrollHeight,fill:Math.abs(node.closest('.board-column').getBoundingClientRect().bottom-document.querySelector('.task-panel-board').getBoundingClientRect().bottom),cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)};});
     assert.ok(metrics.fill<1,'Task columns reach the board bottom, aligned with run history: '+JSON.stringify(metrics));assert.ok(metrics.cards.every(height=>Math.abs(height-metrics.cards[0])<.1),JSON.stringify(metrics));
     const toplines=await column.locator('.task-card').evaluateAll(cards=>cards.map(card=>card.querySelector('h3').getBoundingClientRect().top-card.getBoundingClientRect().top));

@@ -26,11 +26,12 @@ function Root() {
     };
     // Safari／企业微信 iOS 点按钮时不给按钮焦点，焦点落回 body。菜单靠「焦点离开就关」收起，
     // 这样按下菜单项那一刻菜单已关、点击被吞（系统设置点了进不去）。按下时主动把焦点给按钮，和 Chrome 一致。
+    // 已有焦点的按钮（如菜单自动聚焦的第一项「我的账号」）也要拦默认行为，否则 Safari 会清掉它的焦点。
     const focusPressed = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>("button:not(:disabled),summary") : null;
-      if (!target || event.button !== 0 || target === document.activeElement || target.closest("[inert]")) return;
+      if (!target || event.button !== 0 || target.closest("[inert]")) return;
       event.preventDefault();
-      target.focus({ preventScroll: true });
+      if (target !== document.activeElement) target.focus({ preventScroll: true });
     };
     window.addEventListener("pointerdown", pointer, true);
     window.addEventListener("keydown", keyboard, true);
