@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {actionMessage,cleanProps,safeLink,segments,toCopy} from '../src/chat/visualBlocks.ts';
+import {loadingText} from '../src/chat/messagePresentation.ts';
+
+const reply='合计 24 万元。\n```visual forest\nroot = Card([a])\na = CardHeader("本月费用")\n```';
+
+test('text and visual parts keep their order and theme',()=>{
+  const parts=segments(reply+'\n后记');
+  assert.deepEqual(parts.map(part=>part.kind),['text','visual','text']);
+  assert.deepEqual(parts[1],{kind:'visual',theme:'forest',source:'root = Card([a])\na = CardHeader("本月费用")'});
+  assert.deepEqual(segments('普通回复'),[{kind:'text',text:'普通回复'}]);
+  assert.equal(segments('```visual pink\nroot = Card([])\n```')[0].kind,'visual');
+});
+test('a block still being written is already visual, never raw code',()=>{
+  for(const text of ['```visual','```visual ocean','```visual ocean\nroot = Card([a'])assert.deepEqual(segments(text).map(part=>part.kind),['visual'],text);
+  assert.equal(loadingText(reply),'合计 24 万元。');
+});
+test('a visual example inside another code block stays text',()=>{
+  assert.deepEqual(segments('~~~md\n```visual ocean\nroot = Card([])\n```\n~~~').map(part=>part.kind),['text']);
+});
+test('copy converts visuals and works before the component library is loaded',()=>{
+  assert.equal(toCopy(reply,()=>'### 本月费用'),'合计 24 万元。\n\n### 本月费用');
+  assert.equal(toCopy(reply,null),'合计 24 万元。');
+});
+test('submitted form values become a readable message',()=>{
+  const state={报名:{姓名:{value:'张三',componentType:'Input'},场次:{value:['上午','下午']},需要:{value:{午餐:true,停车:false}},备注:{value:''}},别的:{x:{value:1}}};
+  assert.equal(actionMessage('提交','报名',state),'提交\n- 姓名：张三\n- 场次：上午、下午\n- 需要：午餐');
+  assert.equal(actionMessage(' 看趋势 '),'看趋势');
+});
+test('visuals cannot load outside images or open unsafe links',()=>{
+  const props={items:[{image:{src:'https://evil.example/a.png?q=secret',alt:'x'}},{bgImageSrc:'https://upload.wikimedia.org/a.jpg'}],text:'![x](https://evil.example/b.png)'};
+  assert.deepEqual(cleanProps(props),{items:[{image:{src:undefined,alt:'x'}},{bgImageSrc:'https://upload.wikimedia.org/a.jpg'}],text:'[x](https://evil.example/b.png)'});
+  const same={a:['b',{c:1}]};assert.equal(cleanProps(same),same);
+  assert.equal(safeLink('javascript:alert(1)'),null);assert.equal(safeLink('/api/logout'),null);assert.equal(safeLink('https://a.com/x'),'https://a.com/x');
+});

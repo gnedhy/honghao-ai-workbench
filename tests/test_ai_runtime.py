@@ -1185,3 +1185,63 @@ def test_repeated_failed_model_decisions_allow_alternatives_then_bound_paid_fina
         assert forward()==200 and sent[-1]['tool_choice']=='auto'
     finally:
         server.shutdown();server.server_close()
+
+
+def test_chat_reply_numbers_are_calculated_before_saving(controlled, monkeypatch):
+    settings, client, _, _ = controlled
+    sent = []
+    raw = '```data\n本月: 差旅=8.6, 物流=12.4\n```\n合计 {{sum(本月)}} 万元，{{topname(本月)}}最高。'
+
+    def upstream(*args, **kwargs):
+        connection = Mock()
+        connection.sock = Mock()
+        connection.request.side_effect = lambda *values: sent.append(json.loads(values[2]))
+        events = [{'type':'response.output_text.delta','delta':raw[i:i + 3]} for i in range(0, len(raw), 3)]
+        events.append({'type':'response.completed','response':{'usage':{'input_tokens':400,'output_tokens':90,'total_tokens':490}}})
+        stream = io.BytesIO(''.join('data: ' + json.dumps(event) + '\n\n' for event in events).encode())
+        stream.status = 200
+        connection.getresponse.return_value = stream
+        return connection
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', upstream)
+    monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
+    monkeypatch.setattr(runtime.CodexRuntime, '_title', lambda *args: None)
+    # 替身对这个提示词会转发模型的流，并在结束前等待取消；第二段是正常结束的续答
+    submission = submit(client, mode='chat', content='Continue the same answer 合成费用')
+    path = endpoint(submission)
+    assert client.post(path, json={}).status_code == 200
+    done = ended(client, path)
+    assert done['status'] == 'completed'
+    assert done['output'] == '合计 21 万元，物流最高。'
+    assert runtime.VISUAL_INSTRUCTIONS in sent[0]['instructions']
+    saved = client.get(f"/api/conversations/{submission['conversation']['id']}/messages").json()
+    assert saved[-1]['content'] == done['output']
+
+
+def test_missing_reply_data_is_requested_once(controlled, monkeypatch):
+    _, client, _, _ = controlled
+    sent = []
+    replies = ['共 {{sum(投票)}} 票，{{topname(投票)}}最高。', '```data\n投票: 露营=34, 聚餐=42\n```\n以上。']
+
+    def upstream(*args, **kwargs):
+        connection = Mock()
+        connection.sock = Mock()
+        connection.request.side_effect = lambda *values: sent.append(json.loads(values[2]))
+        raw = replies[len(connections)]
+        connections.append(connection)
+        events = [{'type':'response.output_text.delta','delta':raw[i:i + 3]} for i in range(0, len(raw), 3)]
+        events.append({'type':'response.completed','response':{'usage':{'input_tokens':400,'output_tokens':90,'total_tokens':490}}})
+        stream = io.BytesIO(''.join('data: ' + json.dumps(event) + '\n\n' for event in events).encode())
+        stream.status = 200
+        connection.getresponse.return_value = stream
+        return connection
+    connections = []
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', upstream)
+    monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
+    monkeypatch.setattr(runtime.CodexRuntime, '_title', lambda *args: None)
+    submission = submit(client, mode='chat', content='Continue the same answer 合成投票')
+    path = endpoint(submission)
+    assert client.post(path, json={}).status_code == 200
+    done = ended(client, path)
+    assert done['status'] == 'completed'
+    assert done['output'] == '共 76 票，聚餐最高。'
+    assert len(sent) == 2

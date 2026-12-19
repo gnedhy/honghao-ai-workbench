@@ -155,6 +155,7 @@ export type ConversationMessage = {
   execution_status?: Exclude<TaskStatus,'created'|'review'> | null;
   execution_started_at?: string | null;
   execution_ended_at?: string | null;
+  execution_steps?: number;
   owner_id?: string | null;
   role?: "user" | "assistant" | "tool";
   id: string;

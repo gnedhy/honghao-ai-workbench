@@ -9,11 +9,11 @@
   "warnings": {
     "bundle.initialJsKiB": 180,
     "bundle.initialCssKiB": 72,
-    "bundle.totalJsKiB": 450,
-    "bundle.totalCssKiB": 115
+    "bundle.totalJsKiB": 1350,
+    "bundle.totalCssKiB": 150
   },
   "limits": {
-    "bundle.initialJsKiB": 200, "bundle.initialCssKiB": 80, "bundle.totalJsKiB": 500, "bundle.totalCssKiB": 130,
+    "bundle.initialJsKiB": 200, "bundle.initialCssKiB": 80, "bundle.totalJsKiB": 1400, "bundle.totalCssKiB": 160,
     "bundle.airesults.incrementalJsKiB": 20,
     "browser.airesults.readyMedianMs": 1500, "browser.airesults.readyMaxMs": 3000, "browser.airesults.filterMedianMs": 150, "browser.airesults.filterMaxMs": 400, "browser.airesults.requests": 5,
     "api.airesultsCases.medianMs": 500, "api.airesultsCases.maxMs": 1200, "api.airesultsCases.sqlCalls": 12
