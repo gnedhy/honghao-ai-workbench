@@ -67,7 +67,7 @@ def test_employee_resource_discovery_and_upstream_cursor(monkeypatch):
     assert result['coverage'] == {'status': 'partial', 'row_count': 1, 'truncated': True,
                                   'next_cursor': 'next-page', 'total_count': 30}
     assert result['data']['data'][0]['qty'] == 0.25
-    assert calls == [('query_view', {'view_name': 'published', 'limit': mcp.READ_DEFAULT})]
+    assert calls == [('query_view', {'view_name': 'published', 'limit': mcp.READ_LIMIT})]
     assert '续取' in result['coverage_note']
     with pytest.raises(mcp.McpReadError, match='当前连接没有提供此项只读工具'):
         read('crm', 'list_views')
@@ -216,7 +216,7 @@ def test_employee_read_over_ceiling_is_clamped_not_rejected(monkeypatch):
 
 
 def test_employee_read_follows_upstream_pages_in_one_request(monkeypatch):
-    rows = [{'mo_no': f'MO{i:03d}'} for i in range(130)]
+    rows = [{'mo_no': f'MO{i:03d}'} for i in range(450)]
 
     def handle(_, args):
         start, size = args.get('offset', 0), args['limit']
@@ -226,10 +226,10 @@ def test_employee_read_follows_upstream_pages_in_one_request(monkeypatch):
 
     calls = bind(monkeypatch, 'mes', {'get_mo_status': ('date_from', 'limit', 'offset')}, handle)
     result = read('mes', 'get_mo_status', date_from='2026-12-16')
-    assert [(c[1].get('offset'), c[1]['limit']) for c in calls] == [(None, mcp.READ_DEFAULT), (50, mcp.READ_LIMIT)]
+    assert [(c[1].get('offset'), c[1]['limit']) for c in calls] == [(None, 200), (200, 200), (400, 200)]
     assert result['coverage']['status'] == 'complete'
-    assert [r['mo_no'] for r in result['data']['data']] == [r['mo_no'] for r in rows]
-    assert result['data']['pages_fetched'] == len(calls) == 2
+    assert result['statistics']['总条数'] == result['coverage']['row_count'] == 450
+    assert result['data']['pages_fetched'] == len(calls) == 3
     calls.clear()
     explicit = read('mes', 'get_mo_status', date_from='2026-12-16', limit=20)
     assert len(calls) == 1 and explicit['coverage']['status'] == 'partial'
@@ -240,7 +240,7 @@ def test_employee_read_follows_upstream_pages_in_one_request(monkeypatch):
 
 def test_truncated_scene_without_paging_is_split_by_date(monkeypatch):
     from datetime import date as day
-    rows = [{'d': f'2026-01-{i % 28 + 1:02d}', 'n': i} for i in range(140)]
+    rows = [{'d': f'2026-01-{i % 28 + 1:02d}', 'n': i} for i in range(340)]
 
     def handle(_, args):
         lo, hi = day.fromisoformat(args['date_from']), day.fromisoformat(args['date_to'])
@@ -250,8 +250,86 @@ def test_truncated_scene_without_paging_is_split_by_date(monkeypatch):
     calls = bind(monkeypatch, 'crm', {'ask_scene': ('scene', 'date_from', 'date_to', 'limit')}, handle)
     result = read('crm', 'ask_scene', scene='订单金额', date_from='2026-01-01', date_to='2026-01-28')
     assert result['coverage']['status'] == 'complete'
-    assert sorted(r['n'] for r in result['data']['data']) == list(range(140))
+    assert result['statistics']['总条数'] == result['coverage']['row_count'] == 340
+    assert len({r['n'] for r in result['data']['data']}) == result['data']['shown_rows'], '拆分日期时重复取了记录'
     assert len(calls) > 1 and all(c[1]['limit'] <= mcp.READ_LIMIT for c in calls)
     calls.clear()
     single = read('crm', 'ask_scene', scene='订单金额', date_from='2026-01-01', date_to='2026-01-01')
-    assert len(single['data']['data']) == 5 and len(calls) == 1
+    assert len(single['data']['data']) == 13 and len(calls) == 1
+
+
+VISIT = {'ask_scene': ('scene', 'customer', 'date_from', 'date_to', 'limit')}
+
+
+def visits(count):
+    # 签到时间是 UTC；16:30 之后已是北京时间第二天
+    return [{'客户·客户名称': f'合成客户{i % 90}', '拜访记录·签到时间': f'2026-12-{7 + i % 6:02d}T16:30:00+00:00',
+             '用户·姓名': f'业务员{i % 7}', '拜访记录·反馈与结果': '反馈内容' * 12} for i in range(count)]
+
+
+def visit_source(rows, cap=200):
+    def handle(_, args):
+        hit = [r for r in rows if args['date_from'] <= mcp.business_summary._day(r['拜访记录·签到时间']) <= args['date_to']]
+        return page(hit[:min(cap, args['limit'])], truncated=len(hit) > min(cap, args['limit']))
+    return handle
+
+
+def test_visits_are_counted_by_program_over_every_record(monkeypatch):
+    rows = visits(2100)
+    bind(monkeypatch, 'crm', VISIT, visit_source(rows, cap=400))
+    # 模型自己只要 100 条时也取全部
+    result = read('crm', 'ask_scene', scene='拜访', date_from='2026-12-07', date_to='2026-12-13', limit=100)
+    assert result['coverage']['status'] == 'partial', '单日超过上游上限时不能冒充全量'
+    assert 'statistics' not in result and '一天的记录就超过上游单次返回的上限' in result['coverage_note']
+
+    rows = visits(1100)
+    bind(monkeypatch, 'crm', VISIT, visit_source(rows))
+    result = read('crm', 'ask_scene', scene='拜访', date_from='2026-12-07', date_to='2026-12-13', limit=100)
+    stats = result['statistics']
+    assert result['coverage'] == {'status': 'complete', 'row_count': 1100, 'total_count': 1100, 'truncated': False, 'has_more': False}
+    assert stats['总条数'] == 1100 and stats['客户数'] == 90 and stats['人数'] == 7
+    assert sum(p['条数'] for p in stats['按人员']) == sum(stats['按日期']['拜访记录·签到时间'].values()) == 1100
+    assert stats['按人员'][0] == {'姓名': '业务员0', '条数': 158, '客户数': 90, '天数': 6}
+    assert list(stats['按日期']['拜访记录·签到时间']) == [f'2026-12-{d:02d}' for d in range(8, 14)]
+    shown = result['data']['data']
+    assert result['data']['shown_rows'] == len(shown) < 100 and f'均匀取出的 {len(shown)} 条' in result['statistics_note']
+    assert len(json.dumps(result, ensure_ascii=False).encode()) < 45000
+
+
+def test_protective_limits_are_reported_instead_of_hidden(monkeypatch):
+    rows = [{'n': i} for i in range(900)]
+
+    def handle(_, args):
+        start = args.get('offset', 0)
+        more = start + args['limit'] < len(rows)
+        return page(rows[start:start + args['limit']], total_count=900, offset=start, truncated=more, has_more=more,
+                    next_offset=start + args['limit'] if more else None)
+
+    bind(monkeypatch, 'crm', {'query_view': ('view_name', 'limit', 'offset')}, handle)
+    monkeypatch.setattr(mcp, 'MAX_ROWS', 400)
+    result = read('crm', 'query_view', view_name='v_order_detail')
+    assert result['coverage']['status'] == 'partial' and result['coverage']['row_count'] == 400
+    assert 'statistics' not in result and result['coverage_note'].startswith('已取 400 条，达到单次查询的保护上限')
+    monkeypatch.setattr(mcp, 'READ_SECONDS', 0)
+    assert '0 秒内没有取完' in read('crm', 'query_view', view_name='v_order_detail')['coverage_note']
+
+
+def test_partial_rows_trimmed_to_size_keep_a_usable_next_offset(monkeypatch):
+    rows = [{'n': i, 'text': '长' * 200} for i in range(500)]
+
+    def handle(_, args):
+        start = args.get('offset', 0)
+        return page(rows[start:start + args['limit']], total_count=500, offset=start, truncated=True, has_more=True,
+                    next_offset=start + args['limit'])
+
+    bind(monkeypatch, 'crm', {'query_view': ('view_name', 'limit', 'offset')}, handle)
+    result = read('crm', 'query_view', view_name='v', offset=100, limit=200)
+    kept = result['data']['data']
+    assert result['data']['next_offset'] == kept[-1]['n'] + 1 and kept[0]['n'] == 100 and len(kept) < 200
+    assert result['coverage']['has_more'] and result['coverage']['row_count'] == len(kept)
+
+
+def test_performance_questions_are_pointed_to_the_performance_view(monkeypatch):
+    bind(monkeypatch, 'crm', {'list_scenes': ()}, lambda *_: page([{'场景': '拜访'}]))
+    assert 'list_views' in read('crm', 'list_scenes')['next_step']
+    assert 'v_person_performance' in mcp.GUIDES['crm'] and '{\\"doc_year\\":' in mcp.GUIDES['crm']

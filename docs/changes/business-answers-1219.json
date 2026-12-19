@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "CRM/MES 问数由程序取全并统计，AI 不再逐条数；问个人业绩时直接查业绩汇总；聊天快到时限仍在思考时，先用已查到的数据回答，不再空着结束。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py",
+    "api/business_summary.py",
+    "api/answer_deadline.py",
+    "api/codex_runtime.py"
+  ],
+  "consumers": [
+    "api/business_tools.py"
+  ],
+  "permissions": "不改变权限，仍只读当前账号获准的来源，每次返回前照常复核。",
+  "data": "不改数据结构；超时前被放弃的模型请求按未知用量记账，接着的请求另记一笔。",
+  "lifecycle": "单次查询最多取 20000 条、25 秒；聊天在时限前 45 秒仍未开始写回答时，改为直接作答。",
+  "exits": "没取全时说明原因且不给统计；已经开始写回答的不会被打断。",
+  "compatibility": "无数据库迁移，查询参数不变。工作任务不受聊天时限处理影响。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_visits_are_counted_by_program_over_every_record",
+      "tests/test_mcp_business.py::test_protective_limits_are_reported_instead_of_hidden",
+      "tests/test_mcp_business.py::test_performance_questions_are_pointed_to_the_performance_view",
+      "tests/test_ai_runtime.py::test_chat_answers_from_gathered_data_before_time_runs_out[thinking]",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}
