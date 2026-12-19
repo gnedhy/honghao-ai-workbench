@@ -33,7 +33,7 @@ READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope)
          for scope, resources in NATIVE.items()}
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 GUIDES = {
-    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
+    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景，这是全部客户的记录，给日期就能查，不用先看清单或视图；v_bigcustomer_ 开头的视图只含大客户，用户明确问大客户时才用；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
     'mes': 'MES 核对生产工单和设备记录。设备期间产出用 machine_output_ranking，arguments 填 date_from、date_to（北京日期），按原计量单位分别排名。客户来样和寄样单数需从客户业务单据核对。',
 }
 
@@ -48,8 +48,12 @@ READ_SECONDS = 25
 # 交给模型的明细体积（返回体积另有 60000 字节硬上限）
 SHOW_BYTES = 45000
 CATALOGS = ('tools', 'list_scenes', 'list_views', 'describe_view')
-VIEWS_HINT = ('这份清单只有按客户查的场景，不含个人业绩、业绩排名、部门销出等汇总。清单里没有所问事项时，'
-              '继续用 list_views 找汇总视图、再用 query_view 取数；两处都没有才能回答没有找到。')
+VIEWS_HINT = ('清单里已有的事项（如拜访、活动、订单、收款）直接用 ask_scene 查，不填客户就是全部客户，不要改查视图。'
+              '清单不含个人业绩、业绩排名、部门销出等汇总；只有清单里没有所问事项时，才继续用 list_views 找汇总视图、再用 query_view 取数；两处都没有才能回答没有找到。')
+# 大客户视图只是全部客户的一部分，在目录和结果里都标明，避免当成全公司的数
+KEY_ACCOUNT_VIEWS = 'v_bigcustomer_'
+KEY_ACCOUNT_NOTE = ('本结果只含大客户，不是全部客户。用户没有限定大客户时，不能用它回答总数、人数或排名，'
+                    '改用 ask_scene 的对应场景（拜访用「拜访」）查全部客户；确实引用时写明“仅大客户”。')
 
 
 def _dumps(value):
@@ -533,6 +537,10 @@ async def read(query):
               'data_version': version, 'coverage': coverage, **summary, 'data': data}
     if query.resource == 'list_scenes':
         result['next_step'] = VIEWS_HINT
+    if query.resource == 'list_views' and query.scope == 'crm':
+        result['scope_note'] = f'{KEY_ACCOUNT_VIEWS} 开头的视图只含大客户；查全部客户的拜访用 ask_scene 的「拜访」场景。'
+    if str(query.arguments.get('view_name', '')).startswith(KEY_ACCOUNT_VIEWS):
+        result['scope_note'] = KEY_ACCOUNT_NOTE
     if coverage['status'] == 'partial':
         result['coverage_note'] = (stopped + '本次读取仅有部分覆盖。截断不能证明员工缺少权限；请先从同一已授权来源核对分页、时间范围或缺失字段。'
                                    f'已自动连续读取多页；仍有 next_offset / next_cursor 时用同样参数加 offset 续取（每次最多 {READ_LIMIT} 条），'

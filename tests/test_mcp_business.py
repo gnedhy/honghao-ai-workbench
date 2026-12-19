@@ -333,3 +333,17 @@ def test_performance_questions_are_pointed_to_the_performance_view(monkeypatch):
     bind(monkeypatch, 'crm', {'list_scenes': ()}, lambda *_: page([{'场景': '拜访'}]))
     assert 'list_views' in read('crm', 'list_scenes')['next_step']
     assert 'v_person_performance' in mcp.GUIDES['crm'] and '{\\"doc_year\\":' in mcp.GUIDES['crm']
+
+
+def test_key_account_views_are_never_presented_as_all_customers(monkeypatch):
+    rows = [{'customer_name': f'大客户{i}', 'visitor_name': '合成业务员'} for i in range(17)]
+    bind(monkeypatch, 'crm', {'list_scenes': (), 'list_views': (), 'describe_view': ('view_name',), 'query_view': ('view_name', 'limit')},
+         lambda *_: page(rows))
+    for resource in ('query_view', 'describe_view'):
+        note = read('crm', resource, view_name='v_bigcustomer_visit')['scope_note']
+        assert '只含大客户' in note and 'ask_scene' in note
+    assert 'scope_note' not in read('crm', 'query_view', view_name='v_person_performance')
+    assert '只含大客户' in read('crm', 'list_views')['scope_note']
+    # 清单里有的事项不能再被引去查视图
+    assert '拜访' in read('crm', 'list_scenes')['next_step'] and '不要改查视图' in mcp.VIEWS_HINT
+    assert '明确问大客户时才用' in mcp.GUIDES['crm']
