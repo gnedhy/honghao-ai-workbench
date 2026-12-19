@@ -69,7 +69,23 @@ function Root() {
   return <App currentUser={user} onUserChanged={setUser} onPasswordChanged={(message) => { setLoginNotice(message); setUser(null); }} onSessionInvalid={()=>{setUser(undefined);void fetchCurrentUser().then(setUser).catch(()=>{setLoginNotice("登录状态无法确认，请重新登录或稍后刷新。");setUser(null);});}} onLogout={async () => { try { await logout(); } finally { setUser(null); } }} />;
 }
 
-const start = () => createRoot(document.getElementById("root")!).render(
+// 没有被接住的错误会让整个页面变空白，改为显示说明和重新加载；样式在 index.html
+const showCrash = (error: unknown) => {
+  console.error(error);
+  const page = document.createElement("main"), body = document.createElement("div"), text = document.createElement("p"), button = document.createElement("button");
+  page.className = "boot";
+  text.setAttribute("role", "alert");
+  text.textContent = "页面出了问题，请重新加载。已发送的内容不受影响";
+  button.type = "button";
+  button.textContent = "重新加载";
+  button.onclick = () => location.reload();
+  body.append(text, button);
+  page.append(body);
+  // React 报错之后还会清空一次页面，等它清完再显示
+  setTimeout(() => document.getElementById("root")!.replaceChildren(page));
+};
+
+const start = () => createRoot(document.getElementById("root")!, { onUncaughtError: showCrash }).render(
   <StrictMode>
     <Root />
     <Toaster />

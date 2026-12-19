@@ -149,7 +149,8 @@ def test_static_files_are_compressed_and_kept_by_the_browser(tmp_path: Path) -> 
         font = client.get("/assets/font-BkH0uJ1o.woff2")
         home = client.get("/")
         unchanged = client.get("/", headers={"If-None-Match": home.headers["etag"]})
-        gone = client.get("/assets/index-00000000.js")
+        stale = client.get("/assets/index-00000000.js")
+        missing_style = client.get("/assets/index-00000000.css")
         (dist / "index.html").write_text("<main>AI小组 新版</main>", encoding="utf-8")
         updated = client.get("/", headers={"If-None-Match": home.headers["etag"]})
 
@@ -161,7 +162,11 @@ def test_static_files_are_compressed_and_kept_by_the_browser(tmp_path: Path) -> 
     assert "immutable" in asset.headers["cache-control"] and "immutable" in font.headers["cache-control"]
     assert "content-encoding" not in font.headers
     # The page itself is checked every time, so nobody stays on an old release.
-    assert home.headers["cache-control"] == gone.headers["cache-control"] == "no-cache"
+    assert home.headers["cache-control"] == "no-cache"
+    # A page from an earlier release gets a script that refreshes it, never the HTML page in place of a script.
+    assert stale.headers["content-type"].startswith("text/javascript") and "location.reload()" in stale.text
+    assert stale.headers["cache-control"] == "no-store"
+    assert missing_style.status_code == 404
     assert (unchanged.status_code, unchanged.content) == (304, b"")
     assert updated.status_code == 200 and "新版" in updated.text
 
