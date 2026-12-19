@@ -29,7 +29,8 @@ try {
       await page.locator('.sidebar__brand').waitFor();
       await check({page,context,get,origin});
       assert.deepEqual(errors,[]);
-      await page.evaluate(async()=>Promise.all(document.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
+      // 只等看得见的动画：收起的 <details> 里的动画（如模型菜单的强度文字）播完也不触发 finished，会一直等下去。
+      await page.evaluate(async()=>Promise.all(document.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))));
       await page.screenshot({path:`${output}/${width}-${name}.png`,fullPage:true});
       evidence.push({name,status:'passed',width});
     } catch(error) {await page.screenshot({path:`${output}/${width}-${name}-failed.png`,fullPage:true});throw error;}
@@ -143,7 +144,7 @@ try {
     await page.getByRole('button',{name:'关闭设置',exact:true}).click();
     await page.getByRole('button',{name:'继续编辑',exact:true}).click();
     assert.equal(await permission.getAttribute('aria-checked'),'true');
-    await page.evaluate(async()=>Promise.all(document.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
+    await page.evaluate(async()=>Promise.all(document.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))));
     await page.screenshot({path:output+'/1440-ai-grant-editor.png',fullPage:true});
     await page.setViewportSize({width:390,height:844});
     await permission.scrollIntoViewIfNeeded();
