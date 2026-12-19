@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import json
+import time
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -11,7 +12,7 @@ import httpx2
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field
 
-from api import mcp_connections
+from api import business_summary, mcp_connections
 from api.modules import effective_module_mode
 
 
@@ -32,18 +33,23 @@ READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope)
          for scope, resources in NATIVE.items()}
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 GUIDES = {
-    'crm': 'CRM 核对客户资料和客户业务单据。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
+    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
     'mes': 'MES 核对生产工单和设备记录。设备期间产出用 machine_output_ranking，arguments 填 date_from、date_to（北京日期），按原计量单位分别排名。客户来样和寄样单数需从客户业务单据核对。',
 }
 
 
-# 员工问数每次最多取 READ_LIMIT 条；has_more 时用 next_offset 续取
-READ_DEFAULT = 50
-READ_LIMIT = 100
-# 一次问数里网关自动续取的上限：行数、页数和返回体积（返回体积另有 60000 字节硬上限）
-AUTO_ROWS = 500
-AUTO_PAGES = 10
-AUTO_BYTES = 45000
+# 每次向上游取一页的条数；一次问数由网关自动取完全部页
+READ_LIMIT = 200
+# 模型要的条数少于它，说明只想看几条样例，照给；否则取全部
+WHOLE_FROM = 50
+# 防止查询失控的保护上限，碰到时在结果里写明没有取全
+MAX_ROWS = 20000
+READ_SECONDS = 25
+# 交给模型的明细体积（返回体积另有 60000 字节硬上限）
+SHOW_BYTES = 45000
+CATALOGS = ('tools', 'list_scenes', 'list_views', 'describe_view')
+VIEWS_HINT = ('这份清单只有按客户查的场景，不含个人业绩、业绩排名、部门销出等汇总。清单里没有所问事项时，'
+              '继续用 list_views 找汇总视图、再用 query_view 取数；两处都没有才能回答没有找到。')
 
 
 def _dumps(value):
@@ -193,12 +199,11 @@ class Reader:
         if args.keys() - fields.keys():
             raise McpReadError('当前工具未声明所给的查询参数。')
         if 'limit' in fields:
-            ceiling = 200 if internal else READ_LIMIT
-            limit = args.setdefault('limit', 200 if internal else READ_DEFAULT)
+            limit = args.setdefault('limit', READ_LIMIT)
             if type(limit) is not int or limit < 1:
-                raise McpReadError(f'limit 应为 1–{ceiling} 的整数；更多记录用 offset / next_offset 分页续取。')
+                raise McpReadError(f'limit 应为 1–{READ_LIMIT} 的整数；更多记录用 offset / next_offset 分页续取。')
             # 要多了就按上限取，并在覆盖信息里提示续取，而不是直接失败
-            args['limit'] = min(limit, ceiling)
+            args['limit'] = min(limit, READ_LIMIT)
         if not Draft202012Validator(tool.input_schema).is_valid(args):
             raise McpReadError('查询参数与上游只读工具的定义不符。')
         if self.calls >= 512:
@@ -207,35 +212,32 @@ class Reader:
         return _decode(await self.session.call_tool(tool.name, args), exact_numbers=internal)
 
     async def page_all(self, name, args):
-        # 模型只发一次请求：上游还有下一页时由这里接着取，省掉模型逐页续取的轮次
+        # 模型只发一次请求：由这里取到全部记录，省掉模型逐页续取的轮次
         page = await self.call(name, args)
         fields = self.tools[name].input_schema.get('properties', {})
-        if 'offset' in args or not isinstance(page, dict) or not isinstance(page.get('data'), list):
+        asked = args.get('limit')
+        if ('offset' in args or not isinstance(page, dict) or not isinstance(page.get('data'), list)
+                or type(asked) is int and asked < WHOLE_FROM):
             return page
-        want = min(args['limit'], AUTO_ROWS) if type(args.get('limit')) is int else AUTO_ROWS
+        self.until = time.monotonic() + READ_SECONDS
         if 'offset' not in fields:
-            return await self._split_dates(name, args, page, want)
-        rows, size, pages, last = list(page['data']), len(_dumps(page['data'])), 1, page
-        while (last.get('has_more') and type(last.get('next_offset')) is int and len(rows) < want
-               and pages < AUTO_PAGES):
-            offset = last['next_offset']
-            nxt = await self.call(name, {**args, 'offset': offset, 'limit': min(READ_LIMIT, want - len(rows))})
+            return await self._split_dates(name, args, page)
+        rows, pages, last, stopped = list(page['data']), 1, page, None
+        while last.get('has_more') and type(last.get('next_offset')) is int:
+            stopped = self._full(len(rows))
+            if stopped:
+                break
+            try:
+                nxt = await self.call(name, {**args, 'offset': last['next_offset'], 'limit': READ_LIMIT})
+            except Incomplete as exc:
+                stopped = str(exc)
+                break
             if not isinstance(nxt, dict) or not isinstance(nxt.get('data'), list) or not nxt['data']:
                 break
             pages += 1
-            kept = 0
-            for row in nxt['data']:
-                cost = len(_dumps(row)) + 1
-                if size + cost > AUTO_BYTES:
-                    break
-                rows.append(row)
-                size += cost
-                kept += 1
-            if kept < len(nxt['data']):
-                last = {**nxt, 'has_more': True, 'next_offset': offset + kept}
-                break
+            rows.extend(nxt['data'])
             last = nxt
-        if pages == 1:
+        if pages == 1 and not stopped:
             return page
         merged = {**last, 'data': rows, 'row_count': len(rows), 'pages_fetched': pages}
         if 'offset' in page:
@@ -244,11 +246,18 @@ class Reader:
             merged['truncated'] = bool(last.get('has_more'))
         if not last.get('has_more'):
             merged.pop('next_offset', None)
-        return merged
+        return {**merged, 'stopped': stopped} if stopped else merged
 
-    async def _split_dates(self, name, args, page, want):
+    def _full(self, count):
+        if count >= MAX_ROWS:
+            return f'已取 {count} 条，达到单次查询的保护上限。'
+        if time.monotonic() >= self.until:
+            return f'数据较多，{READ_SECONDS} 秒内没有取完。'
+        return None
+
+    async def _split_dates(self, name, args, page):
         # 不支持分页、但支持日期区间的查询（如 CRM 场景）被截断时，按日期对半拆开分别取，再合并
-        if not page.get('truncated') or len(page['data']) >= want:
+        if not page.get('truncated'):
             return page
         try:
             start, end = (date.fromisoformat(args[k]) for k in ('date_from', 'date_to'))
@@ -256,35 +265,44 @@ class Reader:
             return page
         if start >= end:
             return page
-        rows, size, calls = [], 0, 0
+        calls = count = 0
+        failed = None
+        gate = asyncio.Semaphore(6)
 
         async def fetch(lo, hi):
-            nonlocal size, calls
-            if calls >= AUTO_PAGES * 3:
-                raise Incomplete('拆分次数已达上限。')
-            calls += 1
-            part = await self.call(name, {**args, 'date_from': lo.isoformat(), 'date_to': hi.isoformat(), 'limit': READ_LIMIT})
+            nonlocal calls, count, failed
+            async with gate:
+                reason = failed or self._full(count)
+                if reason:
+                    raise Incomplete(reason)
+                calls += 1
+                part = await self.call(name, {**args, 'date_from': lo.isoformat(), 'date_to': hi.isoformat(), 'limit': READ_LIMIT})
             if not isinstance(part, dict) or not isinstance(part.get('data'), list):
                 raise Incomplete('上游响应异常。')
             if part.get('truncated'):
                 if lo >= hi:
-                    raise Incomplete('单日记录超过单次读取上限。')
-                mid = lo + (hi - lo) // 2
-                await fetch(lo, mid)
-                await fetch(mid + timedelta(days=1), hi)
-                return
+                    raise Incomplete(f'{lo.isoformat()} 一天的记录就超过上游单次返回的上限。')
+                return await halves(lo, hi)
             if part.get('truncated') is not False:
                 raise Incomplete('上游未确认完整覆盖。')
-            for row in part['data']:
-                size += len(_dumps(row)) + 1
-                if len(rows) >= want or size > AUTO_BYTES:
-                    raise Incomplete('记录超过本次读取上限。')
-                rows.append(row)
+            count += len(part['data'])
+            return part['data']
+
+        async def halves(lo, hi):
+            nonlocal failed
+            mid = lo + (hi - lo) // 2
+            # Finish both halves before the caller closes the MCP session.
+            parts = await asyncio.gather(fetch(lo, mid), fetch(mid + timedelta(days=1), hi), return_exceptions=True)
+            for part in parts:
+                if isinstance(part, BaseException):
+                    failed = failed or str(part)
+                    raise part
+            return parts[0] + parts[1]
 
         try:
-            await fetch(start, end)
-        except Incomplete:
-            return page
+            rows = await halves(start, end)
+        except Incomplete as exc:
+            return {**page, 'stopped': str(exc)}
         return {**page, 'data': rows, 'row_count': len(rows), 'total_count': len(rows), 'truncated': False,
                 'has_more': False, 'date_split_calls': calls}
 
@@ -440,6 +458,36 @@ def _safe_error(error):
     return None
 
 
+def _present(query, data, coverage):
+    """统计用全部记录，明细只带得下的部分；没取全时不给统计，免得把样本当全量。"""
+    rows = data.get('data') if isinstance(data, dict) else None
+    if (query.resource in (*CATALOGS, *DERIVED) or not isinstance(rows, list) or not rows
+            or not all(isinstance(row, dict) for row in rows)):
+        return data, coverage, {}
+    if coverage['status'] == 'complete':
+        if len(rows) < business_summary.COUNT_FROM:
+            return data, coverage, {}
+        shown = business_summary.spread(rows)
+        note = f'statistics 由程序按全部 {len(rows)} 条算好，日期为北京时间。条数、人数、客户数和名次直接引用，不要逐条重数；金额没有合计，需要金额时查汇总视图。'
+        if len(shown) < len(rows):
+            note += (f'data 是从头到尾均匀取出的 {len(shown)} 条，只用来举例，不能据此计数；'
+                     '需要其他明细时，用同样参数指定客户、缩短日期或加 offset 再查。')
+        return ({**data, 'data': shown, 'shown_rows': len(shown)}, coverage,
+                {'statistics': business_summary.summarize(rows), 'statistics_note': note})
+    size = kept = 0
+    for row in rows:
+        size += len(_dumps(row).encode()) + 2
+        if size > SHOW_BYTES and kept:
+            break
+        kept += 1
+    if kept < len(rows):
+        data = {**data, 'data': rows[:kept], 'row_count': kept, 'truncated': True}
+        if 'offset' in data or 'next_offset' in data:
+            data.update(has_more=True, next_offset=(data.get('offset') or query.arguments.get('offset') or 0) + kept)
+        coverage = _coverage(data)
+    return data, coverage, {}
+
+
 async def read(query):
     query.validate_read()
     try:
@@ -475,14 +523,18 @@ async def read(query):
                 coverage = _coverage(data)
     except Exception as exc:
         raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。')) from None
-    raw = json.dumps(data, ensure_ascii=False, sort_keys=True, default=str)
+    version = hashlib.sha256(_dumps(data).encode()).hexdigest()  # 按取到的全部记录算，不受展示条数影响
+    data, coverage, summary = _present(query, data, coverage)
+    raw = _dumps(data)
     if len(raw.encode()) > 60000:
         raise McpReadError('查询响应超过大小上限，请缩小读取范围。')
-    version = hashlib.sha256(raw.encode()).hexdigest()
+    stopped = data.pop('stopped', '') if isinstance(data, dict) else ''
     result = {'source': f'mcp://{query.scope}/{query.resource}', 'queried_at': datetime.now(UTC).isoformat(),
-              'data_version': version, 'coverage': coverage, 'data': data}
+              'data_version': version, 'coverage': coverage, **summary, 'data': data}
+    if query.resource == 'list_scenes':
+        result['next_step'] = VIEWS_HINT
     if coverage['status'] == 'partial':
-        result['coverage_note'] = ('本次读取仅有部分覆盖。截断不能证明员工缺少权限；请先从同一已授权来源核对分页、时间范围或缺失字段。'
+        result['coverage_note'] = (stopped + '本次读取仅有部分覆盖。截断不能证明员工缺少权限；请先从同一已授权来源核对分页、时间范围或缺失字段。'
                                    f'已自动连续读取多页；仍有 next_offset / next_cursor 时用同样参数加 offset 续取（每次最多 {READ_LIMIT} 条），'
                                    '或按日期分段、改用汇总类资源后再汇总作答；'
                                    '记录太多时改用汇总类资源或缩小时间范围，不要只凭首页下结论。')
