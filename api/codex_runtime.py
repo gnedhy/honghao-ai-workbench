@@ -39,7 +39,7 @@ from api.file_delivery import requested_files, fulfilled
 from api.ai_control import AIControlStore, MODEL_OUTPUT_WINDOW
 from api.authorization import AuthorizationStore
 from api.modules import effective_module_mode
-from api import reply_facts
+from api import answer_deadline, reply_facts
 from api.reply_visuals import DATA_REQUEST, ReplyCalculator, VISUAL_INSTRUCTIONS
 
 VERSION = '0.177.4'
@@ -2051,6 +2051,20 @@ if sys.argv[4]=="plan":
                         while line := answer.readline(1048577):
                             yield line
 
+                    def restart():
+                        # 放弃的请求拿不到用量回执，按未知记账；接着的请求另记一笔
+                        nonlocal usage_id, usage_seen
+                        connection.close()
+                        controller.control.mark_unknown(usage_id)
+                        with transaction(controller.url, write=True) as db:
+                            db.execute('UPDATE task_runs SET model_requests=model_requests+1 WHERE id=%s', (run['id'],))
+                        usage_id = controller.control.begin_request(run['owner_id'],run['id'],chosen_model,purpose,choice['prices'],input_upper,output_tokens,price_revision=choice.get('price_revision'))
+
+                    def hurry():
+                        with transaction(controller.url, write=True) as db:
+                            _actor(db, run['owner_id'])
+                            _event(db, run['id'], 'state', {'progress':{'kind':'status','id':'deadline','text':'时间快到了，先用已有资料回答'}})
+
                     # 聊天里给了一组数据：先由程序算好，再让模型照着写
                     facts_first = (root_response and not file_work and chosen_model == 'deepseek-flash' and not native_search
                         and not config.get('layout_inputs') and not run.get('search_continuation') and reply_facts.source_of(body['input']))
@@ -2061,6 +2075,9 @@ if sys.argv[4]=="plan":
                                 _event(db, run['id'], 'state', {'progress':{'kind':'status','id':'facts','text':text}})
                         write, check = reply_facts.EFFORTS.get(choice.get('selected_effort') or choice.get('effort'), ('none','low'))
                         lines = reply_facts.stream(send, body, body['instructions'].replace(VISUAL_INSTRUCTIONS, reply_facts.WRITE_INSTRUCTIONS), note, write, check)
+                        read_line = lambda: next(lines, b'')
+                    elif root_response and not file_work and not native_search:
+                        lines = answer_deadline.stream(send, body, expiry, restart, hurry)
                         read_line = lambda: next(lines, b'')
                     else:
                         connection.request('POST', '/responses', payload, {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})

@@ -1245,3 +1245,63 @@ def test_missing_reply_data_is_requested_once(controlled, monkeypatch):
     assert done['status'] == 'completed'
     assert done['output'] == '共 76 票，聚餐最高。'
     assert len(sent) == 2
+
+
+@pytest.mark.parametrize('case', ['thinking', 'late', 'writing'])
+def test_chat_answers_from_gathered_data_before_time_runs_out(controlled, monkeypatch, case):
+    settings, client, users, config = controlled
+    monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
+    first = submit(client, mode='chat', content='上周的业务员拜访情况如何')
+    run = client.post(endpoint(first), json={}).json(); run.update(owner_id=users[0]['id'], proxy_failure=None)
+    config.update(business_tools=True, seconds=2)
+    monkeypatch.setattr(runtime.answer_deadline, 'RESERVE', 3 if case == 'late' else 1.5)
+    sent = []; closed = []
+    def line(event): return ('data: ' + json.dumps(event) + '\n\n').encode()
+    class Provider:
+        sock = None
+        def __init__(self, *args, **kwargs): pass
+        def connect(self): pass
+        def close(self): closed.append(len(sent))
+        def request(self, method, path, body, headers): sent.append(json.loads(body))
+        def getresponse(self):
+            final = sent[-1]['reasoning'] == {'effort': 'none'}
+            def events():
+                yield line({'type': 'response.created', 'response': {}})
+                if not final:
+                    yield line({'type': 'response.output_text.delta', 'delta': '正文'} if case == 'writing'
+                               else {'type': 'response.output_item.added', 'item': {'type': 'reasoning', 'id': 'r1'}})
+                    for _ in range(12 if case == 'writing' else 200):
+                        time.sleep(.1); yield line({'type': 'response.reasoning_text.delta', 'delta': '数'})
+                yield line({'type': 'response.output_text.delta', 'delta': '先说结论'})
+                yield line({'type': 'response.completed', 'response': {'usage': {'input_tokens': 5, 'output_tokens': 5, 'total_tokens': 10}}})
+            stream = events()
+            return type('Answer', (), {'status': 200, 'readline': lambda self, size=0: next(stream, b'')})()
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
+    server = ORIGINAL_PROXY(runtime.CodexRuntime(settings), run, config, 'private-token', 'synthetic-key')
+    asked = {'role': 'user', 'content': '上周的业务员拜访情况如何'}
+    call = {'type': 'function_call', 'name': 'business_query', 'call_id': 'b1', 'arguments': '{}'}
+    result = {'type': 'function_call_output', 'call_id': 'b1', 'output': '{"statistics":{"总条数":215}}'}
+    began = time.monotonic()
+    try:
+        with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
+            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': [asked, call, result]}), {'Authorization': 'Bearer private-token'})
+            response = connection.getresponse(); text = response.read().decode()
+        assert response.status == 200 and run['proxy_failure'] is None and time.monotonic() - began < 2
+        assert json.loads('"' + '先说结论' + '"') in ''.join(json.loads(l[5:]).get('delta', '') for l in text.splitlines() if l.startswith('data:'))
+        value = client.get(endpoint(first)).json()
+        if case == 'writing':
+            assert len(sent) == 1, '已经开始写回答时不能打断'
+            return
+        last = sent[-1]
+        assert len(sent) == (2 if case == 'thinking' else 1) and value['model_requests'] == len(sent)
+        assert last['tools'] == [] and last['tool_choice'] == 'none' and last['input'][-1]['content'] == runtime.answer_deadline.NOTICE
+        assert result in last['input'], '已查到的数据没有带上'
+        with runtime.connect(settings.database_url) as db:
+            shown = db.execute("SELECT payload->'progress'->>'text' FROM ai_run_events WHERE run_id=%s AND payload ? 'progress'", (run['id'],)).fetchall()
+        assert ('时间快到了，先用已有资料回答',) in [tuple(r) for r in shown]
+        if case == 'thinking': assert 1 in closed, '被放弃的请求没有断开'
+        with runtime.connect(settings.database_url) as db:
+            states = [r[0] for r in db.execute("SELECT status FROM ai_request_usage WHERE run_id=%s ORDER BY status", (run['id'],))]
+        assert len(states) == len(sent) and states.count('completed') == 1
+    finally:
+        server.shutdown(); server.server_close()
