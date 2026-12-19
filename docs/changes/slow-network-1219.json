@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "手机网络差时更快打开：页面文件和接口数据先压缩再发送，带内容标识的文件由浏览器保存、不再重复下载；打开时先显示“正在加载”，下载慢或失败时给出提示和重新加载按钮。进入聊天后在后台提前下载图表组件，下载不到时显示说明，不再让整个页面变空白。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/main.py",
+    "src/chat/LazyMessageBody.ts",
+    "src/chat/MessageBody.tsx",
+    "src/chat/retry.ts",
+    "src/main.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/chat/ReplySource.tsx",
+    "src/tasks/TaskDetails.tsx"
+  ],
+  "permissions": "不改变权限。接口数据只压缩，不增加缓存；被浏览器保存的只有公开的页面文件。",
+  "data": "不改数据结构，不写数据库。",
+  "lifecycle": "首页每次都向服务器核对是否有新版；文件内容变化时文件名随之变化，旧文件不会被误用。",
+  "exits": "浏览器不支持压缩时发送原文件；实时消息流和附件下载不压缩。",
+  "compatibility": "无数据库迁移，接口内容不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_health.py::test_static_files_are_compressed_and_kept_by_the_browser",
+      "tests/test_health.py::test_only_large_json_is_compressed",
+      "tests/test_health.py::test_production_app_serves_static_assets_and_spa_routes",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/retry.test.ts",
+        "id": "a download that fails once is tried again"
+      },
+      {
+        "file": "tests_ui/retry.test.ts",
+        "id": "a download that keeps failing is reported after the last try"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

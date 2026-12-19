@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
+import mimetypes
+import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import ExitStack, asynccontextmanager, suppress
+from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 import psycopg
@@ -14,6 +18,9 @@ from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
+from starlette.datastructures import Headers
+from starlette.middleware.gzip import GZipMiddleware, GZipResponder
+from starlette.types import Message, Receive, Scope, Send
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from api.authorization import AuthorizationStore
@@ -549,6 +556,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                             await task
 
     app = FastAPI(title="AI小组 API", version=API_VERSION, lifespan=lifespan)
+    app.add_middleware(JsonCompression, minimum_size=1000, compresslevel=6)
 
     @app.exception_handler(RuntimeBlocked)
     async def ai_execution_error(request: Request, error: RuntimeBlocked):
@@ -1689,19 +1697,66 @@ def create_unready_app(static_dir: Path | None = None) -> FastAPI:
     return app
 
 
+class _JsonResponder(GZipResponder):
+    async def send_with_compression(self, message: Message) -> None:
+        await super().send_with_compression(message)
+        if message["type"] == "http.response.start":
+            self.content_type_is_excluded = not Headers(raw=message["headers"]).get("content-type", "").startswith("application/json")
+
+
+class JsonCompression(GZipMiddleware):
+    """Compress JSON only: live streams must not be held back, and downloads keep their size."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or "gzip" not in Headers(scope=scope).get("accept-encoding", ""):
+            await self.app(scope, receive, send)
+            return
+        await _JsonResponder(self.app, self.minimum_size, compresslevel=self.compresslevel)(scope, receive, send)
+
+
+# The build puts a content hash in these names, so a phone may keep them until the name changes.
+HASHED_ASSET = re.compile(r"assets/[^/]+-[A-Za-z0-9_-]{8}\.[a-z0-9]+")
+COMPRESSED_SUFFIXES = {".css", ".html", ".js", ".json", ".svg", ".txt"}
+
+
+@lru_cache(maxsize=512)
+def _compressed(path: Path, modified: int, size: int) -> bytes:
+    return gzip.compress(path.read_bytes(), 9, mtime=0)
+
+
+def _static_response(path: Path, request: Request, hashed: bool) -> Response:
+    stat = path.stat()
+    headers = {"Cache-Control": "public, max-age=31536000, immutable" if hashed else "no-cache"}
+    compressible = path.suffix in COMPRESSED_SUFFIXES
+    compressed = compressible and "gzip" in request.headers.get("accept-encoding", "")
+    headers["ETag"] = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}{"-gz" if compressed else ""}"'
+    if compressible:
+        headers["Vary"] = "Accept-Encoding"
+    known = [tag.strip().removeprefix("W/") for tag in request.headers.get("if-none-match", "").split(",")]
+    if headers["ETag"] in known:
+        return Response(status_code=304, headers=headers)
+    if not compressed:
+        return FileResponse(path, headers=headers, stat_result=stat)
+    return Response(
+        _compressed(path, stat.st_mtime_ns, stat.st_size),
+        media_type=mimetypes.guess_type(path.name)[0] or "text/plain",
+        headers={**headers, "Content-Encoding": "gzip"},
+    )
+
+
 def _mount_static_frontend(app: FastAPI, static_root: Path) -> None:
     index_path = static_root / "index.html"
 
     @app.get("/{frontend_path:path}", include_in_schema=False)
-    def frontend(frontend_path: str) -> FileResponse:
+    def frontend(frontend_path: str, request: Request) -> Response:
         if frontend_path == "api" or frontend_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not found")
         candidate = (static_root / frontend_path).resolve()
         if candidate.is_relative_to(static_root) and candidate.is_file():
-            return FileResponse(candidate)
+            return _static_response(candidate, request, HASHED_ASSET.fullmatch(frontend_path) is not None)
         if not index_path.is_file():
             raise HTTPException(status_code=503, detail="Frontend build not available")
-        return FileResponse(index_path)
+        return _static_response(index_path, request, False)
 
 
 def create_default_app() -> FastAPI:

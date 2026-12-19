@@ -29,7 +29,7 @@ import {FileVersions,useWorkspaceFiles,type FileVersion} from '../chat/Workspace
 import FileLibrary from '../chat/FileLibrary';
 import type {Skill} from '../chat/Skills';
 import '../chat/skills.css';
-import MessageBody from '../chat/LazyMessageBody';
+import MessageBody,{preloadReply} from '../chat/LazyMessageBody';
 import HomePrompts,{type PresetPrompt,HomeGreeting} from '../chat/HomePrompts';
 import {acceptTask,fetchJson,workspaceHeaders} from '../api';
 import {toast} from '../components/Toaster';
@@ -64,6 +64,7 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
   const inspectorTab=projectId?inspector?.tab??'会话状态':'会话状态';
   const sourceCache=useAnswerSourceCache(ownerId,conversationId,grantKey,inspector?.scopes,workspace.handleLost);
   const {messagesState,projectAssociation}=workspace;
+  useEffect(()=>{if(messagesState!=='ready')return;const timer=setTimeout(preloadReply,3000);return ()=>clearTimeout(timer);},[messagesState]);
   const panel=useRef<HTMLElement>(null);
   const [dropping,setDropping]=useState(false);const dragDepth=useRef(0);const presetText=useRef('');
   const presentation=workbenchChat?.presentation;

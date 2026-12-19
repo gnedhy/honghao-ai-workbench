@@ -69,10 +69,16 @@ function Root() {
   return <App currentUser={user} onUserChanged={setUser} onPasswordChanged={(message) => { setLoginNotice(message); setUser(null); }} onSessionInvalid={()=>{setUser(undefined);void fetchCurrentUser().then(setUser).catch(()=>{setLoginNotice("登录状态无法确认，请重新登录或稍后刷新。");setUser(null);});}} onLogout={async () => { try { await logout(); } finally { setUser(null); } }} />;
 }
 
-createRoot(document.getElementById("root")!).render(
+const start = () => createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Root />
     <Toaster />
     <TooltipLayer />
   </StrictMode>,
 );
+// 正式构建里样式不阻塞画面（vite.config.ts），先显示 index.html 的“正在加载”，样式到齐再启动
+const styles = document.querySelector<HTMLLinkElement>("#app-styles");
+const ready = () => { styles!.media = "all"; start(); };
+if (!styles) start();
+else if (styles.sheet) ready();
+else styles.addEventListener("load", ready, { once: true });

@@ -108,9 +108,22 @@ function localizeReplies() {
   };
 }
 
+// WebKit keeps the page blank until every stylesheet arrives, so load it as print and let main.tsx switch it on.
+function showLoadingFirst() {
+  return {
+    name: "show-loading-first",
+    apply: "build" as const,
+    transformIndexHtml: { order: "post" as const, handler(html: string) {
+      const marked = html.replace('<link rel="stylesheet"', '<link id="app-styles" media="print" rel="stylesheet"');
+      if (marked === html || marked.split('rel="stylesheet"').length !== 2) throw new Error("index.html: expected exactly one stylesheet");
+      return marked;
+    } },
+  };
+}
+
 export default defineConfig({
   optimizeDeps: { rolldownOptions: { plugins: [localizeReplies()] } },
-  plugins: [react(), shareChartHelpers(), localizeReplies(), {
+  plugins: [react(), shareChartHelpers(), localizeReplies(), showLoadingFirst(), {
     name: "compact-static-icon-keys",
     enforce: "pre",
     apply: "build",

@@ -1,9 +1,11 @@
 import os
 from pathlib import Path
 
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
-from api.main import create_app
+from api.main import JsonCompression, create_app
 from api.postgres import transaction
 from api.settings import Settings
 
@@ -130,6 +132,63 @@ def test_startup_failure_cannot_report_ready(tmp_path: Path) -> None:
     assert readiness.status_code == 503
     assert readiness.json()["checks"]["runtime_startup"] == "failed"
     assert protected.status_code == 503
+
+
+def test_static_files_are_compressed_and_kept_by_the_browser(tmp_path: Path) -> None:
+    settings = Settings.from_data_dir(tmp_path / "data")
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<main>AI小组</main>", encoding="utf-8")
+    script = "window.ready = true;" * 500
+    (dist / "assets" / "index-58xh28-o.js").write_text(script, encoding="utf-8")
+    (dist / "assets" / "font-BkH0uJ1o.woff2").write_bytes(b"font")
+
+    with TestClient(create_app(settings, static_dir=dist)) as client:
+        asset = client.get("/assets/index-58xh28-o.js")
+        plain = client.get("/assets/index-58xh28-o.js", headers={"Accept-Encoding": "identity"})
+        font = client.get("/assets/font-BkH0uJ1o.woff2")
+        home = client.get("/")
+        unchanged = client.get("/", headers={"If-None-Match": home.headers["etag"]})
+        gone = client.get("/assets/index-00000000.js")
+        (dist / "index.html").write_text("<main>AI小组 新版</main>", encoding="utf-8")
+        updated = client.get("/", headers={"If-None-Match": home.headers["etag"]})
+
+    assert asset.text == plain.text == script
+    assert asset.headers["content-encoding"] == "gzip"
+    assert int(asset.headers["content-length"]) < len(script) / 10
+    assert "content-encoding" not in plain.headers
+    assert asset.headers["etag"] != plain.headers["etag"]
+    assert "immutable" in asset.headers["cache-control"] and "immutable" in font.headers["cache-control"]
+    assert "content-encoding" not in font.headers
+    # The page itself is checked every time, so nobody stays on an old release.
+    assert home.headers["cache-control"] == gone.headers["cache-control"] == "no-cache"
+    assert (unchanged.status_code, unchanged.content) == (304, b"")
+    assert updated.status_code == 200 and "新版" in updated.text
+
+
+def test_only_large_json_is_compressed() -> None:
+    app = FastAPI()
+    app.add_middleware(JsonCompression, minimum_size=1000)
+    rows = [{"title": "示例会话"}] * 500
+
+    @app.get("/rows")
+    def large() -> list[dict]:
+        return rows
+
+    @app.get("/one")
+    def small() -> dict:
+        return rows[0]
+
+    @app.get("/live")
+    def live() -> StreamingResponse:
+        return StreamingResponse(iter(["data: 1\n\n" * 500]), media_type="text/event-stream")
+
+    with TestClient(app) as client:
+        assert client.get("/rows").headers["content-encoding"] == "gzip"
+        assert client.get("/rows").json() == rows
+        for path in ("/one", "/live"):
+            assert "content-encoding" not in client.get(path).headers
+        assert "content-encoding" not in client.get("/rows", headers={"Accept-Encoding": "identity"}).headers
 
 
 def test_production_app_serves_static_assets_and_spa_routes(tmp_path: Path) -> None:

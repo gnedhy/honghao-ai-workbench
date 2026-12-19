@@ -10,13 +10,15 @@ import type {WorkbenchId} from '../types';
 
 import ImagePreview from './ImagePreview';
 import {allowedImage,segments,toCopy} from './visualBlocks';
+import {retry} from './retry';
 
 // 组件库较大，第一次出现可视化回复时才加载
 let toMarkdown:((source:string)=>string)|null=null;
 // 开发模式下 OpenUI 会自动从公网加载调试工具，还会拦截 Esc；先占住它的开关
 if(import.meta.env.DEV)(globalThis as Record<symbol,unknown>)[Symbol.for('openui.devtools.autoMount')]=true;
-const loadVisual=()=>import('./ReplyVisual').then(module=>{toMarkdown=module.toMarkdown;return module;});
-const ReplyVisual=lazy(loadVisual);
+export const loadVisual=()=>retry(()=>import('./ReplyVisual')).then(module=>{toMarkdown=module.toMarkdown;return module;});
+const VisualFailed=()=><p className="message-body__visual-state" data-failed="true">图表没有加载成功，请检查网络后重新打开页面。</p>;
+const ReplyVisual=lazy(()=>loadVisual().catch(()=>({default:VisualFailed as unknown as Awaited<ReturnType<typeof loadVisual>>['default']})));
 
 function ReplyImage({src,alt,onPreview}:{src?:string;alt?:string;onPreview:()=>void}) {
   const [failed,setFailed]=useState(false);
@@ -45,7 +47,7 @@ export default memo(function MessageBody({content,pending=false,children,message
   };
   return <div className="message-body">
     <div className="message-body__text" ref={body}>{parts.map((part,index)=>part.kind==='text'?<Markdown key={index} remarkPlugins={markdownPlugins} components={components}>{part.text}</Markdown>
-      :<Suspense key={index} fallback={null}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:onFollowUp}/></Suspense>)}</div>
+      :<Suspense key={index} fallback={<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:onFollowUp}/></Suspense>)}</div>
     {preview&&<ImagePreview {...preview} onClose={()=>setPreview(null)}/>}
     {children}
     {!pending&&<div className="message-body__actions">
