@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "修复 iPhone（Safari、企业微信）上点「我的账号」没反应。菜单打开时第一项自动获得焦点，按下它时 Safari 会清掉焦点，菜单先收起、点击丢失。全局的按下处理现在对已有焦点的按钮也拦下默认行为，其他菜单里同类情况一并覆盖。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/main.tsx"
+  ],
+  "consumers": [
+    "src/components/Sidebar.tsx",
+    "src/components/WorkbenchMenus.tsx"
+  ],
+  "permissions": "不涉及权限。",
+  "data": "不涉及数据。",
+  "lifecycle": "电脑和手机都生效。",
+  "exits": "入口不变。",
+  "compatibility": "无数据库迁移。",
+  "recovery": "将前端入口切回上一版发布目录。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
