@@ -159,6 +159,15 @@ def test_shared_cases_follow_where_the_owner_is_now():
     assert len(owners('二部')) == 3 and len(owners('销售二部', None)) == 3, '简称不唯一或没有通讯录时照原来的方式'
 
 
+def test_visit_feedback_is_matched_to_the_visitor(monkeypatch, listed):
+    visits = [visit('员工丁', 7), visit('员工戊', 8, '客户B'), visit('员工甲', 9), visit('员工丁', 10, '客户D'), visit('员工甲', 10, '客户D')]
+    notes = [{k: row[k] for k in ('客户·客户名称', '拜访记录·签到时间')} | {'拜访记录·反馈与结果': f'结果{i}'} for i, row in enumerate([*visits[:4], visit('', 12)])]
+    bind(monkeypatch, 'crm', SCENE, lambda _, args: page(notes if args['scene'] == '拜访反馈' else visits))
+    found = read(listed, 'ask_scene', **{**WEEK, 'scene': '拜访反馈'}, department='销售二部')
+    assert [(row['用户·姓名'], row['拜访记录·反馈与结果']) for row in found['data']['data']] == [('员工丁', '结果0'), ('员工戊', '结果1')]
+    assert found['statistics']['总条数'] == 2, '对不上或对到两个人的不算进来'
+
+
 def test_unclear_department_names_are_explained(monkeypatch, listed):
     calls = bind(monkeypatch, 'crm', SCENE, lambda *_: page([{'item': 'x'}]))
     for name, words in (('二部', '销售二部'), ('没有的部', '现有部门')):

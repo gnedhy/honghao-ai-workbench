@@ -56,6 +56,7 @@ PUBLIC_COLUMNS += ", (SELECT e.payload->'context_usage' FROM ai_run_events e WHE
 MODEL_CONTEXT_WINDOW = 1048576
 MODEL_STREAM_IDLE_SECONDS = 45
 READY_SECONDS = 8  # 数据取全后最多再想几秒就开始写
+READY_LOOKUPS = 2  # 不再思考后还能补查几次；之后直接回答，免得一直查不相干的内容
 AUTO_COMPACT_TOKENS = MODEL_CONTEXT_WINDOW * 9 // 10
 PUBLIC_COLUMNS += f", {AUTO_COMPACT_TOKENS} AS configured_auto_compact_tokens"
 PUBLIC_COLUMNS += ",file_snapshot,queued_at,model_config_snapshot->>'model' AS model,COALESCE(model_config_snapshot->>'selected_effort',model_config_snapshot->>'effort') AS effort,(model_config_snapshot->>'revision')::int AS model_config_revision"
@@ -2120,7 +2121,33 @@ if sys.argv[4]=="plan":
                             request = {**body, 'reasoning':{'effort':'none' if over else 'low'}}
                         if quick:
                             request['input'] = [*body['input'], {'role':'developer','content':answer_check.READY_NOTICE}]
+                        final = {'reasoning': {'effort':'none'}}
+                        if facts:
+                            final.update(tools=[], tool_choice='none', input=[*body['input'], {'role':'developer','content':answer_deadline.ENOUGH}])
+                        if quick and over:
+                            run['ready_lookups'] = run.get('ready_lookups', 0) + 1
+                            if run['ready_lookups'] >= READY_LOOKUPS:
+                                request = {**body, **final}
+                        usable = collab_names if bridge else _mode_tools(config)
+
+                        def trouble(event):
+                            if not facts:
+                                return None  # 还没有资料可答：不该用的工具照常拦下
+                            items = [event.get('item') or {}, *((event.get('response') or {}).get('output') or [])]
+                            return next(('unknown tool' for item in items if item.get('type') == 'function_call' and item.get('name') not in usable), None)
+
+                        def again():
+                            current = controller._current(run, guard_db)
+                            _require(not current['stop_requested'] and not self.server.stopping.is_set(), 'run_ended')
+                            _require(time.monotonic() < expiry, 'time_budget')
+                            restart()
+                            yield from send({**body, **final})
+
+                        def record(why):
+                            logging.getLogger(__name__).warning('Model answer restarted: run=%s reason=%s', run['id'], why)
+
                         lines = answer_deadline.stream(send, request, expiry, restart, hurry, READY_SECONDS if quick and not over else None, answer_check.READY_NOTICE)
+                        lines = answer_deadline.rescue(lines, again, trouble, record)
                         if facts:
                             lines = answer_check.stream(lines, facts, send, body)
                         read_line = lambda: next(lines, b'')
@@ -2277,12 +2304,16 @@ if sys.argv[4]=="plan":
                         self.send_response(204)
                         self.end_headers()
                 except RuntimeBlocked as error:
-                    if not title_request and not memory_request:run['proxy_failure'] = str(error)
+                    if not title_request and not memory_request:
+                        run['proxy_failure'] = str(error)
+                        logging.getLogger(__name__).warning('Model request blocked: run=%s reason=%s last_model_event=%s', run['id'], error, run.get('last_model_event'))
                     with suppress(Exception):
                         if not headers_sent: self.send_error(502, 'Model request unavailable')
                         else: self.close_connection = True
-                except Exception:
+                except Exception as error:
                     # Do not expose provider failure bodies through either HTTP or product events.
+                    if not title_request and not memory_request:
+                        logging.getLogger(__name__).warning('Model request broke: run=%s error=%s last_model_event=%s', run['id'], type(error).__name__, run.get('last_model_event'))
                     with suppress(Exception):
                         if not headers_sent: self.send_error(502, 'Model request unavailable')
                         else: self.close_connection = True

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "查数时中途出错，改用已经查到的资料补答，不再直接失败；资料够了就停止补查；拜访反馈可以按部门和职位查。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/answer_deadline.py",
+    "api/codex_runtime.py",
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/codex_runtime.py"
+  ],
+  "permissions": "不改变权限；补答前仍核对停止状态和权限。",
+  "data": "不改数据结构；放弃的请求按未知用量记账，补答另记一笔。",
+  "lifecycle": "每一步最多重来一次；不再思考后最多补查两步。",
+  "exits": "补答也失败时照原来的方式结束，服务器日志写明原因，不含业务内容。",
+  "compatibility": "原有查询参数和返回字段不变；拜访反馈按部门查时多一栏拜访人。",
+  "recovery": "可直接切回 f4ccf77c5503，数据库版本相同。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime.py::test_chat_still_answers_when_a_step_breaks_or_keeps_looking[failed]",
+      "tests/test_ai_runtime.py::test_chat_still_answers_when_a_step_breaks_or_keeps_looking[wander]",
+      "tests/test_directory.py::test_visit_feedback_is_matched_to_the_visitor",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

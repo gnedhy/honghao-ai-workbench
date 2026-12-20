@@ -214,7 +214,7 @@ class Reader:
         fields = tool.input_schema.get('properties', {})
         args = args.copy()
         if args.keys() - fields.keys():
-            raise McpReadError('当前工具未声明所给的查询参数。')
+            raise McpReadError(f"没有这些参数：{'、'.join(sorted(args.keys() - fields.keys()))}。可用参数：{'、'.join(fields)}。")
         if 'limit' in fields:
             limit = args.setdefault('limit', READ_LIMIT)
             if type(limit) is not int or limit < 1:
@@ -514,6 +514,31 @@ def _everything(args):
     return {k: v for k, v in args.items() if k not in ('limit', 'offset')}
 
 
+# 没有人员栏的场景 → (带人员栏的同一批记录, 用来对上的两栏)
+PEOPLE_FROM = {'拜访反馈': ('拜访', ('客户·客户名称', '拜访记录·签到时间'))}
+
+
+async def _with_people(reader, query, args, data, coverage):
+    """拜访反馈没写是谁去的：按客户和签到时间从拜访记录补上拜访人；对不上或对到几个人的留空。"""
+    scene, keys = PEOPLE_FROM.get(args.get('scene') if query.resource == 'ask_scene' else None, (None, ()))
+    rows = data.get('data') if isinstance(data, dict) else None
+    if not scene or not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        return data, coverage
+    source = await reader.page_all('ask_scene', {k: v for k, v in args.items() if k in ('date_from', 'date_to', 'customer')} | {'scene': scene})
+    visits = source.get('data') if isinstance(source, dict) else None
+    who = business_summary.columns_of(visits)[0] if visits else None
+    if not who:
+        return data, coverage
+    people = defaultdict(set)
+    for row in visits:
+        people[tuple(row.get(k) for k in keys)].add(row.get(who))
+    found = [people.get(tuple(row.get(k) for k in keys), ()) for row in rows]
+    data = {**data, 'data': [{**row, who: next(iter(names)) if len(names) == 1 else None} for row, names in zip(rows, found)]}
+    if _coverage(source)['status'] == 'partial':
+        coverage = {**coverage, 'status': 'partial'}
+    return data, coverage
+
+
 def _only_members(data, coverage, directory, key):
     """只留名单上的人。返回 None 表示这项数据没有人员栏，不能按名单筛。"""
     rows = data.get('data') if isinstance(data, dict) else None
@@ -682,6 +707,7 @@ async def read(query, directory=None):
                 data = await reader.page_all(query.resource, args)
                 coverage = _coverage(data)
                 if key is not None:
+                    data, coverage = await _with_people(reader, query, args, data, coverage)
                     chosen = _only_members(data, coverage, directory, key)
                     if chosen:
                         data, coverage, lost = chosen
