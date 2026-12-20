@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from api import business_sources
+from api import business_sources, directory as wecom_directory
 from api.airesults import FUNCTION_CENTER, FUNCTION_DEPARTMENTS, KINDS, REUSE_SCOPES, SCOPE, TIERS, UNGROUPED_DEPARTMENTS, AiResultsStore
 from api.database import WorkspaceAccessError
 from api.identity import IdentityStore
@@ -101,8 +101,25 @@ def _project(case, fields):
     return item
 
 
-def _matches(case, query):
-    if query.department:
+def _team(directory, department):
+    """部门名称在通讯录里唯一时，按当前名单找提报人；中心合称、简称等照原来的文字匹配。"""
+    try:
+        return directory.select(department) if directory is not None and department.strip() else None
+    except wecom_directory.UnknownDepartment:
+        return None
+
+
+def _current(directory, case):
+    """提报人现在的部门；不在通讯录或同名分不清时为空。"""
+    member = directory.find(case.get('owner_name')) if directory is not None else None
+    return directory.path(member.main) if member else ''
+
+
+def _matches(case, query, directory=None, team=None):
+    if team is not None and directory.find(case.get('owner_name')):
+        if not directory.contains(team, case['owner_name']):
+            return False
+    elif query.department:
         needle = query.department.strip()
         path = case.get('department_path') or ''
         if not (needle in (case.get('department') or '') or needle in path
@@ -144,23 +161,32 @@ def _rank(entries, key, limit):
                                           for row in rows[:limit]]}
 
 
-def _cases(store, user, query):
+def _cases(store, user, query, directory=None):
     library = store.cases(user)
     periods = [_period(period) | {'cases': period['cases']} for period in library['periods']]
     period = max((p['id'] for p in periods), default='') if query.period == 'latest' else query.period
-    items = [case for case in library['items'] if (not period or case['period_id'] == period) and _matches(case, query)]
+    team = _team(directory, query.department)
+    items = [case for case in library['items'] if (not period or case['period_id'] == period) and _matches(case, query, directory, team)]
     total = len(items)
     page = min(query.page, max(1, (total + query.limit - 1) // query.limit))
-    rows = [_project(case, CASE_FIELDS) for case in items[(page - 1) * query.limit:page * query.limit]]
+    rows = []
+    for case in items[(page - 1) * query.limit:page * query.limit]:
+        row, now = _project(case, CASE_FIELDS), _current(directory, case)
+        # department 是提报时的部门；人已经换了部门时另外写明
+        if now and case.get('department') and case['department'] not in now.split(' / '):
+            row['owner_current_department'] = now
+        rows.append(row)
     path = BASE + '/cases' + (f'?period={period}' if period else '')
     data = {'period': period, 'periods': periods, 'items': rows, 'total': total, 'page': page, 'page_size': query.limit,
             'kinds': KINDS, 'tiers': TIERS, 'reuse_scopes': REUSE_SCOPES}
+    if team is not None:
+        data['department_basis'] = f'按企业微信通讯录当前名单筛选：{team.label}（含子部门）{len(team.members)} 人；已不在通讯录的提报人按提报时的部门算。'
     coverage = {'status': 'empty' if total == 0 else 'complete' if len(rows) == total else 'partial',
                 'returned': len(rows), 'total': total, 'page': page}
     return path, data, coverage
 
 
-def _overview(store, user, query):
+def _overview(store, user, query, _directory=None):
     found = store.overview(user)
     people = found['leaderboard']
     grouped = [entry for entry in people if _center(entry['department_path'], entry['department']) not in UNGROUPED_DEPARTMENTS]
@@ -172,6 +198,7 @@ def _overview(store, user, query):
             'previous': {'period': _period(previous['period']), 'daily': previous['daily']} if previous else None,
             'mine': found['mine'], 'latest': [{k: v for k, v in row.items() if k != 'id'} for row in found['latest']],
             'library': found['library'],
+            'department_basis': '排行按提报时的部门统计，与 AI成果共享 页面一致',
             'leaderboard_scope': '已公布期次与当前期的已提交成果；awarded 只计已公布期次的获奖',
             'leaderboard': {'center': centers,
                             'department': _rank(grouped, lambda entry: entry['department'] or '未填部门', query.limit),
@@ -180,7 +207,7 @@ def _overview(store, user, query):
     return BASE + '/overview', data, None
 
 
-def _mine(store, user, _query):
+def _mine(store, user, _query, _directory=None):
     found = store.mine(user)
 
     def submission(item):
@@ -198,7 +225,7 @@ def _mine(store, user, _query):
     return BASE + '/submissions/mine', data, None
 
 
-def _case(store, user, query):
+def _case(store, user, query, _directory=None):
     return BASE + '/cases/' + query.id, _project(store.case(user, query.id), DETAIL_FIELDS), None
 
 
@@ -208,11 +235,12 @@ def read(settings, actor, query):
         raise WorkspaceAccessError('业务工作台尚未启用')
     with transaction(settings.database_url) as db:
         required = business_sources.access(db, actor, SCOPE)
+        directory = wecom_directory.load(db)
     user = IdentityStore(settings.database_url).get_user(actor)
     if not user:
         raise WorkspaceAccessError('业务来源权限已失效')
     store = AiResultsStore(settings.database_url, settings.data_dir)
-    path, data, coverage = {'cases': _cases, 'case': _case, 'overview': _overview, 'mine': _mine}[query.resource](store, _viewer(user), query)
+    path, data, coverage = {'cases': _cases, 'case': _case, 'overview': _overview, 'mine': _mine}[query.resource](store, _viewer(user), query, directory)
     data = _beijing(data)
     version = hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
     result = {'source': path, 'queried_at': datetime.now(BEIJING).isoformat(timespec='minutes'), 'timezone': '时间均为北京时间（+08:00）', 'data_version': version, 'reference': 'current',
