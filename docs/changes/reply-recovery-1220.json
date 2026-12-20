@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "修复查数问题在少想之后又去查询时回答失败，模型请求被拒或断开时自动再试一次并记下原因；聊天不再限制一轮的模型请求次数和业务查询次数，条数写大时按最多条数返回而不是报错。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/business_tools.py",
+    "api/web_tools.py",
+    "api/native_sources.py",
+    "api/airesults_reads.py"
+  ],
+  "consumers": [
+    "api/answer_deadline.py"
+  ],
+  "permissions": "不改变权限；再试之前重新核对停止和权限。",
+  "data": "不改数据。",
+  "lifecycle": "聊天一轮仍有时间上限，到时用已有数据作答；同一错误连续三次会收尾；用户可随时停止。再试最多一次，钥匙无效或余额不足时不重试。",
+  "exits": "再试仍失败时，照原来的方式提示未完成，可以重试。",
+  "compatibility": "接口和数据结构不变，无数据库变化。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime.py::test_chat_survives_a_refused_model_request[more]",
+      "tests/test_ai_runtime.py::test_chat_proxy_keeps_request_and_full_window_budgets[requests]",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

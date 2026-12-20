@@ -144,9 +144,8 @@ def execute(controller, run, config, name, arguments, deadline, *, proxy=None):
         _actor(db,run['owner_id'])
         # Serialize the charge with other requests on the same run.
         current=_one(db,'SELECT * FROM task_runs WHERE id=%s FOR UPDATE',(run['id'],))
-        limit_reached = not config.get('file_work') and current['model_requests'] >= config['requests'] - 1
-        if current['stop_requested'] or current['status'] != 'running' or limit_reached or time.monotonic() >= deadline:
-            return False,'Run stopped or request budget exhausted; use existing evidence only.'
+        if current['stop_requested'] or current['status'] != 'running' or time.monotonic() >= deadline:
+            return False,'Run stopped or time is up; use existing evidence only.'
         usage_id=reserve_charge(db,run,config,name,price,{'per_request_cny':str(price)})
     try:
         key=controller.control.read_key(version=(run.get('model_config_snapshot') or {}).get('key_version'),fallback=config['key_file'])
