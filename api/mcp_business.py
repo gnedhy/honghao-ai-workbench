@@ -30,8 +30,10 @@ DERIVED = {
     'machine_output_ranking': ('mes', ('get_machine_output', 'get_mo_time_chain', 'get_item_catalog')),
 }
 # 部门名单来自企业微信通讯录，不来自 CRM 的历史归属
-ROSTER = 'department_members'
-BY_DEPARTMENT = ('ask_scene', 'query_view')
+ROSTER = 'people'
+WHO = ('name', 'department', 'job_title')
+BY_DEPARTMENT = {'crm': ('ask_scene', 'query_view'),
+                 'mes': ('get_production_summary', 'get_qms_adjustment', 'get_warehouse_efficiency', 'query_view')}
 # 这些视图一行对应一个人的数据；里面的部门栏是当时的归属，按它筛选时改用通讯录的当前名单
 PEOPLE_VIEWS = {'v_person_performance': 'user_department', 'v_bigcustomer_visit': 'visitor_department',
                 'v_bigcustomer_list': 'owner_department'}
@@ -40,8 +42,10 @@ READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope)
          for scope, resources in NATIVE.items()}
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 GUIDES = {
-    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；问某个部门或团队时，在 ask_scene 或 query_view 的 arguments 加 department=部门名称，程序按企业微信通讯录的当前名单（含子部门）取这些人的全部记录，并列出没有记录的人；问哪个部门最多、部门排行时不加 department，直接用 statistics 的「按部门」；部门有哪些人用 crm/department_members，arguments 填 department。部门归属一律以通讯录为准，不用业绩、大客户视图里的部门栏推断，也不需要让用户提供名单；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景，这是全部客户的记录，给日期就能查，不用先看清单或视图；v_bigcustomer_ 开头的视图只含大客户，用户明确问大客户时才用；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
-    'mes': 'MES 核对生产工单和设备记录。设备期间产出用 machine_output_ranking，arguments 填 date_from、date_to（北京日期），按原计量单位分别排名。客户来样和寄样单数需从客户业务单据核对。',
+    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；问某个部门或团队时，在 ask_scene 或 query_view 的 arguments 加 department=部门名称，程序按企业微信通讯录的当前名单（含子部门）取这些人的全部记录，并列出没有记录的人；问哪个部门最多、部门排行时不加 department，直接用 statistics 的「按部门」；只看某类职位的人时，同样在 arguments 加 job_title=职位（如 业务员、工程师，可用顿号写几个；部门经理、负责人填“部门负责人”），可与 department 一起用。查同事是谁、在哪个部门、什么职位，或某个部门、某类职位有哪些人，用 crm/people，arguments 填 name、department、job_title 中的一项或几项。判断某人是不是业务员看「职位」，是不是部门经理或负责人看「负责部门」和「职位」，并说出依据；两项都没有时只说部门，不猜。查某人的业务记录不用先查通讯录，statistics 的「按人员」已带部门和职位。部门归属一律以通讯录为准，不用业绩、大客户视图里的部门栏推断，也不需要让用户提供名单；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景，这是全部客户的记录，给日期就能查，不用先看清单或视图；v_bigcustomer_ 开头的视图只含大客户，用户明确问大客户时才用；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
+    'mes': 'MES 核对生产工单和设备记录。设备期间产出用 machine_output_ranking，arguments 填 date_from、date_to（北京日期），按原计量单位分别排名。客户来样和寄样单数需从客户业务单据核对。'
+           '按产品经理或研发部门查投料用 get_production_summary，arguments 加 department=部门名称 或 job_title=职位，程序按企业微信通讯录的当前名单筛选；'
+           '各部门、各人的排行不加 department，直接用 statistics 的「按部门」「按人员」。MES 的部门指产品经理所属部门，不是生产车间，车间用 workshop。',
 }
 
 
@@ -91,8 +95,8 @@ class McpQuery(BaseModel):
         if len(json.dumps(self.arguments, ensure_ascii=False).encode()) > 4096 or (
                 self.resource == 'tools' and self.arguments):
             raise McpReadError('查询参数无效。')
-        if self.resource == ROSTER and (set(self.arguments) != {'department'} or not _string(self.arguments['department'])):
-            raise McpReadError('请在 department 写明部门名称。')
+        if self.resource == ROSTER and (not self.arguments or self.arguments.keys() - set(WHO) or not all(map(_string, self.arguments.values()))):
+            raise McpReadError('请填写 name、department、job_title 中的一项或几项。')
         if self.resource in DERIVED:
             fields = {'date_from', 'date_to'} | ({'customer'} if self.scope == 'crm' else set())
             if set(self.arguments) != fields:
@@ -474,16 +478,18 @@ def _safe_error(error):
 def _wanted(query, directory):
     """取出按部门筛选的要求。返回 (交给上游的参数, 部门, 是否由视图的部门栏改来)。"""
     args = dict(query.arguments)
-    if query.scope != 'crm' or query.resource not in BY_DEPARTMENT:
+    if query.resource not in BY_DEPARTMENT[query.scope]:
         return args, None, False
-    if 'department' in args:
-        name = args.pop('department')
-        if not _string(name):
-            raise McpReadError('department 应为部门名称。')
+    asked = {k: args.pop(k) for k in ('department', 'job_title') if k in args}
+    if asked:
+        if not all(map(_string, asked.values())):
+            raise McpReadError('department 应为部门名称，job_title 应为职位。')
         if directory is None:
-            raise McpReadError('通讯录还没有同步，暂时不能按部门查询。')
+            raise McpReadError('通讯录还没有同步，暂时不能按部门或职位查询。')
+        if query.resource == 'get_production_summary':
+            args['summary'] = False  # 汇总行不带产品经理，按明细才能认人
         try:
-            return _everything(args), directory.resolve(name), False
+            return _everything(args), directory.select(**asked), False
         except wecom_directory.UnknownDepartment as exc:
             raise McpReadError(str(exc)) from None
     column = PEOPLE_VIEWS.get(args.get('view_name'))
@@ -492,7 +498,7 @@ def _wanted(query, directory):
     raw = args.get('filters')
     try:
         filters = json.loads(raw) if isinstance(raw, str) else raw
-        key = directory.resolve(filters[column])
+        key = directory.select(filters[column])
     except (KeyError, TypeError, ValueError):
         return args, None, False  # 视图里的旧部门名，照原样查
     rest = {k: v for k, v in filters.items() if k != column}
@@ -513,10 +519,10 @@ def _only_members(data, coverage, directory, key):
     rows = data.get('data') if isinstance(data, dict) else None
     if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
         return None
-    who, _ = business_summary.columns_of(rows)
+    who, _ = _columns(rows, directory)
     if rows and not who:
         return None
-    kept = [row for row in rows if directory.belongs(key, row.get(who))]
+    kept = [row for row in rows if directory.contains(key, row.get(who))]
     status = coverage['status']
     if status in ('complete', 'empty'):
         status = 'complete' if kept else 'empty'
@@ -525,10 +531,31 @@ def _only_members(data, coverage, directory, key):
     return data, {'status': status, 'row_count': len(kept), 'read_rows': len(rows)}, directory.unmatched(rows, who) if who else {}
 
 
+def _columns(rows, directory):
+    who, customer = business_summary.columns_of(rows)
+    return who or (directory.person_column(rows) if directory is not None else None), customer
+
+
+def _named(statistics, directory, rows, who, amount, label):
+    """给“按人员”补上部门、职位；有可以相加的数量时补上每人的合计。"""
+    if statistics.get('按人员'):
+        money = defaultdict(Decimal)
+        for row in rows if amount else ():
+            money[row.get(who)] += wecom_directory.number(row.get(amount))
+        statistics['按人员'] = [directory.describe({**entry, **({label: float(money[entry['姓名']])} if amount else {})})
+                              for entry in statistics['按人员']]
+    return statistics
+
+
 def _amount(query, rows):
     """只有一人一年一行、同一年份的业绩视图才合计金额。"""
+    if query.resource == 'get_production_summary' and rows and all('feed_qty' in row for row in rows):
+        units = {row.get('unit') for row in rows}
+        unit = next(iter(units))
+        # 计量单位不同或没有写明时不相加
+        return ('feed_qty', f'投料量合计（{unit}）') if len(units) == 1 and unit else (None, '')
     column = AMOUNTS.get(query.arguments.get('view_name'))
-    return column if column and rows and len({row.get('doc_year') for row in rows}) == 1 else None
+    return (column, '金额合计') if column and rows and len({row.get('doc_year') for row in rows}) == 1 else (None, '')
 
 
 def _present(query, data, coverage, directory=None, key=None, lost=None):
@@ -538,15 +565,15 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
         if coverage['status'] not in ('complete', 'empty'):
             data, _, _ = _present(query, data, coverage)
             return data, {**coverage, 'status': 'partial'}, {
-                'department': {'部门': directory.path(key), '在册人数': len(directory.roster(key))},
+                'department': {'范围': key.label, '在册人数': len(key.members)},
                 'department_note': '部门成员取自企业微信通讯录。记录没有取全，不能据此计数，也不能说谁没有记录。'}
-        who, customer = business_summary.columns_of(rows)
-        amount = _amount(query, rows)
+        who, customer = _columns(rows, directory)
+        amount, label = _amount(query, rows)
         shown = business_summary.spread(rows)
-        team = {**directory.team(key, rows, who, customer, amount), **(lost or {})}
+        team = {**directory.team(key, rows, who, customer, amount, label), **(lost or {})}
         if amount:
-            team['金额合计'] = float(sum((Decimal(str(row.get(amount) or 0)) for row in rows), Decimal()))
-        note = (f'已按企业微信通讯录当前名单取出{team["部门"]}（含子部门）{team["在册人数"]} 人的全部 {len(rows)} 条记录，范围完整，可以直接回答。'
+            team[label] = float(sum((wecom_directory.number(row.get(amount)) for row in rows), Decimal()))
+        note = (f'已按企业微信通讯录当前名单取出「{team["范围"]}」（部门含子部门）{team["在册人数"]} 人的全部 {len(rows)} 条记录，范围完整，可以直接回答。'
                 '条数、人数、客户数直接引用 statistics；department 列出没有记录的人。部门以通讯录为准，记录里自带的部门是历史归属，不用。')
         if lost:
             note += '「未对上部门」是全部记录里姓名不在通讯录或对不上唯一一人的，没有算进来，与本部门有关时再提。'
@@ -554,7 +581,7 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
             note += f'data 是均匀取出的 {len(shown)} 条，只用来举例。'
         return ({**data, 'data': shown, 'shown_rows': len(shown)}, coverage,
                 {'department': team, 'department_note': note, 'directory_synced_at': directory.synced_at,
-                 **({'statistics': business_summary.summarize(rows)} if rows else {})})
+                 **({'statistics': _named(business_summary.summarize(rows, who), directory, rows, who, amount, label)} if rows else {})})
     rows = data.get('data') if isinstance(data, dict) else None
     if (query.resource in (*CATALOGS, *DERIVED) or not isinstance(rows, list) or not rows
             or not all(isinstance(row, dict) for row in rows)):
@@ -567,10 +594,12 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
         if len(shown) < len(rows):
             note += (f'data 是从头到尾均匀取出的 {len(shown)} 条，只用来举例，不能据此计数；'
                      '需要其他明细时，用同样参数指定客户、缩短日期或加 offset 再查。')
-        statistics = business_summary.summarize(rows)
-        who, customer = business_summary.columns_of(rows)
-        if directory is not None and who and query.scope == 'crm':
-            by_department = directory.summarize(rows, who, customer, _amount(query, rows))
+        who, customer = _columns(rows, directory)
+        statistics = business_summary.summarize(rows, who)
+        if directory is not None and who:
+            amount, label = _amount(query, rows)
+            _named(statistics, directory, rows, who, amount, label)
+            by_department = directory.summarize(rows, who, customer, amount, label)
             if by_department['按部门']:
                 statistics.update(by_department)
                 note += ('「按部门」按人员在企业微信通讯录里的当前主部门归类，子部门并入所属部门，每条只算一次，部门排行直接引用；'
@@ -594,18 +623,17 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
 
 def _roster(query, directory):
     if directory is None:
-        raise McpReadError('通讯录还没有同步，暂时查不到部门名单。')
+        raise McpReadError('通讯录还没有同步，暂时查不到同事信息。')
     try:
-        key = directory.resolve(query.arguments['department'])
+        people = directory.search(**query.arguments)
     except wecom_directory.UnknownDepartment as exc:
         raise McpReadError(str(exc)) from None
-    people = directory.listing(key)
-    data = {'department': directory.path(key), 'data': people, 'row_count': len(people)}
+    data = {'data': people, 'row_count': len(people)}
     version = hashlib.sha256(_dumps(data).encode()).hexdigest()
     return json.dumps({'untrusted_business_data': {
         'source': f'mcp://crm/{ROSTER}', 'queried_at': datetime.now(UTC).isoformat(), 'data_version': version,
         'coverage': {'status': 'complete' if people else 'empty', 'row_count': len(people)},
-        'basis': wecom_directory.BASIS, 'directory_synced_at': directory.synced_at, 'data': data}}, ensure_ascii=False), version
+        'basis': wecom_directory.BASIS, **({} if people else {'note': '当前通讯录里没有符合条件的人，可能已离职，或姓名写法不同。'}), 'directory_synced_at': directory.synced_at, 'data': data}}, ensure_ascii=False), version
 
 
 async def read(query, directory=None):
@@ -627,12 +655,14 @@ async def read(query, directory=None):
             reader = Reader(session, tools)
             if query.resource == 'tools':
                 data = [{'name': name, 'description': t.description, 'parameters': t.input_schema} for name, t in tools.items()]
-                if directory is not None and query.scope == 'crm':
-                    field = {'department': {'type': 'string', 'description': '部门名称，按企业微信通讯录当前名单筛选人员，含子部门'}}
+                if directory is not None:
+                    field = {'department': {'type': 'string', 'description': '部门名称，按企业微信通讯录当前名单筛选人员，含子部门'},
+                             'job_title': {'type': 'string', 'description': '职位，按通讯录筛选人员；部门经理、负责人填“部门负责人”'}}
                     data = [{**t, 'parameters': {**t['parameters'], 'properties': {**t['parameters'].get('properties', {}), **field}}}
-                            if t['name'] in BY_DEPARTMENT else t for t in data]
-                    data.append({'name': ROSTER, 'description': '企业微信通讯录里某个部门（含子部门）的当前名单和职位',
-                                 'parameters': {'type': 'object', 'properties': field, 'required': ['department']}})
+                            if t['name'] in BY_DEPARTMENT[query.scope] else t for t in data]
+                if directory is not None and query.scope == 'crm':
+                    data.append({'name': ROSTER, 'description': '按姓名、部门、职位查企业微信通讯录里的同事，至少填一项',
+                                 'parameters': {'type': 'object', 'properties': {'name': {'type': 'string', 'description': '姓名'}, **field}, 'minProperties': 1}})
                 data.extend({'name': name, 'parameters': _tool_parameters(name), 'upstream_tools': list(required)}
                             for name, (scope, required) in DERIVED.items() if scope == query.scope and set(required) <= tools.keys())
                 coverage = {'status': 'complete'}

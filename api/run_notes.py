@@ -8,7 +8,7 @@ from api.answer_check import _parsed
 CATALOGS = ('tools', 'list_scenes', 'list_views', 'describe_view')
 PLACES = {'crm': 'CRM', 'mes': 'MES', 'airesults': 'AI成果共享'}
 KINDS = {'v_person_performance': '业绩数据', 'sample_counts': '来样和寄样记录', 'machine_output_ranking': '设备产出记录',
-         'get_account_profile': '客户资料', 'get_customer_orders': '订单记录', 'department_members': '通讯录名单'}
+         'get_account_profile': '客户资料', 'get_customer_orders': '订单记录', 'people': '通讯录资料'}
 
 
 def _period(arguments):
@@ -48,7 +48,7 @@ def before(arguments, again=False):
     if not isinstance(arguments, dict) or arguments.get('resource') in CATALOGS:
         return ''
     inner, kind = _kind(arguments)
-    who = next((str(inner[key]).strip() for key in ('keyword', 'customer', 'customer_name', 'department') if isinstance(inner.get(key), str) and 0 < len(inner[key].strip()) <= 20), '')
+    who = next((str(inner[key]).strip() for key in ('keyword', 'customer', 'customer_name', 'name', 'department', 'job_title') if isinstance(inner.get(key), str) and 0 < len(inner[key].strip()) <= 20), '')
     scope = who + (' ' if who and _period(inner) else '') + _period(inner)
     return ('我再查一下' if again else '我先查一下') + (f'{scope}的{kind}。' if scope else f'{kind}。')
 

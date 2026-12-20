@@ -218,6 +218,8 @@ def _member(row: dict[str, Any]) -> dict[str, Any]:
     return {"userid": str(row["userid"]), "name": str(row.get("name") or row["userid"]).strip() or str(row["userid"]),
             "department_ids": departments, "main_department_id": int(main) if main else (departments[0] if departments else None),
             "job_title": str(row.get("position") or "").strip()[:100] or None,
+            # 与 department 一一对应，1 表示是该部门负责人；接口不返回时为空。
+            "leader_department_ids": [d for d, lead in zip(departments, row.get("is_leader_in_dept") or []) if str(lead) == "1"],
             # 1 已激活，2 已禁用，4 未激活，5 退出企业；接口不返回时按在职处理。
             "active": int(row.get("status") or 1) not in (2, 5)}
 
@@ -363,8 +365,8 @@ class DirectoryStore:
                 taken.add((parent, name.lower()))
                 db.execute("INSERT INTO organization_departments (id,name,parent_id,wecom_id) VALUES (%s,%s,%s,%s)", (department_key(row["id"]), name, parent, row["id"]))
             db.execute("DELETE FROM wecom_members")
-            db.cursor().executemany("INSERT INTO wecom_members (userid,name,department_ids,main_department_id,job_title) VALUES (%s,%s,%s,%s,%s)",
-                                    [(m["userid"], m["name"][:100], m["department_ids"], m["main_department_id"], m["job_title"]) for m in members])
+            db.cursor().executemany("INSERT INTO wecom_members (userid,name,department_ids,main_department_id,job_title,leader_department_ids) VALUES (%s,%s,%s,%s,%s,%s)",
+                                    [(m["userid"], m["name"][:100], m["department_ids"], m["main_department_id"], m["job_title"], m["leader_department_ids"]) for m in members])
             db.execute("UPDATE identity_users SET department=NULL WHERE wecom_userid IS NULL AND department IS NOT NULL")
             restored = 0
             for account_id, userid, _, is_active, disabled_at in bound:
@@ -462,8 +464,8 @@ class DirectoryStore:
                 db.execute("INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches, wecom_userid, source, avatar_id) VALUES (%s,%s,%s,NULL,%s,%s,1,1,%s,0,false,%s,%s,'wecom',%s)",
                            (account_id, username, member["name"][:100], salt, _hash_password(secrets.token_urlsafe(32), salt), _now(), [], userid, wecom_avatar(userid)))
                 if listed is None:
-                    db.execute("INSERT INTO wecom_members (userid,name,department_ids,main_department_id,job_title) VALUES (%s,%s,%s,%s,%s) ON CONFLICT (userid) DO NOTHING",
-                               (userid, member["name"][:100], member["department_ids"], member["main_department_id"], member["job_title"]))
+                    db.execute("INSERT INTO wecom_members (userid,name,department_ids,main_department_id,job_title,leader_department_ids) VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (userid) DO NOTHING",
+                               (userid, member["name"][:100], member["department_ids"], member["main_department_id"], member["job_title"], member["leader_department_ids"]))
                 self._place(db, account_id, member)
                 # 新成员默认只有 AI成果共享 的提报人权限，其余由管理员另外授予（2026-12-15 确认）。
                 db.execute("INSERT INTO identity_user_scopes (user_id, scope_id, access_level) VALUES (%s, 'airesults', 2)", (account_id,))

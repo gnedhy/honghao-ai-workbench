@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from api import business_tools, directory, mcp_business as mcp, run_notes
+from api import airesults_reads, business_tools, directory, mcp_business as mcp, run_notes
 from api.postgres import transaction
 from tests.test_business_tools import business  # noqa: F401
 from tests.test_mcp_business import bind, page, visit_source
@@ -44,7 +44,7 @@ def test_department_visits_follow_the_synced_roster(monkeypatch, listed):
     assert all('department' not in args for _, args in calls)
     assert found['coverage']['status'] == 'complete' and found['statistics']['总条数'] == 5
     assert {p['姓名']: p['条数'] for p in found['statistics']['按人员']} == {'员工甲': 3, '员工乙': 1, '员工丙(一部工程师)': 1}
-    assert team['部门'] == '营销中心 / 销售一部' and team['在册人数'] == 5
+    assert team['范围'] == '营销中心 / 销售一部' and team['在册人数'] == 5
     assert team['没有记录的人'] == ['员工己'] and team['同名无法区分'] == ['同名者']
     assert team['兼属人员'] == [{'姓名': '员工丙', '主部门': '营销中心 / 工程部'}]
     assert {g['部门']: g['条数'] for g in team['按下级部门']} == {'销售一部': 4, '甲区': 1}
@@ -77,6 +77,86 @@ def test_old_department_in_a_view_is_replaced_by_the_roster(monkeypatch, listed)
     # 通讯录里没有的旧名字照原样查
     read(listed, 'query_view', view_name='v_person_performance', filters='{"user_department": "旧部门"}')
     assert json.loads(calls[-1][1]['filters']) == {'user_department': '旧部门'}
+
+
+STAFF = [('员工甲', [10], 10, '销售一部经理', [10]), ('员工乙', [11], 11, '业务员', []), ('员工丙', [10, 14], 14, '技术工程师', []),
+         ('员工丁', [12], 12, '客户经理', []), ('员工戊', [12], 12, None, [12]), ('员工己', [13], 13, '外贸业务员', [])]
+
+
+def test_people_are_found_by_name_title_and_leadership():
+    staff = directory.Directory(TREE, STAFF)
+    assert read(staff, 'people', name='员工甲')['data']['data'] == [
+        {'姓名': '员工甲', '部门': '营销中心 / 销售一部', '职位': '销售一部经理', '负责部门': ['营销中心 / 销售一部']}]
+    assert read(staff, 'people', name='员工丙')['data']['data'][0]['兼属部门'] == ['营销中心 / 销售一部']
+
+    def names(**args):
+        return [p['姓名'] for p in read(staff, 'people', **args)['data']['data']]
+    assert names(job_title='业务员') == ['员工乙', '员工己'] and names(job_title='业务员', department='销售一部') == ['员工乙']
+    assert names(job_title='业务员、工程师') == ['员工乙', '员工丙', '员工己']
+    # 「客户经理」不是部门经理；没填职位的负责人也要认出来
+    assert names(job_title='部门经理') == ['员工甲', '员工戊'] and names(job_title='部门负责人', department='销售二部') == ['员工戊']
+    nobody = read(staff, 'people', name='查无此人')
+    assert nobody['coverage']['status'] == 'empty' and '可能已离职' in nobody['note']
+    with pytest.raises(mcp.McpReadError, match='现有职位：.*客户经理'):
+        read(staff, 'people', job_title='飞行员')
+    with pytest.raises(mcp.McpReadError, match='还没有同步到职位'):
+        read(directory.Directory(TREE, PEOPLE), 'people', job_title='业务员')
+    with pytest.raises(mcp.McpReadError, match='至少|一项'):
+        read(staff, 'people')
+
+
+def test_leaders_fall_back_to_titles_without_the_mark():
+    staff = directory.Directory(TREE, [(*row[:4], []) for row in STAFF])
+    assert [m.name for m in staff.titled('部门经理')] == ['员工甲']
+
+
+def test_visits_by_title_and_person_details(monkeypatch):
+    staff = directory.Directory(TREE, STAFF)
+    rows = [visit('员工甲', d) for d in (7, 8, 9)] + [visit('员工乙', d) for d in (7, 8, 9, 10)] + [visit('员工丁', d) for d in (7, 8, 9)]
+    bind(monkeypatch, 'crm', SCENE, visit_source(rows))
+    people = {p['姓名']: p for p in read(staff, 'ask_scene', **WEEK)['statistics']['按人员']}
+    assert people['员工甲']['负责部门'] == ['营销中心 / 销售一部'] and people['员工乙']['职位'] == '业务员'
+    found = read(staff, 'ask_scene', **WEEK, job_title='业务员')
+    assert found['department'] == {'范围': '业务员', '在册人数': 2, '没有记录的人': ['员工己']} and found['statistics']['总条数'] == 4
+    assert read(staff, 'ask_scene', **WEEK, job_title='部门负责人', department='销售一部')['statistics']['总条数'] == 3
+
+
+def test_production_follows_the_same_roster(monkeypatch):
+    staff = directory.Directory(TREE, STAFF)
+    rows = [{'mo_no': f'M{i}', 'item_no': 'P1', 'workshop': '一车间', 'product_manager': who, 'product_department': '旧部门', 'feed_qty': 10.5, 'unit': 'KG'}
+            for i, who in enumerate(['员工甲'] * 6 + ['员工丁'] * 5)]
+    calls = bind(monkeypatch, 'mes', {'get_production_summary': ('date_from', 'date_to', 'summary', 'limit'), 'get_warehouse_efficiency': ('kind', 'limit')},
+                 lambda name, _: page(rows if name == 'get_production_summary' else [{'mo_no': f'M{i}', 'picker': '员工乙'} for i in range(12)]))
+
+    def ask(resource, **args):
+        return json.loads(asyncio.run(mcp.read(mcp.McpQuery(scope='mes', resource=resource, arguments=args), staff))[0])['untrusted_business_data']
+    period = {'date_from': '2026-12-07', 'date_to': '2026-12-13'}
+    stats = ask('get_production_summary', **period)['statistics']
+    assert [(g['部门'], g['投料量合计（KG）']) for g in stats['按部门']] == [('销售一部', 63.0), ('销售二部', 52.5)]
+    assert stats['按人员'][0]['姓名'] == '员工甲' and stats['按人员'][0]['投料量合计（KG）'] == 63.0
+    found = ask('get_production_summary', **period, department='销售二部', summary=True)
+    assert calls[-1][1]['summary'] is False and found['statistics']['总条数'] == 5 and found['department']['投料量合计（KG）'] == 52.5
+    # 栏名没约定过的人员栏按内容认出来
+    assert ask('get_warehouse_efficiency', kind='pick')['statistics']['按部门'][0]['部门'] == '销售一部'
+    rows[0]['unit'] = 'L'
+    assert '投料量合计（KG）' not in ask('get_production_summary', **period)['statistics']['按部门'][0], '单位不同不能相加'
+
+
+def test_shared_cases_follow_where_the_owner_is_now():
+    staff = directory.Directory(TREE, STAFF)
+
+    class Store:
+        def cases(self, _):
+            def case(owner, department):
+                return {'id': owner, 'period_id': '2026-11', 'owner_name': owner, 'department': department, 'department_path': f'合成公司 / 营销中心 / {department}'}
+            return {'periods': [], 'items': [case('员工甲', '销售二部'), case('员工丁', '销售二部'), case('离职员工', '销售二部')]}
+
+    def owners(department, listed=staff):
+        return {row['owner_name']: row.get('owner_current_department') for row in airesults_reads._cases(
+            Store(), {}, airesults_reads.Query(scope='airesults', resource='cases', department=department), listed)[1]['items']}
+    assert owners('销售二部') == {'员工丁': None, '离职员工': None}
+    assert owners('销售1部') == {'员工甲': '营销中心 / 销售一部'}
+    assert len(owners('二部')) == 3 and len(owners('销售二部', None)) == 3, '简称不唯一或没有通讯录时照原来的方式'
 
 
 def test_unclear_department_names_are_explained(monkeypatch, listed):
@@ -115,8 +195,8 @@ def test_chat_reads_the_latest_synced_members(business, monkeypatch):
 
     def ask(call):
         return business_tools.execute(CodexRuntime(settings), run, {'mcp_tools': True, 'model': 'deepseek-flash'}, 'business_query',
-                                      {'scope': 'crm', 'resource': 'department_members', **call}, time.monotonic() + 30)
-    assert ask({'arguments': {'department': '销售一部'}}) == (False, '通讯录还没有同步，暂时查不到部门名单。')
+                                      {'scope': 'crm', 'resource': 'people', **call}, time.monotonic() + 30)
+    assert ask({'arguments': {'department': '销售一部'}}) == (False, '通讯录还没有同步，暂时查不到同事信息。')
     with transaction(settings.database_url, write=True) as db:
         for key, name, parent in TREE:
             db.execute('INSERT INTO organization_departments(id,name,parent_id,wecom_id) VALUES(%s,%s,%s,%s)', (f'w{key}', name, parent and f'w{parent}', key))

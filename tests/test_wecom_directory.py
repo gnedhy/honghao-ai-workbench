@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from api import wecom
 from api.identity import IdentityStore
 from api.main import create_app
+from api.postgres import transaction
 from api.settings import Settings
 from tests.helpers import TEST_ADMIN_PASSWORD, authenticated_client
 
@@ -20,7 +21,7 @@ class FakeWeCom:
         ]
         self.users = {
             "deng": {"userid": "deng", "name": "邓楚羿", "department": [1], "main_department": 1, "status": 1},
-            "xiao@hh": {"userid": "xiao@hh", "name": "肖聪", "department": [3, 2], "main_department": 3, "position": " 配方工程师 ", "status": 1},
+            "xiao@hh": {"userid": "xiao@hh", "name": "肖聪", "department": [3, 2], "main_department": 3, "position": " 配方工程师 ", "is_leader_in_dept": [1, 0], "status": 1},
             "zhang": {"userid": "zhang", "name": "张晓英", "department": [2], "main_department": 2, "status": 1},
         }
         self.codes = {}
@@ -90,6 +91,8 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
         assert {m["userid"]: m["department"] for m in status["members"]}["xiao@hh"] == "宏昊化工 / 研发部 / 配方组"
         # 职位跟着同步；没填的为空。
         assert {m["userid"]: m["job_title"] for m in status["members"]} == {"xiao@hh": "配方工程师", "deng": None, "zhang": None}
+        with transaction(settings.database_url) as db:
+            assert dict(db.execute("SELECT userid,leader_department_ids FROM wecom_members").fetchall()) == {"xiao@hh": [3], "deng": [], "zhang": []}
         assert status["suggestions"] == {legacy["id"]: ["xiao@hh"]}
         departments = client.get("/api/departments").json()
         assert [d["name"] for d in departments] == ["宏昊化工", "研发部", "配方组"]  # 旧的手工部门被替换

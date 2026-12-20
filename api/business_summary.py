@@ -10,7 +10,7 @@ SHOW_CHARS = 8000     # 有统计时，随附明细的体积
 PEOPLE = 100
 CUSTOMERS = 20
 DAYS = 62             # 日期再多就按月统计
-PERSON = ('用户·姓名', '业务员', '业务员姓名', 'sales_owner', 'owner_name', 'visitor_name', 'salesman')
+PERSON = ('用户·姓名', '业务员', '业务员姓名', 'sales_owner', 'owner_name', 'visitor_name', 'salesman', 'product_manager')
 CUSTOMER = ('客户名称', 'customer_name')
 
 
@@ -42,7 +42,7 @@ def columns_of(rows):
             next((key for key in columns if key.split('·')[-1] in CUSTOMER), None))
 
 
-def summarize(rows):
+def summarize(rows, person=None):
     """只做计数。金额可能跨币种，或订单头金额在明细行里重复，所以不在这里合计。"""
     columns = list(dict.fromkeys(key for row in rows for key in row))
     values = {key: [row.get(key) for row in rows] for key in columns}
@@ -51,7 +51,8 @@ def summarize(rows):
         found = [_day(value) for value in values[key]]
         if any(found) and all(day or not _filled(value) for day, value in zip(found, values[key])):
             days[key] = found
-    person, customer = columns_of(rows)
+    known, customer = columns_of(rows)
+    person = person or known
     first_day = next(iter(days), None)
     result = {'总条数': len(rows), '各栏已填条数': {key: sum(map(_filled, values[key])) for key in columns}}
     if customer:

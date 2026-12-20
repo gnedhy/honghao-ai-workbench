@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天里可以按姓名、部门、职位查通讯录里的同事，按职位筛选业务记录；通讯录同步带上部门负责人标记，用来判断谁负责哪个部门。MES 投料和 AI成果共享案例也用同一份名单认人。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "api/directory.py",
+    "api/mcp_business.py",
+    "api/run_notes.py",
+    "api/wecom.py",
+    "api/migrations/postgresql/0064_member_leaders.sql",
+    "api/business_summary.py",
+    "api/business_tools.py",
+    "api/airesults_reads.py"
+  ],
+  "consumers": [
+    "api/codex_runtime.py"
+  ],
+  "permissions": "不改变权限；各来源仍按各自的权限查询。查同事仍只有能查 CRM 的账号可以用，只给姓名、部门、职位和负责的部门；AI成果共享里不给职位。",
+  "data": "通讯录成员表加一个负责部门字段，下次同步时写入，不动其他数据。",
+  "lifecycle": "每次查询读取最近一次同步的名单。",
+  "exits": "职位对不上时列出现有职位；还没同步职位时说明原因。",
+  "compatibility": "原有查询参数不变；旧版程序可以继续使用新表。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_directory.py::test_people_are_found_by_name_title_and_leadership",
+      "tests/test_directory.py::test_visits_by_title_and_person_details",
+      "tests/test_directory.py::test_production_follows_the_same_roster",
+      "tests/test_directory.py::test_shared_cases_follow_where_the_owner_is_now",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}
