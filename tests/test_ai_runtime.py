@@ -1436,6 +1436,66 @@ def test_chat_survives_a_refused_model_request(controlled, monkeypatch, case):
         server.shutdown(); server.server_close()
 
 
+@pytest.mark.parametrize('case', ['failed', 'unknown', 'ended', 'lost', 'wander'])
+def test_chat_still_answers_when_a_step_breaks_or_keeps_looking(controlled, monkeypatch, caplog, case):
+    """资料已经查到：中途出错就用它补答，并在日志里写明原因；不再思考后一直查，就停下来回答。"""
+    settings, client, users, config = controlled
+    monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
+    first = submit(client, mode='chat', content='上周示例部门的业务员拜访情况如何')
+    run = client.post(endpoint(first), json={}).json()
+    with runtime.connect(settings.database_url) as db:
+        choice = db.execute('SELECT model_config_snapshot FROM task_runs WHERE id=%s', (run['id'],)).fetchone()[0]
+    run.update(owner_id=users[0]['id'], proxy_failure=None, model_config_snapshot={**choice, 'selected_effort': 'auto', 'effort': 'high'}, thinking_over=case == 'wander')
+    config.update(business_tools=True, effort='high')
+    sent = []
+    def line(event): return ('data: ' + json.dumps(event) + '\n\n').encode()
+    class Provider:
+        sock = None
+        def __init__(self, *args, **kwargs): pass
+        def connect(self): pass
+        def close(self): pass
+        def request(self, method, path, body, headers): sent.append(json.loads(body))
+        def getresponse(self):
+            final = not sent[-1]['tools']
+            def events():
+                yield line({'type': 'response.created', 'response': {}})
+                if not final:
+                    if case == 'failed': yield line({'type': 'response.failed', 'response': {'error': {'code': 'server_error'}}}); return
+                    if case == 'ended': return
+                    if case == 'lost': raise ConnectionResetError('synthetic')
+                    yield line({'type': 'response.output_item.done', 'item': {'type': 'function_call', 'call_id': f'c{len(sent)}', 'arguments': '{}',
+                                                                              'name': 'made_up' if case == 'unknown' else 'business_query'}})
+                else:
+                    yield line({'type': 'response.output_text.delta', 'delta': '上周共拜访 34 次。'})
+                yield line({'type': 'response.completed', 'response': {'usage': {'input_tokens': 5, 'output_tokens': 5, 'total_tokens': 10}}})
+            stream = events()
+            return type('Answer', (), {'status': 200, 'readline': lambda self, size=0: next(stream, b'')})()
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
+    server = ORIGINAL_PROXY(runtime.CodexRuntime(settings), run, config, 'private-token', 'synthetic-key')
+    found = json.dumps({'untrusted_business_data': {'source': 'mcp://crm/ask_scene', 'coverage': {'status': 'complete'}, 'data': {'data': [{'用户·姓名': '甲'}] * 34},
+                        'statistics': {'总条数': 34, '人数': 1, '按人员': [{'姓名': '甲', '条数': 34}]}}}, ensure_ascii=False)
+    def step(name): return [{'type': 'function_call', 'name': 'business_query', 'call_id': name, 'arguments': '{}'}, {'type': 'function_call_output', 'call_id': name, 'output': found}]
+    items = [{'role': 'user', 'content': '上周示例部门的业务员拜访情况如何'}, *step('b1')]
+    def ask():
+        with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
+            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': items, 'tools': [{'type': 'function', 'name': 'business_query', 'parameters': {}}]}),
+                               {'Authorization': 'Bearer private-token'})
+            text = connection.getresponse().read().decode()
+        return ''.join(json.loads(l[5:]).get('delta', '') for l in text.splitlines() if l.startswith('data:') and 'output_text.delta' in l)
+    try:
+        shown = ask()
+        if case == 'wander':
+            assert shown == '', '还能补查'
+            items += step('b2'); shown = ask()
+        assert shown == '上周共拜访 34 次。' and run['proxy_failure'] is None and len(sent) == 2
+        assert sent[-1]['tool_choice'] == 'none' and sent[-1]['input'][-1]['content'] == runtime.answer_deadline.ENOUGH
+        assert items[-1] in sent[-1]['input'], '已查到的数据没有带上'
+        reason = {'failed': 'upstream response.failed server_error', 'unknown': 'unknown tool', 'ended': 'stream ended early', 'lost': 'ConnectionResetError'}.get(case)
+        assert ('Model answer restarted' in caplog.text) is (case != 'wander') and (reason or '') in caplog.text
+    finally:
+        server.shutdown(); server.server_close()
+
+
 def test_program_files_are_fully_verified_once_before_each_run(controlled, monkeypatch):
     _, client, _, config = controlled
     calls = []
