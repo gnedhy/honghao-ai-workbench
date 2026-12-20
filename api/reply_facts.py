@@ -436,24 +436,32 @@ def tidy(text):
     return '\n\n'.join(part for part in (head, tail) if part) + '\n\n' + opening + '\n' + '\n'.join(lines) + '\n```'
 
 
+def _retold_value(value, old, new):
+    if isinstance(value, dict):
+        return {key: _retold_value(item, old, new) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_retold_value(item, old, new) for item in value]
+    return new if value == old else value
+
+
+PIECES = 40
+
+
 def _retold(lines, old, new):
-    """把数据流里的整段回答换成整理后的文字。"""
-    def swap(value):
-        if isinstance(value, dict):
-            return {key: swap(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [swap(item) for item in value]
-        return new if value == old else value
+    """把数据流里的整段回答换成整理后的文字，并分成几十段交出去：仍是逐步显示，但不必照几百个小段重放。"""
     sent = False
     for line in lines:
         event = _event(line)
         if not event:
-            yield line
+            if not line.startswith(b'event:'):
+                yield line
         elif event.get('type') != 'response.output_text.delta':
-            yield b'data: ' + json.dumps(swap(event), ensure_ascii=False).encode() + b'\n'
+            yield b'data: ' + json.dumps(_retold_value(event, old, new), ensure_ascii=False).encode() + b'\n'
         elif not sent:
             sent = True
-            yield b'data: ' + json.dumps({**event, 'delta': new}, ensure_ascii=False).encode() + b'\n'
+            size = max(1, len(new) // PIECES + 1)
+            for start in range(0, len(new), size):
+                yield b'data: ' + json.dumps({**event, 'delta': new[start:start + size]}, ensure_ascii=False).encode() + b'\n\n'
 
 
 def _length(cells):
@@ -617,7 +625,7 @@ def _compose(ask, body, rules, note, write, check, talk, source):
         if not text:
             return None
         neat = tidy(text)
-        lines, text = list(_retold(lines, text, neat)) if neat != text else lines, neat
+        lines, text = list(_retold(lines, text, neat)), neat
         certain = problems(source, facts, text)
         late = attempt and quick and time.monotonic() - began > PATIENCE
         if attempt == 2 or late and not certain:

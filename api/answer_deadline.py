@@ -17,19 +17,25 @@ def _answering(line):
     return kind in ENDED or kind.startswith(WRITING) or (event.get('item') or {}).get('type') in ('message', 'function_call')
 
 
-def stream(send, body, deadline, restart, hurry):
-    """send(请求) 逐行给出数据流。hurry() 通知用户；restart() 放弃正在进行的请求。"""
+def stream(send, body, deadline, restart, hurry, patience=None, ready=''):
+    """send(请求) 逐行给出数据流。hurry() 通知用户；restart() 放弃正在进行的请求。
+
+    patience：数据已经取全时，最多再想这么多秒；到时不再思考，带着 ready 的提示直接写，仍可继续查询。"""
     latest = deadline - RESERVE
     if time.monotonic() < latest:
+        soon = latest if patience is None else min(latest, time.monotonic() + patience)
         answering = False
         for line in send(body):
             answering = answering or _answering(line)
-            if not answering and time.monotonic() >= latest:
+            if not answering and time.monotonic() >= soon:
                 break
             yield line
         else:
             return
         restart()
+        if time.monotonic() < latest:
+            yield from send({**body, 'reasoning': {'effort': 'none'}, 'input': [*body['input'], {'role': 'developer', 'content': ready}]})
+            return
     hurry()
     yield from send({**body, 'tools': [], 'tool_choice': 'none', 'reasoning': {'effort': 'none'},
                      'input': [*body['input'], {'role': 'developer', 'content': NOTICE}]})
