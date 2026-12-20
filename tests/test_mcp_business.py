@@ -333,6 +333,8 @@ def test_performance_questions_are_pointed_to_the_performance_view(monkeypatch):
     bind(monkeypatch, 'crm', {'list_scenes': ()}, lambda *_: page([{'场景': '拜访'}]))
     assert 'list_views' in read('crm', 'list_scenes')['next_step']
     assert 'v_person_performance' in mcp.GUIDES['crm'] and '{\\"doc_year\\":' in mcp.GUIDES['crm']
+    assert 'v_order_monthly_summary' in mcp.GUIDES['crm'] and '不是出库业绩' in mcp.GUIDES['crm']
+    assert '和 department 一起填' in mcp.GUIDES['crm']
 
 
 def test_key_account_views_are_never_presented_as_all_customers(monkeypatch):

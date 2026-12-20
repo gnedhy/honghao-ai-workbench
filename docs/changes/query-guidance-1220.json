@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "给 AI 的 CRM 查数说明补两点：问近期业绩时同时查按月的订单汇总并写明是下单金额；问题限定职位时查询直接按职位筛选。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/codex_runtime.py"
+  ],
+  "permissions": "不改变权限；用到的两项查询原来就能使用。",
+  "data": "不改数据结构。",
+  "lifecycle": "新发出的问题按新说明查询。",
+  "exits": "订单汇总查不到时仍按年度业绩回答。",
+  "compatibility": "查询参数和返回内容不变，只改说明文字。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_performance_questions_are_pointed_to_the_performance_view",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}
