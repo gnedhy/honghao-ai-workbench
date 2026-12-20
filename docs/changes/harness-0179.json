@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "升级 Harness 至 0.179.0：同一轮内的模型请求复用连接，只读沙箱经符号链接访问目录时仍受限，官方 Linux 包可在没有 AVX 的旧处理器上运行。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "package.json"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不改变账号、工作台和插件授权；控制器仍逐次校验官方二进制与配套沙箱的 SHA-256。",
+  "data": "不新增表和字段。",
+  "lifecycle": "新运行在 0.179.0 上启动；已在 0.177.4 创建的会话可继续追问。",
+  "exits": "二进制或沙箱指纹不符时运行时报告版本不可用，不启动新运行。",
+  "compatibility": "官方 linux-x64 包按 npm 元数据核对 SHA-512；配套沙箱 bwrap 随本版更新，摘要一并更换；模型清单不变。控制器用到的配置项和 app-server 请求、通知字段与 0.177.4 一致，新增的 isolatedDynamicTools 和 gatewaySpendLimitExceeded 未使用。",
+  "recovery": "成对恢复原控制器与 0.177.4 运行时目录，重启后核对就绪状态。",
+  "verification": {
+    "api": [
+      "tests/test_native_collaboration.py::test_native_harness_retries_a_broken_answer[busy]",
+      "tests/test_native_collaboration.py::test_native_agent_aggregates_via_flat_provider[complete]",
+      "tests/test_personalization_runtime.py::test_native_proxy_routes_memory_usage_without_changing_reply[True-memories]",
+      "tests/test_answer_evidence.py::test_status_and_calls_distinguish_missing_records_from_unused_tools"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
