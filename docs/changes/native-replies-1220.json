@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天改用 Codex Harness 自带的重试和收尾：去掉写后核对、限时思考、限次补查、整轮时限和先算再写，模型直接写 OpenUI，服务端不改写回答。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/answer_check.py",
+    "api/answer_deadline.py",
+    "api/codex_runtime.py",
+    "api/mcp_business.py",
+    "api/reply_facts.py",
+    "api/reply_visuals.py",
+    "api/run_notes.py"
+  ],
+  "consumers": [
+    "api/codex_runtime.py"
+  ],
+  "permissions": "不改变权限；每次请求和每条数据仍核对停止状态和权限。",
+  "data": "不改数据结构；中断且没有用量回执的请求按未知用量记账，重试另记一笔。",
+  "lifecycle": "对方繁忙、断线或报错时由 Harness 按自带次数重试，写了一半的文字先收回；钥匙或额度不对时不重试。聊天没有整轮时限，模型流 45 秒没有动静才算中断。",
+  "exits": "重试用完仍失败时按原来的方式结束，服务器日志写明原因，不含业务内容。查询结果计数出错时直接交出查到的资料。",
+  "compatibility": "已保存的回复不受影响；已有会话的下一轮会按保存的消息重建一次上下文。",
+  "recovery": "数据库版本不变，可直接切回 0a77081e53e7；但该版本查到部门负责人时回答会失败。",
+  "verification": {
+    "api": [
+      "tests/test_native_collaboration.py::test_native_harness_retries_a_broken_answer[busy]",
+      "tests/test_native_collaboration.py::test_native_harness_retries_a_broken_answer[lost]",
+      "tests/test_native_collaboration.py::test_native_harness_retries_a_broken_answer[failed]",
+      "tests/test_native_collaboration.py::test_native_harness_retries_a_broken_answer[denied]",
+      "tests/test_ai_runtime.py::test_chat_answer_is_passed_through_as_the_model_wrote_it[auto]",
+      "tests/test_ai_runtime.py::test_chat_keeps_submission_order_without_a_wall_clock_limit",
+      "tests/test_directory.py::test_failed_counting_still_hands_over_the_records",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

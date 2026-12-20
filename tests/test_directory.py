@@ -168,6 +168,16 @@ def test_visit_feedback_is_matched_to_the_visitor(monkeypatch, listed):
     assert found['statistics']['总条数'] == 2, '对不上或对到两个人的不算进来'
 
 
+def test_failed_counting_still_hands_over_the_records(monkeypatch, listed, caplog):
+    def broken(*_): raise TypeError('synthetic')
+    bind(monkeypatch, 'crm', SCENE, visit_source(VISITS))
+    monkeypatch.setattr(mcp.business_summary, 'summarize', broken)
+    found = read(listed, 'ask_scene', **WEEK)
+    assert len(found['data']['data']) == len(VISITS) and 'statistics' not in found
+    assert {row['用户·姓名'] for row in read(listed, 'ask_scene', **WEEK, department='销售二部')['data']['data']} == {'员工丁'}
+    assert caplog.text.count('Business statistics skipped') == 2
+
+
 def test_unclear_department_names_are_explained(monkeypatch, listed):
     calls = bind(monkeypatch, 'crm', SCENE, lambda *_: page([{'item': 'x'}]))
     for name, words in (('二部', '销售二部'), ('没有的部', '现有部门')):

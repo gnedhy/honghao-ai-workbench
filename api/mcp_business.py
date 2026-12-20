@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 import time
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
@@ -720,7 +721,17 @@ async def read(query, directory=None):
     except Exception as exc:
         raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。')) from None
     version = hashlib.sha256(_dumps(data).encode()).hexdigest()  # 按取到的全部记录算，不受展示条数影响
-    data, coverage, summary = _present(query, data, coverage, directory, key, lost)
+    found, covered = data, coverage
+    try:
+        data, coverage, summary = _present(query, found, covered, directory, key, lost)
+    except Exception as error:  # 计数出错时直接交出查到的资料，不让查询失败
+        logging.getLogger(__name__).warning('Business statistics skipped: resource=%s error=%s', query.resource, type(error).__name__)
+        data, coverage, summary = found, covered, {}
+        rows = data.get('data') if isinstance(data, dict) else None
+        if isinstance(rows, list):
+            shown = business_summary.spread(rows)
+            if len(shown) < len(rows):
+                data, coverage = {**data, 'data': shown, 'shown_rows': len(shown)}, {**coverage, 'status': 'partial', 'read_rows': len(rows)}
     raw = _dumps(data)
     if len(raw.encode()) > 60000:
         raise McpReadError('查询响应超过大小上限，请缩小读取范围。')
