@@ -39,11 +39,12 @@ BY_DEPARTMENT = {'crm': ('ask_scene', 'query_view'),
 PEOPLE_VIEWS = {'v_person_performance': 'user_department', 'v_bigcustomer_visit': 'visitor_department',
                 'v_bigcustomer_list': 'owner_department'}
 AMOUNTS = {'v_person_performance': 'performance_amount'}
+MONTHLY_ORDERS = 'v_order_monthly_summary'
 READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope), *((ROSTER,) if scope == 'crm' else ()))
          for scope, resources in NATIVE.items()}
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 GUIDES = {
-    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；这张表每年一行，问近期、最近几个月或按月的业绩时，除年度业绩外再用 query_view 查 view_name="v_order_monthly_summary"，填 date_from、date_to，查某个人同样加 keyword=姓名，看每月走势，并写明这是下单金额（原币、未折算），不是出库业绩，两者不相加；问某个部门或团队时，在 ask_scene 或 query_view 的 arguments 加 department=部门名称，程序按企业微信通讯录的当前名单（含子部门）取这些人的全部记录，并列出没有记录的人；问哪个部门最多、部门排行时不加 department，直接用 statistics 的「按部门」；问题限定了职位时（如“某部门的业务员”），查询直接在 arguments 加 job_title=职位（如 业务员、工程师，可用顿号写几个；部门经理、负责人填“部门负责人”），和 department 一起填，statistics 就只含这些人，不用取回全部门再自己挑人计数。查同事是谁、在哪个部门、什么职位，或某个部门、某类职位有哪些人，用 crm/people，arguments 填 name、department、job_title 中的一项或几项。判断某人是不是业务员看「职位」，是不是部门经理或负责人看「负责部门」和「职位」，并说出依据；两项都没有时只说部门，不猜。查某人的业务记录不用先查通讯录，statistics 的「按人员」已带部门和职位。部门归属一律以通讯录为准，不用业绩、大客户视图里的部门栏推断，也不需要让用户提供名单；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景，这是全部客户的记录，给日期就能查，不用先看清单或视图；v_bigcustomer_ 开头的视图只含大客户，用户明确问大客户时才用；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
+    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；这张表每年一行，问近期、最近几个月或按月的业绩时，除年度业绩外再用 query_view 查 view_name="v_order_monthly_summary"，填 date_from、date_to，查某个人同样加 keyword=姓名，用 statistics 的「每月订单数」说明走势；这张表的金额是下单原币、没有币种栏，不合计，也不是出库业绩；问某个部门或团队时，在 ask_scene 或 query_view 的 arguments 加 department=部门名称，程序按企业微信通讯录的当前名单（含子部门）取这些人的全部记录，并列出没有记录的人；问哪个部门最多、部门排行时不加 department，直接用 statistics 的「按部门」；问题限定了职位时（如“某部门的业务员”），查询直接在 arguments 加 job_title=职位（如 业务员、工程师，可用顿号写几个；部门经理、负责人填“部门负责人”），和 department 一起填，statistics 就只含这些人，不用取回全部门再自己挑人计数。查同事是谁、在哪个部门、什么职位，或某个部门、某类职位有哪些人，用 crm/people，arguments 填 name、department、job_title 中的一项或几项。判断某人是不是业务员看「职位」，是不是部门经理或负责人看「负责部门」和「职位」，并说出依据；两项都没有时只说部门，不猜。查某人的业务记录不用先查通讯录，statistics 的「按人员」已带部门和职位。部门归属一律以通讯录为准，不用业绩、大客户视图里的部门栏推断，也不需要让用户提供名单；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景，这是全部客户的记录，给日期就能查，不用先看清单或视图；v_bigcustomer_ 开头的视图只含大客户，用户明确问大客户时才用；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
     'mes': 'MES 核对生产工单和设备记录。设备期间产出用 machine_output_ranking，arguments 填 date_from、date_to（北京日期），按原计量单位分别排名。客户来样和寄样单数需从客户业务单据核对。'
            '按产品经理或研发部门查投料用 get_production_summary，arguments 加 department=部门名称 或 job_title=职位，程序按企业微信通讯录的当前名单筛选；'
            '各部门、各人的排行不加 department，直接用 statistics 的「按部门」「按人员」。MES 的部门指产品经理所属部门，不是生产车间，车间用 workshop。',
@@ -584,6 +585,20 @@ def _amount(query, rows):
     return (column, '金额合计') if column and rows and len({row.get('doc_year') for row in rows}) == 1 else (None, '')
 
 
+def _monthly_orders(query, rows):
+    """按月订单视图一行是一个客户一个月，订单数可以相加；金额没有币种栏，不合计。"""
+    if query.arguments.get('view_name') != MONTHLY_ORDERS or not rows:
+        return {}, ''
+    months = defaultdict(int)
+    for row in rows:
+        month, count = row.get('month_start'), row.get('order_count')
+        if not isinstance(month, str) or type(count) is not int:
+            return {}, ''
+        months[month[:7]] += count
+    return ({'每月订单数': dict(sorted(months.items()))},
+            '看走势直接引用「每月订单数」；「总条数」和「按日期」数的是客户与月份的组合，不是订单数。这张表的金额是原币、没有币种栏，不能合计，回答里说明没有给出每月金额。')
+
+
 def _present(query, data, coverage, directory=None, key=None, lost=None):
     """统计用全部记录，明细只带得下的部分；没取全时不给统计，免得把样本当全量。"""
     if key is not None:
@@ -603,11 +618,13 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
                 '条数、人数、客户数直接引用 statistics；department 列出没有记录的人。部门以通讯录为准，记录里自带的部门是历史归属，不用。')
         if lost:
             note += '「未对上部门」是全部记录里姓名不在通讯录或对不上唯一一人的，没有算进来，与本部门有关时再提。'
+        monthly, monthly_note = _monthly_orders(query, rows)
+        note += monthly_note
         if len(shown) < len(rows):
             note += f'data 是均匀取出的 {len(shown)} 条，只用来举例。'
         return ({**data, 'data': shown, 'shown_rows': len(shown)}, coverage,
                 {'department': team, 'department_note': note, 'directory_synced_at': directory.synced_at,
-                 **({'statistics': _named(business_summary.summarize(rows, who), directory, rows, who, amount, label)} if rows else {})})
+                 **({'statistics': {**_named(business_summary.summarize(rows, who), directory, rows, who, amount, label), **monthly}} if rows else {})})
     rows = data.get('data') if isinstance(data, dict) else None
     if (query.resource in (*CATALOGS, *DERIVED) or not isinstance(rows, list) or not rows
             or not all(isinstance(row, dict) for row in rows)):
@@ -616,12 +633,14 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
         if len(rows) < business_summary.COUNT_FROM:
             return data, coverage, {}
         shown = business_summary.spread(rows)
-        note = f'statistics 由程序按全部 {len(rows)} 条算好，日期为北京时间。条数、人数、客户数和名次直接引用，不要逐条重数；金额没有合计，需要金额时查汇总视图。'
+        monthly, monthly_note = _monthly_orders(query, rows)
+        note = (f'statistics 由程序按全部 {len(rows)} 条算好，日期为北京时间。条数、人数、客户数和名次直接引用，不要逐条重数；'
+                + (monthly_note or '金额没有合计，需要金额时查汇总视图。'))
         if len(shown) < len(rows):
             note += (f'data 是从头到尾均匀取出的 {len(shown)} 条，只用来举例，不能据此计数；'
                      '需要其他明细时，用同样参数指定客户、缩短日期或加 offset 再查。')
         who, customer = _columns(rows, directory)
-        statistics = business_summary.summarize(rows, who)
+        statistics = {**business_summary.summarize(rows, who), **monthly}
         if directory is not None and who:
             amount, label = _amount(query, rows)
             _named(statistics, directory, rows, who, amount, label)

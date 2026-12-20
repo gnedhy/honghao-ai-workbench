@@ -337,6 +337,20 @@ def test_performance_questions_are_pointed_to_the_performance_view(monkeypatch):
     assert '和 department 一起填' in mcp.GUIDES['crm']
 
 
+def test_monthly_orders_are_added_up_but_amounts_are_not(monkeypatch):
+    rows = [{'month_start': f'2026-{month:02d}-01', 'customer_name': f'合成客户{n}', 'sales_owner': '合成业务员', 'order_count': n, 'order_amount': 100.5}
+            for month in (12, 11) for n in range(1, 9)]
+    bind(monkeypatch, 'crm', {'query_view': ('view_name', 'limit', 'offset')}, lambda *_: page(rows, total_count=len(rows)))
+    found = read('crm', 'query_view', view_name='v_order_monthly_summary')
+    assert found['statistics']['每月订单数'] == {'2026-11': 36, '2026-12': 36} and found['statistics']['总条数'] == 16
+    assert '不是订单数' in found['statistics_note'] and '没有币种栏' in found['statistics_note']
+    assert '804' not in json.dumps(found['statistics'])
+    assert '每月订单数' not in read('crm', 'query_view', view_name='v_order_detail')['statistics']
+    rows[0]['order_count'] = None
+    found = read('crm', 'query_view', view_name='v_order_monthly_summary')
+    assert '每月订单数' not in found['statistics'] and found['statistics']['总条数'] == 16, '有一行缺数时不给合计，其余照常'
+
+
 def test_key_account_views_are_never_presented_as_all_customers(monkeypatch):
     rows = [{'customer_name': f'大客户{i}', 'visitor_name': '合成业务员'} for i in range(17)]
     bind(monkeypatch, 'crm', {'list_scenes': (), 'list_views': (), 'describe_view': ('view_name',), 'query_view': ('view_name', 'limit')},
