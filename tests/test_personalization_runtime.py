@@ -341,13 +341,13 @@ def test_public_search_only_sends_the_question_then_applies_private_rules(contro
         server.shutdown(); server.server_close()
 
 
-@pytest.mark.parametrize('end', ['stop', 'timeout', 'stop_at_receipt'])
+@pytest.mark.parametrize('end', ['stop', 'stop_at_receipt'])
 def test_public_reference_exits_while_provider_is_silent_or_settles_received_usage(controlled, monkeypatch, end):
     from tests.test_ai_runtime import ORIGINAL_PROXY
     settings, client, users, config = controlled
     controller = client.app.state.ai_runtime
     controller.personalization.update(users[0]['id'], 1, {'instructions':'private-format'})
-    config.update(web_tools=True, seconds=2 if end=='timeout' else 15)
+    config.update(web_tools=True, seconds=15)
     monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
     waiting, closed, preparing = threading.Event(), threading.Event(), threading.Event()
     environment = controller._native_environment
@@ -382,7 +382,7 @@ def test_public_reference_exits_while_provider_is_silent_or_settles_received_usa
         assert preparing.wait(5)  # Harness setup proceeds while the search provider is silent.
         assert client.post(f"/api/conversations/{run['conversation_id']}/executions/{run['id']}/stop",json={}).is_success
     done = ended(client, path)
-    assert done['stop_reason'] == ('time_budget' if end=='timeout' else 'user_stop')
+    assert done['stop_reason'] == 'user_stop'
     assert not done['model_stream_started'] and done['model_requests']==1
     with transaction(settings.database_url) as db:
         row = db.execute('SELECT status,input_tokens,output_tokens,server_tool_use FROM ai_request_usage WHERE run_id=%s',(run['id'],)).fetchone()

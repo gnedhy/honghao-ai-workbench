@@ -277,3 +277,55 @@ def test_native_chat_continues_after_provider_output_limit(native_app_server, mo
     with transaction(settings.database_url) as db:
         assert db.execute('SELECT content FROM conversation_messages WHERE run_id=%s',(run['id'],)).fetchall() == [(first+ending,)]
         assert db.execute('SELECT count(*) FROM ai_request_usage WHERE run_id=%s AND status=%s',(run['id'],'completed')).fetchone() == (2,)
+
+
+@pytest.mark.parametrize('case', ['busy', 'lost', 'failed', 'denied'])
+def test_native_harness_retries_a_broken_answer(native_app_server, monkeypatch, case):
+    """对方繁忙、连接断开或报错时，由 Harness 自己重来；写了一半的文字收回，不重复。钥匙无效时不重试。"""
+    settings, client, _, _ = native_app_server
+    full = '上周共拜访 34 次，涉及 20 家客户。'
+    sent = []
+
+    def provider(*args, **kwargs):
+        connection = Mock(sock=None)
+        connection.request.side_effect = lambda *values: sent.append(json.loads(values[2]))
+        def response():
+            n = len(sent)
+            if case == 'denied' or case == 'busy' and n == 1:
+                refused = io.BytesIO(b'{"error":{"type":"synthetic"}}'); refused.status = 401 if case == 'denied' else 503
+                return refused
+            broken = n == 1
+            text = full[:9] if broken else full
+            item = {'id': f'msg{n}', 'type': 'message', 'role': 'assistant', 'content': [{'type': 'output_text', 'text': text}]}
+            events = [{'type': 'response.created', 'response': {'id': f'resp{n}', 'status': 'in_progress'}},
+                      {'type': 'response.output_item.added', 'output_index': 0, 'item': {**item, 'content': []}},
+                      {'type': 'response.output_text.delta', 'output_index': 0, 'item_id': item['id'], 'content_index': 0, 'delta': text}]
+            if not broken:
+                events += [{'type': 'response.output_item.done', 'output_index': 0, 'item': item},
+                           {'type': 'response.completed', 'response': {'id': f'resp{n}', 'status': 'completed', 'output': [item],
+                                                                       'usage': {'input_tokens': 36, 'output_tokens': 12, 'total_tokens': 48}}}]
+            elif case == 'failed':
+                events.append({'type': 'response.failed', 'response': {'id': f'resp{n}', 'status': 'failed', 'error': {'code': 'server_error', 'message': 'synthetic'}}})
+            lines = [f'data: {json.dumps(event)}\n\n'.encode() for event in events]
+            def read(size=0):
+                if lines: return lines.pop(0)
+                if broken and case == 'lost': raise ConnectionResetError('synthetic')
+                return b''
+            return Mock(status=200, readline=read)
+        connection.getresponse.side_effect = response
+        return connection
+
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', provider)
+    path = endpoint(submit(client, mode='chat', content='上周的拜访情况如何'))
+    assert client.post(path, json={}).is_success
+    run = ended(client, path)
+    if case == 'denied':
+        assert (run['status'], run['stop_reason'], len(sent)) == ('failed', 'model_network', 1)
+        return
+    assert (run['status'], run['stop_reason'], run['output'], len(sent)) == ('completed', None, full, 2)
+    with transaction(settings.database_url) as db:
+        assert db.execute('SELECT content FROM conversation_messages WHERE run_id=%s', (run['id'],)).fetchall() == [(full,)]
+        shown = ''
+        for kind, payload in db.execute('SELECT kind,payload FROM ai_run_events WHERE run_id=%s ORDER BY seq', (run['id'],)):
+            shown = shown + payload['delta'] if kind == 'delta' else payload.get('output', shown)
+        assert shown == full, '页面上也不能留下重复的半截文字'

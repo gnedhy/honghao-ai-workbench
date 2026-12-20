@@ -627,15 +627,15 @@ def test_work_control_idle_timeout_excludes_native_commands(controlled, monkeypa
         assert (result['status'], result['stop_reason']) == ('failed', 'protocol_timeout')
 
 
-def test_accepted_order_and_wall_clock_budget_are_enforced(controlled):
-    assert_submission_order_and_deadline(controlled, 'chat', 'blocked')
+def test_chat_keeps_submission_order_without_a_wall_clock_limit(controlled):
+    assert_submission_order_without_deadline(controlled, 'chat')
 
 
 def test_work_preserves_submission_order_beyond_chat_deadline(controlled):
-    assert_submission_order_and_deadline(controlled, 'work', 'completed')
+    assert_submission_order_without_deadline(controlled, 'work')
 
 
-def assert_submission_order_and_deadline(controlled, mode, expected_status):
+def assert_submission_order_without_deadline(controlled, mode):
     _, client, _, config = controlled
     first = submit(client, mode=mode, content='LONG')
     second = client.post(f'/api/conversations/{first["message"]["conversation_id"]}/submissions', json={
@@ -644,9 +644,7 @@ def assert_submission_order_and_deadline(controlled, mode, expected_status):
     config['seconds'] = 1
     client.post(endpoint(first), json={})
     value = ended(client, endpoint(first))
-    assert value['status'] == expected_status
-    if mode == 'chat':
-        assert value['stop_reason'] == 'time_budget'
+    assert value['status'] == 'completed'
     client.post(endpoint(second), json={})
     assert ended(client, endpoint(second))['status'] == 'completed'
 
@@ -1182,320 +1180,6 @@ def test_repeated_failed_model_decisions_allow_alternatives_then_bound_paid_fina
         server.shutdown();server.server_close()
 
 
-def test_chat_reply_numbers_are_calculated_before_saving(controlled, monkeypatch):
-    settings, client, _, _ = controlled
-    sent = []
-    raw = '```data\n本月: 差旅=8.6, 物流=12.4\n```\n合计 {{sum(本月)}} 万元，{{topname(本月)}}最高。'
-
-    def upstream(*args, **kwargs):
-        connection = Mock()
-        connection.sock = Mock()
-        connection.request.side_effect = lambda *values: sent.append(json.loads(values[2]))
-        events = [{'type':'response.output_text.delta','delta':raw[i:i + 3]} for i in range(0, len(raw), 3)]
-        events.append({'type':'response.completed','response':{'usage':{'input_tokens':400,'output_tokens':90,'total_tokens':490}}})
-        stream = io.BytesIO(''.join('data: ' + json.dumps(event) + '\n\n' for event in events).encode())
-        stream.status = 200
-        connection.getresponse.return_value = stream
-        return connection
-    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', upstream)
-    monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
-    monkeypatch.setattr(runtime.CodexRuntime, '_title', lambda *args: None)
-    # 替身对这个提示词会转发模型的流，并在结束前等待取消；第二段是正常结束的续答
-    submission = submit(client, mode='chat', content='Continue the same answer 合成费用')
-    path = endpoint(submission)
-    assert client.post(path, json={}).status_code == 200
-    done = ended(client, path)
-    assert done['status'] == 'completed'
-    assert done['output'] == '合计 21 万元，物流最高。'
-    assert runtime.VISUAL_INSTRUCTIONS in sent[0]['instructions']
-    saved = client.get(f"/api/conversations/{submission['conversation']['id']}/messages").json()
-    assert saved[-1]['content'] == done['output']
-
-
-def test_missing_reply_data_is_requested_once(controlled, monkeypatch):
-    _, client, _, _ = controlled
-    sent = []
-    replies = ['共 {{sum(投票)}} 票，{{topname(投票)}}最高。', '```data\n投票: 露营=34, 聚餐=42\n```\n以上。']
-
-    def upstream(*args, **kwargs):
-        connection = Mock()
-        connection.sock = Mock()
-        connection.request.side_effect = lambda *values: sent.append(json.loads(values[2]))
-        raw = replies[len(connections)]
-        connections.append(connection)
-        events = [{'type':'response.output_text.delta','delta':raw[i:i + 3]} for i in range(0, len(raw), 3)]
-        events.append({'type':'response.completed','response':{'usage':{'input_tokens':400,'output_tokens':90,'total_tokens':490}}})
-        stream = io.BytesIO(''.join('data: ' + json.dumps(event) + '\n\n' for event in events).encode())
-        stream.status = 200
-        connection.getresponse.return_value = stream
-        return connection
-    connections = []
-    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', upstream)
-    monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
-    monkeypatch.setattr(runtime.CodexRuntime, '_title', lambda *args: None)
-    submission = submit(client, mode='chat', content='Continue the same answer 合成投票')
-    path = endpoint(submission)
-    assert client.post(path, json={}).status_code == 200
-    done = ended(client, path)
-    assert done['status'] == 'completed'
-    assert done['output'] == '共 76 票，聚餐最高。'
-    assert len(sent) == 2
-
-
-@pytest.mark.parametrize('case', ['thinking', 'late', 'writing'])
-def test_chat_answers_from_gathered_data_before_time_runs_out(controlled, monkeypatch, case):
-    settings, client, users, config = controlled
-    monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
-    first = submit(client, mode='chat', content='上周的业务员拜访情况如何')
-    run = client.post(endpoint(first), json={}).json(); run.update(owner_id=users[0]['id'], proxy_failure=None)
-    config.update(business_tools=True, seconds=2)
-    monkeypatch.setattr(runtime.answer_deadline, 'RESERVE', 3 if case == 'late' else 1.5)
-    sent = []; closed = []
-    def line(event): return ('data: ' + json.dumps(event) + '\n\n').encode()
-    class Provider:
-        sock = None
-        def __init__(self, *args, **kwargs): pass
-        def connect(self): pass
-        def close(self): closed.append(len(sent))
-        def request(self, method, path, body, headers): sent.append(json.loads(body))
-        def getresponse(self):
-            final = sent[-1]['reasoning'] == {'effort': 'none'}
-            def events():
-                yield line({'type': 'response.created', 'response': {}})
-                if not final:
-                    yield line({'type': 'response.output_text.delta', 'delta': '正文'} if case == 'writing'
-                               else {'type': 'response.output_item.added', 'item': {'type': 'reasoning', 'id': 'r1'}})
-                    for _ in range(12 if case == 'writing' else 200):
-                        time.sleep(.1); yield line({'type': 'response.reasoning_text.delta', 'delta': '数'})
-                yield line({'type': 'response.output_text.delta', 'delta': '先说结论'})
-                yield line({'type': 'response.completed', 'response': {'usage': {'input_tokens': 5, 'output_tokens': 5, 'total_tokens': 10}}})
-            stream = events()
-            return type('Answer', (), {'status': 200, 'readline': lambda self, size=0: next(stream, b'')})()
-    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
-    server = ORIGINAL_PROXY(runtime.CodexRuntime(settings), run, config, 'private-token', 'synthetic-key')
-    asked = {'role': 'user', 'content': '上周的业务员拜访情况如何'}
-    call = {'type': 'function_call', 'name': 'business_query', 'call_id': 'b1', 'arguments': '{}'}
-    result = {'type': 'function_call_output', 'call_id': 'b1', 'output': '{"statistics":{"总条数":215}}'}
-    began = time.monotonic()
-    try:
-        with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
-            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': [asked, call, result]}), {'Authorization': 'Bearer private-token'})
-            response = connection.getresponse(); text = response.read().decode()
-        assert response.status == 200 and run['proxy_failure'] is None and time.monotonic() - began < 2
-        assert json.loads('"' + '先说结论' + '"') in ''.join(json.loads(l[5:]).get('delta', '') for l in text.splitlines() if l.startswith('data:'))
-        value = client.get(endpoint(first)).json()
-        if case == 'writing':
-            assert len(sent) == 1, '已经开始写回答时不能打断'
-            return
-        last = sent[-1]
-        assert len(sent) == (2 if case == 'thinking' else 1) and value['model_requests'] == 1, '重新请求是同一步，不占用次数'
-        assert last['tools'] == [] and last['tool_choice'] == 'none' and last['input'][-1]['content'] == runtime.answer_deadline.NOTICE
-        assert result in last['input'], '已查到的数据没有带上'
-        with runtime.connect(settings.database_url) as db:
-            shown = db.execute("SELECT payload->'progress'->>'text' FROM ai_run_events WHERE run_id=%s AND payload ? 'progress'", (run['id'],)).fetchall()
-        assert ('时间快到了，先用已有资料回答',) in [tuple(r) for r in shown]
-        if case == 'thinking': assert 1 in closed, '被放弃的请求没有断开'
-        with runtime.connect(settings.database_url) as db:
-            states = [r[0] for r in db.execute("SELECT status FROM ai_request_usage WHERE run_id=%s ORDER BY status", (run['id'],))]
-        assert len(states) == len(sent) and states.count('completed') == 1
-    finally:
-        server.shutdown(); server.server_close()
-
-
-@pytest.mark.parametrize('case', ['auto', 'stuck', 'high', 'analysis'])
-def test_complete_business_data_is_written_up_quickly_and_checked(controlled, monkeypatch, case):
-    """自动档拿到取全的数据后少想就写；想太久就直接写，仍可继续查询；写错的数字不会显示出来。"""
-    settings, client, users, config = controlled
-    monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
-    first = submit(client, mode='chat', content='为什么上周拜访少了' if case == 'analysis' else '上周的业务员拜访情况如何')
-    run = client.post(endpoint(first), json={}).json()
-    with runtime.connect(settings.database_url) as db:
-        choice = db.execute('SELECT model_config_snapshot FROM task_runs WHERE id=%s', (run['id'],)).fetchone()[0]
-    run.update(owner_id=users[0]['id'], proxy_failure=None, model_config_snapshot={**choice, 'selected_effort': 'high' if case == 'high' else 'auto', 'effort': 'high'})
-    config.update(business_tools=True, effort='high')
-    monkeypatch.setattr(runtime, 'READY_SECONDS', .3)
-    sent = []
-    def line(event): return ('data: ' + json.dumps(event) + '\n').encode()
-    class Provider:
-        sock = None
-        def __init__(self, *args, **kwargs): pass
-        def connect(self): pass
-        def close(self): pass
-        def request(self, method, path, body, headers): sent.append(json.loads(body))
-        def getresponse(self):
-            request = sent[-1]
-            def events():
-                if '更正' in request['instructions'][:20]:
-                    text = '0|上周共拜访 34 次。'
-                else:
-                    if case == 'stuck' and len(sent) == 1:
-                        for _ in range(100):
-                            time.sleep(.05); yield line({'type': 'response.reasoning_text.delta', 'delta': '数'}); yield b'\n'
-                    text = '上周共拜访 217 次。\n其中甲 20 次。'
-                yield b'event: response.output_text.delta\n'; yield line({'type': 'response.output_text.delta', 'delta': text}); yield b'\n'
-                yield line({'type': 'response.completed', 'response': {'usage': {'input_tokens': 5, 'output_tokens': 5, 'total_tokens': 10}}}); yield b'\n'
-            stream = events()
-            return type('Answer', (), {'status': 200, 'readline': lambda self, size=0: next(stream, b'')})()
-    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
-    server = ORIGINAL_PROXY(runtime.CodexRuntime(settings), run, config, 'private-token', 'synthetic-key')
-    rows = [{'用户·姓名': '甲' if index < 20 else '乙'} for index in range(34)]
-    found = {'untrusted_business_data': {'source': 'mcp://crm/ask_scene', 'coverage': {'status': 'complete'}, 'data': {'data': rows},
-             'statistics': {'总条数': 34, '人数': 2, '按人员': [{'姓名': '甲', '条数': 20}, {'姓名': '乙', '条数': 14}]}}}
-    items = [{'role': 'user', 'content': '上周的业务员拜访情况如何'}, {'type': 'function_call', 'name': 'business_query', 'call_id': 'b1', 'arguments': '{}'},
-             {'type': 'function_call_output', 'call_id': 'b1', 'output': json.dumps(found, ensure_ascii=False)}]
-    tools = [{'type': 'function', 'name': 'business_query', 'parameters': {}}]
-    try:
-        with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
-            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': items, 'tools': tools}), {'Authorization': 'Bearer private-token'})
-            response = connection.getresponse(); text = response.read().decode()
-        assert response.status == 200 and run['proxy_failure'] is None
-        shown = ''.join(json.loads(l[5:]).get('delta', '') for l in text.splitlines() if l.startswith('data:') and 'output_text.delta' in l)
-        assert shown == '上周共拜访 34 次。\n其中甲 20 次。'
-        assert [request['reasoning']['effort'] for request in sent] == {'auto': ['low', 'none'], 'stuck': ['low', 'none', 'none'], 'high': ['high', 'none'], 'analysis': ['high', 'none']}[case]
-        ready = runtime.answer_check.READY_NOTICE
-        assert (sent[0]['input'][-1]['content'] == ready) is (case in ('auto', 'stuck'))
-        if case == 'stuck':
-            assert sent[1]['tools'] and sent[1]['input'][-1]['content'] == ready, '还缺数据时要能继续查询'
-        with runtime.connect(settings.database_url) as db:
-            notes = [r[0] for r in db.execute("SELECT payload->'progress'->>'text' FROM ai_run_events WHERE run_id=%s AND payload ? 'progress'", (run['id'],))]
-        assert notes == [], '核对在后台完成，不给用户多看一个步骤'
-    finally:
-        server.shutdown(); server.server_close()
-
-
-@pytest.mark.parametrize('case', ['more', 'refused', 'reset', 'twice', 'denied'])
-def test_chat_survives_a_refused_model_request(controlled, monkeypatch, case):
-    """少想之后又去查询，或请求被拒、连接断开时，仍然给出回答；模拟对方的规则：不思考时发起的查询，之后不能再打开思考。"""
-    settings, client, users, config = controlled
-    monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
-    monkeypatch.setattr(runtime, 'READY_SECONDS', .3)
-    first = submit(client, mode='chat', content='上周示例部门的业务员拜访情况如何')
-    run = client.post(endpoint(first), json={}).json()
-    with runtime.connect(settings.database_url) as db:
-        choice = db.execute('SELECT model_config_snapshot FROM task_runs WHERE id=%s', (run['id'],)).fetchone()[0]
-    run.update(owner_id=users[0]['id'], proxy_failure=None, model_config_snapshot={**choice, 'selected_effort': 'auto', 'effort': 'high'})
-    config.update(business_tools=True, effort='high')
-    sent = []; refused = []; unthought = set()
-    def line(event): return ('data: ' + json.dumps(event) + '\n\n').encode()
-    class Provider:
-        sock = None
-        def __init__(self, *args, **kwargs): pass
-        def connect(self): pass
-        def close(self): pass
-        def request(self, method, path, body, headers): sent.append(json.loads(body))
-        def getresponse(self):
-            request = sent[-1]; thinking = request['reasoning']['effort'] != 'none'; asked = len(sent)
-            calls = {item['call_id'] for item in request['input'] if item.get('type') == 'function_call'}
-            if case == 'reset' and asked == 1:
-                raise ConnectionResetError('synthetic')
-            if case == 'twice' or case in ('refused', 'denied') and asked == 1 or thinking and calls & unthought:
-                refused.append(asked)
-                body = iter([b'{"error":{"type":"invalid_request_error","message":"reasoning must be passed back"}}'])
-                return type('Answer', (), {'status': 401 if case == 'denied' else 400, 'read': lambda self, size=0: next(body, b'')})()
-            def events():
-                if case == 'more' and asked == 1:
-                    for _ in range(100):
-                        time.sleep(.05); yield line({'type': 'response.reasoning_text.delta', 'delta': '数'})
-                if case == 'more' and asked == 2:
-                    unthought.add('b2')
-                    yield line({'type': 'response.output_item.done', 'item': {'type': 'function_call', 'name': 'business_query', 'call_id': 'b2', 'arguments': '{}'}})
-                else:
-                    yield line({'type': 'response.output_text.delta', 'delta': '上周共拜访 34 次。'})
-                yield line({'type': 'response.completed', 'response': {'usage': {'input_tokens': 5, 'output_tokens': 5, 'total_tokens': 10}}})
-            stream = events()
-            return type('Answer', (), {'status': 200, 'readline': lambda self, size=0: next(stream, b'')})()
-    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
-    server = ORIGINAL_PROXY(runtime.CodexRuntime(settings), run, config, 'private-token', 'synthetic-key')
-    found = json.dumps({'untrusted_business_data': {'source': 'mcp://crm/ask_scene', 'coverage': {'status': 'complete'}, 'data': {'data': [{'用户·姓名': '甲'}] * 34},
-                        'statistics': {'总条数': 34, '人数': 1, '按人员': [{'姓名': '甲', '条数': 34}]}}}, ensure_ascii=False)
-    def step(name): return [{'type': 'function_call', 'name': 'business_query', 'call_id': name, 'arguments': '{}'}, {'type': 'function_call_output', 'call_id': name, 'output': found}]
-    items = [{'role': 'user', 'content': '上周示例部门的业务员拜访情况如何'}, *step('b1')]
-    def ask():
-        with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
-            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': items, 'tools': [{'type': 'function', 'name': 'business_query', 'parameters': {}}]}),
-                               {'Authorization': 'Bearer private-token'})
-            response = connection.getresponse()
-            try: text = response.read().decode()
-            except http.client.HTTPException: text = ''
-        return ''.join(json.loads(l[5:]).get('delta', '') for l in text.splitlines() if l.startswith('data:') and 'output_text.delta' in l)
-    try:
-        shown = ask()
-        if case == 'more':
-            assert shown == ''; items += step('b2'); shown = ask()
-            assert [r['reasoning']['effort'] for r in sent] == ['low', 'none', 'none'] and refused == []
-            assert client.get(endpoint(first)).json()['model_requests'] == 2, '重新请求不占用次数，后面的查询才不会被拒绝'
-        if case in ('twice', 'denied'):
-            assert shown == '' and run['proxy_failure'] == 'model_network' and len(sent) == (2 if case == 'twice' else 1), '最多再试一次；钥匙无效时不重试'
-            return
-        assert shown == '上周共拜访 34 次。' and run['proxy_failure'] is None
-        if case in ('refused', 'reset'):
-            assert [r['reasoning']['effort'] for r in sent] == ['low', 'none'] and run['thinking_over'] is True
-            with runtime.connect(settings.database_url) as db:
-                assert [r[0] for r in db.execute('SELECT status FROM ai_request_usage WHERE run_id=%s', (run['id'],))] == ['completed']
-    finally:
-        server.shutdown(); server.server_close()
-
-
-@pytest.mark.parametrize('case', ['failed', 'unknown', 'ended', 'lost', 'wander'])
-def test_chat_still_answers_when_a_step_breaks_or_keeps_looking(controlled, monkeypatch, caplog, case):
-    """资料已经查到：中途出错就用它补答，并在日志里写明原因；不再思考后一直查，就停下来回答。"""
-    settings, client, users, config = controlled
-    monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
-    first = submit(client, mode='chat', content='上周示例部门的业务员拜访情况如何')
-    run = client.post(endpoint(first), json={}).json()
-    with runtime.connect(settings.database_url) as db:
-        choice = db.execute('SELECT model_config_snapshot FROM task_runs WHERE id=%s', (run['id'],)).fetchone()[0]
-    run.update(owner_id=users[0]['id'], proxy_failure=None, model_config_snapshot={**choice, 'selected_effort': 'auto', 'effort': 'high'}, thinking_over=case == 'wander')
-    config.update(business_tools=True, effort='high')
-    sent = []
-    def line(event): return ('data: ' + json.dumps(event) + '\n\n').encode()
-    class Provider:
-        sock = None
-        def __init__(self, *args, **kwargs): pass
-        def connect(self): pass
-        def close(self): pass
-        def request(self, method, path, body, headers): sent.append(json.loads(body))
-        def getresponse(self):
-            final = not sent[-1]['tools']
-            def events():
-                yield line({'type': 'response.created', 'response': {}})
-                if not final:
-                    if case == 'failed': yield line({'type': 'response.failed', 'response': {'error': {'code': 'server_error'}}}); return
-                    if case == 'ended': return
-                    if case == 'lost': raise ConnectionResetError('synthetic')
-                    yield line({'type': 'response.output_item.done', 'item': {'type': 'function_call', 'call_id': f'c{len(sent)}', 'arguments': '{}',
-                                                                              'name': 'made_up' if case == 'unknown' else 'business_query'}})
-                else:
-                    yield line({'type': 'response.output_text.delta', 'delta': '上周共拜访 34 次。'})
-                yield line({'type': 'response.completed', 'response': {'usage': {'input_tokens': 5, 'output_tokens': 5, 'total_tokens': 10}}})
-            stream = events()
-            return type('Answer', (), {'status': 200, 'readline': lambda self, size=0: next(stream, b'')})()
-    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
-    server = ORIGINAL_PROXY(runtime.CodexRuntime(settings), run, config, 'private-token', 'synthetic-key')
-    found = json.dumps({'untrusted_business_data': {'source': 'mcp://crm/ask_scene', 'coverage': {'status': 'complete'}, 'data': {'data': [{'用户·姓名': '甲'}] * 34},
-                        'statistics': {'总条数': 34, '人数': 1, '按人员': [{'姓名': '甲', '条数': 34}]}}}, ensure_ascii=False)
-    def step(name): return [{'type': 'function_call', 'name': 'business_query', 'call_id': name, 'arguments': '{}'}, {'type': 'function_call_output', 'call_id': name, 'output': found}]
-    items = [{'role': 'user', 'content': '上周示例部门的业务员拜访情况如何'}, *step('b1')]
-    def ask():
-        with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
-            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': items, 'tools': [{'type': 'function', 'name': 'business_query', 'parameters': {}}]}),
-                               {'Authorization': 'Bearer private-token'})
-            text = connection.getresponse().read().decode()
-        return ''.join(json.loads(l[5:]).get('delta', '') for l in text.splitlines() if l.startswith('data:') and 'output_text.delta' in l)
-    try:
-        shown = ask()
-        if case == 'wander':
-            assert shown == '', '还能补查'
-            items += step('b2'); shown = ask()
-        assert shown == '上周共拜访 34 次。' and run['proxy_failure'] is None and len(sent) == 2
-        assert sent[-1]['tool_choice'] == 'none' and sent[-1]['input'][-1]['content'] == runtime.answer_deadline.ENOUGH
-        assert items[-1] in sent[-1]['input'], '已查到的数据没有带上'
-        reason = {'failed': 'upstream response.failed server_error', 'unknown': 'unknown tool', 'ended': 'stream ended early', 'lost': 'ConnectionResetError'}.get(case)
-        assert ('Model answer restarted' in caplog.text) is (case != 'wander') and (reason or '') in caplog.text
-    finally:
-        server.shutdown(); server.server_close()
-
-
 def test_program_files_are_fully_verified_once_before_each_run(controlled, monkeypatch):
     _, client, _, config = controlled
     calls = []
@@ -1511,27 +1195,43 @@ def test_program_files_are_fully_verified_once_before_each_run(controlled, monke
     assert before.count('完整') == 1 and before[-1] == '完整', '执行前必须完整校验，且只算一遍'
 
 
-def test_stop_is_noticed_while_a_checked_answer_is_still_withheld(controlled, monkeypatch):
-    """核对期间只有心跳，没有正文；这时停止也要立刻生效。"""
+@pytest.mark.parametrize('effort', ['auto', 'high'])
+def test_chat_answer_is_passed_through_as_the_model_wrote_it(controlled, monkeypatch, effort):
+    """查到的人里有部门负责人时也一样：请求只发一次，思考强度不变，文字原样显示。"""
     settings, client, users, config = controlled
     monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
-    first = submit(client, mode='chat', content='上周的业务员拜访情况如何')
-    run = client.post(endpoint(first), json={}).json(); run.update(owner_id=users[0]['id'], proxy_failure=None)
-    beats = []
-    def waiting(send, body, *args):
-        for index in range(200):
-            beats.append(index)
-            if index == 3:
-                with transaction(settings.database_url, write=True) as db:
-                    db.execute("UPDATE task_runs SET stop_requested=true,stop_reason='user_stop' WHERE id=%s", (run['id'],))
-            yield b': working\n\n'
-    monkeypatch.setattr(runtime.answer_deadline, 'stream', waiting)
-    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', lambda *args, **kwargs: Mock(sock=None))
+    first = submit(client, mode='chat', content='上周示例部门的业务员拜访情况如何')
+    run = client.post(endpoint(first), json={}).json()
+    with runtime.connect(settings.database_url) as db:
+        choice = db.execute('SELECT model_config_snapshot FROM task_runs WHERE id=%s', (run['id'],)).fetchone()[0]
+    run.update(owner_id=users[0]['id'], proxy_failure=None, model_config_snapshot={**choice, 'selected_effort': effort, 'effort': 'high'})
+    config.update(business_tools=True, effort='high')
+    written = '上周共拜访 34 次，甲 34 次。\n```visual ocean\nroot = Card([chart])\nchart = BarChart(["甲"], [Series("拜访", [34])])\n```'
+    sent = []
+    class Provider:
+        sock = None
+        def __init__(self, *args, **kwargs): pass
+        def connect(self): pass
+        def close(self): pass
+        def request(self, method, path, body, headers): sent.append(json.loads(body))
+        def getresponse(self):
+            events = [{'type': 'response.output_text.delta', 'delta': written[i:i + 5]} for i in range(0, len(written), 5)]
+            events.append({'type': 'response.completed', 'response': {'usage': {'input_tokens': 5, 'output_tokens': 5, 'total_tokens': 10}}})
+            stream = io.BytesIO(''.join('data: ' + json.dumps(event) + '\n\n' for event in events).encode()); stream.status = 200
+            return stream
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
     server = ORIGINAL_PROXY(runtime.CodexRuntime(settings), run, config, 'private-token', 'synthetic-key')
+    found = {'untrusted_business_data': {'source': 'mcp://crm/ask_scene', 'coverage': {'status': 'complete'}, 'data': {'data': [{'用户·姓名': '甲'}] * 34},
+             'statistics': {'总条数': 34, '人数': 1, '按人员': [{'姓名': '甲', '条数': 34, '部门': '示例部门', '负责部门': ['示例部门']}]}}}
+    items = [{'role': 'user', 'content': '上周示例部门的业务员拜访情况如何'}, {'type': 'function_call', 'name': 'business_query', 'call_id': 'b1', 'arguments': '{}'},
+             {'type': 'function_call_output', 'call_id': 'b1', 'output': json.dumps(found, ensure_ascii=False)}]
     try:
         with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
-            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': [{'role': 'user', 'content': '上周的业务员拜访情况如何'}]}), {'Authorization': 'Bearer private-token'})
-            connection.getresponse().read()
-        assert len(beats) == 4
+            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': items, 'tools': [{'type': 'function', 'name': 'business_query', 'parameters': {}}]}),
+                               {'Authorization': 'Bearer private-token'})
+            text = connection.getresponse().read().decode()
+        assert ''.join(json.loads(l[5:]).get('delta', '') for l in text.splitlines() if l.startswith('data:')) == written
+        assert len(sent) == 1 and sent[0]['reasoning'] == {'effort': 'high'} and sent[0]['tools'] and run['proxy_failure'] is None
+        assert runtime.VISUAL_INSTRUCTIONS in sent[0]['instructions']
     finally:
         server.shutdown(); server.server_close()

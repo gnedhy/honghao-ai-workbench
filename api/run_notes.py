@@ -1,14 +1,26 @@
 """Tell the user what a business query is doing in plain words. Written by code, so it costs no model time."""
 from __future__ import annotations
 
+import json
 import re
-
-from api.answer_check import _parsed
 
 CATALOGS = ('tools', 'list_scenes', 'list_views', 'describe_view')
 PLACES = {'crm': 'CRM', 'mes': 'MES', 'airesults': 'AI成果共享'}
 KINDS = {'v_person_performance': '业绩数据', 'sample_counts': '来样和寄样记录', 'machine_output_ranking': '设备产出记录',
          'get_account_profile': '客户资料', 'get_customer_orders': '订单记录', 'people': '通讯录资料'}
+
+
+def _parsed(item):
+    """一次业务查询的返回；失败说明之类的普通文字返回 None。"""
+    output = item.get('output')
+    if isinstance(output, list):
+        output = ''.join(part.get('text') or '' for part in output if isinstance(part, dict))
+    try:
+        value = json.loads(output)
+    except (TypeError, ValueError):
+        return None
+    value = value.get('untrusted_business_data') if isinstance(value, dict) else None
+    return value if isinstance(value, dict) else None
 
 
 def _period(arguments):
