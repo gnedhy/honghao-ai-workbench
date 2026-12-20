@@ -178,6 +178,13 @@ def test_failed_counting_still_hands_over_the_records(monkeypatch, listed, caplo
     assert caplog.text.count('Business statistics skipped') == 2
 
 
+def test_department_monthly_orders_only_count_the_roster(monkeypatch, listed):
+    rows = [{'month_start': '2026-12-01', 'customer_name': '客户A', 'sales_owner': name, 'order_count': 2} for name in ('员工甲', '员工丁')]
+    bind(monkeypatch, 'crm', {'query_view': ('view_name', 'limit', 'offset')}, lambda *_: page(rows, total_count=len(rows)))
+    found = read(listed, 'query_view', view_name='v_order_monthly_summary', department='销售二部')
+    assert found['statistics']['每月订单数'] == {'2026-12': 2} and '没有币种栏' in found['department_note']
+
+
 def test_unclear_department_names_are_explained(monkeypatch, listed):
     calls = bind(monkeypatch, 'crm', SCENE, lambda *_: page([{'item': 'x'}]))
     for name, words in (('二部', '销售二部'), ('没有的部', '现有部门')):

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "查按月订单时在已有统计里加上每月订单数；说明里要求把查过却给不出的内容直接告诉用户。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/business_tools.py",
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/codex_runtime.py"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构。",
+  "lifecycle": "每次查询按取全的记录重新计数。",
+  "exits": "任一行缺少月份或订单数时不给这项合计，其余统计和资料照常返回；金额没有币种栏，不合计。",
+  "compatibility": "只多一项统计，原有返回内容不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_monthly_orders_are_added_up_but_amounts_are_not",
+      "tests/test_directory.py::test_department_monthly_orders_only_count_the_roster",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}
