@@ -81,15 +81,9 @@ def test_business_budget_audit_revocation_and_inherited_report(business):
     settings, client, _, user = business; identity = IdentityStore(settings.database_url)
     login(client)
     run = make_run(settings, client, user['id']); controller = CodexRuntime(settings)
-    config = {'model': 'deepseek-flash', 'requests': 3}
+    config = {'model': 'deepseek-flash', 'requests': 1}
     ok, result = business_tools.execute(controller, run, config, 'business_query', {'scope': 'airesults', 'resource': 'overview'}, time.monotonic() + 30)
     assert ok, result
-    old_limit = business_tools.QUERY_LIMIT; business_tools.QUERY_LIMIT = 1
-    try:
-        ok, limited = business_tools.execute(controller, run, config, 'business_query', {'scope': 'airesults', 'resource': 'mine'}, time.monotonic() + 30)
-    finally:
-        business_tools.QUERY_LIMIT = old_limit
-    assert not ok and '1 次上限' in limited
     with transaction(settings.database_url, write=True) as db:
         assert db.execute('SELECT model_requests FROM task_runs WHERE id=%s', (run['id'],)).fetchone()[0] == 0
         assert db.execute("SELECT purpose,status,cost_cny FROM ai_request_usage WHERE run_id=%s", (run['id'],)).fetchone() == ('business_query', 'completed', 0)
@@ -110,6 +104,13 @@ def test_business_budget_audit_revocation_and_inherited_report(business):
     assert client.get('/api/conversations/' + run['conversation_id'] + '/messages').status_code == 200
 
 
+def test_asking_for_too_many_cases_returns_a_full_page():
+    query = business_tools.airesults_reads.Query
+    assert query(scope='airesults', resource='cases', limit=200).limit == 20
+    with pytest.raises(ValueError):
+        query(scope='airesults', resource='cases', limit=0)
+
+
 def test_business_tool_supports_chat_and_modules_still_control_access(business):
     settings, _, actor, _ = business
     assert _mode_tools({'business_tools': True}) == ('business_query',)
@@ -124,7 +125,7 @@ def test_query_rechecks_revocation_before_return_and_reserves_final_request(busi
     settings, client, _, user = business; identity = IdentityStore(settings.database_url)
     login(client)
     run = make_run(settings, client, user['id']); controller = CodexRuntime(settings); query = {'scope': 'airesults', 'resource': 'overview'}
-    assert not business_tools.execute(controller, run, {'model': 'deepseek-flash', 'requests': 1}, 'business_query', query, time.monotonic() + 30)[0]
+    assert not business_tools.execute(controller, run, {'model': 'deepseek-flash', 'requests': 8}, 'business_query', query, time.monotonic() - 1)[0]
     original = business_tools.read
 
     def revoke(*args):

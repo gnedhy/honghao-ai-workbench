@@ -5,7 +5,7 @@ import json
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from api import business_sources
 from api.airesults import FUNCTION_CENTER, FUNCTION_DEPARTMENTS, KINDS, REUSE_SCOPES, SCOPE, TIERS, UNGROUPED_DEPARTMENTS, AiResultsStore
@@ -43,6 +43,12 @@ class Query(BaseModel):
     search: str = Field(default='', max_length=128)
     page: int = Field(default=1, ge=1, le=1000)
     limit: int = Field(default=10, ge=1, le=20)
+
+    @field_validator('limit', mode='before')
+    @classmethod
+    def most(cls, value):
+        """要多了就按每页最多的条数给，结果里有总数，可以接着翻页；不为这个让查询失败。"""
+        return min(value, 20) if type(value) is int else value
 
     @model_validator(mode='after')
     def resource_parameters(self):

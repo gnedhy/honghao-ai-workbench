@@ -30,17 +30,16 @@ def test_search_shared_budget_and_ledger(controlled,monkeypatch):
     monkeypatch.setattr(control,'read_key',lambda **kw:'synthetic')
     calls=[]
     monkeypatch.setattr(web_tools,'request',lambda *args:(calls.append(args[0]) or (True,{'results':[{'url':'https://example.com'}]},True)))
-    config={**config,'model':'deepseek-flash','requests':2}
+    config={**config,'model':'deepseek-flash','requests':1}
     controller=SimpleNamespace(url=settings.database_url,control=control)
     assert web_tools.execute(controller,run,config,'web_search',{'query':'public test'},time.monotonic()+30)[0]
-    assert not web_tools.execute(controller,run,config,'web_search',{'query':'second'},time.monotonic()+30)[0]
+    assert not web_tools.execute(controller,run,config,'web_search',{'query':'late'},time.monotonic()-1)[0]
     assert calls==['web_search']
     with transaction(settings.database_url) as db:
         row=db.execute("SELECT status,cost_cny,input_tokens,output_tokens FROM ai_request_usage WHERE run_id=%s AND purpose='web_search'",(run['id'],)).fetchone()
         assert row==('completed',Decimal('0.005'),0,0)
 
-    # Work records each actual tool charge even past the chat request cutoff.
-    config['file_work']=True
+    # Chat and work record each actual tool charge; neither stops at a request count.
     monkeypatch.setattr(web_tools,'request',lambda *args:(True,{'results':[]},False))
     assert web_tools.execute(controller,run,config,'web_search',{'query':'empty'},time.monotonic()+30)[0]
     assert web_tools.execute(controller,run,config,'web_image_search',{'query':'red panda'},time.monotonic()+30)[0]

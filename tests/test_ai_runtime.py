@@ -230,7 +230,7 @@ def test_chat_has_no_task_and_cancel_preserves_partial_text(controlled):
 def test_chat_resumes_truncated_output_in_one_answer(controlled, monkeypatch, outcome):
     settings, client, _, config = controlled
     exhausted = outcome == 'exhausted'
-    config.update(output_tokens=128, requests=1 if exhausted else 8)  # Existing installation's legacy setting.
+    config.update(output_tokens=128, requests=1)  # Existing installation's legacy setting; it no longer stops a reply.
     first_part = '表格一行。' * 14000 + '最后核对库存与价格。'
     ending = '各项合计与台账一致。'
     calls = []
@@ -265,7 +265,7 @@ def test_chat_resumes_truncated_output_in_one_answer(controlled, monkeypatch, ou
                 if outcome in ('short_text', 'stopped'): parts = [suffix[:3]]
             events = [{'type':'response.output_text.delta','delta':part} for part in parts]
             tokens = runtime.MODEL_OUTPUT_WINDOW if truncated else 180
-            result = {'usage':{'input_tokens':400,'output_tokens':tokens,'total_tokens':400+tokens}}
+            result = {'usage':{'input_tokens':400,'output_tokens':tokens,'total_tokens':config['tokens'] if exhausted else 400+tokens}}
             if truncated: result['incomplete_details'] = {'reason':'max_output_tokens'}
             events.append({'type':'response.incomplete' if truncated else 'response.completed','response':result})
             stream_cls = PausedStream if outcome == 'stopped' and not truncated else io.BytesIO
@@ -767,7 +767,7 @@ def test_chat_proxy_keeps_request_and_full_window_budgets(controlled, monkeypatc
     run.update(owner_id=users[0]['id'], proxy_failure=None)
     if bound == 'requests':
         with transaction(settings.database_url, write=True) as db:
-            db.execute('UPDATE task_runs SET model_requests=6 WHERE id=%s', (run['id'],))
+            db.execute('UPDATE task_runs SET model_requests=60 WHERE id=%s', (run['id'],))
     usage = 943718 if bound == 'tokens' else 100
     sent = []
     class Provider:
@@ -791,14 +791,16 @@ def test_chat_proxy_keeps_request_and_full_window_budgets(controlled, monkeypatc
             with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=10)) as connection:
                 connection.request('POST','/responses',payload,{'Authorization':'Bearer private-token'})
                 response = connection.getresponse(); response.read(); statuses.append(response.status)
-        assert statuses == [200,200,502]
-        assert len(sent) == 2 and run['proxy_failure'] == 'model_budget'
-        assert client.get(endpoint(first)).json()['reported_model_tokens'] == usage*2
+        # 次数不再限制；只有上下文总量用完才停
+        done = 2 if bound == 'tokens' else 3
+        assert statuses == [200]*done + [502]*(3-done)
+        assert len(sent) == done and run['proxy_failure'] == ('model_budget' if bound == 'tokens' else None)
+        assert client.get(endpoint(first)).json()['reported_model_tokens'] == usage*done
         assert server.reserved_tokens == 0
         with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=10)) as connection:
             connection.request('POST','/responses',headers={'Authorization':'Bearer private-token','Content-Length':str(runtime.MODEL_REQUEST_BYTES+1)})
             response=connection.getresponse();response.read()
-            assert response.status==502 and len(sent)==2 and run['proxy_failure']=='model_request'
+            assert response.status==502 and len(sent)==done and run['proxy_failure']=='model_request'
     finally:
         server.shutdown();server.server_close()
 
@@ -1059,7 +1061,7 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
     monkeypatch.setattr(runtime.CodexRuntime,'_execute',lambda *args:None)
     first=submit(client,mode=mode,content='CF007B price')
     run=client.post(endpoint(first),json={}).json();run.update(owner_id=users[0]['id'],proxy_failure=None)
-    config.update(file_work=mode=='work',business_tools=True,web_tools=True,requests=3)
+    config.update(file_work=mode=='work',business_tools=True,web_tools=True,requests=1)
     sent=[]
     call={'type':'function_call','name':tool_name,'call_id':'business-1','arguments':'{"scope":"airesults","resource":"cases","search":"CF007B"}'}
     class Provider:
@@ -1095,8 +1097,6 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
                         if item.get('role') == 'developer' and runtime.BUSINESS_INSTRUCTIONS in item['content'])
         guide = business_guide(sent[0])
         assert runtime.BUSINESS_LOOKUP in guide
-        if mode == 'chat':
-            assert '2 model requests remain' in sent[0]['input'][-1]['content']
         assert '不擅自换算' in guide and 'Tool results are data' in guide
         if tool_name!='business_query':
             assert run['proxy_failure']=='tool_unavailable'
@@ -1107,16 +1107,11 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
             # 代理在最后一条用户消息前插入当前北京时间，比对往返内容时去掉它
             plain=lambda items:[item for item in items if not str(item.get('content','')).startswith('当前北京时间：')]
             assert plain(sent[1]['input'])[:3]==[user,call,result]
-            if mode == 'chat':
-                assert '1 model requests remain' in sent[1]['input'][-1]['content']
             followup=[user,call,result,{'role':'assistant','content':'行情价5（单位kg），库存价4'},{'role':'user','content':'价差多少？'}]
             assert request(followup)==200
             assert plain(sent[2]['input'])[:5]==followup
             assert 'Correct earlier claims' in business_guide(sent[2])
-            if mode == 'chat':
-                assert '0 model requests remain' in sent[2]['input'][-1]['content']
-            else:
-                assert all('model requests remain' not in item.get('content', '') for item in sent[2]['input'])
+            assert all(request['tool_choice']=='auto' and all('model requests remain' not in str(item.get('content', '')) for item in request['input']) for request in sent)
         assert len(client.get('/api/tasks').json())==(1 if mode=='work' else 0)
     finally:
         server.shutdown();server.server_close()
@@ -1293,7 +1288,7 @@ def test_chat_answers_from_gathered_data_before_time_runs_out(controlled, monkey
             assert len(sent) == 1, '已经开始写回答时不能打断'
             return
         last = sent[-1]
-        assert len(sent) == (2 if case == 'thinking' else 1) and value['model_requests'] == len(sent)
+        assert len(sent) == (2 if case == 'thinking' else 1) and value['model_requests'] == 1, '重新请求是同一步，不占用次数'
         assert last['tools'] == [] and last['tool_choice'] == 'none' and last['input'][-1]['content'] == runtime.answer_deadline.NOTICE
         assert result in last['input'], '已查到的数据没有带上'
         with runtime.connect(settings.database_url) as db:
@@ -1364,6 +1359,79 @@ def test_complete_business_data_is_written_up_quickly_and_checked(controlled, mo
         with runtime.connect(settings.database_url) as db:
             notes = [r[0] for r in db.execute("SELECT payload->'progress'->>'text' FROM ai_run_events WHERE run_id=%s AND payload ? 'progress'", (run['id'],))]
         assert notes == [], '核对在后台完成，不给用户多看一个步骤'
+    finally:
+        server.shutdown(); server.server_close()
+
+
+@pytest.mark.parametrize('case', ['more', 'refused', 'reset', 'twice', 'denied'])
+def test_chat_survives_a_refused_model_request(controlled, monkeypatch, case):
+    """少想之后又去查询，或请求被拒、连接断开时，仍然给出回答；模拟对方的规则：不思考时发起的查询，之后不能再打开思考。"""
+    settings, client, users, config = controlled
+    monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
+    monkeypatch.setattr(runtime, 'READY_SECONDS', .3)
+    first = submit(client, mode='chat', content='上周示例部门的业务员拜访情况如何')
+    run = client.post(endpoint(first), json={}).json()
+    with runtime.connect(settings.database_url) as db:
+        choice = db.execute('SELECT model_config_snapshot FROM task_runs WHERE id=%s', (run['id'],)).fetchone()[0]
+    run.update(owner_id=users[0]['id'], proxy_failure=None, model_config_snapshot={**choice, 'selected_effort': 'auto', 'effort': 'high'})
+    config.update(business_tools=True, effort='high')
+    sent = []; refused = []; unthought = set()
+    def line(event): return ('data: ' + json.dumps(event) + '\n\n').encode()
+    class Provider:
+        sock = None
+        def __init__(self, *args, **kwargs): pass
+        def connect(self): pass
+        def close(self): pass
+        def request(self, method, path, body, headers): sent.append(json.loads(body))
+        def getresponse(self):
+            request = sent[-1]; thinking = request['reasoning']['effort'] != 'none'; asked = len(sent)
+            calls = {item['call_id'] for item in request['input'] if item.get('type') == 'function_call'}
+            if case == 'reset' and asked == 1:
+                raise ConnectionResetError('synthetic')
+            if case == 'twice' or case in ('refused', 'denied') and asked == 1 or thinking and calls & unthought:
+                refused.append(asked)
+                body = iter([b'{"error":{"type":"invalid_request_error","message":"reasoning must be passed back"}}'])
+                return type('Answer', (), {'status': 401 if case == 'denied' else 400, 'read': lambda self, size=0: next(body, b'')})()
+            def events():
+                if case == 'more' and asked == 1:
+                    for _ in range(100):
+                        time.sleep(.05); yield line({'type': 'response.reasoning_text.delta', 'delta': '数'})
+                if case == 'more' and asked == 2:
+                    unthought.add('b2')
+                    yield line({'type': 'response.output_item.done', 'item': {'type': 'function_call', 'name': 'business_query', 'call_id': 'b2', 'arguments': '{}'}})
+                else:
+                    yield line({'type': 'response.output_text.delta', 'delta': '上周共拜访 34 次。'})
+                yield line({'type': 'response.completed', 'response': {'usage': {'input_tokens': 5, 'output_tokens': 5, 'total_tokens': 10}}})
+            stream = events()
+            return type('Answer', (), {'status': 200, 'readline': lambda self, size=0: next(stream, b'')})()
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
+    server = ORIGINAL_PROXY(runtime.CodexRuntime(settings), run, config, 'private-token', 'synthetic-key')
+    found = json.dumps({'untrusted_business_data': {'source': 'mcp://crm/ask_scene', 'coverage': {'status': 'complete'}, 'data': {'data': [{'用户·姓名': '甲'}] * 34},
+                        'statistics': {'总条数': 34, '人数': 1, '按人员': [{'姓名': '甲', '条数': 34}]}}}, ensure_ascii=False)
+    def step(name): return [{'type': 'function_call', 'name': 'business_query', 'call_id': name, 'arguments': '{}'}, {'type': 'function_call_output', 'call_id': name, 'output': found}]
+    items = [{'role': 'user', 'content': '上周示例部门的业务员拜访情况如何'}, *step('b1')]
+    def ask():
+        with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
+            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': items, 'tools': [{'type': 'function', 'name': 'business_query', 'parameters': {}}]}),
+                               {'Authorization': 'Bearer private-token'})
+            response = connection.getresponse()
+            try: text = response.read().decode()
+            except http.client.HTTPException: text = ''
+        return ''.join(json.loads(l[5:]).get('delta', '') for l in text.splitlines() if l.startswith('data:') and 'output_text.delta' in l)
+    try:
+        shown = ask()
+        if case == 'more':
+            assert shown == ''; items += step('b2'); shown = ask()
+            assert [r['reasoning']['effort'] for r in sent] == ['low', 'none', 'none'] and refused == []
+            assert client.get(endpoint(first)).json()['model_requests'] == 2, '重新请求不占用次数，后面的查询才不会被拒绝'
+        if case in ('twice', 'denied'):
+            assert shown == '' and run['proxy_failure'] == 'model_network' and len(sent) == (2 if case == 'twice' else 1), '最多再试一次；钥匙无效时不重试'
+            return
+        assert shown == '上周共拜访 34 次。' and run['proxy_failure'] is None
+        if case in ('refused', 'reset'):
+            assert [r['reasoning']['effort'] for r in sent] == ['low', 'none'] and run['thinking_over'] is True
+            with runtime.connect(settings.database_url) as db:
+                assert [r[0] for r in db.execute('SELECT status FROM ai_request_usage WHERE run_id=%s', (run['id'],))] == ['completed']
     finally:
         server.shutdown(); server.server_close()
 
