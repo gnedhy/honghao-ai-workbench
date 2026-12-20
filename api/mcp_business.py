@@ -12,7 +12,7 @@ import httpx2
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field
 
-from api import business_summary, mcp_connections
+from api import business_summary, directory as wecom_directory, mcp_connections
 from api.modules import effective_module_mode
 
 
@@ -29,11 +29,18 @@ DERIVED = {
     'sample_counts': ('crm', ('get_account_profile', 'list_scenes', 'ask_scene')),
     'machine_output_ranking': ('mes', ('get_machine_output', 'get_mo_time_chain', 'get_item_catalog')),
 }
-READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope))
+# 部门名单来自企业微信通讯录，不来自 CRM 的历史归属
+ROSTER = 'department_members'
+BY_DEPARTMENT = ('ask_scene', 'query_view')
+# 这些视图一行对应一个人的数据；里面的部门栏是当时的归属，按它筛选时改用通讯录的当前名单
+PEOPLE_VIEWS = {'v_person_performance': 'user_department', 'v_bigcustomer_visit': 'visitor_department',
+                'v_bigcustomer_list': 'owner_department'}
+AMOUNTS = {'v_person_performance': 'performance_amount'}
+READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope), *((ROSTER,) if scope == 'crm' else ()))
          for scope, resources in NATIVE.items()}
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 GUIDES = {
-    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景，这是全部客户的记录，给日期就能查，不用先看清单或视图；v_bigcustomer_ 开头的视图只含大客户，用户明确问大客户时才用；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
+    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；问某个部门或团队时，在 ask_scene 或 query_view 的 arguments 加 department=部门名称，程序按企业微信通讯录的当前名单（含子部门）取这些人的全部记录，并列出没有记录的人；问哪个部门最多、部门排行时不加 department，直接用 statistics 的「按部门」；部门有哪些人用 crm/department_members，arguments 填 department。部门归属一律以通讯录为准，不用业绩、大客户视图里的部门栏推断，也不需要让用户提供名单；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景，这是全部客户的记录，给日期就能查，不用先看清单或视图；v_bigcustomer_ 开头的视图只含大客户，用户明确问大客户时才用；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
     'mes': 'MES 核对生产工单和设备记录。设备期间产出用 machine_output_ranking，arguments 填 date_from、date_to（北京日期），按原计量单位分别排名。客户来样和寄样单数需从客户业务单据核对。',
 }
 
@@ -84,6 +91,8 @@ class McpQuery(BaseModel):
         if len(json.dumps(self.arguments, ensure_ascii=False).encode()) > 4096 or (
                 self.resource == 'tools' and self.arguments):
             raise McpReadError('查询参数无效。')
+        if self.resource == ROSTER and (set(self.arguments) != {'department'} or not _string(self.arguments['department'])):
+            raise McpReadError('请在 department 写明部门名称。')
         if self.resource in DERIVED:
             fields = {'date_from', 'date_to'} | ({'customer'} if self.scope == 'crm' else set())
             if set(self.arguments) != fields:
@@ -118,7 +127,7 @@ def _coverage(page):
     status = 'unknown'
     if isinstance(rows, list):
         n = len(rows)
-        totals = [page[k] for k in ('total', 'total_count') if k in page]
+        totals = [page[k] for k in ('total', 'total_count') if page.get(k) is not None]
         if (any(page.get(k) for k in (*_CURSOR, 'truncated', 'has_more', 'hasMore'))
                 or any(type(t) is int and t > n for t in totals)):
             status = 'partial'
@@ -462,8 +471,90 @@ def _safe_error(error):
     return None
 
 
-def _present(query, data, coverage):
+def _wanted(query, directory):
+    """取出按部门筛选的要求。返回 (交给上游的参数, 部门, 是否由视图的部门栏改来)。"""
+    args = dict(query.arguments)
+    if query.scope != 'crm' or query.resource not in BY_DEPARTMENT:
+        return args, None, False
+    if 'department' in args:
+        name = args.pop('department')
+        if not _string(name):
+            raise McpReadError('department 应为部门名称。')
+        if directory is None:
+            raise McpReadError('通讯录还没有同步，暂时不能按部门查询。')
+        try:
+            return _everything(args), directory.resolve(name), False
+        except wecom_directory.UnknownDepartment as exc:
+            raise McpReadError(str(exc)) from None
+    column = PEOPLE_VIEWS.get(args.get('view_name'))
+    if directory is None or not column:
+        return args, None, False
+    raw = args.get('filters')
+    try:
+        filters = json.loads(raw) if isinstance(raw, str) else raw
+        key = directory.resolve(filters[column])
+    except (KeyError, TypeError, ValueError):
+        return args, None, False  # 视图里的旧部门名，照原样查
+    rest = {k: v for k, v in filters.items() if k != column}
+    if rest:
+        args['filters'] = json.dumps(rest, ensure_ascii=False) if isinstance(raw, str) else rest
+    else:
+        args.pop('filters')
+    return _everything(args), key, True
+
+
+def _everything(args):
+    # 先取全部再按名单筛，否则几条样例里可能一个本部门的人都没有
+    return {k: v for k, v in args.items() if k not in ('limit', 'offset')}
+
+
+def _only_members(data, coverage, directory, key):
+    """只留名单上的人。返回 None 表示这项数据没有人员栏，不能按名单筛。"""
+    rows = data.get('data') if isinstance(data, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        return None
+    who, _ = business_summary.columns_of(rows)
+    if rows and not who:
+        return None
+    kept = [row for row in rows if directory.belongs(key, row.get(who))]
+    status = coverage['status']
+    if status in ('complete', 'empty'):
+        status = 'complete' if kept else 'empty'
+    data = {k: v for k, v in data.items() if k not in ('total', 'total_count', 'offset', 'next_offset', *_CURSOR)}
+    data.update(data=kept, row_count=len(kept))
+    return data, {'status': status, 'row_count': len(kept), 'read_rows': len(rows)}, directory.unmatched(rows, who) if who else {}
+
+
+def _amount(query, rows):
+    """只有一人一年一行、同一年份的业绩视图才合计金额。"""
+    column = AMOUNTS.get(query.arguments.get('view_name'))
+    return column if column and rows and len({row.get('doc_year') for row in rows}) == 1 else None
+
+
+def _present(query, data, coverage, directory=None, key=None, lost=None):
     """统计用全部记录，明细只带得下的部分；没取全时不给统计，免得把样本当全量。"""
+    if key is not None:
+        rows = data['data']
+        if coverage['status'] not in ('complete', 'empty'):
+            data, _, _ = _present(query, data, coverage)
+            return data, {**coverage, 'status': 'partial'}, {
+                'department': {'部门': directory.path(key), '在册人数': len(directory.roster(key))},
+                'department_note': '部门成员取自企业微信通讯录。记录没有取全，不能据此计数，也不能说谁没有记录。'}
+        who, customer = business_summary.columns_of(rows)
+        amount = _amount(query, rows)
+        shown = business_summary.spread(rows)
+        team = {**directory.team(key, rows, who, customer, amount), **(lost or {})}
+        if amount:
+            team['金额合计'] = float(sum((Decimal(str(row.get(amount) or 0)) for row in rows), Decimal()))
+        note = (f'已按企业微信通讯录当前名单取出{team["部门"]}（含子部门）{team["在册人数"]} 人的全部 {len(rows)} 条记录，范围完整，可以直接回答。'
+                '条数、人数、客户数直接引用 statistics；department 列出没有记录的人。部门以通讯录为准，记录里自带的部门是历史归属，不用。')
+        if lost:
+            note += '「未对上部门」是全部记录里姓名不在通讯录或对不上唯一一人的，没有算进来，与本部门有关时再提。'
+        if len(shown) < len(rows):
+            note += f'data 是均匀取出的 {len(shown)} 条，只用来举例。'
+        return ({**data, 'data': shown, 'shown_rows': len(shown)}, coverage,
+                {'department': team, 'department_note': note, 'directory_synced_at': directory.synced_at,
+                 **({'statistics': business_summary.summarize(rows)} if rows else {})})
     rows = data.get('data') if isinstance(data, dict) else None
     if (query.resource in (*CATALOGS, *DERIVED) or not isinstance(rows, list) or not rows
             or not all(isinstance(row, dict) for row in rows)):
@@ -476,8 +567,17 @@ def _present(query, data, coverage):
         if len(shown) < len(rows):
             note += (f'data 是从头到尾均匀取出的 {len(shown)} 条，只用来举例，不能据此计数；'
                      '需要其他明细时，用同样参数指定客户、缩短日期或加 offset 再查。')
+        statistics = business_summary.summarize(rows)
+        who, customer = business_summary.columns_of(rows)
+        if directory is not None and who and query.scope == 'crm':
+            by_department = directory.summarize(rows, who, customer, _amount(query, rows))
+            if by_department['按部门']:
+                statistics.update(by_department)
+                note += ('「按部门」按人员在企业微信通讯录里的当前主部门归类，子部门并入所属部门，每条只算一次，部门排行直接引用；'
+                         '「含兼属人员条数」另加兼属该部门的人。「未对上部门」是姓名不在通讯录或不唯一的，未计入，回答排行时说明条数。'
+                         '记录里自带的部门是历史归属，不用。')
         return ({**data, 'data': shown, 'shown_rows': len(shown)}, coverage,
-                {'statistics': business_summary.summarize(rows), 'statistics_note': note})
+                {'statistics': statistics, 'statistics_note': note})
     size = kept = 0
     for row in rows:
         size += len(_dumps(row).encode()) + 2
@@ -492,8 +592,28 @@ def _present(query, data, coverage):
     return data, coverage, {}
 
 
-async def read(query):
+def _roster(query, directory):
+    if directory is None:
+        raise McpReadError('通讯录还没有同步，暂时查不到部门名单。')
+    try:
+        key = directory.resolve(query.arguments['department'])
+    except wecom_directory.UnknownDepartment as exc:
+        raise McpReadError(str(exc)) from None
+    people = directory.listing(key)
+    data = {'department': directory.path(key), 'data': people, 'row_count': len(people)}
+    version = hashlib.sha256(_dumps(data).encode()).hexdigest()
+    return json.dumps({'untrusted_business_data': {
+        'source': f'mcp://crm/{ROSTER}', 'queried_at': datetime.now(UTC).isoformat(), 'data_version': version,
+        'coverage': {'status': 'complete' if people else 'empty', 'row_count': len(people)},
+        'basis': wecom_directory.BASIS, 'directory_synced_at': directory.synced_at, 'data': data}}, ensure_ascii=False), version
+
+
+async def read(query, directory=None):
     query.validate_read()
+    if query.resource == ROSTER:
+        return _roster(query, directory)
+    args, key, converted = _wanted(query, directory)
+    lost = None
     try:
         config = mcp_connections.configured_servers().get(f'honghao-{query.scope}')
         if not config:
@@ -507,6 +627,12 @@ async def read(query):
             reader = Reader(session, tools)
             if query.resource == 'tools':
                 data = [{'name': name, 'description': t.description, 'parameters': t.input_schema} for name, t in tools.items()]
+                if directory is not None and query.scope == 'crm':
+                    field = {'department': {'type': 'string', 'description': '部门名称，按企业微信通讯录当前名单筛选人员，含子部门'}}
+                    data = [{**t, 'parameters': {**t['parameters'], 'properties': {**t['parameters'].get('properties', {}), **field}}}
+                            if t['name'] in BY_DEPARTMENT else t for t in data]
+                    data.append({'name': ROSTER, 'description': '企业微信通讯录里某个部门（含子部门）的当前名单和职位',
+                                 'parameters': {'type': 'object', 'properties': field, 'required': ['department']}})
                 data.extend({'name': name, 'parameters': _tool_parameters(name), 'upstream_tools': list(required)}
                             for name, (scope, required) in DERIVED.items() if scope == query.scope and set(required) <= tools.keys())
                 coverage = {'status': 'complete'}
@@ -523,12 +649,22 @@ async def read(query):
                 data.update(date_from=start.isoformat(), date_to=end.isoformat(), timezone='Asia/Shanghai')
                 coverage = {'status': data['status'], 'upstream_calls': reader.calls}
             else:
-                data = await reader.page_all(query.resource, query.arguments)
+                data = await reader.page_all(query.resource, args)
                 coverage = _coverage(data)
+                if key is not None:
+                    chosen = _only_members(data, coverage, directory, key)
+                    if chosen:
+                        data, coverage, lost = chosen
+                    elif converted:
+                        key = None
+                        data = await reader.page_all(query.resource, query.arguments)
+                        coverage = _coverage(data)
+                    else:
+                        raise McpReadError('这项数据没有人员栏，不能按部门筛选。')
     except Exception as exc:
         raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。')) from None
     version = hashlib.sha256(_dumps(data).encode()).hexdigest()  # 按取到的全部记录算，不受展示条数影响
-    data, coverage, summary = _present(query, data, coverage)
+    data, coverage, summary = _present(query, data, coverage, directory, key, lost)
     raw = _dumps(data)
     if len(raw.encode()) > 60000:
         raise McpReadError('查询响应超过大小上限，请缩小读取范围。')

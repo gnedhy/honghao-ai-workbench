@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天里按部门查业务数据和做部门排行，改用企业微信通讯录当前的部门和成员名单，不再用业务系统里的历史部门；列出没有记录的人和对不上的人。上游已给全但没写总数时，不再误报成没有取全。通讯录同步带上职位，在用户管理的姓名后显示为灰色标签。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/directory.py",
+    "api/mcp_business.py",
+    "api/business_summary.py",
+    "api/business_tools.py",
+    "api/run_notes.py",
+    "api/wecom.py",
+    "src/components/DirectoryControls.tsx",
+    "src/components/SettingsDialog.tsx",
+    "api/migrations/postgresql/0063_member_job_titles.sql",
+    "src/components/DirectoryControls.css",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "api/codex_runtime.py"
+  ],
+  "permissions": "不改变权限；只有能查 CRM 的账号可以查部门名单，只给姓名和部门。",
+  "data": "通讯录成员表加一个可为空的职位字段，下次同步时写入，不动其他数据。",
+  "lifecycle": "每次查询读取最近一次同步的名单，同步后立即生效。",
+  "exits": "部门名称不唯一或不存在时给出可选部门；通讯录未同步时说明不能按部门查。",
+  "compatibility": "原有接口字段不变，成员多一个职位；旧版程序可以继续使用新表。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_directory.py::test_department_visits_follow_the_synced_roster",
+      "tests/test_directory.py::test_chat_reads_the_latest_synced_members",
+      "tests/test_wecom_directory.py::test_sync_binding_login_and_departure",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      },
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-account-toggle-keeps-unsaved-permissions",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

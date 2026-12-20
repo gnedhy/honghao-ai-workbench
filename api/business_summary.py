@@ -35,6 +35,13 @@ def _ranked(counter, limit=None):
     return sorted(counter.items(), key=lambda pair: (-pair[1], str(pair[0])))[:limit]
 
 
+def columns_of(rows):
+    """(人员栏, 客户栏)，没有就是 None。"""
+    columns = list(dict.fromkeys(key for row in rows for key in row))
+    return (next((key for key in columns if key in PERSON), None),
+            next((key for key in columns if key.split('·')[-1] in CUSTOMER), None))
+
+
 def summarize(rows):
     """只做计数。金额可能跨币种，或订单头金额在明细行里重复，所以不在这里合计。"""
     columns = list(dict.fromkeys(key for row in rows for key in row))
@@ -44,8 +51,7 @@ def summarize(rows):
         found = [_day(value) for value in values[key]]
         if any(found) and all(day or not _filled(value) for day, value in zip(found, values[key])):
             days[key] = found
-    person = next((key for key in columns if key in PERSON), None)
-    customer = next((key for key in columns if key.split('·')[-1] in CUSTOMER), None)
+    person, customer = columns_of(rows)
     first_day = next(iter(days), None)
     result = {'总条数': len(rows), '各栏已填条数': {key: sum(map(_filled, values[key])) for key in columns}}
     if customer:

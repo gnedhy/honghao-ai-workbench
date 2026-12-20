@@ -20,7 +20,7 @@ class FakeWeCom:
         ]
         self.users = {
             "deng": {"userid": "deng", "name": "邓楚羿", "department": [1], "main_department": 1, "status": 1},
-            "xiao@hh": {"userid": "xiao@hh", "name": "肖聪", "department": [3, 2], "main_department": 3, "status": 1},
+            "xiao@hh": {"userid": "xiao@hh", "name": "肖聪", "department": [3, 2], "main_department": 3, "position": " 配方工程师 ", "status": 1},
             "zhang": {"userid": "zhang", "name": "张晓英", "department": [2], "main_department": 2, "status": 1},
         }
         self.codes = {}
@@ -88,6 +88,8 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
         assert (status["department_count"], status["member_count"], status["opened_count"]) == (3, 3, 0)
         assert status["last_run"]["status"] == "succeeded" and status["last_success_at"]
         assert {m["userid"]: m["department"] for m in status["members"]}["xiao@hh"] == "宏昊化工 / 研发部 / 配方组"
+        # 职位跟着同步；没填的为空。
+        assert {m["userid"]: m["job_title"] for m in status["members"]} == {"xiao@hh": "配方工程师", "deng": None, "zhang": None}
         assert status["suggestions"] == {legacy["id"]: ["xiao@hh"]}
         departments = client.get("/api/departments").json()
         assert [d["name"] for d in departments] == ["宏昊化工", "研发部", "配方组"]  # 旧的手工部门被替换
