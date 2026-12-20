@@ -8,7 +8,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 from psycopg.types.json import Jsonb
 from fastapi import HTTPException
-from api import airesults_reads, business_sources, mcp_business
+from api import airesults_reads, business_sources, directory as wecom_directory, mcp_business
 from api.database import WorkspaceAccessError, _actor
 from api.postgres import transaction
 
@@ -157,6 +157,11 @@ def execute(controller,run,config,name,arguments,deadline):
         if external:
             if not config.get('mcp_tools') or not mcp_business.enabled(controller.settings):
                 return False,'MCP 模块未启用，无法读取指定服务。'
+            if 'department' in arguments and arguments['scope'] == 'crm':
+                # 部门写在外层也认
+                inner = arguments.get('arguments') or {}
+                arguments = {k: v for k, v in arguments.items() if k != 'department'} | (
+                    {'arguments': {'department': arguments['department'], **inner}} if isinstance(inner, dict) else {})
             query = mcp_business.McpQuery.model_validate(arguments)
             query.validate_read()
         else:
@@ -176,6 +181,7 @@ def execute(controller,run,config,name,arguments,deadline):
         try: required = business_sources.access(db,run['owner_id'],query.scope)
         except WorkspaceAccessError: return False,ACCESS_DENIED
         revision = None if external else _read_revision(db)
+        directory = wecom_directory.load(db) if query.scope == 'crm' else None
         if revision is not None and previous==revision:
             return False,'同一查询已经失败，数据与授权版本均未变化。请调整条件或根据已有依据作答。'
         db.execute('''INSERT INTO ai_request_usage(id,owner_id,display_name,department,run_id,model,purpose,prices,input_upper,output_upper,cost_cny)
@@ -183,7 +189,7 @@ def execute(controller,run,config,name,arguments,deadline):
             (usage,run['id'],config['model'],Jsonb({'per_request_cny':'0'}),run['owner_id']))
     try:
         if external:
-            encoded,version=asyncio.run(mcp_business.read(query))
+            encoded,version=asyncio.run(mcp_business.read(query,directory))
         else:
             encoded,required,version=read(controller.settings,run['owner_id'],query)
         with transaction(controller.url,write=True) as db:

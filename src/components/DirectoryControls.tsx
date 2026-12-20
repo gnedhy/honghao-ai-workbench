@@ -97,7 +97,12 @@ export function WecomBadge({ user }: { user: ManagedUser }) {
   return <span className="directory-badge" title={`企业微信成员 ${user.wecom_userid}`}><Link2 size={14} strokeWidth={1.75} aria-hidden="true" />企业微信</span>;
 }
 
-export type PersonRow = { key: string; name: string; group: string; tag?: string; meta?: string; search?: string };
+/** 姓名后的职位标签，取自企业微信通讯录；没填职位时不显示。 */
+export function JobTitle({ title }: { title?: string | null }) {
+  return title ? <span className="directory-job" title={title}>{title}</span> : null;
+}
+
+export type PersonRow = { key: string; name: string; job?: string | null; group: string; tag?: string; meta?: string; search?: string };
 
 const PATH_SEPARATOR = " / ";
 type PeopleNode = { path: string; name: string; children: PeopleNode[]; people: PersonRow[]; count: number };
@@ -149,13 +154,13 @@ export function PeopleDirectory({ rows, searchRows, order, selectedKey, disabled
   const matches = useMemo(() => {
     const result = new Map<string, PersonRow[]>();
     if (text) for (const row of searchRows ?? rows) {
-      if (!`${row.name} ${row.group} ${row.search ?? ""}`.toLowerCase().includes(text)) continue;
+      if (!`${row.name} ${row.job ?? ""} ${row.group} ${row.search ?? ""}`.toLowerCase().includes(text)) continue;
       result.set(row.group, [...(result.get(row.group) ?? []), row]);
     }
     return [...result];
   }, [rows, searchRows, text]);
   const person = (item: PersonRow) => <button key={item.key} type="button" className={`admin-list-row ${selectedKey === item.key ? "is-active" : ""}`} aria-pressed={selectedKey === item.key} disabled={disabled} onClick={() => { setQuery(""); onSelect(item.key); }}>
-    <span className="org-user-name"><strong title={item.name}>{item.name}</strong>{item.tag && <span className="org-person-tag">{item.tag}</span>}</span>{item.meta && <i>{item.meta}</i>}
+    <span className="org-user-name"><strong title={item.name}>{item.name}</strong><JobTitle title={item.job} />{item.tag && <span className="org-person-tag">{item.tag}</span>}</span>{item.meta && <i>{item.meta}</i>}
   </button>;
   const branch = (item: PeopleNode, level: number, only: boolean): ReactNode => {
     const expanded = only || opened.has(item.path);
@@ -166,7 +171,7 @@ export function PeopleDirectory({ rows, searchRows, order, selectedKey, disabled
     </section>;
   };
   return <div className="admin-list-panel org-directory people-directory">
-    <div className="people-directory__tools"><SearchField label="搜索姓名或部门" value={query} onValue={setQuery} disabled={disabled} />{!text && toolbar}</div>
+    <div className="people-directory__tools"><SearchField label="搜索姓名、职位或部门" value={query} onValue={setQuery} disabled={disabled} />{!text && toolbar}</div>
     <div className="org-directory-scroll" tabIndex={0} role="region" aria-label="人员列表">
       {!(text ? matches.length : tree.length) && <EmptyState icon={Users} title={text ? "没有匹配的人" : emptyTitle} />}
       {text ? matches.map(([group, people]) => <section key={group} aria-label={group}>
@@ -189,7 +194,7 @@ export function MemberPreview({ member, disabled, open, onBusy, onOpened }: { me
     finally { busy.current = false; onBusy(false); }
   };
   return <>
-    <div className="admin-detail-heading"><div className="admin-person-identity"><span className="admin-user-mark admin-detail-avatar" aria-hidden="true">{Array.from(member.name)[0]}</span><div><h3 className="admin-person-name">{member.name}</h3><p>{member.department || "未分配部门"}</p></div></div><div className="admin-detail-heading-actions"><span className="status-chip" data-active="false">未开通</span></div></div>
+    <div className="admin-detail-heading"><div className="admin-person-identity"><span className="admin-user-mark admin-detail-avatar" aria-hidden="true">{Array.from(member.name)[0]}</span><div><h3 className="admin-person-name">{member.name}<JobTitle title={member.job_title} /></h3><p>{member.department || "未分配部门"}</p></div></div><div className="admin-detail-heading-actions"><span className="status-chip" data-active="false">未开通</span></div></div>
     <section className="admin-account-status member-preview"><div><p>这名成员还没有从企业微信进入过，第一次进入时会自动开通账号。要提前设好权限，可以现在开通。</p>{error && <p className="login-error" role="alert">{error}</p>}</div>
       <button className="secondary-button" type="button" disabled={disabled} onClick={run}>现在开通</button></section>
   </>;

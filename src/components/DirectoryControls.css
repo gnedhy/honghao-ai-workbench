@@ -7,6 +7,13 @@
 .directory-bar__action{display:flex;flex:none;align-items:center;gap:var(--space-3);}
 .directory-bar__action .directory-bar__when{color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);}
 .directory-badge{display:inline-flex;flex:none;align-items:center;gap:var(--space-1);margin-left:var(--space-2);padding:var(--space-0_5) var(--space-2);border-radius:var(--radius-full);background:rgb(var(--c-surface-container));color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);vertical-align:middle;}
+/* 职位：姓名后的灰色小标签，太长时省略，悬停看全称 */
+.directory-job{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;padding:var(--space-0_5) var(--space-2);border-radius:var(--radius-full);background:rgb(var(--c-surface-container));color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);line-height:16px;text-overflow:ellipsis;white-space:nowrap;}
+/* 选中行的底色和标签相同，标签换深一档才看得出 */
+.people-directory .admin-list-row.is-active :is(.directory-job,.org-person-tag){background:rgb(var(--c-surface-container-highest));}
+/* 名字不被标签挤成竖排，放不下时标签换到下一行 */
+.admin-person-name:has(.directory-job){flex-wrap:wrap;}
+.admin-person-name:has(.directory-job) .directory-badge{margin-left:0;}
 /* 手机：说明文字占满一行，「上次同步」和「立即同步」放在下面一行左右两端，不再挤成窄窄一列 */
 @media(max-width:767px){.directory-heading.directory-heading{flex-direction:column;align-items:stretch;gap:var(--space-3);}
 .directory-heading>div:first-child{min-width:0;}

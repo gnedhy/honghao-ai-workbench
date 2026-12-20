@@ -243,7 +243,7 @@ def test_mcp_grant_is_checked_before_read_and_again_before_publication(business,
     config = {'mcp_tools': True, 'requests': 8, 'model': 'deepseek-flash'}
     calls = []
 
-    async def read_and_revoke(query):
+    async def read_and_revoke(query, directory):
         calls.append(query.resource)
         identity.update_user(user['id'], scope_levels=grants)
         return 'private-result', 'version'

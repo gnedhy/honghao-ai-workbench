@@ -76,7 +76,7 @@ export type ManagedUser = CurrentUser & {
   left_directory?: boolean;
 };
 
-export type DirectoryMember = { userid: string; name: string; department: string; account_id: string | null };
+export type DirectoryMember = { userid: string; name: string; department: string; job_title?: string | null; account_id: string | null };
 export type DirectoryStatus = {
   configured: boolean;
   managed: boolean;
