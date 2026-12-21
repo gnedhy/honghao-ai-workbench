@@ -114,6 +114,7 @@
 .air-stat span { font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
 .air-stat strong { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
 .air-stat small { font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.air-stat__skeleton { width: 3em; height: 1em; margin-block: .15em; }
 
 /* detail drawer */
 .air-detail { display: grid; gap: var(--space-4); padding-bottom: var(--space-6); }

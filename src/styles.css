@@ -476,6 +476,8 @@ button:disabled { cursor: default; }
   :is(.ai-project-nav-row, .sidebar-group > header, .sidebar-conversation:has(.sidebar-conversation-actions)):is(:hover, :focus-within:where(html:not([data-input-modality="pointer"]) *), :has(details[open])) { --show-actions: 1; }
   .ai-project-nav-actions, .sidebar-header-actions, .sidebar-conversation-actions, .sidebar-running { opacity: var(--show-actions, 0); transition: opacity var(--motion-fast) var(--ease-out); }
   .sidebar-running { opacity: calc(1 - var(--show-actions, 0)); }
+  .sidebar-conversation:has(> .is-active) .sidebar-conversation-actions { opacity: 1; }
+  .sidebar-conversation:has(> .is-active) .sidebar-running { opacity: 0; }
 }
 .ai-project-drawer { width: min(520px, 100vw); }
 .ai-project-drawer__body { display: flex; flex-direction: column; gap: var(--space-6); }
@@ -1617,7 +1619,10 @@ dialog.settings-dialog:not([open]) { display: none; }
 .sidebar-conversation { position: relative; min-width: 0; }
 .sidebar-running { position: absolute; right: 10px; inset-block: 0; margin-block: auto; pointer-events: none; }
 .sidebar-conversation > button:has(.sidebar-running) { padding-right: 34px; }
-.sidebar-conversation:has(.sidebar-conversation-actions) > button { padding-right: 64px; }
+.sidebar-conversation:has(.sidebar-conversation-actions) > button { padding-right: calc(var(--control-sm) + var(--space-2)); }
+.sidebar-conversation:has(.sidebar-running) .sidebar-conversation-actions { right: 30px; }
+.sidebar-conversation:has(.sidebar-conversation-actions) > button:has(.sidebar-running) { padding-right: calc(var(--control-sm) + var(--space-8)); }
+.sidebar-branch { flex: none; margin-left: var(--space-1_5); color: rgb(var(--c-on-surface-variant)); }
 .sidebar-conversation-actions { display:flex; align-items:center; gap:var(--space-0_5); position:absolute; right:4px; top:50%; transform:translateY(-50%); }
 .sidebar-conversation-menu > summary { width: var(--control-sm); height: var(--control-sm); }
 .sidebar-conversation-menu > div[popover] { width:180px; grid-template-columns:minmax(0,1fr); }
@@ -1628,8 +1633,6 @@ dialog.settings-dialog:not([open]) { display: none; }
 .sidebar-conversation-menu [data-option="remove-project"] { border-top:1px solid rgb(var(--c-outline-variant)); }
 .sidebar .ai-project-menu > div[popover]:not([data-sheet]) { position: fixed; inset: auto; margin: 0; max-height: calc(100dvh - 16px); overflow: auto; }
 .sidebar .ai-project-menu > div[popover]:not(:popover-open) { display: none; }
-.sidebar-conversation-pin { display:grid; place-items:center; width:var(--control-sm); height:var(--control-sm); padding:0; border:0; border-radius:var(--radius-default); background:transparent; color:rgb(var(--c-on-surface-variant)); }
-.sidebar-conversation-pin:hover { color:rgb(var(--c-on-surface)); background:rgb(var(--c-on-surface) / 0.055); }
 .sidebar-conversation:has(details[open]) { z-index: 10; }
 .sidebar-group:has(.ai-project-menu[open]), .project-entry:has(.ai-project-menu[open]), .ai-project-nav-row:has(.ai-project-menu[open]), .sidebar-group > header:has(.ai-project-menu[open]) { position: relative; z-index: 10; }
 .workbench-option-label { display: flex; align-items: center; gap: var(--space-2); }
@@ -1654,9 +1657,10 @@ dialog.settings-dialog:not([open]) { display: none; }
 .conversation-management__message .message-body__actions { display: none; }
 @media (prefers-reduced-motion:reduce) { .ai-project-nav-actions, .sidebar-header-actions, .sidebar-conversation-actions, .sidebar-running { transition: none; } }
 @media (hover:none), (pointer:coarse) { .sidebar-conversation-actions > button, .sidebar-conversation-menu > summary { width:var(--control-md); height:var(--control-md); }
-.sidebar-conversation:has(.sidebar-conversation-actions) > button { padding-right:76px; }
-.sidebar-conversation:has(.sidebar-running) .sidebar-conversation-actions { right:30px; }
-.sidebar-conversation:has(.sidebar-conversation-actions) > button:has(.sidebar-running) { padding-right:102px; } }
+.sidebar-conversation:has(.sidebar-conversation-actions) > button { padding-right:calc(var(--control-md) + var(--space-2)); }
+.sidebar-conversation:has(.sidebar-conversation-actions) > button:has(.sidebar-running) { padding-right:calc(var(--control-md) + var(--space-8)); }
+/* 每行都给「…」留位，分支图标固定在它左边；触屏上只有当前会话显示「…」 */
+.sidebar-conversation:not(:has(> .is-active)) .sidebar-conversation-actions { visibility:hidden; } }
 
 /* Column/card structure adapted from dashi-taskboard; see third_party/dashi-taskboard. */
 .task-board.task-panel { width:calc(100% - 48px); max-width:1440px; padding-top:var(--space-4); container-type:inline-size; }
@@ -2430,9 +2434,8 @@ dialog.settings-dialog:not([open]) { display: none; }
   .sidebar > .profile-area { position: sticky; bottom: 0; z-index: 2; margin-top: auto; background: rgb(var(--c-surface)); }
 }
 
-/* 手机与平板触屏：会话行常显「…」与图钉占去约 76px，标题只剩几个字。图钉在「…」菜单里也有，这里只留「…」，点一下打开操作面板。 */
+/* 手机与平板触屏：当前会话行的「…」按触屏尺寸留位，点一下打开操作面板。 */
 @media (max-width: 767px), (pointer: coarse) {
-  .sidebar .sidebar-conversation-pin { display: none; }
   .sidebar .sidebar-conversation:has(.sidebar-conversation-actions) > button { padding-right: calc(var(--control-md) + var(--space-2)); }
   .sidebar .sidebar-conversation:has(.sidebar-conversation-actions) > button:has(.sidebar-running) { padding-right: calc(var(--control-md) + var(--space-8)); }
 }

@@ -477,12 +477,12 @@ try{
   await run('h05-mobile-navigation-draft-preservation',390,async({page,context,nav,get,origin})=>{
     assert.ok(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches));
     assert.ok(await page.locator('.sidebar-conversation-actions').first().evaluate(node=>getComputedStyle(node).opacity==='1'),'Touch conversation actions must not depend on hover');
-    assert.equal(await page.locator('.sidebar-conversation-pin').first().isVisible(),false,'phone keeps pin inside the … menu');
     const touchResponse=await context.request.post(origin+'api/conversation-submissions',{data:{title:'H05 touch context',mode:'work',content:'H05 touch context',submission_key:crypto.randomUUID()}});assert.equal(touchResponse.status(),201);const touchReceipt=await touchResponse.json();
     const touchExecution=`api/conversations/${touchReceipt.conversation.id}/messages/${touchReceipt.message.id}/execution`;assert.equal((await context.request.post(origin+touchExecution,{data:{}})).status(),200);await page.waitForFunction(async path=>(await (await fetch(path)).json())?.phase==='ended','/'+touchExecution);
     await page.reload();await nav('H05 touch context');
     const touchContext=page.getByLabel('背景信息窗口：0.2% 已用',{exact:true});await touchContext.tap();assert.equal(await page.locator('#context-window-info').isVisible(),true);await touchContext.tap();assert.equal(await page.locator('#context-window-info').isVisible(),false);
     await page.getByRole('button',{name:'打开导航',exact:true}).tap();
+    assert.ok(await page.locator('.sidebar-conversation:not(:has(> .is-active)) .sidebar-conversation-actions').evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>getComputedStyle(node).visibility==='hidden')),'Touch rows other than the open conversation keep the … slot empty');
     const touchMenu=page.locator('.sidebar-conversation-menu').filter({has:page.getByLabel('H05 touch context会话操作',{exact:true})});
     await touchMenu.locator('summary').tap();await page.waitForFunction(()=>document.querySelector('.sidebar-conversation-menu[open] > div[data-sheet]')?.matches(':popover-open'));
     await touchMenu.getByRole('button',{name:'项目',exact:true}).tap();
@@ -611,10 +611,10 @@ try{
     assert.equal(await recent.locator('.conversation-row').count(),1);
     assert.ok((await pinned.boundingBox()).y<(await projectA.boundingBox()).y);
     await pinned.locator('.sidebar-conversation').hover();
-    await pinned.getByRole('button',{name:'取消置顶会话：'+title,exact:true}).click();
+    await pinned.getByLabel(title+'会话操作',{exact:true}).click();await pinned.getByRole('button',{name:'取消置顶',exact:true}).click();
     await pinned.waitFor({state:'detached'});
     assert.equal(await recent.locator('.conversation-row').count(),1);
-    await row.hover();await row.getByRole('button',{name:'置顶会话：'+title,exact:true}).click();
+    await row.hover();await actions.click();await row.getByRole('button',{name:'置顶',exact:true}).click();
     await pinned.locator('.conversation-row').waitFor();
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'工作',exact:true}).click();
     assert.equal(await pinned.locator('.conversation-row').count(),1);assert.equal(await recent.locator('.conversation-row').count(),1);
@@ -643,7 +643,7 @@ try{
     const renamed=page.locator('.sidebar-conversation').filter({has:page.locator('.conversation-row').filter({hasText:'H05 renamed pinned conversation'})});
     await renamed.locator('button.conversation-row').click();
     await page.locator('.conversation-screen').hover();
-    await page.waitForFunction(()=>[...document.querySelectorAll('.sidebar-conversation-actions')].every(node=>getComputedStyle(node).opacity==='0'),'Selected row retained mouse-focus controls after leaving');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.sidebar-conversation-actions')].every(node=>getComputedStyle(node).opacity===(node.parentElement.querySelector(':scope > .is-active')?'1':'0')),'Only the open conversation keeps … visible after the pointer leaves');
     await page.getByLabel('输入聊天消息',{exact:true}).fill('H05 draft before archive');
     await renamed.getByLabel('H05 renamed pinned conversation会话操作',{exact:true}).click();
     await renamed.getByRole('button',{name:'归档',exact:true}).click();
