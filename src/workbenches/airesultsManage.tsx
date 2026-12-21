@@ -6,7 +6,7 @@ import {Drawer} from '../components/Drawer';
 import {useSheetMode} from '../components/sheet';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {LedgerPagination} from '../components/LedgerPagination';
-import {EmptyState,FormFooter} from '../components/WorkbenchLayout';
+import {EmptyState,FormFooter,WorkbenchLoading} from '../components/WorkbenchLayout';
 import {Switch} from '../components/Switch';
 import {DiscardChangesDialog} from '../components/Interaction';
 import {toast} from '../components/Toaster';
@@ -278,7 +278,7 @@ export function ManagePage(){
  const download=(file:'export.xlsx'|'attachments.zip')=>{const link=document.createElement('a');link.href=exportUrl(period.id,file);link.download='';link.click();};
  return <div className="air-page air-mgr-page">
   <div className="air-toolbar">
-   {periods.length<=3?<SegmentedControl value={period.id} options={periods.map(p=>p.id)} onChange={switchPeriod} label="期次" renderOption={id=>periods.find(p=>p.id===id)?.label??id}/>
+   {periods.length<=3?<SegmentedControl value={period.id} options={periods.map(p=>p.id)} onChange={switchPeriod} label="期次" renderOption={id=>{const p=periods.find(x=>x.id===id);return p?.stage==='upcoming'?`${p.label} · 未开始`:p?.label??id;}}/>
     :<span className="air-select-wrap"><WorkbenchOptionMenu className="air-select" label="期次" value={period.id} options={periods.map(p=>({value:p.id,label:`${pName(p.id)} · ${stageName(p.stage)}`}))} onSelect={switchPeriod} display={pName(period.id)}/></span>}
    {pill}
    <span className="air-toolbar__spacer"/>
@@ -289,7 +289,7 @@ export function ManagePage(){
    <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={()=>setSettings(true)}><Settings size={16} strokeWidth={1.75}/>期次设置</button>
    <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={()=>setQr(true)}><QrCode size={16} strokeWidth={1.75}/>提报二维码</button></>}
   </div>
-  <div className="air-stats">{stats.map(([l,v,u])=><div key={l} className="air-stat"><span>{l}</span><strong className="num">{list.data?v:'—'}</strong><small>{u}</small></div>)}</div>
+  <div className="air-stats">{stats.map(([l,v,u])=><div key={l} className="air-stat"><span>{l}</span><strong className="num">{list.data?v:<i className="ui-skeleton air-stat__skeleton" aria-hidden="true"/>}</strong><small>{u}</small></div>)}</div>
   <div className="air-toolbar">
    <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}} placeholder="搜索成果、提报人或编号" aria-label="搜索提报"/></label>
    <SegmentedControl key={period.id+String(published)} value={status as never} options={statusOpts} onChange={(v:string)=>{setStatus(v);setPage(1);}} label="状态"/>
@@ -304,7 +304,7 @@ export function ManagePage(){
     {published?<><td className="num">{scoreOf(r)??'—'}</td><td>{tier?<span className={tierClass(tier)}>{tier}</span>:<span className="air-status">未获奖</span>}</td></>
      :<><td className="num">{shortTime(r.submitted_at)||'—'}</td><td><span className={r.status==='submitted'?'air-status air-status--ok':'air-status'}>{r.status==='submitted'?'已提交':'草稿'}</span></td></>}</tr>;})}</tbody></table>
    {list.data&&rows.length===0&&<EmptyState icon={Inbox} title={all.length?'没有符合条件的提报':period.stage==='upcoming'?'本期还没有开放':'本期还没有提报'} compact>{all.length>0&&(query||status!=='全部')&&<button type="button" className="secondary-button" onClick={()=>{setQuery('');setStatus('全部');setPage(1);}}>清除筛选</button>}</EmptyState>}
-   {!list.data&&!list.error&&<p className="air-muted" style={{padding:'var(--space-4)',margin:0}}>正在读取…</p>}
+   {!list.data&&!list.error&&<WorkbenchLoading local skeleton="list" title="正在读取提报…"/>}
    {rows.length>PAGE&&<LedgerPagination total={rows.length} page={page} pageSize={PAGE} onPageChange={setPage}/>}
   </div>
   {list.data&&(published?<ResultAnalysis period={period}/>:period.stage!=='upcoming'&&<CurrentAnalysis period={period} items={all} onFocus={onFocus}/>)}

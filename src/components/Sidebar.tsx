@@ -1,7 +1,7 @@
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
 import {sectionNavigation,workbenchPages,workbenches} from "../workbenchRegistry";
-import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, Info, UserRound, X, type LucideIcon,  } from "lucide-react";
+import { LoaderCircle, Archive, GitBranch, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, Info, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
@@ -201,10 +201,12 @@ export function Sidebar({
     const active=!skillsOpen&&!fileLibraryOpen&&activeSection==='chat'&&selectedConversationId===row.id&&selectedInProject===project;
     const targets=row.project_id?[...projectOptions,{value:'remove-project',label:'移出当前项目',icon:<LogOut size={14}/>}]:projectOptions;
     const pinLabel=row.pinned?'取消置顶':'置顶',pinIcon=row.pinned?<PinOff size={14}/>:<Pin size={14}/>;
+    const branch=BRANCH_SUFFIX.test(row.title);
     return <div className="sidebar-conversation" key={row.id}>
     <button className={`${project?'project-thread':'conversation-row'}${active?' is-active':''}`} aria-current={active?'page':undefined} type="button" onClick={()=>openConversation(row.id,project)}>
-      <ScrollingTitle>{row.title}</ScrollingTitle>{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="sidebar-running run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
+      <ScrollingTitle>{branch?row.title.replace(BRANCH_SUFFIX,''):row.title}</ScrollingTitle>{branch&&<GitBranch className="sidebar-branch" size={14} strokeWidth={1.75} role="img" aria-label="分支"/>}{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="sidebar-running run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
     </button>
+    {/* 置顶等操作都在「…」菜单里。当前会话常显「…」；电脑上其它行悬停才出现，触屏上其它行不显示 */}
     {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu side="right" label={`${row.title}会话操作`} value={row.project_id??''} display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-conversation-menu"
       disabled={busy!==null} options={[{value:'rename',label:'重命名',icon:<Pencil size={14}/>},{value:'pin',label:pinLabel,icon:pinIcon},
         {value:'projects',label:'项目',icon:<FolderClosed size={14}/>,children:targets,disabled:!targets.length||row.is_running||row.needs_input,title:row.is_running||row.needs_input?'工作结束后可以移动会话':undefined},
@@ -213,7 +215,6 @@ export function Sidebar({
         if(value==='rename'){setRenaming(row);setName(row.title);setActionError('');}
         else if(value!==row.project_id)void update(row,value==='pin'?{pinned:!row.pinned}:value==='archive'?{archived:true}:{project_id:value==='remove-project'?null:value});
       }}/>
-      <button className="sidebar-conversation-pin" type="button" aria-label={`${pinLabel}会话：${row.title}`} data-tooltip={pinLabel} aria-pressed={Boolean(row.pinned)} disabled={busy!==null} onClick={()=>void update(row,{pinned:!row.pinned})}>{pinIcon}</button>
     </div>}
   </div>;
   };
@@ -328,6 +329,9 @@ export function Sidebar({
     </>
   );
 }
+
+// 分支会话标题带「（分支）」后缀，侧栏窄时总被截掉；改在标题右侧放分支图标
+const BRANCH_SUFFIX=/（分支）$/;
 
 function SidebarGroup({ title, children, action, hint, expanded=true, onToggle }: { title: string; children: React.ReactNode; action?: React.ReactNode; hint?: React.ReactNode; expanded?:boolean; onToggle?:()=>void }) {
   return (
