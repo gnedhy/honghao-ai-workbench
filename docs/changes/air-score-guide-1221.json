@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "AI成果共享案例库的「评分口径」不再公开各评分方面的分值和逐档评分依据：五个维度只显示权重和引导问题，实际成效、可复用性列出评定方面的名称（不带分数）。选中维度的说明改为浅底卡片，评定方面为带序号的清单，手机宽度竖排。分值与评分依据同时从前端代码中删除。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsCommon.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/airesultsCases.tsx",
+    "src/workbenches/airesultsSubmit.tsx"
+  ],
+  "permissions": "不改权限，弹窗对所有能看案例库的人显示相同内容。",
+  "data": "不改数据和接口；评分细则只从前端展示中移除。",
+  "lifecycle": "电脑和手机都生效。",
+  "exits": "入口不变，仍从案例库的「评分口径」打开。",
+  "compatibility": "无接口和数据库变化。提报页引用的维度名称不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
