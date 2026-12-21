@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "「关于系统」的更新日志改为每天按 PR 分组：每组一个概括标题，标题后显示合并时间（北京时间），按时间从新到旧排列，组内列出具体改动。changelog.json 从每天的 items 改为 groups（pr、title、items）；合并时间不写进仓库，由 vite 插件打包时从 git 的合并记录补上。现有 177 条按 PR 归入 66 组。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/Changelog.tsx",
+    "src/components/changelogOrder.ts",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不改数据库；只改前端静态的更新日志格式。",
+  "lifecycle": "打开「关于系统」时照旧按需读取更新日志。",
+  "exits": "没有 git 记录时（如浅克隆）各组不显示时间，内容照常显示。",
+  "compatibility": "更新人、最新标记、已正式更新和查看更早的更新保持不变。",
+  "recovery": "回退本 PR 即恢复按天平铺的更新日志，没有数据需要回退。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/changelog.test.ts",
+        "id": "groups order by merge time with unmerged first and old records last"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-lazy-stable-1440",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

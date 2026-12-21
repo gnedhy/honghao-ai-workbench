@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {mergedAt, ordered, type ChangelogEntry} from '../src/components/changelogOrder.ts';
+
+const entries: ChangelogEntry[] = JSON.parse(readFileSync(new URL('../src/components/changelog.json', import.meta.url), 'utf8'));
+
+test('changelog days hold PR groups with a title and at least one change', () => {
+  const dates = entries.map(entry => entry.date);
+  assert.deepEqual(dates, [...dates].sort().reverse(), 'days run newest first');
+  const prs = entries.flatMap(entry => entry.groups.flatMap(group => group.pr ?? []));
+  assert.equal(new Set(prs).size, prs.length, 'each PR has one group');
+  for (const entry of entries) {
+    assert.ok(entry.groups.length, entry.date);
+    for (const group of entry.groups) {
+      assert.ok(group.title.trim(), entry.date);
+      assert.ok(group.pr === undefined || Number.isInteger(group.pr), group.title);
+      assert.equal(group.merged_at, undefined, 'merge times come from git at build time');
+      assert.ok(group.items.length && group.items.every(item => item[0]?.trim()), group.title);
+    }
+  }
+});
+
+test('groups order by merge time with unmerged first and old records last', () => {
+  const groups = [
+    {title: 'old', items: [['a']]},
+    {pr: 1, title: 'early', items: [['a']], merged_at: '2026-12-21T09:00:00+08:00'},
+    {pr: 3, title: 'open', items: [['a']]},
+    {pr: 2, title: 'late', items: [['a']], merged_at: '2026-12-21T16:11:04+08:00'},
+  ];
+  assert.deepEqual(ordered(groups).map(group => group.title), ['open', 'late', 'early', 'old']);
+});
+
+test('merge time shows Beijing time, with the date when merged on another day', () => {
+  assert.equal(mergedAt('2026-12-21T08:11:04Z', '2026-12-21'), '16:11');
+  assert.equal(mergedAt('2026-12-19T16:11:00Z', '2026-12-19'), '12-20 00:11');
+});
