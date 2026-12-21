@@ -1236,3 +1236,93 @@ def test_chat_answer_is_passed_through_as_the_model_wrote_it(controlled, monkeyp
         assert runtime.VISUAL_INSTRUCTIONS in sent[0]['instructions']
     finally:
         server.shutdown(); server.server_close()
+
+
+def _messages(client, conversation):
+    return client.get(f'/api/conversations/{conversation}/messages').json()
+
+
+def _native_calls(config):
+    return [json.loads(line) for path in Path(config['runtime_root']).parent.rglob('stub-native-calls.jsonl') for line in path.read_text().splitlines()]
+
+
+def test_regenerate_replaces_the_last_chat_reply_and_reverts_the_native_turn(controlled):
+    _, client, _, config = controlled
+    first = submit(client, mode='chat', content='第一问')
+    conversation = first['conversation']['id']
+    client.post(endpoint(first), json={})
+    old_run = ended(client, endpoint(first))
+    second = client.post(f'/api/conversations/{conversation}/submissions', json={'mode':'chat', 'content':'第二问', 'submission_key':str(uuid4())}).json()
+    client.post(endpoint(second), json={})
+    previous = ended(client, endpoint(second))
+    before = _messages(client, conversation)
+    earlier, last = before[1], before[3]
+    assert [row['role'] for row in before] == ['user', 'assistant', 'user', 'assistant']
+    # 只有最后一条回复能重新生成；别人的回复看不到
+    assert client.post(f'/api/conversations/{conversation}/messages/{earlier["id"]}/regenerate', json={}).status_code == 409
+    assert client.post(f'/api/conversations/{conversation}/messages/{second["message"]["id"]}/regenerate', json={}).status_code == 404
+    login(client, 'bob')
+    assert client.post(f'/api/conversations/{conversation}/messages/{last["id"]}/regenerate', json={}).status_code == 404
+    login(client, 'alice')
+    started = client.post(f'/api/conversations/{conversation}/messages/{last["id"]}/regenerate', json={})
+    assert started.status_code == 200 and started.json()['id'] != previous['id']
+    done = ended(client, endpoint(second))
+    assert done['status'] == 'completed' and done['id'] == started.json()['id']
+    after = _messages(client, conversation)
+    assert [row['id'] for row in after[:3]] == [row['id'] for row in before[:3]]
+    assert len(after) == 4 and after[3]['id'] != last['id'] and after[3]['run_id'] == done['id']
+    # 沿用原生会话：撤掉旧的那一轮，而不是重建
+    assert [call for call in _native_calls(config) if call['method'] == 'thread/revert'] == [
+        {'method':'thread/revert', 'threadId':'synthetic-thread', 'beforeTurnId':'turn-1'}]
+    with transaction(controlled[0].database_url) as db:
+        assert db.execute('SELECT context_id FROM task_runs WHERE id=%s', (previous['id'],)).fetchone() == (None,)
+        assert db.execute('SELECT count(*) FROM task_runs WHERE id=%s', (old_run['id'],)).fetchone() == (1,)
+
+
+def test_regenerate_rebuilds_from_saved_messages_when_the_native_turn_is_gone(controlled):
+    settings, client, _, config = controlled
+    first = submit(client, mode='chat', content='第一问')
+    conversation = first['conversation']['id']
+    client.post(endpoint(first), json={})
+    previous = ended(client, endpoint(first))
+    with transaction(settings.database_url, write=True) as db:
+        db.execute("UPDATE task_runs SET model_config_snapshot=model_config_snapshot||'{\"first_turn\":\"missing\"}'::jsonb WHERE id=%s", (previous['id'],))
+    answer = _messages(client, conversation)[1]
+    assert client.post(f'/api/conversations/{conversation}/messages/{answer["id"]}/regenerate', json={}).status_code == 200
+    done = ended(client, endpoint(first))
+    assert done['status'] == 'completed' and done['id'] != previous['id']
+    assert [row['role'] for row in _messages(client, conversation)] == ['user', 'assistant']
+
+
+def test_branch_copies_history_into_a_new_conversation_and_forks_the_native_thread(controlled):
+    _, client, _, config = controlled
+    first = submit(client, mode='chat', content='第一问')
+    conversation = first['conversation']['id']
+    client.post(endpoint(first), json={})
+    assert ended(client, endpoint(first))['status'] == 'completed'
+    second = client.post(f'/api/conversations/{conversation}/submissions', json={'mode':'chat', 'content':'第二问', 'submission_key':str(uuid4())}).json()
+    client.post(endpoint(second), json={})
+    assert ended(client, endpoint(second))['status'] == 'completed'
+    source = _messages(client, conversation)
+    login(client, 'bob')
+    assert client.post(f'/api/conversations/{conversation}/messages/{source[1]["id"]}/branch', json={}).status_code == 404
+    login(client, 'alice')
+    assert client.post(f'/api/conversations/{conversation}/messages/{source[0]["id"]}/branch', json={}).status_code == 404
+    created = client.post(f'/api/conversations/{conversation}/messages/{source[1]["id"]}/branch', json={})
+    assert created.status_code == 200
+    branch = created.json()
+    assert branch['id'] != conversation and branch['title'] == first['conversation']['title'] + '（分支）'
+    copied = _messages(client, branch['id'])
+    assert [(row['role'], row['content']) for row in copied] == [(row['role'], row['content']) for row in source[:2]]
+    assert not {row['id'] for row in copied} & {row['id'] for row in source}
+    assert _messages(client, conversation) == source
+    # 复制的提问只是历史：新会话直接接着问，第一次运行从原会话的那一轮分出原生会话
+    follow = client.post(f'/api/conversations/{branch["id"]}/submissions', json={'mode':'chat', 'content':'分支里的新问题', 'submission_key':str(uuid4())})
+    assert follow.status_code == 201
+    path = endpoint(follow.json())
+    client.post(path, json={})
+    assert ended(client, path)['status'] == 'completed'
+    assert [call for call in _native_calls(config) if call['method'] == 'thread/fork'] == [
+        {'method':'thread/fork', 'threadId':'synthetic-thread', 'lastTurnId':'turn-1', 'excludeTurns':True,
+         **{key: value for key, value in _native_calls(config)[-1].items() if key in ('cwd', 'model', 'modelProvider')}}]
+    assert len(_messages(client, branch['id'])) == 4 and _messages(client, conversation) == source

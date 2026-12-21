@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {createConversationSubmission,deleteConversation,fetchActiveExecution,fetchConversations,fetchMessages,fetchProjects,fetchTasks,startExecution,steerExecution,submitConversation,updateConversation,type ConversationUpdate,type ConversationExecution} from '../api';
+import {createConversationSubmission,deleteConversation,fetchActiveExecution,fetchConversations,fetchMessages,fetchProjects,fetchTasks,regenerateReply,branchConversation,startExecution,steerExecution,submitConversation,updateConversation,type ConversationUpdate,type ConversationExecution} from '../api';
 import type {Conversation,ConversationMessage,ConversationView,Project,TaskItem} from '../types';
 import {useConversationProject} from './useConversationProject';
 
@@ -211,6 +211,16 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     finally{if(mounted.current)setExecutionRevision(value=>value+1);}
     return receipt;
   };
+  // 重新生成：旧回复立即从界面拿掉，随后由执行状态接上新的一次运行
+  const regenerate=async(conversation:string,answer:string,selection?:{model:string;effort:string})=>{
+    try{await regenerateReply(conversation,answer,owner,selection);if(mounted.current)setMessages(current=>current.filter(row=>row.id!==answer));}
+    finally{if(mounted.current)setExecutionRevision(value=>value+1);}
+  };
+  const branch=async(conversation:string,answer:string)=>{
+    const created=await branchConversation(conversation,answer,owner);
+    if(mounted.current)setConversations(current=>current.some(row=>row.id===created.id)?current:[created,...current]);
+    return created;
+  };
   const archivedIds=new Set(conversations.filter(row=>row.archived).map(row=>row.id));
   const visibleTasks=tasks.filter(row=>!archivedIds.has(row.conversation_id));
   const projectSummaries=Object.fromEntries(projects.map(project=>{
@@ -220,5 +230,5 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
       taskCount:taskReady?relatedTasks.length:null,runningCount:taskReady?relatedTasks.filter(task=>task.status==='running').length:null}];
   }));
   return {projects:chat?projects:[],conversations:chat?conversations:[],tasks:tasksEnabled?visibleTasks:[],projectSummaries,messages,active,state,taskState,tasksAvailable:tasksEnabled&&tasksAvailable,messagesState,
-    projectAssociation,projectSaved,taskSaved,changeConversation,removeConversation,reload,readMessages,refreshExecution,accept,executionRevision,startIssue,handleLost,handleTaskLost,denied,draftEpoch,discardDraft:()=>setDraftEpoch(value=>value+1)};
+    projectAssociation,projectSaved,taskSaved,changeConversation,removeConversation,reload,readMessages,refreshExecution,accept,regenerate,branch,executionRevision,startIssue,handleLost,handleTaskLost,denied,draftEpoch,discardDraft:()=>setDraftEpoch(value=>value+1)};
 }

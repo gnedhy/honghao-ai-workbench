@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import difflib
 import hashlib
 import io
 import json
@@ -34,6 +35,12 @@ OUTPUT_LIMITS = dict(file_bytes=10*1024**2, batch_bytes=50*1024**2, batch_files=
 EXTENSIONS = ('.txt', '.md', '.csv', '.pdf', '.docx', '.xlsx', '.pptx', '.html', *IMAGE_FORMATS)
 STORAGE_NAMES = {'content'+suffix for suffix in (*EXTENSIONS, '.zip')}
 PUBLIC = 'id,project_id,kind,run_id,path,version,sha256,size_bytes,validation,created_at'
+# 能按文字比较两版差异的格式
+CHANGE_FORMATS = ('docx','pptx','pdf','md','txt','html')
+
+
+def _lines(text):
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 class FileValidationError(ValueError):
@@ -378,8 +385,45 @@ class WorkspaceFiles:
                     try:
                         require_file(db,actor,row['id'])
                     except WorkspaceAccessError: continue
+                    if run and row['version']>1:
+                        counts=self.change_counts(db,actor,row['id'])
+                        if counts: row['changes']=counts
                     visible.append(row)
             return visible
+
+    def _versions(self,db,actor,file_id):
+        """这一版和上一版提取出的文字；表格、图片这类比不出文字差异的格式不比较。"""
+        row=_one(db,'SELECT scope_key,version,extracted_text,validation FROM workspace_files WHERE id=%s AND owner_id=%s',(file_id,actor))
+        if not row or row['version']<2 or row['validation'].get('format') not in CHANGE_FORMATS or not row['extracted_text'].strip(): return None
+        before=_one(db,'SELECT extracted_text FROM workspace_files WHERE scope_key=%s AND owner_id=%s AND version=%s',(row['scope_key'],actor,row['version']-1))
+        if not before or not before['extracted_text'].strip(): return None
+        return row['version']-1,_lines(before['extracted_text']),_lines(row['extracted_text'])
+
+    def change_counts(self,db,actor,file_id):
+        found=self._versions(db,actor,file_id)
+        if not found: return None
+        added=removed=0
+        for tag,a0,a1,b0,b1 in difflib.SequenceMatcher(None,found[1],found[2],autojunk=False).get_opcodes():
+            if tag!='equal': removed+=a1-a0;added+=b1-b0
+        return {'added':added,'removed':removed} if added or removed else None
+
+    def changes(self,actor,file_id):
+        from api.business_sources import require_file
+        with transaction(self.url) as db:
+            _actor(db,actor);require_file(db,actor,file_id)
+            found=self._versions(db,actor,file_id)
+            if not found: raise WorkspaceNotFoundError('这一版没有可比较的上一版')
+            previous,old,new=found
+            lines=[];added=removed=0
+            # 每处改动前后各留两行原文，其余相同的内容折叠
+            for group in difflib.SequenceMatcher(None,old,new,autojunk=False).get_grouped_opcodes(2):
+                if lines: lines.append({'op':'gap','text':''})
+                for tag,a0,a1,b0,b1 in group:
+                    if tag=='equal': lines+=[{'op':'same','text':text} for text in old[a0:a1]]
+                    else:
+                        removed+=a1-a0;added+=b1-b0
+                        lines+=[{'op':'removed','text':text} for text in old[a0:a1]]+[{'op':'added','text':text} for text in new[b0:b1]]
+            return {'previous_version':previous,'added':added,'removed':removed,'lines':lines}
 
     def download(self,actor,file_id):
         with transaction(self.url) as db:
@@ -607,6 +651,10 @@ def create_files_router(store,current_user):
                 and 'Chromium' in request.headers.get('sec-ch-ua', '')):
             reader = 'auto'
         return render_preview(row,path,embedded=destination=='iframe',reader=reader)
+
+    @router.get('/{file_id}/changes')
+    def file_changes(request:Request,file_id:UUID):
+        return store.changes(current_user(request)['id'],str(file_id))
 
     @router.get('/{file_id}/download')
     def download(request:Request,file_id:UUID):

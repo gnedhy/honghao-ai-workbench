@@ -46,7 +46,7 @@ function expandPrompts(value:string,refs:InlineSkillRef[]){
 }
 const fileRefId=(entry:string)=>'file:'+entry;
 export type ReplyDraft={answer:string;conversation:string;title:string;value:string;access:string;count:number;long:boolean};
-export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,onNewReplyWork,onReturnToChat,admin=false,grantKey,onOpenSource,workbenchChat,view,conversationId,conversationTitle,mode,onModeChange,onEntryMode,projects,projectId,onProjectChange,ownerId,workspace,task,tasks,tasksEnabled,onTaskChange,onAccessLost,skillsOpen,creationSkill,onCreateSkill,onCreationConsumed,fileLibraryOpen,libraryFiles,onLibraryFilesConsumed,onLibraryNew,...chrome}: ScreenChromeProps & {
+export function ConversationScreen({onNewChat,onOpenConversation,inspector,savedDraft,replyDraft,onNewReplyWork,onReturnToChat,admin=false,grantKey,onOpenSource,workbenchChat,view,conversationId,conversationTitle,mode,onModeChange,onEntryMode,projects,projectId,onProjectChange,ownerId,workspace,task,tasks,tasksEnabled,onTaskChange,onAccessLost,skillsOpen,creationSkill,onCreateSkill,onCreationConsumed,fileLibraryOpen,libraryFiles,onLibraryFilesConsumed,onLibraryNew,...chrome}: ScreenChromeProps & {
   inspector?:WorkInspectorControls;
   onNewChat?:()=>void;
   admin?:boolean;grantKey:string;
@@ -55,6 +55,7 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
   savedDraft?:{draft:string};workbenchChat?:WorkbenchChatContext;
   fileLibraryOpen:boolean;
   skillsOpen?:boolean;creationSkill:import('../chat/Skills').Skill|null;onCreateSkill:(skill:import('../chat/Skills').Skill)=>void;onCreationConsumed:()=>void;
+  onOpenConversation:(id:string)=>void;
   libraryFiles:FileVersion[]|null;onLibraryFilesConsumed:()=>void;onLibraryNew:(files:FileVersion[],mode:'聊天'|'工作')=>Promise<void>;
   view:ConversationView;conversationId:string|null;conversationTitle:string;mode:'聊天'|'工作';onModeChange:(mode:'聊天'|'工作')=>void;onEntryMode:(mode:'聊天'|'工作')=>void;
   projects:Project[];projectId:string|null;onProjectChange:(id:string|null)=>void;ownerId:string;
@@ -83,6 +84,14 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
   const [selectedInput,setSelectedInput]=useState<string|null>(null);
   const [retrying,setRetrying]=useState(false);const [retryError,setRetryError]=useState('');
   const [acceptBusy,setAcceptBusy]=useState(false);const acceptOperation=useRef(false);
+  // 重新生成和从这里新开会话共用一个忙碌状态，避免连点
+  const [replyBusy,setReplyBusy]=useState(false);const replyOperation=useRef(false);
+  const replyAction=async(action:()=>Promise<void>,failure:string)=>{
+    if(replyOperation.current)return;replyOperation.current=true;setReplyBusy(true);
+    try{await action();}
+    catch(error){if(!workspace.handleLost(error))toast((error as {status?:number}).status===409&&(error as Error).message||failure,{tone:'error'});}
+    finally{replyOperation.current=false;setReplyBusy(false);}
+  };
   // 与任务面板共用验收接口；失败时重读任务，按最新状态提示
   const acceptReply=async(target:TaskItem,runId:string)=>{
     if(acceptOperation.current)return;
@@ -414,6 +423,10 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
             });
           }:undefined;
           const currentInput=message.id===input?.id;
+          // 聊天回复才有：重新生成只在最后一条回复上，新开会话每条都有
+          const replyActions=assistant&&message.mode==='chat'&&mode==='聊天'&&!readonly&&messagesState==='ready'&&!changing&&Boolean(conversationId);
+          const regenerate=replyActions&&index===messages.length-1&&message.run_id&&inputAllowed?()=>void replyAction(()=>workspace.regenerate(conversationId!,message.id,modelSelection.selection),'重新生成没有开始，请稍后再试。'):undefined;
+          const branch=replyActions?()=>void replyAction(async()=>{const created=await workspace.branch(conversationId!,message.id);toast('已新开会话，原会话保持不变。',{tone:'success'});onOpenConversation(created.id);},'新开会话没有成功，请稍后再试。'):undefined;
           // 会话内验收：本人的待验收任务，且这条回复正是最新一次运行
           const reviewable=assistant&&mode==='工作'&&tasksEnabled&&!readonly&&messagesState==='ready'&&!!task&&!!message.run_id&&message.run_id===task.latest_run&&(!message.task_id||message.task_id===task.id)&&!execution.active;
           const review=reviewable&&task&&(task.status==='review'||task.status==='completed')?{done:task.status==='completed',busy:acceptBusy,onAccept:()=>void acceptReply(task,message.run_id!)}:undefined;
@@ -422,7 +435,7 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
           const artifacts=access.library&&runId&&terminal&&<FileVersions key={`${ownerId}/${runId}/artifacts`} owner={ownerId} runId={runId} terminal onAccessLost={workspace.handleLost}/>;
           const attachments=access.library&&Boolean(message.file_ids?.length)&&<FileVersions key={`${ownerId}/${message.id}/files`} owner={ownerId} ids={message.file_ids} onAccessLost={workspace.handleLost}/>;
           return <div className={`conversation-entry conversation-entry--${assistant?'assistant':'user'}`} key={message.id} id={`message-${message.id}`}>
-          <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} onFollowUp={canFollowUp&&index===messages.length-1?askFollowUp:undefined} onNewWork={newWork} review={review} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
+          <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} onFollowUp={canFollowUp&&index===messages.length-1?askFollowUp:undefined} onNewWork={newWork} review={review} onRegenerate={regenerate} onBranch={branch} actionBusy={replyBusy} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
           {assistant?attachments:attachments&&<div className="user-attachments">{attachments}</div>}
         {message.role==='user'&&((currentInput&&execution.run)||message.execution_status)&&!readonly&&<RunActivity ownerId={ownerId} key={`${ownerId}/${message.id}`} message={message} liveRun={currentInput?execution.run:null} onAccessLost={onAccessLost}/>}
           {message.id===liveAnchor&&execution.run?.output&&!messages.some(row=>row.role==='assistant'&&row.run_id===execution.run?.id)&&<div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{loadingText(execution.run.output)}</p>}><MessageBody content={execution.run.output} pending={execution.active}>{artifacts}</MessageBody></Suspense></div>}
@@ -430,13 +443,13 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
         </div>;})}
         {eligible&&execution.run?.goal&&<p className="conversation-state" role="status">目标：{({active:'进行中',complete:'已完成',paused:'已暂停',blocked:'等待处理',budgetLimited:'已达目标 Token 上限',usageLimited:'达到用量限制'} as Record<string,string>)[execution.run.goal.status]??'已停止'}</p>}
         {tasksEnabled&&inputAllowed&&eligible&&execution.confirmed&&execution.run?.phase==='ended'&&input?.id===latestInput?.id&&((execution.run.execution_mode==='plan'&&execution.run.status==='completed'&&execution.run.plan)||(execution.run.execution_mode==='goal'&&execution.run.goal&&execution.run.goal.status!=='complete'))&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing||draft.unknown} onClick={()=>void continueRun()}>{execution.run.execution_mode==='plan'?'确认计划并执行':'继续目标'}</button></div>}
-        {!pendingLabel&&eligible&&(!hasReply||execution.run||execution.confirmed)&&<div className={`ai-run-state conversation-state${!execution.run&&execution.confirmed&&!changing&&messagesState==='ready'?'':' sr-only'}`} aria-live="polite">
+        {!pendingLabel&&eligible&&(!hasReply||execution.run||execution.confirmed)&&<div className={`ai-run-state conversation-state${!execution.run&&execution.confirmed&&!changing&&!hasReply&&messagesState==='ready'?'':' sr-only'}`} aria-live="polite">
           <span>{execution.run?.phase==='ended'?taskStatusLabel(execution.run.status):execution.active?execution.run?.stop_requested?'正在停止回复…':execution.run?.output?'正在回复…':'正在准备回复…':execution.confirmed?execution.ready?'消息已接受，回复尚未开始。':execution.availability:'正在读取回复状态…'}</span>
           {!execution.run&&execution.confirmed&&!changing&&messagesState==='ready'&&!execution.ready&&!execution.error&&reloadExecution}
         </div>}
         {eligible&&execution.confirmed&&!changing&&inputs.length>1&&((!execution.run&&execution.ready)||selectedInput!==null)&&<WorkbenchOptionMenu label="选择待执行消息" value={input?.id??''} options={inputs.map(row=>({value:row.id,label:messageText(row),disabled:changing}))} onSelect={setSelectedInput}/>}
         {execution.run?.phase==='ended'&&execution.run.status!=='completed'&&<p className="conversation-state">{execution.run.stop_reason==='output_limit'?'单次输出达到上限，本轮已停止。':execution.run.status==='stopped'?'回复已停止。':'本次回复未完成。'}{execution.run.output?'已生成的内容已保留。':'你的消息已保留。'}{task?'可以继续补充当前任务。':'可以继续发送消息。'}</p>}
-        {inputAllowed&&eligible&&execution.confirmed&&(failed||!execution.run&&execution.ready&&!changing)&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing} aria-busy={retrying||execution.busy} onClick={failed?()=>void retry():execution.start}><RotateCw size={14}/>{retrying?'正在重试…':'重试'}</button></div>}
+        {inputAllowed&&eligible&&execution.confirmed&&(failed||!execution.run&&execution.ready&&!changing&&!hasReply)&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing} aria-busy={retrying||execution.busy} onClick={failed?()=>void retry():execution.start}><RotateCw size={14}/>{retrying?'正在重试…':'重试'}</button></div>}
         {outgoing&&<div className="conversation-entry conversation-entry--user" aria-label="正在发送"><div className="chat-turn chat-turn--user"><p>{outgoing}</p></div></div>}
         {pendingLabel&&<div className="ai-run-state conversation-state" role="status"><LoaderCircle className="run-activity__spinner" size={14} aria-hidden="true"/><span className="ui-shimmer-text">{pendingLabel}</span></div>}
         {retryError&&<p className="conversation-state" role="alert">{retryError}</p>}

@@ -1,5 +1,4 @@
 import {useEffect,useRef,useState} from 'react';
-import {ChevronDown,FileText} from 'lucide-react';
 import {fetchJson} from '../api';
 import type {WebReference,WorkbenchId} from '../types';
 export type {WebReference};
@@ -28,7 +27,7 @@ export default function AnswerEvidence({messageId,data,onAccessLost,onOpenSource
  // 对话里后台读完依据后，若没有任何来源、参考链接，也没有「未完成」「权限受限」要提醒，就不显示按钮：点开只会是一句空话。
  // 反馈详情等直接传入 data 的地方照常显示，供核对。
  if(!data&&loaded&&!count&&!loaded.denied_queries&&!loaded.failed_queries)return null;
- return <details ref={root} className="answer-evidence" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary aria-label={count?`查看来源，共 ${count} 项`:'查看来源'}><FileText size={14}/>来源{count>0&&<span className="header-count answer-evidence__count" aria-hidden="true">{count}</span>}<ChevronDown size={14}/></summary>{open&&<div className="answer-evidence-content">
+ return <details ref={root} className="answer-evidence" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary aria-label={count?`查看来源，共 ${count} 项`:'查看来源'}>来源{count>0&&<span className="answer-evidence__count" aria-hidden="true">{count}</span>}</summary>{open&&<div className="answer-evidence-content">
  {!value&&!error&&<p role="status">正在读取依据…</p>}{error&&<p role="alert">{error}<button type="button" className="source-link" onClick={()=>setRetry(n=>n+1)}>重试</button></p>}
  {value?.sources.map((source,i)=><section key={i}><strong>{source.title}{source.records&&` · ${source.records}`}</strong><small>{source.inherited?'沿用前文读取的依据':'回答时读取的记录'}</small><dl><div><dt>查询时间</dt><dd>{new Date(source.queried_at).toLocaleString('zh-CN',{hour12:false})}</dd></div>{source.price_dates.length>0&&<div><dt>价格日期</dt><dd>{source.price_dates.join('、')}</dd></div>}<div><dt>数据口径</dt><dd>{source.basis}</dd></div>{source.units.length>0&&<div><dt>计价单位</dt><dd>{source.units.join('、')}</dd></div>}</dl><p>{source.coverage==='partial'?'仅查询了部分范围，详细覆盖见数据口径。':source.coverage==='empty'?'本次在授权范围内未命中。':source.coverage==='unknown'?'现有记录无法确认查询覆盖范围。':source.complete?'这份依据对应当时读取的数据，当前记录可能已经更新。':'旧记录缺少完整查询结果，仅能确认来源，不能还原当时数值。'}</p>{onOpenSource&&source.scope!=='crm'&&source.scope!=='mes'&&<button className="source-link" type="button" onClick={()=>onOpenSource(source.scope as WorkbenchId)}>打开{source.title} ↗</button>}</section>)}
  {value?.references?.map(ref=><section key={ref.url}><a className="source-link" href={ref.url} target="_blank" rel="noopener noreferrer">{ref.title} ↗</a>{ref.site&&<small>{ref.site}{ref.date&&Number.isFinite(Date.parse(ref.date))?' · '+new Date(ref.date).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}):''}</small>}</section>)}

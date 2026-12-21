@@ -266,3 +266,28 @@ dialog.file-reader[open]:has(.preview-expand[aria-pressed=true]){width:100%;max-
 .conversation-drop small {color:rgb(var(--c-on-surface-variant));font:var(--type-body-sm);}
 @keyframes conversation-drop-in {from{opacity:0}}
 @media(prefers-reduced-motion:reduce){.conversation-drop{animation:none}}
+
+/* 交付物卡片上的改动标记：和「来源」一样的简单胶囊，点开看这一版相对上一版改了什么 */
+.file-change-mark{display:inline-flex;align-items:center;gap:var(--space-1_5);flex:none;min-height:var(--control-sm);padding:0 var(--space-2_5);border:0;border-radius:var(--radius-full);background:rgb(var(--c-surface-container-low));color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);font-variant-numeric:tabular-nums;cursor:pointer;transition:background var(--motion-enter) var(--ease-out)}
+.file-change-mark:hover{background:rgb(var(--c-surface-container))}
+:is(.file-change-mark,.file-changes__summary) [data-op=added]{color:rgb(var(--c-success))}
+:is(.file-change-mark,.file-changes__summary) [data-op=removed]{color:rgb(var(--c-error))}
+.workspace-file-downloads li>span:has(+.file-change-mark){margin-right:0}
+/* 带改动标记的卡片放宽一档，文件名不被标记挤短 */
+.workspace-file-downloads li:has(>.file-change-mark){max-width:min(460px,100%)}
+.file-reader-views{display:flex;justify-content:center;flex:none;padding:var(--space-2) var(--space-4);border-bottom:1px solid rgb(var(--c-outline-variant))}
+.file-reader-views .segmented-control{width:min(240px,100%)}
+dialog.file-reader div.file-changes.file-changes{display:block;flex:1;min-height:0;overflow:auto;padding:var(--space-4) var(--space-5) var(--space-8)}
+.file-changes__summary{display:flex;flex-wrap:wrap;gap:var(--space-3);margin:0 0 var(--space-3);color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);font-variant-numeric:tabular-nums}
+.file-changes ol{list-style:none;margin:0;padding:0;font:var(--type-body-sm)}
+.file-changes li{display:grid;grid-template-columns:var(--space-5) minmax(0,1fr);padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);overflow-wrap:anywhere}
+.file-changes li>i{font-style:normal;font-family:var(--font-mono);color:rgb(var(--c-on-surface-variant))}
+.file-changes li[data-op=added]{background:rgb(var(--c-success) / .1)}
+.file-changes li[data-op=added]>i{color:rgb(var(--c-success))}
+.file-changes li[data-op=removed]{background:rgb(var(--c-error) / .08)}
+.file-changes li[data-op=removed]>i{color:rgb(var(--c-error))}
+.file-changes li[data-op=removed]>span{text-decoration:line-through;text-decoration-color:rgb(var(--c-error) / .5);color:rgb(var(--c-on-surface-variant))}
+.file-changes li[data-op=same]{color:rgb(var(--c-on-surface-variant))}
+.file-changes li[data-op=gap]{display:block;padding:var(--space-2) 0;text-align:center;color:rgb(var(--c-on-surface-variant))}
+.file-changes__state{display:flex;align-items:center;gap:var(--space-3);margin:var(--space-5)}
+@media(prefers-reduced-motion:reduce){.file-change-mark{transition:none}}

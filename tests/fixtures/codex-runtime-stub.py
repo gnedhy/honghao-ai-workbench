@@ -190,6 +190,15 @@ for line in sys.stdin:
             with open(context_file) as stored: history=json.load(stored)
         else: history=[]
         result = {'thread': {'id': params.get('threadId', 'synthetic-thread')}}
+    elif method in ('thread/revert', 'thread/fork'):
+        # 记下调用，供测试核对；名为 missing 的轮次模拟原生会话里已经没有这一轮
+        with open(os.path.join(os.environ['CODEX_HOME'], 'stub-native-calls.jsonl'), 'a') as calls: calls.write(json.dumps({'method':method,**params})+'\n')
+        if 'missing' in (params.get('beforeTurnId'), params.get('lastTurnId')):
+            emit({'id':request['id'],'error':{'code':-32600,'message':'turn not found'}})
+            continue
+        if method=='thread/fork' and os.path.exists(context_file):
+            with open(context_file) as stored: history=json.load(stored)
+        result = {'thread': {'id': 'synthetic-fork' if method=='thread/fork' else params['threadId']}}
     elif method=='thread/goal/set':
         goal={**(goal or {}),**{k:v for k,v in params.items() if k in ('objective','status')}}
         result={'goal':goal}
