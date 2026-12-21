@@ -52,7 +52,7 @@ def controlled(tmp_path, monkeypatch):
     key = tmp_path / 'synthetic-key'; key.write_text('sk-' + 'synthetic' * 5)
     config = {name: value[0] for name, value in runtime.LIMITS.items()}
     config.update(binary=Path(sys.executable), catalog=Path('scripts/fixtures/codex-h01-models.json').resolve(),
-                  key_file=key, runtime_root=root, fingerprint='synthetic')
+                  key_file=key, runtime_root=root, fingerprint='synthetic', tokens=runtime.MODEL_CONTEXT_WINDOW * 2)
     rpc = runtime._Rpc
     monkeypatch.setattr(runtime.CodexRuntime, '_config', lambda self, *, diagnostic=False: config.copy())
     monkeypatch.setattr(runtime.CodexRuntime, '_sandbox', lambda *args: None)
@@ -980,7 +980,7 @@ def test_stop_closes_delayed_model_connection_before_worker_ends(controlled, mon
     assert body_shutdown.is_set() and released.is_set() and time.monotonic()-started < 5
 
 
-def test_context_storage_limit_blocks_without_deleting_records(controlled, monkeypatch):
+def test_large_context_storage_does_not_block_the_next_turn(controlled, monkeypatch):
     settings, client, users, config = controlled
     first=submit(client);client.post(endpoint(first),json={});initial=ended(client,endpoint(first))
     assert initial['status']=='completed', initial['stop_reason']
@@ -991,7 +991,8 @@ def test_context_storage_limit_blocks_without_deleting_records(controlled, monke
     follow=client.post(f'/api/conversations/{first["message"]["conversation_id"]}/submissions',json={
         'mode':'work','content':'continue after cache growth','submission_key':str(uuid4())}).json()
     client.post(endpoint(follow),json={})
-    assert ended(client,endpoint(follow))['stop_reason']=='context_storage_budget'
+    done=ended(client,endpoint(follow))
+    assert done['status']=='completed', done['stop_reason']
     assert oversized.stat().st_size==67108865
     assert len(client.get('/api/tasks').json())==1
 

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "思考摘要和过程说明超长时只截断显示，不再让整轮失败；自动压缩的摘要改用模型的输出上限；会话占用空间不再拦截下一轮，单文件写入上限放宽到 1 GiB；删除 Harness 已移除和已弃用的两项沙箱配置。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py"
+  ],
+  "consumers": [
+    "src/chat/RunActivity.tsx"
+  ],
+  "permissions": "不改变权限；每次请求和每条数据仍核对停止状态和权限。",
+  "data": "不改数据结构。思考摘要每轮最多记录 16384 字，过程说明最多 65536 字，超出的部分不保存。",
+  "lifecycle": "只影响新的运行。长会话不再因原生目录超过 64 MiB 而无法继续，磁盘占用改由运维观察。",
+  "exits": "正文、单次请求和整轮额度的上限不变，超出时照原来的方式结束。",
+  "compatibility": "接口和数据库不变。安装配置里的 output_tokens 继续接受，但不再限制压缩摘要长度。运行结束原因不再出现 context_storage_budget。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime.py::test_large_context_storage_does_not_block_the_next_turn",
+      "tests/test_ai_runtime.py::test_synthetic_compaction_waits_for_explicit_ui_release",
+      "tests/test_native_collaboration.py::test_native_chat_continues_after_provider_output_limit[True]",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
