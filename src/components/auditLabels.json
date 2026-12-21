@@ -71,6 +71,10 @@
   "targets": {
     "user": "账号",
     "account": "账号",
+    "department": "部门",
+    "directory": "通讯录",
+    "knowledge_source": "资料来源",
+    "knowledge_version": "资料版本",
     "field": "历史字段策略",
     "session": "登录会话",
     "module": "功能模块",

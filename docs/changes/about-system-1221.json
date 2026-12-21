@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "「关于系统」改版：顶部改为产品卡（版本号、最近更新日期、集成的 Codex Harness 版本）；更新日志按日期分段、日期吸顶、上下边缘渐隐，默认显示最近三天，可展开更早的更新；每个日期显示更新人。更新日志文件只存更新人的账号编号，姓名由新接口按账号资料返回。系统版本递进到 1.0.5。审计日志改版：一行读成“谁做了什么”，行首为类型图标，对象显示姓名而不是账号编号，按日期分组，新增按操作人筛选、隐藏登录成功开关和“需留意”快捷筛选（登录失败、删除、清理、解绑标红）。审计接口多返回对象姓名。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/authorization.py",
+    "api/main.py",
+    "src/components/Changelog.tsx",
+    "src/components/Interaction.tsx",
+    "src/components/ModelBrand.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/styles.css",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/components/Changelog.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "新接口 GET /api/changelog/authors 需要登录，只返回所请求账号编号对应的显示名，不返回其他账号资料。审计接口仍只对系统管理员开放，新增的 target_name 只在对象是账号时返回该账号的显示名。",
+  "data": "不改数据结构。更新日志文件的 by 字段存账号编号；姓名取自账号资料，不写进仓库。",
+  "lifecycle": "打开「关于系统」时读取更新日志和更新人姓名；账号改名后这里跟着变。",
+  "exits": "更新人接口失败或编号对应的账号不存在时，不显示更新人标签，更新日志照常显示。Harness 未配置时不显示集成标签。",
+  "compatibility": "没有 by 字段的旧日志条目照常显示。版本号由 1.0.0 改为 1.0.5，健康检查接口返回新值。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_auth.py::test_changelog_authors_resolve_account_ids_to_names_for_signed_in_users",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_authorization.py::test_field_management_endpoints_are_retired_without_changing_history"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-lazy-stable-1440",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      },
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-load-failure-reload-recovers",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

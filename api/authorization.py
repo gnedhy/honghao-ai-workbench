@@ -157,7 +157,7 @@ class AuthorizationStore:
     def list_audit_events(self) -> list[dict[str, Any]]:
         with transaction(self.url) as connection:
             rows = connection.execute(
-                "SELECT events.id, events.action, events.target_type, events.target_id, events.created_at, users.display_name FROM authorization_audit_events AS events LEFT JOIN identity_users AS users ON users.id = events.actor_user_id ORDER BY events.created_at DESC, events._order DESC LIMIT 200"
+                "SELECT events.id, events.action, events.target_type, events.target_id, events.created_at, users.display_name, targets.display_name FROM authorization_audit_events AS events LEFT JOIN identity_users AS users ON users.id = events.actor_user_id LEFT JOIN identity_users AS targets ON events.target_type IN ('user', 'account') AND targets.id = events.target_id ORDER BY events.created_at DESC, events._order DESC LIMIT 200"
             ).fetchall()
         return [
             {
@@ -167,6 +167,7 @@ class AuthorizationStore:
                 "target_id": str(row[3]),
                 "created_at": str(row[4]),
                 "actor_name": str(row[5]) if row[5] is not None else None,
+                "target_name": row[6],
             }
             for row in rows
         ]
