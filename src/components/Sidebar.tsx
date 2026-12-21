@@ -1,7 +1,7 @@
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
 import {sectionNavigation,workbenchPages,workbenches} from "../workbenchRegistry";
-import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
+import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, Info, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
@@ -9,7 +9,6 @@ import {Drawer} from './Drawer';
 import {useSheetMode, useSwipeClose} from './sheet';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
-import {HelpHint} from './HelpHint';
 import type {LockedModule} from '../moduleAccess';
 import { AIRESULTS_PAGE_LABELS, type AiresultsPage, type Conversation, type CurrentUser, type ModuleVisibility, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchStatus } from "../types";
 
@@ -246,7 +245,7 @@ export function Sidebar({
 
         <div className="sidebar__scroll fading-scrollbar">
           {lockedModules.length>0&&<SidebarGroup title="未授权模块" expanded={lockedOpen} onToggle={()=>setLockedOpen(open=>!open)}
-            hint={<HelpHint detail="授权后可使用"/>}>
+            hint={<span className="sidebar-group__hint" data-tooltip="授权后可使用" data-tooltip-tap tabIndex={0} role="img" aria-label="授权后可使用"><Info size={14} aria-hidden="true"/></span>}>
             {lockedModules.map(id=>{const {label,icon:Icon}=lockedNav[id];return <button key={id} type="button" className="nav-row sidebar-locked-row" disabled aria-label={`${label}（未授权）`}>
               <Icon size={18} strokeWidth={1.75} aria-hidden="true"/><span>{label}</span></button>;})}
           </SidebarGroup>}

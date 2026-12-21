@@ -365,6 +365,8 @@ button:disabled { cursor: default; }
 .sidebar-group__toggle > svg { transition: transform var(--motion-fast) var(--ease-out); }
 .sidebar-group__toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
 .sidebar-group h2:has(> [data-tooltip]) { display: flex; align-items: center; gap: var(--space-1); }
+.sidebar-group__hint { display: inline-flex; align-items: center; cursor: help; }
+.sidebar-group__hint:focus-visible { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: 3px; border-radius: var(--radius-sm); }
 .sidebar-locked-row:disabled, .sidebar-locked-row:disabled:hover { color: rgb(var(--c-on-surface-variant) / .5); background: transparent; cursor: not-allowed; }
 .sidebar-header-actions { display: flex; align-items: center; gap: var(--space-1); }
 .ai-project-menu.sidebar-header-menu > div { width: 180px; left: auto; right: 0; }
