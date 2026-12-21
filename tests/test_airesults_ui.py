@@ -54,7 +54,8 @@ def test_browser_airesults_submission(tmp_path, monkeypatch):
                 assert result.returncode == 0, stderr
                 evidence = json.loads(result.stdout)
                 print(result.stdout)
-                assert [row["name"] for row in evidence] == ["member-lands-on-form-saves-draft-and-submits", "manage-page-only-in-reviewer-sidebar", "settings-lists-only-running-workbenches"]
+                assert [row["name"] for row in evidence] == ["member-lands-on-form-saves-draft-and-submits", "manage-page-only-in-reviewer-sidebar", "cases-link-lands-on-case-library", "reviewer-sees-notice-settings",
+                                                                "settings-lists-only-running-workbenches"]
                 assert all(row["status"] == "passed" for row in evidence)
             finally:
                 server.should_exit = True

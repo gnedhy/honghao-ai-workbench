@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "提报二维码弹窗新增「发到企业微信」：评审人选部门（含下级部门）和成员，或全员，以 AI小组 应用的文本卡片发出提报入口，员工点开在企业微信里直接进入申报表并免登录。期次通知和催办提醒也从纯文本改为卡片，内容里不再放链接。新增 GET/POST /api/workbenches/airesults/periods/{id}/invite。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/airesults.py",
+    "api/wecom.py",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsManage.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/airesultsManage.tsx",
+    "src/workbenches/AiresultsWorkbench.tsx"
+  ],
+  "permissions": "收件人名单和发送都要求 AI成果共享 评审人及以上（level 3），与催报相同；名单只含通讯录部门和成员的姓名、部门路径、人数。发送记审计 airesults.invite.sent。",
+  "data": "不改表结构。收件人取自已同步的 wecom_members 和 organization_departments；不记发送历史，只记审计。",
+  "lifecycle": "只在期次征集中可发；每次点发送调一次企业微信 message/send（超过 1000 人或 100 个部门时分批）。期次通知、催报的触发时机不变。",
+  "exits": "没配置企业微信时弹窗提示不能发送；企业微信报错时原样显示原因；不在应用可见范围、没送达的人或部门在弹窗底部列出。",
+  "compatibility": "企业微信后台无需新配置，沿用现有自建应用、可信 IP、可见范围和网页授权可信域名。卡片描述最多 512 字，超出截断并补省略号；催报内容输入上限从 600 字改为 512 字。",
+  "recovery": "程序回退到上一版即可，无迁移、无数据需要回退。",
+  "verification": {
+    "api": [
+      "tests/test_airesults.py::test_notifications_followups_and_coverage",
+      "tests/test_wecom_directory.py::test_card_description_escapes_breaks_and_clamps",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "reviewer-opens-wecom-invite-from-qr",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

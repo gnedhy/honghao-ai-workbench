@@ -1,7 +1,7 @@
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
 import {sectionNavigation,workbenchPages,workbenches} from "../workbenchRegistry";
-import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, UserRound, X, type LucideIcon,  } from "lucide-react";
+import { LoaderCircle, Archive, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, Info, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
@@ -9,6 +9,7 @@ import {Drawer} from './Drawer';
 import {useSheetMode, useSwipeClose} from './sheet';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
+import type {LockedModule} from '../moduleAccess';
 import { AIRESULTS_PAGE_LABELS, type AiresultsPage, type Conversation, type CurrentUser, type ModuleVisibility, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchStatus } from "../types";
 
 type SidebarProps = {
@@ -26,6 +27,8 @@ type SidebarProps = {
   conversations: Conversation[];
   dataState: "loading" | "ready" | "error";
   enabledModules: ModuleVisibility;
+  /** 服务器开着、但这个账号没授权的模块，置灰列在「未授权模块」里。 */
+  lockedModules: LockedModule[];
   environment: RuntimeEnvironment | null;
   openedWorkbenchId: WorkbenchId | null;
   airesultsPage: AiresultsPage;
@@ -55,6 +58,11 @@ type SidebarProps = {
 };
 
 const navItems=sectionNavigation;
+const sectionIcon=(id:string)=>sectionNavigation.find(item=>item.id===id)!.icon;
+const lockedNav:Record<LockedModule,{label:string;icon:LucideIcon}>={
+  chat:{label:'新聊天',icon:sectionIcon('chat')},plugins:{label:'插件',icon:Puzzle},library:{label:'资料库',icon:sectionIcon('knowledge')},
+  workbench:{label:'工作台',icon:sectionIcon('workbench')},tasks:{label:'任务面板',icon:sectionIcon('tasks')},
+};
 
 export function Sidebar({
   currentUser,
@@ -69,6 +77,7 @@ export function Sidebar({
   conversations,
   dataState,
   enabledModules,
+  lockedModules,
   environment,
   openedWorkbenchId,
   airesultsPage,
@@ -99,6 +108,7 @@ export function Sidebar({
   const [fullProjects, setFullProjects] = useState<string[]>([]);
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [recentOpen, setRecentOpen] = useState(true);
+  const [lockedOpen, setLockedOpen] = useState(false);
   const [recentFilter, setRecentFilter] = useState('all');
   const [renaming,setRenaming]=useState<Conversation|null>(null);
   const [name,setName]=useState('');
@@ -235,8 +245,11 @@ export function Sidebar({
         </nav>
 
         <div className="sidebar__scroll fading-scrollbar">
-          {activeSection==='workbench'&&<>
-          </>}
+          {lockedModules.length>0&&<SidebarGroup title="未授权模块" expanded={lockedOpen} onToggle={()=>setLockedOpen(open=>!open)}
+            hint={<span className="sidebar-group__hint" data-tooltip="授权后可使用" data-tooltip-tap tabIndex={0} role="img" aria-label="授权后可使用"><Info size={14} aria-hidden="true"/></span>}>
+            {lockedModules.map(id=>{const {label,icon:Icon}=lockedNav[id];return <button key={id} type="button" className="nav-row sidebar-locked-row" disabled aria-label={`${label}（未授权）`}>
+              <Icon size={18} strokeWidth={1.75} aria-hidden="true"/><span>{label}</span></button>;})}
+          </SidebarGroup>}
           {enabledModules.chat && !(activeSection==="workbench"&&openedWorkbenchId) && <>
             {pinnedConversations.length>0&&<SidebarGroup title="置顶">{pinnedConversations.map(row=>conversationRow(row))}</SidebarGroup>}
             <SidebarGroup title="项目" expanded={projectsOpen} onToggle={()=>setProjectsOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu label="项目列表操作" value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'expand',label:'展开全部项目'},{value:'collapse',label:'收起全部项目'}]} onSelect={value=>{setProjectsOpen(true);setCollapsedProjects(value==='collapse'?projects.map(project=>project.id):[]);}}/><button className="sidebar-group__action" type="button" aria-label="新建项目" onClick={onProjectCreate}><Plus size={14} /></button></div>}>
@@ -317,10 +330,10 @@ export function Sidebar({
   );
 }
 
-function SidebarGroup({ title, children, action, expanded=true, onToggle }: { title: string; children: React.ReactNode; action?: React.ReactNode; expanded?:boolean; onToggle?:()=>void }) {
+function SidebarGroup({ title, children, action, hint, expanded=true, onToggle }: { title: string; children: React.ReactNode; action?: React.ReactNode; hint?: React.ReactNode; expanded?:boolean; onToggle?:()=>void }) {
   return (
     <section className="sidebar-group">
-      <header><h2>{onToggle?<button className="sidebar-group__toggle" type="button" aria-label={`${expanded?'收起':'展开'}${title}`} aria-expanded={expanded} onClick={onToggle}>{title}<ChevronDown size={14}/></button>:title}</h2>{action}</header>
+      <header><h2>{onToggle?<button className="sidebar-group__toggle" type="button" aria-label={`${expanded?'收起':'展开'}${title}`} aria-expanded={expanded} onClick={onToggle}>{title}<ChevronDown size={14}/></button>:title}{hint}</h2>{action}</header>
       <div className="ui-collapse" data-open={expanded} inert={!expanded}><div>{children}</div></div>
     </section>
   );

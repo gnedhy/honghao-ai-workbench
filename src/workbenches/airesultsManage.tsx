@@ -1,5 +1,5 @@
 // 提报管理：期次列表、本期分析、待跟进催报、评审结果分析、提报二维码、期次设置。数据全部来自 airesultsData。
-import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {CalendarCheck,CalendarDays,Check,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,CircleAlert,Clock,Download,MoreHorizontal,FileUp,Inbox,PenLine,Plus,Presentation,QrCode,Search,Send,Settings,X,type LucideIcon} from 'lucide-react';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {Drawer} from '../components/Drawer';
@@ -9,6 +9,7 @@ import {LedgerPagination} from '../components/LedgerPagination';
 import {EmptyState,FormFooter} from '../components/WorkbenchLayout';
 import {Switch} from '../components/Switch';
 import {DiscardChangesDialog} from '../components/Interaction';
+import {toast} from '../components/Toaster';
 import './airesults.css';
 import {airGet,airWrite,createPeriod,exportUrl,loadAir,publishPeriod,setShare,shortTime,startReview,updatePeriod,uploadAttachment,useAir,TIER_NAMES,
  type AirPeriod,type AirStage,type AirSubmission} from './airesultsData';
@@ -170,7 +171,7 @@ export function FollowDrawer({period,data,onData,onClose,onFocus}:{period:AirPer
      <span className="air-follow__why">{item.reasons.map(x=><span key={x} className={'air-status'+(x===data.reasons[0]?'':' air-status--warn')}>{x}</span>)}</span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
     </button></li>)}</ul>
     {todo&&!why&&(editing===key
-     ?<textarea className="air-followp__msg" rows={5} maxLength={600} value={text} onChange={e=>setMsgs(v=>({...v,[key]:e.target.value}))} onBlur={()=>setEditing(null)} autoFocus aria-label={`给${p.owner_name}的提醒内容`}/>
+     ?<textarea className="air-followp__msg" rows={5} maxLength={512} value={text} onChange={e=>setMsgs(v=>({...v,[key]:e.target.value}))} onBlur={()=>setEditing(null)} autoFocus aria-label={`给${p.owner_name}的提醒内容`}/>
      :<button type="button" className="air-followp__preview" style={{whiteSpace:'pre-wrap',textAlign:'left'}} disabled={!data.can_remind} onClick={()=>setEditing(key)} title="点击修改提醒内容"><span>{text}</span><PenLine size={14} strokeWidth={1.75} aria-hidden="true"/></button>)}
    </section>;})}
   </div>
@@ -382,14 +383,25 @@ function qrCanvas(matrix:boolean[][],scale:number,poster?:{title:string;lines:st
 function saveCanvas(canvas:HTMLCanvasElement,filename:string){
  canvas.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');
 }
+// 剪贴板接口只在 https 和本机地址开放；线上是 http 时退回旧的复制方式。
+function copyText(text:string){
+ if(window.isSecureContext&&navigator.clipboard?.writeText)return navigator.clipboard.writeText(text);
+ const area=document.createElement('textarea');
+ area.value=text;area.readOnly=true;area.className='sr-only';
+ (document.activeElement?.closest('dialog')??document.body).appendChild(area);
+ area.select();
+ const ok=document.execCommand('copy');
+ area.remove();
+ return ok?Promise.resolve():Promise.reject(new Error('copy'));
+}
 export function QrDialog({onClose}:{onClose:()=>void}){
  const air=useAir(),period=air.state.period;
- const link=location.origin+'/?go=ai-results-submit';
+ const link=air.state.submit_link||location.origin+'/?go=ai-results-submit';
  const qr=useMemo(()=>{try{return {matrix:qrMatrix(link),error:''};}catch(e){return {matrix:null,error:errText(e)};}},[link]);
  const [copied,setCopied]=useState('');
  const n=qr.matrix?.length??0;
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};addEventListener('keydown',k);return()=>removeEventListener('keydown',k);},[onClose]);
- const copy=async()=>{try{await navigator.clipboard.writeText(link);setCopied('已复制');}catch{setCopied('复制失败，请手动选中链接复制');}};
+ const copy=async()=>{try{await copyText(link);setCopied('已复制');}catch{setCopied('复制失败，请手动选中链接复制');}};
  const lines=['用企业微信扫码提报',...(period?[pName(period.id)+(period.stage==='collecting'||period.stage==='upcoming'?` · ${shortTime(period.closes_at)} 截止`:'')]:[])];
  const save=(poster:boolean)=>{if(qr.matrix)saveCanvas(qrCanvas(qr.matrix,poster?16:12,poster?{title:'AI 成果提报',lines}:undefined),poster?`AI成果提报海报${period?'-'+period.id:''}.png`:'AI成果提报二维码.png');};
  return <div className="air-modal-backdrop" onClick={onClose}><div className="air-modal" role="dialog" aria-modal="true" aria-label="提报二维码" onClick={e=>e.stopPropagation()}>
@@ -398,8 +410,205 @@ export function QrDialog({onClose}:{onClose:()=>void}){
   <p className="air-qr__caption"><strong>AI 成果提报</strong>用企业微信扫码 · 长期有效</p>
   <p className="air-muted">二维码固定指向「当前期次」。征集中直接进入提报，截止后显示「本期提报已结束」和期次设置里填的提示。</p>
   <div className="air-copy"><span className="num" title={link}>{link}</span><button type="button" className="secondary-button air-small" onClick={()=>void copy()}>复制链接</button></div>
-  <FormFooter status={<span className="air-muted" role="status">{copied||'海报带当前期次和截止时间'}</span>}><button type="button" className="secondary-button" disabled={!qr.matrix} onClick={()=>save(false)}>下载 PNG</button><button type="button" className="primary-button" disabled={!qr.matrix} onClick={()=>save(true)}><Download size={16} strokeWidth={1.75}/>下载海报</button></FormFooter>
+  <FormFooter status={<span className="air-muted" role="status">{copied||'海报带当前期次和截止时间'}</span>}><button type="button" className="secondary-button" disabled={!qr.matrix} onClick={()=>save(false)}>下载二维码</button><button type="button" className="primary-button" disabled={!qr.matrix} onClick={()=>save(true)}><Download size={16} strokeWidth={1.75}/>下载海报</button></FormFooter>
  </div></div>;
+}
+
+/* ---------- 收件人：通讯录里的部门和成员，用于发送范围、测试和立即发送 ---------- */
+type Recipients={can_send:boolean;me:string|null;departments:{id:string;name:string;path:string;members:number}[];members:{userid:string;name:string;department:string}[]};
+type Scope={everyone:boolean;department_ids:string[];userids:string[]};
+type SendResult={everyone?:boolean;departments:number;members:number;undelivered:string[]};
+type Pick={key:string;kind:'dept'|'member';id:string;name:string;meta:string;size:number};
+const SCOPE_MODES=['all','pick'] as const;
+const scopeText=(scope:Scope)=>scope.everyone?'发给全员':`发给 ${[scope.department_ids.length&&`${scope.department_ids.length} 个部门`,scope.userids.length&&`${scope.userids.length} 人`].filter(Boolean).join('、')||'指定的人'}`;
+const sentText=(r:SendResult,verb='已发给')=>r.everyone?`${verb}全员`:`${verb} ${[r.members&&`${r.members} 人`,r.departments&&`${r.departments} 个部门`].filter(Boolean).join('、')}`;
+/** 搜姓名或部门，点选加入；已选的显示成标签。value 只存部门 id 和成员号。 */
+function RecipientPicker({data,value,onChange,autoFocus=false}:{data:Recipients|null;value:Scope;onChange:(v:Scope)=>void;autoFocus?:boolean}){
+ const [query,setQuery]=useState('');
+ const options=useMemo<Pick[]>(()=>data?[
+  ...data.departments.map(d=>({key:'d:'+d.id,kind:'dept' as const,id:d.id,name:d.name,meta:d.path,size:d.members})),
+  ...data.members.map(m=>({key:'m:'+m.userid,kind:'member' as const,id:m.userid,name:m.name,meta:m.department,size:1}))]:[],[data]);
+ const byKey=useMemo(()=>new Map(options.map(o=>[o.key,o])),[options]);
+ const picked=[...value.department_ids.map(id=>'d:'+id),...value.userids.map(id=>'m:'+id)].map(key=>byKey.get(key)??{key,kind:key[0]==='d'?'dept' as const:'member' as const,id:key.slice(2),name:key.slice(2),meta:'',size:0});
+ const has=(o:Pick)=>picked.some(p=>p.key===o.key);
+ const toggle=(o:Pick)=>{const field=o.kind==='dept'?'department_ids':'userids';const list=value[field];onChange({...value,[field]:list.includes(o.id)?list.filter(x=>x!==o.id):[...list,o.id]});};
+ const q=query.trim().toLowerCase();
+ const found=q?options.filter(o=>o.name.toLowerCase().includes(q)||o.meta.toLowerCase().includes(q)).slice(0,40):[];
+ return <div className="air-invite__pick">
+  <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索姓名或部门" aria-label="搜索收件人" autoFocus={autoFocus}/></label>
+  {picked.length>0&&<div className="air-invite__chips">{picked.map(p=><span key={p.key} className="air-chip">{p.name}{p.kind==='dept'&&<small className="num">{p.size} 人</small>}<button type="button" aria-label={`移除${p.name}`} onClick={()=>toggle(p)}><X size={14} strokeWidth={1.75}/></button></span>)}</div>}
+  {q?<ul className="air-invite__list" aria-label="搜索结果">{found.length?found.map(o=><li key={o.key}><button type="button" aria-pressed={has(o)} className={has(o)?'is-on':''} onClick={()=>toggle(o)}>
+    <span className="air-invite__main"><strong>{o.name}</strong><small>{o.kind==='dept'?<>部门 · <span className="num">{o.size}</span> 人{o.meta!==o.name&&` · ${o.meta}`}</>:o.meta||'未分部门'}</small></span>
+    {has(o)&&<Check size={16} strokeWidth={1.75} aria-hidden="true"/>}</button></li>):<li><EmptyState icon={Search} title="没有找到对应的人或部门" inline/></li>}</ul>
+   :!picked.length&&<p className="air-field__hint">搜姓名选人，或搜部门名发给整个部门（含下级部门）。</p>}
+ </div>;
+}
+/** 收起或关闭前先播完退场动效（减少动态效果时直接关）；leaving 期间界面不再响应点击。 */
+const LEAVE_MS=120;
+function useLeave(done:()=>void):[boolean,()=>void]{
+ const [leaving,setLeaving]=useState(false);
+ const timer=useRef<number|undefined>(undefined);
+ useEffect(()=>()=>window.clearTimeout(timer.current),[]);
+ const leave=useCallback(()=>{
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){done();return;}
+  setLeaving(true);timer.current=window.setTimeout(()=>{setLeaving(false);done();},LEAVE_MS);
+ },[done]);
+ return [leaving,leave];
+}
+/** 在期次设置抽屉之上再开一层：用原生对话框进顶层，Esc 只关这一层。 */
+function Layer({label,onClose,leaving=false,children}:{label:string;onClose:()=>void;leaving?:boolean;children:ReactNode}){
+ const box=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const el=box.current;el?.showModal();return()=>el?.close();},[]);
+ return <dialog ref={box} className="air-layer" data-leaving={leaving||undefined} aria-label={label} onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}} onKeyDown={e=>{if(e.key==='Escape')e.stopPropagation();}}>
+  <div className="air-modal-backdrop" onClick={onClose}><div className="air-modal air-invite" onClick={e=>e.stopPropagation()}>
+   <header><h2>{label}</h2><button type="button" className="icon-button" aria-label="关闭" onClick={onClose}><X size={18} strokeWidth={1.75}/></button></header>
+   {children}
+  </div></div></dialog>;
+}
+/** 立即发提报提醒：默认按「提报提醒」设的范围，可以临时改。 */
+function NudgeDialog({period,title,text,scope,onClose}:{period:AirPeriod;title:string;text:string;scope:Scope;onClose:()=>void}){
+ const [leaving,close]=useLeave(onClose);
+ const targets=useLoad<Recipients>(`/periods/${period.id}/recipients`);
+ const [mode,setMode]=useState<typeof SCOPE_MODES[number]>(scope.everyone?'all':'pick');
+ const [picked,setPicked]=useState<Scope>({...scope,everyone:false});
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [result,setResult]=useState<SendResult|null>(null);
+ const data=targets.data,count=picked.department_ids.length+picked.userids.length;
+ const open=period.stage==='collecting';
+ const ready=!!data?.can_send&&open&&!busy&&(mode==='all'||count>0);
+ const send=async()=>{
+  if(!ready)return;
+  setBusy(true);setError('');setResult(null);
+  try{setResult(await airWrite<SendResult>('POST',`/periods/${period.id}/nudge`,{everyone:mode==='all',title,text,
+    department_ids:mode==='all'?[]:picked.department_ids,userids:mode==='all'?[]:picked.userids}));}
+  catch(e){setError(errText(e));}
+  finally{setBusy(false);}
+ };
+ return <Layer label="立即发送提报提醒" onClose={close} leaving={leaving}>
+  {targets.error&&<Notice>{targets.error}</Notice>}
+  {data&&!data.can_send&&<Notice>企业微信还没有配置，暂时不能发送。</Notice>}
+  {data&&data.can_send&&!open&&<Notice>本期不在征集中，不能发提报提醒。</Notice>}
+  {error&&<Notice>{error}</Notice>}
+  <NoticePreview period={period} title={title} text={text}/>
+  <SegmentedControl value={mode} options={SCOPE_MODES} onChange={v=>{setMode(v);setResult(null);}} label="收件人" renderOption={v=>v==='pick'?'指定人员和部门':'全员'}/>
+  {mode==='pick'?<RecipientPicker data={data} value={picked} onChange={v=>{setPicked(v);setResult(null);}} autoFocus/>
+   :<p className="air-field__hint">发给应用可见范围内的所有人，发出后不能撤回。</p>}
+  <FormFooter status={<span key={busy?'busy':result?'done':'idle'} className={'air-muted air-fade'+(result?.undelivered.length?' air-invite__warn':'')} role="status">{busy?'正在发送…':result?sentText(result)+(result.undelivered.length?`，其中没送达：${result.undelivered.join('、')}`:''):''}</span>}>
+   <button type="button" className="secondary-button" onClick={close}>{result?'完成':'取消'}</button>
+   <button type="button" className="primary-button" disabled={!ready} onClick={()=>void send()}><Send size={16} strokeWidth={1.75}/>{mode==='all'?'发给全员':'发送'}</button>
+  </FormFooter>
+ </Layer>;
+}
+/** 测试：先选试发给谁（默认自己），再按正在改的内容发一张标「【测试】」的卡片。 */
+function TestDialog({period,kind,title,text,closes,onClose}:{period:AirPeriod;kind:NoticeKind;title:string;text:string;closes:string;onClose:()=>void}){
+ const [leaving,close]=useLeave(onClose);
+ const targets=useLoad<Recipients>(`/periods/${period.id}/recipients`);
+ const data=targets.data;
+ const [picked,setPicked]=useState<Scope|null>(null);
+ const value=picked??{everyone:false,department_ids:[],userids:data?.me?[data.me]:[]};
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [result,setResult]=useState<SendResult|null>(null);
+ const count=value.department_ids.length+value.userids.length;
+ const ready=!!data?.can_send&&!busy&&count>0;
+ const send=async()=>{
+  if(!ready)return;
+  setBusy(true);setError('');setResult(null);
+  try{setResult(await airWrite<SendResult>('POST',`/periods/${period.id}/notices/test`,{kind,title,text,department_ids:value.department_ids,userids:value.userids}));}
+  catch(e){setError(errText(e));}
+  finally{setBusy(false);}
+ };
+ return <Layer label={`测试「${NOTICE_TITLES[kind]}」`} onClose={close} leaving={leaving}>
+  {targets.error&&<Notice>{targets.error}</Notice>}
+  {data&&!data.can_send&&<Notice>企业微信还没有配置，暂时不能测试。</Notice>}
+  {error&&<Notice>{error}</Notice>}
+  <NoticePreview period={period} title={'【测试】'+title} text={text} closes={closes}/>
+  <div className="air-field"><span className="air-field__label">试发给</span>
+   <RecipientPicker data={data} value={value} onChange={v=>{setPicked(v);setResult(null);}}/></div>
+  <FormFooter status={<span key={busy?'busy':result?'done':'idle'} className={'air-muted air-fade'+(result?.undelivered.length?' air-invite__warn':'')} role="status">{busy?'正在发送…':result?sentText(result,'已试发给')+(result.undelivered.length?`，其中没送达：${result.undelivered.join('、')}`:''):'只发给选中的人，不算正式发送'}</span>}>
+   <button type="button" className="secondary-button" onClick={close}>{result?'完成':'取消'}</button>
+   <button type="button" className="primary-button" disabled={!ready} onClick={()=>void send()}><Send size={16} strokeWidth={1.75}/>发送测试</button>
+  </FormFooter>
+ </Layer>;
+}
+
+/* ---------- 企业微信通知：四条通知的状态、编辑和测试发送 ---------- */
+const NOTICE_KINDS=['open','nudge','remind','publish'] as const;
+type NoticeKind=typeof NOTICE_KINDS[number];
+type NoticeTexts=Record<NoticeKind,{title:string;text:string;scope?:Scope}>;
+const SCOPED:NoticeKind[]=['open','nudge','publish'];
+const NOTICE_TITLES:Record<NoticeKind,string>={open:'开启征集通知',nudge:'提报提醒',remind:'截止前补充提醒',publish:'结果发布通知'};
+const NOTICE_VARS=['期次','截止时间','剩余天数'];
+/** 和服务端一样把 {期次} {截止时间} {剩余天数} 换成实际值，用于预览。 */
+function renderNotice(template:string,period:AirPeriod,closes:string){
+ const day=(local:string)=>Date.parse(local.slice(0,10)+'T00:00:00Z');
+ const days=Math.max(0,Math.round((day(closes)-day(nowLocal()))/86400000));
+ return template.replaceAll('{期次}',`${+period.id.slice(5)} 月期`).replaceAll('{截止时间}',`${+closes.slice(5,7)} 月 ${+closes.slice(8,10)} 日 ${closes.slice(11,16)}`).replaceAll('{剩余天数}',String(days));
+}
+function NoticePreview({period,title,text,closes=toLocal(period.closes_at)}:{period:AirPeriod;title:string;text:string;closes?:string}){
+ return <div className="air-notice__preview" aria-label="卡片预览"><span className="air-pclosed__tag">预览</span><strong>{renderNotice(title,period,closes)}</strong><p>{renderNotice(text,period,closes)}</p></div>;
+}
+type NoticeStatus={label:ReactNode;tone:''|'ok'|'warn'};
+function NoticeRow({kind,period,form,up,readOnly,desc,status,toggle,children}:{kind:NoticeKind;period:AirPeriod;form:PForm;up:(patch:Partial<PForm>)=>void;readOnly:boolean;
+ desc:ReactNode;status:NoticeStatus;toggle:boolean;children?:ReactNode}){
+ const [open,setOpen]=useState(false);
+ const [folding,fold]=useLeave(useCallback(()=>setOpen(false),[]));
+ const [testing,setTesting]=useState(false);
+ const recipients=useLoad<Recipients>(open&&SCOPED.includes(kind)?`/periods/${period.id}/recipients`:null);
+ const last=useRef<HTMLInputElement|HTMLTextAreaElement|null>(null);
+ const value=form.notices[kind];
+ const set=(patch:Partial<NoticeTexts[NoticeKind]>)=>up({notices:{...form.notices,[kind]:{...value,...patch}}});
+ const insert=(name:string)=>{
+  const el=last.current,key=el?.name==='notice-title'?'title':'text',current=value[key],token=`{${name}}`;
+  const from=el?el.selectionStart??current.length:current.length,to=el?el.selectionEnd??from:from;
+  set({[key]:current.slice(0,from)+token+current.slice(to)});
+  requestAnimationFrame(()=>{if(el){el.focus();el.setSelectionRange(from+token.length,from+token.length);}});
+ };
+ const scope=value.scope??{everyone:true,department_ids:[],userids:[]};
+ const id=`air-notice-${kind}`;
+ return <li className="air-notice">
+  <div className="air-notice__head">
+   <span className="air-notice__main"><strong>{NOTICE_TITLES[kind]}</strong><small>{SCOPED.includes(kind)?scopeText(scope):desc} · <span className={status.tone?`air-notice__${status.tone}`:undefined}>{status.label}</span></small></span>
+   <span className="air-notice__ops">
+    <button type="button" className="secondary-button air-small" aria-expanded={open&&!folding} aria-controls={id} onClick={()=>open?fold():setOpen(true)}>{open&&!folding?'收起':readOnly?'查看':'编辑'}</button>
+    <button type="button" className="secondary-button air-small" onClick={()=>setTesting(true)}>测试</button>
+   </span>
+  </div>
+  {testing&&<TestDialog period={period} kind={kind} title={value.title} text={value.text} closes={form.closes} onClose={()=>setTesting(false)}/>}
+  {open&&<div className="air-notice__edit" id={id} data-leaving={folding||undefined}>
+   {toggle&&<div className="air-notice__switch"><span>到时自动发送</span><Switch aria-checked={form.notify[kind as 'open']} aria-label={`${NOTICE_TITLES[kind]}自动发送`} disabled={readOnly}
+    onClick={()=>up({notify:{...form.notify,[kind]:!form.notify[kind as 'open']}})}/></div>}
+   {SCOPED.includes(kind)&&<div className="air-field"><span className="air-field__label">发送范围</span>
+    <SegmentedControl value={scope.everyone?'all':'pick'} options={SCOPE_MODES} disabled={readOnly} onChange={v=>set({scope:{...scope,everyone:v==='all'}})} label="发送范围" renderOption={v=>v==='pick'?'指定人员和部门':'全员'}/>
+    {!scope.everyone&&(readOnly?<p className="air-field__hint">{scopeText(scope)}</p>
+     :<RecipientPicker data={recipients.data} value={scope} onChange={v=>set({scope:{...v,everyone:false}})}/>)}</div>}
+   <Field label="卡片标题"><input name="notice-title" value={value.title} maxLength={128} readOnly={readOnly} onFocus={e=>{last.current=e.currentTarget;}} onChange={e=>set({title:e.target.value})}/></Field>
+   <Field label="卡片内容"><textarea name="notice-text" rows={3} maxLength={512} value={value.text} readOnly={readOnly} onFocus={e=>{last.current=e.currentTarget;}} onChange={e=>set({text:e.target.value})}/></Field>
+   {!readOnly&&<div className="air-notice__vars"><span className="air-muted">插入</span>{NOTICE_VARS.map(v=><button key={v} type="button" className="secondary-button air-small" onClick={()=>insert(v)}>{v}</button>)}</div>}
+   <NoticePreview period={period} title={value.title} text={value.text} closes={form.closes}/>
+   {children}
+  </div>}
+ </li>;
+}
+const tomorrowNine=()=>new Date(Date.parse(nowLocal().slice(0,10)+'T00:00:00Z')+86400000).toISOString().slice(0,10)+'T09:00';
+function NudgeSchedule({period,form,up,readOnly,canSend}:{period:AirPeriod;form:PForm;up:(patch:Partial<PForm>)=>void;readOnly:boolean;canSend:boolean}){
+ const [sending,setSending]=useState(false);
+ const sent=(period.nudges??[]).filter(n=>n.sent_at);
+ const add=()=>{const t=tomorrowNine();up({nudges:[...form.nudges,t<form.closes?t:'']});};
+ return <>
+  <div className="air-field"><span className="air-field__label">定时发送</span>
+   {form.nudges.length?<ul className="air-nudge-times">{form.nudges.map((t,i)=><li key={i}>
+    <DateTimeField label={`第 ${i+1} 个定时`} value={t} disabled={readOnly} onChange={v=>up({nudges:form.nudges.map((x,j)=>j===i?v:x)})}/>
+    {!readOnly&&<button type="button" className="icon-button" aria-label={`删除第 ${i+1} 个定时`} onClick={()=>up({nudges:form.nudges.filter((_,j)=>j!==i)})}><X size={16} strokeWidth={1.75}/></button>}</li>)}</ul>
+    :<p className="air-field__hint">还没有定时。</p>}
+  </div>
+  {sent.length>0&&<p className="air-field__hint">已发：{sent.map(n=>`${shortTime(n.sent_at)}${n.manual?'（手动）':''}`).join('、')}</p>}
+  <div className="air-notice__now">
+   {!readOnly&&<button type="button" className="secondary-button air-small" onClick={add}><Plus size={14} strokeWidth={1.75}/>添加定时</button>}
+   <button type="button" className="secondary-button air-small" disabled={!canSend} title={canSend?undefined:'征集中才能立即发送'} onClick={()=>setSending(true)}><Send size={14} strokeWidth={1.75}/>立即发送</button></div>
+  {sending&&<NudgeDialog period={period} title={form.notices.nudge.title} text={form.notices.nudge.text} scope={form.notices.nudge.scope??{everyone:true,department_ids:[],userids:[]}} onClose={()=>setSending(false)}/>}
+ </>;
 }
 
 /* ---------- 日期时间选择 ---------- */
@@ -498,9 +707,11 @@ export function ShareSettings({period,value,onChange,disabled=false}:{period:Air
 
 /* ---------- 期次设置 ---------- */
 // 未开放 → 征集中 → 已截止 按开放／截止时间自动切换；开始评审、发布结果由评审人手动确认
-type PForm={opens:string;closes:string;soon:number;tip:string;notify:AirPeriod['notify']}&ShareValue;
+type PForm={opens:string;closes:string;soon:number;tip:string;notify:AirPeriod['notify'];notices:NoticeTexts;nudges:string[]}&ShareValue;
 const NOTICES=['open','remind','publish'] as const;
+const EMPTY_NOTICES=Object.fromEntries(NOTICE_KINDS.map(k=>[k,{title:'',text:''}])) as NoticeTexts;
 const formOf=(p:AirPeriod):PForm=>({opens:toLocal(p.opens_at),closes:toLocal(p.closes_at),soon:p.soon_days,tip:p.closed_tip,notify:{...p.notify},
+ notices:{...EMPTY_NOTICES,...p.notices},nudges:(p.nudges??[]).filter(n=>!n.manual&&!n.sent_at).map(n=>toLocal(n.at)),
  at:p.share.at?toLocal(p.share.at):'',place:p.share.place,order:casesOf(p.id).filter(c=>c.shareOrder!=null).sort((a,b)=>(a.shareOrder??0)-(b.shareOrder??0)).map(c=>c.id)});
 
 export function PeriodSettings({onClose,initial}:{onClose:()=>void;initial?:string}){
@@ -533,11 +744,12 @@ function PeriodEditor({period:p,periods,level,dirty,onPick,onClose,onCancel,bar,
  const cur=STAGE_IDS.indexOf(p.stage),published=p.stage==='published',admin=level>=4;
  const locked=cur>=2; // 截止后征集时间不再修改
  const changed=published?(form.at!==base.at||form.place.trim()!==base.place||form.order.join()!==base.order.join())
-  :(form.opens!==base.opens||form.closes!==base.closes||form.soon!==base.soon||form.tip.trim()!==base.tip||NOTICES.some(k=>form.notify[k]!==base.notify[k]));
+  :(form.opens!==base.opens||form.closes!==base.closes||form.soon!==base.soon||form.tip.trim()!==base.tip||NOTICES.some(k=>form.notify[k]!==base.notify[k])
+   ||JSON.stringify(form.notices)!==JSON.stringify(base.notices)||form.nudges.join()!==base.nudges.join());
  const canSave=admin&&!(published&&p.share.done);
  useEffect(()=>{dirty.current=changed&&canSave;return()=>{dirty.current=false;};},[changed,canSave,dirty]);
  const save=async()=>{
-  if(!changed){onClose();return;}
+  if(!changed)return;
   setBusy(true);setError('');
   try{
    if(published)await setShare(p.id,{at:form.at?toInstant(form.at):null,place:form.place.trim(),order:form.order});
@@ -548,22 +760,39 @@ function PeriodEditor({period:p,periods,level,dirty,onPick,onClose,onCancel,bar,
     if(form.tip.trim()!==base.tip)ch.closed_tip=form.tip.trim();
     const notify=Object.fromEntries(NOTICES.filter(k=>form.notify[k]!==base.notify[k]).map(k=>[k,form.notify[k]]));
     if(Object.keys(notify).length)ch.notify=notify;
+    const notices=Object.fromEntries(NOTICE_KINDS.filter(k=>JSON.stringify(form.notices[k])!==JSON.stringify(base.notices[k])).map(k=>[k,form.notices[k]]));
+    if(Object.keys(notices).length)ch.notices=notices;
+    if(form.nudges.join()!==base.nudges.join())ch.nudges=form.nudges.filter(Boolean).map(toInstant);
     await updatePeriod(p.id,ch);}
-   dirty.current=false;onClose();
+   // 保存后留在原处：抽屉不关，用轻提示告诉已保存。
+   dirty.current=false;setBusy(false);toast('期次设置已保存');
   }catch(e){setError(errText(e));setBusy(false);}
  };
  const act=async()=>{const kind=confirm;if(!kind)return;setBusy(true);setError('');
   try{await (kind==='review'?startReview:publishPeriod)(p.id);}catch(e){setError(errText(e));setBusy(false);}
   setConfirm(null);};
  const action=p.stage==='closed'?{kind:'review' as const,label:'开始评审',allowed:level>=3,need:'评审人',desc:`开始评审后，${pName(p.id)}的提报不能再修改或撤回，评审人可以打分。`}
-  :p.stage==='reviewing'?{kind:'publish' as const,label:'发布结果',allowed:admin,need:'管理员',desc:`发布后，${pName(p.id)}的评审结果、获奖名单和案例对全员公开${p.notify.publish?'，并通过企业微信通知提报人':''}。发布后不能撤回。`}:null;
+  :p.stage==='reviewing'?{kind:'publish' as const,label:'发布结果',allowed:admin,need:'管理员',desc:`发布后，${pName(p.id)}的评审结果、获奖名单和案例对全员公开${p.notify.publish?'，并发出企业微信结果发布通知':''}。发布后不能撤回。`}:null;
  const auto=p.stage==='upcoming'?<><span className="num">{mmdd(base.opens)}</span> 自动开放征集</>:p.stage==='collecting'?<><span className="num">{mmdd(base.closes)}</span> 截止后自动进入「已截止」</>:null;
  const times=[null,cur>=1?p.opens_at:null,cur>=2?p.closes_at:null,p.review_started_at,p.published_at].map(t=>t?shortTime(t):'');
- // 通知：已经发出的写发出时间；过了时机没发的写「未发送」；其余给开关
- const notices:{key:typeof NOTICES[number];title:string;desc:ReactNode;past:boolean}[]=[
-  {key:'open',title:'开放时通知全员',desc:<><span className="num">{mmdd(form.opens)}</span> 给全员发一条提报通知，附提报入口</>,past:cur>=2},
-  {key:'remind',title:'截止前提醒未完成的人',desc:<>截止前 <span className="num">{form.soon}</span> 天 <span className="num">9:00</span>，提醒有草稿或附件不全的提报人</>,past:cur>=2},
-  {key:'publish',title:'发布后通知提报人',desc:<>结果发布时，告诉每位提报人自己的评审结果</>,past:cur>=4}];
+ // 通知的状态：已发出的写发出时间；过了时机没发的写「未发送」；关掉的写「已关闭」；其余写什么时候发。
+ const remindAt=new Date(Date.parse(form.closes.slice(0,10)+'T00:00:00Z')-form.soon*86400000).toISOString().slice(0,10)+'T09:00';
+ const nudgesSent=(p.nudges??[]).filter(n=>n.sent_at).length,nextNudge=form.nudges.filter(t=>t&&t>nowLocal()).sort()[0];
+ const statusOf=(k:NoticeKind):NoticeStatus=>{
+  if(k==='nudge'){const label=[nudgesSent?`已发 ${nudgesSent} 次`:'',nextNudge?`下次 ${mmdd(nextNudge)}`:''].filter(Boolean).join('，');
+   return {label:label||(cur>=2?'未发送':'还没设定时'),tone:nudgesSent?'ok':''};}
+  const sent=p.notify_sent?.[k];
+  if(sent)return {label:`已于 ${shortTime(sent)} 发送`,tone:'ok'};
+  if(k!=='publish'&&cur>=2)return {label:'未发送',tone:''};
+  if(!form.notify[k])return {label:'已关闭',tone:'warn'};
+  return {label:k==='publish'?'发布结果时发送':`${mmdd(k==='open'?form.opens:remindAt)} 发送`,tone:''};
+ };
+ const notices:{key:NoticeKind;desc:ReactNode;toggle:boolean}[]=[
+  {key:'open',desc:'发给全员',toggle:!p.notify_sent?.open&&cur<2},
+  {key:'nudge',desc:'发给全员',toggle:false},
+  {key:'remind',desc:'发给有草稿或附件不全的人',toggle:!p.notify_sent?.remind&&cur<2},
+  {key:'publish',desc:'',toggle:!p.notify_sent?.publish&&!published}];
+ const noticeRO=published||!admin;
  return <form className="air-form air-form--drawer" onSubmit={e=>{e.preventDefault();void save();}}>
   <div className="air-pbar">
    <span className="air-select-wrap air-pbar__sel"><WorkbenchOptionMenu className="air-select" label="选择期次" value={p.id} matchAnchorWidth options={periods.map(x=>({value:x.id,label:`${pName(x.id)} · ${stageName(x.stage)}`}))} onSelect={onPick} display={<>{pName(p.id)}<span className="air-pbar__stage">{stageName(p.stage)}</span></>}/></span>
@@ -585,10 +814,9 @@ function PeriodEditor({period:p,periods,level,dirty,onPick,onClose,onCancel,bar,
    {(locked||cur>=1)&&<p className="air-field__hint">{locked?'本期已截止，征集时间不能再改。':'本期已开放，开放时间不能再改；截止时间还可以调整。'}</p>}
   </fieldset>
 
-  <fieldset className="air-pset" disabled={published||!admin}><legend>企业微信通知</legend>
-   <div className="air-pswitches">{notices.map(n=>{const sent=p.notify_sent?.[n.key];return <div key={n.key} className="air-pswitch"><span><strong>{n.title}</strong><small>{n.desc}</small></span>
-    {sent?<span className="air-status air-status--ok">已发送 <span className="num">{shortTime(sent)}</span></span>:n.past?<span className="air-status">未发送</span>
-     :<Switch aria-checked={form.notify[n.key]} aria-label={n.title} disabled={published||!admin} onClick={()=>up({notify:{...form.notify,[n.key]:!form.notify[n.key]}})}/>}</div>;})}</div>
+  <fieldset className="air-pset"><legend>企业微信通知</legend>
+   <ul className="air-notices">{notices.map(n=><NoticeRow key={n.key} kind={n.key} period={p} form={form} up={up} readOnly={noticeRO} desc={n.desc} status={statusOf(n.key)} toggle={n.toggle}>
+    {n.key==='nudge'&&<NudgeSchedule period={p} form={form} up={up} readOnly={noticeRO||cur>=2} canSend={level>=3&&p.stage==='collecting'}/>}</NoticeRow>)}</ul>
   </fieldset>
 
   <fieldset className="air-pset" disabled={published||!admin}><legend>截止后提示</legend>
@@ -601,7 +829,7 @@ function PeriodEditor({period:p,periods,level,dirty,onPick,onClose,onCancel,bar,
    :<p className="air-pset__note"><Presentation size={16} strokeWidth={1.75} aria-hidden="true"/>共享会在评审结果发布后设置：时间、地点和上台顺序。</p>}
   {error&&<Notice>{error}</Notice>}
   <FormFooter status={<span className="air-muted">{canSave?'修改会写入审计记录':published?'共享会已举行，本期设置只读':'只读'}</span>}>
-   <button type="button" className="secondary-button" onClick={onCancel}>{canSave?'取消':'关闭'}</button>
+   <button type="button" className="secondary-button" onClick={onCancel}>{canSave&&changed?'取消':'关闭'}</button>
    {canSave&&<button type="submit" className="primary-button" disabled={busy||!changed}>{busy?'正在保存…':'保存'}</button>}</FormFooter>
   {confirm&&action&&<DiscardChangesDialog intent="primary" title={`${action.label}？`} description={action.desc} cancelLabel="取消" confirmLabel={busy?'请稍候…':action.label} disabled={busy}
    onCancel={()=>setConfirm(null)} onDiscard={()=>void act()}/>}

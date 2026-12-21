@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "新增案例库直达链接 /?go=ai-results-cases：打开后直接进入 AI成果共享 的案例库，供企业微信应用底部菜单「AI案例库」使用；提报链接 /?go=ai-results-submit 不变。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/workbenches/AiresultsWorkbench.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/workbenches/AiresultsWorkbench.tsx"
+  ],
+  "permissions": "不改权限；案例库按原有的提报人及以上权限显示。",
+  "data": "不改数据结构。",
+  "lifecycle": "只在首次进入时按链接参数选页，之后切页不受影响；入口预先加载案例库页面代码。",
+  "exits": "没有 AI成果共享 权限或工作台未启用时，按原有逻辑显示。",
+  "compatibility": "其他 go 参数和不带参数的入口行为不变。",
+  "recovery": "回退到上一版即可，无数据改动。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "cases-link-lands-on-case-library",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

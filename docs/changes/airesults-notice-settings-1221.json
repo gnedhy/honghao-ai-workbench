@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "期次设置的企业微信通知改成四条（开启征集、提报提醒、截止前补充提醒、结果发布），每条可编辑卡片标题和内容（支持 {期次} {截止时间} {剩余天数}），开启征集、提报提醒和结果发布可设发送范围（默认全员，或指定部门、成员；结果发布通知以前只发给已提交的人，现在默认全员）；「测试」先选试发给谁（默认自己）再发；新增提报提醒，可定时或立即发送。提报二维码弹窗去掉「发到企业微信」，链接改用服务器配置的公网地址，复制链接在 http 下也能用，「下载 PNG」改为「下载二维码」。期次设置保存后不关抽屉。接口 GET /invite 改为 GET /recipients，POST /invite 改为 POST /nudge，新增 POST /notices/test；/state 增加 submit_link。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/airesults.py",
+    "api/migrations/postgresql/0065_airesults_notice_settings.sql",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsData.ts",
+    "src/workbenches/airesultsManage.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/airesultsManage.tsx",
+    "src/workbenches/AiresultsWorkbench.tsx"
+  ],
+  "permissions": "修改通知内容和定时只限管理员（与其他期次设置相同）；测试发送和立即发送要求评审人及以上。测试只发给操作人自己绑定的企业微信成员。审计记 airesults.period.updated、airesults.notice.tested、airesults.nudge.sent。",
+  "data": "迁移 0065：airesults_periods 加 notice_texts jsonb（默认空，空则用默认内容和全员范围）；新表 airesults_nudges 记提报提醒的定时和发送记录。只加字段和表，不改已有数据。",
+  "lifecycle": "定时提报提醒由现有每分钟的通知任务发出，只在征集中、每条一次；保存时只替换未发的定时。新建下期沿用上期改过的通知内容，不沿用定时。",
+  "exits": "没配置企业微信、账号没绑定成员、不在可见范围时，测试发送就地显示原因；立即发送在非征集期不可用；定时早于现在或晚于截止时保存失败并提示。",
+  "compatibility": "默认卡片内容与之前一致（提报提醒是新增）；旧的 /invite 接口移除，只有本系统前端在用，同版本一起替换。",
+  "recovery": "程序回退前先撤销迁移 0065：删除 airesults_nudges 表、airesults_periods.notice_texts 字段和第 65 条迁移记录；或先备份再回退。",
+  "verification": {
+    "api": [
+      "tests/test_airesults.py::test_notifications_followups_and_coverage",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "reviewer-sees-notice-settings",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

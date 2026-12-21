@@ -218,7 +218,7 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
   };
   const branch=async(conversation:string,answer:string)=>{
     const created=await branchConversation(conversation,answer,owner);
-    if(mounted.current)setConversations(current=>current.some(row=>row.id===created.id)?current:[created,...current]);
+    if(mounted.current)setConversations(current=>mergeConversations(current,[created]));
     return created;
   };
   const archivedIds=new Set(conversations.filter(row=>row.archived).map(row=>row.id));

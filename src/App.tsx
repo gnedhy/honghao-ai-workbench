@@ -1,5 +1,5 @@
 import {useStaticJson} from './useStaticJson';
-import {ModuleAccess,mcpScopes,moduleAccess,workbenchAllowed} from './moduleAccess';
+import {ModuleAccess,lockedModules,mcpScopes,moduleAccess,workbenchAllowed} from './moduleAccess';
 import {pollVisible} from './pollVisible';
 import {useMeasuredContent} from './components/Interaction';
 import "./components/FeedbackDialog.css";
@@ -9,7 +9,7 @@ import { confirmWorkbenchLeave } from "./components/interactionNavigation";
 import { FolderClosed, FolderKanban, LibraryBig, MessageCircle, PanelsTopLeft, ShieldCheck, Search, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { fetchCurrentUser, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
+import { fetchCurrentUser, fetchLockedModules, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
 import { ContextSidebar } from "./components/ContextSidebar";
 import { SettingsDialog, type UiFontSize } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -24,7 +24,7 @@ import { KnowledgeScreen } from "./screens/KnowledgeScreen";
 import { TaskBoardScreen } from "./screens/TaskBoardScreen";
 import { TopBar } from "./components/TopBar";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
-import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
+import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 import {sectionNavigation,workbenches,workbenchContext} from "./workbenchRegistry";
 import {useChatWorkspace} from "./chat/useChatWorkspace";
 import {ProjectDrawer} from "./chat/ProjectDrawer";
@@ -75,13 +75,17 @@ function loadUiFontSize(): UiFontSize {
   } catch { return 3; }
 }
 
-// 提报链接和二维码（?go=ai-results-submit）进入时直接落在 AI成果共享 的申报表。
-const airesultsLanding = new URLSearchParams(window.location.search).get("go") === "ai-results-submit";
+// 提报链接和二维码（?go=ai-results-submit）进入时直接落在 AI成果共享 的申报表；
+// 案例库链接（?go=ai-results-cases，企业微信应用菜单用）直接落在案例库。
+const airesultsGo = new URLSearchParams(window.location.search).get("go");
+const airesultsLanding = airesultsGo === "ai-results-submit";
+const airesultsEntry = airesultsLanding || airesultsGo === "ai-results-cases";
 
 function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
   const sessionCallbacks=useRef({onUserChanged,onSessionInvalid});
   sessionCallbacks.current={onUserChanged,onSessionInvalid};
   const [moduleStatuses, setModuleStatuses] = useState<ModuleStatus[]>([]);
+  const [unauthorizedModules, setUnauthorizedModules] = useState<ModuleId[]>([]);
   const [moduleRegistryState, setModuleRegistryState] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => { if (moduleRegistryState !== "loading") finishBoot(); }, [moduleRegistryState]);
   const [registryRetry, setRegistryRetry] = useState(0);
@@ -93,7 +97,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   }
   const {view:assistant,move:setAssistant,host:assistantHost,launcher:assistantLauncher}=useAssistantWindow();
   const resumeAssistant=useRef<AssistantView>('floating');
-  const [selectedSection, setSection] = useState<Section | null>(airesultsLanding ? "workbench" : null);
+  const [selectedSection, setSection] = useState<Section | null>(airesultsEntry ? "workbench" : null);
   const section = selectedSection ?? (enabledModules.chat ? "chat" : "workbench");
   const [fileLibraryOpen,setFileLibraryOpen]=useState(false);
   const [libraryView,setLibraryView]=useState<LibraryView>("original");
@@ -148,8 +152,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [workbenchStatuses, setWorkbenchStatuses] = useState<WorkbenchStatus[]>([]);
   const [workbenchRegistryState, setWorkbenchRegistryState] = useState<"loading" | "ready" | "error">("loading");
   const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>("airesults");
-  const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(airesultsLanding ? "airesults" : null);
-  const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsLanding ? "submit" : "overview");
+  const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(airesultsEntry ? "airesults" : null);
+  const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsLanding ? "submit" : airesultsEntry ? "cases" : "overview");
   const [knowledgeScope, setKnowledgeScope] = useState<"个人" | "公共">("个人");
   const knowledgeCopy = useStaticJson<typeof import("./components/knowledgeSidebar.json")>(section === "knowledge" ? new URL("./components/knowledgeSidebar.json?no-inline",import.meta.url).href : null);
   const [selectedKnowledgeTitle, setSelectedKnowledgeTitle] = useState(knowledgeItems[0].title);
@@ -192,6 +196,19 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     if (id) setSelectedWorkbenchId(id);
     setOpenedWorkbenchId(id && visibleWorkbenchStatuses.some(item => item.id === id && item.mode === "active") ? id : null);
   });
+  // 没有聊天权限、又只有一个可用工作台时，登录后直接打开它，侧栏展开它的页面；只在首次落地时做一次。
+  const landedWorkbench = useRef(airesultsEntry);
+  useEffect(() => {
+    if (landedWorkbench.current || moduleRegistryState !== "ready" || workbenchRegistryState !== "ready") return;
+    landedWorkbench.current = true;
+    const active = visibleWorkbenchStatuses.filter(item => item.mode === "active");
+    if (!enabledModules.chat && enabledModules.workbench && selectedSection === null && active.length === 1) {
+      // 固定在工作台：之后补授权聊天只多出侧栏入口，不把正在看的页面切走
+      setSection("workbench");
+      setSelectedWorkbenchId(active[0].id);
+      setOpenedWorkbenchId(active[0].id);
+    }
+  }, [moduleRegistryState, workbenchRegistryState, visibleWorkbenchStatuses, enabledModules.chat, enabledModules.workbench, selectedSection]);
   const workbenchViewState = workbenchRegistryState === "error" && visibleWorkbenchStatuses.length ? "ready" : workbenchRegistryState;
   const {feedbackOpen,feedbackDraft,feedbackUnread,openFeedback,closeFeedback,setFeedbackDraft,refreshUnread}=useAppFeedback(currentUser.id);
 
@@ -275,10 +292,12 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       if (document.hidden || busy) return;
       busy = true;
       try {
-        const [statuses,user] = await Promise.all([fetchModules(controller.signal),fetchCurrentUser(controller.signal)]);
+        // 未授权列表只用于侧栏提示，读取失败不影响模块状态
+        const [statuses,user,locked] = await Promise.all([fetchModules(controller.signal),fetchCurrentUser(controller.signal),fetchLockedModules(controller.signal).catch(()=>null)]);
         if (!controller.signal.aborted) {
           sessionCallbacks.current.onUserChanged(user);
           setModuleStatuses(statuses);
+          if (locked) setUnauthorizedModules(locked);
           setModuleRegistryState("ready");
         }
       } catch (error) {
@@ -435,6 +454,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         dataState={workbenchDataState}
         projectSummaries={workspace.projectSummaries}
         enabledModules={enabledModules}
+        lockedModules={moduleRegistryState === "ready" ? lockedModules(moduleStatuses, enabledModules, unauthorizedModules) : []}
         environment={runtimeEnvironment}
         openedWorkbenchId={section==='workbench'?activeWorkbenchId:null}
         airesultsPage={airesultsPage}
@@ -474,6 +494,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
             ...mcpScopes.filter(scope=>enabledModules.mcp&&currentUser.scope_levels[scope])],
           onTask:afterLeave(openTask),onCreate:afterLeave(()=>{workspace.discardDraft();setProjectDialog(selectedConversation?{associateWith:selectedConversation.id}:null);})
         }:undefined}
+        onDropReply={()=>{setReplyDraft(null);previousReply.current=null;}}
         onNewReplyWork={afterLeave(seed=>{
           const saved=previousReply.current;
           newConversation(conversationProjectId);setConversationMode('工作');

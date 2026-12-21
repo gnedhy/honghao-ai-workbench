@@ -6,7 +6,7 @@ export function useFadingScrollbars(container: { current: HTMLElement | null }) 
     const body = container.current;
     if (!body) return;
     const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
-    const edgeSelector = ".admin-user-scroll,.personal-profile__scroll";
+    const edgeSelector = ".admin-user-scroll,.personal-profile__scroll,.settings-timeline,.audit-list";
     const updateEdges = () => {
       body.querySelectorAll<HTMLElement>(edgeSelector).forEach(element => {
         element.style.setProperty("--scroll-fade-top", element.scrollTop > 1 ? "14px" : "0px");

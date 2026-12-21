@@ -1,4 +1,4 @@
-import {Trophy, Library, ClipboardList,PenLine,LibraryBig,WandSparkles,PanelsTopLeft,FolderKanban,LayoutDashboard,Columns3} from "lucide-react";
+import {Trophy, Library, ClipboardList,PenLine,LibraryBig,WandSparkles,PanelsTopLeft,FolderKanban,LayoutDashboard,Columns3,CalendarDays} from "lucide-react";
 import {AIRESULTS_PAGE_LABELS,type WorkbenchId,type AiresultsPage} from "./types";
 export const sectionNavigation=[
  {id:"chat",label:"新聊天",description:"对话、工作模式及会话侧栏",icon:PenLine},
@@ -34,7 +34,7 @@ export const workbenches = [
 export type WorkbenchDefinition=(typeof workbenches)[number];
 export const workbenchPages={
  airesults:[{id:"overview",icon:LayoutDashboard},{id:"cases",icon:Library},{id:"submit",icon:PenLine},{id:"manage",icon:ClipboardList}],
- workmanagement:[],
+ workmanagement:[{id:"board",icon:Columns3},{id:"calendar",icon:CalendarDays}],
 } as const;
 export const workbenchLabels={airesults:"AI成果共享",workmanagement:"工作管理"} as const;
 export const workbenchSettings=workbenches.map(item=>({id:item.id,label:workbenchLabels[item.id],description:item.title}));

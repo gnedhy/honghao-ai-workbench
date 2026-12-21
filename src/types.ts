@@ -99,9 +99,12 @@ export type AuditEvent = {
   target_id: string;
   created_at: string;
   actor_name: string | null;
+  target_name?: string | null;
 };
 
 export type WorkbenchId = "airesults" | "workmanagement";
+export type WorkManagementPage = "board" | "calendar";
+export const WORK_MANAGEMENT_PAGE_LABELS: Record<WorkManagementPage,string> = {board:"看板",calendar:"日历"};
 
 export type WorkbenchMode = "prototype" | "active" | "off";
 

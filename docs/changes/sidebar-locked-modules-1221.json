@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "侧栏主导航下方新增默认收起的「未授权模块」分组：服务器开着、但当前账号没授权的模块（新聊天、插件、资料库、工作台、任务面板）置灰列出，标题旁说明图标提示「授权后可使用」，触屏点一下即显示；该图标写在侧栏内、样式进主样式表，避免首屏多出样式表。没有聊天权限且只有一个可用工作台的账号，登录后直接打开该工作台并展开侧栏页面。另修正从回复新开的会话在侧栏「最近」里排到最底部的问题。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/moduleAccess.ts",
+    "src/components/Sidebar.tsx",
+    "src/components/HelpHint.tsx",
+    "src/components/Tooltip.tsx",
+    "src/chat/useChatWorkspace.ts",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/workbenches/airesultsCases.tsx",
+    "src/workbenches/airesultsCommon.tsx"
+  ],
+  "permissions": "不改权限判断。未授权分组与正常导航用同一份模块权限结果；置灰按钮不可点击，不打开任何页面或接口。服务器上关闭的模块对所有人不显示。",
+  "data": "不改数据和接口。",
+  "lifecycle": "权限沿用现有的 15 秒轮询和窗口重新聚焦时刷新；授权变化后模块在两组之间移动，不需要刷新页面或重新登录。自动打开工作台只在首次落地时做一次，并固定当前页面为工作台，之后补授权聊天不会切走页面。",
+  "exits": "原有导航入口不变；提报链接（?go=ai-results-submit）落地行为不变。",
+  "compatibility": "说明图标（HelpHint）在触屏上点一下显示提示，案例库里的说明图标同样受益；其他 data-tooltip 按钮行为不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

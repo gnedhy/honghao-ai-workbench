@@ -62,7 +62,7 @@ from api.operations import readiness_checks, service_marker
 from api.airesults import AiResultsStore, create_airesults_router
 
 
-API_VERSION = "1.0.0"
+API_VERSION = "1.0.5"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
 
@@ -265,6 +265,7 @@ class AuditEventResponse(BaseModel):
     target_id: str
     created_at: str
     actor_name: str | None
+    target_name: str | None = None
 
 
 ProjectIcon = Literal['folder','briefcase','flask','chart','code','book','lightbulb','palette']
@@ -738,17 +739,24 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         response.delete_cookie(wecom.STATE_COOKIE_NAME, path="/api/auth/wecom")
         return response
 
-    @app.get("/api/auth/wecom/start")
-    def wecom_start(next: str = "/") -> RedirectResponse:
+    def _wecom_login_state(next_path: str) -> tuple[wecom.WeComConfig, str, str]:
         config = directory.config
         if config is None:
             raise HTTPException(status_code=404, detail="企业微信登录未启用")
         nonce = wecom.secrets.token_hex(16)
+        return config, nonce, config.sign_state(next_path, nonce)
+
+    def _set_wecom_state(response: Response, config: wecom.WeComConfig, cookie: str) -> None:
+        # Lax：从企业微信授权页跳回来时浏览器要带上它。
+        response.set_cookie(wecom.STATE_COOKIE_NAME, cookie, max_age=wecom.STATE_TTL_SECONDS,
+                            httponly=True, samesite="lax", secure=config.secure_cookies, path="/api/auth/wecom")
+
+    @app.get("/api/auth/wecom/start")
+    def wecom_start(next: str = "/") -> RedirectResponse:
+        config, nonce, cookie = _wecom_login_state(next)
         # 一律静默授权；头像用预设头像，不再向企业微信取。
         response = RedirectResponse(config.authorize_url(nonce), status_code=302)
-        # Lax：从企业微信授权页跳回来时浏览器要带上它。
-        response.set_cookie(wecom.STATE_COOKIE_NAME, config.sign_state(next, nonce), max_age=wecom.STATE_TTL_SECONDS,
-                            httponly=True, samesite="lax", secure=config.secure_cookies, path="/api/auth/wecom")
+        _set_wecom_state(response, config, cookie)
         return response
 
     @app.get("/api/auth/wecom/callback")
@@ -1189,6 +1197,21 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             )
         ]
 
+    @app.get("/api/modules/locked", response_model=list[str])
+    def list_locked_modules(request: Request) -> list[str]:
+        """服务器开着、但当前账号没权限的模块编号，供侧栏置灰列出；/api/modules 只列有权限的。"""
+        user = current_user(request)
+        if user["is_system_admin"]:
+            return []
+        return [
+            module_id for module_id in MODULE_IDS
+            if module_id != "automation"
+            and effective_module_mode(runtime_settings.module_modes, module_id) != "off"
+            and not authorization.has_module_access(
+                False, user["scope_levels"], module_id, "GET", ai_enabled=user["ai_enabled"]
+            )
+        ]
+
     @app.post("/api/knowledge/sources", response_model=KnowledgeSourceResponse, status_code=201)
     def upload_knowledge_source(request: Request, file: UploadFile = File(...)) -> KnowledgeSourceResponse:
         actor = current_user(request)
@@ -1404,6 +1427,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             raise HTTPException(status_code=428, detail='Revision required; refresh the client')
         ai_runtime.delete_conversation(request.app.state.database,conversation_id,action.revision,actor['id'])
         return Response(status_code=204)
+
+    @app.get('/api/changelog/authors')
+    def changelog_authors(request: Request, ids: str = '') -> dict[str, str]:
+        # 更新日志里只存账号编号，姓名在这里按当前账号资料取，不进仓库。
+        current_user(request)
+        users = {uid: identities.get_user(uid) for uid in dict.fromkeys(filter(None, ids.split(',')))}
+        return {uid: user['display_name'] for uid, user in users.items() if user}
 
     @app.get('/api/conversations/runtime-status')
     def execution_runtime_status(request: Request):

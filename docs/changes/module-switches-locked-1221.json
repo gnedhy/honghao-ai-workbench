@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "新增 GET /api/modules/locked，只返回服务器开着、但当前账号没权限的模块编号，供侧栏「未授权模块」使用；原 /api/modules 仍只列有权限的模块，此前普通账号因此看不到未授权分组。设置页「资料库」分组改为总开关：全开时一次关闭两个子项，否则把关着的子项打开，正式环境合并进同一个启用确认；插件开着但子项没全开时显示开了几项。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/main.py",
+    "src/App.tsx",
+    "src/api.ts",
+    "src/moduleAccess.ts",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "consumers": [
+    "src/components/Sidebar.tsx"
+  ],
+  "permissions": "新接口需登录，只返回模块编号，不含模块内任何数据；判断沿用 has_module_access，与 /api/modules 互补不重叠；系统管理员返回空列表。资料库总开关只调用已有的管理员模块设置接口，权限与启用确认不变。",
+  "data": "不改数据和数据库结构。",
+  "lifecycle": "未授权列表随原有的 15 秒权限轮询和窗口聚焦一起刷新；读取失败时保留上次结果，不影响模块状态。",
+  "exits": "侧栏和设置入口不变。",
+  "compatibility": "新增接口，原接口返回不变；旧页面不调用新接口，只是继续看不到未授权分组。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_workspace.py::test_locked_modules_lists_running_modules_the_account_cannot_use",
+      "tests/test_ai_workspace.py::test_private_graph_and_modules_are_isolated_even_from_administrators",
+      "tests/test_modules.py::test_module_mode_change_is_pending_until_restart",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

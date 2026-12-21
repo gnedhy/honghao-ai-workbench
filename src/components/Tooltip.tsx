@@ -44,12 +44,21 @@ export function TooltipLayer() {
     const over = (event: PointerEvent) => { if (event.pointerType === "touch") return; const node = target(event); if (node && node !== trigger.current) show(node); else if (!node) hide(); };
     const focus = (event: FocusEvent) => { const node = target(event); if (node && document.documentElement.dataset.inputModality !== "pointer") show(node); };
     const blur = (event: FocusEvent) => { if (target(event) === trigger.current) hide(); };
+    // 触屏没有悬停：纯说明图标（data-tooltip-tap）点一下就显示，点别处收起。
+    const tap = (event: MouseEvent) => {
+      const node = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tooltip-tap]") : null;
+      if (!node) return;
+      window.clearTimeout(timer.current);
+      const next = place(node); if (!next) return;
+      trigger.current = node; setClosing(false); setTip(next);
+    };
     const key = (event: KeyboardEvent) => { if (event.key === "Escape") hide(); };
     document.addEventListener("pointerover", over);
     document.addEventListener("focusin", focus);
     document.addEventListener("focusout", blur);
     document.addEventListener("pointerdown", hide, true);
     document.addEventListener("keydown", key);
+    document.addEventListener("click", tap);
     window.addEventListener("scroll", hide, true);
     return () => {
       window.clearTimeout(timer.current);
@@ -58,6 +67,7 @@ export function TooltipLayer() {
       document.removeEventListener("focusout", blur);
       document.removeEventListener("pointerdown", hide, true);
       document.removeEventListener("keydown", key);
+      document.removeEventListener("click", tap);
       window.removeEventListener("scroll", hide, true);
     };
   }, []);

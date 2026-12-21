@@ -2,6 +2,25 @@
   "schema": 1,
   "workbenches": [
     {
+      "id": "workmanagement",
+      "status": "implemented",
+      "entry": "src/workbenches/WorkManagementWorkbench.tsx",
+      "pageType": "WorkManagementPage",
+      "pageLabels": "WORK_MANAGEMENT_PAGE_LABELS",
+      "pages": ["board", "calendar"],
+      "owner": "工作管理维护者",
+      "permissions": "沿用 workmanagement 工作台可见级别；启用后显示独立导航入口。",
+      "data": "当前候选使用浏览器 localStorage，提供示例数据，无数据库迁移和共享写入。",
+      "lifecycle": "看板与日历共享本地工作列表；保存、拖动与删除更新浏览器数据，项目线由标签关联工作日期生成。",
+      "exits": "详情编辑保留在抽屉内，保存后写入本地；取消丢弃当前编辑。",
+      "compatibility": "默认 prototype，管理员启用后显示入口；独立预览保留。",
+      "recovery": "关闭工作管理入口即可停用；本地数据仍留在浏览器。",
+      "consumers": ["src/App.tsx", "src/components/Sidebar.tsx", "src/workbenches/WorkbenchModuleSlot.tsx", "src/workbenches/workManagementPreview.tsx"],
+      "apiPatterns": ["test_work_management*.py", "test_app_ui.py", "test_performance_budget.py", "test_postgres.py"],
+      "apiTests": ["tests/test_work_management_ui.py::test_work_management_default_mode", "tests/test_work_management_ui.py::test_browser_work_management"],
+      "browserTests": [{"file":"scripts/check-work-management.mjs","id":"work-management-board-calendar-local-edit","apiTest":"tests/test_work_management_ui.py::test_browser_work_management"}]
+    },
+    {
       "id": "airesults",
       "status": "implemented",
       "entry": "src/workbenches/AiresultsWorkbench.tsx",

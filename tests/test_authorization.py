@@ -30,6 +30,9 @@ def test_field_management_endpoints_are_retired_without_changing_history(tmp_pat
         assert events.status_code == 200
         assert {"login.succeeded", "field.created"} <= {event["action"] for event in events.json()}
         assert "合同付款条件" not in events.text
+        login = next(event for event in events.json() if event["action"] == "login.succeeded")
+        assert login["target_name"] == login["actor_name"] and login["actor_name"]
+        assert next(event for event in events.json() if event["action"] == "field.created")["target_name"] is None
 
 
 def test_non_admin_cannot_read_management_policies_or_audit(tmp_path: Path) -> None:

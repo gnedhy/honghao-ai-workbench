@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "撤下普通浏览器里的企业微信扫码登录（实测不能用）：登录页改回账号密码表单和「员工请从企业微信工作台打开」的提示；删除 GET /api/auth/wecom/qr、/api/auth/wecom/start 的 qr=1 和前端依赖 @wecom/jssdk。企业微信内的静默授权不变。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "api/main.py",
+    "src/api.ts",
+    "src/screens/LoginScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/screens/LoginScreen.tsx"
+  ],
+  "permissions": "免登录白名单少了 /api/auth/wecom/qr，其余不变；账号和授权不受影响。",
+  "data": "不改数据结构。",
+  "lifecycle": "登录页不再加载企业微信登录面板，也不再每 9 分钟换二维码。",
+  "exits": "旧页面或书签请求 /api/auth/wecom/qr 得到 404；带 qr=1 的 /api/auth/wecom/start 忽略该参数，按企业微信网页授权处理。",
+  "compatibility": "企业微信后台的「授权回调域」不再需要，留着无影响。普通浏览器的员工用账号密码登录，或从企业微信里打开。",
+  "recovery": "回退到 PR 171 之后的版本即可恢复扫码登录，没有数据需要回退。",
+  "verification": {
+    "api": [
+      "tests/test_wecom_directory.py::test_sync_binding_login_and_departure",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "actual-login-logout-clears-session-draft",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

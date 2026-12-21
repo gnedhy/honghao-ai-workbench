@@ -27,3 +27,18 @@ export function moduleAccess(user: CurrentUser, modules: ModuleStatus[]): Module
     mcp:plugins && running('mcp') && allowed('mcp') && mcpScopes.some(allowed),
   };
 }
+
+/** 侧栏里置灰列出的模块：服务器开着、但这个账号没授权。服务器关掉的模块对谁都不可用，不列。 */
+export type LockedModule = 'chat' | 'plugins' | 'library' | 'workbench' | 'tasks';
+export function lockedModules(modules: ModuleStatus[], visible: ModuleVisibility, unauthorized: ModuleId[]): LockedModule[] {
+  // /api/modules 只列有权限的模块；没权限但开着的由 /api/modules/locked 单独给出
+  const running = (id: ModuleId) => unauthorized.includes(id) || modules.some(module => module.id === id && module.mode !== 'off');
+  const locked: [LockedModule, boolean][] = [
+    ['chat', running('chat') && !visible.chat],
+    ['plugins', running('plugins') && (running('skills') || running('mcp')) && !visible.skills && !visible.mcp],
+    ['library', (running('knowledge') || running('library')) && !visible.knowledge && !visible.library],
+    ['workbench', running('workbench') && !visible.workbench],
+    ['tasks', running('tasks') && !visible.tasks],
+  ];
+  return locked.filter(([, value]) => value).map(([id]) => id);
+}

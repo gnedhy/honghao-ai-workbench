@@ -1,4 +1,6 @@
 import {useStaticJson} from '../useStaticJson';
+import { BrandIcon } from "./ModelBrand";
+import { BrandMark } from "./BrandMark";
 import { AccessRoleHelp, ROLE_MATRICES } from "./AccessRoleHelp";
 import { UserAvatar } from "./UserAvatar";
 import {aiScopes,mcpScopes} from '../moduleAccess';
@@ -14,7 +16,7 @@ import { SegmentedControl } from "./SegmentedControl";
 import { DirectoryBar, JobTitle, MemberPreview, PeopleDirectory, WecomBadge, WecomBinding, type PersonRow } from "./DirectoryControls";
 import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition, useMeasuredContent, useUnloadGuard } from "./Interaction";
 import { useSheetMode } from "./sheet";
-import { ArrowLeft, Puzzle, Archive, Check, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, X,  } from "lucide-react";
+import { ArrowLeft, Puzzle, Archive, Check, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, KeyRound, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, TriangleAlert, X,  } from "lucide-react";
 import { Fragment, type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
 import {
   createAIConfigReader,
@@ -447,8 +449,10 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
     void import('./Changelog')
       .then(async ({default: View,changelogUrl}) => {
         const entries = await fetchJson<ChangelogEntry[]>(changelogUrl);
-        if (active) setReleased([...entries].sort((a, b) => b.date.localeCompare(a.date))[0]?.date.slice(0, 10).replaceAll('-', '') ?? null);
-        return <View entries={entries}/>;
+        if (active) setReleased([...entries].sort((a, b) => b.date.localeCompare(a.date))[0]?.date.slice(0, 10) ?? null);
+        const ids = [...new Set(entries.map(entry => entry.by).filter(Boolean))];
+        const authors = ids.length ? await fetchJson<Record<string,string>>(`/api/changelog/authors?ids=${ids.join(',')}`).catch(() => ({})) : {};
+        return <View entries={entries} authors={authors}/>;
       })
       .then(content => {if (active) setChangelog(content);})
       .catch(() => {if (active) setLogError(true);});
@@ -458,7 +462,7 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
   useEffect(() => {
     const controller = new AbortController();
     void fetchJson<{status: string; version?: string; reason: string | null}>('/api/conversations/runtime-status', {signal: controller.signal, headers: workspaceHeaders(ownerId)})
-      .then(value => {if (!controller.signal.aborted) setHarnessVersion(value.status === 'configured' && typeof value.version === 'string' ? `Codex ${value.version}` : value.reason === 'runtime_not_configured' ? '未配置' : '版本暂不可用');})
+      .then(value => {if (!controller.signal.aborted) setHarnessVersion(value.status === 'configured' && typeof value.version === 'string' ? `v${value.version}` : value.reason === 'runtime_not_configured' ? '未配置' : '版本暂不可用');})
       .catch(() => {if (!controller.signal.aborted) setHarnessVersion('版本暂不可用');});
     return () => controller.abort();
   }, [ownerId]);
@@ -466,9 +470,10 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
   return <section className="settings-about">
     <h2>关于系统</h2>
     <div className="settings-about-info">
-      <div><strong>AI小组</strong></div>
-      <div><strong>系统版本</strong><span>{health ? `${health.api_version}${released ? `（${released}）` : ""}` : "版本暂不可用"}</span></div>
-      <div><strong>AI Harness</strong><span>{harnessVersion}</span></div>
+      <BrandMark/>
+      <div><strong>AI小组</strong><span><em className="about-released">{released && <>最近更新 {released}</>}</em>
+        {/^v\d/.test(harnessVersion) ? <span className="about-harness"><span>集成</span><BrandIcon brand="codex" size={14}/>Codex Harness<small>{harnessVersion.slice(1)}</small></span> : <span>AI Harness {harnessVersion}</span>}</span></div>
+      <span className="about-version">{health ? `v${health.api_version}` : "版本暂不可用"}</span>
     </div>
     <h3 className="settings-section-label">更新日志</h3>
     <ol className="settings-timeline" tabIndex={0} aria-label="更新日志">{changelog ?? <li style={{display: 'block'}}>{!logError?<WorkbenchLoading local title="正在读取更新日志…"/>:<PageState error={logError} className="settings-state"><p>{logError ? '更新日志暂时无法读取。' : '正在读取更新日志…'}</p>{logError && <button type="button" className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button>}</PageState>}</li>}</ol>
@@ -482,26 +487,49 @@ function auditType(action: string) {
   if (action.startsWith("module.") || action.startsWith("workbench.")) return "modules";
   return "other";
 }
+const AUDIT_ICONS = { security: KeyRound, accounts: CircleUserRound, permissions: ShieldCheck, modules: PanelsTopLeft, other: ClipboardList };
+const auditDanger = (action: string) => action === "login.failed" || /\.(deleted|retained|unbound)$/.test(action);
+function auditDay(value: string) {
+  const date = new Date(value), today = new Date(), yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "今天";
+  if (date.toDateString() === yesterday.toDateString()) return "昨天";
+  return new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) }).format(date);
+}
+const auditTime = (value: string) => new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
 function AuditLog({ events }: { events: AuditEvent[] }) {
   const [labels,error,retry]=useStaticJson<typeof import('./auditLabels.json')>(new URL('./auditLabels.json?no-inline',import.meta.url).href);
   const [category, setCategory] = useState("all");
+  const [actor, setActor] = useState("all");
+  const [hideLogins, setHideLogins] = useState(true);
+  const [alertsOnly, setAlertsOnly] = useState(false);
   const [view, setView] = useState("paged");
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
   const root = useRef<HTMLElement>(null);
-  const filtered = events.filter(event => category === "all" || auditType(event.action) === category);
+  const actors = useMemo(() => [...new Set(events.map(event => event.actor_name).filter((name): name is string => !!name))].sort((a, b) => a.localeCompare(b, "zh-CN")), [events]);
+  const filtered = events.filter(event => (category === "all" || auditType(event.action) === category) && (actor === "all" || event.actor_name === actor) && !(hideLogins && event.action === "login.succeeded") && (!alertsOnly || auditDanger(event.action)));
+  const alerts = events.filter(event => auditDanger(event.action)).length;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const visible = view === "scroll" ? filtered : filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  useEffect(() => { root.current?.querySelector(".audit-list")?.scrollTo({ top: 0 }); }, [category, view, pageSize, currentPage]);
+  useEffect(() => { root.current?.querySelector(".audit-list")?.scrollTo({ top: 0 }); }, [category, actor, hideLogins, alertsOnly, view, pageSize, currentPage]);
   if(error)return <button type="button" onClick={retry}>重新读取日志说明</button>;
   if(!labels)return <WorkbenchLoading local title="正在读取日志说明…"/>;
   const goToPage = (next: number) => setPage(next);
+  const categoryLabel = (id: string) => labels.categories.find(row => row.value === id)?.label ?? "其他";
+  const targetText = (event: AuditEvent) => {
+    if (event.target_name) return event.target_name === event.actor_name ? "" : event.target_name;
+    const kind = (labels.targets as Record<string,string>)[event.target_type] ?? event.target_type;
+    return /^[0-9a-f-]{32,}$/i.test(event.target_id) || !event.target_id ? (event.target_type === "account" || event.target_type === "user" ? "" : kind) : `${kind} ${event.target_id}`;
+  };
   return <section ref={root} className="admin-settings-section">
-    <div className="admin-section-heading"><div><h2>审计日志</h2><p>仅记录操作主体、对象和时间，不保存正文及字段值。</p></div><span className="admin-count">最近 {events.length} 条</span></div>
+    <div className="admin-section-heading"><div><h2>审计日志</h2><p>仅记录操作主体、对象和时间，不保存正文及字段值。</p></div></div>
     <div className="audit-toolbar">
       <WorkbenchOptionMenu label="日志类型" value={category} options={labels.categories} onSelect={value=>{setCategory(value);setPage(1);}}/>
-      <span className="audit-filter-count">{filtered.length} 条记录</span>
+      <WorkbenchOptionMenu label="操作人" value={actor} options={[{value:"all",label:"全部人员"},...actors.map(name=>({value:name,label:name}))]} onSelect={value=>{setActor(value);setPage(1);}}/>
+      <div className="audit-switch"><Switch aria-label="隐藏登录成功记录" aria-checked={hideLogins} onClick={()=>{setHideLogins(value=>!value);setPage(1);}}/><span>隐藏登录成功</span></div>
+      {alerts > 0 && <button type="button" className="audit-alerts" aria-pressed={alertsOnly} onClick={()=>{setAlertsOnly(value=>!value);setPage(1);}}><TriangleAlert size={13} aria-hidden="true"/>需留意 {alerts} 条</button>}
       <details className={`${surfaceStyles.columnMenu} ${surfaceStyles.displayMenu}`} onToggle={event=>positionWorkbenchDisplayMenu(event.currentTarget)}
         onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}
         onKeyDown={event=>{if(event.key==="Escape"&&event.currentTarget.open){event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}}><summary><Columns3 size={14} />显示</summary><div>
@@ -510,8 +538,19 @@ function AuditLog({ events }: { events: AuditEvent[] }) {
         {view === "paged" && <><span className={surfaceStyles.menuLabel}>每页条数</span><div className={surfaceStyles.ledgerMode} role="group" aria-label="日志每页条数">{[25, 50, 100].map(size => <button type="button" key={size} aria-pressed={pageSize === size} onClick={() => { setPageSize(size); setPage(1); }}>{size}</button>)}</div></>}
       </div></details>
     </div>
-    <div className="audit-list" tabIndex={0} role="region" aria-label="审计日志记录">{filtered.length === 0 ? <EmptyState icon={ClipboardList} className="settings-state" title="暂无该类型日志"/> : visible.map((event) => <div className="audit-row" key={event.id}><span className="audit-row__icon"><ClipboardList size={14} /></span><div><strong>{(labels.actions as Record<string,string>)[event.action] ?? event.action}</strong><p>{event.actor_name ?? "未知账号"}</p><small className="audit-target">{(labels.targets as Record<string,string>)[event.target_type] ?? event.target_type} · {event.target_id}</small></div><time dateTime={event.created_at}><span>{formatDate(event.created_at)}</span><small>{new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit" }).format(new Date(event.created_at))}</small></time></div>)}</div>
-    <footer className="audit-footer"><span>仅查看最近 200 条日志</span>{view === "paged" && filtered.length > 0 && <div className="audit-pagination" role="group" aria-label="日志分页"><button type="button" className="icon-button" aria-label="日志上一页" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}><ChevronLeft size={16} /></button><span aria-live="polite">{currentPage} / {pages}</span><button type="button" className="icon-button" aria-label="日志下一页" disabled={currentPage === pages} onClick={() => goToPage(currentPage + 1)}><ChevronRight size={16} /></button></div>}</footer>
+    <div className="audit-list" tabIndex={0} role="region" aria-label="审计日志记录">{filtered.length === 0 ? <EmptyState icon={ClipboardList} className="settings-state" title="没有符合条件的日志"/> : visible.map((event, index) => {
+      const type = auditType(event.action) as keyof typeof AUDIT_ICONS, Icon = AUDIT_ICONS[type], day = auditDay(event.created_at), target = targetText(event);
+      return <Fragment key={event.id}>
+        {(index === 0 || auditDay(visible[index - 1].created_at) !== day) && <h3 className="audit-day">{day}</h3>}
+        <div className="audit-row" data-tone={auditDanger(event.action) ? "danger" : undefined}>
+          <span className="audit-row__icon" aria-hidden="true"><Icon size={15}/></span>
+          <div><p><strong>{event.actor_name ?? (event.action === "login.failed" ? "未登录" : "系统")}</strong><span>{(labels.actions as Record<string,string>)[event.action] ?? event.action}</span></p>
+            <small className="audit-target" title={event.target_id || undefined}>{categoryLabel(type)}{target && <> · {target}</>}</small></div>
+          <time dateTime={event.created_at}>{auditTime(event.created_at)}</time>
+        </div>
+      </Fragment>;
+    })}</div>
+    <footer className="audit-footer"><span>{filtered.length} 条 · 仅显示最近 200 条日志</span>{view === "paged" && filtered.length > 0 && <div className="audit-pagination" role="group" aria-label="日志分页"><button type="button" className="icon-button" aria-label="日志上一页" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}><ChevronLeft size={16} /></button><span aria-live="polite">{currentPage} / {pages}</span><button type="button" className="icon-button" aria-label="日志下一页" disabled={currentPage === pages} onClick={() => goToPage(currentPage + 1)}><ChevronRight size={16} /></button></div>}</footer>
   </section>;
 }
 
@@ -671,6 +710,10 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
     ? adminModuleSettings?.modules.some(module => module.id === item.id && module.can_change)
     : item.id !== "workbench");
   const child = (item: typeof MODULE_OPTIONS[number]) => item.id === "skills" || item.id === "mcp";
+  const hasParent = list.some(item => item.id === "plugins");
+  const submodules = list.filter(child);
+  // 插件开着时，子项没全开就和资料库一样显示开了几项
+  const pluginsOn = submodules.filter(item => selected.includes(item.id) || (adminModuleSettings?.modules.find(module => module.id === item.id)?.pending_mode ?? "active") !== "off").length;
   function moduleRow(item: typeof MODULE_OPTIONS[number], children?: ReactNode) {
     const managed = adminModuleSettings?.modules.find(module => module.id === item.id);
     const current = managed?.current_mode ?? "active", pending = managed?.pending_mode ?? current;
@@ -680,24 +723,41 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
     const row = (name: ReactNode) => <div className="module-setting-row" key={item.id}>
       <span className="module-setting-row__icon"><Icon size={16}/></span>
       <div><strong>{name}</strong><p>{item.description}{changed && ` · 当前${modeLabel(current)}`}</p></div>
-      {isAdmin ? <div className="settings-mode-control"><span>{staged ? "待确认" : child(item) && pendingPlugins === "off" ? "随插件停用" : (changed ? "待重启 · " : "") + modeLabel(pending)}</span>
+      {isAdmin ? <div className="settings-mode-control"><span>{staged ? "待确认" : child(item) && pendingPlugins === "off" ? "随插件停用" : (changed ? "待重启 · " : "") + (item.id === "plugins" && pending !== "off" && pluginsOn < submodules.length ? `${pluginsOn} / ${submodules.length} 项启用` : modeLabel(pending))}</span>
         <Switch aria-label={item.label+"启用"} aria-checked={staged || pending !== "off"} disabled={changingMode || !managed?.can_change || (child(item) && pendingPlugins !== "active")}
           onClick={() => chooseMode(item.id, pending === "off" ? "active" : "off")}/></div>
         : <span className="module-mode-label" data-mode="active">已启用</span>}
     </div>;
     return children ? <PluginBranch key={item.id} label={item.label} row={row}>{children}</PluginBranch> : row(item.label);
   }
-  const hasParent = list.some(item => item.id === "plugins");
-  const submodules = list.filter(child);
   const libraryItems = list.filter(item => item.id === "library" || item.id === "knowledge");
   const libraryOn = libraryItems.filter(item => {
     const managed = adminModuleSettings?.modules.find(module => module.id === item.id);
     return selected.includes(item.id) || (managed?.pending_mode ?? "active") !== "off";
   }).length;
+  // 资料库不是模块，总开关只是一次开关两个子项：全开时关掉两项，否则把关着的都打开（正式环境放进同一个启用确认）。
+  const libraryAllOn = libraryItems.length > 0 && libraryOn === libraryItems.length;
+  const libraryChangeable = libraryItems.some(item => adminModuleSettings?.modules.find(module => module.id === item.id)?.can_change);
+  const toggleLibrary = () => {
+    if (modeBusy.current) return;
+    const pendingOf = (id: SettingId) => adminModuleSettings?.modules.find(module => module.id === id)?.pending_mode ?? "active";
+    const changeable: SettingId[] = libraryItems.filter(item => adminModuleSettings?.modules.find(module => module.id === item.id)?.can_change).map(item => item.id);
+    if (libraryAllOn) {
+      setSelected(ids => ids.filter(id => !changeable.includes(id)));
+      const active = changeable.filter(id => pendingOf(id) !== "off");
+      if (active.length) void saveModes(active, "off");
+      return;
+    }
+    const off = changeable.filter(id => pendingOf(id) === "off" && !selected.includes(id));
+    if (environment === "production") setSelected(ids => [...ids, ...off]);
+    else if (off.length) void saveModes(off, "active");
+  };
   const libraryGroup = <PluginBranch key="library-group" label="资料库" row={trigger => <div className="module-setting-row">
     <span className="module-setting-row__icon"><Archive size={16}/></span>
     <div><strong>{trigger}</strong><p>文件和成果、知识</p></div>
-    {isAdmin ? <div className="settings-mode-control"><span>{libraryOn} / {libraryItems.length} 项启用</span></div> : <span className="module-mode-label" data-mode="active">已启用</span>}
+    {isAdmin ? <div className="settings-mode-control"><span>{libraryAllOn ? "启用" : libraryOn === 0 ? "关闭" : `${libraryOn} / ${libraryItems.length} 项启用`}</span>
+      <Switch aria-label="资料库启用" aria-checked={libraryAllOn} disabled={changingMode || !libraryChangeable} onClick={toggleLibrary}/></div>
+      : <span className="module-mode-label" data-mode="active">已启用</span>}
   </div>}>{libraryItems.map(item => moduleRow(item))}</PluginBranch>;
   const moduleRows = list.filter(item => !hasParent || !child(item)).flatMap(item =>
     item.id === "knowledge" && libraryItems[0]?.id !== "knowledge" ? []

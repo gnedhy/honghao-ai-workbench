@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "接入工作管理独立导航，提供四状态看板、日历改期、项目标签时间线、筛选、详情和四象限优先级。",
+  "modules": [
+    "workmanagement",
+    "airesults"
+  ],
+  "files": [
+    "api/identity.py",
+    "api/main.py",
+    "api/workbenches.py",
+    "src/App.tsx",
+    "src/chat/WorkInspector.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/screens/WorkbenchScreen.tsx",
+    "src/types.ts",
+    "src/workbenchRegistry.ts",
+    "src/workbenches/WorkManagementWorkbench.tsx",
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/workbenches/workManagement.css",
+    "src/workbenches/workManagementPreview.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/components/Sidebar.tsx",
+    "src/screens/WorkbenchScreen.tsx",
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/workbenches/WorkManagementWorkbench.tsx"
+  ],
+  "permissions": "沿用工作台可见级别及启用状态；工作管理默认原型模式，启用后独立显示入口。",
+  "data": "工作记录、标签和子任务保存在当前浏览器 localStorage；无数据库迁移、共享接口或业务数据写入。",
+  "lifecycle": "打开工作详情编辑副本，保存写本地；看板拖动修改状态，日历拖动修改日期并平移开始日期，项目线由同标签记录的日期范围计算。",
+  "exits": "详情取消丢弃本次编辑，已保存记录保留在浏览器；关闭入口不删除本地数据。",
+  "compatibility": "AI成果共享入口保持独立；工作管理默认 prototype，管理员启用后可使用。兼容原预览本地记录。",
+  "recovery": "关闭工作管理入口即可停用；回退代码不修改数据库或清除浏览器本地记录。",
+  "verification": {
+    "api": [
+      "tests/test_work_management_ui.py::test_work_management_default_mode",
+      "tests/test_work_management_ui.py::test_browser_work_management"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-board-calendar-local-edit",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      }
+    ]
+  }
+}
