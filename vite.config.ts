@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { createRequire } from "node:module";
@@ -108,6 +109,44 @@ function localizeReplies() {
   };
 }
 
+// Changelog groups name their PR. The merge time comes from git history at build time,
+// so nobody writes times by hand; without git history (shallow clone) groups simply have no time.
+const changelogFile = "src/components/changelog.json";
+function changelogMergeTimes() {
+  let merged: Map<number, string> | undefined;
+  const times = () => {
+    if (merged) return merged;
+    merged = new Map();
+    try {
+      const log = execFileSync("git", ["log", "--first-parent", "--merges", "--format=%cI%x09%s", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      for (const line of log.split("\n")) {
+        const match = line.match(/^(\S+)\tMerge pull request #(\d+)\b/);
+        if (match && !merged.has(Number(match[2]))) merged.set(Number(match[2]), match[1]);
+      }
+    } catch { /* no git: groups keep no time */ }
+    return merged;
+  };
+  const withTimes = (source: string) => JSON.stringify((JSON.parse(source) as { groups: { pr?: number; merged_at?: string }[] }[]).map(day => ({
+    ...day, groups: day.groups.map(group => group.pr && times().has(group.pr) ? { ...group, merged_at: times().get(group.pr) } : group),
+  })));
+  return {
+    name: "changelog-merge-times",
+    configureServer(server: { middlewares: { use: (handler: (req: { url?: string }, res: { setHeader: (k: string, v: string) => void; end: (body: string) => void }, next: () => void) => void) => void } }) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url !== "/" + changelogFile) return next();
+        merged = undefined;
+        res.setHeader("Content-Type", "application/json");
+        res.end(withTimes(readFileSync(changelogFile, "utf8")));
+      });
+    },
+    generateBundle(_: unknown, bundle: Record<string, { type: string; source?: string | Uint8Array; originalFileNames?: string[] }>) {
+      const asset = Object.values(bundle).find(item => item.type === "asset" && item.originalFileNames?.some(name => name.replaceAll("\\", "/").endsWith(changelogFile)));
+      if (!asset) throw new Error("changelog.json asset not found");
+      asset.source = withTimes(typeof asset.source === "string" ? asset.source : new TextDecoder().decode(asset.source));
+    },
+  };
+}
+
 // WebKit keeps the page blank until every stylesheet arrives, so load it as print and let main.tsx switch it on.
 function showLoadingFirst() {
   return {
@@ -123,7 +162,7 @@ function showLoadingFirst() {
 
 export default defineConfig({
   optimizeDeps: { rolldownOptions: { plugins: [localizeReplies()] } },
-  plugins: [react(), shareChartHelpers(), localizeReplies(), showLoadingFirst(), {
+  plugins: [react(), shareChartHelpers(), localizeReplies(), showLoadingFirst(), changelogMergeTimes(), {
     name: "compact-static-icon-keys",
     enforce: "pre",
     apply: "build",
