@@ -2,7 +2,7 @@ import {ModuleAccess} from '../moduleAccess';
 import {SearchField} from "../components/SearchField";
 import {confirmWorkbenchLeave} from '../components/interactionNavigation';
 import {Suspense,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
-import {BookOpen,FileText,Upload,Plus,ChevronRight} from 'lucide-react';
+import {BookOpen,CircleCheck,FileText,Upload,Plus,ChevronRight} from 'lucide-react';
 
 import McpConnections from './McpConnections';
 import {SegmentedControl} from '../components/SegmentedControl';
@@ -21,10 +21,10 @@ import './workspaceFiles.css';
 
 export type Skill={id:string;title:string;project_id:string|null;revision:number;enabled:boolean;official?:boolean;builtin?:boolean;adapted?:boolean;description?:string;requirements?:string;source?:string;icon_url?:string;slug?:string};
 type Detail=Skill&{content:string;files:string[]};
-function usageLabel(skill:Skill){return skill.enabled?(skill.builtin?'默认启用':'已启用'):'未启用';}
+// 启用的技能（内置或自己开的）一律绿色打勾加「已启用」，一眼能和「未启用」分开
 function SkillStatus({skill}:{skill:Skill}){
-  const className=skill.builtin&&skill.enabled?'skills-status':skill.enabled?'ui-status-badge ui-badge-success':'ui-status-badge';
-  return <span className={className}>{usageLabel(skill)}</span>;
+  if(!skill.enabled)return <span className="skills-status">未启用</span>;
+  return <span className="skills-status skills-status--on" data-builtin={skill.builtin?'':undefined}><CircleCheck size={14} aria-hidden="true"/>已启用</span>;
 }
 function SkillIcon({skill}:{skill:Skill}){return <span className="skills-icon">{skill.icon_url?<img src={skill.icon_url} alt=""/>:<BookOpen size={20} aria-hidden="true"/>}</span>;}
 function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;projectId:string|null;onPick?:(skill:Skill)=>void;onCreate?:(skill:Skill)=>void;children?:ReactNode}){

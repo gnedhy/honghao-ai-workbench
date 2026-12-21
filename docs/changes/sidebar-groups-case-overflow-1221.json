@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "侧栏「项目」「最近」等分组名改为 13px 浅灰，会话标题颜色加深一档，分组间距 12px 改 20px。案例库分类卡的列数改按筛选区自身宽度判断（容器查询），修正 1280 宽屏下一行六张把页面撑出约 36px、右侧被裁的问题；宽屏仍一行六张，窄时两行三张，手机仍横向滑动。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "src/styles.css",
+    "src/workbenches/airesults.css"
+  ],
+  "consumers": [
+    "src/App.tsx"
+  ],
+  "permissions": "只改样式，不涉及权限。",
+  "data": "不改数据和数据库结构。",
+  "lifecycle": "不改任何流程。",
+  "exits": "侧栏、案例库入口不变。",
+  "compatibility": "接口和数据格式不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
