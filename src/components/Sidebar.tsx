@@ -268,7 +268,7 @@ export function Sidebar({
                     <ScrollingTitle>{project.title}</ScrollingTitle>
                   </button>
                   <div className="ai-project-nav-actions">
-                    <WorkbenchOptionMenu label={`${project.title}项目操作`} value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu"
+                    <WorkbenchOptionMenu side="right" label={`${project.title}项目操作`} value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu"
                       header={<div className="ai-project-menu-summary"><strong><ProjectMark icon={project.icon} color={project.color}/>{project.title}</strong>
                         <p>{projectSummaries[project.id]?.conversationCount??'—'} 个会话 · {projectSummaries[project.id]?.taskCount==null?'任务暂不可用':`${projectSummaries[project.id].taskCount} 个任务`}
                           {Boolean(projectSummaries[project.id]?.runningCount)&&` · ${projectSummaries[project.id].runningCount} 个运行中`}</p></div>}
