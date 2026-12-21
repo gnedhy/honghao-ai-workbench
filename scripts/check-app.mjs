@@ -190,7 +190,7 @@ try{
   await page.getByText('正在读取更新日志…',{exact:true}).waitFor();await page.waitForTimeout(300);
   await page.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))]));
   const timeline=page.getByRole('list',{name:'更新日志'}),before=await timeline.boundingBox();
-  pending.release();await timeline.getByText('工作台读取提速',{exact:true}).waitFor();
+  pending.release();await timeline.getByRole('button',{name:'查看更早的更新'}).click();await timeline.getByText('工作台读取提速',{exact:true}).waitFor();
   assert.deepEqual(await timeline.boundingBox(),before);
   await timeline.getByText('界面一致性',{exact:true}).scrollIntoViewIfNeeded();
   assert.ok(await timeline.evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollTop>0));
@@ -202,7 +202,7 @@ try{
  const recoverChangelog=async({page})=>{
   await about(page);await page.getByText('更新日志暂时无法读取。',{exact:true}).waitFor();
   await page.getByRole('button',{name:'重新加载页面',exact:true}).click();await about(page);
-  await page.getByRole('list',{name:'更新日志'}).getByText('工作台读取提速',{exact:true}).waitFor();
+  const timeline=page.getByRole('list',{name:'更新日志'});await timeline.getByRole('button',{name:'查看更早的更新'}).click();await timeline.getByText('工作台读取提速',{exact:true}).waitFor();
  };
  await scenario('changelog-load-failure-reload-recovers','changelog-failed',async context=>recoverChangelog(context));
  await scenario('changelog-data-load-failure-reload-recovers','changelog-data-failed',async context=>recoverChangelog(context));

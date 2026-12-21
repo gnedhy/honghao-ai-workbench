@@ -22,7 +22,7 @@ def test_health_reports_database_schema_after_repeated_startup(tmp_path: Path) -
     expected = {
         "status": "ok",
         "service": "honghao-ai-api",
-        "api_version": "1.0.0",
+        "api_version": "1.0.5",
         "environment": "test",
     }
     assert first_response.status_code == 200
@@ -77,7 +77,7 @@ def test_readiness_reports_runtime_dependencies_and_detects_missing_database(
     assert alive.json() == {
         "status": "ok",
         "service": "honghao-ai-api",
-        "api_version": "1.0.0",
+        "api_version": "1.0.5",
         "environment": "test",
     }
 

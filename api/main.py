@@ -62,7 +62,7 @@ from api.operations import readiness_checks, service_marker
 from api.airesults import AiResultsStore, create_airesults_router
 
 
-API_VERSION = "1.0.0"
+API_VERSION = "1.0.5"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/qr", "/api/auth/wecom/callback")
 
@@ -265,6 +265,7 @@ class AuditEventResponse(BaseModel):
     target_id: str
     created_at: str
     actor_name: str | None
+    target_name: str | None = None
 
 
 ProjectIcon = Literal['folder','briefcase','flask','chart','code','book','lightbulb','palette']
@@ -1419,6 +1420,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             raise HTTPException(status_code=428, detail='Revision required; refresh the client')
         ai_runtime.delete_conversation(request.app.state.database,conversation_id,action.revision,actor['id'])
         return Response(status_code=204)
+
+    @app.get('/api/changelog/authors')
+    def changelog_authors(request: Request, ids: str = '') -> dict[str, str]:
+        # 更新日志里只存账号编号，姓名在这里按当前账号资料取，不进仓库。
+        current_user(request)
+        users = {uid: identities.get_user(uid) for uid in dict.fromkeys(filter(None, ids.split(',')))}
+        return {uid: user['display_name'] for uid, user in users.items() if user}
 
     @app.get('/api/conversations/runtime-status')
     def execution_runtime_status(request: Request):

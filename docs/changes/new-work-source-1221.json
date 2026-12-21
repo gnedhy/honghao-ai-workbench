@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "从聊天回复新建工作时，输入框里的「来自 聊天」一行改成浅金色胶囊，可点开来源聊天，也可移除来源（已输入的文字保留）。来源聊天侧栏改用白色卡片排版，对话原文显示成气泡和卡片。停靠在右侧的侧栏改为挂在 body 下，不再被带毛玻璃的输入框困在里面。",
+  "modules": ["chat", "tasks"],
+  "files": [
+    "src/App.tsx",
+    "src/chat/ReplySource.tsx",
+    "src/components/Drawer.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": ["src/screens/ConversationScreen.tsx", "src/chat/ReplySource.tsx"],
+  "permissions": "不涉及权限变化。来源聊天的内容仍按原接口读取，只对本人的会话可见。",
+  "data": "不改数据结构和接口。移除来源只清掉本次新工作草稿携带的来源回复，不影响原聊天。",
+  "lifecycle": "来源胶囊只在从聊天回复新建工作、且尚未提交时出现。移除后这次工作不再带聊天背景，草稿标识不变，文字和附件保留。",
+  "exits": "点胶囊行尾的关闭按钮移除来源；来源侧栏用右上角关闭或 Esc 关闭。",
+  "compatibility": "其他停靠侧栏（技能详情、项目详情、连接详情等）的样式和行为不变，只是渲染位置移到 body 下。窄屏仍以遮罩或底部面板呈现。",
+  "recovery": "将前端入口切回上一版已保留的静态资源。",
+  "verification": {
+    "api": ["tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers", "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-workspace-modes.mjs", "id": "h06-modes-desktop", "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"},
+      {"file": "scripts/check-ai-runtime.mjs", "id": "h04-actual-app-execute-and-reconcile", "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"}
+    ]
+  }
+}
