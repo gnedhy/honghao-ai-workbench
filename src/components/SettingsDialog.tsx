@@ -586,7 +586,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     return children ? <PluginBranch label={label} row={trigger => <div className="permission-toggle-row"><span>{trigger}{note}</span>{control}</div>}>{children}</PluginBranch>
       : <label key={scope} className="permission-toggle-row"><span>{label}{note}</span>{control}</label>;
   };
-  const workbenchIds = (['airesults'] as const).filter(id => workbenchRow(id));
+  const workbenchIds = (['airesults', 'workmanagement'] as const).filter(id => workbenchRow(id));
   const workbenchRows = workbenchIds.map(workbenchRow);
   const moduleRows = [aiRow('chat'), aiRow('tasks'), aiRow('library'), aiRow('plugins', <>
           {aiRow('skills')}{aiRow('mcp', mcpScopes.map(scope => aiRow(scope)))}

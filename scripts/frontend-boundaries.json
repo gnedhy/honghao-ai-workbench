@@ -1,6 +1,7 @@
 {
   "entries": [
-    "src/workbenches/AiresultsWorkbench.tsx"
+    "src/workbenches/AiresultsWorkbench.tsx",
+    "src/workbenches/WorkManagementWorkbench.tsx"
   ],
   "businessComponents": {
     "src/components/SettingsDialog.tsx": {
@@ -29,5 +30,8 @@
       "removeWhen": "独立设置业务容器接手等效请求和状态且管理员配置页面回归通过"
     }
   },
-  "compatibility": []
+  "compatibility": [
+    {"from":"src/App.tsx","to":"src/workbenches/WorkManagementWorkbench.tsx","symbols":["*"],"reason":"Standalone navigation entry","maintainer":"Work management","removeWhen":"Navigation loads through a shared module entry"},
+    {"from":"src/workbenches/workManagementPreview.tsx","to":"src/workbenches/WorkManagementWorkbench.tsx","symbols":["WorkManagementWorkbench"],"reason":"Standalone preview entry","maintainer":"Work management","removeWhen":"Preview entry is retired"}
+  ]
 }

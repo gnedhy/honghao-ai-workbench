@@ -153,7 +153,7 @@ class LoginRequest(BaseModel):
 
 
 AccessLevel = Literal[2, 3, 4]
-AccessScope = Literal["airesults", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
+AccessScope = Literal["airesults", "workmanagement", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
 
 
 class CurrentUserResponse(BaseModel):

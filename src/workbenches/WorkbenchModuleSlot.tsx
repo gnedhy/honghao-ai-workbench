@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import type { CurrentUser, AiresultsPage, WorkbenchId } from "../types";
 
 const AiresultsWorkbench = lazy(() => import("./AiresultsWorkbench").then(module => ({ default: module.AiresultsWorkbench })));
+const WorkManagementWorkbench = lazy(() => import("./WorkManagementWorkbench").then(module => ({ default: module.WorkManagementWorkbench })));
 
 type Props = {
   workbenchId: WorkbenchId;
@@ -17,10 +18,12 @@ type Props = {
 };
 
 export function WorkbenchModuleSlot(props: Props) {
-  const accessLevel = props.currentUser.is_system_admin ? 4 : props.currentUser.scope_levels[props.workbenchId] ?? 0;
+  const accessLevel = props.currentUser.is_system_admin ? 4 : (props.currentUser.scope_levels as Partial<Record<string, number>>)[props.workbenchId] ?? 0;
   return (
     <ModuleBoundary key={`${props.currentUser.id}:${props.workbenchId}`} title={props.title}>
-      {props.workbenchId === "airesults" ? <Suspense fallback={<WorkbenchLoading title="正在加载AI成果共享" />}><AiresultsWorkbench accessLevel={accessLevel} currentUser={props.currentUser} page={props.airesultsPage} onPageChange={props.onAiresultsPageChange} view={props.view} onEnter={props.onEnter} landing={props.airesultsLanding}/></Suspense> : <Pending title={props.title} />}
+      {props.workbenchId === "airesults" ? <Suspense fallback={<WorkbenchLoading title="正在加载AI成果共享" />}><AiresultsWorkbench accessLevel={accessLevel} currentUser={props.currentUser} page={props.airesultsPage} onPageChange={props.onAiresultsPageChange} view={props.view} onEnter={props.onEnter} landing={props.airesultsLanding}/></Suspense>
+        : props.workbenchId === "workmanagement" ? <Suspense fallback={<WorkbenchLoading title="正在加载工作管理" />}><WorkManagementWorkbench /></Suspense>
+        : <Pending title={props.title} />}
     </ModuleBoundary>
   );
 }
