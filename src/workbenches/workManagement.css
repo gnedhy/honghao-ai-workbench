@@ -1,0 +1,38 @@
+.wm { max-width: 1600px; margin: 0 auto; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); color: rgb(var(--c-on-surface)); font: var(--type-body-md); }
+.wm h1 { font: var(--type-display-md); margin: 0; }
+.wm h2, .wm-form h2 { font: var(--type-headline-md); margin: 0; display: flex; align-items: center; gap: var(--space-2); }
+.wm-head, .wm-tools, .wm-month, .wm-column header, .wm-switch, .wm-search, .wm-form footer, .wm-sub { display: flex; align-items: center; gap: var(--space-2); }
+.wm-head { justify-content: space-between; }
+.wm-head p, .wm-notice { font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); margin: 0; }
+.wm-tools { flex-wrap: wrap; }
+.wm button, .wm select, .wm input, .wm textarea, .wm-form input, .wm-form select, .wm-form textarea, .wm-form button { font: var(--type-body-sm); color: rgb(var(--c-on-surface)); }
+.wm button, .wm select, .wm-form button { cursor: pointer; }
+.wm-switch, .wm-search, .wm select, .wm-form input, .wm-form select, .wm-form textarea { border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); }
+.wm-switch { padding: var(--space-1); gap: var(--space-1); }
+.wm-switch button, .wm-month button, .wm-column header button, .wm-calendar section button:not(.wm-event) { display: inline-flex; align-items: center; gap: var(--space-1); border: 0; background: transparent; border-radius: var(--radius-default); padding: var(--space-1) var(--space-2); }
+.wm-switch button.active, .wm button:hover:not(.primary-button) { background: rgb(var(--c-surface-container)); }
+.wm-switch button.active { font-weight: 600; }
+.wm-search { padding: 0 var(--space-2); }
+.wm-search input { border: 0; background: transparent; height: var(--control-md); min-width: 180px; }
+.wm select { height: var(--control-md); padding: 0 var(--space-2); }
+.wm-board { display: grid; grid-template-columns: repeat(4,minmax(220px,1fr)); gap: var(--space-3); overflow-x: auto; }
+.wm-column { min-height: 320px; background: rgb(var(--c-surface-container-low)); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.wm-column header { padding: var(--space-1); }
+.wm-column header span, .wm-calendar section div span { font: var(--type-mono-sm); font-variant-numeric: tabular-nums; }
+.wm-column header button { margin-left: auto; }
+.wm-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); text-align: left; overflow-wrap: anywhere; }
+.wm-card small { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
+.wm-month { justify-content: center; }
+.wm-calendar { display: grid; grid-template-columns: repeat(7,minmax(90px,1fr)); overflow-x: auto; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); }
+.wm-calendar > strong, .wm-calendar section { padding: var(--space-2); border-bottom: 1px solid rgb(var(--c-outline-variant)); border-right: 1px solid rgb(var(--c-outline-variant)); }
+.wm-calendar section { min-height: 100px; background: rgb(var(--c-surface-container-lowest)); }
+.wm-calendar section.outside { background: rgb(var(--c-surface-container-low)); }
+.wm-calendar section div { display: flex; justify-content: space-between; align-items: center; }
+.wm-event { display: block; width: 100%; border: 0; border-radius: var(--radius-default); text-align: left; padding: var(--space-1); background: rgb(var(--c-secondary-container)); overflow-wrap: anywhere; }
+.wm-form { display: flex; flex-direction: column; gap: var(--space-3); }
+.wm-form label { display: flex; flex-direction: column; gap: var(--space-1); font: var(--type-label-md); }
+.wm-form input, .wm-form select, .wm-form textarea { padding: var(--space-2); min-width: 0; }
+.wm-form footer { justify-content: flex-end; flex-wrap: wrap; }
+.wm-sub { flex-wrap: wrap; }
+.wm-form [role=alert] { color: rgb(var(--c-error)); }
+@media(max-width: 760px) { .wm { padding: var(--space-3); } .wm-calendar { overflow-x: auto; } }
