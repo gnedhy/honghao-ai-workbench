@@ -77,7 +77,9 @@ try{
     await page.getByRole('radio',{name:'效率图标',exact:true}).waitFor();
     assert.equal(await page.getByRole('radio',{name:'文件夹图标',exact:true}).count(),0);
     assert.ok(await page.locator('.ai-project-appearance').evaluate(node=>node.open),'Icon pager must keep the editor open on the last page');
-    await page.getByRole('button',{name:'下一页图标',exact:true}).click();
+    // 最后一页的「下一页」是 aria-disabled（保留焦点），Playwright 视为不可点，强制点一下确认什么都不发生
+    assert.equal(await page.getByRole('button',{name:'下一页图标',exact:true}).getAttribute('aria-disabled'),'true');
+    await page.getByRole('button',{name:'下一页图标',exact:true}).click({force:true});
     assert.ok(await page.locator('.ai-project-appearance').evaluate(node=>node.open));
     assert.equal(await page.evaluate(()=>window.h05PagerSubmits),0);
     await page.getByRole('button',{name:'上一页图标',exact:true}).click();
@@ -610,7 +612,7 @@ try{
     await actions.focus();await actions.press('Enter');
     await row.getByRole('button',{name:'置顶',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('.conversation-row')?.textContent==='H05 sidebar A 6');
-    const pinned=page.locator('.sidebar-group').filter({has:page.getByRole('heading',{name:'置顶',exact:true})});
+    const pinned=page.locator('.sidebar-group').filter({has:page.getByRole('button',{name:'收起置顶',exact:true})});
     const recent=page.locator('.sidebar-group').filter({has:page.getByRole('button',{name:'收起最近',exact:true})});
     assert.equal(await pinned.locator('.conversation-row').count(),1);
     assert.equal(await recent.locator('.conversation-row').count(),1);
@@ -895,9 +897,11 @@ try{
     await page.screenshot({path:output+'/390-create-project-instructions.png',animations:'disabled'});
     await project.getByLabel('设置项目外观',{exact:true}).click();
     await project.getByRole('radio',{name:'研发图标',exact:true}).waitFor();
-    assert.equal(await project.locator('summary .project-mark svg').evaluate(node=>getComputedStyle(node).opacity),'1');
+    assert.equal(await project.locator('.ai-project-identity > .project-mark svg').evaluate(node=>getComputedStyle(node).opacity),'1');
+    // 编辑区打开时笔隐藏，状态显示未保存；Esc 收起后笔回来
+    assert.equal(await project.getByLabel('设置项目外观',{exact:true}).isVisible(),false);
     await project.screenshot({path:output+'/390-project-appearance.png',animations:'disabled'});
-    await project.getByLabel('设置项目外观',{exact:true}).click();
+    await page.keyboard.press('Escape');await project.getByLabel('设置项目外观',{exact:true}).waitFor({state:'visible'});
     await project.getByRole('button',{name:'创建项目',exact:true}).click();await project.waitFor({state:'detached'});await page.getByLabel('H07 rule fixture项目操作',{exact:true}).click();await page.getByRole('button',{name:'项目详情',exact:true}).click();
     const details=page.getByRole('dialog',{name:'项目详情',exact:true});await details.getByRole('button',{name:/^项目指令/}).click();const editor=page.getByRole('dialog',{name:'项目指令',exact:true});await editor.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();await editor.getByRole('button',{name:'编辑项目指令',exact:true}).click();await editor.getByLabel('项目指令内容',{exact:true}).fill('# H07 project rule\n\n- 项目专用规则。');await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.getByRole('heading',{name:'H07 project rule',exact:true}).waitFor();
     const saved=(await get('api/projects')).find(row=>row.title==='H07 rule fixture');assert.equal((await get(`api/projects/${saved.id}/instructions`)).source,'project');
