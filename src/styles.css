@@ -343,17 +343,21 @@ button:disabled { cursor: default; }
   font-weight: 500;
 }
 .conversation-row, .project-row { padding: var(--space-1_5) var(--space-3); }
+.conversation-row, .project-thread { color: rgb(var(--c-on-surface-secondary)); }
 .project-thread { padding: var(--space-1) var(--space-3); }
 .conversation-row:hover, .project-row:hover, .project-thread:hover { color: rgb(var(--c-on-surface)); background: rgb(var(--c-on-surface) / .045); }
 .conversation-row.is-active, .project-thread.is-active { color: rgb(var(--c-on-surface)); background: rgb(var(--c-on-surface) / .07); }
 .sidebar__scroll { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; padding: var(--space-0_5) var(--space-3) var(--space-4); --scroll-idle: rgb(var(--c-outline-variant) / .5); --scroll-active: rgb(var(--c-outline-variant)); }
-.sidebar-group { min-width: 0; margin-top: var(--space-3); }
+.sidebar-group { min-width: 0; margin-top: var(--space-5); }
 .sidebar-group > header { display: flex; min-height: var(--control-md); align-items: center; justify-content: space-between; padding: 0 var(--space-1) var(--space-1) var(--space-3); }
 .sidebar-group h2 { margin: 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
 .sidebar-group__action { display: grid; width: var(--control-sm); height: var(--control-sm); place-items: center; padding: 0; border-radius: var(--radius-default); color: rgb(var(--c-on-surface-variant)); background: transparent; cursor: pointer; transition: color var(--motion-press) var(--ease-out), background-color var(--motion-press) var(--ease-out); }
 .sidebar-group__action:hover { color: rgb(var(--c-on-surface)); background: rgb(var(--c-surface-container)); }
 .sidebar-group > .ui-collapse > div { display: grid; gap: var(--space-0_5); }
 .sidebar-group__toggle { display: flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 0; color: inherit; background: transparent; cursor: pointer; }
+/* 分组名比下面的会话标题小一号、颜色更浅，分组之间多留白，层级一眼能分开（参考 Claude 侧栏） */
+.sidebar-group > header .sidebar-group__toggle { font: var(--type-label-sm); color: rgb(var(--c-outline)); }
+.sidebar-group > header .sidebar-group__toggle:hover { color: rgb(var(--c-on-surface-variant)); }
 .sidebar-group__toggle > svg { transition: transform var(--motion-fast) var(--ease-out); }
 .sidebar-group__toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
 .sidebar-group h2:has(> [data-tooltip]) { display: flex; align-items: center; gap: var(--space-1); }

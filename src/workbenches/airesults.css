@@ -1810,7 +1810,9 @@ main.app-main { scrollbar-gutter: stable; }
   .air-list tbody tr.is-new { animation: air-fade var(--motion-fast) var(--ease-out) backwards; }
 }
 /* 中等宽度：类型卡片排成 3 列两行，不截断名称 */
-@media (max-width: 1180px) and (min-width: 901px) { .air-libfilters .air-types { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* 分类卡按筛选区自身宽度排列：按视口判断时没扣掉侧栏，1280 宽屏六张卡撑出页面右侧 */
+.air-libfilters { container-type: inline-size; }
+@media (min-width: 901px) { @container (max-width: 999px) { .air-libfilters .air-types { grid-template-columns: repeat(3, minmax(0, 1fr)); } } }
 @media (max-width: 1180px) and (min-width: 768px) { .air-list__c-tier { width: 8.5rem; } .air-list__c-type { width: 18%; } .air-list__c-who { width: 22%; } }
 /* 表头跟随滚动：吸在页头下方（框不能 overflow hidden，圆角改由首末表头单元格承担） */
 /* 页面在 main.app-main 里滚动；.air-scroll 不实际滚动但 overflow:auto 会挡住 sticky，列表视图下放开 */
@@ -1891,7 +1893,7 @@ main.app-main { scrollbar-gutter: stable; }
 @media (max-width: 600px) { .air-form-footer { bottom: 0; } }
 
 @media (max-width: 900px) { .air-libfilters .air-type { width: auto; min-width: 132px; } }
-@media (min-width: 1181px) { .air-libfilters .air-types { grid-template-columns: repeat(6, minmax(max-content, 1fr)); } }
+@media (min-width: 901px) { @container (min-width: 1000px) { .air-libfilters .air-types { grid-template-columns: repeat(6, minmax(0, 1fr)); } } }
 
 /* 分类筛选卡：数量固定在卡片右端，带小矩形底 */
 .air-libfilters .air-type { grid-template-columns: auto minmax(0, 1fr) auto; }
