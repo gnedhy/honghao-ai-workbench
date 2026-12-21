@@ -1,5 +1,5 @@
 import {useStaticJson} from './useStaticJson';
-import {ModuleAccess,mcpScopes,moduleAccess,workbenchAllowed} from './moduleAccess';
+import {ModuleAccess,lockedModules,mcpScopes,moduleAccess,workbenchAllowed} from './moduleAccess';
 import {pollVisible} from './pollVisible';
 import {useMeasuredContent} from './components/Interaction';
 import "./components/FeedbackDialog.css";
@@ -189,6 +189,19 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     if (id) setSelectedWorkbenchId(id);
     setOpenedWorkbenchId(id && visibleWorkbenchStatuses.some(item => item.id === id && item.mode === "active") ? id : null);
   });
+  // 没有聊天权限、又只有一个可用工作台时，登录后直接打开它，侧栏展开它的页面；只在首次落地时做一次。
+  const landedWorkbench = useRef(airesultsLanding);
+  useEffect(() => {
+    if (landedWorkbench.current || moduleRegistryState !== "ready" || workbenchRegistryState !== "ready") return;
+    landedWorkbench.current = true;
+    const active = visibleWorkbenchStatuses.filter(item => item.mode === "active");
+    if (!enabledModules.chat && enabledModules.workbench && selectedSection === null && active.length === 1) {
+      // 固定在工作台：之后补授权聊天只多出侧栏入口，不把正在看的页面切走
+      setSection("workbench");
+      setSelectedWorkbenchId(active[0].id);
+      setOpenedWorkbenchId(active[0].id);
+    }
+  }, [moduleRegistryState, workbenchRegistryState, visibleWorkbenchStatuses, enabledModules.chat, enabledModules.workbench, selectedSection]);
   const workbenchViewState = workbenchRegistryState === "error" && visibleWorkbenchStatuses.length ? "ready" : workbenchRegistryState;
   const {feedbackOpen,feedbackDraft,feedbackUnread,openFeedback,closeFeedback,setFeedbackDraft,refreshUnread}=useAppFeedback(currentUser.id);
 
@@ -432,6 +445,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         dataState={workbenchDataState}
         projectSummaries={workspace.projectSummaries}
         enabledModules={enabledModules}
+        lockedModules={moduleRegistryState === "ready" ? lockedModules(moduleStatuses, enabledModules) : []}
         environment={runtimeEnvironment}
         openedWorkbenchId={section==='workbench'?activeWorkbenchId:null}
         airesultsPage={airesultsPage}
