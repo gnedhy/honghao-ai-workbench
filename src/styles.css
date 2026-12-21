@@ -373,6 +373,9 @@ button:disabled { cursor: default; }
 .sidebar-empty--error { color: rgb(var(--c-error)); }
 .workbench-page-row > svg { flex: none; }
 .sidebar-scrolling-title { container-type: inline-size; display: block; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
+/* 放不下的标题右端渐隐，不再硬切（参考 Claude 侧栏）；短标题碰不到右端，看不出差别。悬停滚动时去掉渐隐，滚到头能看清最后几个字 */
+.sidebar-scrolling-title { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--space-6)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--space-6)), transparent); }
+.sidebar-scrolling-title:hover { -webkit-mask-image: none; mask-image: none; }
 .sidebar-scrolling-title__text { display: inline-block; width: max-content; min-width: 100%; transition: transform var(--motion-fast) var(--ease-out); }
 @media (hover: hover) and (pointer: fine) {
   .sidebar-scrolling-title:hover .sidebar-scrolling-title__text { transform: translateX(calc(100cqw - 100%)); transition-duration: var(--title-scroll-duration, 3000ms); transition-delay: 400ms; transition-timing-function: linear; }

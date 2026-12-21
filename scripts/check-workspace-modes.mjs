@@ -17,7 +17,7 @@ try{
    await page.goto(origin);await page.locator('.sidebar__brand').waitFor();
    if(width===390)await page.getByRole('button',{name:'打开导航',exact:true}).click();
    await page.getByRole('button',{name:'插件',exact:true}).click();
-   const builtins=page.locator('.skills-row').filter({hasText:'默认启用'});
+   const builtins=page.locator('.skills-row').filter({has:page.locator('.skills-status--on[data-builtin]')});
    await builtins.first().waitFor();
    assert.deepEqual((await builtins.locator('strong').allTextContents()).sort(),['Documents','PDF','Presentations','Skill Creator']);
    await builtins.filter({hasText:'Documents'}).click();
