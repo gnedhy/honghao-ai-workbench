@@ -10,7 +10,7 @@ from api.settings import Settings
 from tests.helpers import authenticated_client
 
 
-def test_workbench_registry_defaults_to_off_and_prototype(tmp_path: Path) -> None:
+def test_workbench_registry_defaults_to_prototypes(tmp_path: Path) -> None:
     settings = Settings.from_data_dir(tmp_path / "data")
 
     with authenticated_client(settings) as client:
