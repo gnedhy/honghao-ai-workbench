@@ -421,9 +421,8 @@ def check_proxy_rules(controlled, monkeypatch, mode):
         with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)) as connection:
             connection.request('POST', '/responses', json.dumps({'model':'deepseek-flash', 'instructions':'Native setup', 'input':inputs}), {'Authorization':'Bearer loopback'})
             response = connection.getresponse(); response.read(); assert response.status == 200
-        # 当前北京时间插在最后一条用户消息前，其余输入原样转发
-        assert sent[0]['input'] == inputs[:2] + [{'role':'developer', 'content':run['time_note']}] + inputs[2:]
-        assert run['time_note'].startswith('当前北京时间：')
+        # 输入原样转发：当前北京时间已随用户消息进入对话历史，代理不再插入，开头保持不变才能命中缓存
+        assert sent[0]['input'] == inputs
         assert runtime.SOURCE_REWRITE_INSTRUCTIONS in sent[0]['instructions']
         assert runtime.MEMORY_INSTRUCTIONS in sent[0]['instructions']
         assert 'Follow the effective AGENTS.md instructions discovered by the harness.' in sent[0]['instructions']
