@@ -43,13 +43,25 @@ DECK_EXTENSIONS = (".pptx", ".pdf")
 # 界面上的时间都按公司所在时区填写和显示。
 LOCAL = timezone(timedelta(hours=8))
 NOTICES = ("open", "remind", "publish")
+# 期次的企业微信通知：卡片标题和内容可以编辑，里面的 {期次} {截止时间} {剩余天数} 发送时换成实际值。
+NOTICE_KINDS = ("open", "nudge", "remind", "publish")
+NOTICE_DEFAULTS = {
+    "open": ("AI成果共享 · {期次}开始征集", "{截止时间} 截止，点开直接进入申报表。"),
+    "nudge": ("AI成果共享 · {期次}提报提醒", "距离截止还有 {剩余天数} 天（{截止时间}）。把你用 AI 做成的工具、方法和成果提报上来，点开直接进入申报表。"),
+    "remind": ("AI成果共享 · {期次}即将截止", "将于 {截止时间} 截止。你还有没提交的草稿或附件不全的提报，请在截止前补充并提交。"),
+    "publish": ("AI成果共享 · {期次}评审结果已发布", "可以到 AI小组 的「AI成果共享」查看。"),
+}
+NOTICE_BUTTONS = {"open": "去提报", "nudge": "去提报", "remind": "去补充", "publish": "查看"}
+# 这三条的发送范围可以设：全员（默认），或指定部门和成员；截止前补充提醒发给要补充的提报人，范围固定。
+SCOPED_NOTICES = ("open", "nudge", "publish")
+EVERYONE = {"everyone": True, "department_ids": [], "userids": []}
 # 待跟进的原因，按这个顺序列出。
 FOLLOWUP_REASONS = ("草稿未提交", "附件少于 2 个", "仅本人使用", "缺佐证截图", "说明不足 50 字")
 Stage = Literal["upcoming", "collecting", "closed", "reviewing", "published"]
 
 PERIOD_COLUMNS = ("id,opens_at,closes_at,soon_days,closed_tip,review_started_at,published_at,"
                   "notify_open,notify_remind,notify_publish,share_at,share_place,"
-                  "notify_open_sent_at,notify_remind_sent_at,notify_publish_sent_at")
+                  "notify_open_sent_at,notify_remind_sent_at,notify_publish_sent_at,notice_texts")
 SUBMISSION_COLUMNS = ("s.id,s.period_id,s.code,s.owner_user_id,s.owner_name,s.owner_department,s.owner_department_path,"
                       "s.name,s.kinds,s.problem,s.usage,s.effect,s.reuse_scope,s.status,s.submitted_at,s.created_at,s.updated_at")
 RESULT_COLUMNS = ("r.main_kind,r.sub_kinds,r.legacy_forms,r.rank,r.score,r.tier,r.standing,r.recommended,r.share_order,"
@@ -135,6 +147,10 @@ def _period(row: tuple, now: datetime | None = None) -> dict[str, Any]:
         "review_started_at": period["review_started_at"], "published_at": period["published_at"],
         "notify": {"open": period["notify_open"], "remind": period["notify_remind"], "publish": period["notify_publish"]},
         "notify_sent": {key: period[f"notify_{key}_sent_at"] for key in NOTICES},
+        "notices": {kind: {**dict(zip(("title", "text"), _notice_text(period["notice_texts"], kind))),
+                           **({"scope": (period["notice_texts"] or {}).get(kind, {}).get("scope") or EVERYONE} if kind in SCOPED_NOTICES else {})}
+                    for kind in NOTICE_KINDS},
+        "nudges": [],
         "share": {"at": period["share_at"], "place": period["share_place"],
                   "done": bool(period["share_at"]) and period["share_at"] <= _text(now)},
     }
@@ -143,6 +159,18 @@ def _period(row: tuple, now: datetime | None = None) -> dict[str, Any]:
 def _deadline(period: dict[str, Any]) -> str:
     closes = datetime.fromisoformat(period["closes_at"]).astimezone(LOCAL)
     return f"{closes.month} 月 {closes.day} 日 {closes:%H:%M}"
+
+
+def _notice_text(saved: dict[str, Any] | None, kind: str) -> tuple[str, str]:
+    title, text = NOTICE_DEFAULTS[kind]
+    custom = (saved or {}).get(kind) or {}
+    return custom.get("title") or title, custom.get("text") or text
+
+
+def _render(template: str, period: dict[str, Any], now: datetime | None = None) -> str:
+    closes = datetime.fromisoformat(period["closes_at"]).astimezone(LOCAL)
+    days = max(0, (closes.date() - (now or _now()).astimezone(LOCAL).date()).days)
+    return template.replace("{期次}", period["label"]).replace("{截止时间}", _deadline(period)).replace("{剩余天数}", str(days))
 
 
 def _notice_due(period: dict[str, Any], kind: str, now: datetime) -> bool:
@@ -227,13 +255,22 @@ class AiResultsStore:
     # ---- 期次 ----
 
     def _periods(self, db, now: datetime | None = None) -> list[dict[str, Any]]:
-        return [_period(row, now) for row in db.execute(f"SELECT {PERIOD_COLUMNS} FROM airesults_periods ORDER BY id DESC")]
+        return self._with_nudges(db, [_period(row, now) for row in db.execute(f"SELECT {PERIOD_COLUMNS} FROM airesults_periods ORDER BY id DESC")])
 
     def _period(self, db, period_id: str, *, lock: bool = False) -> dict[str, Any]:
         row = db.execute(f"SELECT {PERIOD_COLUMNS} FROM airesults_periods WHERE id=%s" + (" FOR UPDATE" if lock else ""), (period_id,)).fetchone()
         if row is None:
             raise KeyError("没有这个期次")
-        return _period(row)
+        return self._with_nudges(db, [_period(row)])[0]
+
+    @staticmethod
+    def _with_nudges(db, periods: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """带上每期的提报提醒：定时的和手动发过的，按时间排。"""
+        by_id = {period["id"]: period for period in periods}
+        for period_id, send_at, sent_at, manual in db.execute(
+                "SELECT period_id,send_at,sent_at,manual FROM airesults_nudges WHERE period_id = ANY(%s) ORDER BY send_at,_order", (list(by_id),)):
+            by_id[period_id]["nudges"].append({"at": send_at, "sent_at": sent_at, "manual": manual})
+        return periods
 
     @staticmethod
     def _current(periods: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -260,11 +297,14 @@ class AiResultsStore:
                 year, month = today.year, today.month
             period_id = f"{year:04d}-{month:02d}"
             latest = periods[0] if periods else {"soon_days": 3, "closed_tip": "", "notify": {"open": True, "remind": True, "publish": True}}
+            # 改过的通知内容沿用到下一期；没改过的仍用默认内容。
+            texts = db.execute("SELECT notice_texts FROM airesults_periods WHERE id=%s", (periods[0]["id"],)).fetchone()[0] if periods else {}
             now = _text(_now())
-            db.execute("INSERT INTO airesults_periods (id,opens_at,closes_at,soon_days,closed_tip,notify_open,notify_remind,notify_publish,created_at,updated_at) "
-                       "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            db.execute("INSERT INTO airesults_periods (id,opens_at,closes_at,soon_days,closed_tip,notify_open,notify_remind,notify_publish,notice_texts,created_at,updated_at) "
+                       "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                        (period_id, _text(datetime(year, month, 1, tzinfo=LOCAL)), _text(datetime(year, month, 20, 23, 59, tzinfo=LOCAL)),
-                        latest["soon_days"], latest["closed_tip"], latest["notify"]["open"], latest["notify"]["remind"], latest["notify"]["publish"], now, now))
+                        latest["soon_days"], latest["closed_tip"], latest["notify"]["open"], latest["notify"]["remind"], latest["notify"]["publish"],
+                        Jsonb(texts or {}), now, now))
             self._audit(db, "airesults.period.created", user, "period", period_id)
             return self._period(db, period_id)
 
@@ -294,11 +334,38 @@ class AiResultsStore:
             for key in ("open", "remind", "publish"):
                 if key in (changes.get("notify") or {}):
                     values[f"notify_{key}"] = bool(changes["notify"][key])
+            if changes.get("notices"):
+                saved = dict(db.execute("SELECT notice_texts FROM airesults_periods WHERE id=%s", (period_id,)).fetchone()[0] or {})
+                for kind, value in changes["notices"].items():
+                    title, text = (value.get("title") or "").strip(), (value.get("text") or "").strip()
+                    # 和默认内容一样（或清空）时不单独存，以后默认内容调整了也跟着变。
+                    custom = {key: item for key, item, default in zip(("title", "text"), (title, text), NOTICE_DEFAULTS[kind]) if item and item != default}
+                    scope = value.get("scope") or (saved.get(kind) or {}).get("scope")
+                    if kind in SCOPED_NOTICES and scope and not scope.get("everyone"):
+                        self._resolve(db, scope.get("department_ids") or [], scope.get("userids") or [])  # 收件人要在通讯录里
+                        custom["scope"] = {"everyone": False, "department_ids": list(scope.get("department_ids") or []), "userids": list(scope.get("userids") or [])}
+                    saved.pop(kind, None)
+                    if custom:
+                        saved[kind] = custom
+                values["notice_texts"] = Jsonb(saved)
             if values.get("opens_at", period["opens_at"]) >= values.get("closes_at", period["closes_at"]):
                 raise ValueError("截止时间要晚于开放时间")
-            if values:
-                assignments = ",".join(f"{column}=%s" for column in values)
-                db.execute(f"UPDATE airesults_periods SET {assignments},updated_at=%s WHERE id=%s", (*values.values(), _text(_now()), period_id))
+            nudges = changes.get("nudges")
+            if nudges is not None:
+                if stage not in ("upcoming", "collecting"):
+                    raise Closed("截止后不能再设提报提醒")
+                moments = sorted({_instant(value) for value in nudges})
+                if any(moment <= _text(_now()) for moment in moments):
+                    raise ValueError("提报提醒的时间要晚于现在")
+                if any(moment >= values.get("closes_at", period["closes_at"]) for moment in moments):
+                    raise ValueError("提报提醒的时间要早于截止时间")
+                # 只换掉还没发的定时提醒；发过的留作记录。
+                db.execute("DELETE FROM airesults_nudges WHERE period_id=%s AND sent_at IS NULL AND NOT manual", (period_id,))
+                for moment in moments:
+                    db.execute("INSERT INTO airesults_nudges (period_id,send_at,created_by) VALUES (%s,%s,%s)", (period_id, moment, user["id"]))
+            if values or nudges is not None:
+                assignments = "".join(f"{column}=%s," for column in values)
+                db.execute(f"UPDATE airesults_periods SET {assignments}updated_at=%s WHERE id=%s", (*values.values(), _text(_now()), period_id))
                 self._audit(db, "airesults.period.updated", user, "period", period_id)
             return self._period(db, period_id)
 
@@ -669,19 +736,75 @@ class AiResultsStore:
     def _link(self) -> str:
         return f"{self.wecom.config.public_url}/?go=ai-results-submit" if self.wecom else ""
 
-    def _notice(self, db, period: dict[str, Any], kind: str) -> tuple[list[str] | None, dict[str, str]]:
-        """一条期次通知发给谁、卡片写什么；None 表示全员。"""
-        head = f"AI成果共享 · {period['label']}"
-        if kind == "open":
-            return None, {"title": f"{head}开始征集", "text": f"{_deadline(period)} 截止，点开直接进入申报表。", "url": self._link(), "button": "去提报"}
-        condition = ("s.status='submitted'" if kind == "publish" else
-                     "(s.status='draft' OR (SELECT count(*) FROM airesults_attachments a WHERE a.submission_id=s.id AND a.role<>'deck') < 2)")
+    def _card(self, period: dict[str, Any], kind: str, title: str = "", text: str = "") -> dict[str, str]:
+        """按期次的通知设置拼一张卡片；给了 title、text 时用给的（测试发送和手动发送用界面上正在改的内容）。"""
+        notice = period["notices"][kind]
+        return {"title": _render(title.strip() or notice["title"], period), "text": _render(text.strip() or notice["text"], period),
+                "url": f"{self.wecom.config.public_url}/" if kind == "publish" else self._link(), "button": NOTICE_BUTTONS[kind]}
+
+    def _notice(self, db, period: dict[str, Any], kind: str) -> tuple[dict[str, Any] | None, dict[str, str]]:
+        """一条期次通知发给谁、卡片写什么；{} 是全员，None 是没有要发的人。"""
+        if kind in SCOPED_NOTICES:
+            return self._scope_target(db, period["notices"][kind]["scope"]), self._card(period, kind)
+        condition = "(s.status='draft' OR (SELECT count(*) FROM airesults_attachments a WHERE a.submission_id=s.id AND a.role<>'deck') < 2)"
         userids = [row[0] for row in db.execute("SELECT DISTINCT s.owner_wecom_userid FROM airesults_submissions s WHERE s.period_id=%s "
                                                 f"AND s.owner_wecom_userid IS NOT NULL AND {condition} ORDER BY 1", (period["id"],))]
-        if kind == "publish":
-            return userids, {"title": f"{head}评审结果已发布", "text": "可以到 AI小组 的「AI成果共享」查看。", "url": f"{self.wecom.config.public_url}/", "button": "查看"}
-        return userids, {"title": f"{head}即将截止", "text": f"将于 {_deadline(period)} 截止。你还有没提交的草稿或附件不全的提报，请在截止前补充并提交。",
-                         "url": self._link(), "button": "去补充"}
+        return ({"userids": userids} if userids else None), self._card(period, kind)
+
+    @staticmethod
+    def _resolve(db, department_ids: list[str], userids: list[str]) -> tuple[dict[str, Any], dict[Any, str]]:
+        """选中的部门和成员换成企业微信的收件人；另返回 收件人 → 名字，用来说明没送达的是谁。"""
+        departments = db.execute("SELECT id,wecom_id,name FROM organization_departments WHERE wecom_id IS NOT NULL AND id = ANY(%s)", (department_ids,)).fetchall()
+        members = dict(db.execute("SELECT userid,name FROM wecom_members WHERE userid = ANY(%s)", (userids,)).fetchall())
+        by_id = {key: wecom_id for key, wecom_id, _ in departments}
+        if set(department_ids) - set(by_id) or set(userids) - set(members):
+            raise ValueError("有收件人已不在通讯录里，请重新选择")
+        if not by_id and not members:
+            raise ValueError("请选择发送范围")
+        target = {"userids": [value for value in dict.fromkeys(userids)], "departments": [by_id[key] for key in dict.fromkeys(department_ids)]}
+        return target, {**members, **{f"party:{wecom_id}": name for _, wecom_id, name in departments}}
+
+    def _scope_target(self, db, scope: dict[str, Any]) -> dict[str, Any] | None:
+        """定时发送用的范围：已不在通讯录里的跳过；一个都不剩时不发。"""
+        if scope.get("everyone", True):
+            return {}
+        try:
+            return self._resolve(db, [key for key, in db.execute("SELECT id FROM organization_departments WHERE wecom_id IS NOT NULL AND id = ANY(%s)",
+                                                                 (scope.get("department_ids") or [],))],
+                                 [key for key, in db.execute("SELECT userid FROM wecom_members WHERE userid = ANY(%s)", (scope.get("userids") or [],))])[0]
+        except ValueError:
+            return None
+
+    def _deliver(self, card: dict[str, str], target: dict[str, Any], names: dict[Any, str]) -> list[str]:
+        """发卡片，返回没送达的名字；企业微信出错时说明原因。"""
+        try:
+            invalid = self._send(card, **target)
+        except WeComError as error:
+            raise Closed(str(error)) from error
+        except ValueError as error:
+            raise Closed("企业微信应用 AgentId 配置不对") from error
+        return [names.get(value, value.removeprefix("party:")) for value in invalid]
+
+    def test_notice(self, user: dict[str, Any], period_id: str, kind: str, title: str, text: str,
+                    department_ids: list[str] | None = None, userids: list[str] | None = None) -> dict[str, Any]:
+        """把一条通知按界面上正在改的内容试发给选中的人（不选时发给自己），看看卡片的样子；不受期次阶段限制，不记为已发送。"""
+        self.require(user, 3)
+        if self.wecom is None:
+            raise Closed("还没有配置企业微信，不能测试发送")
+        department_ids, userids = department_ids or [], userids or []
+        if not department_ids and not userids:
+            if not user.get("wecom_userid"):
+                raise Closed("你的账号没有绑定企业微信成员，请选择要试发给谁")
+            userids = [user["wecom_userid"]]
+        with transaction(self.url) as db:
+            period = self._period(db, period_id)
+            target, names = self._resolve(db, department_ids, userids)
+        card = self._card(period, kind, title, text)
+        card["title"] = "【测试】" + card["title"]
+        undelivered = self._deliver(card, target, names)
+        with transaction(self.url, write=True) as db:
+            self._audit(db, "airesults.notice.tested", user, "period", period_id)
+        return {"departments": len(target["departments"]), "members": len(target["userids"]), "undelivered": undelivered}
 
     def _send(self, card: dict[str, str], **target: Any) -> list[str]:
         return self.wecom.send_card(card["title"], card["text"], card["url"], button=card["button"], **target)
@@ -718,14 +841,30 @@ class AiResultsStore:
                 with transaction(self.url) as db:
                     due = [(period["id"], kind, *self._notice(db, period, kind)) for period in self._periods(db, now) for kind in NOTICES
                            if period["notify"][kind] and not period["notify_sent"][kind] and _notice_due(period, kind, now)]
-                for period_id, kind, userids, card in due:
+                for period_id, kind, target, card in due:
                     try:
-                        if userids is None or userids:  # 没有要通知的人时也记为已处理，免得以后补发。
-                            self._send(card, userids=userids)
+                        if target is not None:  # 没有要通知的人时也记为已处理，免得以后补发。
+                            self._send(card, **target)
                     except (WeComError, ValueError):
                         continue
                     with transaction(self.url, write=True) as db:
                         db.execute(f"UPDATE airesults_periods SET notify_{kind}_sent_at=%s WHERE id=%s AND notify_{kind}_sent_at IS NULL", (_text(_now()), period_id))
+                # 定时的提报提醒：到点且本期还在征集中时发给全员；截止后没发的留着显示「未发送」。
+                with transaction(self.url) as db:
+                    periods = {period["id"]: period for period in self._periods(db, now)}
+                    nudges = [(order, period_id, self._notice(db, periods[period_id], "nudge")[0])
+                              for order, period_id in db.execute("SELECT _order,period_id FROM airesults_nudges WHERE sent_at IS NULL AND NOT manual "
+                                                                 "AND send_at<=%s ORDER BY send_at", (_text(now),)).fetchall()]
+                for order, period_id, target in nudges:
+                    if periods[period_id]["stage"] != "collecting":
+                        continue
+                    try:
+                        if target is not None:
+                            self._send(self._card(periods[period_id], "nudge"), **target)
+                    except (WeComError, ValueError):
+                        continue
+                    with transaction(self.url, write=True) as db:
+                        db.execute("UPDATE airesults_nudges SET sent_at=%s WHERE _order=%s AND sent_at IS NULL", (_text(_now()), order))
             except (psycopg.Error, OSError, RuntimeError, ValueError, KeyError):
                 pass
 
@@ -798,13 +937,10 @@ class AiResultsStore:
                 self._audit(db, "airesults.followup.reminded", user, "period", period_id)
         return {**self.followups(user, period_id), "sent": sent, "skipped": skipped}
 
-    # ---- 发提报邀请 ----
+    # ---- 手动发提报提醒 ----
 
-    def _invite_message(self, period: dict[str, Any]) -> str:
-        return f"「AI成果共享」{period['label']}正在征集，{_deadline(period)} 截止。把你用 AI 做成的工具、方法和成果提报上来，点开直接进入申报表。"
-
-    def invite_targets(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
-        """发提报邀请时可选的收件人：通讯录里的部门（含下级部门的人数）和成员，另带默认的邀请内容。"""
+    def recipients(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
+        """发送范围、测试和立即发送可选的收件人：通讯录里的部门（含下级部门的人数）和成员；me 是自己绑定的成员。"""
         self.require(user, 3)
         with transaction(self.url) as db:
             period = self._period(db, period_id)
@@ -822,43 +958,27 @@ class AiResultsStore:
                     key = names[key][1]
             for key in within:
                 counts[key] = counts.get(key, 0) + 1
-        return {"can_send": self.wecom is not None and period["stage"] == "collecting", "message": self._invite_message(period),
+        return {"can_send": self.wecom is not None, "me": user.get("wecom_userid"),
                 "departments": [{"id": key, "name": name, "path": _path(names, key), "members": counts.get(key, 0)} for key, name, _, _ in listed],
                 "members": [{"userid": userid, "name": name, "department": _path(names, by_wecom.get(main))} for userid, name, _, main in members]}
 
-    def send_invite(self, user: dict[str, Any], period_id: str, *, everyone: bool, department_ids: list[str], userids: list[str], message: str) -> dict[str, Any]:
-        """用企业微信卡片把提报入口发给选中的部门和成员，或应用可见范围内的全员。"""
+    def send_nudge(self, user: dict[str, Any], period_id: str, *, everyone: bool, department_ids: list[str], userids: list[str],
+                   title: str = "", text: str = "") -> dict[str, Any]:
+        """马上把提报提醒发给选中的部门和成员，或应用可见范围内的全员；卡片按「提报提醒」的内容（或界面上正在改的内容）。"""
         self.require(user, 3)
         if self.wecom is None:
-            raise Closed("还没有配置企业微信，不能发提报邀请")
+            raise Closed("还没有配置企业微信，不能发提报提醒")
         with transaction(self.url) as db:
             period = self._period(db, period_id)
             if period["stage"] != "collecting":
-                raise Closed("本期不在征集中，不能发提报邀请")
-            departments = dict(db.execute("SELECT id,wecom_id FROM organization_departments WHERE wecom_id IS NOT NULL AND id = ANY(%s)", (department_ids,)).fetchall())
-            members = dict(db.execute("SELECT userid,name FROM wecom_members WHERE userid = ANY(%s)", (userids,)).fetchall())
-            department_names = dict(db.execute("SELECT wecom_id,name FROM organization_departments WHERE id = ANY(%s)", (department_ids,)).fetchall())
-        if not everyone:
-            if set(department_ids) - set(departments) or set(userids) - set(members):
-                raise ValueError("有收件人已不在通讯录里，请重新选择")
-            if not departments and not members:
-                raise ValueError("请选择收件人")
-        card = {"title": f"AI成果共享 · {period['label']}提报", "text": message.replace(self._link(), "").strip() or self._invite_message(period),
-                "url": self._link(), "button": "去提报"}
-        target = {} if everyone else {"userids": [value for value in userids if value in members],
-                                      "departments": [departments[key] for key in department_ids if key in departments]}
-        try:
-            invalid = self._send(card, **target)
-        except WeComError as error:
-            raise Closed(str(error)) from error
-        except ValueError as error:
-            raise Closed("企业微信应用 AgentId 配置不对") from error
+                raise Closed("本期不在征集中，不能发提报提醒")
+            target, names = ({}, {}) if everyone else self._resolve(db, department_ids, userids)
+        undelivered = self._deliver(self._card(period, "nudge", title, text), target, names)
         with transaction(self.url, write=True) as db:
-            self._audit(db, "airesults.invite.sent", user, "period", period_id)
-        undelivered = [department_names.get(int(value.removeprefix("party:")), value) if value.startswith("party:") else members.get(value, value)
-                       for value in invalid]
-        return {"everyone": everyone, "departments": 0 if everyone else len(target["departments"]),
-                "members": 0 if everyone else len(target["userids"]), "undelivered": undelivered}
+            now = _text(_now())
+            db.execute("INSERT INTO airesults_nudges (period_id,send_at,sent_at,manual,created_by) VALUES (%s,%s,%s,true,%s)", (period_id, now, now, user["id"]))
+            self._audit(db, "airesults.nudge.sent", user, "period", period_id)
+        return {"everyone": everyone, "departments": len(target.get("departments", [])), "members": len(target.get("userids", [])), "undelivered": undelivered}
 
     def coverage(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
         """部门覆盖：通讯录里各中心下的部门，本期有没有提报；另带已提交提报的类型分布。"""
@@ -1011,7 +1131,9 @@ class AiResultsStore:
         with transaction(self.url) as db:
             periods = self._periods(db)
         return {"level": level, "period": self._current(periods), "kinds": KINDS, "effects": EFFECTS, "reuse_scopes": REUSE_SCOPES,
-                "limits": {"file_bytes": FILE_LIMIT, "files_per_role": FILES_PER_ROLE, "extensions": EXTENSIONS, "deck_extensions": DECK_EXTENSIONS}}
+                "limits": {"file_bytes": FILE_LIMIT, "files_per_role": FILES_PER_ROLE, "extensions": EXTENSIONS, "deck_extensions": DECK_EXTENSIONS},
+                # 提报链接和二维码用服务器配置的公网地址；没配置企业微信时为空，界面退回当前打开的地址。
+                "submit_link": self._link()}
 
     # ---- 导入 ----
 
@@ -1270,12 +1392,35 @@ class NotifyBody(BaseModel):
     publish: bool | None = None
 
 
+class NoticeScope(BaseModel):
+    everyone: bool = True
+    department_ids: list[str] = Field(default_factory=list, max_length=500)
+    userids: list[str] = Field(default_factory=list, max_length=5000)
+
+
+class NoticeText(BaseModel):
+    title: str = Field(default="", max_length=128)
+    text: str = Field(default="", max_length=512)
+
+
+class NoticeSetting(NoticeText):
+    scope: NoticeScope | None = None
+
+
 class PeriodBody(BaseModel):
     opens_at: str | None = Field(default=None, max_length=40)
     closes_at: str | None = Field(default=None, max_length=40)
     soon_days: int | None = Field(default=None, ge=1, le=7)
     closed_tip: str | None = Field(default=None, max_length=300)
     notify: NotifyBody | None = None
+    notices: dict[Literal["open", "nudge", "remind", "publish"], NoticeSetting] | None = None
+    nudges: list[str] | None = Field(default=None, max_length=60)
+
+
+class NoticeTestBody(NoticeText):
+    kind: Literal["open", "nudge", "remind", "publish"]
+    department_ids: list[str] = Field(default_factory=list, max_length=500)
+    userids: list[str] = Field(default_factory=list, max_length=5000)
 
 
 class ShareBody(BaseModel):
@@ -1297,11 +1442,10 @@ class RemindBody(BaseModel):
     items: list[RemindItem] = Field(min_length=1, max_length=300)
 
 
-class InviteBody(BaseModel):
+class NudgeBody(NoticeText):
     everyone: bool = False
     department_ids: list[str] = Field(default_factory=list, max_length=500)
     userids: list[str] = Field(default_factory=list, max_length=5000)
-    message: str = Field(default="", max_length=600)
 
 
 def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
@@ -1377,14 +1521,18 @@ def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
     def remind_followups(request: Request, period_id: str, body: RemindBody):
         return run(store.remind_followups, actor(request), period_id, [item.model_dump() for item in body.items])
 
-    @router.get("/periods/{period_id}/invite")
-    def invite_targets(request: Request, period_id: str):
-        return run(store.invite_targets, actor(request), period_id)
+    @router.get("/periods/{period_id}/recipients")
+    def recipients(request: Request, period_id: str):
+        return run(store.recipients, actor(request), period_id)
 
-    @router.post("/periods/{period_id}/invite")
-    def send_invite(request: Request, period_id: str, body: InviteBody):
-        return run(store.send_invite, actor(request), period_id, everyone=body.everyone, department_ids=body.department_ids,
-                   userids=body.userids, message=body.message)
+    @router.post("/periods/{period_id}/nudge")
+    def send_nudge(request: Request, period_id: str, body: NudgeBody):
+        return run(store.send_nudge, actor(request), period_id, everyone=body.everyone, department_ids=body.department_ids,
+                   userids=body.userids, title=body.title, text=body.text)
+
+    @router.post("/periods/{period_id}/notices/test")
+    def test_notice(request: Request, period_id: str, body: NoticeTestBody):
+        return run(store.test_notice, actor(request), period_id, body.kind, body.title, body.text, body.department_ids, body.userids)
 
     @router.get("/periods/{period_id}/coverage")
     def coverage(request: Request, period_id: str):

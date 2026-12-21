@@ -349,6 +349,7 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
         '0054_handoff_revision.sql', '0055_feedback_evaluation_run.sql', '0056_project_creation_instructions.sql',
         '0057_wecom_directory.sql', '0058_wecom_avatars.sql', '0059_airesults.sql', '0060_airesults_business_queries.sql',
         '0061_preset_avatars.sql', '0062_drop_wecom_avatars.sql', '0063_member_job_titles.sql', '0064_member_leaders.sql',
+        '0065_airesults_notice_settings.sql',
     ]
     formal = tmp_path / 'formal-twenty-two'
     formal.mkdir()
