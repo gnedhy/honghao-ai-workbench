@@ -52,7 +52,7 @@ def controlled(tmp_path, monkeypatch):
     key = tmp_path / 'synthetic-key'; key.write_text('sk-' + 'synthetic' * 5)
     config = {name: value[0] for name, value in runtime.LIMITS.items()}
     config.update(binary=Path(sys.executable), catalog=Path('scripts/fixtures/codex-h01-models.json').resolve(),
-                  key_file=key, runtime_root=root, fingerprint='synthetic')
+                  key_file=key, runtime_root=root, fingerprint='synthetic', tokens=runtime.MODEL_CONTEXT_WINDOW * 2)
     rpc = runtime._Rpc
     monkeypatch.setattr(runtime.CodexRuntime, '_config', lambda self, *, diagnostic=False: config.copy())
     monkeypatch.setattr(runtime.CodexRuntime, '_sandbox', lambda *args: None)

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "每条回复开始前不再重读整个 Harness 二进制：文件没变时沿用上次的校验结果，服务器上每条回复少等约 2 秒。整轮用量上限的默认值提高到允许的最大值，步骤多的工作不再中途因用量上限停下。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不改变权限。二进制和沙箱仍按固定的 SHA-256 校验；文件的设备、inode、大小、修改时间或状态变更时间任一变化，下一次运行就重新完整校验。",
+  "data": "不改数据结构。",
+  "lifecycle": "服务重启后的第一次运行完整校验一次，之后沿用；替换二进制后自动重新校验。",
+  "exits": "校验不符时仍报告版本不可用，不启动新运行。整轮用量到达上限时仍以 model_budget 结束。",
+  "compatibility": "安装配置里写了 tokens 的仍按配置值执行；没写的由 2097152 改为 16777216。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime.py::test_diagnostic_file_hash_reuse_and_replacement",
+      "tests/test_ai_runtime.py::test_chat_proxy_keeps_request_and_full_window_budgets[tokens]",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
