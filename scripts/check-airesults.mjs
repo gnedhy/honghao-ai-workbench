@@ -165,21 +165,43 @@ try {
     assert.deepEqual(writes, []);
   }, 'ai-results-cases');
 
-  await run('reviewer-opens-wecom-invite-from-qr', 'air-reviewer', async ({ page, get, writes }) => {
-    // 提报二维码弹窗里的「发到企业微信」：隔离环境没配企业微信，能打开、选不了发送，不写入。
+  await run('reviewer-sees-notice-settings', 'air-reviewer', async ({ page, get, writes }) => {
+    // 提报二维码只管链接和下载；企业微信通知在期次设置里，四条各有状态、查看/编辑和测试发送。
     await sidebarPage(page, '提报管理').click();
     await page.getByRole('button', { name: '提报二维码', exact: true }).click();
-    await page.getByRole('dialog', { name: '提报二维码', exact: true }).getByRole('button', { name: /发到企业微信/ }).click();
-    const invite = page.getByRole('dialog', { name: '发到企业微信', exact: true });
-    await invite.getByText('企业微信还没有配置，暂时不能发送。').waitFor();
-    const targets = await get(base + `/periods/${(await get(base + '/state')).period.id}/invite`);
-    assert.equal(targets.can_send, false);
-    assert.equal(await invite.getByRole('textbox').last().inputValue(), targets.message);
-    assert.ok(await invite.getByRole('button', { name: '发送', exact: true }).isDisabled());
-    await invite.getByRole('tab', { name: '全员', exact: true }).click();
-    assert.ok(await invite.getByRole('button', { name: '发给全员', exact: true }).isDisabled());
-    await invite.getByRole('button', { name: '返回提报二维码', exact: true }).click();
-    await page.getByRole('dialog', { name: '提报二维码', exact: true }).waitFor();
+    const qr = page.getByRole('dialog', { name: '提报二维码', exact: true });
+    await qr.getByRole('button', { name: '下载二维码', exact: true }).waitFor();
+    assert.equal(await qr.getByRole('button', { name: /发到企业微信/ }).count(), 0);
+    await qr.getByRole('button', { name: '关闭', exact: true }).click();
+    await page.getByRole('button', { name: '期次设置', exact: true }).click();
+    const drawer = page.locator('.air-psettings');
+    const rows = drawer.locator('.air-notice');
+    await rows.first().waitFor();
+    assert.deepEqual(await rows.locator('.air-notice__main strong').allTextContents(), ['开启征集通知', '提报提醒', '截止前补充提醒', '结果发布通知']);
+    assert.equal(await rows.getByRole('button', { name: '测试', exact: true }).count(), 4);
+    // 评审人只能查看内容；预览里的 {期次} 换成了实际期次。
+    const period = (await get(base + '/state')).period;
+    const nudge = rows.nth(1);
+    await nudge.getByRole('button', { name: '查看', exact: true }).click();
+    assert.ok(await nudge.getByRole('textbox').first().getAttribute('readonly') !== null);
+    assert.match(await nudge.locator('.air-notice__preview strong').textContent(), new RegExp(`${Number(period.id.slice(5))} 月期`));
+    // 立即发送在抽屉上再开一层；隔离环境没配企业微信，发不了；Esc 只关这一层。
+    await nudge.getByRole('button', { name: '立即发送', exact: true }).click();
+    const layer = page.getByRole('dialog', { name: '立即发送提报提醒', exact: true });
+    await layer.getByText('企业微信还没有配置，暂时不能发送。').waitFor();
+    assert.equal((await get(base + `/periods/${period.id}/recipients`)).can_send, false);
+    assert.ok(await layer.getByRole('button', { name: '发给全员', exact: true }).isDisabled());
+    await page.keyboard.press('Escape');
+    await layer.waitFor({ state: 'detached' });
+    assert.ok(await drawer.isVisible());
+    // 测试先选试发给谁；没配企业微信时发不了。
+    await rows.nth(2).getByRole('button', { name: '测试', exact: true }).click();
+    const tester = page.getByRole('dialog', { name: '测试「截止前补充提醒」', exact: true });
+    await tester.getByText('企业微信还没有配置，暂时不能测试。').waitFor();
+    await tester.getByRole('textbox', { name: '搜索收件人' }).waitFor();
+    assert.ok(await tester.getByRole('button', { name: '发送测试', exact: true }).isDisabled());
+    await page.keyboard.press('Escape');
+    await tester.waitFor({ state: 'detached' });
     assert.deepEqual(writes, []);
   });
 

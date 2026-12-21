@@ -4,8 +4,10 @@ import {fetchJson} from '../api';
 
 const BASE='/api/workbenches/airesults';
 export type AirStage='upcoming'|'collecting'|'closed'|'reviewing'|'published';
+export type AirNoticeKind='open'|'nudge'|'remind'|'publish';
 export type AirPeriod={id:string;label:string;year:number;stage:AirStage;opens_at:string;closes_at:string;soon_days:number;closed_tip:string;closing_soon:boolean;
  review_started_at:string|null;published_at:string|null;notify:{open:boolean;remind:boolean;publish:boolean};notify_sent?:{open:string|null;remind:string|null;publish:string|null};
+ notices?:Record<AirNoticeKind,{title:string;text:string}>;nudges?:{at:string;sent_at:string|null;manual:boolean}[];
  share:{at:string|null;place:string;done:boolean};cases?:number};
 export type AirAttachment={id:string;role:'file'|'proof'|'deck';filename:string;content_type:string;size:number;image:boolean;created_at:string};
 export type AirResult={main_kind:string;sub_kinds:string[];tier:number|null;recommended:boolean;share_order:number|null};
@@ -14,7 +16,7 @@ export type AirSubmission={id:string;period_id:string;code:string|null;owner_use
  attachments:AirAttachment[];missing:string[];result?:(AirResult&Record<string,unknown>)|null};
 export type AirFields=Partial<Pick<AirSubmission,'name'|'kinds'|'problem'|'usage'|'effect'|'reuse_scope'>>;
 export type AirState={level:number;period:AirPeriod|null;kinds:Record<string,string>;effects:string[];reuse_scopes:Record<string,string>;
- limits:{file_bytes:number;files_per_role:number;extensions:string[];deck_extensions:string[]}};
+ limits:{file_bytes:number;files_per_role:number;extensions:string[];deck_extensions:string[]};submit_link?:string};
 export type AirOverview={period:AirPeriod|null;level:number;current:{submitted:number;submitters:number;departments:number;daily:number[]};
  previous:{period:AirPeriod;daily:number[]}|null;mine:{submitted:number;drafts:number};
  latest:{id:string;name:string;owner_name:string;department:string;kinds:string[];submitted_at:string}[];
