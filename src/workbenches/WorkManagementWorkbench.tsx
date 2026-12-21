@@ -39,12 +39,21 @@ function FilterMenu({filters,setFilters,options}:{filters:Filters;setFilters:(f:
 function tagsOf(w:Work) {return [...new Set((w.tags||'').split(/[,，、]/).map(t=>t.trim()).filter(Boolean))];}
 function AutoNote({value,onChange}:{value:string;onChange:(v:string)=>void}) {
  const ref=useRef<HTMLTextAreaElement>(null);
- useLayoutEffect(()=>{const el=ref.current;if(el){el.style.height='0px';el.style.height=(el.scrollHeight+2)+'px';}},[value]);
+ useLayoutEffect(()=>{
+  const el=ref.current;if(!el)return;
+  const resize=()=>{el.style.height='0px';el.style.height=(el.scrollHeight+2)+'px';};
+  resize();
+  let width=el.clientWidth;
+  let frame=0;
+  const observer=new ResizeObserver(()=>{if(el.clientWidth!==width){width=el.clientWidth;cancelAnimationFrame(frame);frame=requestAnimationFrame(resize);}});
+  observer.observe(el);
+  return()=>{observer.disconnect();cancelAnimationFrame(frame);};
+ },[value]);
  return <textarea ref={ref} rows={1} placeholder="背景、交付要求、验收口径…" value={value} onChange={e=>onChange(e.target.value)}/>;
 }
 const key = 'ai-work-management-preview-v1';
 function day(d:Date) { return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
-function blank(due=''):Work {return {id:crypto.randomUUID(),title:'',stage:'待执行',owner:'',due,priority:'中',tags:'',note:'',subs:[]};}
+function blank(due=''):Work {return {id:crypto.randomUUID(),title:'',stage:'待执行',owner:'',due,priority:'重要不紧急',tags:'',note:'',subs:[]};}
 function sampleWorks():Work[] {
  const items: [string,string,string,string][] = [
   ['影刀材料汇报（IT 场补课）','2026-12-21','高','在场听汇报，记录 IT 场调研结论；会后当天落纪要（会议整理简版 + 影刀目录一场一文件），明确 IT 场有无新增需求/断点，归入 PMC 链路全景。'],
@@ -94,7 +103,8 @@ export function WorkManagementWorkbench({currentName='自己'}:{currentName?:str
  function schedule(date:string) {if(dragId&&rows.some(r=>r.id===dragId&&r.due!==date))persist(rows.map(r=>{
   if(r.id!==dragId)return r;
   const delta=r.due?Date.parse(date)-Date.parse(r.due):0;
-  return {...r,due:date,start:r.start?new Date(Date.parse(r.start)+delta).toISOString().slice(0,10):undefined};
+  const shift=(value:string)=>value&&delta?new Date(Date.parse(value)+delta).toISOString().slice(0,10):value;
+  return {...r,due:date,start:r.start?shift(r.start):undefined,subs:r.subs.map(sub=>({...sub,due:shift(sub.due)}))};
  }));setDragId(null);setDropDate(null);}
  function addSub() {if(edit&&newSub.trim()){change('subs',[...edit.subs,{title:newSub.trim(),done:false,due:''}]);setNewSub('');}}
  function calendarWeek(week:Date[]) {

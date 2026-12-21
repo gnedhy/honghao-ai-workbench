@@ -22,7 +22,7 @@ export function WorkbenchModuleSlot(props: Props) {
   return (
     <ModuleBoundary key={`${props.currentUser.id}:${props.workbenchId}`} title={props.title}>
       {props.workbenchId === "airesults" ? <Suspense fallback={<WorkbenchLoading title="正在加载AI成果共享" />}><AiresultsWorkbench accessLevel={accessLevel} currentUser={props.currentUser} page={props.airesultsPage} onPageChange={props.onAiresultsPageChange} view={props.view} onEnter={props.onEnter} landing={props.airesultsLanding}/></Suspense>
-        : props.workbenchId === "workmanagement" ? <Suspense fallback={<WorkbenchLoading title="正在加载工作管理" />}><WorkManagementWorkbench /></Suspense>
+        : props.workbenchId === "workmanagement" ? <Suspense fallback={<WorkbenchLoading title="正在加载工作管理" />}><WorkManagementWorkbench currentName={props.currentUser.display_name} /></Suspense>
         : <Pending title={props.title} />}
     </ModuleBoundary>
   );

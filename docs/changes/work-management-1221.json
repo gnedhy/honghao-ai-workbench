@@ -20,7 +20,10 @@
     "src/workbenches/WorkManagementWorkbench.tsx",
     "src/workbenches/WorkbenchModuleSlot.tsx",
     "src/workbenches/workManagement.css",
-    "src/workbenches/workManagementPreview.tsx"
+    "src/workbenches/workManagementPreview.tsx",
+    "tests/test_modules.py",
+    "tests/test_workbenches.py",
+    "scripts/check-work-management-preview.mjs"
   ],
   "consumers": [
     "src/App.tsx",
@@ -40,7 +43,9 @@
       "tests/test_work_management_ui.py::test_work_management_default_mode",
       "tests/test_work_management_ui.py::test_browser_work_management"
     ],
-    "node": [],
+    "node": [
+      "scripts/check-work-management-preview.mjs"
+    ],
     "browser": [
       {
         "file": "scripts/check-work-management.mjs",
