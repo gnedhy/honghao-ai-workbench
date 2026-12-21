@@ -268,7 +268,7 @@ class AuditEventResponse(BaseModel):
     target_name: str | None = None
 
 
-ProjectIcon = Literal['folder','briefcase','flask','chart','code','book','lightbulb','palette']
+ProjectIcon = Literal['folder','briefcase','flask','chart','code','book','lightbulb','palette','users','target','rocket','megaphone','cart','package','factory','truck','wrench','shield','graduation','calendar','mail','message','database','file','calculator','wallet','scale','heart','globe','leaf','star','zap']
 ProjectColor = Literal['blue','green','amber','violet','rose','slate']
 
 

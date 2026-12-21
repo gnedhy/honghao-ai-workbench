@@ -56,7 +56,7 @@ function ServiceDirectory({owner}:{owner:string}){
   return <><header className="skills-header"><h2>MCP 服务</h2></header>
     {!selected&&state||<div className="plugin-connections">{rows.map(row=><button key={row.name} className="skills-row" onClick={()=>{setContent('');setError('');setLoading(true);setSelected(row.name);}}>
       <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description}</small></span><ChevronRight size={16}/></button>)}</div>}
-    {selected&&<Drawer panel title={selected+' 只读目录'} onClose={()=>setSelected('')}>{state||<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{content}</pre>}</Drawer>}
+    {selected&&<Drawer panel title={selected+' 只读目录'} onClose={()=>setSelected('')}>{state||<section className="panel-card mcp-directory"><h3>只读目录</h3><pre>{content}</pre></section>}</Drawer>}
   </>;
 }
 

@@ -115,7 +115,7 @@ export type ConversationView = "new" | "existing";
 
 export type WorkApproval = "pending" | "approved" | "rejected";
 
-export type ProjectIcon = 'folder'|'briefcase'|'flask'|'chart'|'code'|'book'|'lightbulb'|'palette';
+export type ProjectIcon = 'folder'|'briefcase'|'flask'|'chart'|'code'|'book'|'lightbulb'|'palette'|'users'|'target'|'rocket'|'megaphone'|'cart'|'package'|'factory'|'truck'|'wrench'|'shield'|'graduation'|'calendar'|'mail'|'message'|'database'|'file'|'calculator'|'wallet'|'scale'|'heart'|'globe'|'leaf'|'star'|'zap';
 export type ProjectColor = 'blue'|'green'|'amber'|'violet'|'rose'|'slate';
 export type Project = {
   removed?: boolean;

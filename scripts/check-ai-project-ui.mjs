@@ -55,7 +55,7 @@ try{
     const drawer=page.getByRole('dialog',{name:'新建项目',exact:true});
     await drawer.getByLabel('设置项目外观',{exact:true}).click();
     const appearance=drawer.locator('.ai-project-appearance-panel');
-    await appearance.getByLabel('搜索项目图标',{exact:true}).waitFor();
+    await appearance.getByRole('radio',{name:'研发图标',exact:true}).waitFor();
     assert.equal(await appearance.getByLabel('项目名称',{exact:true}).count(),0);
     assert.equal(await drawer.getByRole('button',{name:'创建项目',exact:true}).count(),1);
     await appearance.getByRole('radio',{name:'研发图标',exact:true}).check();
@@ -71,15 +71,18 @@ try{
     await page.getByRole('alert').filter({hasText:'创建结果未确认'}).waitFor();
     await name.fill('H05 later proposed name');
     await openEditor();
-    await page.getByLabel('搜索项目图标',{exact:true}).fill('研发');
-    await page.getByRole('radio',{name:'文件夹图标',exact:true}).waitFor({state:'detached'});
-    await page.evaluate(()=>{window.h05SearchSubmits=0;document.querySelector('#ai-project-settings').addEventListener('submit',()=>window.h05SearchSubmits++);});
-    await page.getByLabel('搜索项目图标',{exact:true}).press('Enter');
-    assert.equal(await page.evaluate(()=>window.h05SearchSubmits),0);
+    // 图标 16 个一页：翻到最后一页时编辑面板不能关，按钮也不能提交表单
+    await page.evaluate(()=>{window.h05PagerSubmits=0;document.querySelector('#ai-project-settings').addEventListener('submit',()=>window.h05PagerSubmits++);});
+    await page.getByRole('button',{name:'下一页图标',exact:true}).click();
+    await page.getByRole('radio',{name:'效率图标',exact:true}).waitFor();
+    assert.equal(await page.getByRole('radio',{name:'文件夹图标',exact:true}).count(),0);
+    assert.ok(await page.locator('.ai-project-appearance').evaluate(node=>node.open),'Icon pager must keep the editor open on the last page');
+    await page.getByRole('button',{name:'下一页图标',exact:true}).click();
+    assert.ok(await page.locator('.ai-project-appearance').evaluate(node=>node.open));
+    assert.equal(await page.evaluate(()=>window.h05PagerSubmits),0);
+    await page.getByRole('button',{name:'上一页图标',exact:true}).click();
     await page.getByRole('radio',{name:'研发图标',exact:true}).check();await page.getByRole('radio',{name:'紫色',exact:true}).check();
     assert.ok(await page.getByRole('radio',{name:'紫色',exact:true}).evaluate(node=>node.getBoundingClientRect().width>=32&&node.getBoundingClientRect().height>=32),'Project radio focus target must cover the visible option');
-    await page.getByLabel('搜索项目图标',{exact:true}).fill('无匹配合成图标');
-    await page.getByText('没有匹配的图标',{exact:true}).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('dialog',{name:'新建项目',exact:true}).count(),1);
     await page.getByRole('button',{name:'重新确认创建结果',exact:true}).click();
@@ -120,7 +123,9 @@ try{
     assert.equal(await page.getByRole('button',{name:'编辑项目名称',exact:true}).count(),0);
     await page.getByLabel('编辑项目设置',{exact:true}).hover();
     await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))));
-    assert.equal(await page.locator('.ai-project-appearance-edit').evaluate(node=>getComputedStyle(node).opacity),'1');
+    // 保存后编辑面板收起：笔回到状态图标旁边，状态变回已保存
+    assert.ok(await page.getByLabel('编辑项目设置',{exact:true}).isVisible());
+    assert.equal(await page.locator('.ai-project-save-status').getAttribute('data-state'),'saved');
     await page.screenshot({path:output+'/1440-project-details.png',fullPage:true});
     await page.getByRole('button',{name:'关闭项目详情',exact:true}).click();
     await page.getByLabel('H05 later proposed name项目操作',{exact:true}).click();
@@ -624,17 +629,25 @@ try{
     await actions.evaluate(node=>new Promise(resolve=>{const panel=node.parentElement.querySelector(':scope > div'),started=performance.now();const check=()=>{if(performance.now()-started>3000||(panel.matches(':popover-open')&&!panel.getAnimations().length&&['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(panel).transform)))resolve();else requestAnimationFrame(check);};requestAnimationFrame(check);}));
     assert.ok(await actions.evaluate(node=>{const panel=node.parentElement.querySelector(':scope > div'),r=panel.getBoundingClientRect(),anchor=node.getBoundingClientRect();return panel.matches(':popover-open')&&Math.abs(r.x-anchor.left-6)<1&&r.y>=anchor.bottom&&r.right<=innerWidth&&[.2,.5,.8].every(y=>[.2,.5,.8].every(x=>panel.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));}),'Conversation menu must open below the trigger toward the right without clipping or background interception');
     await row.getByRole('button',{name:'重命名',exact:true}).click();
+    // 名称直接在侧栏标题上编辑：没改动时不出现对勾和叉；叉放弃并恢复原标题
+    const renameInput=page.getByLabel('会话名称',{exact:true});
+    assert.ok(await renameInput.evaluate(node=>document.activeElement===node&&node.closest('.sidebar-conversation')!==null));
+    assert.equal(await page.getByRole('button',{name:'保存名称',exact:true}).count(),0);
+    await renameInput.fill('H05 discarded name');
+    await page.getByRole('button',{name:'取消重命名',exact:true}).click();
+    await renameInput.waitFor({state:'detached'});
+    assert.equal(await page.locator('.conversation-row').filter({hasText:'H05 discarded name'}).count(),0);
+    await actions.click();
+    await row.getByRole('button',{name:'重命名',exact:true}).click();
     await page.getByLabel('会话名称',{exact:true}).fill('H05 renamed pinned conversation');
     const renameBaseline=(await get('api/conversations')).find(value=>value.title===title);
     assert.equal((await context.request.patch(origin+`api/conversations/${renameBaseline.id}`,{data:{title:'H05 concurrent conversation name',revision:renameBaseline.revision}})).status(),200);
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-    await page.locator('.conversation-row').filter({hasText:'H05 concurrent conversation name'}).waitFor();
-    await page.getByRole('button',{name:'保存名称',exact:true}).click();
+    await page.locator('.sidebar-rename-error').filter({hasText:'H05 concurrent conversation name'}).waitFor();
     assert.equal((await get('api/conversations')).find(value=>value.id===renameBaseline.id).title,'H05 concurrent conversation name','A rename must not overwrite a newer revision');
-    await page.getByRole('dialog',{name:'重命名会话',exact:true}).getByRole('alert').waitFor();
     assert.equal(await page.getByLabel('会话名称',{exact:true}).inputValue(),'H05 renamed pinned conversation');
     await page.getByRole('button',{name:'保存名称',exact:true}).click();
-    await page.getByRole('dialog',{name:'重命名会话',exact:true}).waitFor({state:'detached'});
+    await page.getByLabel('会话名称',{exact:true}).waitFor({state:'detached'});
     await page.reload();
     await page.locator('.sidebar__brand').waitFor();
     assert.equal(await page.locator('.conversation-row').first().textContent(),'H05 renamed pinned conversation');
@@ -658,7 +671,7 @@ try{
     await page.getByLabel('搜索全部内容',{exact:true}).fill('H05 renamed pinned conversation');
     assert.equal(await page.locator('.global-search__results button').count(),0,'Archived conversations must leave global search');
     await page.getByLabel('关闭全局搜索',{exact:true}).click();
-    await page.getByLabel('H05 sidebar A项目操作',{exact:true}).click();await page.getByRole('button',{name:'编辑项目',exact:true}).click();
+    await page.getByLabel('H05 sidebar A项目操作',{exact:true}).click();await page.getByRole('button',{name:'项目详情',exact:true}).click();
     assert.equal(await page.getByRole('dialog',{name:'项目详情',exact:true}).getByRole('button',{name:'H05 renamed pinned conversation',exact:true}).count(),0,'Archived conversations must leave project details');
     await page.getByLabel('关闭项目详情',{exact:true}).click();
     await page.getByLabel('最近列表操作',{exact:true}).click();await page.getByRole('button',{name:'已归档会话',exact:true}).click();
@@ -851,7 +864,7 @@ try{
     await detail.getByRole('button',{name:'延伸任务',exact:true}).waitFor();await page.unroute('**/api/tasks/*/acceptance');await archive(other.conversation.title);await detail.waitFor({state:'detached'});assert.equal(archiveRequests,2);assert.equal((await get('api/tasks')).length,0);
     const projectReply=await context.request.post(origin+'api/projects',{data:{title:'H05 removal-only synthetic project'}});assert.equal(projectReply.status(),201);const removalProject=await projectReply.json();
     const sourceReply=await context.request.post(origin+'api/conversation-submissions',{data:{title:'H05 retained project source',project_id:removalProject.id,mode:'work',content:'H05 retained project objective',submission_key:crypto.randomUUID()}});assert.equal(sourceReply.status(),201);const retained=await sourceReply.json();
-    await page.reload();await page.getByLabel(removalProject.title+'项目操作',{exact:true}).click();await page.getByRole('button',{name:'编辑项目',exact:true}).click();
+    await page.reload();await page.getByLabel(removalProject.title+'项目操作',{exact:true}).click();await page.getByRole('button',{name:'项目详情',exact:true}).click();
     const drawer=page.getByRole('dialog',{name:'项目详情',exact:true});const remove=drawer.getByRole('button',{name:'移除项目',exact:true});
     const footer=await remove.boundingBox();const drawerBounds=await drawer.boundingBox();assert.ok(footer.x>drawerBounds.x+drawerBounds.width/2&&footer.y>drawerBounds.y+drawerBounds.height-100);
     await remove.click();const removalDialog=page.getByRole('alertdialog',{name:'移除项目？',exact:true});await removalDialog.getByText(/会话、任务和原来源记录保留/).waitFor();await removalDialog.getByRole('button',{name:'取消',exact:true}).click();
@@ -881,11 +894,11 @@ try{
     assert.ok(await project.evaluate(node=>node.scrollWidth<=node.clientWidth));
     await page.screenshot({path:output+'/390-create-project-instructions.png',animations:'disabled'});
     await project.getByLabel('设置项目外观',{exact:true}).click();
-    await project.getByLabel('搜索项目图标',{exact:true}).waitFor();
+    await project.getByRole('radio',{name:'研发图标',exact:true}).waitFor();
     assert.equal(await project.locator('summary .project-mark svg').evaluate(node=>getComputedStyle(node).opacity),'1');
     await project.screenshot({path:output+'/390-project-appearance.png',animations:'disabled'});
     await project.getByLabel('设置项目外观',{exact:true}).click();
-    await project.getByRole('button',{name:'创建项目',exact:true}).click();await project.waitFor({state:'detached'});await page.getByLabel('H07 rule fixture项目操作',{exact:true}).click();await page.getByRole('button',{name:'编辑项目',exact:true}).click();
+    await project.getByRole('button',{name:'创建项目',exact:true}).click();await project.waitFor({state:'detached'});await page.getByLabel('H07 rule fixture项目操作',{exact:true}).click();await page.getByRole('button',{name:'项目详情',exact:true}).click();
     const details=page.getByRole('dialog',{name:'项目详情',exact:true});await details.getByRole('button',{name:/^项目指令/}).click();const editor=page.getByRole('dialog',{name:'项目指令',exact:true});await editor.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();await editor.getByRole('button',{name:'编辑项目指令',exact:true}).click();await editor.getByLabel('项目指令内容',{exact:true}).fill('# H07 project rule\n\n- 项目专用规则。');await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.getByRole('heading',{name:'H07 project rule',exact:true}).waitFor();
     const saved=(await get('api/projects')).find(row=>row.title==='H07 rule fixture');assert.equal((await get(`api/projects/${saved.id}/instructions`)).source,'project');
     await editor.getByRole('button',{name:'恢复使用个人指令',exact:true}).click();await page.getByRole('button',{name:'恢复使用',exact:true}).click();await editor.waitFor({state:'detached'});assert.equal((await get(`api/projects/${saved.id}/instructions`)).source,'personal');
