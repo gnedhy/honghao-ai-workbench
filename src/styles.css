@@ -343,7 +343,8 @@ button:disabled { cursor: default; }
   font-weight: 500;
 }
 .conversation-row, .project-row { padding: var(--space-1_5) var(--space-3); }
-.conversation-row, .project-thread { color: rgb(var(--c-on-surface-secondary)); }
+/* 项目名和会话同字号、同颜色（参考 ChatGPT），从属关系靠项目图标和会话缩进表现 */
+.conversation-row, .project-row, .project-thread { color: rgb(var(--c-on-surface-secondary)); }
 .project-thread { padding: var(--space-1) var(--space-3); }
 .conversation-row:hover, .project-row:hover, .project-thread:hover { color: rgb(var(--c-on-surface)); background: rgb(var(--c-on-surface) / .045); }
 .conversation-row.is-active, .project-thread.is-active { color: rgb(var(--c-on-surface)); background: rgb(var(--c-on-surface) / .07); }
