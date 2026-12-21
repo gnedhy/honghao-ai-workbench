@@ -1352,6 +1352,7 @@ class CodexRuntime:
             last_plan_progress = None
             summary_key = None
             summarized_items = set()
+            summary_items = set()
             pending_question=None
             last_native_status=None
             goal_status="active" if mode=="goal" else None
@@ -1501,8 +1502,11 @@ class CodexRuntime:
                             self._check_run_features(db, run)
                             _event(db, run['id'], 'state', {'progress': {'kind':'message', 'id':'work-plan', 'replace':True, 'text':text}})
                     continue
+                if method == 'item/reasoning/textDelta' and params.get('itemId') in summary_items:
+                    continue  # 这段思考已有摘要，不再重复显示原文
                 if method in ('item/reasoning/summaryTextDelta', 'item/reasoning/textDelta'):
-                    # DeepSeek 不生成思考摘要，只返回原始思维链（textDelta）；两种都按同一段思考展示
+                    # DeepSeek 不生成思考摘要，只返回原始思维链（textDelta）；没有摘要时显示原文
+                    if method == 'item/reasoning/summaryTextDelta': summary_items.add(params.get('itemId'))
                     delta = params['delta']
                     section = (params.get('itemId'),method,params.get('summaryIndex',params.get('contentIndex')))
                     _require(isinstance(delta,str) and '\x00' not in delta, 'protocol_error')

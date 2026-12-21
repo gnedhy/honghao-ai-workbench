@@ -8,7 +8,6 @@
   ],
   "files": [
     "api/codex_runtime.py",
-    "api/codex_models.json",
     "api/main.py"
   ],
   "consumers": [

@@ -893,7 +893,6 @@ def test_stop_closes_delayed_model_connection_before_worker_ends(controlled, mon
     released = threading.Event()
     body_entered = threading.Event()
     body_shutdown = threading.Event()
-    title_closed = threading.Event()
     class Socket:
         def __init__(self, stream): self.stream = stream
         def shutdown(self, *args):
@@ -916,17 +915,16 @@ def test_stop_closes_delayed_model_connection_before_worker_ends(controlled, mon
                     assert released.wait(45), 'Upstream connection was not cancelled'
                     return b''
             return Result()
-        def close(self):
-            if not self.stream: title_closed.set()
+        def close(self): pass
     monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
     monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
     first = submit(client, content='LONG PROXY_DELAY')
     path = endpoint(first)
     run = client.post(path, json={}).json()
     assert body_entered.wait(10), 'Body stream did not reach its delayed read'
-    assert title_closed.wait(5), 'The independent title request did not finish'
-    assert client.get(path).json()['model_requests'] == 2
-    assert not released.is_set(), 'Closing the title connection released the body stream'
+    # 标题随这次回答一起请求，没有单独的标题连接
+    assert client.get(path).json()['model_requests'] == 1
+    assert not released.is_set()
     started=time.monotonic()
     client.post(f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/stop',json={})
     assert ended(client,path)['status'] == 'stopped'
