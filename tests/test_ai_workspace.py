@@ -66,6 +66,24 @@ def test_project_creation_with_instructions_is_atomic_and_replayable(workspace, 
     assert client.get(path).status_code == 404
 
 
+def test_locked_modules_lists_running_modules_the_account_cannot_use(workspace):
+    settings, client, _ = workspace
+    IdentityStore(settings.database_url).create_user(username='carol', display_name='carol', department=None,
+        password=TEST_ADMIN_PASSWORD, ai_enabled=False, scope_levels={})
+    assert client.get('/api/modules/locked').json() == []
+    login(client, 'alice')
+    # alice 有 AI 各项权限，但没有工作台授权
+    assert 'workbench' in client.get('/api/modules/locked').json()
+    assert not {'chat', 'tasks', 'library', 'plugins', 'skills'} & set(client.get('/api/modules/locked').json())
+    login(client, 'carol')
+    visible = {m['id'] for m in client.get('/api/modules').json()}
+    locked = client.get('/api/modules/locked').json()
+    assert {'chat', 'tasks', 'library', 'plugins', 'skills'} <= set(locked)
+    assert not visible & set(locked)
+    client.post('/api/logout')
+    assert client.get('/api/modules/locked').status_code == 401
+
+
 def submit(client, content='synthetic', **extra):
     response = client.post('/api/conversation-submissions', json={
         'title':'synthetic goal', 'mode':'work', 'content':content, 'submission_key':str(uuid4()), **extra})

@@ -1205,6 +1205,21 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             )
         ]
 
+    @app.get("/api/modules/locked", response_model=list[str])
+    def list_locked_modules(request: Request) -> list[str]:
+        """服务器开着、但当前账号没权限的模块编号，供侧栏置灰列出；/api/modules 只列有权限的。"""
+        user = current_user(request)
+        if user["is_system_admin"]:
+            return []
+        return [
+            module_id for module_id in MODULE_IDS
+            if module_id != "automation"
+            and effective_module_mode(runtime_settings.module_modes, module_id) != "off"
+            and not authorization.has_module_access(
+                False, user["scope_levels"], module_id, "GET", ai_enabled=user["ai_enabled"]
+            )
+        ]
+
     @app.post("/api/knowledge/sources", response_model=KnowledgeSourceResponse, status_code=201)
     def upload_knowledge_source(request: Request, file: UploadFile = File(...)) -> KnowledgeSourceResponse:
         actor = current_user(request)

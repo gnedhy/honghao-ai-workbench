@@ -9,7 +9,7 @@ import { confirmWorkbenchLeave } from "./components/interactionNavigation";
 import { FolderClosed, FolderKanban, LibraryBig, MessageCircle, PanelsTopLeft, ShieldCheck, Search, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { fetchCurrentUser, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
+import { fetchCurrentUser, fetchLockedModules, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
 import { ContextSidebar } from "./components/ContextSidebar";
 import { SettingsDialog, type UiFontSize } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -23,7 +23,7 @@ import WorkbenchChatLauncher,{useAssistantWindow,type AssistantView} from './cha
 import { KnowledgeScreen } from "./screens/KnowledgeScreen";
 import { TaskBoardScreen } from "./screens/TaskBoardScreen";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
-import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
+import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 import {sectionNavigation,workbenches,workbenchContext} from "./workbenchRegistry";
 import {useChatWorkspace} from "./chat/useChatWorkspace";
 import {ProjectDrawer} from "./chat/ProjectDrawer";
@@ -79,6 +79,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const sessionCallbacks=useRef({onUserChanged,onSessionInvalid});
   sessionCallbacks.current={onUserChanged,onSessionInvalid};
   const [moduleStatuses, setModuleStatuses] = useState<ModuleStatus[]>([]);
+  const [unauthorizedModules, setUnauthorizedModules] = useState<ModuleId[]>([]);
   const [moduleRegistryState, setModuleRegistryState] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => { if (moduleRegistryState !== "loading") finishBoot(); }, [moduleRegistryState]);
   const [registryRetry, setRegistryRetry] = useState(0);
@@ -285,10 +286,12 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       if (document.hidden || busy) return;
       busy = true;
       try {
-        const [statuses,user] = await Promise.all([fetchModules(controller.signal),fetchCurrentUser(controller.signal)]);
+        // 未授权列表只用于侧栏提示，读取失败不影响模块状态
+        const [statuses,user,locked] = await Promise.all([fetchModules(controller.signal),fetchCurrentUser(controller.signal),fetchLockedModules(controller.signal).catch(()=>null)]);
         if (!controller.signal.aborted) {
           sessionCallbacks.current.onUserChanged(user);
           setModuleStatuses(statuses);
+          if (locked) setUnauthorizedModules(locked);
           setModuleRegistryState("ready");
         }
       } catch (error) {
@@ -445,7 +448,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         dataState={workbenchDataState}
         projectSummaries={workspace.projectSummaries}
         enabledModules={enabledModules}
-        lockedModules={moduleRegistryState === "ready" ? lockedModules(moduleStatuses, enabledModules) : []}
+        lockedModules={moduleRegistryState === "ready" ? lockedModules(moduleStatuses, enabledModules, unauthorizedModules) : []}
         environment={runtimeEnvironment}
         openedWorkbenchId={section==='workbench'?activeWorkbenchId:null}
         airesultsPage={airesultsPage}

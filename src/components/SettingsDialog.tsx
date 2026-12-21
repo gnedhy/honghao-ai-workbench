@@ -710,6 +710,10 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
     ? adminModuleSettings?.modules.some(module => module.id === item.id && module.can_change)
     : item.id !== "workbench");
   const child = (item: typeof MODULE_OPTIONS[number]) => item.id === "skills" || item.id === "mcp";
+  const hasParent = list.some(item => item.id === "plugins");
+  const submodules = list.filter(child);
+  // 插件开着时，子项没全开就和资料库一样显示开了几项
+  const pluginsOn = submodules.filter(item => selected.includes(item.id) || (adminModuleSettings?.modules.find(module => module.id === item.id)?.pending_mode ?? "active") !== "off").length;
   function moduleRow(item: typeof MODULE_OPTIONS[number], children?: ReactNode) {
     const managed = adminModuleSettings?.modules.find(module => module.id === item.id);
     const current = managed?.current_mode ?? "active", pending = managed?.pending_mode ?? current;
@@ -719,24 +723,41 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
     const row = (name: ReactNode) => <div className="module-setting-row" key={item.id}>
       <span className="module-setting-row__icon"><Icon size={16}/></span>
       <div><strong>{name}</strong><p>{item.description}{changed && ` · 当前${modeLabel(current)}`}</p></div>
-      {isAdmin ? <div className="settings-mode-control"><span>{staged ? "待确认" : child(item) && pendingPlugins === "off" ? "随插件停用" : (changed ? "待重启 · " : "") + modeLabel(pending)}</span>
+      {isAdmin ? <div className="settings-mode-control"><span>{staged ? "待确认" : child(item) && pendingPlugins === "off" ? "随插件停用" : (changed ? "待重启 · " : "") + (item.id === "plugins" && pending !== "off" && pluginsOn < submodules.length ? `${pluginsOn} / ${submodules.length} 项启用` : modeLabel(pending))}</span>
         <Switch aria-label={item.label+"启用"} aria-checked={staged || pending !== "off"} disabled={changingMode || !managed?.can_change || (child(item) && pendingPlugins !== "active")}
           onClick={() => chooseMode(item.id, pending === "off" ? "active" : "off")}/></div>
         : <span className="module-mode-label" data-mode="active">已启用</span>}
     </div>;
     return children ? <PluginBranch key={item.id} label={item.label} row={row}>{children}</PluginBranch> : row(item.label);
   }
-  const hasParent = list.some(item => item.id === "plugins");
-  const submodules = list.filter(child);
   const libraryItems = list.filter(item => item.id === "library" || item.id === "knowledge");
   const libraryOn = libraryItems.filter(item => {
     const managed = adminModuleSettings?.modules.find(module => module.id === item.id);
     return selected.includes(item.id) || (managed?.pending_mode ?? "active") !== "off";
   }).length;
+  // 资料库不是模块，总开关只是一次开关两个子项：全开时关掉两项，否则把关着的都打开（正式环境放进同一个启用确认）。
+  const libraryAllOn = libraryItems.length > 0 && libraryOn === libraryItems.length;
+  const libraryChangeable = libraryItems.some(item => adminModuleSettings?.modules.find(module => module.id === item.id)?.can_change);
+  const toggleLibrary = () => {
+    if (modeBusy.current) return;
+    const pendingOf = (id: SettingId) => adminModuleSettings?.modules.find(module => module.id === id)?.pending_mode ?? "active";
+    const changeable: SettingId[] = libraryItems.filter(item => adminModuleSettings?.modules.find(module => module.id === item.id)?.can_change).map(item => item.id);
+    if (libraryAllOn) {
+      setSelected(ids => ids.filter(id => !changeable.includes(id)));
+      const active = changeable.filter(id => pendingOf(id) !== "off");
+      if (active.length) void saveModes(active, "off");
+      return;
+    }
+    const off = changeable.filter(id => pendingOf(id) === "off" && !selected.includes(id));
+    if (environment === "production") setSelected(ids => [...ids, ...off]);
+    else if (off.length) void saveModes(off, "active");
+  };
   const libraryGroup = <PluginBranch key="library-group" label="资料库" row={trigger => <div className="module-setting-row">
     <span className="module-setting-row__icon"><Archive size={16}/></span>
     <div><strong>{trigger}</strong><p>文件和成果、知识</p></div>
-    {isAdmin ? <div className="settings-mode-control"><span>{libraryOn} / {libraryItems.length} 项启用</span></div> : <span className="module-mode-label" data-mode="active">已启用</span>}
+    {isAdmin ? <div className="settings-mode-control"><span>{libraryAllOn ? "启用" : libraryOn === 0 ? "关闭" : `${libraryOn} / ${libraryItems.length} 项启用`}</span>
+      <Switch aria-label="资料库启用" aria-checked={libraryAllOn} disabled={changingMode || !libraryChangeable} onClick={toggleLibrary}/></div>
+      : <span className="module-mode-label" data-mode="active">已启用</span>}
   </div>}>{libraryItems.map(item => moduleRow(item))}</PluginBranch>;
   const moduleRows = list.filter(item => !hasParent || !child(item)).flatMap(item =>
     item.id === "knowledge" && libraryItems[0]?.id !== "knowledge" ? []

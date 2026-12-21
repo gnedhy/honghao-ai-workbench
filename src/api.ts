@@ -183,6 +183,11 @@ export function fetchModules(signal?: AbortSignal): Promise<ModuleStatus[]> {
   return fetchJson<ModuleStatus[]>("/api/modules", { signal });
 }
 
+/** 服务器开着、但当前账号没权限的模块编号（/api/modules 只列有权限的）。 */
+export function fetchLockedModules(signal?: AbortSignal): Promise<ModuleId[]> {
+  return fetchJson<ModuleId[]>("/api/modules/locked", { signal });
+}
+
 export function fetchAdminModuleSettings(): Promise<AdminModuleSettings> {
   return fetchJson<AdminModuleSettings>("/api/admin/module-settings");
 }
