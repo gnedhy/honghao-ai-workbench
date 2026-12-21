@@ -688,3 +688,20 @@ def test_work_continuation_preserves_explicit_comparison_versions(workspace):
          'input_message_id':follow['message']['id']}
     with transaction(settings.database_url) as db:snapshot=store.freeze(db,users[0]['id'],[],'work',run=run)
     assert {file['id'] for file in snapshot}=={first['id'],second['id']}
+
+
+def test_version_changes_compare_extracted_text_with_the_previous_version(workspace):
+    client=workspace[1]
+    first=upload(client,'方案.md','# 方案\n第一步：调研\n第二步：试点\n结论待定'.encode())[0].json()['manifest']['files'][0]['file']
+    second=upload(client,'方案.md','# 方案\n第一步：调研\n第二步：扩大试点\n结论待定\n附：预算表'.encode(),append=True)[0].json()['manifest']['files'][0]['file']
+    assert second['version']==2
+    changes=client.get(f"/api/ai-files/{second['id']}/changes")
+    assert changes.status_code==200
+    body=changes.json()
+    assert (body['previous_version'],body['added'],body['removed'])==(1,2,1)
+    assert [(line['op'],line['text']) for line in body['lines'] if line['op'] in ('added','removed')]==[('removed','第二步：试点'),('added','第二步：扩大试点'),('added','附：预算表')]
+    # 第一版没有可比较的上一版；表格不按文字比较
+    assert client.get(f"/api/ai-files/{first['id']}/changes").status_code==404
+    upload(client,'数据.csv',b'a,b\n1,2')
+    sheet=upload(client,'数据.csv',b'a,b\n1,3',append=True)[0].json()['manifest']['files'][0]['file']
+    assert client.get(f"/api/ai-files/{sheet['id']}/changes").status_code==404

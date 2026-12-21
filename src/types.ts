@@ -145,6 +145,8 @@ export type TaskStatus = "created" | "queued" | "running" | "waiting" | "review"
 
 export type ExecutionMode = "default" | "plan" | "goal";
 export type ConversationMessage = {
+  /** 从别的会话复制来的提问为 false：只是历史，不会被执行 */
+  accepted?: boolean;
   business_evidence?: boolean;
   answer_rating?: {vote:'up'|'down'|null;reason:string;note:string}|null;
   skill_ids?: string[];

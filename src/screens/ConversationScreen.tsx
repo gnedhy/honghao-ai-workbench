@@ -46,7 +46,7 @@ function expandPrompts(value:string,refs:InlineSkillRef[]){
 }
 const fileRefId=(entry:string)=>'file:'+entry;
 export type ReplyDraft={answer:string;conversation:string;title:string;value:string;access:string;count:number;long:boolean};
-export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,onNewReplyWork,onReturnToChat,admin=false,grantKey,onOpenSource,workbenchChat,view,conversationId,conversationTitle,mode,onModeChange,onEntryMode,projects,projectId,onProjectChange,ownerId,workspace,task,tasks,tasksEnabled,onTaskChange,onAccessLost,skillsOpen,creationSkill,onCreateSkill,onCreationConsumed,fileLibraryOpen,libraryFiles,onLibraryFilesConsumed,onLibraryNew,...chrome}: ScreenChromeProps & {
+export function ConversationScreen({onNewChat,onOpenConversation,inspector,savedDraft,replyDraft,onNewReplyWork,onReturnToChat,admin=false,grantKey,onOpenSource,workbenchChat,view,conversationId,conversationTitle,mode,onModeChange,onEntryMode,projects,projectId,onProjectChange,ownerId,workspace,task,tasks,tasksEnabled,onTaskChange,onAccessLost,skillsOpen,creationSkill,onCreateSkill,onCreationConsumed,fileLibraryOpen,libraryFiles,onLibraryFilesConsumed,onLibraryNew,...chrome}: ScreenChromeProps & {
   inspector?:WorkInspectorControls;
   onNewChat?:()=>void;
   admin?:boolean;grantKey:string;
@@ -55,6 +55,7 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
   savedDraft?:{draft:string};workbenchChat?:WorkbenchChatContext;
   fileLibraryOpen:boolean;
   skillsOpen?:boolean;creationSkill:import('../chat/Skills').Skill|null;onCreateSkill:(skill:import('../chat/Skills').Skill)=>void;onCreationConsumed:()=>void;
+  onOpenConversation:(id:string)=>void;
   libraryFiles:FileVersion[]|null;onLibraryFilesConsumed:()=>void;onLibraryNew:(files:FileVersion[],mode:'聊天'|'工作')=>Promise<void>;
   view:ConversationView;conversationId:string|null;conversationTitle:string;mode:'聊天'|'工作';onModeChange:(mode:'聊天'|'工作')=>void;onEntryMode:(mode:'聊天'|'工作')=>void;
   projects:Project[];projectId:string|null;onProjectChange:(id:string|null)=>void;ownerId:string;
@@ -83,6 +84,14 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
   const [selectedInput,setSelectedInput]=useState<string|null>(null);
   const [retrying,setRetrying]=useState(false);const [retryError,setRetryError]=useState('');
   const [acceptBusy,setAcceptBusy]=useState(false);const acceptOperation=useRef(false);
+  // 重新生成和从这里新开会话共用一个忙碌状态，避免连点
+  const [replyBusy,setReplyBusy]=useState(false);const replyOperation=useRef(false);
+  const replyAction=async(action:()=>Promise<void>,failure:string)=>{
+    if(replyOperation.current)return;replyOperation.current=true;setReplyBusy(true);
+    try{await action();}
+    catch(error){if(!workspace.handleLost(error))toast((error as {status?:number}).status===409&&(error as Error).message||failure,{tone:'error'});}
+    finally{replyOperation.current=false;setReplyBusy(false);}
+  };
   // 与任务面板共用验收接口；失败时重读任务，按最新状态提示
   const acceptReply=async(target:TaskItem,runId:string)=>{
     if(acceptOperation.current)return;
@@ -99,7 +108,7 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
     }finally{acceptOperation.current=false;setAcceptBusy(false);}
   };
   const retryRequest=useRef<{messageId:string;key:string}|null>(null);const retryBusy=useRef(false);
-  const inputs=messages.filter(message=>message.role!=='assistant'&&message.role!=='tool'&&!message.run_id);
+  const inputs=messages.filter(message=>message.role!=='assistant'&&message.role!=='tool'&&!message.run_id&&message.accepted!==false);
   const latestInput=inputs.at(-1);
   const input=inputs.find(message=>message.id===workspace.active?.input_message_id)??inputs.find(message=>message.id===selectedInput)??latestInput;
   const inputIndex=messages.findIndex(message=>message.id===input?.id);
@@ -414,6 +423,10 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
             });
           }:undefined;
           const currentInput=message.id===input?.id;
+          // 聊天回复才有：重新生成只在最后一条回复上，新开会话每条都有
+          const replyActions=assistant&&message.mode==='chat'&&mode==='聊天'&&!readonly&&messagesState==='ready'&&!changing&&Boolean(conversationId);
+          const regenerate=replyActions&&index===messages.length-1&&message.run_id&&inputAllowed?()=>void replyAction(()=>workspace.regenerate(conversationId!,message.id,modelSelection.selection),'重新生成没有开始，请稍后再试。'):undefined;
+          const branch=replyActions?()=>void replyAction(async()=>{const created=await workspace.branch(conversationId!,message.id);toast('已新开会话，原会话保持不变。',{tone:'success'});onOpenConversation(created.id);},'新开会话没有成功，请稍后再试。'):undefined;
           // 会话内验收：本人的待验收任务，且这条回复正是最新一次运行
           const reviewable=assistant&&mode==='工作'&&tasksEnabled&&!readonly&&messagesState==='ready'&&!!task&&!!message.run_id&&message.run_id===task.latest_run&&(!message.task_id||message.task_id===task.id)&&!execution.active;
           const review=reviewable&&task&&(task.status==='review'||task.status==='completed')?{done:task.status==='completed',busy:acceptBusy,onAccept:()=>void acceptReply(task,message.run_id!)}:undefined;
@@ -422,7 +435,7 @@ export function ConversationScreen({onNewChat,inspector,savedDraft,replyDraft,on
           const artifacts=access.library&&runId&&terminal&&<FileVersions key={`${ownerId}/${runId}/artifacts`} owner={ownerId} runId={runId} terminal onAccessLost={workspace.handleLost}/>;
           const attachments=access.library&&Boolean(message.file_ids?.length)&&<FileVersions key={`${ownerId}/${message.id}/files`} owner={ownerId} ids={message.file_ids} onAccessLost={workspace.handleLost}/>;
           return <div className={`conversation-entry conversation-entry--${assistant?'assistant':'user'}`} key={message.id} id={`message-${message.id}`}>
-          <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} onFollowUp={canFollowUp&&index===messages.length-1?askFollowUp:undefined} onNewWork={newWork} review={review} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
+          <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} onFollowUp={canFollowUp&&index===messages.length-1?askFollowUp:undefined} onNewWork={newWork} review={review} onRegenerate={regenerate} onBranch={branch} actionBusy={replyBusy} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
           {assistant?attachments:attachments&&<div className="user-attachments">{attachments}</div>}
         {message.role==='user'&&((currentInput&&execution.run)||message.execution_status)&&!readonly&&<RunActivity ownerId={ownerId} key={`${ownerId}/${message.id}`} message={message} liveRun={currentInput?execution.run:null} onAccessLost={onAccessLost}/>}
           {message.id===liveAnchor&&execution.run?.output&&!messages.some(row=>row.role==='assistant'&&row.run_id===execution.run?.id)&&<div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{loadingText(execution.run.output)}</p>}><MessageBody content={execution.run.output} pending={execution.active}>{artifacts}</MessageBody></Suspense></div>}

@@ -358,6 +358,7 @@ class MessageResponse(BaseModel):
     skill_ids: list[str] = Field(default_factory=list)
     execution_mode: Literal["default","plan","goal"] = "default"
     execution_run_id: str | None = None
+    accepted: bool = True
     file_ids: list[str] = Field(default_factory=list)
     run_id: str | None = None
     execution_status: Literal['queued','running','waiting','completed','stopped','failed','blocked'] | None = None
@@ -1475,6 +1476,14 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.get('/api/conversations/{conversation_id}/messages/{message_id}/execution')
     def get_execution(conversation_id: str, message_id: str, request: Request):
         return ai_runtime.get(conversation_id, message_id, current_user(request)['id'])
+
+    @app.post('/api/conversations/{conversation_id}/messages/{message_id}/regenerate')
+    def regenerate_reply(conversation_id: str, message_id: str, action: ExecutionSelection, request: Request):
+        return ai_runtime.regenerate(conversation_id, message_id, current_user(request)['id'], action.model, action.effort)
+
+    @app.post('/api/conversations/{conversation_id}/messages/{message_id}/branch')
+    def branch_conversation(conversation_id: str, message_id: str, action: ExecutionAction, request: Request):
+        return ai_runtime.branch(conversation_id, message_id, current_user(request)['id'])
 
     @app.post('/api/conversations/{conversation_id}/executions/{run_id}/stop')
     def stop_execution(conversation_id: str, run_id: str, action: ExecutionAction, request: Request):

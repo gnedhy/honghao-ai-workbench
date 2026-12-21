@@ -1,5 +1,5 @@
 import {lazy,memo,Suspense,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {Check,CheckCircle2,Copy,ListPlus} from 'lucide-react';
+import {Check,CheckCircle2,Copy,GitBranch,ListPlus,RotateCw} from 'lucide-react';
 import Markdown from 'react-markdown';
 import {markdownPlugins} from './markdownPlugins';
 
@@ -27,7 +27,7 @@ function ReplyImage({src,alt,onPreview}:{src?:string;alt?:string;onPreview:()=>v
   return <><button type="button" aria-label={`放大预览：${alt||'图片'}`} onClick={onPreview} className="reply-image"><img src={src} alt={alt||'搜索结果图片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/></button></>;
 }
 
-export default memo(function MessageBody({content,pending=false,children,messageId,rating,evidence,onAccessLost,onOpenSource,onNewWork,onFollowUp,review}:{onFollowUp?:(value:string)=>void;content:string;pending?:boolean;children?:ReactNode;messageId?:string;rating?:Rating|null;evidence?:boolean;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void;onNewWork?:()=>void;review?:{done:boolean;busy:boolean;onAccept:()=>void}}) {
+export default memo(function MessageBody({content,pending=false,children,messageId,rating,evidence,onAccessLost,onOpenSource,onNewWork,onFollowUp,review,onRegenerate,onBranch,actionBusy=false}:{onRegenerate?:()=>void;onBranch?:()=>void;actionBusy?:boolean;onFollowUp?:(value:string)=>void;content:string;pending?:boolean;children?:ReactNode;messageId?:string;rating?:Rating|null;evidence?:boolean;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void;onNewWork?:()=>void;review?:{done:boolean;busy:boolean;onAccept:()=>void}}) {
   const [preview,setPreview]=useState<{src:string;alt:string}|null>(null);
   const components=useMemo<NonNullable<import('react-markdown').Options['components']>>(()=>({
       table:({children})=><div className="message-body__table" role="region" aria-label="回复表格" tabIndex={0}><table>{children}</table></div>,
@@ -53,6 +53,8 @@ export default memo(function MessageBody({content,pending=false,children,message
     {!pending&&<div className="message-body__actions">
       {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
       <button className="icon-button message-body__copy" type="button" aria-label="复制回复" data-tooltip={feedback||'复制回复'} onClick={()=>void copy()}>{feedback==='已复制'?<Check size={14}/>:<Copy size={14}/>}</button><span className="sr-only" role="status">{feedback}</span>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
+      {onRegenerate&&<button className="icon-button message-body__copy" type="button" aria-label="重新生成" data-tooltip="重新生成这条回复" disabled={actionBusy} onClick={onRegenerate}><RotateCw size={14}/></button>}
+      {onBranch&&<button className="icon-button message-body__copy" type="button" aria-label="从这里新开会话" data-tooltip="从这里新开会话" disabled={actionBusy} onClick={onBranch}><GitBranch size={14}/></button>}
       {onNewWork&&<span className="reply-next"><span className="reply-action-divider" aria-hidden="true"/><button type="button" className="icon-button reply-new-work" aria-label="用这段对话新建工作" data-tooltip="用这段对话新建工作" onClick={onNewWork}><ListPlus size={16} aria-hidden="true"/>新建工作</button></span>}
       {review&&<span className="reply-next"><span className="reply-action-divider" aria-hidden="true"/>{review.done?<span className="icon-button reply-new-work reply-accepted" role="status"><CheckCircle2 size={16} aria-hidden="true"/>已验收</span>:<button type="button" className="icon-button reply-new-work" aria-label="验收此结果" data-tooltip="确认这次结果符合要求，任务标记为已完成" disabled={review.busy} onClick={review.onAccept}><CheckCircle2 size={16} aria-hidden="true"/>{review.busy?'正在验收…':<span>验收<span className="reply-next__more">此结果</span></span>}</button>}</span>}</div>}
   </div>;

@@ -86,6 +86,10 @@ export const fetchExecution = (conversation: string, message: string, signal?: A
   fetchJson<ConversationExecution | null>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(message)}/execution`, workspaceRead(signal, actor));
 export const startExecution = (conversation: string, message: string, actor?:string, selection?:{model:string;effort:string}) =>
   fetchJson<ConversationExecution>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(message)}/execution`, workspaceJson('POST', selection??{}, actor));
+export const regenerateReply = (conversation: string, answer: string, actor?:string, selection?:{model:string;effort:string}) =>
+  fetchJson<ConversationExecution>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(answer)}/regenerate`, workspaceJson('POST', selection??{}, actor));
+export const branchConversation = (conversation: string, answer: string, actor?:string) =>
+  fetchJson<Conversation>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(answer)}/branch`, workspaceJson('POST', {}, actor));
 export const steerExecution = (conversation: string, run: string, text: string, requestId: string, actor: string) =>
   fetchJson<{accepted:true}>(`/api/conversations/${encodeURIComponent(conversation)}/executions/${encodeURIComponent(run)}/steer`, workspaceJson('POST',{text,request_id:requestId},actor));
 export const stopExecution = (conversation: string, run: string, actor?:string) =>

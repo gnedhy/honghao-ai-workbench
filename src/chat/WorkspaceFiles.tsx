@@ -7,10 +7,12 @@ import {fetchJson,responseJson,workspaceHeaders,workspaceRead,workspaceJson} fro
 import {WorkbenchLoading} from '../components/WorkbenchLayout';
 import {Drawer} from '../components/Drawer';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
+import {SegmentedControl} from '../components/SegmentedControl';
 import './workspaceFiles.css';
 
 import {fileGlyph,LibraryIcon} from '../components/FileIcons';
-export type FileVersion={id:string;family?:string;project_id:string|null;path:string;version:number;size_bytes:number;kind:'original'|'artifact';run_id:string|null;validation:{format:string};created_at:string};
+export type FileVersion={id:string;family?:string;project_id:string|null;path:string;version:number;size_bytes:number;kind:'original'|'artifact';run_id:string|null;validation:{format:string};created_at:string;changes?:{added:number;removed:number}};
+type FileChange={previous_version:number;added:number;removed:number;lines:{op:'same'|'added'|'removed'|'gap';text:string}[]};
 type Limits={file_bytes:number;batch_bytes:number;batch_files:number;extensions:string[]};
 type Entry={id:string;path:string;local?:File;version?:FileVersion;error?:string};
 type Batch={id:string;manifest:{files:{id:string;path:string;status:'pending'|'saved'|'failed';file:FileVersion|null;error:string|null}[]}};
@@ -234,6 +236,24 @@ function PreviewFrame({url,file}:{url:string;file:FileVersion}) {
   </div>;
 }
 
+// 这一版和上一版的文字差异：只列改动处和前后两行，其余折叠
+function FileChanges({owner,file,onAccessLost}:{owner:string;file:FileVersion;onAccessLost:(error:unknown)=>unknown}) {
+  const [state,setState]=useState<FileChange|'loading'|'failed'>('loading');const [attempt,setAttempt]=useState(0);
+  const accessLost=useRef(onAccessLost);useEffect(()=>{accessLost.current=onAccessLost;});
+  useEffect(()=>{
+    const request=new AbortController();setState('loading');
+    fetchJson<FileChange>(`/api/ai-files/${file.id}/changes`,workspaceRead(request.signal,owner)).then(setState)
+      .catch(error=>{if(!request.signal.aborted&&!accessLost.current(error))setState('failed');});
+    return()=>request.abort();
+  },[file.id,owner,attempt]);
+  if(state==='loading')return <div className="file-reader-frame"><WorkbenchLoading local title="正在比较两个版本…"/></div>;
+  if(state==='failed')return <p role="alert" className="file-changes__state">改动没有读取成功。<button type="button" className="secondary-button" onClick={()=>setAttempt(value=>value+1)}>重试</button></p>;
+  return <div className="file-changes" tabIndex={0} role="region" aria-label="改动明细">
+    <p className="file-changes__summary">与 v{state.previous_version} 相比<span data-op="added">新增 {state.added} 行</span><span data-op="removed">删除 {state.removed} 行</span></p>
+    <ol>{state.lines.map((line,index)=><li key={index} data-op={line.op}>{line.op==='gap'?<span aria-label="中间内容未改动">⋯</span>:<><i aria-hidden="true">{line.op==='added'?'+':line.op==='removed'?'−':''}</i><span>{line.op!=='same'&&<b className="sr-only">{line.op==='added'?'新增：':'删除：'}</b>}{line.text}</span></>}</li>)}</ol>
+  </div>;
+}
+
 export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,folders,projectNames,onSelect,workEnabled,selectionDisabled,onAccessLost}:{owner:string;ids?:string[];runId?:string|null;terminal?:boolean;files?:FileVersion[];compact?:boolean;onHistory?:(file:FileVersion)=>void;folders?:React.ReactNode;projectNames?:Map<string,string>;onSelect?:(file:FileVersion,target:'聊天'|'工作')=>void;workEnabled?:boolean;selectionDisabled?:boolean;onAccessLost:(error:unknown)=>unknown}) {
   const {skills}=useContext(ModuleAccess);
   const [rows,setRows]=useState<FileVersion[]>([]);const [error,setError]=useState('');const [attempt,setAttempt]=useState(0);const [downloading,setDownloading]=useState<string|null>(null);const [notice,setNotice]=useState('');
@@ -268,7 +288,7 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
     try{await fetchJson('/api/skills/from-file/'+file.id,{method:'POST',headers:workspaceHeaders(owner)});setSavedSkills(ids=>[...ids,file.id]);setNotice('已保存到技能库。');}
     catch(error){if(!onAccessLost(error))setError(fileError(error));}finally{setDownloading(null);}
   };
-  const [previewId,setPreviewId]=useState<string|null>(null);
+  const [previewId,setPreviewId]=useState<string|null>(null);const [previewView,setPreviewView]=useState<'预览'|'改动'>('预览');
   const visible=files??rows;
   const preview=visible.find(file=>file.id===previewId);
   const previewUrl=`/api/ai-files/${previewId}/preview?actor=${owner}`;
@@ -285,7 +305,7 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
     const isSaved=savedSkills.includes(file.id);
     const saveLabel=isSaved?'已保存':'保存技能';
     const destinations=(['聊天','工作'] as const).map(target=>({value:target,label:'用于新'+target,disabled:selectionDisabled||(target==='工作'&&!workEnabled)}));
-    const openPreview=()=>setPreviewId(file.id);
+    const openPreview=()=>{setPreviewView('预览');setPreviewId(file.id);};
     const fileLabel=`${file.path} v${file.version}`;
     const selectFile=(action:string)=>{if(action==='聊天'||action==='工作')onSelect?.(file,action);};
     const canSave=skills&&file.kind==='artifact'&&(format==='skill'||fileName(file.path)==='SKILL.md');
@@ -297,7 +317,9 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
       {compact?<Tile className="library-tile" title={`${file.path} · ${versionLabel(file)}`} onClick={Tile==='button'?openPreview:undefined}>
         {glyph}<span>{file.path}</span>{(file.version>1||project)&&<small>{[file.version>1&&`v${file.version}`,project].filter(Boolean).join(' · ')}</small>}
       </Tile>:<><i className="file-type-icon" aria-hidden="true">{glyph}</i>
-      <span title={file.path}>{file.path}<small>{versionLabel(file)}{project&&` · ${project}`}{files&&<time dateTime={file.created_at}> · {new Date(file.created_at).toLocaleString('zh-CN')}</time>}</small></span></>}
+      <span title={file.path}>{file.path}<small>{versionLabel(file)}{project&&` · ${project}`}{files&&<time dateTime={file.created_at}> · {new Date(file.created_at).toLocaleString('zh-CN')}</time>}</small></span>
+      {file.changes&&<button type="button" className="file-change-mark" aria-haspopup="dialog" aria-label={`查看改动 ${fileLabel}：新增 ${file.changes.added} 行，删除 ${file.changes.removed} 行`} data-tooltip={`和 v${file.version-1} 相比的改动`}
+        onClick={()=>{setPreviewView('改动');setPreviewId(file.id);}}>改动{file.changes.added>0&&<span data-op="added">+{file.changes.added}</span>}{file.changes.removed>0&&<span data-op="removed">−{file.changes.removed}</span>}</button>}</>}
       {compact?<WorkbenchOptionMenu className="workspace-file-menu" side="right" label={`更多操作：${fileLabel}`} value=""
         display={<MoreHorizontal size={16}/>}
         options={[
@@ -324,7 +346,8 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
   {preview&&<Drawer expandable title={preview.path} className={"file-reader "+preview.validation.format} label={versionLabel(preview)} closeLabel="关闭预览" onClose={()=>setPreviewId(null)}
     titleAction={<><a className="icon-button" href={previewUrl} target="_blank" rel="noopener noreferrer" title="在新窗口打开"><ArrowUpRight size={16}/></a>{downloadButton(preview)}</>}>
     {error&&<p role="alert">{error}</p>}
-    <PreviewFrame key={previewUrl} url={previewUrl} file={preview}/>
+    {preview.changes&&<div className="file-reader-views"><SegmentedControl label="查看方式" value={previewView} options={['预览','改动'] as const} onChange={setPreviewView}/></div>}
+    {preview.changes&&previewView==='改动'?<FileChanges key={preview.id} owner={owner} file={preview} onAccessLost={onAccessLost}/>:<PreviewFrame key={previewUrl} url={previewUrl} file={preview}/>}
   </Drawer>}
   {error&&<p role="alert" className="workspace-file-error">{error}<button className="secondary-button" onClick={()=>{if(failedDownload.current)void download(failedDownload.current);else setAttempt(x=>x+1);}}>重试</button></p>}{notice&&<p className="workspace-file-help" role="status">{notice}</p>}</>;
 }

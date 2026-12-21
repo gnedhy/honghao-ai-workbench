@@ -28,7 +28,7 @@ from uuid import UUID, uuid4
 from weakref import WeakValueDictionary
 
 from psycopg.types.json import Jsonb
-from api.database import _actor, _one, _resource, _rows, _task, CONVERSATION_MODE_SQL, TASK_TITLE_SQL, WorkspaceAccessError, WorkspaceConflictError, WorkspaceNotFoundError
+from api.database import _actor, _conversation, _one, _resource, _rows, _task, CONVERSATION_MODE_SQL, TASK_TITLE_SQL, WorkspaceAccessError, WorkspaceConflictError, WorkspaceNotFoundError
 from api.postgres import connect, transaction
 from api.run_steering import TurnInbox
 from api.personalization import PersonalizationStore, native_memory_directory
@@ -542,7 +542,7 @@ class CodexRuntime:
                 raise WorkspaceNotFoundError('Message not found')
             return self._visible_run(db, actor, 'input_message_id=%s AND context_id IS NOT NULL', (message,))
 
-    def start(self, conversation, message, actor, model=None, effort=None):
+    def start(self, conversation, message, actor, model=None, effort=None, revert=None):
         existing=self.get(conversation,message,actor)
         if existing:
             return existing
@@ -596,10 +596,22 @@ class CodexRuntime:
                 scopes = business_tools.available_scopes(self.settings,db,actor) if config.get('business_tools') else []
                 fingerprint = hashlib.sha256(json.dumps(['native-file-work-v2', config['fingerprint'], scopes, source['mode'], source['task_id'], project_id, project['revision'] if project else None, snapshot['instruction_source'], snapshot['instruction_revision'], snapshot['memory_epoch'], [(s['id'],s['revision'],s['sha256']) for s in snapshot['skills']], choice['model'], choice['execution_mode']]).encode()).hexdigest()
                 context = _one(db, 'SELECT * FROM ai_contexts WHERE owner_id=%s AND conversation_id=%s AND task_id IS NOT DISTINCT FROM %s ORDER BY _order DESC LIMIT 1', (actor, conversation, source['task_id']))
+                fork = None
+                if context and context['fingerprint'].startswith('fork:') and not context['thread_id']:
+                    # 分支出来的会话还没有自己的原生会话：第一次运行时从原会话的那一轮复制
+                    # 原会话的配置和现在不一致时不复制，按保存的消息重建
+                    parts = context['fingerprint'].split(':')
+                    fork = {'thread': parts[2], 'turn': parts[3]} if len(parts) == 4 and parts[1] == fingerprint else None
+                    context = None
                 if context and (not context['reusable'] or context['fingerprint'] != fingerprint):
                     context = None
                 if not context:
                     context = _one(db, 'INSERT INTO ai_contexts(id,owner_id,conversation_id,task_id,fingerprint) VALUES(%s,%s,%s,%s,%s) RETURNING *', (str(uuid4()), actor, conversation, source['task_id'], fingerprint))
+                    if fork and source['mode'] == 'chat':
+                        choice['fork'] = fork
+                elif revert and revert[1] and context['id'] == revert[0]:
+                    # 重新生成：沿用原生会话，执行前先撤掉旧的那一轮
+                    choice['revert_turn'] = revert[1]
                 run = _one(db, "INSERT INTO task_runs(id,task_id,owner_id,input_message_id,conversation_id,context_id,status,queued_at,phase,runtime_version,personalization_snapshot,model_config_snapshot) VALUES(%s,%s,%s,%s,%s,%s,'queued',%s,'queued',%s,%s,%s) RETURNING *", (str(uuid4()), source['task_id'], actor, message, conversation, context['id'], datetime.now(UTC).isoformat(), VERSION, Jsonb(snapshot), Jsonb(choice)))
                 file_snapshot=self.files.freeze(db,actor,source['file_ids'],source['mode'],run=run) if library_access else []
                 db.execute('UPDATE task_runs SET file_snapshot=%s WHERE id=%s',(Jsonb(file_snapshot),run['id']))
@@ -611,6 +623,59 @@ class CodexRuntime:
         self._dispatch()
         self.queue_wakeup.set()
         return self.get(conversation, message, actor)
+
+    def regenerate(self, conversation, answer, actor, model=None, effort=None):
+        """最后一条聊天回复重新生成：删除旧回复，旧运行退出本会话，同一条提问重新执行。"""
+        _require(not self.closing and not self.failure, 'runtime_unavailable')
+        with transaction(self.url, write=True) as db:
+            _resource(db, 'conversations', conversation, actor, write=True)
+            reply = _resource(db, 'conversation_messages', answer, actor, write=True)
+            if reply['conversation_id'] != conversation or reply['role'] != 'assistant' or reply['mode'] != 'chat' or not reply['run_id']:
+                raise WorkspaceNotFoundError('Reply not found')
+            self._check_mode('chat', self._features(db, actor))
+            if db.execute('SELECT id FROM conversation_messages WHERE conversation_id=%s ORDER BY _order DESC LIMIT 1', (conversation,)).fetchone()[0] != answer:
+                raise WorkspaceConflictError('只能重新生成最后一条回复')
+            if db.execute("SELECT 1 FROM task_runs WHERE conversation_id=%s AND status IN ('queued','running','waiting')", (conversation,)).fetchone():
+                raise WorkspaceConflictError('Conversation already running')
+            run = _one(db, "SELECT id,input_message_id,context_id,model_config_snapshot->>'first_turn' AS turn_id FROM task_runs WHERE id=%s AND owner_id=%s AND context_id IS NOT NULL FOR UPDATE", (reply['run_id'], actor))
+            if not run:
+                raise WorkspaceNotFoundError('Reply not found')
+            db.execute('DELETE FROM conversation_messages WHERE id=%s', (answer,))
+            # context_id 为空的运行不再属于会话：同一条提问可以再执行一次，用量记录仍然保留
+            db.execute('UPDATE task_runs SET context_id=NULL WHERE id=%s', (run['id'],))
+            if not run['turn_id']:
+                # 没记下轮次就撤不掉旧的那一轮，改为按保存的消息重建上下文
+                db.execute('UPDATE ai_contexts SET reusable=0 WHERE id=%s', (run['context_id'],))
+        return self.start(conversation, run['input_message_id'], actor, model, effort, revert=(run['context_id'], run['turn_id']))
+
+    def branch(self, conversation, answer, actor):
+        """从某条聊天回复复制出一个新会话，原会话不变。"""
+        with transaction(self.url, write=True) as db:
+            source = _resource(db, 'conversations', conversation, actor, write=True)
+            reply = _resource(db, 'conversation_messages', answer, actor, write=True)
+            if reply['conversation_id'] != conversation or reply['role'] != 'assistant' or reply['mode'] != 'chat':
+                raise WorkspaceNotFoundError('Reply not found')
+            self._check_mode('chat', self._features(db, actor))
+            rows = _rows(db, "SELECT role,mode,content,created_at,file_ids,task_id FROM conversation_messages WHERE conversation_id=%s AND owner_id=%s AND _order<=%s AND role IN ('user','assistant') ORDER BY _order", (conversation, actor, reply['_order']))
+            if any(row['task_id'] or row['mode'] != 'chat' for row in rows):
+                raise WorkspaceConflictError('含工作任务的会话暂不支持从中间新开会话')
+            if any(row['file_ids'] for row in rows) and 'library' not in self._features(db, actor):
+                raise WorkspaceAccessError('当前会话引用了资料空间文件，资料权限已停用')
+            project = source['project_id']
+            if project and _resource(db, 'projects', project, actor, write=True)['removed']:
+                project = None
+            title = source['title'] if source['title'].endswith('（分支）') else source['title'] + '（分支）'
+            created = _one(db, 'INSERT INTO conversations(id,title,project_id,owner_id) VALUES(%s,%s,%s,%s) RETURNING *', (str(uuid4()), title, project, actor))
+            for row in rows:
+                # 复制的提问没有受理回执：它们只是历史，不会再被执行
+                db.execute('INSERT INTO conversation_messages(id,conversation_id,owner_id,role,mode,content,created_at,file_ids) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)',
+                           (str(uuid4()), created['id'], actor, row['role'], row['mode'], row['content'], row['created_at'], Jsonb(row['file_ids'])))
+            native = _one(db, 'SELECT r.turn_id,c.thread_id,c.fingerprint FROM task_runs r JOIN ai_contexts c ON c.id=r.context_id WHERE r.id=%s AND r.owner_id=%s', (reply['run_id'], actor)) if reply['run_id'] else None
+            if native and native['turn_id'] and native['thread_id']:
+                # 记下原生会话和轮次，新会话第一次运行时用 thread/fork 接上；失败则按复制的消息重建
+                db.execute('INSERT INTO ai_contexts(id,owner_id,conversation_id,fingerprint,reusable) VALUES(%s,%s,%s,%s,0)',
+                           (str(uuid4()), actor, created['id'], f"fork:{native['fingerprint']}:{native['thread_id']}:{native['turn_id']}"))
+            return _conversation(db, created)
 
     def _features(self, db, actor):
         from api.identity import AI_SCOPES
@@ -1153,11 +1218,22 @@ class CodexRuntime:
                 if context['thread_id'] and config['execution_mode']!='goal':
                     try:
                         started = rpc.call('thread/resume', {**params, 'threadId': context['thread_id'], 'excludeTurns': True}, deadline)
+                        if choice.get('revert_turn'):
+                            rpc.call('thread/revert', {'threadId': context['thread_id'], 'beforeTurnId': choice['revert_turn']}, deadline)
                         resumed = True
                     except RuntimeBlocked as error:
                         if str(error) != 'protocol_error':
                             raise
                         # Resume has not submitted a turn; rebuild without replaying execution.
+                        started = rpc.call('thread/start', {**params, **({'dynamicTools':dynamic_tools} if dynamic_tools else {})}, deadline)
+                elif choice.get('fork') and config['execution_mode']=='default':
+                    try:
+                        started = rpc.call('thread/fork', {**params, 'threadId': choice['fork']['thread'], 'lastTurnId': choice['fork']['turn'], 'excludeTurns': True}, deadline)
+                        resumed = True
+                    except RuntimeBlocked as error:
+                        if str(error) != 'protocol_error':
+                            raise
+                        # 原会话或那一轮已不在：按保存的消息重建
                         started = rpc.call('thread/start', {**params, **({'dynamicTools':dynamic_tools} if dynamic_tools else {})}, deadline)
                 else:
                     started = rpc.call('thread/start', {**params, **({'dynamicTools':dynamic_tools} if dynamic_tools else {})}, deadline)
@@ -1190,7 +1266,8 @@ class CodexRuntime:
                 goal=rpc.call('thread/goal/set',{'threadId':thread,'status':'active','origin':'user'},deadline)['goal']
                 with transaction(self.url,write=True) as db:_event(db,run['id'],'state',{'goal':{'objective':goal['objective'],'status':goal['status']}})
             with transaction(self.url, write=True) as db:
-                db.execute("UPDATE task_runs SET turn_id=%s,phase='generating' WHERE id=%s", (turn, run['id']))
+# first_turn：这次运行在原生会话里的第一轮，重新生成时从它开始撤回（续写会让 turn_id 指向后面的轮次）
+                db.execute("UPDATE task_runs SET turn_id=%s,phase='generating',model_config_snapshot=model_config_snapshot||jsonb_build_object('first_turn',%s::text) WHERE id=%s", (turn, turn, run['id']))
                 _event(db, run['id'], 'state', {'status': 'running', 'phase': 'generating', 'reason': None})
             title_worker = threading.Thread(target=self._title, args=(server, token), daemon=True)
             title_worker.start()

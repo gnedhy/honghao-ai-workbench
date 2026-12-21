@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天回复新增三项操作，都接在 Harness 原生能力上：最后一条回复可以重新生成（thread/revert 撤掉旧的一轮后重答，旧回复被新回复替换）；任意一条回复可以从这里新开会话（复制到该回复为止的内容，首次运行用 thread/fork 接上原生会话，原会话不变）；交付物卡片从第 2 版起显示相对上一版的改动行数，点开在预览里按行查看增删。「来源」改成只有文字和数量的简单胶囊；电脑端的「新建工作」「验收」与手机端统一为浅金色胶囊。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/database.py",
+    "api/main.py",
+    "api/workspace_files.py",
+    "src/App.tsx",
+    "src/api.ts",
+    "src/chat/AnswerEvidence.css",
+    "src/chat/AnswerFeedback.css",
+    "src/chat/AnswerEvidence.tsx",
+    "src/chat/MessageBody.tsx",
+    "src/chat/WorkspaceFiles.tsx",
+    "src/chat/useChatWorkspace.ts",
+    "src/chat/workspaceFiles.css",
+    "src/screens/ConversationScreen.tsx",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "三项操作都只对本人的会话、回复和文件有效，别人的一律按不存在处理。重新生成和新开会话要求聊天权限；会话引用了资料文件而资料权限已停用时不能新开会话。改动明细沿用文件本身的读取权限。",
+  "data": "不改数据结构。重新生成会删除被替换的那条回复及其点赞点踩，旧运行保留用量记录但不再属于会话（context_id 置空）。运行记录的 model_config_snapshot 增加 first_turn，用于确定撤回起点。分支会话在 ai_contexts 里记一条待接续的记录。",
+  "lifecycle": "重新生成只在最后一条聊天回复、且会话没有运行中的任务时可用。分支会话的原生会话在它第一次运行时才创建。改动明细按文件各版本保存的提取文字现算，不另存。",
+  "exits": "不是最后一条回复、或会话正在运行时，重新生成返回 409。含工作任务的会话暂不支持从中间新开会话，返回 409。原生会话里找不到要撤回或复制的那一轮时，改为按保存的消息重建上下文，不报错。表格、图片等没有可比文字的文件不显示改动。",
+  "compatibility": "升级前产生的回复没有 first_turn，重新生成时按保存的消息重建上下文。原会话的配置与当前不一致时，分支会话同样按消息重建。",
+  "recovery": "切回上一版发布目录即可；已产生的分支会话是普通会话，可照常使用或删除。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime.py::test_regenerate_replaces_the_last_chat_reply_and_reverts_the_native_turn",
+      "tests/test_ai_runtime.py::test_regenerate_rebuilds_from_saved_messages_when_the_native_turn_is_gone",
+      "tests/test_ai_runtime.py::test_branch_copies_history_into_a_new_conversation_and_forks_the_native_thread",
+      "tests/test_workspace_files.py::test_version_changes_compare_extracted_text_with_the_previous_version",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
