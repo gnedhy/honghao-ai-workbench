@@ -1,21 +1,25 @@
-import {SearchField} from "../components/SearchField";
 import {ProjectInstructionsEntry} from '../personalization/Personalization';
 import {useEffect,useRef,useState} from 'react';
 import {createProject,fetchProjects,renameProject} from '../api';
 import {createClientId} from '../clientId';
 import {Drawer} from '../components/Drawer';
 import {DiscardChangesDialog,useUnsavedChanges} from '../components/Interaction';
-import {EmptyState, PageState} from '../components/WorkbenchLayout';
+import {PageState} from '../components/WorkbenchLayout';
 import {ProjectMark,projectIcons,projectColors} from '../components/ProjectMark';
-import {MessageCircle,CheckCircle2,ChevronRight,CircleDot,CircleHelp,LoaderCircle,Search,Pencil,Plus} from 'lucide-react';
+import {MessageCircle,MessagesSquare,CheckCircle2,ChevronLeft,ChevronRight,CircleDot,CircleHelp,ListChecks,LoaderCircle,Pencil,Plus} from 'lucide-react';
 import {taskStatusLabel,taskTitle} from '../taskPresentation';
 import type {Conversation,Project,ProjectIcon,ProjectColor,TaskItem} from '../types';
+
+const ICONS_PER_PAGE=16;
+const iconKeys=Object.keys(projectIcons) as ProjectIcon[];
+const iconPages=Math.ceil(iconKeys.length/ICONS_PER_PAGE);
 
 export function ProjectDrawer({project,owner,conversations,tasks,tasksReady=true,onSaved,onClose,onNewConversation,onConversation,onTask,onAccessLost}: {
   project:Project|null;owner:string;conversations:Conversation[];tasks:TaskItem[];tasksReady?:boolean;onSaved:(project:Project)=>void;onClose:()=>void;
   onNewConversation:(projectId:string)=>void;onConversation:(id:string)=>void;onTask:(task:TaskItem)=>void;onAccessLost:()=>void;
 }) {
   const [baseline,setBaseline]=useState(project);
+  const [editing,setEditing]=useState(false);
   const [name,setName]=useState(project?.title??'');
   const [instructions,setInstructions]=useState('');
   const [icon,setIcon]=useState<ProjectIcon>(project?.icon??'folder');
@@ -23,7 +27,8 @@ export function ProjectDrawer({project,owner,conversations,tasks,tasksReady=true
   const initiallyNew=useRef(!project);
   const nameInput=useRef<HTMLInputElement>(null);
   const saveButton=useRef<HTMLButtonElement>(null);
-  const [iconQuery,setIconQuery]=useState('');
+  const pageOf=(key:ProjectIcon)=>Math.max(0,Math.floor(iconKeys.indexOf(key)/ICONS_PER_PAGE));
+  const [iconPage,setIconPage]=useState(()=>pageOf(project?.icon??'folder'));
   const appearanceMenu=useRef<HTMLDetailsElement>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -70,7 +75,7 @@ export function ProjectDrawer({project,owner,conversations,tasks,tasksReady=true
       if(value.current.color===submitted.color)setColor(saved.color??'blue');
       if(!baseline){
         if(unchanged)onClose();
-        else if(appearanceMenu.current){setIconQuery('');appearanceMenu.current.open=true;}
+        else if(appearanceMenu.current){setIconPage(pageOf(value.current.icon));appearanceMenu.current.open=true;}
       }
     }catch(failure){
       if(!live.current||denied(failure))return;
@@ -84,32 +89,34 @@ export function ProjectDrawer({project,owner,conversations,tasks,tasksReady=true
   };
   const related=conversations.filter(row=>row.project_id===baseline?.id&&!row.archived);
   const relatedTasks=tasks.filter(row=>row.project_id===baseline?.id);
-  const saveStatus=busy?'正在确认…':unknown?'创建结果待确认':dirty?'有未保存修改':baseline?'已保存':'设置确认后创建';
-  const StatusIcon=busy?LoaderCircle:unknown?CircleHelp:dirty||!baseline?CircleDot:CheckCircle2;
-  const matchingIcons=(Object.keys(projectIcons) as ProjectIcon[]).filter(key=>`${key} ${projectIcons[key].label}`.toLowerCase().includes(iconQuery.trim().toLowerCase()));
+  const saveStatus=busy?'正在确认…':unknown?'创建结果待确认':dirty?'有未保存修改':editing&&baseline?'正在编辑':baseline?'已保存':'设置确认后创建';
+  const StatusIcon=busy?LoaderCircle:unknown?CircleHelp:dirty||editing||!baseline?CircleDot:CheckCircle2;
+  const pageIcons=iconKeys.slice(iconPage*ICONS_PER_PAGE,(iconPage+1)*ICONS_PER_PAGE);
   const appearanceLabel=baseline?'编辑项目设置':'设置项目外观';
-  const nameField=<label className={baseline?'ai-project-name-field':undefined}>项目名称<input ref={nameInput} type="text" aria-label="项目名称" placeholder="为项目取个名称" maxLength={200} value={name} onChange={event=>setName(event.target.value)}/></label>;
+  const nameField=<label className={baseline?'ai-project-name-field':undefined}>项目名称<span className="ai-project-name-box"><ProjectMark icon={icon} color={color} size={16}/><input ref={nameInput} type="text" aria-label="项目名称" placeholder="为项目取个名称" maxLength={200} value={name} onChange={event=>setName(event.target.value)}/></span></label>;
   return <>
     <Drawer panel title={baseline?'项目详情':'新建项目'} className="ai-project-drawer" bodyClassName="ai-project-drawer__body" onClose={onClose} beforeClose={leave.request} busy={busy} closeLabel="关闭项目详情">
-      <div className="ai-project-identity">{readonly?<ProjectMark icon={icon} color={color} size={20}/>:<details className="ai-project-appearance" ref={appearanceMenu} onToggle={event=>{if(event.currentTarget.open&&baseline&&!event.currentTarget.querySelector('form')?.contains(document.activeElement))nameInput.current?.focus();}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget)&&(event.relatedTarget||!writing.current))event.currentTarget.open=false;}} onKeyDown={event=>{if(event.key==='Escape'&&event.currentTarget.open){event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}>
-        <summary aria-label={appearanceLabel} title={appearanceLabel} onClick={()=>{if(!appearanceMenu.current?.open)setIconQuery('');}}><ProjectMark icon={icon} color={color} size={20}/><span className="ai-project-appearance-edit" aria-hidden="true"><Pencil size={18}/></span></summary>
+      <div className="ai-project-identity panel-card"><ProjectMark icon={baseline?.icon??icon} color={baseline?.color??color} size={20}/><div className="ai-project-identity-text"><h3>{baseline?.title??(name.trim()||'新建项目')}</h3><p>{readonly?'历史项目 · 只读':'个人项目 · 仅你可访问'}</p></div>
+      {!readonly&&<details className="ai-project-appearance" ref={appearanceMenu} onToggle={event=>{const menu=event.currentTarget;setEditing(menu.open);if(menu.open&&!menu.querySelector('form')?.contains(document.activeElement))requestAnimationFrame(()=>(baseline?nameInput.current:menu.querySelector<HTMLInputElement>('input[name=project-color]:checked'))?.focus());}} onBlur={event=>{if(event.target===event.currentTarget.querySelector('summary')&&event.currentTarget.open)return;if(!event.currentTarget.contains(event.relatedTarget)&&(event.relatedTarget||!writing.current))event.currentTarget.open=false;}} onKeyDown={event=>{if(event.key==='Escape'&&event.currentTarget.open){event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}>
+        <summary aria-label={appearanceLabel} title={appearanceLabel} onClick={event=>{const menu=appearanceMenu.current;if(!menu||menu.open)return;event.preventDefault();setIconPage(pageOf(icon));menu.open=true;requestAnimationFrame(()=>(baseline?nameInput.current:menu.querySelector<HTMLInputElement>('input[name=project-color]:checked'))?.focus());}}><Pencil size={16} aria-hidden="true"/></summary>
         <form id="ai-project-settings" className="ai-project-appearance-panel" onSubmit={event=>{event.preventDefault();if(baseline)void save();}}>
           <strong>{baseline?'编辑项目':'项目外观'}</strong>
-          {baseline&&nameField}
-          <SearchField className="search-field--compact" type="search" label="搜索项目图标" placeholder="搜索图标" value={iconQuery} onValue={setIconQuery} onKeyDown={event=>{if(event.key==='Enter'&&!event.nativeEvent.isComposing)event.preventDefault();}}/>
-          <fieldset><legend className="sr-only">颜色</legend><div className="ai-project-color-options">{(Object.keys(projectColors) as ProjectColor[]).map(key=><label className={`ai-project-color-option project-mark--${key}`} key={key} title={projectColors[key]}>
+          {baseline&&<div className="ai-project-editor-section">{nameField}</div>}
+          <fieldset className="ai-project-editor-section"><legend>颜色</legend><div className="ai-project-color-options">{(Object.keys(projectColors) as ProjectColor[]).map(key=><label className={`ai-project-color-option project-mark--${key}`} key={key} title={projectColors[key]}>
             <input type="radio" name="project-color" aria-label={projectColors[key]} checked={color===key} onChange={()=>setColor(key)}/><span aria-hidden="true"/>
           </label>)}</div></fieldset>
-          <fieldset><legend className="sr-only">图标</legend><div className="ai-project-icon-options">{matchingIcons.map(key=><label className="ai-project-icon-option" key={key} title={projectIcons[key].label}>
-            <input type="radio" name="project-icon" aria-label={`${projectIcons[key].label}图标`} checked={icon===key} onChange={()=>setIcon(key)}/><ProjectMark icon={key} color={color} size={20}/>
-          </label>)}</div>{!matchingIcons.length&&<EmptyState inline icon={Search} title="没有匹配的图标"/>}</fieldset>
+          <fieldset className="ai-project-editor-section"><legend>图标</legend>
+            {iconPages>1&&<div className="ai-project-icon-pager"><button type="button" className="icon-button" aria-label="上一页图标" aria-disabled={iconPage===0} onClick={()=>setIconPage(page=>Math.max(0,page-1))}><ChevronLeft size={16}/></button><span aria-live="polite">{iconPage+1} / {iconPages}</span><button type="button" className="icon-button" aria-label="下一页图标" aria-disabled={iconPage>=iconPages-1} onClick={()=>setIconPage(page=>Math.min(iconPages-1,page+1))}><ChevronRight size={16}/></button></div>}
+            <div className="ai-project-icon-options">{pageIcons.map(key=><label className="ai-project-icon-option" key={key} title={projectIcons[key].label}>
+            <input type="radio" name="project-icon" aria-label={`${projectIcons[key].label}图标`} checked={icon===key} onChange={()=>setIcon(key)}/><ProjectMark icon={key} color={color} size={18}/>
+          </label>)}</div></fieldset>
           {baseline&&name!==baseline.title&&<p className="ai-project-current">当前已保存名称：{baseline.title}</p>}
           {baseline&&<div className="ai-project-editor-actions"><button ref={saveButton} className="primary-button" type="submit" disabled={busy||!dirty||!name.trim()}>保存项目</button></div>}
         </form>
-      </details>}<div className="ai-project-identity-text"><h3>{name.trim()||'新建项目'}</h3><p>{readonly?'历史项目 · 只读':'个人项目 · 仅你可访问'}</p></div>
-      {!readonly&&<span className="ai-project-save-status" data-state={busy?'saving':dirty||!baseline?'unsaved':'saved'} role="status" title={saveStatus} tabIndex={0}><StatusIcon className={busy?'run-activity__spinner':undefined} size={18}/><span className="sr-only">{saveStatus}</span></span>}
+      </details>}
+      {!readonly&&<span className="ai-project-save-status" data-state={busy?'saving':dirty||editing||!baseline?'unsaved':'saved'} role="status" title={saveStatus} tabIndex={0}><StatusIcon className={busy?'run-activity__spinner':undefined} size={18}/><span className="sr-only">{saveStatus}</span></span>}
       </div>
-      {!baseline&&<form className="admin-form-grid ai-project-create" onSubmit={event=>{event.preventDefault();void save();}}>
+      {!baseline&&<form className="admin-form-grid ai-project-create panel-card" onSubmit={event=>{event.preventDefault();void save();}}>
         {nameField}
         <label><span>项目指令 <small>（选填）</small></span><textarea aria-label="项目指令" aria-describedby="project-instruction-help" rows={5} maxLength={16000} value={instructions} disabled={busy||unknown} onChange={event=>setInstructions(event.target.value)} placeholder="写下本项目的术语、输出格式或核对要求…"/><small id="project-instruction-help">支持 Markdown。留空时，聊天和工作沿用个人指令。</small></label>
         <div className="admin-form-actions"><button ref={saveButton} className="primary-button" type="submit" disabled={busy||(!unknown&&!name.trim())}>{unknown?'重新确认创建结果':'创建项目'}</button></div>
@@ -117,9 +124,9 @@ export function ProjectDrawer({project,owner,conversations,tasks,tasksReady=true
       {error&&<PageState error>{error}{baseline&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void reload().then(()=>setError('已重新读取当前设置，提议保留。')).catch(failure=>{if(!denied(failure))setError('读取失败，请重试。');})}>重新读取项目</button>}</PageState>}
       {baseline&&!readonly&&<ProjectInstructionsEntry key={baseline.id} projectId={baseline.id} ownerId={owner}/>}
       {baseline&&<div className="ai-project-content">
-        <section><div className="ai-project-heading"><h3>项目会话</h3>{!readonly&&<button className="ai-project-new-conversation" type="button" aria-label="在项目中开启新会话" disabled={busy} onClick={async()=>{if(await leave.request()){onClose();onNewConversation(baseline.id);}}}><Plus size={14}/>新建会话</button>}</div>
+        <section className="panel-card"><div className="ai-project-heading"><MessagesSquare size={16} aria-hidden="true"/><h3>项目会话</h3><small>{related.length}</small>{!readonly&&<button className="ai-project-new-conversation" type="button" aria-label="在项目中开启新会话" disabled={busy} onClick={async()=>{if(await leave.request()){onClose();onNewConversation(baseline.id);}}}><Plus size={14}/>新建会话</button>}</div>
         <div className="ai-project-links">{related.length?related.map(row=><button className="ai-project-link" type="button" key={row.id} title={row.title} onClick={async()=>{if(await leave.request()){onClose();onConversation(row.id);}}}><MessageCircle size={16}/><span><strong>{row.title}</strong></span><ChevronRight size={14}/></button>):<p>暂无项目会话</p>}</div></section>
-        <section><div className="ai-project-heading"><h3>项目任务</h3></div>
+        <section className="panel-card"><div className="ai-project-heading"><ListChecks size={16} aria-hidden="true"/><h3>项目任务</h3><small>{tasksReady?relatedTasks.length:''}</small></div>
         <div className="ai-project-links">{!tasksReady?<PageState>任务当前不可用，请稍后重试。</PageState>:relatedTasks.length?relatedTasks.map(row=><button className="ai-project-link" type="button" key={row.id} title={row.objective} onClick={async()=>{if(await leave.request()){onClose();onTask(row);}}}><CheckCircle2 size={16}/><span><strong>{taskTitle(row)}</strong><small className={`ai-project-task-status task-status task-status--${row.status}`} data-status={row.status}>{taskStatusLabel(row.status)}</small></span><ChevronRight size={14}/></button>):<p>暂无项目任务</p>}</div></section>
       </div>}
       {baseline&&!readonly&&<footer className="admin-form-actions"><button className="secondary-button" type="button" disabled={busy} onClick={()=>setConfirmRemoval(true)}>移除项目</button></footer>}

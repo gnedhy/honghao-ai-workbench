@@ -646,7 +646,7 @@
 .air-range > button.is-active, .air-range__menu.is-active > summary { background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); box-shadow: var(--shadow-control); }
 .air-range__menu > summary { height: auto; border: 0; }
 .air-range__menu > summary > svg { transform: rotate(90deg); }
-.air-range__menu > div { left: auto; right: 0; min-width: 132px; }
+.air-range__menu > div { left: auto; right: 0; }
 .air-feed--fill li, .air-feed--fill li:first-child { padding: var(--space-1_5) 0; }
 .air-panel--accum { grid-template-rows: auto auto 1fr; }
 .air-panel--accum > .air-tallys { align-self: end; }
@@ -1507,7 +1507,7 @@
 .air-libperiod > summary { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-md); margin-left: calc(var(--space-2) * -1); padding: 0 var(--space-2); border-radius: var(--radius-default); font: var(--type-label-lg); color: rgb(var(--c-on-surface)); cursor: pointer; transition: background-color var(--motion-fast) var(--ease-out); }
 .air-libperiod > summary:hover { background: rgb(var(--c-surface-container-low)); }
 .air-libperiod > summary > svg { transform: rotate(90deg); color: rgb(var(--c-on-surface-variant)); }
-.air-libperiod > div { left: 0; right: auto; min-width: 180px; }
+.air-libperiod > div { left: 0; right: auto; }
 .air-libcount { font: var(--type-label-md); color: rgb(var(--c-on-surface-variant)); white-space: nowrap; }
 .air-libcount b { font: var(--type-label-md); font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(var(--c-on-surface)); }
 /* 分类条：带边框的卡片，选中（含「全部」）统一琥珀；数量为 0 变淡不可点 */

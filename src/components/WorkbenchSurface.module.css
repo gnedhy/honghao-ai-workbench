@@ -302,7 +302,6 @@
 .ledgerActions .ledgerMore { flex: none; }
 .ledgerActions .ledgerMore > summary { width: var(--control-md); height: var(--control-md); padding: 0; justify-content: center; }
 .ledgerActions :focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: 2px; }
-.ledgerMore > div { min-width: 120px; }
 .ledgerMore > div > button { display: block; width: 100%; padding: var(--space-2); color: rgb(var(--c-on-surface)); background: transparent; text-align: left; cursor: pointer; }
 .ledgerPanelBody { overflow: auto; }
 .ledgerPanelBody > label { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
@@ -437,7 +436,7 @@ dialog.materialCreate > header { display: flex; align-items: center; justify-con
 .columnMenu { position: relative; }
 .columnMenu > summary { list-style: none; cursor: pointer; }
 .columnMenu > summary::-webkit-details-marker { display: none; }
-.columnMenu > div { position: absolute; top: 40px; right: 0; z-index: 3; display: grid; width: 170px; padding: var(--space-2); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); }
+.columnMenu > div { position: absolute; top: 40px; right: 0; z-index: 3; display: grid; width: max-content; min-width: 180px; max-width: min(320px, calc(100vw - 32px)); padding: var(--space-2); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); }
 .columnMenu > div[popover] { position: fixed; inset: auto; margin: 0; }
 .columnMenu > div[popover]:not(:popover-open) { display: none; }
 .columnMenu[data-open-up="true"] > div { top: auto; bottom: calc(100% + 4px); }
@@ -459,12 +458,12 @@ html:not([data-input-modality="pointer"]) .columnMenu > div, html:not([data-inpu
 .columnMenu > div label { display: flex; min-height: var(--control-md); align-items: center; gap: var(--space-2); padding: 0 var(--space-1_5); border-radius: var(--radius-default); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
 .columnMenu > div label:hover { background: rgb(var(--c-on-surface) / .045); }
 .columnMenu summary em { display: inline-flex; min-width: 17px; height: 17px; align-items: center; justify-content: center; border-radius: var(--radius-default); color: rgb(var(--c-inverse-on-surface)); background: rgb(var(--c-outline)); font: var(--type-caption); font-style: normal; }
-.personMenu > div, .filterMenu > div { width: 148px; padding: var(--space-1); gap: 0; max-height: min(480px, 65dvh); overflow-y: auto; }
+.personMenu > div, .filterMenu > div { padding: var(--space-1); gap: 0; max-height: min(480px, 65dvh); overflow-y: auto; }
 /* 手机宽度：菜单改为底部面板（Tone mobileSheet）。顶部拖拽条可下拉关闭，选项 48px，底部留安全区。 */
 .sheetGrip { display: none; }
 @media (max-width: 767px) {
   .columnMenu > div[data-sheet][popover] {
-    inset: auto 0 0; z-index: 40; width: auto; max-width: none; max-height: calc(100dvh - var(--safe-top) - var(--space-8) - var(--space-4));
+    inset: auto 0 0; z-index: 40; width: auto; min-width: 0; max-width: none; max-height: calc(100dvh - var(--safe-top) - var(--space-8) - var(--space-4));
     padding: 0 var(--space-3) max(var(--space-4), var(--safe-bottom)); overflow-y: auto; overscroll-behavior: contain;
     border-width: 1px 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; transform-origin: bottom center;
   }

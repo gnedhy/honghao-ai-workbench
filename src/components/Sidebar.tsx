@@ -1,11 +1,10 @@
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
 import {sectionNavigation,workbenchPages,workbenches} from "../workbenchRegistry";
-import { LoaderCircle, Archive, GitBranch, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelsTopLeft, Plus, Search, Settings, SquarePen, Info, UserRound, X, type LucideIcon,  } from "lucide-react";
+import { LoaderCircle, Archive, Check, GitBranch, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelRight, PanelsTopLeft, Plus, Search, Settings, SquarePen, Info, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
 import {useFadingScrollbars,useUnsavedChanges} from './Interaction';
-import {Drawer} from './Drawer';
 import {useSheetMode, useSwipeClose} from './sheet';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
@@ -108,9 +107,11 @@ export function Sidebar({
   const [fullProjects, setFullProjects] = useState<string[]>([]);
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [recentOpen, setRecentOpen] = useState(true);
+  const [pinnedOpen, setPinnedOpen] = useState(true);
   const [lockedOpen, setLockedOpen] = useState(false);
   const [recentFilter, setRecentFilter] = useState('all');
   const [renaming,setRenaming]=useState<Conversation|null>(null);
+  const [renamingInProject,setRenamingInProject]=useState(false);
   const [name,setName]=useState('');
   const [busy,setBusy]=useState<string|null>(null);
   const [actionError,setActionError]=useState('');
@@ -138,6 +139,21 @@ export function Sidebar({
     return()=>media.removeEventListener('change',update);
   },[mobileOpen,onMobileClose]);
   const renameLeave=useUnsavedChanges(Boolean(renaming&&name.trim()!==renaming.title),busy!==null,'关闭后，本次未保存的会话名称将不会保留。');
+  const cancelRename=()=>{setRenaming(null);setActionError('');};
+  // 编辑中途名称被别处改了：马上提示，保留正在输入的名称，下次保存按最新版本提交
+  useEffect(()=>{
+    if(!renaming)return;
+    const current=conversations.find(row=>row.id===renaming.id);
+    if(!current){setRenaming(null);return;}
+    if(current.revision!==renaming.revision){setRenaming(current);setActionError(`当前名称：${current.title}。名称已更新，提议已保留；请核对后再次保存。`);}
+  },[conversations,renaming]);
+  // 会话名称直接在标题上编辑：名称有改动才出现对勾和叉；对勾保存，叉放弃并恢复原标题
+  const submitRename=async()=>{
+    if(!renaming||busy!==null||!name.trim()||name.trim()===renaming.title)return;
+    const current=conversations.find(row=>row.id===renaming.id)??renaming;
+    if(current.revision!==renaming.revision){setRenaming(current);setActionError(`当前名称：${current.title}。名称已更新，提议已保留；请核对后再次保存。`);return;}
+    if(await update(renaming,{title:name.trim()}))setRenaming(null);
+  };
   const update=async(row:Conversation,changes:ConversationUpdate)=>{
     if(busy)return false;
     setBusy(row.id);setActionError('');
@@ -202,6 +218,19 @@ export function Sidebar({
     const targets=row.project_id?[...projectOptions,{value:'remove-project',label:'移出当前项目',icon:<LogOut size={14}/>}]:projectOptions;
     const pinLabel=row.pinned?'取消置顶':'置顶',pinIcon=row.pinned?<PinOff size={14}/>:<Pin size={14}/>;
     const branch=BRANCH_SUFFIX.test(row.title);
+    const editing=renaming?.id===row.id&&renamingInProject===project,changed=editing&&Boolean(name.trim())&&name.trim()!==renaming.title;
+    if(editing)return <div className="sidebar-conversation" key={row.id}>
+      <form className={`sidebar-rename-inline ${project?'project-thread':'conversation-row'}`} onSubmit={event=>{event.preventDefault();void submitRename();}}
+        onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelRename();}}}
+        onBlur={event=>{if(!changed&&!event.currentTarget.contains(event.relatedTarget))cancelRename();}}>
+        <input autoFocus aria-label="会话名称" maxLength={200} value={name} disabled={busy!==null} onFocus={event=>event.currentTarget.select()} onChange={event=>setName(event.target.value)}/>
+        {changed&&<span className="sidebar-rename-inline__actions">
+          <button type="submit" aria-label="保存名称" title="保存名称" disabled={busy!==null}><Check size={15}/></button>
+          <button type="button" aria-label="取消重命名" title="取消" disabled={busy!==null} onClick={cancelRename}><X size={15}/></button>
+        </span>}
+      </form>
+      {actionError&&<p role="alert" className="sidebar-rename-error">{actionError}</p>}
+    </div>;
     return <div className="sidebar-conversation" key={row.id}>
     <button className={`${project?'project-thread':'conversation-row'}${active?' is-active':''}`} aria-current={active?'page':undefined} type="button" onClick={()=>openConversation(row.id,project)}>
       <ScrollingTitle>{branch?row.title.replace(BRANCH_SUFFIX,''):row.title}</ScrollingTitle>{branch&&<GitBranch className="sidebar-branch" size={14} strokeWidth={1.75} role="img" aria-label="分支"/>}{row.needs_input ? <span className="sidebar-needs-input">需要用户输入</span> : row.is_running && <LoaderCircle className="sidebar-running run-activity__spinner" size={14} role="img" aria-label="执行中"/>}
@@ -212,7 +241,7 @@ export function Sidebar({
         {value:'projects',label:'项目',icon:<FolderClosed size={14}/>,children:targets,disabled:!targets.length||row.is_running||row.needs_input,title:row.is_running||row.needs_input?'工作结束后可以移动会话':undefined},
         {value:'archive',label:'归档',icon:<Archive size={14}/>} ]}
       onSelect={value=>{
-        if(value==='rename'){setRenaming(row);setName(row.title);setActionError('');}
+        if(value==='rename'){setRenaming(row);setRenamingInProject(project);setName(row.title);setActionError('');}
         else if(value!==row.project_id)void update(row,value==='pin'?{pinned:!row.pinned}:value==='archive'?{archived:true}:{project_id:value==='remove-project'?null:value});
       }}/>
     </div>}
@@ -251,7 +280,7 @@ export function Sidebar({
               <Icon size={18} strokeWidth={1.75} aria-hidden="true"/><span>{label}</span></button>;})}
           </SidebarGroup>}
           {enabledModules.chat && !(activeSection==="workbench"&&openedWorkbenchId) && <>
-            {pinnedConversations.length>0&&<SidebarGroup title="置顶">{pinnedConversations.map(row=>conversationRow(row))}</SidebarGroup>}
+            {pinnedConversations.length>0&&<SidebarGroup title="置顶" expanded={pinnedOpen} onToggle={()=>setPinnedOpen(open=>!open)}>{pinnedConversations.map(row=>conversationRow(row))}</SidebarGroup>}
             <SidebarGroup title="项目" expanded={projectsOpen} onToggle={()=>setProjectsOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu side="right" label="项目列表操作" value="" display={<MoreHorizontal size={16}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'expand',label:'展开全部项目'},{value:'collapse',label:'收起全部项目'}]} onSelect={value=>{setProjectsOpen(true);setCollapsedProjects(value==='collapse'?projects.map(project=>project.id):[]);}}/><button className="sidebar-group__action" type="button" aria-label="新建项目" onClick={onProjectCreate}><Plus size={14} /></button></div>}>
             {dataState === "loading" && !projects.length && <p className="sidebar-empty">正在加载项目…</p>}
             {dataState === "error" && <p className="sidebar-empty sidebar-empty--error">项目刷新失败<button type="button" className="secondary-button" onClick={onDataRetry}>重试项目列表</button></p>}
@@ -272,7 +301,7 @@ export function Sidebar({
                       header={<div className="ai-project-menu-summary"><strong><ProjectMark icon={project.icon} color={project.color}/>{project.title}</strong>
                         <p>{projectSummaries[project.id]?.conversationCount??'—'} 个会话 · {projectSummaries[project.id]?.taskCount==null?'任务暂不可用':`${projectSummaries[project.id].taskCount} 个任务`}
                           {Boolean(projectSummaries[project.id]?.runningCount)&&` · ${projectSummaries[project.id].runningCount} 个运行中`}</p></div>}
-                      options={[{value:'details',label:project.owner_id===currentUser.id?'编辑项目':'项目详情'}]} onSelect={()=>{onProjectOpen(project.id);onMobileClose();}}/>
+                      options={[{value:'details',label:'项目详情',icon:<PanelRight size={14}/>}]} onSelect={()=>{onProjectOpen(project.id);onMobileClose();}}/>
                     {project.owner_id===currentUser.id&&<button className="sidebar-group__action" type="button" aria-label={`在${project.title}中新建会话`} data-tooltip="新建会话"
                       onClick={()=>{onProjectNewConversation(project.id);onMobileClose();}}><SquarePen size={16}/></button>}
                   </div>
@@ -318,13 +347,6 @@ export function Sidebar({
           </button><button className="icon-button sidebar-feedback" type="button" data-tooltip={feedbackUnread === null ? "意见反馈 · 未读状态暂不可用" : "意见反馈"} aria-label={`意见反馈${feedbackUnread ? `，${feedbackUnread} 条未读` : ""}`} onClick={onFeedbackOpen}><MessageSquareMore size={18} />{feedbackUnread !== null && feedbackUnread > 0 && <span className="feedback-badge" role="status" aria-label={`${feedbackUnread} 条未读`}>{feedbackUnread > 99 ? "99+" : feedbackUnread}</span>}</button></div>
         </div>
       </aside>
-      {renaming&&<Drawer panel title="重命名会话" busy={busy!==null} beforeClose={renameLeave.request} onClose={()=>setRenaming(null)}>
-        <form className="sidebar-rename-form" onSubmit={async event=>{event.preventDefault();const current=conversations.find(row=>row.id===renaming.id)??renaming;if(current.revision!==renaming.revision){setRenaming(current);setActionError(`当前名称：${current.title}。名称已更新，提议已保留；请核对后再次保存。`);return;}if(await update(renaming,{title:name.trim()}))setRenaming(null);}}>
-          <label>会话名称<input required maxLength={200} value={name} onChange={event=>setName(event.target.value)} disabled={busy!==null}/></label>
-          {actionError&&<p role="alert">{actionError}</p>}
-          <button className="primary-button" type="submit" disabled={busy!==null||!name.trim()}>{busy?'正在保存…':'保存名称'}</button>
-        </form>
-      </Drawer>}
       {renameLeave.confirmation}
     </>
   );
