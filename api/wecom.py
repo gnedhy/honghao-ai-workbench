@@ -32,8 +32,6 @@ from api.postgres import transaction
 
 API_BASE = "https://qyapi.weixin.qq.com"
 AUTHORIZE_URL = "https://open.weixin.qq.com/connect/oauth2/authorize"
-# 企业微信 Web 登录（扫码），给电脑或手机上的普通浏览器用；回调和换取身份与网页授权相同。
-QR_LOGIN_URL = "https://login.work.weixin.qq.com/wwlogin/sso/login"
 STATE_TTL_SECONDS = 10 * 60
 STATE_COOKIE_NAME = "honghao_wecom_state"
 AUTO_SYNC_AFTER = timedelta(hours=24)
@@ -119,11 +117,6 @@ class WeComConfig:
         """一律静默授权，只换成员 userid，不取头像等个人信息。"""
         return (f"{AUTHORIZE_URL}?appid={quote(self.corp_id, safe='')}&redirect_uri={quote(self.callback_url, safe='')}"
                 f"&response_type=code&scope=snsapi_base&state={quote(state, safe='')}&agentid={quote(self.agent_id, safe='')}#wechat_redirect")
-
-    def qr_login_url(self, state: str) -> str:
-        """普通浏览器里用企业微信扫码登录；回到同一个回调地址。"""
-        return (f"{QR_LOGIN_URL}?login_type=CorpApp&appid={quote(self.corp_id, safe='')}&agentid={quote(self.agent_id, safe='')}"
-                f"&redirect_uri={quote(self.callback_url, safe='')}&state={quote(state, safe='')}")
 
     def _state_key(self) -> bytes:
         return hashlib.sha256(b"honghao-wecom-state:" + self.secret.encode("utf-8")).digest()
