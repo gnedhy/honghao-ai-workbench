@@ -98,6 +98,14 @@ html[data-font-size="5"] { --ui-font-offset: 3px; }
 .login-card input { width: 100%; height: var(--control-lg); padding: 0 var(--space-4); border: 1px solid rgb(var(--c-outline-field)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-low) / .8); color: rgb(var(--c-on-surface)); font: var(--type-body-md); }
 .login-card input:focus { background: rgb(var(--c-surface-container-lowest)); }
 .login-card form > .primary-button { width: 100%; height: var(--control-lg); margin-top: var(--space-2); }
+/* 企业微信登录面板（small）固定 320×380，窄屏时向卡片内边距借一点宽度。 */
+.login-qr { position: relative; display: grid; justify-items: center; min-height: 380px; margin-inline: calc(-1 * var(--space-4)); }
+.login-qr__panel { width: 320px; height: 380px; }
+.login-qr__panel iframe { display: block; border: 0; }
+.login-qr__status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 0 var(--space-6); text-align: center; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
+.login-qr__status a { color: rgb(var(--c-on-primary-tint)); }
+.login-switch { padding: 0; border: 0; background: none; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); cursor: pointer; }
+.login-switch:hover { color: rgb(var(--c-on-surface)); text-decoration: underline; }
 .login-help, .login-error { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 .login-card > .login-help:last-child { margin: var(--space-7) 0 0; padding-top: var(--space-4); text-align: center; border-top: 1px solid rgb(var(--c-outline-variant)); }
 .login-error { margin: 0; color: rgb(var(--c-on-error-container)); }

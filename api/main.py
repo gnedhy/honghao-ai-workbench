@@ -64,7 +64,7 @@ from api.airesults import AiResultsStore, create_airesults_router
 
 API_VERSION = "1.0.0"
 SERVICE_NAME = "honghao-ai-api"
-PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
+PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/qr", "/api/auth/wecom/callback")
 
 
 async def _run_database_job(callback: Callable[[], object]) -> None:
@@ -738,18 +738,33 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         response.delete_cookie(wecom.STATE_COOKIE_NAME, path="/api/auth/wecom")
         return response
 
-    @app.get("/api/auth/wecom/start")
-    def wecom_start(next: str = "/") -> RedirectResponse:
+    def _wecom_login_state(next_path: str) -> tuple[wecom.WeComConfig, str, str]:
         config = directory.config
         if config is None:
             raise HTTPException(status_code=404, detail="企业微信登录未启用")
         nonce = wecom.secrets.token_hex(16)
-        # 一律静默授权；头像用预设头像，不再向企业微信取。
-        response = RedirectResponse(config.authorize_url(nonce), status_code=302)
+        return config, nonce, config.sign_state(next_path, nonce)
+
+    def _set_wecom_state(response: Response, config: wecom.WeComConfig, cookie: str) -> None:
         # Lax：从企业微信授权页跳回来时浏览器要带上它。
-        response.set_cookie(wecom.STATE_COOKIE_NAME, config.sign_state(next, nonce), max_age=wecom.STATE_TTL_SECONDS,
+        response.set_cookie(wecom.STATE_COOKIE_NAME, cookie, max_age=wecom.STATE_TTL_SECONDS,
                             httponly=True, samesite="lax", secure=config.secure_cookies, path="/api/auth/wecom")
+
+    @app.get("/api/auth/wecom/start")
+    def wecom_start(next: str = "/", qr: bool = False) -> RedirectResponse:
+        config, nonce, cookie = _wecom_login_state(next)
+        # 企业微信里一律静默授权；qr=1 跳企业微信扫码登录页（登录页内嵌二维码加载失败时用）。头像用预设头像，不再向企业微信取。
+        response = RedirectResponse(config.qr_login_url(nonce) if qr else config.authorize_url(nonce), status_code=302)
+        _set_wecom_state(response, config, cookie)
         return response
+
+    @app.get("/api/auth/wecom/qr")
+    def wecom_qr(response: Response, next: str = "/") -> dict[str, str]:
+        """普通浏览器登录页内嵌的企业微信扫码面板要用的参数；扫码后回到同一个回调。"""
+        config, nonce, cookie = _wecom_login_state(next)
+        _set_wecom_state(response, config, cookie)
+        response.headers["Cache-Control"] = "no-store"
+        return {"appid": config.corp_id, "agentid": config.agent_id, "redirect_uri": config.callback_url, "state": nonce}
 
     @app.get("/api/auth/wecom/callback")
     def wecom_callback(request: Request, code: str = "", state: str = "") -> RedirectResponse:
