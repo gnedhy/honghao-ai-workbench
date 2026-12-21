@@ -45,7 +45,7 @@
     "tests.test_ai_runtime::test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools": 1.5,
     "tests.test_ai_runtime::test_chat_resumes_truncated_output_in_one_answer": 1.5,
     "tests.test_ai_runtime::test_cleanup_failure_keeps_run_unconfirmed_and_blocks_new_execution": 2.0,
-    "tests.test_ai_runtime::test_context_storage_limit_blocks_without_deleting_records": 1.7,
+    "tests.test_ai_runtime::test_large_context_storage_does_not_block_the_next_turn": 1.7,
     "tests.test_ai_runtime::test_continuation_uses_owned_product_history_after_native_context_loss": 2.5,
     "tests.test_ai_runtime::test_diagnostic_file_hash_reuse_and_replacement": 0.3,
     "tests.test_ai_runtime::test_execution_private_idempotent_stream_and_continuous_task": 2.7,

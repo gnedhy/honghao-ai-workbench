@@ -259,7 +259,7 @@
     "tests/test_ai_runtime.py::test_model_proxy_rejects_strangers_and_limits_actual_requests[failed-False]",
     "tests/test_ai_runtime.py::test_model_proxy_rejects_strangers_and_limits_actual_requests[failed-True]",
     "tests/test_ai_runtime.py::test_stop_closes_delayed_model_connection_before_worker_ends",
-    "tests/test_ai_runtime.py::test_context_storage_limit_blocks_without_deleting_records",
+    "tests/test_ai_runtime.py::test_large_context_storage_does_not_block_the_next_turn",
     "tests/test_ai_runtime.py::test_os_recovery_failure_keeps_uncertain_state_and_business_reads",
     "tests/test_ai_runtime.py::test_cleanup_failure_keeps_run_unconfirmed_and_blocks_new_execution[scope]",
     "tests/test_ai_runtime.py::test_cleanup_failure_keeps_run_unconfirmed_and_blocks_new_execution[transport]",
@@ -7474,6 +7474,19 @@
         {
           "kind": "api",
           "id": "tests/test_ai_runtime.py::test_chat_keeps_submission_order_without_a_wall_clock_limit"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_ai_runtime.py::test_context_storage_limit_blocks_without_deleting_records"
+      },
+      "reason": "会话原生目录超过 64 MiB 不再拦截下一轮，磁盘占用改由运维观察；替代用例继续保护大目录下文件、任务和事件记录都不丢。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_ai_runtime.py::test_large_context_storage_does_not_block_the_next_turn"
         }
       ]
     }
