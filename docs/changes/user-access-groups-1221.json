@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "用户管理的「功能模块」权限里，「资料库 · 文件」「资料库 · 知识」两行改为「资料库」分组：总开关全开时清掉两项授权，否则把没授权的补成默认级别；知识改成和 AI成果共享一样的开关，打开后在开关左边选级别，级别菜单里不再有「未授权」。插件和资料库只授权了部分子项时，在分组名下写开了几项。另外：侧栏「项目列表操作」菜单改走顶层（与「最近列表操作」相同），不再被侧栏滚动区切掉，「项目」「最近」的 ··· 菜单按内容宽度显示；输入框「+」菜单去掉与输入框同宽，改为按内容宽度、从「+」下方弹出（手机底部面板不变）；意见反馈未读角标改为红底圆形数字，超过 99 显示 99+。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/SettingsDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/styles.css",
+    "src/chat/WorkspaceFiles.tsx",
+    "src/chat/workspaceFiles.css"
+  ],
+  "consumers": [
+    "src/App.tsx"
+  ],
+  "permissions": "只改编辑界面的排列；保存仍走原有的账号权限接口，授权规则和级别不变。系统管理员本来就能用知识，总开关只动文件。",
+  "data": "不改数据和数据库结构。",
+  "lifecycle": "改动在保存前都是草稿，沿用原有的未保存提示和保存流程。",
+  "exits": "用户管理入口和保存按钮不变。",
+  "compatibility": "接口和保存的数据格式不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

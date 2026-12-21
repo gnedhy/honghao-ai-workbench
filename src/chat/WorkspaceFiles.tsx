@@ -191,7 +191,7 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
     openForProject:(project:string|null)=>{if(!pending.length)destination.current=project;setOpen(true);},
     uploadProject:destination.current,pending:pending.length>0,dirty:entries.length>0,ids:entries.flatMap(e=>e.version?[e.version.id]:[]),clear,
     control:(disabled:boolean,mode?:{active:string;select:(value:string)=>void;skills?:()=>void})=>(allowed||mode)&&<div className="workspace-file-trigger" aria-disabled={disabled||busy} inert={disabled||busy}>
-      <WorkbenchOptionMenu key={disabled||busy?'disabled':'ready'} className={`workspace-file-menu${mode?' workspace-file-menu--work':''}`} label={allowed?'添加文件':'工作模式'} value={mode?.active??''} side="right" matchAnchorWidth anchorSelector=".composer" display={<Plus size={18}/>}
+      <WorkbenchOptionMenu key={disabled||busy?'disabled':'ready'} className={`workspace-file-menu${mode?' workspace-file-menu--work':''}`} label={allowed?'添加文件':'工作模式'} value={mode?.active??''} side="right" display={<Plus size={18}/>}
         options={[...(allowed?[{value:'file',label:'上传文件',icon:<FileText size={16}/>}]:[]),...(mode?[{value:'plan',label:'计划模式',description:'先讨论方案，再执行',icon:<Lightbulb size={16}/>},{value:'goal',label:'目标模式',description:'围绕目标持续推进',icon:<Target size={16}/>},...(mode.skills?[{value:'skills',label:'选择技能',icon:<BookOpen size={16}/>}]:[])]:[])]} onSelect={value=>{if(value==='file'){if(library)setOpen(true);else pick();}else if(value==='skills')mode?.skills?.();else mode?.select(value);}}/>{allowed&&pickers}
     </div>,
     // 输入框里的文件胶囊：状态、预览、重新上传、移除

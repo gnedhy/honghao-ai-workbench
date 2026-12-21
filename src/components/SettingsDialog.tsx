@@ -595,7 +595,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
   const enabled = (id: WorkbenchId) => !paused.includes(id) && (isSystemAdmin || !!scopeLevels[id]);
   // 面板走顶层（side），不然会被可折叠分组的 overflow 裁掉；AI成果共享的级别是业务角色：提报／评审／管理
   const levelMenu = (id: AccessScope) => <WorkbenchOptionMenu label="业务权限" side="right" value={String(scopeLevels[id] || 0)}
-    options={[...(id === "knowledge" ? [{value:"0",label:"未授权"}] : []), ...ACCESS_LEVELS.map(level=>({value:String(level.id),label:id === "airesults" ? AIRESULTS_ROLE_LABELS[level.id] : level.label}))]}
+    options={[...ACCESS_LEVELS.map(level=>({value:String(level.id),label:id === "airesults" ? AIRESULTS_ROLE_LABELS[level.id] : level.label}))]}
     onSelect={value=>onScopeLevelChange(id,Number(value) as AccessLevel || null)}/>;
   const workbenchRow = (id: WorkbenchId) => {
     const label = workbenchLabels[id];
@@ -610,8 +610,8 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
           onPause(checked ? [...paused,id].sort() : paused.filter(key=>key!==id));
         }}/></div></div>;
   };
-  const aiRow = (scope:'chat'|keyof typeof aiScopes, children?: ReactNode) => {
-    const label = scope === 'chat' ? '聊天' : aiScopes[scope];
+  const aiRow = (scope:'chat'|keyof typeof aiScopes, children?: ReactNode, name?: string, partial?: string) => {
+    const label = name ?? (scope === 'chat' ? '聊天' : aiScopes[scope]);
     const service = scope === 'crm' || scope === 'mes';
     const checked = scope === 'chat' ? aiEnabled : !!scopeLevels[scope];
     const active = (id:ModuleId) => runtime.moduleRegistryState === 'ready' && runtime.moduleStatuses.some(m => m.id === id && m.mode === 'active');
@@ -621,26 +621,43 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     if (runtime.moduleRegistryState === 'ready' && !running && !checked) return null;
     const control = <Switch aria-label={label+'使用权'} aria-checked={checked}
       onClick={()=>scope==='chat'?onAiChange(!checked):onScopeLevelChange(scope,checked?null:2)}/>;
-    const note = status && <small>{status}</small>;
+    const note = (status || (checked && partial)) && <small>{status || partial}</small>;
     return children ? <PluginBranch label={label} row={trigger => <div className="permission-toggle-row"><span>{trigger}{note}</span>{control}</div>}>{children}</PluginBranch>
       : <label key={scope} className="permission-toggle-row"><span>{label}{note}</span>{control}</label>;
   };
   const workbenchIds = (['airesults'] as const).filter(id => workbenchRow(id));
   const workbenchRows = workbenchIds.map(workbenchRow);
-  const moduleRows = [aiRow('chat'), aiRow('tasks'), aiRow('library'), aiRow('plugins', <>
+  // 子项只开了一部分时，和「功能模块」页一样写开了几项
+  const partOf = (ids: AccessScope[]) => { const on = ids.filter(scope => scopeLevels[scope]).length; return ids.length > 1 && on < ids.length ? `${on} / ${ids.length} 项已授权` : undefined; };
+  const pluginChildren = (['skills','mcp'] as const).filter(scope => aiRow(scope));
+  // 知识和 AI成果共享一样：开关管有没有权限，打开后在开关左边选级别；系统管理员本来就能用，只显示级别说明
+  const knowledgeRow = showKnowledge && <div className="permission-toggle-row"><span>知识<AccessRoleHelp matrix={ROLE_MATRICES.knowledge} current={isSystemAdmin ? "管理" : scopeLevels.knowledge ? ACCESS_LEVELS.find(level => level.id === scopeLevels.knowledge)?.label : undefined} /></span>{!isSystemAdmin && <div className="account-workbench-controls">{!!scopeLevels.knowledge && levelMenu("knowledge")}
+      <Switch aria-label="知识使用权" aria-checked={!!scopeLevels.knowledge} onClick={() => onScopeLevelChange("knowledge", scopeLevels.knowledge ? null : 2)}/></div>}</div>;
+  // 资料库不是单独的权限，总开关一次开关文件和知识：全开时都关掉，否则把没开的都打开
+  const fileRow = aiRow('library', undefined, '文件');
+  const libraryIds = [...(fileRow ? ['library' as const] : []), ...(knowledgeRow ? ['knowledge' as const] : [])];
+  // 系统管理员本来就能用知识，只有文件要单独授权
+  const libraryOnOf = (scope: AccessScope) => scope === 'knowledge' && isSystemAdmin || !!scopeLevels[scope];
+  const libraryAllOn = libraryIds.length > 0 && libraryIds.every(libraryOnOf);
+  const libraryOn = libraryIds.filter(libraryOnOf).length;
+  const libraryChangeable = libraryIds.filter(scope => !(scope === 'knowledge' && isSystemAdmin));
+  const libraryRow = libraryIds.length > 0 && <PluginBranch key="library" label="资料库" row={trigger => <div className="permission-toggle-row"><span>{trigger}{libraryOn > 0 && !libraryAllOn && <small>{libraryOn} / {libraryIds.length} 项已授权</small>}</span>
+      {libraryChangeable.length > 0 && <Switch aria-label="资料库使用权" aria-checked={libraryAllOn} onClick={() => libraryChangeable.forEach(scope => libraryAllOn ? onScopeLevelChange(scope, null) : !scopeLevels[scope] && onScopeLevelChange(scope, 2))}/>}</div>}>
+      {fileRow}{knowledgeRow}
+    </PluginBranch>;
+  const moduleRows = [aiRow('chat'), aiRow('tasks'), libraryRow, aiRow('plugins', <>
           {aiRow('skills')}{aiRow('mcp', mcpScopes.map(scope => aiRow(scope)))}
-        </>)].filter(Boolean);
-  const knowledgeRow = showKnowledge && <div className="permission-toggle-row"><span>资料库 · 知识<AccessRoleHelp matrix={ROLE_MATRICES.knowledge} current={isSystemAdmin ? "管理" : scopeLevels.knowledge ? ACCESS_LEVELS.find(level => level.id === scopeLevels.knowledge)?.label : undefined} /></span>{!isSystemAdmin && <div className="account-workbench-controls">{levelMenu("knowledge")}</div>}</div>;
+        </>, undefined, partOf([...pluginChildren]))].filter(Boolean);
   return <fieldset className="scope-access-editor" data-admin={isSystemAdmin}>
       <legend className="scope-access-help">访问权限</legend>
       <label className="system-admin-option" data-selected={isSystemAdmin}><input type="checkbox" checked={isSystemAdmin} disabled={disabledAdmin} onChange={event => onAdminChange(event.target.checked)} /><span><strong>系统管理</strong><small>可管理账号、模块配置与审计。</small></span></label>
-      {(moduleRows.length > 0 || knowledgeRow) && <SettingsGroup id={id + "-modules"} title="功能模块" description="仅对当前账号生效。工作、资料库文件和插件需先授权聊天。" summary={summary(["tasks","library","plugins"], Number(aiEnabled) + Number(showKnowledge && !!scopeLevels.knowledge))}>
-        <div className="scope-access-list">{moduleRows.map((row, index) => <Fragment key={index}>{row}</Fragment>)}{knowledgeRow}</div>
+      {moduleRows.length > 0 && <SettingsGroup id={id + "-modules"} title="功能模块" description="仅对当前账号生效。工作、资料库文件和插件需先授权聊天。" summary={summary(["tasks","library","plugins"], Number(aiEnabled) + Number(showKnowledge && !!scopeLevels.knowledge))}>
+        <div className="scope-access-list">{moduleRows.map((row, index) => <Fragment key={index}>{row}</Fragment>)}</div>
       </SettingsGroup>}
       {workbenchRows.length > 0 && <SettingsGroup id={id + "-workbenches"} title="工作台" description="各工作台独立授权，未运行时保留原有配置。" summary={countTag(workbenchIds.filter(enabled).length)}>
         <div className="scope-access-list">{workbenchRows}</div>
       </SettingsGroup>}
-      {runtime.moduleRegistryState === "ready" && runtime.workbenchRegistryState === "ready" && !moduleRows.length && !knowledgeRow && !workbenchRows.length && <p className="settings-availability-note">目前没有启用的功能模块或工作台；启用后可在这里按账号授权。</p>}
+      {runtime.moduleRegistryState === "ready" && runtime.workbenchRegistryState === "ready" && !moduleRows.length && !workbenchRows.length && <p className="settings-availability-note">目前没有启用的功能模块或工作台；启用后可在这里按账号授权。</p>}
       {(runtime.moduleRegistryState !== "ready" || runtime.workbenchRegistryState !== "ready") && <p role="status">模块状态{runtime.moduleRegistryState === "error" || runtime.workbenchRegistryState === "error" ? "读取失败" : "读取中"}，请稍后刷新。</p>}
       {children}
     </fieldset>;
