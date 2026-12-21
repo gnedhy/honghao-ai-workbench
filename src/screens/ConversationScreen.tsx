@@ -46,11 +46,11 @@ function expandPrompts(value:string,refs:InlineSkillRef[]){
 }
 const fileRefId=(entry:string)=>'file:'+entry;
 export type ReplyDraft={answer:string;conversation:string;title:string;value:string;access:string;count:number;long:boolean};
-export function ConversationScreen({onNewChat,onOpenConversation,inspector,savedDraft,replyDraft,onNewReplyWork,onReturnToChat,admin=false,grantKey,onOpenSource,workbenchChat,view,conversationId,conversationTitle,mode,onModeChange,onEntryMode,projects,projectId,onProjectChange,ownerId,workspace,task,tasks,tasksEnabled,onTaskChange,onAccessLost,skillsOpen,creationSkill,onCreateSkill,onCreationConsumed,fileLibraryOpen,libraryFiles,onLibraryFilesConsumed,onLibraryNew,...chrome}: ScreenChromeProps & {
+export function ConversationScreen({onNewChat,onOpenConversation,inspector,savedDraft,replyDraft,onNewReplyWork,onDropReply,onReturnToChat,admin=false,grantKey,onOpenSource,workbenchChat,view,conversationId,conversationTitle,mode,onModeChange,onEntryMode,projects,projectId,onProjectChange,ownerId,workspace,task,tasks,tasksEnabled,onTaskChange,onAccessLost,skillsOpen,creationSkill,onCreateSkill,onCreationConsumed,fileLibraryOpen,libraryFiles,onLibraryFilesConsumed,onLibraryNew,...chrome}: ScreenChromeProps & {
   inspector?:WorkInspectorControls;
   onNewChat?:()=>void;
   admin?:boolean;grantKey:string;
-  replyDraft:ReplyDraft|null;onNewReplyWork:(seed:ReplyDraft)=>void;onReturnToChat:(value:string,otherChanges:boolean)=>void;
+  replyDraft:ReplyDraft|null;onNewReplyWork:(seed:ReplyDraft)=>void;onDropReply:()=>void;onReturnToChat:(value:string,otherChanges:boolean)=>void;
   onOpenSource?:(scope:import('../types').WorkbenchId)=>void;
   savedDraft?:{draft:string};workbenchChat?:WorkbenchChatContext;
   fileLibraryOpen:boolean;
@@ -124,7 +124,10 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   const handoffUrl=replyDraft?`/api/conversations/${replyDraft.conversation}/messages/${replyDraft.answer}/work-context`:null;
   const handoff=useReplyContext<{summary:string}>(handoffUrl&&handoffUrl+'/prepare',ownerId,workspace.handleLost,true);
   const preparing=!!handoffUrl&&!handoff.data;
-  const binding=`${ownerId}/${view}/${conversationId}/${workspace.draftEpoch}/${replyDraft?.answer??''}`;
+  // 移除来源聊天后沿用原来的草稿标识，已输入的文字和附件不会被清空。
+  const droppedReply=useRef('');
+  if(replyDraft)droppedReply.current='';
+  const binding=`${ownerId}/${view}/${conversationId}/${workspace.draftEpoch}/${replyDraft?.answer??droppedReply.current}`;
   const files=useWorkspaceFiles(binding,ownerId,task?task.project_id:projectId,workspace.handleLost);
   const libraryUpload=useWorkspaceFiles(binding+'/library',ownerId,null,workspace.handleLost,{open:fileLibraryOpen});
   const selectSaved=files.selectSaved;
@@ -364,7 +367,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   const openSkills=()=>{setSkillError('');setSkillPicker(true);};
   const startQuestion=()=>workbenchChat?.start(draft.value);
   const blockNew=draft.busy||draft.unknown||files.busy||files.dirty||libraryUpload.pending||retrying;
-  const replyContext=replyDraft&&(preparing?<span className="reply-context" role="status">{handoff.error?<>{handoff.error} <button type="button" className="source-link" onClick={handoff.retry}>重试</button></>:<><LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/>{replyDraft.long?'正在压缩对话内容…':'正在准备对话背景…'}</>}</span>:<ReplySource summary={handoff.data?.summary} key={replyDraft.answer} title={replyDraft.title} url={handoffUrl!} count={replyDraft.count} owner={ownerId} lost={workspace.handleLost}/>);
+  const replyContext=replyDraft&&(preparing?<span className="reply-context" role="status">{handoff.error?<>{handoff.error} <button type="button" className="source-link" onClick={handoff.retry}>重试</button></>:<><LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/>{replyDraft.long?'正在压缩对话内容…':'正在准备对话背景…'}</>}</span>:<ReplySource summary={handoff.data?.summary} key={replyDraft.answer} title={replyDraft.title} url={handoffUrl!} count={replyDraft.count} owner={ownerId} lost={workspace.handleLost} onRemove={()=>{droppedReply.current=replyDraft.answer;onDropReply();}}/>);
   const composer=<Composer placeholder={workbenchChat&&mode==='聊天'?workbenchPlaceholder(workbenchChat):undefined} steering={steering&&!draft.unknown} modeControl={modeTag} maxLength={maxLength} sourceContext={replyContext} workActions={<>{access.library&&<button type="button" disabled={changing||readonly} onClick={files.openUpload}><Files size={14}/>文件</button>}{access.skills&&<button type="button" disabled={draftLocked} onClick={openSkills}><Puzzle size={14}/>插件</button>}</>} fileControl={files.control(draftLocked,mode==='工作'?{active:executionMode,skills:access.skills?openSkills:undefined,select:(value:string)=>setExecutionMode(current=>current===value?'default':value==='plan'?'plan':'goal')}:undefined)} modelControl={modelSelection.control(changing||readonly,contextInfo)}
     skillDraft={{refs:draft.outgoing?[]:skills,selection:skillSelection,focusRequest:skillFocus,locked:draftLocked,onEdit:editSkills,onRemove:removeSkill,onExpand:expandSkill,fileState:id=>files.inline.state(id.slice(5)),onFileAction:fileAction}} readOnly={readonly} compact={mode==='聊天'||phone} empty={welcome} mode={mode} value={draft.value} onChange={editText} onSubmit={submit} onStop={execution.active?execution.stop:undefined} stopDisabled={draft.busy||execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested)} projects={projects} projectId={projectId} onProjectChange={onProjectChange} projectSaving={readonly||projectAssociation.busy||changing} busy={draft.busy||execution.busy} disabled={disabled||draft.unknown} />;
   if(skillsOpen)return <Suspense fallback={<WorkbenchLoading title="正在读取插件…"/>}><Skills {...chrome} grantKey={grantKey} admin={admin} owner={ownerId} projects={projects} onCreate={tasksEnabled?onCreateSkill:undefined}/></Suspense>;

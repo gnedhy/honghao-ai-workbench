@@ -386,3 +386,14 @@ def test_personal_ai_grants_leave_other_accounts_and_admin_controls_intact(tmp_p
         assert login.status_code == 200
         assert login.json() == {k: v for k, v in other.items() if k not in ("is_active", "source", "wecom_userid", "left_directory")}
         assert {x["name"] for x in client.get("/api/mcp-connections").json()} == {"CRM","MES"}
+
+
+def test_changelog_authors_resolve_account_ids_to_names_for_signed_in_users(tmp_path: Path) -> None:
+    settings = Settings.from_data_dir(tmp_path / "data")
+    with TestClient(create_app(settings)) as client:
+        create_admin(settings)
+        assert client.get("/api/changelog/authors?ids=anyone").status_code == 401
+        me = client.post("/api/login", json={"username": "admin", "password": "Correct-Horse-2026"}).json()
+        found = client.get(f"/api/changelog/authors?ids={me['id']},missing,{me['id']}")
+        assert found.status_code == 200 and found.json() == {me["id"]: me["display_name"]}
+        assert client.get("/api/changelog/authors").json() == {}

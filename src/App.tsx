@@ -471,6 +471,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
             ...mcpScopes.filter(scope=>enabledModules.mcp&&currentUser.scope_levels[scope])],
           onTask:afterLeave(openTask),onCreate:afterLeave(()=>{workspace.discardDraft();setProjectDialog(selectedConversation?{associateWith:selectedConversation.id}:null);})
         }:undefined}
+        onDropReply={()=>{setReplyDraft(null);previousReply.current=null;}}
         onNewReplyWork={afterLeave(seed=>{
           const saved=previousReply.current;
           newConversation(conversationProjectId);setConversationMode('工作');

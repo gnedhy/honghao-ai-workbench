@@ -99,6 +99,7 @@ export type AuditEvent = {
   target_id: string;
   created_at: string;
   actor_name: string | null;
+  target_name?: string | null;
 };
 
 export type WorkbenchId = "airesults";
