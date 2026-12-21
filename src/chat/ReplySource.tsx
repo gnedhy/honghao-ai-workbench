@@ -1,5 +1,5 @@
 import {Suspense,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
-import {ChevronFirst,ChevronLeft,ChevronRight,MessageCircle} from 'lucide-react';
+import {ArrowUpRight,ChevronFirst,ChevronLeft,ChevronRight,MessageCircle,X} from 'lucide-react';
 import {useReplyContext} from './useHandoff';
 import {Drawer} from '../components/Drawer';
 import {SegmentedControl} from '../components/SegmentedControl';
@@ -40,13 +40,13 @@ function Answer({row,jump}:{row:Turn;jump:Jump}){
   const text=row.assistant?.text,body=text&&excerpt(text);
   return <>{text&&<blockquote>{body&&body!==text.trim()&&<small>原文摘录</small>}
     {body?<Suspense fallback={body}><MessageBody pending content={body}/></Suspense>:'完整回复请在原文中查看。'}</blockquote>}
-    <button type="button" className="source-link" onClick={()=>jump(row)}>查看原文</button></>;
+    <button type="button" className="reply-card__jump" onClick={()=>jump(row)}>查看原文<ArrowUpRight size={14} aria-hidden="true"/></button></>;
 }
 
 function EarlierTurn({row,source,jump}:{row:Turn;source:Source;jump:Jump}){
   const [opened,setOpened]=useState(false);
-  return <details className="fold" onToggle={event=>{if(event.currentTarget.open)setOpened(true);}}>
-    <summary>{questionTitle(row)}<small>{row.assistant?.text.split('\n').map(line=>line.trim()).find(line=>line&&!/^[#|>`~]/.test(line))?.replace(/\*\*|__/g,'')}</small></summary>
+  return <details className="fold reply-card" onToggle={event=>{if(event.currentTarget.open)setOpened(true);}}>
+    <summary><ChevronRight size={16} aria-hidden="true"/><span>{questionTitle(row)}</span><small>{row.assistant?.text.split('\n').map(line=>line.trim()).find(line=>line&&!/^[#|>`~]/.test(line))?.replace(/\*\*|__/g,'')}</small></summary>
     {opened&&<Read {...source} url={source.url+'?excerpt=true&turn='+row.n}>{page=><Answer row={page.turns[0]} jump={jump}/>}</Read>}
   </details>;
 }
@@ -70,11 +70,11 @@ function Rounds({page,source,jump,summary}:{page:Page;source:Source;jump:Jump;su
   const [end,setEnd]=useState(total);
   const selected=page.turns[page.turns.length-1];
   const list=(rows:Turn[])=>rows.map(row=><EarlierTurn key={row.n} row={row} source={source} jump={jump}/>);
-  return <div className="reply-summary"><small>所选回复</small><h3>{questionTitle(selected)}</h3><Answer row={selected} jump={jump}/>
+  return <div className="reply-summary"><article className="reply-card reply-card--selected"><small>所选回复</small><h3>{questionTitle(selected)}</h3><Answer row={selected} jump={jump}/></article>
     {total>0&&<section><header className="reply-nav-row"><small>之前的对话</small>{total>5&&
       <HistoryPager group start={Math.max(1,end-4)} end={end} total={total} change={setEnd}/>}</header>
       {end!==total?<Read key={end} {...source} url={source.url+'?end='+end}>{data=>list(data.turns)}</Read>:list(page.turns.slice(0,-1))}</section>}
-    {summary&&<details className="fold"><summary>转工作摘要</summary>
+    {summary&&<details className="fold reply-card"><summary><ChevronRight size={16} aria-hidden="true"/><span>转工作摘要</span></summary>
       <Suspense fallback={summary}><MessageBody pending content={summary}/></Suspense></details>}
   </div>;
 }
@@ -90,10 +90,13 @@ function Original({row,target}:{row:Turn;target:string}){
   });
 }
 
-export function ReplySource({title,count,summary,...source}:Source&{title:string;count:number;summary?:string}){
+export function ReplySource({title,count,summary,onRemove,...source}:Source&{title:string;count:number;summary?:string;onRemove:()=>void}){
   const [tab,setTab]=useState<typeof tabs[number]|null>(null),[turn,setTurn]=useState(0),[target,setTarget]=useState('');
-  return <div className="reply-context">来自 <MessageCircle size={14} aria-hidden="true"/> 聊天 · <span title={title}>{title}</span>
-    <button type="button" className="source-link" aria-haspopup="dialog" title="查看消息摘要和对话原文" onClick={()=>{setTurn(0);setTarget('');setTab('消息摘要');}}>{count} 条消息</button>
+  return <div className="reply-context"><span className="reply-chip">
+      <button type="button" className="reply-chip__open" aria-haspopup="dialog" title="查看消息摘要和对话原文" onClick={()=>{setTurn(0);setTarget('');setTab('消息摘要');}}>
+        <MessageCircle size={14} aria-hidden="true"/><span>{title}</span><small>{count} 条消息</small></button>
+      <button type="button" className="reply-chip__remove" aria-label="移除来源聊天" data-tooltip="移除来源聊天" onClick={onRemove}><X size={14} strokeWidth={1.75} aria-hidden="true"/></button>
+    </span>
     {tab&&<Drawer panel title={title} label="来源聊天" className="reply-history" bodyClassName="reply-history-body" closeLabel="关闭聊天记录" onClose={()=>setTab(null)}>
       <Read {...source}>{page=><><header className="reply-nav-row"><SegmentedControl options={tabs} value={tab} onChange={setTab} label="查看聊天记录" idPrefix="reply-source-"/>
       {tab===tabs[1]&&page.total>1&&<HistoryPager start={turn||page.total} end={turn||page.total} total={page.total} change={n=>{setTarget('');setTurn(n);}}/>}</header>

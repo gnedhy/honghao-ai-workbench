@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ArrowLeft, X } from "lucide-react";
 import { LibraryIcon } from './FileIcons';
 import { useExitTransition } from "./Interaction";
@@ -69,7 +70,7 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
     <header inert={closing} className={styles.drawerHeader} {...(sheet ? drag : {})}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" aria-label={backLabel} data-tooltip={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={18}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} data-tooltip={closeLabel} disabled={busy || closing} onClick={() => void close()}>{closeIcon ? <LibraryIcon name={closeIcon} size={18}/> : <X size={18}/>}</button></header>
     <div inert={closing} className={`${styles.drawerBody} ${bodyClassName}`}>{typeof children === "function" ? children(() => void close()) : children}</div>
   </>;
-  return <dialog ref={dialog} className={`${styles.drawer} ${styles.drawerDialog} ${panel ? "drawer-panel" : ""} ${docked ? "drawer-panel--docked" : ""} ${className} ${closing ? styles.closing : ""}`} data-sheet={sheet || undefined} aria-label={title}
+  const view = <dialog ref={dialog} className={`${styles.drawer} ${styles.drawerDialog} ${panel ? "drawer-panel" : ""} ${docked ? "drawer-panel--docked" : ""} ${className} ${closing ? styles.closing : ""}`} data-sheet={sheet || undefined} aria-label={title}
     onCancel={event => { event.preventDefault(); event.stopPropagation(); if (expanded) void toggleFullscreen(); else void close(); }}
     onKeyDown={docked ? event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); void close(); } } : undefined}
     onMouseDown={event => {
@@ -80,4 +81,6 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
     }}>
     {expandable ? <div>{content}</div> : content}
   </dialog>;
+  // 停靠的侧栏不进顶层，挂到 body 下，免得被带模糊或变换的祖先（如输入框）当成定位容器。
+  return docked ? createPortal(view, document.body) : view;
 }
