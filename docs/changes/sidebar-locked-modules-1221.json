@@ -13,8 +13,7 @@
     "src/components/HelpHint.tsx",
     "src/components/Tooltip.tsx",
     "src/chat/useChatWorkspace.ts",
-    "src/styles.css",
-    "src/components/changelog.json"
+    "src/styles.css"
   ],
   "consumers": [
     "src/workbenches/airesultsCases.tsx",
