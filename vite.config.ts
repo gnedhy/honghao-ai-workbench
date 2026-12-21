@@ -120,7 +120,7 @@ function changelogMergeTimes() {
     try {
       const log = execFileSync("git", ["log", "--first-parent", "--merges", "--format=%cI%x09%s", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
       for (const line of log.split("\n")) {
-        const match = /^(\S+)\tMerge pull request #(\d+)\b/.exec(line);
+        const match = line.match(/^(\S+)\tMerge pull request #(\d+)\b/);
         if (match && !merged.has(Number(match[2]))) merged.set(Number(match[2]), match[1]);
       }
     } catch { /* no git: groups keep no time */ }
