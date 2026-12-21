@@ -7,8 +7,7 @@
     "tasks"
   ],
   "files": [
-    "api/codex_runtime.py",
-    "package.json"
+    "api/codex_runtime.py"
   ],
   "consumers": [
     "src/components/SettingsDialog.tsx"
@@ -24,9 +23,16 @@
       "tests/test_native_collaboration.py::test_native_harness_retries_a_broken_answer[busy]",
       "tests/test_native_collaboration.py::test_native_agent_aggregates_via_flat_provider[complete]",
       "tests/test_personalization_runtime.py::test_native_proxy_routes_memory_usage_without_changing_reply[True-memories]",
-      "tests/test_answer_evidence.py::test_status_and_calls_distinguish_missing_records_from_unused_tools"
+      "tests/test_answer_evidence.py::test_status_and_calls_distinguish_missing_records_from_unused_tools",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
     ],
     "node": [],
-    "browser": []
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
   }
 }

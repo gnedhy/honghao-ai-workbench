@@ -22,9 +22,16 @@
     "api": [
       "tests/test_ai_runtime.py::test_large_context_storage_does_not_block_the_next_turn",
       "tests/test_ai_runtime.py::test_synthetic_compaction_waits_for_explicit_ui_release",
-      "tests/test_native_collaboration.py::test_native_chat_continues_after_provider_output_limit[True]"
+      "tests/test_native_collaboration.py::test_native_chat_continues_after_provider_output_limit[True]",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
     ],
     "node": [],
-    "browser": []
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
   }
 }

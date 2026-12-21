@@ -155,7 +155,7 @@
       "tests/test_postgres.py::test_connect_recovers_only_windows_buffer_exhaustion[port-number-is-not-error]",
       "tests/test_postgres.py::test_connect_recovers_only_windows_buffer_exhaustion[database-rejection]",
       "tests/test_ai_runtime.py::test_restart_reconciles_without_replaying_and_runtime_fault_is_local",
-      "tests/test_ai_runtime.py::test_large_context_storage_does_not_block_the_next_turn",
+      "tests/test_ai_runtime.py::test_context_storage_limit_blocks_without_deleting_records",
       "tests/test_ai_runtime.py::test_os_recovery_failure_keeps_uncertain_state_and_business_reads",
       "tests/test_ai_runtime.py::test_synthetic_compaction_waits_for_explicit_ui_release"
     ],
