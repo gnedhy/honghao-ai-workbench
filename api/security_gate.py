@@ -13,9 +13,9 @@ _CONFIG_SUFFIXES = {".json", ".toml", ".yaml", ".yml"}
 _BUILD_TEXT_SUFFIXES = {".css", ".html", ".map", ".svg", ".txt", ".xml"}
 _COMMAND_FILES = {"package.json", "pyproject.toml"}
 _EXCLUDED_PARTS = {".git", ".uv-cache", ".venv", "node_modules"}
-# 企业微信登录的四个入口在登录前访问：只返回是否启用、跳转授权页、给扫码面板参数、校验 state 后换取身份。
+# 企业微信网页授权登录的三个入口在登录前访问：只返回是否启用、跳转授权页、校验 state 后换取身份。
 _ALLOWED_PUBLIC_API_PATHS = {"/api/health", "/api/login", "/api/readiness",
-                             "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/qr", "/api/auth/wecom/callback"}
+                             "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback"}
 _GENERIC_SECRET_PATTERN = re.compile(
     r"['\"]?(?:api[_-]?key|access[_-]?token|secret|password)['\"]?\s*[:=]\s*['\"][^'\"]{8,}['\"]",
     re.IGNORECASE,

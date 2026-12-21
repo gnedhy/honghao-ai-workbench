@@ -169,12 +169,6 @@ export function fetchWecomLogin(signal?: AbortSignal): Promise<{ enabled: boolea
   return fetchJson('/api/auth/wecom/config', { signal });
 }
 
-export type WecomQrParams = { appid: string; agentid: string; redirect_uri: string; state: string };
-// 每次取都会换一个 state，并在 Cookie 里记下登录后要回到的页面。
-export function fetchWecomQr(next: string, signal?: AbortSignal): Promise<WecomQrParams> {
-  return fetchJson('/api/auth/wecom/qr?next=' + encodeURIComponent(next), { signal });
-}
-
 export function updateUserProfile(id: string, input: { display_name: string; membership?: import('./types').DepartmentMembership }): Promise<ManagedUser> {
   return fetchJson(`/api/users/${id}/profile`, workspaceJson('PATCH', input));
 }

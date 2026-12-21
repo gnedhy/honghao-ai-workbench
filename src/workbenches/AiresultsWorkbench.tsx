@@ -23,7 +23,8 @@ const WorkbenchHome = lazy(() => overviewChunk().then(module => ({default: modul
 const SubmitPage = lazy(() => submitChunk().then(module => ({default: module.SubmitPage})));
 // 入口一加载就同时拉数据和首页／概览的代码，不再等数据回来才串行下载页面代码
 void loadAir();
-if (new URLSearchParams(window.location.search).get("go") === "ai-results-submit") void submitChunk(); else void overviewChunk();
+const go = new URLSearchParams(window.location.search).get("go");
+void (go === "ai-results-submit" ? submitChunk() : go === "ai-results-cases" ? casesChunk() : overviewChunk());
 import "./airesults.css";
 
 type Props = {

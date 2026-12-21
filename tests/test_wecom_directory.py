@@ -114,28 +114,6 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
             done = wecom_login(member, fake, "xiao@hh", "/workbench/airesults?period=2026-12")
             assert done.status_code == 303 and done.headers["location"] == "/workbench/airesults?period=2026-12"
             assert member.get("/api/me").json()["id"] == legacy["id"]
-        with TestClient(create_app(settings)) as browser:
-            # 普通浏览器扫码登录：跳到企业微信 Web 登录页，回到同一个回调，登录后回到提报链接。
-            start = browser.get("/api/auth/wecom/start", params={"next": "/?go=ai-results-submit", "qr": "1"}, follow_redirects=False)
-            location = httpx.URL(start.headers["location"])
-            assert start.status_code == 302 and location.host == "login.work.weixin.qq.com" and location.path == "/wwlogin/sso/login"
-            assert dict(location.params) == {"login_type": "CorpApp", "appid": "corp", "agentid": "1000002",
-                                             "redirect_uri": "http://testserver/api/auth/wecom/callback", "state": location.params["state"]}
-            fake.codes["qr-xiao"] = {"userid": "xiao@hh"}
-            done = browser.get("/api/auth/wecom/callback", params={"code": "qr-xiao", "state": location.params["state"]}, follow_redirects=False)
-            assert done.status_code == 303 and done.headers["location"] == "/?go=ai-results-submit"
-            assert browser.get("/api/me").json()["id"] == legacy["id"]
-        with TestClient(create_app(settings)) as browser:
-            # 登录页内嵌的扫码面板：拿到企业 ID、应用 ID、回调和 state，扫码后同样回到提报链接。
-            qr = browser.get("/api/auth/wecom/qr", params={"next": "/?go=ai-results-submit"})
-            assert qr.status_code == 200 and qr.headers["cache-control"] == "no-store"
-            params = qr.json()
-            assert {k: v for k, v in params.items() if k != "state"} == {"appid": "corp", "agentid": "1000002", "redirect_uri": "http://testserver/api/auth/wecom/callback"}
-            assert params["state"].isalnum() and "app-secret" not in qr.text
-            fake.codes["panel-xiao"] = {"userid": "xiao@hh"}
-            done = browser.get("/api/auth/wecom/callback", params={"code": "panel-xiao", "state": params["state"]}, follow_redirects=False)
-            assert done.status_code == 303 and done.headers["location"] == "/?go=ai-results-submit"
-            assert browser.get("/api/me").json()["id"] == legacy["id"]
         with TestClient(create_app(settings)) as member:
             # 第一次进入的成员自动开通：只有姓名和部门，没有任何授权，也没有可用密码。
             done = wecom_login(member, fake, "zhang", "https://evil.example/x")
@@ -332,3 +310,10 @@ def test_config_validation():
     assert config.read_state(cookie, "other") is None and config.read_state(cookie[:-1] + "0", "abc") in (None, "/a?b=1")
     assert config.read_state(config.sign_state("/a", "abc", now=0), "abc") is None
     assert [wecom.safe_next(p) for p in ("//evil", "http://evil", "/api/logout", "/ok")] == ["/", "/", "/", "/ok"]
+
+
+def test_card_description_escapes_breaks_and_clamps():
+    assert wecom.card_description(" a<b>&c\n第二行 ") == "a&lt;b&gt;&amp;c<br>第二行"
+    long = wecom.card_description("字" * 600)
+    assert len(long) == wecom.CARD_TEXT_LIMIT and long.endswith("…")
+    assert len(wecom.card_description("<" * 300)) <= wecom.CARD_TEXT_LIMIT

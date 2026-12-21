@@ -41,7 +41,7 @@ try {
   browser = await chromium.launch({ headless: true });
   const origin = server.resolvedUrls.local[0];
 
-  async function run(name, username, check) {
+  async function run(name, username, check, go = 'ai-results-submit') {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     const page = await context.newPage(); page.setDefaultTimeout(20000);
     const errors = [], network = [], writes = []; let closing = false;
@@ -64,8 +64,8 @@ try {
       } catch (error) { if (!closing) errors.push(error.message); }
     });
     try {
-      // 提报链接和二维码用的就是这个参数。
-      await page.goto(origin + 'air-app?go=ai-results-submit');
+      // 提报链接和二维码用的就是这个参数；企业微信应用菜单的案例库入口用 ai-results-cases。
+      await page.goto(origin + 'air-app?go=' + go);
       await check({ page, get, user, writes });
       assert.deepEqual(errors, []);
       await page.screenshot({ path: `${output}/${name}.png`, fullPage: true });
@@ -155,6 +155,32 @@ try {
     await page.reload();
     await sidebarPage(page, '我的提报').waitFor();
     await sidebarPage(page, '提报管理').waitFor();
+  });
+
+  await run('cases-link-lands-on-case-library', 'air-member', async ({ page, writes }) => {
+    // 企业微信应用菜单「AI案例库」：直接落在案例库。
+    await sidebarPage(page, '案例库').waitFor();
+    assert.equal(await sidebarPage(page, '案例库').getAttribute('aria-current'), 'page');
+    assert.equal(await page.getByRole('heading', { name: 'AI成果申报表', exact: true }).count(), 0);
+    assert.deepEqual(writes, []);
+  }, 'ai-results-cases');
+
+  await run('reviewer-opens-wecom-invite-from-qr', 'air-reviewer', async ({ page, get, writes }) => {
+    // 提报二维码弹窗里的「发到企业微信」：隔离环境没配企业微信，能打开、选不了发送，不写入。
+    await sidebarPage(page, '提报管理').click();
+    await page.getByRole('button', { name: '提报二维码', exact: true }).click();
+    await page.getByRole('dialog', { name: '提报二维码', exact: true }).getByRole('button', { name: /发到企业微信/ }).click();
+    const invite = page.getByRole('dialog', { name: '发到企业微信', exact: true });
+    await invite.getByText('企业微信还没有配置，暂时不能发送。').waitFor();
+    const targets = await get(base + `/periods/${(await get(base + '/state')).period.id}/invite`);
+    assert.equal(targets.can_send, false);
+    assert.equal(await invite.getByRole('textbox').last().inputValue(), targets.message);
+    assert.ok(await invite.getByRole('button', { name: '发送', exact: true }).isDisabled());
+    await invite.getByRole('tab', { name: '全员', exact: true }).click();
+    assert.ok(await invite.getByRole('button', { name: '发给全员', exact: true }).isDisabled());
+    await invite.getByRole('button', { name: '返回提报二维码', exact: true }).click();
+    await page.getByRole('dialog', { name: '提报二维码', exact: true }).waitFor();
+    assert.deepEqual(writes, []);
   });
 
   await run('settings-lists-only-running-workbenches', 'test-admin', async ({ page }) => {

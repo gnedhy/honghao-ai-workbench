@@ -72,8 +72,11 @@ function loadUiFontSize(): UiFontSize {
   } catch { return 3; }
 }
 
-// 提报链接和二维码（?go=ai-results-submit）进入时直接落在 AI成果共享 的申报表。
-const airesultsLanding = new URLSearchParams(window.location.search).get("go") === "ai-results-submit";
+// 提报链接和二维码（?go=ai-results-submit）进入时直接落在 AI成果共享 的申报表；
+// 案例库链接（?go=ai-results-cases，企业微信应用菜单用）直接落在案例库。
+const airesultsGo = new URLSearchParams(window.location.search).get("go");
+const airesultsLanding = airesultsGo === "ai-results-submit";
+const airesultsEntry = airesultsLanding || airesultsGo === "ai-results-cases";
 
 function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
   const sessionCallbacks=useRef({onUserChanged,onSessionInvalid});
@@ -91,7 +94,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   }
   const {view:assistant,move:setAssistant,host:assistantHost,launcher:assistantLauncher}=useAssistantWindow();
   const resumeAssistant=useRef<AssistantView>('floating');
-  const [selectedSection, setSection] = useState<Section | null>(airesultsLanding ? "workbench" : null);
+  const [selectedSection, setSection] = useState<Section | null>(airesultsEntry ? "workbench" : null);
   const section = selectedSection ?? (enabledModules.chat ? "chat" : "workbench");
   const [fileLibraryOpen,setFileLibraryOpen]=useState(false);
   const [libraryView,setLibraryView]=useState<LibraryView>("original");
@@ -146,8 +149,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [workbenchStatuses, setWorkbenchStatuses] = useState<WorkbenchStatus[]>([]);
   const [workbenchRegistryState, setWorkbenchRegistryState] = useState<"loading" | "ready" | "error">("loading");
   const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>("airesults");
-  const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(airesultsLanding ? "airesults" : null);
-  const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsLanding ? "submit" : "overview");
+  const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(airesultsEntry ? "airesults" : null);
+  const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsLanding ? "submit" : airesultsEntry ? "cases" : "overview");
   const [knowledgeScope, setKnowledgeScope] = useState<"个人" | "公共">("个人");
   const knowledgeCopy = useStaticJson<typeof import("./components/knowledgeSidebar.json")>(section === "knowledge" ? new URL("./components/knowledgeSidebar.json?no-inline",import.meta.url).href : null);
   const [selectedKnowledgeTitle, setSelectedKnowledgeTitle] = useState(knowledgeItems[0].title);
@@ -191,7 +194,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     setOpenedWorkbenchId(id && visibleWorkbenchStatuses.some(item => item.id === id && item.mode === "active") ? id : null);
   });
   // 没有聊天权限、又只有一个可用工作台时，登录后直接打开它，侧栏展开它的页面；只在首次落地时做一次。
-  const landedWorkbench = useRef(airesultsLanding);
+  const landedWorkbench = useRef(airesultsEntry);
   useEffect(() => {
     if (landedWorkbench.current || moduleRegistryState !== "ready" || workbenchRegistryState !== "ready") return;
     landedWorkbench.current = true;

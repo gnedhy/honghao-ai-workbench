@@ -669,18 +669,22 @@ class AiResultsStore:
     def _link(self) -> str:
         return f"{self.wecom.config.public_url}/?go=ai-results-submit" if self.wecom else ""
 
-    def _notice(self, db, period: dict[str, Any], kind: str) -> tuple[list[str] | None, str]:
-        """一条期次通知发给谁、写什么；None 表示全员。"""
-        head = f"「AI成果共享」{period['label']}"
+    def _notice(self, db, period: dict[str, Any], kind: str) -> tuple[list[str] | None, dict[str, str]]:
+        """一条期次通知发给谁、卡片写什么；None 表示全员。"""
+        head = f"AI成果共享 · {period['label']}"
         if kind == "open":
-            return None, f"{head}开始征集，{_deadline(period)} 截止。\n提报入口：{self._link()}"
+            return None, {"title": f"{head}开始征集", "text": f"{_deadline(period)} 截止，点开直接进入申报表。", "url": self._link(), "button": "去提报"}
         condition = ("s.status='submitted'" if kind == "publish" else
                      "(s.status='draft' OR (SELECT count(*) FROM airesults_attachments a WHERE a.submission_id=s.id AND a.role<>'deck') < 2)")
         userids = [row[0] for row in db.execute("SELECT DISTINCT s.owner_wecom_userid FROM airesults_submissions s WHERE s.period_id=%s "
                                                 f"AND s.owner_wecom_userid IS NOT NULL AND {condition} ORDER BY 1", (period["id"],))]
         if kind == "publish":
-            return userids, f"{head}评审结果已发布，可以到 AI小组 的「AI成果共享」查看。\n{self.wecom.config.public_url}/"
-        return userids, f"{head}将于 {_deadline(period)} 截止。你还有没提交的草稿或附件不全的提报，请在截止前补充并提交。\n{self._link()}"
+            return userids, {"title": f"{head}评审结果已发布", "text": "可以到 AI小组 的「AI成果共享」查看。", "url": f"{self.wecom.config.public_url}/", "button": "查看"}
+        return userids, {"title": f"{head}即将截止", "text": f"将于 {_deadline(period)} 截止。你还有没提交的草稿或附件不全的提报，请在截止前补充并提交。",
+                         "url": self._link(), "button": "去补充"}
+
+    def _send(self, card: dict[str, str], **target: Any) -> list[str]:
+        return self.wecom.send_card(card["title"], card["text"], card["url"], button=card["button"], **target)
 
     def preview_store(self, attachment_id: str, *, pdf: bool = False) -> Path:
         """分享 PPT 转好的逐页预览存在这里；附件不可变，按附件 id 存一份。"""
@@ -714,10 +718,10 @@ class AiResultsStore:
                 with transaction(self.url) as db:
                     due = [(period["id"], kind, *self._notice(db, period, kind)) for period in self._periods(db, now) for kind in NOTICES
                            if period["notify"][kind] and not period["notify_sent"][kind] and _notice_due(period, kind, now)]
-                for period_id, kind, userids, content in due:
+                for period_id, kind, userids, card in due:
                     try:
                         if userids is None or userids:  # 没有要通知的人时也记为已处理，免得以后补发。
-                            self.wecom.send_text(userids, content)
+                            self._send(card, userids=userids)
                     except (WeComError, ValueError):
                         continue
                     with transaction(self.url, write=True) as db:
@@ -744,7 +748,7 @@ class AiResultsStore:
         for owner in owners.values():
             lines = "\n".join(f"《{item['name'] or '未命名'}》：{'、'.join(item['reasons'])}" for item in owner["items"])
             owner["message"] = (f"{owner['owner_name']}你好，「AI成果共享」{period['label']}将于 {_deadline(period)} 截止，你的提报还要补充：\n{lines}\n"
-                                f"请在截止前补充并提交。{self._link()}").strip()
+                                "请在截止前补充并提交。")
         return list(owners.values())
 
     def followups(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
@@ -772,7 +776,10 @@ class AiResultsStore:
             reason = "没有待跟进的提报" if owner is None else "" if owner["owner_wecom_userid"] else "账号没有绑定企业微信成员"
             if not reason:
                 try:
-                    if self.wecom.send_text([owner["owner_wecom_userid"]], message.strip() or owner["message"]):
+                    # 卡片自带入口，提醒内容里不再放链接；以前改过的内容里带着链接的去掉。
+                    text = message.replace(self._link(), "").strip() or owner["message"]
+                    card = {"title": f"AI成果共享 · {period['label']}提报待补充", "text": text, "url": self._link(), "button": "去补充"}
+                    if self._send(card, userids=[owner["owner_wecom_userid"]]):
                         reason = "企业微信没能送达，可能不在应用可见范围内"
                 except WeComError as error:
                     reason = str(error)
@@ -790,6 +797,68 @@ class AiResultsStore:
                                (period_id, owner_id, _text(_now()), user["id"]))
                 self._audit(db, "airesults.followup.reminded", user, "period", period_id)
         return {**self.followups(user, period_id), "sent": sent, "skipped": skipped}
+
+    # ---- 发提报邀请 ----
+
+    def _invite_message(self, period: dict[str, Any]) -> str:
+        return f"「AI成果共享」{period['label']}正在征集，{_deadline(period)} 截止。把你用 AI 做成的工具、方法和成果提报上来，点开直接进入申报表。"
+
+    def invite_targets(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
+        """发提报邀请时可选的收件人：通讯录里的部门（含下级部门的人数）和成员，另带默认的邀请内容。"""
+        self.require(user, 3)
+        with transaction(self.url) as db:
+            period = self._period(db, period_id)
+            listed = db.execute("SELECT id,name,parent_id,wecom_id FROM organization_departments WHERE wecom_id IS NOT NULL ORDER BY _order").fetchall()
+            members = db.execute("SELECT userid,name,department_ids,main_department_id FROM wecom_members ORDER BY _order").fetchall()
+        names = {key: (name, parent) for key, name, parent, _ in listed}
+        by_wecom = {wecom_id: key for key, _, _, wecom_id in listed}
+        counts: dict[str, int] = {}
+        for _, _, department_ids, _ in members:
+            within: set[str] = set()
+            for wecom_id in department_ids or []:
+                key = by_wecom.get(wecom_id)
+                while key in names and key not in within:
+                    within.add(key)
+                    key = names[key][1]
+            for key in within:
+                counts[key] = counts.get(key, 0) + 1
+        return {"can_send": self.wecom is not None and period["stage"] == "collecting", "message": self._invite_message(period),
+                "departments": [{"id": key, "name": name, "path": _path(names, key), "members": counts.get(key, 0)} for key, name, _, _ in listed],
+                "members": [{"userid": userid, "name": name, "department": _path(names, by_wecom.get(main))} for userid, name, _, main in members]}
+
+    def send_invite(self, user: dict[str, Any], period_id: str, *, everyone: bool, department_ids: list[str], userids: list[str], message: str) -> dict[str, Any]:
+        """用企业微信卡片把提报入口发给选中的部门和成员，或应用可见范围内的全员。"""
+        self.require(user, 3)
+        if self.wecom is None:
+            raise Closed("还没有配置企业微信，不能发提报邀请")
+        with transaction(self.url) as db:
+            period = self._period(db, period_id)
+            if period["stage"] != "collecting":
+                raise Closed("本期不在征集中，不能发提报邀请")
+            departments = dict(db.execute("SELECT id,wecom_id FROM organization_departments WHERE wecom_id IS NOT NULL AND id = ANY(%s)", (department_ids,)).fetchall())
+            members = dict(db.execute("SELECT userid,name FROM wecom_members WHERE userid = ANY(%s)", (userids,)).fetchall())
+            department_names = dict(db.execute("SELECT wecom_id,name FROM organization_departments WHERE id = ANY(%s)", (department_ids,)).fetchall())
+        if not everyone:
+            if set(department_ids) - set(departments) or set(userids) - set(members):
+                raise ValueError("有收件人已不在通讯录里，请重新选择")
+            if not departments and not members:
+                raise ValueError("请选择收件人")
+        card = {"title": f"AI成果共享 · {period['label']}提报", "text": message.replace(self._link(), "").strip() or self._invite_message(period),
+                "url": self._link(), "button": "去提报"}
+        target = {} if everyone else {"userids": [value for value in userids if value in members],
+                                      "departments": [departments[key] for key in department_ids if key in departments]}
+        try:
+            invalid = self._send(card, **target)
+        except WeComError as error:
+            raise Closed(str(error)) from error
+        except ValueError as error:
+            raise Closed("企业微信应用 AgentId 配置不对") from error
+        with transaction(self.url, write=True) as db:
+            self._audit(db, "airesults.invite.sent", user, "period", period_id)
+        undelivered = [department_names.get(int(value.removeprefix("party:")), value) if value.startswith("party:") else members.get(value, value)
+                       for value in invalid]
+        return {"everyone": everyone, "departments": 0 if everyone else len(target["departments"]),
+                "members": 0 if everyone else len(target["userids"]), "undelivered": undelivered}
 
     def coverage(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
         """部门覆盖：通讯录里各中心下的部门，本期有没有提报；另带已提交提报的类型分布。"""
@@ -1228,6 +1297,13 @@ class RemindBody(BaseModel):
     items: list[RemindItem] = Field(min_length=1, max_length=300)
 
 
+class InviteBody(BaseModel):
+    everyone: bool = False
+    department_ids: list[str] = Field(default_factory=list, max_length=500)
+    userids: list[str] = Field(default_factory=list, max_length=5000)
+    message: str = Field(default="", max_length=600)
+
+
 def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
     router = APIRouter(prefix="/api/workbenches/airesults", tags=["airesults"])
 
@@ -1300,6 +1376,15 @@ def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
     @router.post("/periods/{period_id}/followups/remind")
     def remind_followups(request: Request, period_id: str, body: RemindBody):
         return run(store.remind_followups, actor(request), period_id, [item.model_dump() for item in body.items])
+
+    @router.get("/periods/{period_id}/invite")
+    def invite_targets(request: Request, period_id: str):
+        return run(store.invite_targets, actor(request), period_id)
+
+    @router.post("/periods/{period_id}/invite")
+    def send_invite(request: Request, period_id: str, body: InviteBody):
+        return run(store.send_invite, actor(request), period_id, everyone=body.everyone, department_ids=body.department_ids,
+                   userids=body.userids, message=body.message)
 
     @router.get("/periods/{period_id}/coverage")
     def coverage(request: Request, period_id: str):

@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import html
 import json
 import os
 import re
@@ -31,8 +32,6 @@ from api.postgres import transaction
 
 API_BASE = "https://qyapi.weixin.qq.com"
 AUTHORIZE_URL = "https://open.weixin.qq.com/connect/oauth2/authorize"
-# 企业微信 Web 登录（扫码），给电脑或手机上的普通浏览器用；回调和换取身份与网页授权相同。
-QR_LOGIN_URL = "https://login.work.weixin.qq.com/wwlogin/sso/login"
 STATE_TTL_SECONDS = 10 * 60
 STATE_COOKIE_NAME = "honghao_wecom_state"
 AUTO_SYNC_AFTER = timedelta(hours=24)
@@ -44,6 +43,22 @@ CONFIRM_DISABLE_RATIO = 0.2
 TRANSPORT: httpx.BaseTransport | None = None
 
 _TOKEN_EXPIRED = {40014, 42001}
+# 文本卡片：标题最多 128 字、描述最多 512 字（含换行标签），超出时企业微信自己截断；这里先收好，截断处补省略号。
+CARD_TITLE_LIMIT = 128
+CARD_TEXT_LIMIT = 512
+
+
+def card_description(text: str) -> str:
+    """把纯文本转成卡片描述：转义 HTML，换行改成 <br>，超长时从尾部截掉并补「…」。"""
+    def render(value: str) -> str:
+        return "<br>".join(html.escape(line, quote=False) for line in value.strip().split("\n"))
+
+    value = text.strip()
+    rendered = render(value)
+    while len(rendered) > CARD_TEXT_LIMIT and value:
+        value = value[:-max(1, len(rendered) - CARD_TEXT_LIMIT)].rstrip()
+        rendered = render(value + "…")
+    return rendered
 
 
 class WeComError(Exception):
@@ -102,11 +117,6 @@ class WeComConfig:
         """一律静默授权，只换成员 userid，不取头像等个人信息。"""
         return (f"{AUTHORIZE_URL}?appid={quote(self.corp_id, safe='')}&redirect_uri={quote(self.callback_url, safe='')}"
                 f"&response_type=code&scope=snsapi_base&state={quote(state, safe='')}&agentid={quote(self.agent_id, safe='')}#wechat_redirect")
-
-    def qr_login_url(self, state: str) -> str:
-        """普通浏览器里用企业微信扫码登录；回到同一个回调地址。"""
-        return (f"{QR_LOGIN_URL}?login_type=CorpApp&appid={quote(self.corp_id, safe='')}&agentid={quote(self.agent_id, safe='')}"
-                f"&redirect_uri={quote(self.callback_url, safe='')}&state={quote(state, safe='')}")
 
     def _state_key(self) -> bytes:
         return hashlib.sha256(b"honghao-wecom-state:" + self.secret.encode("utf-8")).digest()
@@ -185,15 +195,25 @@ class WeComClient:
         userid = data.get("userid") or data.get("UserId")
         return str(userid) if userid else None
 
-    def send_text(self, userids: list[str] | None, content: str) -> list[str]:
-        """发应用文本消息；userids 为 None 时发给应用可见范围内的全员。返回企业微信没能送达的 userid。"""
+    def send_card(self, title: str, text: str, url: str, *, button: str = "详情", userids: list[str] | None = None,
+                  departments: list[int] | None = None) -> list[str]:
+        """发应用文本卡片消息，点开后在企业微信里打开 url（应用内免登录）。
+
+        userids 和 departments 都为 None 时发给应用可见范围内的全员。返回企业微信没能送达的成员 userid 和部门（"party:<id>"）。
+        """
+        users, parties = list(userids or []), [str(value) for value in departments or []]
+        # 官方每次最多 1000 个成员、100 个部门；超出时分几次发。
+        rounds = max(-(-len(users) // 1000), -(-len(parties) // 100)) if userids is not None or departments is not None else 1
         invalid: list[str] = []
-        batches = [None] if userids is None else [userids[start:start + 1000] for start in range(0, len(userids), 1000)]
-        for batch in batches:
+        for index in range(rounds):
+            batch_users, batch_parties = users[index * 1000:(index + 1) * 1000], parties[index * 100:(index + 1) * 100]
+            target = ({"touser": "@all"} if userids is None and departments is None else
+                      {key: "|".join(values) for key, values in (("touser", batch_users), ("toparty", batch_parties)) if values})
             data = self.call("POST", "/cgi-bin/message/send", body={
-                "touser": "@all" if batch is None else "|".join(batch), "msgtype": "text",
-                "agentid": int(self.config.agent_id), "text": {"content": content}})
+                **target, "msgtype": "textcard", "agentid": int(self.config.agent_id),
+                "textcard": {"title": title[:CARD_TITLE_LIMIT], "description": card_description(text), "url": url, "btntxt": button[:4]}})
             invalid += [value for value in str(data.get("invaliduser") or "").split("|") if value]
+            invalid += ["party:" + value for value in str(data.get("invalidparty") or "").split("|") if value]
         return invalid
 
     def member(self, userid: str) -> dict[str, Any]:
