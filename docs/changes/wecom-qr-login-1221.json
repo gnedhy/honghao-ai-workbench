@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "普通浏览器（电脑或手机）里的登录页直接内嵌企业微信官方 Web 登录面板（@wecom/jssdk createWWLoginPanel），扫码后按企业微信成员身份登录，回到原地址，提报链接扫码后直接落在申报表。新增 GET /api/auth/wecom/qr 发面板参数和一次性 state；/api/auth/wecom/start 支持 qr=1 作为面板加载失败时的整页跳转。账号密码登录收到卡片底部，供本地管理员应急。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "api/main.py",
+    "api/wecom.py",
+    "src/api.ts",
+    "src/screens/LoginScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/screens/LoginScreen.tsx"
+  ],
+  "permissions": "/api/auth/wecom/qr 在登录前访问，只返回企业 ID、应用 AgentId、回调地址和随机 state，不返回 Secret；已加入免登录白名单。登录后得到的账号和授权与企业微信内免登录完全一致，不新增任何权限。",
+  "data": "不改数据结构，不新增表或字段。state 与登录后去向仍存在签名 Cookie 里，10 分钟有效。",
+  "lifecycle": "打开登录页时取一次面板参数，之后每 9 分钟换一张二维码；扫码成功后整页跳到原有回调，写会话 Cookie 后回到原地址。",
+  "exits": "没配置企业微信时登录页仍是账号密码表单。面板加载失败时显示企业微信错误码和「打开企业微信登录页」链接；回调校验失败沿用原有的登录报错提示。",
+  "compatibility": "企业微信内的静默授权流程不变。企业微信后台需在应用的「企业微信授权登录」里设置与 HONGHAO_PUBLIC_URL 相同的授权回调域。新增前端依赖 @wecom/jssdk 2.4.4，登录页按需加载。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_wecom_directory.py::test_sync_binding_login_and_departure",
+      "tests/test_wecom_directory.py::test_unconfigured_keeps_manual_directory_and_retain_only",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "actual-login-logout-clears-session-draft",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
