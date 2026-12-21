@@ -157,6 +157,24 @@ try {
     await sidebarPage(page, '提报管理').waitFor();
   });
 
+  await run('reviewer-opens-wecom-invite-from-qr', 'air-reviewer', async ({ page, get, writes }) => {
+    // 提报二维码弹窗里的「发到企业微信」：隔离环境没配企业微信，能打开、选不了发送，不写入。
+    await sidebarPage(page, '提报管理').click();
+    await page.getByRole('button', { name: '提报二维码', exact: true }).click();
+    await page.getByRole('dialog', { name: '提报二维码', exact: true }).getByRole('button', { name: /发到企业微信/ }).click();
+    const invite = page.getByRole('dialog', { name: '发到企业微信', exact: true });
+    await invite.getByText('企业微信还没有配置，暂时不能发送。').waitFor();
+    const targets = await get(base + `/periods/${(await get(base + '/state')).period.id}/invite`);
+    assert.equal(targets.can_send, false);
+    assert.equal(await invite.getByRole('textbox').last().inputValue(), targets.message);
+    assert.ok(await invite.getByRole('button', { name: '发送', exact: true }).isDisabled());
+    await invite.getByRole('tab', { name: '全员', exact: true }).click();
+    assert.ok(await invite.getByRole('button', { name: '发给全员', exact: true }).isDisabled());
+    await invite.getByRole('button', { name: '返回提报二维码', exact: true }).click();
+    await page.getByRole('dialog', { name: '提报二维码', exact: true }).waitFor();
+    assert.deepEqual(writes, []);
+  });
+
   await run('settings-lists-only-running-workbenches', 'test-admin', async ({ page }) => {
     // 已暂停的工作台关闭时不在设置里列出，AI成果共享照常可开关。
     await page.locator('.air-root').first().waitFor();

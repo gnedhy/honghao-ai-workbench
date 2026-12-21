@@ -332,3 +332,10 @@ def test_config_validation():
     assert config.read_state(cookie, "other") is None and config.read_state(cookie[:-1] + "0", "abc") in (None, "/a?b=1")
     assert config.read_state(config.sign_state("/a", "abc", now=0), "abc") is None
     assert [wecom.safe_next(p) for p in ("//evil", "http://evil", "/api/logout", "/ok")] == ["/", "/", "/", "/ok"]
+
+
+def test_card_description_escapes_breaks_and_clamps():
+    assert wecom.card_description(" a<b>&c\n第二行 ") == "a&lt;b&gt;&amp;c<br>第二行"
+    long = wecom.card_description("字" * 600)
+    assert len(long) == wecom.CARD_TEXT_LIMIT and long.endswith("…")
+    assert len(wecom.card_description("<" * 300)) <= wecom.CARD_TEXT_LIMIT

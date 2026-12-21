@@ -170,7 +170,7 @@ export function FollowDrawer({period,data,onData,onClose,onFocus}:{period:AirPer
      <span className="air-follow__why">{item.reasons.map(x=><span key={x} className={'air-status'+(x===data.reasons[0]?'':' air-status--warn')}>{x}</span>)}</span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
     </button></li>)}</ul>
     {todo&&!why&&(editing===key
-     ?<textarea className="air-followp__msg" rows={5} maxLength={600} value={text} onChange={e=>setMsgs(v=>({...v,[key]:e.target.value}))} onBlur={()=>setEditing(null)} autoFocus aria-label={`给${p.owner_name}的提醒内容`}/>
+     ?<textarea className="air-followp__msg" rows={5} maxLength={512} value={text} onChange={e=>setMsgs(v=>({...v,[key]:e.target.value}))} onBlur={()=>setEditing(null)} autoFocus aria-label={`给${p.owner_name}的提醒内容`}/>
      :<button type="button" className="air-followp__preview" style={{whiteSpace:'pre-wrap',textAlign:'left'}} disabled={!data.can_remind} onClick={()=>setEditing(key)} title="点击修改提醒内容"><span>{text}</span><PenLine size={14} strokeWidth={1.75} aria-hidden="true"/></button>)}
    </section>;})}
   </div>
@@ -387,18 +387,85 @@ export function QrDialog({onClose}:{onClose:()=>void}){
  const link=location.origin+'/?go=ai-results-submit';
  const qr=useMemo(()=>{try{return {matrix:qrMatrix(link),error:''};}catch(e){return {matrix:null,error:errText(e)};}},[link]);
  const [copied,setCopied]=useState('');
+ const [inviting,setInviting]=useState(false);
  const n=qr.matrix?.length??0;
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};addEventListener('keydown',k);return()=>removeEventListener('keydown',k);},[onClose]);
  const copy=async()=>{try{await navigator.clipboard.writeText(link);setCopied('已复制');}catch{setCopied('复制失败，请手动选中链接复制');}};
  const lines=['用企业微信扫码提报',...(period?[pName(period.id)+(period.stage==='collecting'||period.stage==='upcoming'?` · ${shortTime(period.closes_at)} 截止`:'')]:[])];
  const save=(poster:boolean)=>{if(qr.matrix)saveCanvas(qrCanvas(qr.matrix,poster?16:12,poster?{title:'AI 成果提报',lines}:undefined),poster?`AI成果提报海报${period?'-'+period.id:''}.png`:'AI成果提报二维码.png');};
+ if(inviting&&period)return <InviteDialog period={period} onBack={()=>setInviting(false)} onClose={onClose}/>;
  return <div className="air-modal-backdrop" onClick={onClose}><div className="air-modal" role="dialog" aria-modal="true" aria-label="提报二维码" onClick={e=>e.stopPropagation()}>
   <header><h2>提报二维码</h2><button type="button" className="icon-button" aria-label="关闭" onClick={onClose} autoFocus><X size={18} strokeWidth={1.75}/></button></header>
   {qr.matrix?<div className="air-qr"><svg viewBox={`-2 -2 ${n+4} ${n+4}`} role="img" aria-label="提报二维码" shapeRendering="crispEdges">{qr.matrix.map((row,y)=>row.map((on,x)=>on&&<rect key={y*n+x} x={x} y={y} width="1" height="1"/>))}</svg></div>:<Notice>{qr.error}</Notice>}
   <p className="air-qr__caption"><strong>AI 成果提报</strong>用企业微信扫码 · 长期有效</p>
   <p className="air-muted">二维码固定指向「当前期次」。征集中直接进入提报，截止后显示「本期提报已结束」和期次设置里填的提示。</p>
   <div className="air-copy"><span className="num" title={link}>{link}</span><button type="button" className="secondary-button air-small" onClick={()=>void copy()}>复制链接</button></div>
+  {period?.stage==='collecting'&&<button type="button" className="secondary-button air-invite-open" onClick={()=>setInviting(true)}><Send size={16} strokeWidth={1.75}/>发到企业微信<small>点开在企业微信里直接进入申报表</small></button>}
   <FormFooter status={<span className="air-muted" role="status">{copied||'海报带当前期次和截止时间'}</span>}><button type="button" className="secondary-button" disabled={!qr.matrix} onClick={()=>save(false)}>下载 PNG</button><button type="button" className="primary-button" disabled={!qr.matrix} onClick={()=>save(true)}><Download size={16} strokeWidth={1.75}/>下载海报</button></FormFooter>
+ </div></div>;
+}
+
+/* ---------- 发到企业微信：选部门和成员，以应用卡片发出提报入口 ---------- */
+type InviteDept={id:string;name:string;path:string;members:number};
+type InviteMember={userid:string;name:string;department:string};
+type InviteTargets={can_send:boolean;message:string;departments:InviteDept[];members:InviteMember[]};
+type InviteResult={everyone:boolean;departments:number;members:number;undelivered:string[]};
+type Pick={key:string;kind:'dept'|'member';id:string;name:string;meta:string;size:number};
+const INVITE_MODES=['pick','all'] as const;
+function InviteDialog({period,onBack,onClose}:{period:AirPeriod;onBack:()=>void;onClose:()=>void}){
+ const targets=useLoad<InviteTargets>(`/periods/${period.id}/invite`);
+ const [mode,setMode]=useState<typeof INVITE_MODES[number]>('pick');
+ const [query,setQuery]=useState('');
+ const [picked,setPicked]=useState<Pick[]>([]);
+ const [message,setMessage]=useState<string|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [result,setResult]=useState<InviteResult|null>(null);
+ useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};addEventListener('keydown',k);return()=>removeEventListener('keydown',k);},[onClose]);
+ const data=targets.data;
+ const options=useMemo<Pick[]>(()=>data?[
+  ...data.departments.map(d=>({key:'d:'+d.id,kind:'dept' as const,id:d.id,name:d.name,meta:d.path,size:d.members})),
+  ...data.members.map(m=>({key:'m:'+m.userid,kind:'member' as const,id:m.userid,name:m.name,meta:m.department,size:1}))]:[],[data]);
+ const q=query.trim().toLowerCase();
+ const found=q?options.filter(o=>o.name.toLowerCase().includes(q)||o.meta.toLowerCase().includes(q)).slice(0,40):[];
+ const has=(o:Pick)=>picked.some(p=>p.key===o.key);
+ const toggle=(o:Pick)=>{setResult(null);setPicked(v=>v.some(p=>p.key===o.key)?v.filter(p=>p.key!==o.key):[...v,o]);};
+ const text=message??data?.message??'';
+ const pickedDepts=picked.filter(p=>p.kind==='dept').length,pickedPeople=picked.length-pickedDepts;
+ const ready=!!data?.can_send&&!busy&&(mode==='all'||picked.length>0);
+ const send=async()=>{
+  if(!ready)return;
+  setBusy(true);setError('');setResult(null);
+  try{
+   const res=await airWrite<InviteResult>('POST',`/periods/${period.id}/invite`,{everyone:mode==='all',message:text.trim(),
+    department_ids:mode==='all'?[]:picked.filter(p=>p.kind==='dept').map(p=>p.id),userids:mode==='all'?[]:picked.filter(p=>p.kind==='member').map(p=>p.id)});
+   setResult(res);if(!res.everyone)setPicked([]);
+  }catch(e){setError(errText(e));}
+  finally{setBusy(false);}
+ };
+ const sentText=result&&(result.everyone?'已发给全员':`已发给 ${[result.members&&`${result.members} 人`,result.departments&&`${result.departments} 个部门`].filter(Boolean).join('、')}`);
+ return <div className="air-modal-backdrop" onClick={onClose}><div className="air-modal air-invite" role="dialog" aria-modal="true" aria-label="发到企业微信" onClick={e=>e.stopPropagation()}>
+  <header><span className="air-invite__title"><button type="button" className="icon-button" aria-label="返回提报二维码" onClick={onBack}><ChevronLeft size={18} strokeWidth={1.75}/></button><h2>发到企业微信</h2></span>
+   <button type="button" className="icon-button" aria-label="关闭" onClick={onClose}><X size={18} strokeWidth={1.75}/></button></header>
+  {targets.error&&<Notice>{targets.error}</Notice>}
+  {data&&!data.can_send&&<Notice>企业微信还没有配置，暂时不能发送。</Notice>}
+  {error&&<Notice>{error}</Notice>}
+  <p className="air-muted">以「AI小组」应用的卡片发出，点开在企业微信里直接进入 {pName(period.id)} 的申报表，不用再登录。</p>
+  <SegmentedControl value={mode} options={INVITE_MODES} onChange={v=>{setMode(v);setResult(null);}} label="收件人" renderOption={v=>v==='pick'?'指定人员和部门':'全员'}/>
+  {mode==='pick'?<div className="air-invite__pick">
+   <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索姓名或部门" aria-label="搜索收件人" autoFocus/></label>
+   {picked.length>0&&<div className="air-invite__chips">{picked.map(p=><span key={p.key} className="air-chip">{p.name}{p.kind==='dept'&&<small className="num">{p.size} 人</small>}<button type="button" aria-label={`移除${p.name}`} onClick={()=>toggle(p)}><X size={14} strokeWidth={1.75}/></button></span>)}</div>}
+   {q?<ul className="air-invite__list" aria-label="搜索结果">{found.length?found.map(o=><li key={o.key}><button type="button" aria-pressed={has(o)} className={has(o)?'is-on':''} onClick={()=>toggle(o)}>
+     <span className="air-invite__main"><strong>{o.name}</strong><small>{o.kind==='dept'?<>部门 · <span className="num">{o.size}</span> 人{o.meta!==o.name&&` · ${o.meta}`}</>:o.meta||'未分部门'}</small></span>
+     {has(o)&&<Check size={16} strokeWidth={1.75} aria-hidden="true"/>}</button></li>):<li><EmptyState icon={Search} title="没有找到对应的人或部门" inline/></li>}</ul>
+    :!picked.length&&<p className="air-field__hint">搜姓名选人，或搜部门名发给整个部门（含下级部门）。</p>}
+  </div>:<p className="air-field__hint"><span className="air-status air-status--warn">全员</span> 应用可见范围内的所有人都会收到，发出后不能撤回。</p>}
+  <label className="air-field"><span className="air-field__label">卡片内容</span>
+   <textarea rows={3} maxLength={512} value={text} disabled={!data} onChange={e=>{setMessage(e.target.value);setResult(null);}}/></label>
+  <FormFooter status={<span className={'air-muted'+(result?.undelivered.length?' air-invite__warn':'')} role="status">{busy?'正在发送…':result?(result.undelivered.length?`${sentText}，其中没送达：${result.undelivered.join('、')}`:`${sentText}`):mode==='pick'&&picked.length?<>已选 {[pickedDepts&&<><span className="num">{pickedDepts}</span> 个部门</>,pickedPeople&&<><span className="num">{pickedPeople}</span> 人</>].filter(Boolean).map((x,i)=><span key={i}>{i?'、':''}{x}</span>)}</>:''}</span>}>
+   <button type="button" className="secondary-button" onClick={onBack}>返回</button>
+   <button type="button" className="primary-button" disabled={!ready} onClick={()=>void send()}><Send size={16} strokeWidth={1.75}/>{mode==='all'?'发给全员':'发送'}</button>
+  </FormFooter>
  </div></div>;
 }
 

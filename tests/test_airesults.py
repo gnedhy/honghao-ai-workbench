@@ -270,14 +270,21 @@ class FakeMessages(FakeWeCom):
                              {"id": 6, "name": "财务部", "parentid": 4, "order": 50}]
         self.users["li"] = {"userid": "li", "name": "李盈", "department": [5], "main_department": 5, "status": 1}
         self.sent = []
+        self.cards = []
 
     def __call__(self, request):
         if request.url.path == "/cgi-bin/message/send" and not self.error:
             body = json.loads(request.content)
             assert request.method == "POST" and request.url.params["access_token"] == "token"
-            assert (body["msgtype"], body["agentid"]) == ("text", 1000002)
-            self.sent.append((body["touser"], body["text"]["content"]))
-            return httpx.Response(200, json={"errcode": 0, "invaliduser": ""})
+            assert (body["msgtype"], body["agentid"]) == ("textcard", 1000002)
+            card = body["textcard"]
+            self.cards.append(card)
+            target = body.get("touser") or "party:" + body["toparty"]
+            if body.get("touser") and body.get("toparty"):
+                target = body["touser"] + "+party:" + body["toparty"]
+            self.sent.append((target, card["description"]))
+            missing = [value for value in body.get("touser", "").split("|") if value and value != "@all" and value not in self.users]
+            return httpx.Response(200, json={"errcode": 0, "invaliduser": "|".join(missing), "invalidparty": ""})
         return super().__call__(request)
 
 
@@ -367,7 +374,9 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         # 期次一开放就通知全员，只发一次。
         period = admin.post(f"{BASE}/periods").json()
         assert period["notify_sent"] == {"open": None, "remind": None, "publish": None}
-        assert fake.sent == [("@all", "「AI成果共享」12 月期开始征集，12 月 20 日 23:59 截止。\n提报入口：http://testserver/?go=ai-results-submit")]
+        assert fake.sent == [("@all", "12 月 20 日 23:59 截止，点开直接进入申报表。")]
+        assert fake.cards[0] == {"title": "AI成果共享 · 12 月期开始征集", "description": "12 月 20 日 23:59 截止，点开直接进入申报表。",
+                                 "url": "http://testserver/?go=ai-results-submit", "btntxt": "去提报"}
         store.send_due_notifications()
         assert len(fake.sent) == 1 and admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["open"] == "2026-12-10T02:00:00+00:00"
 
@@ -404,10 +413,35 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         fake.error = None
         done = admin.post(remind, json={"items": [{"owner_user_id": ids["xiao@hh"], "message": "记得交"}, {"owner_user_id": ids["zhang"]},
                                                   {"owner_user_id": ids["liang"]}, {"owner_user_id": ids["li"]}]}).json()
-        assert done["sent"] == [ids["xiao@hh"], ids["zhang"]] and fake.sent[1] == ("xiao@hh", "记得交") and fake.sent[2] == ("zhang", owners["张晓英"]["message"])
+        assert done["sent"] == [ids["xiao@hh"], ids["zhang"]] and fake.sent[1] == ("xiao@hh", "记得交")
+        # 卡片自带入口：提醒内容不再带链接，换行转成 <br>。
+        assert "http" not in owners["张晓英"]["message"] and fake.sent[2] == ("zhang", owners["张晓英"]["message"].replace("\n", "<br>"))
+        assert fake.cards[2]["title"] == "AI成果共享 · 12 月期提报待补充" and fake.cards[2]["url"].endswith("/?go=ai-results-submit")
         assert [(item["owner_user_id"], item["reason"]) for item in done["skipped"]] == [(ids["liang"], "账号没有绑定企业微信成员"), (ids["li"], "没有待跟进的提报")]
         assert {owner["owner_name"]: owner["reminded_at"] for owner in done["owners"]} == {"肖聪": "2026-12-10T02:00:00+00:00", "张晓英": "2026-12-10T02:00:00+00:00", "梁秋敏": None}
         assert any(row["action"] == "airesults.followup.reminded" for row in admin.get("/api/admin/audit-events").json())
+
+        # 提报邀请：可选通讯录里的部门（人数含下级部门）和成员；按选中的人和部门发卡片，或发给全员。
+        invite = f"{BASE}/periods/2026-12/invite"
+        assert li.get(invite).status_code == 403 and li.post(invite, json={"everyone": True}).status_code == 403
+        targets = admin.get(invite).json()
+        assert targets["can_send"] and "12 月 20 日 23:59 截止" in targets["message"]
+        departments = {item["name"]: item for item in targets["departments"]}
+        assert (departments["研发部"]["members"], departments["研发部"]["path"], departments["宏昊化工"]["members"]) == (2, "宏昊化工 / 研发部", 4)
+        assert {item["userid"]: item["department"] for item in targets["members"]}["xiao@hh"] == "宏昊化工 / 研发部 / 配方组"
+        assert admin.post(invite, json={}).status_code == 422 and admin.post(invite, json={"userids": ["nobody"]}).status_code == 422
+        before = len(fake.sent)
+        sent = admin.post(invite, json={"userids": ["deng", "xiao@hh"], "department_ids": [departments["财务部"]["id"]],
+                                        "message": "请大家提报 <AI> 成果\nhttp://testserver/?go=ai-results-submit"}).json()
+        assert (sent["members"], sent["departments"], sent["undelivered"]) == (2, 1, [])
+        assert fake.sent[before] == ("deng|xiao@hh+party:6", "请大家提报 &lt;AI&gt; 成果")
+        assert fake.cards[before]["title"] == "AI成果共享 · 12 月期提报" and fake.cards[before]["btntxt"] == "去提报"
+        assert admin.post(invite, json={"everyone": True}).json()["everyone"] and fake.sent[-1] == ("@all", targets["message"])
+        assert any(row["action"] == "airesults.invite.sent" for row in admin.get("/api/admin/audit-events").json())
+        fake.error = 60020
+        assert "可信 IP" in admin.post(invite, json={"everyone": True}).json()["detail"]
+        fake.error = None
+        sent_count = len(fake.sent)
 
         # 部门覆盖：中心下的部门按提报里的部门路径对上；直接挂在中心下和没有部门的不计入。
         assert li.get(f"{BASE}/periods/2026-12/coverage").status_code == 403
@@ -427,14 +461,14 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         # 截止前提醒：截止前 3 天 9:00 发给有草稿或附件不全的人；发送失败下次再试。
         clock["now"] = datetime(2026, 12, 17, 0, 59, tzinfo=UTC)
         store.send_due_notifications()
-        assert len(fake.sent) == 3
+        assert len(fake.sent) == sent_count
         clock["now"] = datetime(2026, 12, 17, 1, 0, tzinfo=UTC)
         fake.error = 60020
         store.send_due_notifications()
-        assert len(fake.sent) == 3 and admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["remind"] is None
+        assert len(fake.sent) == sent_count and admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["remind"] is None
         fake.error = None
         store.send_due_notifications(), store.send_due_notifications()
-        assert len(fake.sent) == 4 and fake.sent[3][0] == "xiao@hh" and "12 月 20 日 23:59 截止" in fake.sent[3][1]
+        assert len(fake.sent) == sent_count + 1 and fake.sent[-1][0] == "xiao@hh" and "12 月 20 日 23:59 截止" in fake.sent[-1][1]
 
         # 发布后通知本期已提交的提报人。
         clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
@@ -443,10 +477,12 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         with postgres.transaction(settings.database_url, write=True) as db:
             db.execute("INSERT INTO airesults_results (submission_id,main_kind,updated_at) VALUES (%s,'skill','x')", (short["id"],))
         assert admin.post(f"{BASE}/periods/2026-12/publish").json()["stage"] == "published"
-        assert len(fake.sent) == 5 and fake.sent[4][0] == "li|zhang" and "评审结果已发布" in fake.sent[4][1]
+        assert len(fake.sent) == sent_count + 2 and fake.sent[-1][0] == "li|zhang" and fake.cards[-1]["title"] == "AI成果共享 · 12 月期评审结果已发布"
         assert admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["publish"] == "2026-12-20T16:00:00+00:00"
         store.send_due_notifications()
-        assert len(fake.sent) == 5
+        assert len(fake.sent) == sent_count + 2
+        # 发布后不能再发提报邀请。
+        assert admin.post(invite, json={"everyone": True}).status_code == 409
         assert airesults.AiResultsStore(settings.database_url, settings.data_dir).send_due_notifications() is None
         for client in (xiao, zhang, li, liang):
             client.close()

@@ -2357,3 +2357,24 @@ main.app-main { scrollbar-gutter: stable; }
   .air-mgr-page > .air-toolbar:first-child > .air-mgr-more { margin-left: auto; }
   .air-mgr-page > .air-toolbar:first-child > .air-status, .air-mgr-page > .air-toolbar:first-child > .air-status .num { font: var(--type-caption); }
 }
+
+/* ---------- 发到企业微信（提报二维码弹窗内） ---------- */
+.air-invite-open { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; }
+.air-invite-open small { font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.air-modal.air-invite { width: min(480px, 100%); max-height: calc(100dvh - var(--space-8)); overflow-y: auto; }
+.air-invite__title { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: calc(var(--space-2) * -1); }
+.air-invite__pick { display: grid; gap: var(--space-2); }
+.air-invite__pick .air-search { width: 100%; box-sizing: border-box; }
+.air-invite__chips { display: flex; flex-wrap: wrap; gap: var(--space-1_5); }
+.air-invite__chips .air-chip { background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface)); }
+.air-invite__chips .air-chip small { font: var(--type-mono-sm); font-variant-numeric: tabular-nums; color: rgb(var(--c-on-surface-variant)); }
+.air-invite__list { margin: 0; padding: 0; list-style: none; max-height: 240px; overflow-y: auto; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); }
+.air-invite__list li + li { border-top: 1px solid rgb(var(--c-outline-variant) / .6); }
+.air-invite__list li > .ui-empty-state { padding: var(--space-2) var(--space-3); }
+.air-invite__list button { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2) var(--space-3); border: 0; background: none; text-align: left; cursor: pointer; color: rgb(var(--c-on-surface)); }
+.air-invite__list button:hover, .air-invite__list button:focus-visible { background: rgb(var(--c-surface-container-low)); }
+.air-invite__list button.is-on { background: rgb(var(--c-surface-container)); }
+.air-invite__main { display: grid; flex: 1; min-width: 0; }
+.air-invite__main strong { font: var(--type-label-md); }
+.air-invite__main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.air-invite__warn { color: rgb(var(--c-on-warning-container)); }
