@@ -108,7 +108,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
     }finally{acceptOperation.current=false;setAcceptBusy(false);}
   };
   const retryRequest=useRef<{messageId:string;key:string}|null>(null);const retryBusy=useRef(false);
-  const inputs=messages.filter(message=>message.role!=='assistant'&&message.role!=='tool'&&!message.run_id);
+  const inputs=messages.filter(message=>message.role!=='assistant'&&message.role!=='tool'&&!message.run_id&&message.accepted!==false);
   const latestInput=inputs.at(-1);
   const input=inputs.find(message=>message.id===workspace.active?.input_message_id)??inputs.find(message=>message.id===selectedInput)??latestInput;
   const inputIndex=messages.findIndex(message=>message.id===input?.id);
@@ -443,13 +443,13 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
         </div>;})}
         {eligible&&execution.run?.goal&&<p className="conversation-state" role="status">目标：{({active:'进行中',complete:'已完成',paused:'已暂停',blocked:'等待处理',budgetLimited:'已达目标 Token 上限',usageLimited:'达到用量限制'} as Record<string,string>)[execution.run.goal.status]??'已停止'}</p>}
         {tasksEnabled&&inputAllowed&&eligible&&execution.confirmed&&execution.run?.phase==='ended'&&input?.id===latestInput?.id&&((execution.run.execution_mode==='plan'&&execution.run.status==='completed'&&execution.run.plan)||(execution.run.execution_mode==='goal'&&execution.run.goal&&execution.run.goal.status!=='complete'))&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing||draft.unknown} onClick={()=>void continueRun()}>{execution.run.execution_mode==='plan'?'确认计划并执行':'继续目标'}</button></div>}
-        {!pendingLabel&&eligible&&(!hasReply||execution.run||execution.confirmed)&&<div className={`ai-run-state conversation-state${!execution.run&&execution.confirmed&&!changing&&!hasReply&&messagesState==='ready'?'':' sr-only'}`} aria-live="polite">
+        {!pendingLabel&&eligible&&(!hasReply||execution.run||execution.confirmed)&&<div className={`ai-run-state conversation-state${!execution.run&&execution.confirmed&&!changing&&messagesState==='ready'?'':' sr-only'}`} aria-live="polite">
           <span>{execution.run?.phase==='ended'?taskStatusLabel(execution.run.status):execution.active?execution.run?.stop_requested?'正在停止回复…':execution.run?.output?'正在回复…':'正在准备回复…':execution.confirmed?execution.ready?'消息已接受，回复尚未开始。':execution.availability:'正在读取回复状态…'}</span>
           {!execution.run&&execution.confirmed&&!changing&&messagesState==='ready'&&!execution.ready&&!execution.error&&reloadExecution}
         </div>}
         {eligible&&execution.confirmed&&!changing&&inputs.length>1&&((!execution.run&&execution.ready)||selectedInput!==null)&&<WorkbenchOptionMenu label="选择待执行消息" value={input?.id??''} options={inputs.map(row=>({value:row.id,label:messageText(row),disabled:changing}))} onSelect={setSelectedInput}/>}
         {execution.run?.phase==='ended'&&execution.run.status!=='completed'&&<p className="conversation-state">{execution.run.stop_reason==='output_limit'?'单次输出达到上限，本轮已停止。':execution.run.status==='stopped'?'回复已停止。':'本次回复未完成。'}{execution.run.output?'已生成的内容已保留。':'你的消息已保留。'}{task?'可以继续补充当前任务。':'可以继续发送消息。'}</p>}
-        {inputAllowed&&eligible&&execution.confirmed&&(failed||!execution.run&&execution.ready&&!changing&&!hasReply)&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing} aria-busy={retrying||execution.busy} onClick={failed?()=>void retry():execution.start}><RotateCw size={14}/>{retrying?'正在重试…':'重试'}</button></div>}
+        {inputAllowed&&eligible&&execution.confirmed&&(failed||!execution.run&&execution.ready&&!changing)&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing} aria-busy={retrying||execution.busy} onClick={failed?()=>void retry():execution.start}><RotateCw size={14}/>{retrying?'正在重试…':'重试'}</button></div>}
         {outgoing&&<div className="conversation-entry conversation-entry--user" aria-label="正在发送"><div className="chat-turn chat-turn--user"><p>{outgoing}</p></div></div>}
         {pendingLabel&&<div className="ai-run-state conversation-state" role="status"><LoaderCircle className="run-activity__spinner" size={14} aria-hidden="true"/><span className="ui-shimmer-text">{pendingLabel}</span></div>}
         {retryError&&<p className="conversation-state" role="alert">{retryError}</p>}

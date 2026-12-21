@@ -358,6 +358,7 @@ class MessageResponse(BaseModel):
     skill_ids: list[str] = Field(default_factory=list)
     execution_mode: Literal["default","plan","goal"] = "default"
     execution_run_id: str | None = None
+    accepted: bool = True
     file_ids: list[str] = Field(default_factory=list)
     run_id: str | None = None
     execution_status: Literal['queued','running','waiting','completed','stopped','failed','blocked'] | None = None

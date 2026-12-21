@@ -8,6 +8,7 @@
   ],
   "files": [
     "api/codex_runtime.py",
+    "api/database.py",
     "api/main.py",
     "api/workspace_files.py",
     "src/App.tsx",
@@ -19,7 +20,8 @@
     "src/chat/WorkspaceFiles.tsx",
     "src/chat/useChatWorkspace.ts",
     "src/chat/workspaceFiles.css",
-    "src/screens/ConversationScreen.tsx"
+    "src/screens/ConversationScreen.tsx",
+    "src/types.ts"
   ],
   "consumers": [
     "src/screens/ConversationScreen.tsx"

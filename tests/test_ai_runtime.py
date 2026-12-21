@@ -1315,6 +1315,7 @@ def test_branch_copies_history_into_a_new_conversation_and_forks_the_native_thre
     copied = _messages(client, branch['id'])
     assert [(row['role'], row['content']) for row in copied] == [(row['role'], row['content']) for row in source[:2]]
     assert not {row['id'] for row in copied} & {row['id'] for row in source}
+    assert [row['accepted'] for row in copied] == [False, True] and source[0]['accepted'] is True
     assert _messages(client, conversation) == source
     # 复制的提问只是历史：新会话直接接着问，第一次运行从原会话的那一轮分出原生会话
     follow = client.post(f'/api/conversations/{branch["id"]}/submissions', json={'mode':'chat', 'content':'分支里的新问题', 'submission_key':str(uuid4())})
