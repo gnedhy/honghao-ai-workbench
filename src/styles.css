@@ -464,6 +464,8 @@ button:disabled { cursor: default; }
 .ai-project-menu > div > button:first-child { margin-bottom: 0; }
 .ai-project-menu > div:not([data-sheet]) { width: 260px; max-width: calc(100vw - 32px); padding: var(--space-1_5); }
 .sidebar .ai-project-menu > div:not([data-sheet]) { left: auto; right: 0; max-width: calc(100vw - 78px); }
+/* 侧栏「项目」「最近」标题旁的 ··· 只有两三项短操作，按内容收窄，不用项目菜单的 260px */
+.sidebar .ai-project-menu.sidebar-header-menu > div:not([data-sheet]) { width: max-content; min-width: 144px; }
 .ai-project-nav-actions:has(> button) .ai-project-menu > div { right: -30px; }
 @media (min-width: 768px) and (max-width: 980px) { .ai-project-nav-actions .ai-project-menu > div { width: 218px; } }
 .ai-project-menu-summary { padding: var(--space-2); border-bottom: 1px solid rgb(var(--c-outline-variant)); margin-bottom: var(--space-1); }
@@ -1581,9 +1583,10 @@ to { opacity: 1; } }
 }
 .feedback-badge {
   position: absolute; right: calc(-1 * var(--space-1)); top: calc(-1 * var(--space-1));
-  display: flex; align-items: center; justify-content: center; padding: var(--space-0_5) var(--space-1);
-  background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface-variant)); border-radius: var(--radius-full);
-  font: var(--type-mono-sm); font-variant-numeric: tabular-nums; pointer-events: none;
+  /* 红底圆点：一位数是正圆，两位数和 99+ 横向撑开；外圈用侧栏底色描一圈，压在图标上也分得清 */
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 4px;
+  background: rgb(var(--c-error)); color: rgb(var(--c-on-error)); border-radius: var(--radius-full); box-shadow: 0 0 0 2px rgb(var(--c-surface));
+  font: var(--type-caption); font-size: 10px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none;
 }
 /* Keep field focus inside clipped form/accordion edges. */
 input:focus-visible:where(html:not([data-input-modality="pointer"]) *),textarea:focus-visible:where(html:not([data-input-modality="pointer"]) *),select:focus-visible:where(html:not([data-input-modality="pointer"]) *){outline-offset:-2px;}
