@@ -19,6 +19,13 @@ def tmp_path(tmp_path_factory):
     return tmp_path_factory.mktemp('t')
 
 
+@pytest.fixture(autouse=True)
+def no_title_request(monkeypatch):
+    # 标题在后台另发请求；只有标题用例恢复它，其余用例按固定的正文请求次数核对
+    from api import codex_runtime
+    monkeypatch.setattr(codex_runtime.CodexRuntime, '_title_request', lambda *args: None)
+
+
 def redact_test_credentials(text):
     for variable in ('HONGHAO_TEST_DATABASE_URL', 'HONGHAO_TEST_MIGRATION_URL', 'HONGHAO_TEST_CLUSTER_URL'):
         try:

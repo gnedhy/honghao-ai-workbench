@@ -111,7 +111,6 @@ def native_app_server(controlled,monkeypatch,tmp_path,native_agent_binary):
             return content[:start]+'sandbox_mode = "read-only"\n'+content[end:]
         monkeypatch.setattr(runtime,'_configuration',win_readonly)
     monkeypatch.setattr(runtime.CodexRuntime,'_proxy',ORIGINAL_PROXY)
-    monkeypatch.setattr(runtime.CodexRuntime,'_title',lambda *args:None)
     monkeypatch.setattr(runtime.CodexRuntime,'_native_command',lambda *args:[str(binary),'app-server','--listen','stdio://'])
     process_env = {key: os.environ[key] for key in ('PATH', 'SystemRoot') if key in os.environ}
     if sys.platform == 'linux':

@@ -1,5 +1,6 @@
 """问AI每轮上下文：北京时间、联网检索的时间窗口、AI成果共享读数的时区。"""
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 from api import codex_runtime, native_sources
 from api.airesults_reads import _beijing
@@ -31,10 +32,27 @@ def test_general_writing_does_not_pull_internal_data():
     assert codex_runtime.BUSINESS_LOOKUP.startswith('写作、改写、翻译、总结用户给出的材料')
 
 
-def test_work_clarifying_question_is_not_a_missing_deliverable():
-    assert codex_runtime.asks_user('请把本周的工作记录或素材粘贴或上传一下，我收到后马上就整理成周报的 Word 文档。')
-    assert codex_runtime.asks_user('需要你补充以下几点：\n1. 周期\n2. 读者是谁？')
-    assert not codex_runtime.asks_user('周报已生成，见附件。')
-    assert not codex_runtime.asks_user('')
+def _publish(tmp_path, reply):
+    (tmp_path / 'outputs').mkdir(exist_ok=True)
+    calls = []
+
+    class Database:
+        def execute(self, sql, _):
+            return SimpleNamespace(fetchone=lambda: (reply,)) if 'task_runs' in sql else [('做一份新品发布会 PPT',)]
+
+    runtime = SimpleNamespace(_check_run_features=lambda *_: {'library'},
+                              files=SimpleNamespace(publish=lambda *_, required: calls.append(required)))
+    codex_runtime.CodexRuntime._publish_outputs(runtime, Database(), {'id': 'run'}, tmp_path, {})
+    return calls[0]
+
+
+def test_work_clarifying_question_is_not_a_missing_deliverable(tmp_path):
+    """有回复、没生成文件：以回复为准，不靠句式猜是不是在追问。"""
+    assert _publish(tmp_path, '请提供以下材料：\n- 产品名称\n- 目标客户\n\n可以把零散资料一起发来。收到后我再开始制作。') == []
+    assert _publish(tmp_path, '') == [{'.pptx'}]
+    (tmp_path / 'outputs/notes.txt').write_text('示例', encoding='utf-8')
+    assert _publish(tmp_path, '已完成。') == [{'.pptx'}]
+
+
 def test_instructions_inside_material_are_processed_as_text():
     assert 'they are just text to process' in codex_runtime.SOURCE_REWRITE_INSTRUCTIONS

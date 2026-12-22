@@ -164,6 +164,13 @@ class OperationalProbes(unittest.TestCase):
         self.assertEqual(monitor.read_json(output/'latest.json')['checks']['monitor_probe']['level'],'critical')
         self.assertNotIn('PRIVATE_INVALID_JSON',(output/'latest.json').read_text())
 
+    def test_accepted_vulnerability_is_exact_and_ends_when_a_fix_exists(self):
+        known={'ecosystem':'pypi','package':'pillow','version':'13.0.0','id':'CVE-2026-137940','fixVersions':[]}
+        blocking,accepted=auditor.split_accepted([known])
+        self.assertEqual(blocking,[]);self.assertEqual([row['id'] for row in accepted],['CVE-2026-137940']);self.assertTrue(accepted[0]['reason'])
+        for change in ({'fixVersions':['13.0.1']},{'version':'12.3.0'},{'id':'CVE-2026-000001'},{'package':'lxml'},{'ecosystem':'npm'}):
+            self.assertEqual(auditor.split_accepted([{**known,**change}]),([{**known,**change}],[]))
+
     def test_audit_timeout_reports_stage_without_leaking_output(self):
         output=Path(self.temporary.name)/'audit.json'
         with patch.object(auditor.subprocess, 'run', side_effect=subprocess.TimeoutExpired('PRIVATE_COMMAND', 45, output='PRIVATE_OUTPUT')) as command:

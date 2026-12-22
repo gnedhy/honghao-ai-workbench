@@ -12,6 +12,24 @@ import subprocess
 import tempfile
 
 
+# 临时例外：只放行写明的包、版本和漏洞编号，且仅在没有修复版时有效；一有修复版就重新拦截。
+ACCEPTED_UNTIL_FIXED = {
+    ('pypi', 'pillow', '13.0.0', 'CVE-2026-137940'):
+        '只影响 ImageMath 的整数除法和取余，本项目及依赖均未使用；2026-12-22 尚无修复版',
+}
+
+
+def split_accepted(findings):
+    blocking, accepted = [], []
+    for row in findings:
+        reason = ACCEPTED_UNTIL_FIXED.get((row['ecosystem'], row['package'], row.get('version'), row['id']))
+        if reason and row.get('fixVersions') == []:
+            accepted.append({**row, 'reason': reason})
+        else:
+            blocking.append(row)
+    return blocking, accepted
+
+
 def lock_fingerprint(project):
     digest = hashlib.sha256()
     for name in ('package-lock.json', 'uv.lock'):
@@ -77,6 +95,7 @@ def audit(project, output, uv='uv', npm='npm'):
         # Fixed labels explain failures without exposing command output or credentials.
         receipt['failureStage'] = stage
         receipt['failureReason'] = 'timeout' if isinstance(error, subprocess.TimeoutExpired) else 'unavailable_or_invalid_response'
+    receipt['vulnerabilities'], receipt['accepted'] = split_accepted(receipt['vulnerabilities'])
     receipt['count'] = len(receipt['vulnerabilities'])
     temporary = output.with_suffix('.tmp')
     temporary.write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8'); temporary.replace(output)
@@ -100,7 +119,8 @@ def main():
             parser.error('Invalid active production release')
     if args.application_root and args.output.resolve().is_relative_to(args.application_root.resolve()): parser.error('Production audit reports must stay outside application files')
     receipt = audit(project, args.output.resolve(), args.uv, args.npm)
-    print(json.dumps({'complete': receipt['complete'], 'count': receipt['count'], 'auditedPackages': receipt['auditedPackages'], **{key: receipt[key] for key in ('failureStage', 'failureReason') if key in receipt}}))
+    print(json.dumps({'complete': receipt['complete'], 'count': receipt['count'], 'auditedPackages': receipt['auditedPackages'],
+                      'accepted': [f"{row['package']} {row['version']} {row['id']}" for row in receipt['accepted']], **{key: receipt[key] for key in ('failureStage', 'failureReason') if key in receipt}}))
     return 0 if receipt['complete'] and receipt['count'] == 0 else 1
 
 

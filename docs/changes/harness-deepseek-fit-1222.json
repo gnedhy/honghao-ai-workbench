@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "让 Harness 与 deepseek-flash 的接入按官方方式用到位：显示模型的原始思考；工作模式改用 DeepSeek 官方模型目录、系统提示词和 Code Mode；聊天里由模型自己决定是否联网；会话标题随第一次回答带回；放宽工具结果截断上限；调整时间说明、业务指引和联网工具的位置以提高模型端缓存命中。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/main.py"
+  ],
+  "consumers": [
+    "src/chat/RunActivity.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不改变账号、工作台和数据源授权。联网仍受原有条件限制：带文件、涉及内部数据或本人要求不联网时不提供；聊天里新增的自主联网只有搜索和读网页两项，一旦本轮读取过企业内部数据，再调用联网工具只会得到“联网已关闭”。Code Mode 下命令和改文件仍在 Harness 沙箱内执行，业务查询和联网仍由控制器逐次核对。",
+  "data": "不新增表和字段。处理记录里的思考文字沿用原有 thinking_delta 事件；标题沿用原有的认领与保存事件。",
+  "lifecycle": "只影响新的运行。已有会话可继续追问：历史里直接调用命令工具的记录照常带给模型；旧轮次的用户消息里没有时间附注，新轮次起才有。",
+  "exits": "模型没带回标题、标题不合格或本人已改名时保持原标题。模型不联网时按已有信息作答。",
+  "compatibility": "模型目录改为随发布包携带的 api/codex_models.json（DeepSeek 官方文件原样保存），每次运行据此生成目录；安装配置里的 catalog 路径和校验保持不变，服务器上的文件无需替换。代理不再提供 /title；思考文字同时接受摘要和原始两种事件。Harness 版本、二进制与沙箱指纹不变。",
+  "recovery": "切回上一版发布目录即可，无数据需要回退。",
+  "verification": {
+    "api": [
+      "tests/test_native_reasoning.py::test_raw_reasoning_reaches_the_thinking_record",
+      "tests/test_native_reasoning.py::test_work_mode_runs_code_mode_with_official_instructions",
+      "tests/test_native_reasoning.py::test_chat_model_decides_to_search_the_web",
+      "tests/test_ai_runtime.py::test_title_is_bounded_once_revision_safe_and_does_not_block_reply",
+      "tests/test_ai_runtime.py::test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools[chat-web_search]",
+      "tests/test_web_tools.py::test_native_tool_registration_boundary",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

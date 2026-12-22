@@ -5,6 +5,8 @@ import react from '@vitejs/plugin-react';
 import {chromium} from 'playwright';
 // 收起的项目用折叠动效，会话节点仍在页面里但不可见；按可见会话计数，并等折叠动效结束
 const visibleThreads=async(scope,count)=>{const rows=scope.locator('.project-thread:visible');for(let i=0;i<40&&await rows.count()!==count;i++)await new Promise(r=>setTimeout(r,50));assert.equal(await rows.count(),count);};
+// CI 里偶尔一直等不到动画结束或下一帧，会拖到整个用例超时；这类等待都要有上限，触发时留一行记录
+const settleAnimations=async page=>{if(!await page.evaluate(()=>Promise.race([Promise.all(document.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))).then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),5000))])))console.error('H05 frame wait capped');};
 
 const [nodeMajor,nodeMinor]=process.versions.node.split('.').map(Number);
 assert.ok(nodeMajor===24&&nodeMinor>=16,'Use Node.js 24.16+ (24.x); Node 24.15 has a Windows TCP stack corruption bug.');
@@ -124,7 +126,7 @@ try{
     assert.ok(await page.getByLabel('编辑项目设置',{exact:true}).evaluate(node=>document.activeElement===node));
     assert.equal(await page.getByRole('button',{name:'编辑项目名称',exact:true}).count(),0);
     await page.getByLabel('编辑项目设置',{exact:true}).hover();
-    await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))));
+    await settleAnimations(page);
     // 保存后编辑面板收起：笔回到状态图标旁边，状态变回已保存
     assert.ok(await page.getByLabel('编辑项目设置',{exact:true}).isVisible());
     assert.equal(await page.locator('.ai-project-save-status').getAttribute('data-state'),'saved');
@@ -370,7 +372,7 @@ try{
     await reviewCard.getByRole('button',{name:'查看并验收',exact:true}).click();
     await detail.getByRole('heading',{name:'合成排班表',exact:true}).waitFor();
     assert.equal((await get(`api/tasks/${first.id}/runs`)).length,3,'Viewing results must not start another run');
-    await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity&&animation.effect.target?.checkVisibility()).map(animation=>animation.finished.catch(()=>{}))));
+    await settleAnimations(page);
     await page.waitForFunction(()=>{const button=document.querySelector('.task-panel-detail .tool-action');return button&&!button.disabled;});
     assert.ok(await reviewCard.evaluate(node=>node.getBoundingClientRect().bottom<=node.parentElement.getBoundingClientRect().bottom),'Desktop review column must show at least one complete card including its actions');
     assert.equal(await reviewCard.getByRole('button',{name:'继续修改',exact:true}).count(),0);assert.equal(await detail.getByRole('button',{name:'继续修改',exact:true}).count(),1);
@@ -628,7 +630,7 @@ try{
     await page.getByLabel('会话筛选',{exact:true}).click();await page.getByRole('button',{name:'全部',exact:true}).click();
     await actions.click();
     // 菜单有 220ms 弹出动效；toggle 之后过渡才开始，所以等面板打开且不再有动效、缩放回到原值再量位置
-    await actions.evaluate(node=>new Promise(resolve=>{const panel=node.parentElement.querySelector(':scope > div'),started=performance.now();const check=()=>{if(performance.now()-started>3000||(panel.matches(':popover-open')&&!panel.getAnimations().length&&['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(panel).transform)))resolve();else requestAnimationFrame(check);};requestAnimationFrame(check);}));
+    await actions.evaluate(node=>new Promise(resolve=>{const panel=node.parentElement.querySelector(':scope > div'),started=performance.now();const check=()=>{if(performance.now()-started>3000||(panel.matches(':popover-open')&&!panel.getAnimations().length&&['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(panel).transform)))resolve();else setTimeout(check,16);};setTimeout(check,16);}));
     assert.ok(await actions.evaluate(node=>{const panel=node.parentElement.querySelector(':scope > div'),r=panel.getBoundingClientRect(),anchor=node.getBoundingClientRect();return panel.matches(':popover-open')&&Math.abs(r.x-anchor.left-6)<1&&r.y>=anchor.bottom&&r.right<=innerWidth&&[.2,.5,.8].every(y=>[.2,.5,.8].every(x=>panel.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));}),'Conversation menu must open below the trigger toward the right without clipping or background interception');
     await row.getByRole('button',{name:'重命名',exact:true}).click();
     // 名称直接在侧栏标题上编辑：没改动时不出现对勾和叉；叉放弃并恢复原标题
@@ -767,7 +769,7 @@ try{
     const column=page.getByRole('region',{name:'待执行任务列表',exact:true});
     await column.locator('.task-card').last().waitFor();assert.equal(await column.locator('.task-card').count(),7);
     await page.setViewportSize({width:1702,height:1600});
-    await page.evaluate(()=>Promise.all(document.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity&&animation.effect.target?.checkVisibility()).map(animation=>animation.finished.catch(()=>{}))));
+    await settleAnimations(page);
     const metrics=await column.evaluate(node=>{const css=getComputedStyle(node);return {height:node.clientHeight,scroll:node.scrollHeight,fill:Math.abs(node.closest('.board-column').getBoundingClientRect().bottom-document.querySelector('.task-panel-board').getBoundingClientRect().bottom),cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)};});
     assert.ok(metrics.fill<1,'Task columns reach the board bottom, aligned with run history: '+JSON.stringify(metrics));assert.ok(metrics.cards.every(height=>Math.abs(height-metrics.cards[0])<.1),JSON.stringify(metrics));
     const toplines=await column.locator('.task-card').evaluateAll(cards=>cards.map(card=>card.querySelector('h3').getBoundingClientRect().top-card.getBoundingClientRect().top));
@@ -825,7 +827,7 @@ try{
     await page.route('**/api/conversations/*/messages/*/execution',route=>route.fulfill({status:404,json:{detail:'Synthetic single execution missing'}}));
     await page.getByRole('button',{name:`查看任务：${current.title??current.objective}`,exact:true}).click();
     const detail=page.locator('.task-panel-detail');await detail.getByRole('button',{name:'验收此结果',exact:true}).waitFor();
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    if(!await page.evaluate(()=>new Promise(resolve=>{requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)));setTimeout(()=>resolve(false),2000);})))console.error('H05 frame wait capped');
     assert.equal(await detail.locator('h2').textContent(),current.title??current.objective,'A single execution 404 must not clear all tasks');
     await page.unroute('**/api/conversations/*/messages/*/execution');
     await page.getByRole('button',{name:'收起右侧工具栏',exact:true}).click();
