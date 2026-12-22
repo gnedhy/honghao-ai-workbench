@@ -1,0 +1,25 @@
+.conversation-map{position:absolute;z-index:3;left:var(--space-1);top:50%;display:flex;flex-direction:column;max-height:60%;padding-block:var(--space-1);transform:translateY(-50%);overflow-y:auto;scrollbar-width:none}
+.conversation-map::-webkit-scrollbar{display:none}
+.conversation-map button{display:flex;width:32px;height:11px;flex:none;align-items:center;padding:0 0 0 var(--space-1);border:0;background:transparent;cursor:pointer}
+/* 长短由脚本按鼠标位置逐帧计算，这里只负责颜色过渡 */
+.conversation-map__tick{display:block;width:26px;height:2px;border-radius:var(--radius-full);background:rgb(var(--c-surface-container-highest));transform:scaleX(.27);transform-origin:left;transition:background var(--motion-fast) var(--ease-out)}
+.conversation-map [aria-current] .conversation-map__tick{background:rgb(var(--c-inverse-surface))}
+/* 悬停时只突出指着的那一条，当前位置退为灰色 */
+.conversation-map[data-active] [aria-current] .conversation-map__tick{background:rgb(var(--c-on-surface-variant))}
+.conversation-map[data-active] [data-on] .conversation-map__tick{background:rgb(var(--c-inverse-surface));transition-duration:40ms}
+.conversation-map__card{position:absolute;z-index:4;top:0;left:44px;box-sizing:border-box;width:min(340px,calc(100% - 60px));overflow:hidden;border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-md);background:rgb(var(--c-surface-container-lowest));box-shadow:var(--shadow-card);color:rgb(var(--c-on-surface));font:var(--type-body-sm);line-height:1.6;pointer-events:none;opacity:0;visibility:hidden;translate:-6px 0;transition:opacity var(--motion-fast) var(--ease-out),translate var(--motion-fast) var(--ease-out),visibility 0s var(--motion-fast)}
+.conversation-map__card[data-open]{opacity:1;visibility:visible;translate:none;transition-delay:0s}
+.conversation-map__body{padding:var(--space-2_5) var(--space-3)}
+.conversation-map__content{animation:conversation-map-swap var(--motion-fast) var(--ease-out)}
+@keyframes conversation-map-swap{from{opacity:.55}}
+.conversation-map__card p{margin:0}
+.conversation-map__question{overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.conversation-map__reply{display:-webkit-box;overflow:hidden;color:rgb(var(--c-on-surface-variant));overflow-wrap:anywhere;-webkit-box-orient:vertical}
+.conversation-map__question + .conversation-map__reply{margin-top:var(--space-0_5)}
+.conversation-map__reply strong{font-weight:600;color:rgb(var(--c-on-surface))}
+.conversation-map__reply[data-bullet]{position:relative;padding-left:var(--space-3_5)}
+.conversation-map__reply[data-bullet]::before{content:"";position:absolute;left:var(--space-1);top:.7em;width:4px;height:4px;border-radius:var(--radius-full);background:currentColor}
+@media (pointer:coarse){.conversation-map button{height:20px}}
+@media (prefers-reduced-motion:reduce){.conversation-map__tick,.conversation-map__card{transition:none}.conversation-map__content{animation:none}}
+/* 手机不显示定位条 */
+@media (max-width:767px){.conversation-map,.conversation-map__card{display:none}}

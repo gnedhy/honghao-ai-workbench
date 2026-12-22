@@ -444,6 +444,8 @@ try{
     assert.ok(await rail.evaluate(node=>node.scrollHeight>node.clientHeight));
     assert.ok(await rail.evaluate(node=>{const main=node.closest('.conversation-screen').getBoundingClientRect();return node.getBoundingClientRect().left>=main.left&&getComputedStyle(node.closest('.conversation-screen')).position==='relative';}));
     await rail.getByRole('button',{name:'定位到：H05 locator 25',exact:true}).focus();
+    assert.ok((await page.locator('#conversation-map-preview').textContent()).startsWith('H05 locator 25'));
+    assert.ok(await page.locator('#conversation-map-preview').evaluate(node=>{const card=node.getBoundingClientRect(),screen=node.closest('.conversation-screen').getBoundingClientRect();return card.top>=screen.top&&card.bottom<=screen.bottom&&card.right<=screen.right;}),'The locator preview stays on screen');
     await rail.getByRole('button',{name:'定位到：H05 locator 25',exact:true}).press('Enter');
     await page.waitForFunction(()=>document.querySelector('.work-thread__messages').scrollTop>200);
     await rail.getByRole('button',{name:'定位到：H05 locator 49',exact:true}).focus();
