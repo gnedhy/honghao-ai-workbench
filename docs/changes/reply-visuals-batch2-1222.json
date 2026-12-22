@@ -11,8 +11,7 @@
     "src/chat/ReplyVisual.tsx",
     "src/chat/visualParts.tsx",
     "src/chat/visualPlots.tsx",
-    "src/chat/visualTime.ts",
-    "vite.config.ts"
+    "src/chat/visualTime.ts"
   ],
   "consumers": [
     "api/codex_runtime.py",
