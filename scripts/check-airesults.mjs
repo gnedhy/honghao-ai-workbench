@@ -165,6 +165,29 @@ try {
     assert.deepEqual(writes, []);
   }, 'ai-results-cases');
 
+  await run('reviewer-opens-submission-from-manage', 'air-reviewer', async ({ page, writes }) => {
+    // 提报管理点一行：打开和「我的提报」同一个预览侧栏，内容、附件都能看，但不能改别人的提报。
+    await sidebarPage(page, '提报管理').click();
+    const row = page.locator('.air-mgr-page tbody tr').filter({ hasText: fields.name });
+    await row.click();
+    const drawer = page.getByRole('dialog', { name: fields.name, exact: true });
+    await drawer.getByText(fields.problem, { exact: true }).waitFor();
+    for (const text of [fields.usage, '梁秋敏', '领料单流程.png', '运行截图.png']) assert.ok((await drawer.innerText()).includes(text), text);
+    for (const name of ['修改', '撤回提报']) assert.equal(await drawer.getByRole('button', { name, exact: true }).count(), 0, name);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${output}/manage-drawer.png` });
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'detached' });
+    // 键盘：焦点回到这一行，回车再次打开。
+    assert.ok(await row.evaluate(node => node === document.activeElement));
+    await page.keyboard.press('Enter');
+    await drawer.waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${output}/manage-drawer-390.png` });
+    assert.deepEqual(writes, []);
+  });
+
   await run('reviewer-sees-notice-settings', 'air-reviewer', async ({ page, get, writes }) => {
     // 提报二维码只管链接和下载；企业微信通知在期次设置里，四条各有状态、查看/编辑和测试发送。
     await sidebarPage(page, '提报管理').click();

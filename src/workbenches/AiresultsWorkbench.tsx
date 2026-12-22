@@ -96,7 +96,7 @@ export function AiresultsWorkbench({accessLevel, view, page, onPageChange, onEnt
         : shown === "overview" ? <Page.Overview role={role} stage={stage} onGo={go} onOpen={setDetail} onAwards={period => openCases("获奖", period)} onShares={period => openCases("分享", period)} />
         : shown === "cases" ? <Page.Cases role={role} initialTier={caseTier} period={libraryPeriod} onPeriod={setCasePeriod} onOpen={setDetail} onSubmit={() => go("submit")} openId={opened?.id} />
         : shown === "submit" ? <Page.Submit landing={Boolean(landing) && !landed} onLanded={() => setLanded(true)} onOpenCase={setDetail} onCases={() => openCases("全部")} />
-        : <Page.Manage />}
+        : <Page.Manage onOpenCase={setDetail} />}
     </Suspense></div>
     {actions && shown === "cases" && isOpen(current) && createPortal(<button type="button" className="primary-button" onClick={() => go("submit")}><FileUp size={16} strokeWidth={1.75} />提报成果</button>, actions)}
     {opened && <Suspense fallback={null}><Page.Detail c={opened} role={role} onClose={() => setDetail(null)} /></Suspense>}
