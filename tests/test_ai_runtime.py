@@ -888,6 +888,49 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
     finally:finish(run,server)
 
 
+@pytest.mark.parametrize('refused',[False,True])
+def test_work_title_is_requested_apart_from_code_mode_tools(controlled,monkeypatch,refused):
+    """DeepSeek 不接受 title 和 exec 等自定义工具同时出现：工作模式的正文不带 title，标题另发小请求；标题失败不影响正文。"""
+    settings,client,users,config=controlled
+    monkeypatch.setattr(runtime.CodexRuntime,'_execute',lambda *args:None)
+    sent=[]
+    class Provider:
+        sock=None
+        def __init__(self,*args,**kwargs):pass
+        def connect(self):pass
+        def request(self,method,path,body,headers):self.body=json.loads(body);sent.append(self.body)
+        def getresponse(self):
+            custom=any(tool['type']=='custom' for tool in self.body.get('tools',[]))
+            status=400 if custom and self.body.get('title') or refused and not self.body['stream'] else 200
+            usage={'input_tokens':6,'output_tokens':4,'total_tokens':10}
+            if self.body['stream']:data=b'data: '+json.dumps({'type':'response.completed','response':{'usage':usage}}).encode()+b'\n\n'
+            else:data=json.dumps({'usage':usage,'output':[{'type':'message','content':[{'type':'output_text','text':'本周待办整理'}]}]}).encode()
+            result=io.BytesIO(data);result.status=status
+            return result
+        def close(self):pass
+    monkeypatch.setattr(runtime.http.client,'HTTPSConnection',Provider)
+    controller=runtime.CodexRuntime(settings)
+    config.update(file_work=True,code_mode=True)
+    content='新建一个 notes.md，写三条本周待办，然后把第二条改成已完成'
+    first=submit(client,mode='work',content=content,title=content[:28]+'…')
+    run=client.post(endpoint(first),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
+    server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key')
+    body={'model':'deepseek-flash','input':[],'tools':[{'type':'custom','name':'exec'},{'type':'function','name':'wait','parameters':{}}]}
+    try:
+        for _ in range(2):
+            with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=5)) as connection:
+                connection.request('POST','/responses',json.dumps(body),{'Authorization':'Bearer private-token'})
+                response=connection.getresponse();response.read();assert response.status==200
+            server.title_worker.join(5)
+    finally:server.shutdown();server.server_close()
+    titles=[item for item in sent if not item['stream']]
+    assert len(sent)==3 and len(titles)==1 and not titles[0].get('tools') and not any('title' in item for item in sent)
+    value=client.get(endpoint(first)).json()
+    assert value['conversation']['title']==(first['conversation']['title'] if refused else '本周待办整理')
+    assert value.get('task_title')==(None if refused else '本周待办整理')
+    assert value['reported_model_tokens']==(20 if refused else 30) and run['proxy_failure'] is None
+
+
 def test_stop_closes_delayed_model_connection_before_worker_ends(controlled, monkeypatch):
     settings, client, _, _ = controlled
     released = threading.Event()
