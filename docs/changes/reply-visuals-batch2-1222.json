@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天回复新增热力图、控制图、漏斗、主次原因、排期、时间轴、前后对比，步骤可带时长和标签，表单换新样式；补充 CRM、MES 查询结果该用哪种图。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/reply_visuals.py",
+    "src/chat/ReplyVisual.css",
+    "src/chat/ReplyVisual.tsx",
+    "src/chat/visualParts.tsx",
+    "src/chat/visualPlots.tsx",
+    "src/chat/visualTime.ts"
+  ],
+  "consumers": [
+    "api/codex_runtime.py",
+    "src/chat/MessageBody.tsx"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构，不改 CRM、MES 的查询。转化率、累计占比、用时和超限点由页面按模型给的数计算；带时区的时间换算成北京时间。",
+  "lifecycle": "新回复可以用新图形；已保存的回复不改内容，步骤和表单换成新样式。",
+  "exits": "模型写错某一项时只少显示那一项；没有图表的回复照旧显示文字。",
+  "compatibility": "无数据库迁移。更新时仍开着旧页面的人，刷新前看不到新图形，开头的文字结论照常显示。",
+  "recovery": "切回上一版即可；用新图形写的回复在旧版里只显示文字和旧图形。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/visualBlocks.test.ts",
+        "id": "text and visual parts keep their order and theme"
+      },
+      {
+        "file": "tests_ui/visualBlocks.test.ts",
+        "id": "visuals cannot load outside images or open unsafe links"
+      },
+      {
+        "file": "tests_ui/visualTime.test.ts",
+        "id": "schedule times are shown in Beijing time"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

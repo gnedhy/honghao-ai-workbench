@@ -4,20 +4,20 @@ import {TrendingDown,TrendingUp} from 'lucide-react';
 // 回复里自己画的图形：模型只给数据，这里负责画法。模型少写或写错某一项时只跳过那一项，不影响其余内容
 export type Row={category:string}&Record<string,string|number|null>;
 type Fields=Record<string,unknown>;
-type Tone='good'|'bad'|'warn'|'lead'|undefined;
+export type Tone='good'|'bad'|'warn'|'lead'|undefined;
 
 export const array=(value:unknown)=>Array.isArray(value)?value:[];
 export const number=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)?value:null;
-const loose=(value:unknown)=>{if(typeof value!=='string')return number(value);const read=parseFloat(value.replace(/[,\s]/g,'').replace(/[−–]/g,'-').replace(/^[+↑]/,'').replace(/^↓/,'-'));return number(read);};
+export const loose=(value:unknown)=>{if(typeof value!=='string')return number(value);const read=parseFloat(value.replace(/[,\s]/g,'').replace(/[−–]/g,'-').replace(/^[+↑]/,'').replace(/^↓/,'-'));return number(read);};
 export const text=(value:unknown)=>typeof value==='string'||typeof value==='number'?String(value):'';
 export const format=(value:number|null,digits=2)=>value===null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:digits});
 export const records=(value:unknown)=>array(value).filter((item):item is Fields=>!!item&&typeof item==='object'&&!Array.isArray(item));
 const numbers=(value:unknown)=>array(value).map(loose).filter(item=>item!==null);
-const known=(value:unknown):Tone=>value==='good'||value==='bad'||value==='warn'?value:undefined;
+export const known=(value:unknown):Tone=>value==='good'||value==='bad'||value==='warn'?value:undefined;
 export const keysOf=(data:Row[])=>[...new Set(data.flatMap(Object.keys))].filter(key=>key!=='category');
 export const describe=(data:Row[],keys:string[])=>data.map(row=>`${row.category} ${keys.map(key=>(keys.length>1?key+' ':'')+format(number(row[key]))).join('，')}`).join('；');
 export const color=(index:number)=>({'--rv-color':`var(--rv-series-${index+1})`} as CSSProperties);
-const clamp=(value:number)=>Math.min(100,Math.max(0,value));
+export const clamp=(value:number)=>Math.min(100,Math.max(0,value));
 
 export function Legend({keys}:{keys:string[]}) {
   return keys.length<2?null:<div className="rv-legend">{keys.map((key,index)=><span key={key} style={color(index)}><i/>{key}</span>)}</div>;
@@ -28,7 +28,7 @@ export function Change({value,tone}:{value:number;tone?:Tone}) {
   const Icon=value<0?TrendingDown:TrendingUp;
   return <Chip tone={tone}>{value===0?'持平':<><Icon size={14} strokeWidth={1.75} aria-hidden="true"/><span className="sr-only">{value<0?'下降':'上升'}</span>{format(Math.abs(value),1)}%</>}</Chip>;
 }
-const Track=({value,mark}:{value:number;mark?:number|null})=><div className="rv-track"><i style={{width:`${clamp(value)}%`}}/>{mark!==null&&mark!==undefined&&<u style={{left:`${clamp(mark)}%`}}/>}</div>;
+export const Track=({value,mark}:{value:number;mark?:number|null})=><div className="rv-track"><i style={{width:`${clamp(value)}%`}}/>{mark!==null&&mark!==undefined&&<u style={{left:`${clamp(mark)}%`}}/>}</div>;
 
 export function Spark({values}:{values:number[]}) {
   if(values.length<2)return null;
@@ -41,7 +41,7 @@ export type Metric={label:string;value:string;change?:number|null;tone?:Tone;not
 // 指标条：数值大、单位小
 export function Metrics({items}:{items:Metric[]}) {
   return <dl className="rv-metrics" data-count={items.length} style={{'--rv-count':items.length} as CSSProperties}>{items.map((item,index)=>{
-    const parts=item.value.match(/^([+\-−±~约↑↓]*\s*\d[\d.,]*)\s*(.*)$/);
+    const parts=item.value.match(/^([+\-−±~约↑↓]*\s*\d[\d.,]*)\s*(\D*)$/);
     return <div key={index}><dt>{item.label}</dt>
       <dd className="rv-metrics__value" data-text={!parts||undefined} data-long={!!parts&&item.value.length>8||undefined}><span>{parts?parts[1]:item.value}{parts?.[2]&&<small>{parts[2]}</small>}</span>{item.trend&&<Spark values={item.trend}/>}</dd>
       {number(item.progress)!==null&&<dd><Track value={item.progress!}/></dd>}
@@ -85,19 +85,19 @@ export function Compare({items}:{items:Fields[]}) {
 }
 
 // 图按容器实际宽度画，字号不随宽度缩放
-function Fit({height,label,className='',legend,children}:{height:number;label:string;className?:string;legend?:ReactNode;children:(width:number)=>ReactNode}) {
+export function Fit({height,label,className='',legend,children}:{height:number;label:string;className?:string;legend?:ReactNode;children:(width:number)=>ReactNode}) {
   const box=useRef<HTMLDivElement>(null),[width,setWidth]=useState(0);
   useLayoutEffect(()=>{const measure=()=>setWidth(box.current?.clientWidth??0);measure();const watch=new ResizeObserver(measure);watch.observe(box.current!);return ()=>watch.disconnect();},[]);
   return <div className={`rv-panel ${className}`} role="img" aria-label={label}>{legend}<div className="rv-plot" ref={box} style={{height}}>{width>0&&children(width)}</div></div>;
 }
-const short=(value:number)=>Math.abs(value)>=1e8?`${format(value/1e8)}亿`:Math.abs(value)>=1e4?`${format(value/1e4)}万`:format(value);
+export const short=(value:number)=>Math.abs(value)>=1e8?`${format(value/1e8)}亿`:Math.abs(value)>=1e4?`${format(value/1e4)}万`:format(value);
 // 刻度取整齐的数，大约四格
 export function scale(low:number,high:number) {
   const rough=(high-low||Math.abs(high)||1)/4,power=10**Math.floor(Math.log10(rough)),step=[1,2,2.5,5,10].map(size=>size*power).find(size=>size>=rough*.999)!;
   const from=Math.floor(low/step+1e-9),to=Math.max(Math.ceil(high/step-1e-9),from+1);
   return Array.from({length:to-from+1},(_,index)=>Number(((from+index)*step).toPrecision(12)));
 }
-const wide=(value:string)=>[...value].reduce((sum,letter)=>sum+(letter.charCodeAt(0)>255?12:7),0);
+export const wide=(value:string)=>[...value].reduce((sum,letter)=>sum+(letter.charCodeAt(0)>255?12:7),0);
 
 const LINE=214,TOP=10,FOOT=24;
 // 折线：末端直接写数值，手指或鼠标划过时显示那一期的全部数值
