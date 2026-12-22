@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "修复对话定位条伸缩时在刻度左边缘留下黑色残影：刻度改为画在一张画布上，每帧整张重画。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/ConversationMap.tsx",
+    "src/chat/WorkbenchChat.css",
+    "src/chat/conversationMap.css"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据、接口和请求。",
+  "lifecycle": "动画到位后停止；窗口、布局或深浅色变化时重画，切换对话和离开页面时取消监听。",
+  "exits": "画布只负责显示，点击、键盘和读屏仍使用原有按钮。",
+  "compatibility": "无迁移。手机仍不显示定位条。",
+  "recovery": "回滚前端即可，无数据影响。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-chat-work-draft-and-real-history",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}
