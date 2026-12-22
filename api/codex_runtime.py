@@ -2056,6 +2056,10 @@ if sys.argv[4]=="plan":
                                 custom=() if bridge else CUSTOM_TOOLS if config.get('code_mode') else tuple(name for name in CUSTOM_TOOLS if name in _mode_tools(config))
                                 _require(custom and (item['type']=='custom_tool_call_output' or item.get('name') in custom),'tool_unavailable')
                                 messages.append(item);continue
+                            if item.get('type')=='reasoning':
+                                # DeepSeek 要求带工具的对话传回之前每一步的思考原文；缺了它，拼出的历史和上一次请求对不上，缓存也会从头重算
+                                if item.get('content'): messages.append(item)
+                                continue
                             if item.get('role') not in ('user','assistant','developer'):
                                 continue
                             parts = item.get('content', [])
