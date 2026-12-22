@@ -22,7 +22,7 @@ root = Card([...])
 语法：每行一条 名字 = 组件(参数, ...)，第一行必须是 root = Card([...])，之后从上到下按显示顺序写。参数按位置写，不写参数名；带 ? 的可以从末尾省略，中间跳过的写 null。文字用英文双引号，内容里要引号时用「」。每个名字都要定义，也都要被 root 直接或间接引用。不写注释。
 
 常用组件
-CardHeader(标题, 副标题?)　InlineHeader(小标题, 说明?) 放在图表、表格、步骤上方，单位写在说明里　TextContent(Markdown)
+CardHeader(标题, 副标题?)　InlineHeader(小标题, 说明?) 放在图表、表格、步骤上方，单位写在说明里　TextContent(正文) 只有正文一个参数，可用 Markdown
 OverviewCardBlock([OverviewCardItem(编号, Text("text", 指标名), MetricIndicatorInline("数值 单位", 说明?)), ...]) 2 到 4 个最重要的数，说明不超过 8 个字
 BarChart(名称[], [Series(系列名, 数值[]), ...], "grouped"|"stacked"?) 类别间比较，名称短
 HorizontalBarChart(名称[], Series[], "grouped"|"stacked"?) 排名，或名称较长

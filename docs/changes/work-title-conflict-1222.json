@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "工作模式首次请求不再同时带 DeepSeek 的 title 扩展和 Code Mode 自定义工具（对方返回 400，导致每个新工作任务的第一条消息失败）；先调用工具的聊天也拿不到标题。标题统一改为另发一个不带工具的小请求。模型用清单追问材料时，不再判为交付失败。",
+  "summary": "工作模式首次请求不再同时带 DeepSeek 的 title 扩展和 Code Mode 自定义工具（对方返回 400，导致每个新工作任务的第一条消息失败）；先调用工具的聊天也拿不到标题。标题统一改为另发一个不带工具的小请求。模型用清单追问材料时，不再判为交付失败。写明图表说明文字只有一个参数，避免说明被显示成“text”。",
   "modules": [
     "tasks"
   ],
   "files": [
-    "api/codex_runtime.py"
+    "api/codex_runtime.py",
+    "api/reply_visuals.py"
   ],
   "consumers": [
     "src/screens/ConversationScreen.tsx"
