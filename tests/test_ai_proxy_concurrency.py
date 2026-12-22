@@ -51,7 +51,6 @@ def test_every_inflight_provider_stream_closes(controlled, monkeypatch, end_run)
 
     monkeypatch.setattr(runtime.http.client, "HTTPSConnection", Provider)
     monkeypatch.setattr(runtime.CodexRuntime, "_proxy", start_proxy)
-    monkeypatch.setattr(runtime.CodexRuntime, "_title", lambda *args: None)
     receipt = submit(client, mode="chat", content="LONG PROXY_DELAY")
     path = endpoint(receipt)
     run = client.post(path, json={}).json()

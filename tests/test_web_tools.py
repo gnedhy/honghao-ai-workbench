@@ -13,7 +13,10 @@ def test_web_arguments_reject_private_or_invalid(name,args):
     with pytest.raises(ValueError):web_tools.validate(name,args)
 
 def test_native_tool_registration_boundary():
-    assert 'web_search' not in codex_runtime._mode_tools({'web_tools':True})
+    # 聊天模式由模型决定是否联网：给搜索和读网页，不给图片搜索；走专门搜索流程或关闭联网时不给
+    assert codex_runtime._mode_tools({'web_tools':True})==('web_search','web_fetch')
+    assert codex_runtime._mode_tools({'web_tools':True,'public_search':True})==()
+    assert codex_runtime._mode_tools({'web_tools':False})==()
     assert 'web_search' in codex_runtime._mode_tools({'web_tools':True,'file_work':True,'execution_mode':'plan'})
     assert web_tools.validate('web_search',{'query':' documentation '})=={'query':'documentation','count':3,'need_content':False}
     assert web_tools.validate('web_fetch',{'url':'https://example.com/path'})=={'url':'https://example.com/path'}

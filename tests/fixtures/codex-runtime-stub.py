@@ -25,6 +25,7 @@ def emit(value):
 def turn(thread, prompt):
     prompt = prompt.rsplit('\nCurrent message:\n',1)[-1]
     prompt = prompt.split('\n\nSelected file references:',1)[0].split('\n\nSelected reference data',1)[0]
+    prompt = prompt.split('\n\n（系统附注，非用户所写：',1)[0]  # 控制器在每轮用户消息后附上当前北京时间
     if prompt == 'CHAT_TRUNCATION' or prompt.startswith(('Continue the same answer', 'The answer above uses formulas')):
         turn_id = 'turn-1' if prompt == 'CHAT_TRUNCATION' else 'turn-resumed'
         config = tomllib.loads(open(os.path.join(os.environ['CODEX_HOME'], 'config.toml')).read())
@@ -85,7 +86,8 @@ def turn(thread, prompt):
                 else: cancelled.wait(1.5)
         emit({'method':'item/started','params':{'threadId':thread,'turnId':'turn-1','item':{'type':'reasoning','id':'reasoning-1'}}})
         if prompt!='H05 summary-only':emit({'method':'item/reasoning/summaryTextDelta','params':{'threadId':thread,'turnId':'turn-1','itemId':'reasoning-1','summaryIndex':0,'delta':'核对合成输入，准备回复。'}})
-        emit({'method':'item/reasoning/textDelta','params':{'threadId':thread,'turnId':'turn-1','itemId':'reasoning-1','delta':'PRIVATE_SYNTHETIC_REASONING_NOT_FOR_UI'}})
+        # 有摘要的思考不再显示原文；只在结束时才给出摘要的情况不发原文增量
+        if prompt!='H05 summary-only':emit({'method':'item/reasoning/textDelta','params':{'threadId':thread,'turnId':'turn-1','itemId':'reasoning-1','delta':'PRIVATE_SYNTHETIC_REASONING_NOT_FOR_UI'}})
         emit({'method':'item/reasoning/summaryTextDelta','params':{'threadId':'foreign-thread','turnId':'turn-1','itemId':'reasoning-1','summaryIndex':0,'delta':'FOREIGN_SYNTHETIC_SUMMARY'}})
         if prompt=='H05 summary-only':emit({'method':'item/completed','params':{'threadId':thread,'turnId':'turn-1','item':{'type':'reasoning','id':'reasoning-1','summary':['核对合成输入，准备回复。'],'content':['PRIVATE_SYNTHETIC_REASONING_NOT_FOR_UI']}}})
         emit({'method':'item/started','params':{'threadId':thread,'turnId':'turn-1','item':{'type':'agentMessage','id':'h05-progress','phase':'commentary'}}})
@@ -211,7 +213,7 @@ for line in sys.stdin:
             assert params['collaborationMode']['mode']=='plan'
             assert params['collaborationMode']['settings']['developer_instructions'] is None
         assert params['effort'] == 'high'
-        if params['input'][0]['text'].rsplit('\nCurrent message:\n',1)[-1].split('\n\nSelected file references:',1)[0]=='RPC_ERROR':
+        if params['input'][0]['text'].rsplit('\nCurrent message:\n',1)[-1].split('\n\nSelected file references:',1)[0].split('\n\n（系统附注，非用户所写：',1)[0]=='RPC_ERROR':
             emit({'id':request['id'],'error':{'code':-32000,'message':'PRIVATE_NATIVE_ERROR_NOT_FOR_LOG_OR_UI'}})
             continue
         history.append({'role':'user','content':params['input'][0]['text']})

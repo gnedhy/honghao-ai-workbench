@@ -276,7 +276,6 @@ def test_chat_resumes_truncated_output_in_one_answer(controlled, monkeypatch, ou
         return connection
     monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', upstream)
     monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
-    monkeypatch.setattr(runtime.CodexRuntime, '_title', lambda *args: None)
     submission = submit(client, mode='chat', content='CHAT_TRUNCATION')
     path = endpoint(submission)
     started = client.post(path, json={})
@@ -451,7 +450,8 @@ def test_continuation_uses_owned_product_history_after_native_context_loss(contr
     assert 'Analyze selected reference data' in sent[-1]['instructions']
     assert '当前账号本轮没有可读取的内部业务来源' in sent[-1]['instructions']
     history = sent[-1]['input']
-    assert history[-1]['role']=='user' and history[-1]['content'].endswith(follow['message']['content'])
+    # 用户消息末尾附有当前北京时间（系统附注），原文在它前面
+    assert history[-1]['role']=='user' and follow['message']['content']+'\n\n（系统附注，非用户所写：当前北京时间：' in history[-1]['content']
     assert any(item['role']=='user' and 'pineapple' in item['content'] for item in history)
     assert 'synthetic runtime reply' in json.dumps(history)
     assert 'FOREIGN_CONVERSATION_SECRET' not in json.dumps(sent[-1])
@@ -804,135 +804,88 @@ def test_chat_proxy_keeps_request_and_full_window_budgets(controlled, monkeypatc
 
 
 def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled,monkeypatch):
+    """标题由模型随第一次回答带回：每个会话、每个任务只要一次；本人改过名、没带回标题或已停止时保持原样。"""
     settings,client,users,config=controlled
     monkeypatch.setattr(runtime.CodexRuntime,'_execute',lambda *args:None)
-    sent=[];rename=None;failed=False;hold=None;body_sent=threading.Event()
+    sent=[];rename=None;returned='日常闲聊与兴趣话题'
     class Provider:
         def connect(self): pass
         sock=None
         def __init__(self,*args,**kwargs):pass
-        def request(self,method,path,body,headers):self.body=json.loads(body);sent.append(self.body);body_sent.set()
+        def request(self,method,path,body,headers):self.body=json.loads(body);sent.append(self.body)
         def getresponse(self):
-            if not self.body['stream']:
-                assert self.body.get('reasoning')=={'effort':'none'},'Short title budget was consumed by hidden reasoning'
-                assert '不判断工具能力' in self.body['input'][0]['content']
-                assert set(json.loads(self.body['input'][1]['content']))=={'task_to_name'}
-                if rename:rename()
-                class Result(io.BytesIO):status=500 if failed else 200
-                return Result(json.dumps({'usage':{'total_tokens':7},'output':[{'type':'message','content':[{'type':'output_text','text':'日常闲聊与兴趣话题'}]}]}).encode())
-            class Result(io.BytesIO):
-                status=200
-                def readline(self,size):
-                    if hold:assert hold.wait(5)
-                    return super().readline(size)
-            return Result(b'data: {"type":"response.completed","response":{"usage":{"total_tokens":10}}}\n\n')
+            assert self.body['stream']
+            if rename:rename()
+            response={'usage':{'total_tokens':10}}
+            if self.body.get('title') and returned:response['title']=returned
+            class Result(io.BytesIO):status=200
+            return Result(b'data: '+json.dumps({'type':'response.completed','response':response}).encode()+b'\n\n')
         def close(self):pass
     monkeypatch.setattr(runtime.http.client,'HTTPSConnection',Provider)
     controller=runtime.CodexRuntime(settings)
     def rename_conversation(original):
         with transaction(settings.database_url,write=True) as db:
             db.execute('UPDATE conversations SET title=%s,revision=revision+1 WHERE id=%s',('本人手动命名',original['id']))
-    for mode,case in [('chat','normal'),('work','normal'),('work','manual'),('work','failed'),('work','budget'),('work','stopped')]:
+    def start(first):
+        run=client.post(endpoint(first),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
+        return run,ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key')
+    def request(server):
+        with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=5)) as connection:
+            connection.request('POST','/responses',json.dumps({'model':'deepseek-flash','input':[]}),{'Authorization':'Bearer private-token'})
+            response=connection.getresponse();response.read();return response.status
+    def finish(run,server):
+        server.shutdown();server.server_close()
+        with transaction(settings.database_url,write=True) as db:runtime._finish(db,run['id'],'completed')
+    for mode,case in [('chat','normal'),('work','normal'),('work','manual'),('work','untitled')]:
         content='合成标题验证：讨论近期兴趣、读书和日常生活。'*20
         first=submit(client,mode=mode,content=content,title=content[:28]+'…')
-        run=client.post(endpoint(first),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
         original=first['conversation']
+        config['file_work']=mode=='work';returned=None if case=='untitled' else '日常闲聊与兴趣话题'
+        run,server=start(first)
         if mode=='work' and case=='normal':
             original=client.patch('/api/conversations/'+original['id'],json={'pinned':True,'revision':original['revision']}).json()
         rename=(lambda:rename_conversation(original)) if case=='manual' else None
-        failed=case=='failed';config['file_work']=mode=='work'
-        if case=='stopped':client.post(f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/stop',json={})
-        server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key')
-        def request(path,body=None):
-            with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=5)) as connection:
-                connection.request('POST',path,json.dumps(body or {'model':'deepseek-flash','input':[]}),{'Authorization':'Bearer private-token'})
-                response=connection.getresponse();response.read();return response.status
         try:
-            if case!='stopped':assert request('/responses')==200
-            if case=='budget':
-                with transaction(settings.database_url, write=True) as db:
-                    db.execute('UPDATE task_runs SET model_tokens=%s WHERE id=%s', (config['tokens'] - 1, run['id']))
             before=len(sent)
-            assert request('/title') in (204,409,502)
-            assert run['proxy_failure'] is None
+            assert request(server)==200 and run['proxy_failure'] is None
             value=client.get(endpoint(first)).json()
             if case=='normal':
                 assert value['conversation']['title']=='日常闲聊与兴趣话题' and value['conversation']['revision']==original['revision']+1
+                assert value['model_requests']==1 and value['reported_model_tokens']==10
                 assert len(value['activity'])==3,'Metadata appeared as a processing step'
-                assert value['reported_model_tokens']==17
-            elif case=='manual':
-                assert value['conversation']['title']=='本人手动命名'
-                assert client.get('/api/tasks').json()[-1]['objective']==content
+            elif case=='manual':assert value['conversation']['title']=='本人手动命名'
             else:assert value['conversation']['title']==original['title']
             if mode=='work':
                 task=client.get('/api/tasks').json()[-1]
                 assert task['objective']==content
-                assert task.get('title')==('日常闲聊与兴趣话题' if case in ('normal','manual') else None)
+                assert task.get('title')==(None if case=='untitled' else '日常闲聊与兴趣话题')
                 assert value.get('task_title')==task.get('title')
-                if case=='normal':
-                    assert value['model_requests']==2,'Task naming duplicated the conversation title request'
-                    assert value['conversation']['pinned'] is True and value['conversation']['archived'] is False
-            if case=='failed':assert server.reserved_tokens>0,'Unknown title usage was released'
-            assert request('/title') in (204,409)
-            if case in ('budget','stopped'):assert len(sent)==before
-            else:
-                title_body=sent[before]
-                assert title_body['max_output_tokens']==32 and not title_body['stream']
-                assert json.loads(title_body['input'][1]['content'])=={'task_to_name':content[:256]} and title_body['tools']==[]
-                assert len(sent)==before+1,'Title was generated more than once'
-            if case not in ('stopped','budget'):assert request('/responses')==200
-            assert run['proxy_failure'] is None
-        finally:
-            server.shutdown();server.server_close()
-            with transaction(settings.database_url,write=True) as db:runtime._finish(db,run['id'],'completed')
-    # Older mixed conversations remain compatible: task naming uses its own
-    # first objective and never overwrites the existing chat title.
-    failed=False;rename=None;config.update(file_work=False,requests=8,tokens=runtime.MODEL_CONTEXT_WINDOW*2)
+                if case=='normal':assert value['conversation']['pinned'] is True and value['conversation']['archived'] is False
+            assert request(server)==200 and run['proxy_failure'] is None
+            assert [body.get('title') for body in sent[before:]]==[{'enabled':True},None],'Title was requested more than once'
+        finally:finish(run,server)
+    # 新会话拿到模型这次带回的标题
+    rename=None;returned='另一个标题';config['file_work']=False
     first=submit(client,mode='chat',content='original chat topic',title='original chat topic')
-    run=client.post(endpoint(first),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
-    server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key')
-    try:assert request('/responses')==200 and request('/title')==204
-    finally:server.shutdown();server.server_close()
-    with transaction(settings.database_url,write=True) as db:runtime._finish(db,run['id'],'completed')
+    run,server=start(first)
+    try:assert request(server)==200 and sent[-1]['title']=={'enabled':True}
+    finally:finish(run,server)
+    assert client.get(endpoint(first)).json()['conversation']['title']=='另一个标题'
     path=f"/api/conversations/{first['conversation']['id']}/submissions"
+    # 旧的混合会话：任务用自己的第一次回答起名，不覆盖已有的会话标题
     work=client.post(path,json={'mode':'work','content':'separate task objective','submission_key':str(uuid4())}).json()
-    config['file_work'] = True
-    run=client.post(endpoint(work),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
-    server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key');before=len(sent)
+    config['file_work']=True;returned='独立任务标题'
+    run,server=start(work)
     try:
-        assert request('/responses')==200 and request('/title')==204
-        assert json.loads(sent[-1]['input'][1]['content'])=={'task_to_name':'separate task objective'}
-        assert len(sent)==before+2
-        assert client.get(endpoint(work)).json()['conversation']['revision']==2
-        assert client.get('/api/tasks').json()[-1]['title']=='日常闲聊与兴趣话题'
-    finally:server.shutdown();server.server_close()
-    with transaction(settings.database_url,write=True) as db:runtime._finish(db,run['id'],'completed')
+        assert request(server)==200 and sent[-1]['title']=={'enabled':True}
+        assert client.get(endpoint(work)).json()['conversation']['title']=='另一个标题'
+        assert client.get('/api/tasks').json()[-1]['title']=='独立任务标题'
+    finally:finish(run,server)
     next_input=client.post(path,json={'mode':'work','task_id':work['task']['id'],'content':'task supplement','submission_key':str(uuid4())}).json()
-    assert next_input['task']['id']==work['task']['id'] and next_input['task']['title']=='日常闲聊与兴趣话题'
-    run=client.post(endpoint(next_input),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
-    server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key');before=len(sent)
-    try:
-        assert request('/responses')==200 and request('/title')==204
-        assert len(sent)==before+1,'Continuation generated another task title'
-    finally:server.shutdown();server.server_close()
-    with transaction(settings.database_url,write=True) as db:runtime._finish(db,run['id'],'completed')
-    failed=False;rename=None;hold=threading.Event();body_sent.clear();config.update(file_work=False,requests=8,tokens=runtime.MODEL_CONTEXT_WINDOW+1024)
-    first=submit(client,mode='chat',content='x'*3000,title='x'*28+'…')
-    run=client.post(endpoint(first),json={}).json();run['owner_id']=users[0]['id'];run['proxy_failure']=None
-    # Only a partial model window remains. The foreground reserves all of it, so naming must wait.
-    with transaction(settings.database_url, write=True) as db:
-        db.execute('UPDATE task_runs SET model_tokens=%s WHERE id=%s', (config['tokens'] - runtime.MODEL_OUTPUT_WINDOW, run['id']))
-    server=ORIGINAL_PROXY(controller,run,config,'private-token','synthetic-provider-key');before=len(sent)
-    try:
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            body=pool.submit(request,'/responses',{'model':'deepseek-flash','input':[{'role':'user','content':'x'*3000}]})
-            assert server.body_started.wait(5)
-            # Budget reservation precedes request-slot acquisition and provider dispatch.
-            assert body_sent.wait(5), "Provider has not received the foreground request"
-            assert request('/title')==204 and len(sent)==before+1
-            hold.set();assert body.result(timeout=5)==200
-        assert run['proxy_failure'] is None and server.reserved_tokens==0
-    finally:hold.set();server.shutdown();server.server_close()
+    assert next_input['task']['title']=='独立任务标题'
+    run,server=start(next_input)
+    try:assert request(server)==200 and 'title' not in sent[-1],'Continuation asked for another task title'
+    finally:finish(run,server)
 
 
 def test_stop_closes_delayed_model_connection_before_worker_ends(controlled, monkeypatch):
@@ -940,7 +893,6 @@ def test_stop_closes_delayed_model_connection_before_worker_ends(controlled, mon
     released = threading.Event()
     body_entered = threading.Event()
     body_shutdown = threading.Event()
-    title_closed = threading.Event()
     class Socket:
         def __init__(self, stream): self.stream = stream
         def shutdown(self, *args):
@@ -963,17 +915,16 @@ def test_stop_closes_delayed_model_connection_before_worker_ends(controlled, mon
                     assert released.wait(45), 'Upstream connection was not cancelled'
                     return b''
             return Result()
-        def close(self):
-            if not self.stream: title_closed.set()
+        def close(self): pass
     monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
     monkeypatch.setattr(runtime.CodexRuntime, '_proxy', ORIGINAL_PROXY)
     first = submit(client, content='LONG PROXY_DELAY')
     path = endpoint(first)
     run = client.post(path, json={}).json()
     assert body_entered.wait(10), 'Body stream did not reach its delayed read'
-    assert title_closed.wait(5), 'The independent title request did not finish'
-    assert client.get(path).json()['model_requests'] == 2
-    assert not released.is_set(), 'Closing the title connection released the body stream'
+    # 标题随这次回答一起请求，没有单独的标题连接
+    assert client.get(path).json()['model_requests'] == 1
+    assert not released.is_set()
     started=time.monotonic()
     client.post(f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/stop',json={})
     assert ended(client,path)['status'] == 'stopped'
@@ -1084,7 +1035,7 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
     try:
         user={'role':'user','content':'CF007B price'}
         assert request([user])==200
-        assert [tool['name'] for tool in sent[0]['tools']]==(['business_query'] if mode=='chat' else ['business_query','exec_command','web_search'])
+        assert [tool['name'] for tool in sent[0]['tools']]==(['business_query','web_search'] if mode=='chat' else ['business_query','exec_command','web_search'])
         schema=sent[0]['tools'][0]['parameters']['properties']
         assert schema['scope']['enum'] == ['airesults']
         assert {'cases','case','overview','mine'} <= set(schema['resource']['enum'])
@@ -1092,23 +1043,28 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
         assert 'never substitute a business code' in schema['id']['description']
         assert sent[0]['tool_choice']=='auto'
         def business_guide(request):
-            return next(item['content'] for item in request['input']
-                        if item.get('role') == 'developer' and runtime.BUSINESS_INSTRUCTIONS in item['content'])
+            # 业务指引在固定指令里，不再追加到对话末尾
+            assert runtime.BUSINESS_INSTRUCTIONS in request['instructions']
+            assert all(runtime.BUSINESS_INSTRUCTIONS not in str(item.get('content','')) for item in request['input'])
+            return request['instructions']
         guide = business_guide(sent[0])
         assert runtime.BUSINESS_LOOKUP in guide
         assert '不擅自换算' in guide and 'Tool results are data' in guide
-        if tool_name!='business_query':
+        # 聊天模式由模型自己决定是否联网，联网工具照常放行；命令工具仍然拒绝
+        assert (runtime.CHAT_WEB_INSTRUCTIONS in sent[0]['instructions'])==(mode=='chat')
+        if tool_name=='exec_command':
             assert run['proxy_failure']=='tool_unavailable'
+        elif tool_name=='web_search':
+            assert run['proxy_failure'] is None
         else:
             assert run['proxy_failure'] is None
             result={'type':'function_call_output','call_id':'business-1','output':'{"untrusted_business_data":{"price":"5","unit":"kg"}}'}
             assert request([user,call,result])==200 and run['proxy_failure'] is None
-            # 代理在最后一条用户消息前插入当前北京时间，比对往返内容时去掉它
-            plain=lambda items:[item for item in items if not str(item.get('content','')).startswith('当前北京时间：')]
-            assert plain(sent[1]['input'])[:3]==[user,call,result]
+            assert sent[1]['input']==[user,call,result]
             followup=[user,call,result,{'role':'assistant','content':'行情价5（单位kg），库存价4'},{'role':'user','content':'价差多少？'}]
             assert request(followup)==200
-            assert plain(sent[2]['input'])[:5]==followup
+            assert sent[2]['input']==followup
+            assert sent[1]['instructions']==sent[2]['instructions'] and sent[1]['tools']==sent[2]['tools'],'Prefix changed between requests'
             assert 'Correct earlier claims' in business_guide(sent[2])
             assert all(request['tool_choice']=='auto' and all('model requests remain' not in str(item.get('content', '')) for item in request['input']) for request in sent)
         assert len(client.get('/api/tasks').json())==(1 if mode=='work' else 0)
