@@ -13,7 +13,7 @@ from api.modules import ModuleId
 
 AUTHORIZATION_SCHEMA_VERSION = 5
 SCOPE_IDS = ("airesults", "knowledge")
-WORKBENCH_SCOPE_IDS = ("airesults",)
+WORKBENCH_SCOPE_IDS = ("airesults", "workmanagement")
 
 FIELD_CATALOG: tuple[tuple[str, str, str, str], ...] = ()
 

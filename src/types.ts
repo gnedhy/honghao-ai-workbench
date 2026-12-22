@@ -3,7 +3,7 @@ export type Section = "workmanagement" | "chat" | "knowledge" | "automation" | "
 /** 联网回答引用的公开网页。 */
 export type WebReference={url:string;title:string;site?:string;date?:string};
 
-export type ModuleId = Exclude<Section, "workmanagement"> | "library" | "plugins" | "skills" | "mcp";
+export type ModuleId = "chat" | "knowledge" | "automation" | "workbench" | "tasks" | "library" | "plugins" | "skills" | "mcp";
 export type ModuleVisibility = Record<ModuleId, boolean>;
 
 export type ModuleMode = "off" | "prototype" | "active";
