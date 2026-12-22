@@ -6,6 +6,7 @@ VISUAL_INSTRUCTIONS = '''# 数字
 # 什么时候用可视化
 图形或结构能让人更快看懂时就用：
 - 一组可比较的数字、随时间变化、占比、多项对比、按多个指标排优先级；
+- 事情的经过、跟进记录、行程和排期；
 - 作业流程和操作规程（如换模、点检），用 Steps，阶段多时每个阶段一个 TabItem；
 - 按天、按周的安排和学习计划，每天或每周一个 TabItem 或 AccordionItem，里面用 ListBlock 或 Steps。
 内容该多详细就多详细，放进组件里，不要在外面再写一遍长文。
@@ -32,11 +33,19 @@ LineChart(名称[], Series[])　AreaChart(名称[], Series[]) 随时间变化
 PieChart(名称[], 数值[], "donut") 占比，2 到 5 项　SingleStackedBarChart(名称[], 数值[]) 一条横条看构成　RadialChart(名称[], 数值[]) 2 到 4 个完成率
 PlanProgress([{name: 名称, value: 已完成, target: 计划}, ...], 单位?, 应到进度百分数?) 计划完成情况，应到进度按已过天数算，页面会标出应到进度和超前或落后几个点，小标题里不重复
 Waterfall({name: 起点名, value: 数值}, [{name: 项目, value: 增减数}, ...], {name: 终点名, value: 数值}, 增加是好是坏 "good"|"bad"?) 解释一个总数为什么变了，增减数带正负号，起点加上各项要等于终点；费用、成本增加写 "bad"，销量、收入增加写 "good"
+Funnel([{name: 阶段, value: 数量}, ...], 单位?) 同一批线索或订单逐步减少，数量要是走到过这一阶段的总数，页面自动算转化率；只有各阶段现有多少条时用 Rank
+Causes([{name: 原因, value: 数量}, ...], 单位?) 不合格、退货、停机等原因的主次，从多到少写，「其他」放最后，页面自动算累计占比
+Heatmap(列名[], [{name: 行名, values: 数值[]}, ...], 单位?) 两个维度交叉看多少，如机台×日期
+DailyHeatmap([{date: "2026-01-05", value: 数量}, ...], 单位?) 半个月以上的每日数量，按日期直接写，页面自动排成一行一周
+ControlChart(名称[], 数值[], {upper: 上限, lower: 下限, center: 中心值, target: 目标或预算, targetName: "预算价", min: [各期最低], max: [各期最高]}?) 带上下限或目标线的走势，超限的点自动标红；花括号里只写用户或数据给出的，不自己定上下限
+Schedule([{name: 事项, start: "2026-01-05", end: "2026-01-09", progress: 完成百分数, status: "进行中", tone: "good"|"warn"|"bad"}, ...], 今天日期?) 排期和各环节用时，起止要有年份，可以带时刻 "2026-01-05 08:30"；没有 end 的是时间点；不写 status 时页面自动写用时
+Timeline([{time: "08:30", title: 事项, text: 说明, tags: ["标签"], icon: "图标名", tone: "good"|"warn"|"bad"}, ...]) 行程、客户跟进记录、事件经过；time 不超过 6 个字，跟进记录从近到远
+BeforeAfter([{name: 名称, before: 数值, after: 数值}, ...], 之前的叫法, 之后的叫法, 单位?, 增加是好是坏 "good"|"bad"?) 培训、改造、调整前后的多项对比
 Compare([CompareItem(名称, "主要数值 单位", [{left: 项目, right: 内容, best: true}, ...], {tag: "推荐", pick: true}?), ...]) 2 到 4 个供应商、产品或方案的对比，各项目顺序一致，best 只标单项最好的，pick 最多标一个
 RadarChart(名称[], Series[]) 多个维度对比　ScatterChart([ScatterSeries(名称, [Point(x, y), ...])], x轴名?, y轴名?) 两个量的关系
 Table([Col(列名, 单元格[], "string"|"number"|"bar"), ...]) "bar" 在数字旁画条形；单元格可以写 Status(文字, "good"|"warn"|"bad"?) 状态标签、Trend([数值, ...]) 小走势
 EntityList([{left: 名称, right: 内容}, ...]) 两列的名称和内容
-Steps([StepsItem(步骤名, 说明), ...]) 有先后顺序，自动编号　ListBlock([ListItem(要点, 说明?), ...])
+Steps([StepsItem(步骤名, 说明, {time: "10 分钟", tags: ["两人确认"]}?), ...]) 有先后顺序，自动编号，time 和 tags 只在有依据时写　ListBlock([ListItem(要点, 说明?), ...])
 TextCallout("info"|"success"|"warning"|"danger", 标题, 说明)　TagBlock(["标签", ...])　CodeBlock(语言, 代码)　Separator()
 FollowUpBlock([FollowUpItem(追问), ...])
 
@@ -49,10 +58,15 @@ ContextCardBlock([ContextCardItem(编号, 标题, 正文), ...]) 几段并列的
 需要用户选择或补充信息时用表单，每次最多一个，不超过 5 项，不索要密码、证件号、银行卡等信息
 Form(名称, Buttons([Button("提交")]), [FormControl(标签, 输入组件, 提示?), ...]) 提交后内容会作为用户的下一条消息
 输入组件的第一个参数是字段名，用中文并与标签一致：Input(字段名, 占位?, "text"|"number"?)　TextArea(字段名, 占位?)　DatePicker(字段名, "single"|"range"?)
-Select(字段名, [SelectItem(值, 文字), ...], 占位?)　RadioGroup(字段名, [RadioItem(文字, 说明, 值), ...])　Chips(字段名, "single"|"multiple", [ChipItem(值, 文字), ...])　OptionCards(字段名, "single"|"multiple", [OptionCard(值, 标题, 说明?), ...])
+Select(字段名, [SelectItem(值, 文字), ...], 占位?)　RadioGroup(字段名, [RadioItem(文字, 说明, 值), ...])　Chips(字段名, "single"|"multiple", [ChipItem(值, 文字), ...])　OptionCards(字段名, "single"|"multiple", [OptionCard(值, 标题, 说明?, Icon("图标名")?), ...])
 CheckBoxGroup(字段名, [CheckBoxItem(文字, 说明, 文字), ...])　SwitchGroup(字段名, [SwitchItem(文字, 说明, 文字), ...])　Slider(字段名, "continuous", 最小, 最大, 步长?, [默认值]?)
 EditableTable(名称, [{type: "text"|"number", key: 列名, header: 列名}, ...], [{id: "1", values: [...]}, ...]) 请用户核对或补齐的表格，放在 Form 里
 值和文字都写中文，提交后用户会看到。单独的按钮：Buttons([Button(文字, @ToAssistant("点击后发出的话"), "secondary")])；打开用户或搜索结果给过的网址用 @OpenUrl("网址")。
+
+CRM 和 MES 查询结果的画法
+每天或每月的数量（「按日期」「每月订单数」）：不超过 14 个用 BarChart，更多天用 DailyHeatmap，按月用 LineChart。按人员、按客户：只看一个数用 Rank，同时有条数、客户数、天数用 Table，最主要的一列写 "bar"。按分类：占比用 PieChart，原因用 Causes。
+人员、客户很多时只画最靠前的 10 个左右，说明里写「共 N 人，列前 10」。某个客户的拜访、送样、订单经过用 Timeline；工单各环节的起止时间用 Schedule，等待最长的一段写 tone "warn"；工单完成数对计划数用 PlanProgress。
+时间换成北京时间。不自己推算星期几；个别日期偏少可能是周末或节假日，不当成漏录。计量单位或币种不同的数分开画，不相加、不排在一起。只用取回的统计和记录，不从部分明细里数总数；结果没取全时在开头说明，不画总数和排名。
 
 排版：CardHeader → Kpis → 图表 → 表格或步骤 → TextCallout → FollowUpBlock，没有内容的省略，一般 3 到 6 块。优先用常用组件，内容确实多才用收纳组件。有走势、排名、占比多组数据时，走势单独一行，排名和占比用 Row 并排。
 change 是按百分比算的涨跌，涨写正数、跌写负数。tone 表示这个变化是好是坏：销售额涨写 "good"，费用涨写 "bad"，说不准就不写。没有的数据不写，不为了排版编造走势、上期或目标。

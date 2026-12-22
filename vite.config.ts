@@ -80,6 +80,7 @@ const replyTexts: [RegExp, [string | RegExp, string][]][] = [
     ['"Copied to clipboard" : "Copy code"', '"已复制" : "复制代码"'], ['"Select an option"', '"请选择"'], ['"Invalid number"', '"请输入数字"'],
     [/(const numberTickFormatter = )[\s\S]*?(?=\nconst createAxisTickFormatter)/, '$1(value) => typeof value !== "number" ? String(value) : Math.abs(value) >= 1e8 ? Number((value / 1e8).toFixed(2)) + "亿" : Math.abs(value) >= 1e4 ? Number((value / 1e4).toFixed(2)) + "万" : String(Number(value.toFixed(2)));'],
     ['if (absValue < 1e5) return', 'if (absValue < 1e15) return'],
+    [/(const formatNumber = \(num\) => \{[\s\S]*?)if \(num >= 1e3\) return new Intl[\s\S]*?toLowerCase\(\);/, '$1'],
     ['"X-Axis:"', '"横轴："'], ['"Y-Axis:"', '"纵轴："'], ['label: props.label || field.name,', 'label: props.label,'],
     // Take palette colours in order so no two series share one; fill areas with a flat tint.
     [/(const getDistributedColors = )[\s\S]*?\n};/, '$1(colors, dataLength) => colors.length ? Array.from({ length: Math.max(dataLength, 0) }, (_, i) => colors[i % colors.length]) : [];'],

@@ -7,6 +7,7 @@ import {ThemeProvider} from '@openuidev/react-ui/ThemeProvider';
 import '@openuidev/react-ui/index.css';
 import {actionMessage,cleanProps,safeLink,type Theme} from './visualBlocks';
 import {array,BarCell,barMax,Bridge,color as tone,Compare,describe,format,keysOf,Legend,Lines,Metrics,number,Plan,planState,Rank,readBridge,readMetric,readPlan,readRank,records,Status,text,Trend,type Row} from './visualParts';
+import {Causes,Control,Funnel,Gantt,Heat,Moments,readCauses,readControl,readDays,readFunnel,readGantt,readHeat,readMoments,readShift,readStep,Shift,Tags} from './visualPlots';
 import './ReplyVisual.css';
 
 type Props=Record<string,unknown>;
@@ -83,12 +84,21 @@ const extra=[
   part('CompareItem',z.object({name:said,value:any,rows:list.optional(),more:any.optional()}),()=>null),
   part('Compare',z.object({items:list}),({props})=><Compare items={(array(props.items) as Item[]).filter(item=>item?.props).map(item=>item.props)}/>),
   part('Waterfall',z.object({from:any,steps:list,to:any.optional(),rise:any.optional()}),({props})=><Bridge data={readBridge(props)} rise={props.rise}/>),
+  part('Heatmap',z.object({columns:list,rows:list,unit:said.optional()}),({props})=><Heat data={readHeat(props)} unit={text(props.unit)}/>),
+  part('DailyHeatmap',z.object({days:list,unit:said.optional()}),({props})=><Heat data={readDays(props.days)} unit={text(props.unit)}/>),
+  part('ControlChart',z.object({labels:list,values:list,limits:any.optional()}),({props})=><Control data={readControl(props)}/>),
+  part('Funnel',z.object({items:list,unit:said.optional()}),({props})=><Funnel items={props.items} unit={text(props.unit)}/>),
+  part('Causes',z.object({items:list,unit:said.optional()}),({props})=><Causes items={props.items} unit={text(props.unit)}/>),
+  part('Schedule',z.object({items:list,today:any.optional()}),({props})=><Gantt items={props.items} today={props.today}/>),
+  part('Timeline',z.object({items:list}),({props,renderNode})=><Moments items={props.items} icon={name=>(renderNode as (value:unknown)=>ReactNode)({type:'element',typeName:'Icon',props:{name},partial:false})}/>),
+  part('BeforeAfter',z.object({items:list,before:any.optional(),after:any.optional(),unit:said.optional(),rise:any.optional()}),({props})=><Shift items={props.items} names={[text(props.before)||'之前',text(props.after)||'之后']} unit={text(props.unit)} rise={props.rise}/>),
+  part('StepBody',z.object({text:any,tags:list}),({props,renderNode})=><div className="rv-step">{(renderNode as (value:unknown)=>ReactNode)({type:'element',typeName:'TextContent',props:{text:props.text},partial:false})}<Tags items={array(props.tags).map(text)}/></div>),
   part('Status',z.object({label:any,tone:any.optional()}),({props})=><Status label={props.label} tone={props.tone}/>),
   part('Trend',z.object({values:list}),({props})=><Trend values={props.values}/>),
   part('BarCell',z.object({value:any,max:any}),({props})=><BarCell value={props.value} max={number(props.max)??1}/>),
 ];
 // 组件库只允许容器里放它认识的组件，这里放开，新组件才能放进卡片、标签页和分节
-const widened:Record<string,z.ZodRawShape>={Card:{children:list},Carousel:{children:z.array(list)},TabItem:{content:list},AccordionItem:{content:list},SectionItem:{content:list},Col:{type:any.optional()},Table:{columns:list},Tabs:{items:list},Accordion:{items:list},SectionBlock:{sections:list}};
+const widened:Record<string,z.ZodRawShape>={Card:{children:list},Carousel:{children:z.array(list)},TabItem:{content:list},AccordionItem:{content:list},SectionItem:{content:list},Col:{type:any.optional()},Table:{columns:list},Tabs:{items:list},Accordion:{items:list},SectionBlock:{sections:list},Steps:{items:list},StepsItem:{more:any.optional()}};
 const marks={info:Info,neutral:Info,success:CircleCheck,warning:TriangleAlert,danger:CircleX};
 const library=createLibrary({root:base.root,componentGroups:base.componentGroups,components:[...extra,...Object.values(base.components).map(entry=>{
   const draw=entry.component as unknown as Draw,change=redraw[entry.name];
@@ -108,6 +118,11 @@ const library=createLibrary({root:base.root,componentGroups:base.componentGroups
       const cells=array(column?.props?.data),label=column?.props?.label;
       if(column?.props?.type==='bar'){const max=barMax(cells);return {...column,props:{...column.props,data:cells.map(value=>({type:'element',typeName:'BarCell',props:{value,max}}))}};}
       return cells.some(value=>isElement(value)&&value.typeName==='Trend')?{...column,props:{...column.props,label:<span className="rv-trend-head">{text(label)}</span>}}:column;
+    });
+    // 步骤可以带时长和标签：时长写在步骤名后面，标签写在说明下面
+    if(entry.name==='Steps')props.items=(array(props.items) as Item[]).filter(item=>item?.props).map(item=>{
+      const {time,tags}=readStep(item.props.more);
+      return {...item,props:{...item.props,...(time&&{title:<>{text(item.props.title)}<small>{time}</small></>}),...(tags.length&&{details:{type:'element',typeName:'StepBody',props:{text:text(item.props.details),tags},partial:false}})}};
     });
     const items=entry.name==='OverviewCardBlock'&&!props.action&&Array.isArray(props.items)?(props.items as Item[]).filter(item=>item?.props):[];
     const element=draw({...input,props});
@@ -152,8 +167,15 @@ function markdown(value:unknown):string {
     case 'PlanProgress':{const due=typeof props.due==='number'?props.due:null;return table(['项目','完成','计划','进度'],readPlan(props.items).map(row=>{const rate=row.value!/row.target!*100;return [row.name,format(row.value)+say('unit'),format(row.target)+say('unit'),`${format(rate,1)}%${due===null?'':`（${planState(rate,due).label}）`}`];}));}
     case 'Compare':{const items=elements(props.items),heads=[...new Set(items.flatMap(item=>records(item.props.rows).map(row=>text(row.left))))];return table(['方案','主要数值',...heads],items.map(item=>[text(item.props.name)+(text(records([item.props.more])[0]?.tag)&&`（${text(records([item.props.more])[0]?.tag)}）`),text(item.props.value),...heads.map(head=>text(records(item.props.rows).find(row=>text(row.left)===head)?.right))]));}
     case 'Waterfall':{const {from,steps,to}=readBridge(props);return table(['项目','数值'],[...(from?[[from.name,format(from.value)]]:[]),...steps.map(step=>[step.name,`${step.value>0?'+':''}${format(step.value)}`]),...(to?[[to.name,format(to.value)]]:[])]);}
+    case 'Heatmap':case 'DailyHeatmap':{const {columns,rows}=typeName==='Heatmap'?readHeat(props):readDays(props.days);return table([say('unit')||'项目',...columns],rows.map(row=>[row.name,...columns.map((_,index)=>format(row.values[index]??null))]));}
+    case 'ControlChart':{const {labels,values,out,...rest}=readControl(props),limits=([['上限',rest.upper],[rest.name,rest.target],['中心',rest.center],['下限',rest.lower]] as [string,number|null][]).filter(([,limit])=>limit!==null).map(([name,limit])=>`${name} ${format(limit)}`).join('，');return [limits,table(['项目','数值'],values.map((item,index)=>[labels[index]??index+1,format(item)+(out.includes(index)?'（超限）':'')]))].filter(Boolean).join('\n\n');}
+    case 'Funnel':return table(['阶段',say('unit')||'数量','上一步转化'],readFunnel(props.items).map(row=>[row.name,format(row.value),row.rate===null?'':`${format(row.rate,1)}%`]));
+    case 'Causes':return table(['项目',say('unit')||'数量','累计占比'],readCauses(props.items).map(row=>[row.name,format(row.value),`${format(row.total,1)}%`]));
+    case 'Schedule':return table(['事项','时间','时长','状态'],readGantt(props.items).map(row=>[row.name,row.period,row.span,row.status||(row.progress===null?'':`${format(row.progress,0)}%`)]));
+    case 'Timeline':return readMoments(props.items).map(row=>`- ${[row.time,`**${row.title}**`].filter(Boolean).join(' ')}${row.detail&&`：${row.detail}`}${row.tags.length?`（${row.tags.join('、')}）`:''}`).join('\n');
+    case 'BeforeAfter':return table(['项目',(say('before')||'之前')+(say('unit')&&`（${say('unit')}）`),(say('after')||'之后')+(say('unit')&&`（${say('unit')}）`)],readShift(props.items).map(row=>[row.name,format(row.before),format(row.after)]));
     case 'TagBlock':return array(props.tags).join('、');
-    case 'StepsItem':return `**${say('title')}**${say('details')&&'：'+say('details')}`;
+    case 'StepsItem':{const {time,tags}=readStep(props.more);return `**${say('title')}**${time&&`（${time}）`}${say('details')&&'：'+say('details')}${tags.length?`（${tags.join('、')}）`:''}`;}
     case 'ListItem':return `**${say('title')}**${say('subtitle')&&'：'+say('subtitle')}`;
     case 'Steps':case 'ListBlock':return elements(props.items).map((item,index)=>`${index+1}. ${markdown(item)}`).join('\n');
     case 'Callout':case 'TextCallout':return `> **${say('title')}**${say('description')&&'：'+say('description')}`;
