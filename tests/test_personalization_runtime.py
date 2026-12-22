@@ -48,7 +48,7 @@ def test_running_rules_are_frozen_next_turn_uses_frozen_project(controlled, monk
     assert next_run['task_id'] == done['task_id']
 
 
-def test_chat_reloads_effective_file_after_project_override_and_reset(controlled, monkeypatch):
+def test_chat_layers_project_over_personal_and_reloads_after_changes(controlled, monkeypatch):
     settings, client, users, _ = controlled
     actor = users[0]['id']
     store = PersonalizationStore(settings.database_url, settings.data_dir)
@@ -63,9 +63,11 @@ def test_chat_reloads_effective_file_after_project_override_and_reset(controlled
     entry = submit(client, mode='chat', project_id=project)
     conversation = entry['message']['conversation_id']
     contexts = []
-    for turn, override in enumerate((None, None, '项目格式', None)):
-        if turn >= 2:
-            store.save_project(actor, project, turn - 2, override)
+    for turn, override in enumerate((None, None, '项目格式', '项目格式', None)):
+        if turn == 3:
+            store.update(actor, 2, {'instructions':'新个人格式'})
+        elif turn >= 2:
+            store.save_project(actor, project, turn // 4, override)
         if turn:
             entry = client.post(f'/api/conversations/{conversation}/submissions', json={
                 'mode':'chat', 'content':'继续', 'submission_key':str(uuid4())}).json()
@@ -74,8 +76,8 @@ def test_chat_reloads_effective_file_after_project_override_and_reset(controlled
         assert done['status'] == 'completed'
         with transaction(settings.database_url) as db:
             contexts.append(db.execute('SELECT context_id FROM task_runs WHERE id=%s', (done['id'],)).fetchone()[0])
-    assert files == [('个人格式',None), ('个人格式',None), (None,'项目格式'), ('个人格式',None)]
-    assert contexts[0] == contexts[1] and len(set(contexts)) == 3
+    assert files == [('个人格式',None), ('个人格式',None), ('个人格式','项目格式'), ('新个人格式','项目格式'), ('新个人格式',None)]
+    assert contexts[0] == contexts[1] and len(set(contexts)) == 4
 
 
 @pytest.fixture
@@ -477,22 +479,22 @@ def test_native_instruction_discovery_uses_only_frozen_effective_file(tmp_path, 
     text = '# AGENTS.md\n\n' + '规则' * 7994
     raw = text.encode('utf-8')
     snapshot = {'instructions':text, 'instruction_source':source, 'instruction_sha256':hashlib.sha256(raw).hexdigest()}
-    selected = runtime.native_instruction_file(snapshot, home, cwd)
+    selected, = runtime.native_instruction_files(snapshot, home, cwd)
     assert selected == (home if source == 'personal' else cwd)/'AGENTS.md'
     assert selected.read_bytes() == raw
     assert not ((cwd if source == 'personal' else home)/'AGENTS.md').exists()
-    assert runtime.native_instruction_file(snapshot, home, cwd) == selected
+    assert runtime.native_instruction_files(snapshot, home, cwd) == [selected]
     selected.write_text('tampered',encoding='utf-8')
     with pytest.raises(runtime.RuntimeBlocked,match='instruction_snapshot'):
-        runtime.native_instruction_file(snapshot, home, cwd)
+        runtime.native_instruction_files(snapshot, home, cwd)
 
 
 def test_native_instruction_empty_and_unsigned_snapshot_are_not_loaded(tmp_path):
     home, cwd = tmp_path/'home', tmp_path/'cwd'
     home.mkdir(); cwd.mkdir()
-    assert runtime.native_instruction_file({'instructions':''},home,cwd) is None
+    assert runtime.native_instruction_files({'instructions':''},home,cwd) == []
     with pytest.raises(runtime.RuntimeBlocked,match='instruction_snapshot'):
-        runtime.native_instruction_file({'instructions':'unverified','instruction_source':'personal'},home,cwd)
+        runtime.native_instruction_files({'instructions':'unverified','instruction_source':'personal'},home,cwd)
     assert not list(tmp_path.rglob('AGENTS.md'))
     config={'binary':tmp_path/'codex','catalog':tmp_path/'models.json','key_file':tmp_path/'key'}
     native=tomllib.loads(runtime._configuration(config,home,cwd,9,None))

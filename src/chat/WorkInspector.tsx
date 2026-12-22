@@ -84,7 +84,7 @@ function Connections({rows,failed}:ConnectionState){
     <span className="inspector-state" data-tone={connectionTone[row.state]} title={'检测于 '+formatDateTime(row.checked_at)}>{states[row.state]}</span>
   </Row>):null}</Card>;
 }
-type LastRun={id:string;instructions:'project'|'personal'|null;tokens:number|null;unsettled:boolean}|null;
+type LastRun={id:string;instructions:'both'|'project'|'personal'|null;tokens:number|null;unsettled:boolean}|null;
 // 最近一轮使用的指令来源与 Token 回执，来自服务端会话状态快照。
 function LastRunCard({conversation,owner,revision}:{conversation:string;owner:string;revision?:string}){
   const [run,setRun]=useState<LastRun|undefined>();
@@ -102,7 +102,7 @@ function LastRunCard({conversation,owner,revision}:{conversation:string;owner:st
   },[conversation,owner,revision,reload]);
   const meta=error?<button type="button" className="source-link" onClick={()=>setReload(value=>value+1)}>重新读取</button>:run===undefined?'读取中':run===null?'尚无运行':undefined;
   return <Card title="最近一轮" icon={<History size={16}/>} meta={meta}>{!error&&run&&<>
-    <Row label="使用指令">{run.instructions==='project'?'项目指令':run.instructions==='personal'?'个人指令':'无已记录的指令'}</Row>
+    <Row label="使用指令">{run.instructions==='both'?'个人指令＋项目指令':run.instructions==='project'?'项目指令':run.instructions==='personal'?'个人指令':'无已记录的指令'}</Row>
     <Row label="用量">{run.tokens===null?(run.unsettled?'待核算':'暂无回执'):`${Number(run.tokens).toLocaleString('zh-CN')} Token${run.unsettled?' · 部分待核算':''}`}</Row></>}</Card>;
 }
 export function SessionStatus({mode,sourceCache,messages,messageState,scopes,connections,task,projectControl,taskProject,context,percent,conversation,owner}:{
@@ -125,7 +125,7 @@ export function SessionStatus({mode,sourceCache,messages,messageState,scopes,con
   </>;
 }
 const UNLINK='__unlink',CREATE='__create';
-export function ProjectControl({mode,owner,projects,projectId,locked,onProject,onCreate}:{mode:'工作'|'聊天';owner:string;projects:Project[];projectId:string|null;locked:boolean;onProject:(id:string|null)=>void;onCreate:()=>void}){
+export function ProjectControl({owner,projects,projectId,locked,onProject,onCreate}:{owner:string;projects:Project[];projectId:string|null;locked:boolean;onProject:(id:string|null)=>void;onCreate:()=>void}){
   const project=projects.find(row=>row.id===projectId);
   const choices=projects.filter(row=>row.owner_id===owner&&!row.removed&&row.id!==projectId)
     .map(row=>({value:row.id,label:row.title,icon:<ProjectMark icon={row.icon} color={row.color}/>}));
@@ -142,7 +142,6 @@ export function ProjectControl({mode,owner,projects,projectId,locked,onProject,o
         :<span className="inspector-association__empty">未关联项目</span>}
       {action}
     </div>
-    {projectId&&mode==='聊天'&&<p className="inspector-association__hint">聊天模式不使用项目指令</p>}
   </>;
 }
 export function ProjectDetails({owner,projects,projectId,tasks,tasksReady,locked,onProject,onCreate,onTask}:{
@@ -150,7 +149,7 @@ export function ProjectDetails({owner,projects,projectId,tasks,tasksReady,locked
   onProject:(id:string|null)=>void;onCreate:()=>void;onTask:(task:TaskItem)=>void;
 }){
   const project=projects.find(row=>row.id===projectId);
-  if(!project)return <Card title={projectId?'项目暂不可用':'项目关联'} icon={<FolderKanban size={16}/>}>{!projectId&&<ProjectControl mode="工作" owner={owner} projects={projects} projectId={null} locked={locked} onProject={onProject} onCreate={onCreate}/>}</Card>;
+  if(!project)return <Card title={projectId?'项目暂不可用':'项目关联'} icon={<FolderKanban size={16}/>}>{!projectId&&<ProjectControl owner={owner} projects={projects} projectId={null} locked={locked} onProject={onProject} onCreate={onCreate}/>}</Card>;
   const personal=project.owner_id===owner&&!project.removed;
   const related=tasks.filter(row=>row.project_id===projectId);
   return <><section className="inspector-card inspector-project"><ProjectMark icon={project.icon} color={project.color} size={20}/>
