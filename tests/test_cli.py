@@ -52,8 +52,8 @@ def test_serve_cli_starts_one_local_service(tmp_path: Path, monkeypatch, capsys)
     (dist / "index.html").write_text("ready", encoding="utf-8")
     started: dict[str, object] = {}
 
-    def fake_run(app, *, host: str, port: int, log_level: str) -> None:
-        started.update(app=app, host=host, port=port, log_level=log_level)
+    def fake_run(app, *, host: str, port: int, log_level: str, timeout_graceful_shutdown: int) -> None:
+        started.update(app=app, host=host, port=port, log_level=log_level, stop=timeout_graceful_shutdown)
 
     monkeypatch.setattr("uvicorn.run", fake_run)
 
@@ -62,6 +62,7 @@ def test_serve_cli_starts_one_local_service(tmp_path: Path, monkeypatch, capsys)
     assert result == 0
     assert started["host"] == "127.0.0.1"
     assert started["port"] == 8000
+    assert 0 < started["stop"] < 30
     assert "测试环境" in capsys.readouterr().out
 
 
@@ -115,3 +116,51 @@ def test_serve_exposes_health_and_failed_readiness_for_invalid_config(
 
     assert health.status_code == 200
     assert readiness.status_code == 503
+
+
+def test_serve_stops_while_a_page_keeps_its_activity_stream_open(tmp_path: Path, monkeypatch) -> None:
+    import socket
+    from threading import Thread
+    from time import monotonic, sleep
+
+    import httpx
+    import uvicorn
+
+    from api.identity import IdentityStore
+    from tests.helpers import TEST_ADMIN_PASSWORD
+    from tests.test_tasks import chat_and_task_settings
+
+    settings = chat_and_task_settings(tmp_path / "data")
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("ready", encoding="utf-8")
+    started: dict[str, object] = {}
+    monkeypatch.setattr("uvicorn.run", lambda app, **options: started.update(app=app, options=options))
+    assert main(["serve", "--dist", str(dist)], settings=settings) == 0
+    user = IdentityStore(settings.database_url).create_user(username="page", display_name="页面", department=None,
+        password=TEST_ADMIN_PASSWORD, is_system_admin=True)
+    limit = started["options"]["timeout_graceful_shutdown"]
+    server = uvicorn.Server(uvicorn.Config(started["app"], log_level="critical", timeout_graceful_shutdown=limit))
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        thread = Thread(target=lambda: server.run(sockets=[listener]), daemon=True)
+        thread.start()
+        deadline = monotonic() + 15
+        while not server.started and thread.is_alive() and monotonic() < deadline:
+            sleep(.02)
+        assert server.started
+        with httpx.Client(base_url=f"http://127.0.0.1:{listener.getsockname()[1]}", timeout=30, trust_env=False) as page:
+            assert page.post("/api/login", json={"username": "page", "password": TEST_ADMIN_PASSWORD}).status_code == 200
+            with page.stream("GET", "/api/conversations/activity", params={"owner": user["id"]}) as stream:
+                chunks = stream.iter_text()  # Keep it referenced: a collected iterator closes the connection.
+                assert next(chunks).startswith("data: refresh")
+                sleep(.5)
+                assert server.server_state.tasks, "The page must still be connected"
+                began = monotonic()
+                server.should_exit = True
+                thread.join(timeout=limit + 15)
+                took = monotonic() - began
+    assert not thread.is_alive(), "An open page must not block a restart"
+    assert took < limit + 10
+    assert started["app"].state.ai_runtime.closing

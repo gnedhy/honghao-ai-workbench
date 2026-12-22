@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "首页预设题在后台刷新会话列表时不再重新挂载；思考和流式进度不再触发侧栏刷新；服务停止时最多等 5 秒就断开仍打开的页面连接并正常收尾，被打断的回答记为服务重启。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/cli.py",
+    "api/codex_runtime.py",
+    "src/chat/HomePrompts.tsx"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构。",
+  "lifecycle": "部署重启立即生效；停止服务时会给进行中的回答发停止请求并等待清理完成。",
+  "exits": "被重启打断的回答仍以已停止结束，保留已生成内容，原因为服务重启；用户已点停止的仍记为用户停止。",
+  "compatibility": "无迁移。",
+  "recovery": "回滚上一版前后端即可。",
+  "verification": {
+    "api": [
+      "tests/test_cli.py::test_serve_stops_while_a_page_keeps_its_activity_stream_open",
+      "tests/test_run_steering.py::test_thinking_progress_does_not_refresh_the_sidebar",
+      "tests/test_run_steering.py::test_shutdown_ends_running_reply_as_restart",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-files.mjs",
+        "id": "h06-files-chat-work-versions-download-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+      }
+    ]
+  }
+}

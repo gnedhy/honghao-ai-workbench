@@ -81,6 +81,8 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
                 host=args.host,
                 port=args.port,
                 log_level="info",
+                # 页面一直开着会话动态连接，不设上限就等不到它们关闭，重启会拖到被系统强杀
+                timeout_graceful_shutdown=5,
             )
             return 0
 
