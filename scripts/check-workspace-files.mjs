@@ -56,9 +56,11 @@ try{
       assert.equal(await menu.evaluate(node=>getComputedStyle(node).borderRadius),'12px');
       assert.equal(await menu.locator('button[data-option]').first().evaluate(node=>getComputedStyle(node).borderRadius),'8px');
       if(await menu.locator('button[data-option]').count()===1)assert.ok(Math.abs((button.y-rect.y)-(rect.y+rect.height-button.y-button.height))<1,'upload option has equal top and bottom insets');
-      assert.ok(Math.abs(rect.width-frame.width)<1,'add menu matches composer width');
-      assert.ok(Math.abs(rect.x-Math.max(8,Math.min(frame.x,width-rect.width-8)))<1,'upload popup aligns with composer edge');
-      assert.ok(Math.abs(rect.y-frame.y-frame.height-8)<1||Math.abs(frame.y-rect.y-rect.height-8)<1,'upload popup sits 8px outside composer');
+      const plus=await add.boundingBox();
+      // 菜单按内容宽度，从「+」下面（空间不够时上面）弹出，不再拉满输入框
+      assert.ok(rect.width>=199&&rect.width<=361&&rect.width<frame.width,'add menu sizes to its content '+JSON.stringify({rect,frame}));
+      assert.ok(Math.abs(rect.x-Math.max(8,Math.min(plus.x+6,width-rect.width-8)))<1,'upload popup aligns under the plus button');
+      assert.ok(Math.abs(rect.y-plus.y-plus.height-4)<1||Math.abs(plus.y-rect.y-rect.height-4)<1,'upload popup sits 4px from the plus button');
       assert.ok(rect.y>=8&&rect.x>=8&&rect.x+rect.width<=width-8&&rect.y+rect.height<=page.viewportSize().height-8,'upload popup stays in viewport '+JSON.stringify({rect,frame,width,vh:page.viewportSize().height}));
       const hit=width===390?await menu.locator('button[data-option]').first().evaluate(node=>node.getBoundingClientRect().height-2*parseFloat(getComputedStyle(node,'::after').top)):button.height;
       assert.ok(hit>=(width===390?44:32),'add menu option touch target');

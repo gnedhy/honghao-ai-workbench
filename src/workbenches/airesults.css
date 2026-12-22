@@ -114,6 +114,7 @@
 .air-stat span { font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
 .air-stat strong { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
 .air-stat small { font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.air-stat__skeleton { width: 3em; height: 1em; margin-block: .15em; }
 
 /* detail drawer */
 .air-detail { display: grid; gap: var(--space-4); padding-bottom: var(--space-6); }
@@ -645,7 +646,7 @@
 .air-range > button.is-active, .air-range__menu.is-active > summary { background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); box-shadow: var(--shadow-control); }
 .air-range__menu > summary { height: auto; border: 0; }
 .air-range__menu > summary > svg { transform: rotate(90deg); }
-.air-range__menu > div { left: auto; right: 0; min-width: 132px; }
+.air-range__menu > div { left: auto; right: 0; }
 .air-feed--fill li, .air-feed--fill li:first-child { padding: var(--space-1_5) 0; }
 .air-panel--accum { grid-template-rows: auto auto 1fr; }
 .air-panel--accum > .air-tallys { align-self: end; }
@@ -1506,7 +1507,7 @@
 .air-libperiod > summary { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-md); margin-left: calc(var(--space-2) * -1); padding: 0 var(--space-2); border-radius: var(--radius-default); font: var(--type-label-lg); color: rgb(var(--c-on-surface)); cursor: pointer; transition: background-color var(--motion-fast) var(--ease-out); }
 .air-libperiod > summary:hover { background: rgb(var(--c-surface-container-low)); }
 .air-libperiod > summary > svg { transform: rotate(90deg); color: rgb(var(--c-on-surface-variant)); }
-.air-libperiod > div { left: 0; right: auto; min-width: 180px; }
+.air-libperiod > div { left: 0; right: auto; }
 .air-libcount { font: var(--type-label-md); color: rgb(var(--c-on-surface-variant)); white-space: nowrap; }
 .air-libcount b { font: var(--type-label-md); font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(var(--c-on-surface)); }
 /* 分类条：带边框的卡片，选中（含「全部」）统一琥珀；数量为 0 变淡不可点 */
@@ -1809,7 +1810,9 @@ main.app-main { scrollbar-gutter: stable; }
   .air-list tbody tr.is-new { animation: air-fade var(--motion-fast) var(--ease-out) backwards; }
 }
 /* 中等宽度：类型卡片排成 3 列两行，不截断名称 */
-@media (max-width: 1180px) and (min-width: 901px) { .air-libfilters .air-types { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* 分类卡按筛选区自身宽度排列：按视口判断时没扣掉侧栏，1280 宽屏六张卡撑出页面右侧 */
+.air-libfilters { container-type: inline-size; }
+@media (min-width: 901px) { @container (max-width: 999px) { .air-libfilters .air-types { grid-template-columns: repeat(3, minmax(0, 1fr)); } } }
 @media (max-width: 1180px) and (min-width: 768px) { .air-list__c-tier { width: 8.5rem; } .air-list__c-type { width: 18%; } .air-list__c-who { width: 22%; } }
 /* 表头跟随滚动：吸在页头下方（框不能 overflow hidden，圆角改由首末表头单元格承担） */
 /* 页面在 main.app-main 里滚动；.air-scroll 不实际滚动但 overflow:auto 会挡住 sticky，列表视图下放开 */
@@ -1890,7 +1893,7 @@ main.app-main { scrollbar-gutter: stable; }
 @media (max-width: 600px) { .air-form-footer { bottom: 0; } }
 
 @media (max-width: 900px) { .air-libfilters .air-type { width: auto; min-width: 132px; } }
-@media (min-width: 1181px) { .air-libfilters .air-types { grid-template-columns: repeat(6, minmax(max-content, 1fr)); } }
+@media (min-width: 901px) { @container (min-width: 1000px) { .air-libfilters .air-types { grid-template-columns: repeat(6, minmax(0, 1fr)); } } }
 
 /* 分类筛选卡：数量固定在卡片右端，带小矩形底 */
 .air-libfilters .air-type { grid-template-columns: auto minmax(0, 1fr) auto; }

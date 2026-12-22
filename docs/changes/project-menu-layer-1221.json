@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "侧栏单个项目右边的「项目操作」菜单加 side=\"right\"，与「项目列表操作」「最近列表操作」和会话「…」菜单一样走顶层弹出，不再被侧栏滚动区切掉；手机上仍是底部面板。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/Sidebar.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx"
+  ],
+  "permissions": "只改菜单弹出位置，项目操作的权限不变。",
+  "data": "不改数据和数据库结构。",
+  "lifecycle": "不改项目编辑流程。",
+  "exits": "侧栏项目入口不变。",
+  "compatibility": "接口和数据格式不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

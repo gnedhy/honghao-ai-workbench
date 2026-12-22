@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "插件页技能卡片：已启用的技能（内置或用户开启）统一显示绿色打勾加「已启用」，去掉「默认启用」文字；未启用仍为灰色「未启用」。内置技能用 data-builtin 标记，供浏览器检查识别。侧栏会话标题放不下时右端约 24px 渐隐（mask-image），悬停滚动时去掉渐隐。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/Skills.tsx",
+    "src/chat/skills.css",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/App.tsx"
+  ],
+  "permissions": "只改显示，技能启用规则和权限不变。",
+  "data": "不改数据和数据库结构。",
+  "lifecycle": "不改技能启用、停用和会话操作流程。",
+  "exits": "插件页、侧栏入口不变。",
+  "compatibility": "接口和数据格式不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

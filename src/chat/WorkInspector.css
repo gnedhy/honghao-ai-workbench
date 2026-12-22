@@ -15,7 +15,7 @@
 }
 .inspector-link:hover:not(:disabled), .inspector-link-menu > summary:hover { background: transparent; text-decoration: underline; text-underline-offset: 2px; }
 .inspector-link-menu > summary > svg { width: var(--space-3); height: var(--space-3); }
-.inspector-link-menu > div { top: calc(100% + var(--space-1)); right: 0; left: auto; width: 220px; text-align: left; }
+.inspector-link-menu > div { top: calc(100% + var(--space-1)); right: 0; left: auto; text-align: left; }
 .inspector-menu-note { margin: 0 0 var(--space-1); padding: var(--space-1_5) var(--space-2_5) var(--space-1); font: var(--type-caption); color: rgb(var(--c-on-surface-variant)); white-space: normal; }
 .context-toggle[data-alert] { position: relative; }
 .context-toggle[data-alert]::after { content: ""; position: absolute; top: var(--space-1); right: var(--space-1); width: var(--space-2_5); height: var(--space-2_5); border: 2px solid rgb(var(--c-surface)); border-radius: var(--radius-full); background: rgb(var(--c-error)); }

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "项目详情等侧栏改为白卡片；项目编辑改为笔入口、分区和分页，图标扩到 32 个；侧栏会话改为原地重命名；置顶分组可收起；全站选项菜单宽度改为按内容自适应（180–320px）。",
+  "modules": [
+    "chat",
+    "tasks",
+    "airesults"
+  ],
+  "files": [
+    "src/chat/ProjectDrawer.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/ProjectMark.tsx",
+    "src/styles.css",
+    "src/components/WorkbenchSurface.module.css",
+    "src/components/DrawerPanel.css",
+    "api/main.py",
+    "api/migrations/postgresql/0066_project_icons.sql",
+    "src/chat/FileLibrary.tsx",
+    "src/chat/McpConnections.tsx",
+    "src/chat/WorkInspector.css",
+    "src/types.ts",
+    "src/workbenches/airesults.css"
+  ],
+  "consumers": [
+    "src/App.tsx"
+  ],
+  "permissions": "权限不变：只有项目所有者能编辑项目，会话改名仍按原来的权限和版本校验。",
+  "data": "新增迁移 0066 只放宽 projects.icon 的 CHECK 取值（原 8 个保留，加 24 个），不改已有数据；颜色键不变。",
+  "lifecycle": "项目和会话流程不变；会话改名从侧栏抽屉改为原地编辑，仍走同一个接口。",
+  "exits": "侧栏入口不变；项目菜单「项目详情」仍打开同一个侧栏。",
+  "compatibility": "接口格式不变；新图标值需先执行迁移 0066。旧版本回滚前需先把 CHECK 恢复为 8 个取值（且无行使用新图标）。",
+  "recovery": "先执行撤销 SQL 恢复 8 值 CHECK，再切回上一版发布目录。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_workspace_files.py::test_combined_upgrade_keeps_main_history_generated_columns_and_core_version"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

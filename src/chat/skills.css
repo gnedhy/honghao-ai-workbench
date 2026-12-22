@@ -50,6 +50,7 @@
 .plugins-page .skills-toolbar { flex:1 1 300px; justify-content:flex-end; }
 .plugins-page .skills-toolbar label.catalog-search { margin-inline-end:0; }
 .skills-row>.skills-status { flex:none; }
+.skills-status--on { display:inline-flex; align-items:center; gap:var(--space-1); color:rgb(var(--c-success)); }
 .plugin-connections { border-block:1px solid rgb(var(--c-outline-variant)); background: rgb(var(--c-surface-container-lowest) / .95); border: 1px solid rgb(var(--c-outline-variant) / .8); border-radius: var(--radius-md); box-shadow: var(--shadow-card); backdrop-filter: blur(12px); }
 .plugin-connections .skills-row { width:100%; padding-block:var(--space-3_5); border-radius:0; padding: var(--space-4); }
 .plugin-connections .skills-row+.skills-row { border-top:1px solid rgb(var(--c-outline-variant)); }

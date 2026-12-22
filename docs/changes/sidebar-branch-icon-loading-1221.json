@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "侧栏分支会话去掉标题后的「（分支）」，改在「…」左边的固定位置放分支图标；每行都给「…」留位，「…」常显在当前会话，电脑上其它行悬停才出现，触屏上其它行不显示；去掉单独的置顶按钮，置顶改在「…」菜单里。提报管理加载时统计卡和表格显示骨架占位，未开始的期次标「未开始」。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "src/components/Sidebar.tsx",
+    "src/styles.css",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsManage.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx"
+  ],
+  "permissions": "只改显示；会话操作仍只给会话所有者，提报管理仍按原有权限进入。",
+  "data": "不改数据和数据库结构；会话标题原样保存，只在侧栏显示时去掉「（分支）」后缀。",
+  "lifecycle": "不改会话、提报的创建、置顶、归档流程，置顶入口从单独按钮移到「…」菜单。",
+  "exits": "侧栏、提报管理入口不变。",
+  "compatibility": "接口和数据格式不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

@@ -40,6 +40,8 @@ dialog.workspace-file-dialog[class][open]:not([data-sheet]) {inset:0;margin:auto
 .workspace-file-menu>summary {display:grid;place-items:center;width:var(--control-md);height:var(--control-md);min-width:var(--control-md);padding:0;border:0;border-radius:var(--radius-default);background:transparent;color:rgb(var(--c-on-surface-variant));}
 .workspace-file-menu>summary>span {display:flex;}
 .workspace-file-menu>summary>svg {display:none;}
+/* 按内容宽度从「+」下面弹出，不再拉满整个输入框 */
+.workspace-file-menu>div:not([data-sheet]) {width:max-content;min-width:200px;max-width:min(360px,calc(100vw - 16px));}
 .workspace-file-menu>div {padding:var(--space-1);border-color:rgb(var(--c-outline-variant));border-radius:var(--radius-md);box-shadow:var(--shadow-overlay);}
 .workspace-file-menu>div[popover],.file-use>div[popover] {left:0;top:0;}
 .workspace-file-menu>div>button[data-option] {min-height:var(--control-md);padding:var(--space-1_5) var(--space-2_5);border-radius:var(--radius-default);font:var(--type-body-sm);margin-bottom:0!important;}
