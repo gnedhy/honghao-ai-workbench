@@ -39,7 +39,8 @@ def test_rule_api(workspace):
     assert client.put(path,json={'revision':0,'content':'  '}).status_code==422
     assert client.put(path,json={'revision':0,'content':'项目规则'}).status_code==200
     for mode in ('chat','work'):
-        assert store.snapshot(actor_id=actor,mode=mode,project_id=project['id'])['instructions']=='项目规则'
+        layered=store.snapshot(actor_id=actor,mode=mode,project_id=project['id'])
+        assert (layered['instructions'],layered['personal_instructions'])==('项目规则','个人规则')
     assert client.put(path,json={'revision':0,'content':None}).status_code==409
     assert client.put(path,json={'revision':1,'content':None}).json()['effective_content']=='个人规则'
     for mode in ('chat','work'):
@@ -175,6 +176,7 @@ def test_rule_files(workspace):
     content=raw.decode('utf-8')
     saved=store.update(actor,store.get(actor)['revision'],{'instructions':content})
     snapshot=store.snapshot(actor_id=actor,mode='work')
+    assert 'personal_instructions' not in snapshot
     path=settings.data_dir/snapshot['instruction_path']
     assert path.name=='AGENTS.md' and path.read_bytes()==raw
     assert saved['instructions']==content==snapshot['instructions']
@@ -220,6 +222,7 @@ def test_rule_restore(workspace,tmp_path,second_pg,directory):
     project_snapshot=store.snapshot(actor_id=actor,mode='work',project_id=project['id'])
     backup=create_snapshot(settings,tmp_path/'s')
     manifest=verify_snapshot(backup)
+    assert project_snapshot['personal_instruction_path']==personal['instruction_path']
     assert {personal['instruction_path'],project_snapshot['instruction_path']}<=set(manifest['references'])
     target=Settings.from_data_dir(tmp_path/'restored',database_url=second_pg['migration_url'])
     restore_snapshot(target,backup)

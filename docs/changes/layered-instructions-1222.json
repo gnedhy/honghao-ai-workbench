@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "项目指令由整份替代个人指令改为叠加：两份各自冻结为 AGENTS.md，由 Harness 按全局、项目两级合并，冲突时以项目为准；项目留空时只用个人指令。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/operations.py",
+    "api/personalization.py",
+    "src/chat/ProjectDrawer.tsx",
+    "src/chat/WorkInspector.css",
+    "src/chat/WorkInspector.tsx",
+    "src/personalization/Personalization.tsx",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不改变权限，仍只读取本人的指令文件。",
+  "data": "运行快照在两份都有时增加个人指令正文、路径和 SHA256；接口的最近一轮指令来源增加 both。",
+  "lifecycle": "任一份指令变化都从下一轮重建原生上下文。",
+  "exits": "移除项目指令后只用个人指令。",
+  "compatibility": "无迁移；旧运行快照没有新增字段，照常读取和备份。",
+  "recovery": "回滚代码即可恢复整份替代，已保存的指令不变。",
+  "verification": {
+    "api": [
+      "tests/test_personalization.py::test_rule_api",
+      "tests/test_personalization.py::test_rule_files",
+      "tests/test_personalization_runtime.py::test_chat_layers_project_over_personal_and_reloads_after_changes",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h07-personal-project-instructions-and-memory",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}

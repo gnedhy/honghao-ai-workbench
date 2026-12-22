@@ -183,7 +183,9 @@ def _references(db, data_dir: Path) -> tuple[list[str], list[dict]]:
     instructions = db.execute("""SELECT owner_id,'personal',instructions_path,instructions_sha256 FROM personalizations WHERE instructions_path IS NOT NULL
         UNION SELECT p.owner_id,p.id,i.content_path,i.content_sha256 FROM project_instructions i JOIN projects p ON p.id=i.project_id WHERE i.content_path IS NOT NULL
         UNION SELECT owner_id,personalization_snapshot->>'instruction_scope',personalization_snapshot->>'instruction_path',personalization_snapshot->>'instruction_sha256'
-            FROM task_runs WHERE personalization_snapshot->>'instruction_path' IS NOT NULL""").fetchall()
+            FROM task_runs WHERE personalization_snapshot->>'instruction_path' IS NOT NULL
+        UNION SELECT owner_id,'personal',personalization_snapshot->>'personal_instruction_path',personalization_snapshot->>'personal_instruction_sha256'
+            FROM task_runs WHERE personalization_snapshot->>'personal_instruction_path' IS NOT NULL""").fetchall()
     for actor_id,scope,relative,digest in instructions:
         instruction_file(data_dir,relative,digest,actor_id,scope)
         referenced.add(relative)

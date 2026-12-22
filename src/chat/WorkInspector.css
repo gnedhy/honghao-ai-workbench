@@ -63,7 +63,6 @@
 .inspector-card .inspector-goal { padding-block: var(--space-2); font: var(--type-body-sm); color: rgb(var(--c-on-surface)); }
 .inspector-goal + .inspector-row { border-top: 1px solid rgb(var(--c-outline-variant) / .5); }
 .inspector-card__body > .inspector-association { min-height: var(--control-md); padding-block: var(--space-1); }
-.inspector-card .inspector-association__hint { padding-bottom: var(--space-1); font: var(--type-caption); color: rgb(var(--c-outline)); }
 .inspector-sources { display: grid; gap: var(--space-1_5); padding-block: var(--space-2) var(--space-1); }
 .inspector-row + .inspector-sources { border-top: 1px solid rgb(var(--c-outline-variant) / .5); }
 .inspector-sources > span { font: var(--type-caption); color: rgb(var(--c-outline)); }

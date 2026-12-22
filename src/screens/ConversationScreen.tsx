@@ -394,7 +394,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
       {projectId&&<div className="inspector-tabs"><SegmentedControl label="会话详情页签" value={inspectorTab} options={['会话状态','项目详情'] as const} onChange={inspector.select}/></div>}
       {inspectorTab==='会话状态'?<SessionStatus mode={mode} sourceCache={sourceCache} messages={messages} messageState={messagesState} scopes={inspector.scopes} connections={access.mcp?connections:null}
         task={task} taskProject={frozenTitle} context={context} percent={usedPercent} conversation={view==='existing'?conversationId:null} owner={ownerId}
-        projectControl={<ProjectControl mode={mode} owner={ownerId} projects={projects} projectId={projectId} locked={readonly||projectAssociation.busy||changing} onProject={onProjectChange} onCreate={inspector.onCreate}/>}/>:
+        projectControl={<ProjectControl owner={ownerId} projects={projects} projectId={projectId} locked={readonly||projectAssociation.busy||changing} onProject={onProjectChange} onCreate={inspector.onCreate}/>}/>:
         <ProjectDetails owner={ownerId} projects={projects} projectId={projectId} tasks={workspace.tasks} tasksReady={tasksEnabled&&workspace.taskState==='ready'}
           locked={readonly||projectAssociation.busy||changing} onProject={onProjectChange} onTask={inspector.onTask} onCreate={inspector.onCreate}/>}
     </div>,inspector.target)}
