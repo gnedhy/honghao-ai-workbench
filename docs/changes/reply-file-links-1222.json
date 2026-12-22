@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "回复正文中指向任务 outputs/ 目录的链接改为下载该回复的同名成果文件；没有对应文件时只显示文字。企业微信内置浏览器中，文件下载改为打开服务器下载地址，并返回真实文件类型。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/workspace_files.py",
+    "src/chat/MessageBody.tsx",
+    "src/chat/WorkspaceFiles.tsx",
+    "src/chat/replyFiles.ts",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx",
+    "src/chat/FileLibrary.tsx"
+  ],
+  "permissions": "不改变权限；直接下载地址仍要求登录，并用 actor 参数核对当前账号。",
+  "data": "不改数据结构。",
+  "lifecycle": "历史回复同样生效。",
+  "exits": "下载失败沿用文件卡片的提示和重试；普通网址、锚点和站内链接不变。",
+  "compatibility": "无迁移。",
+  "recovery": "回滚上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-files.mjs",
+        "id": "h06-files-chat-work-versions-download-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+      }
+    ]
+  }
+}

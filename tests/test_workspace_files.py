@@ -8,7 +8,7 @@ from zipfile import ZipFile
 from openpyxl import Workbook, load_workbook
 import pytest
 
-from api.workspace_files import inspect_content, relative_path, FileValidationError, WorkspaceFiles
+from api.workspace_files import DOWNLOAD_TYPES, inspect_content, relative_path, FileValidationError, WorkspaceFiles
 from api.postgres import transaction
 from tests.test_ai_workspace import workspace, login, submit
 from tests.test_ai_runtime import controlled, endpoint, ended
@@ -249,6 +249,10 @@ def test_artifacts_validate_real_content_keep_versions_and_download_exact_bytes(
     book=load_workbook(io.BytesIO(response.content));assert book.active['B2'].value==12;book.close()
     (directory/'结果.xlsx').write_bytes(b'broken')
     assert client.get('/api/ai-files/'+artifact['id']+'/download').content==response.content
+    assert client.get('/api/ai-files/'+artifact['id']+'/download',params={'actor':str(uuid4())}).status_code in (401,403)
+    direct=client.get('/api/ai-files/'+artifact['id']+'/download',params={'actor':users[0]['id']})
+    assert direct.content==response.content and direct.headers['content-disposition'].startswith('attachment')
+    assert direct.headers['content-type'].split(';')[0]==DOWNLOAD_TYPES.get(Path(artifact['path']).suffix,'application/octet-stream')
     with pytest.raises(FileValidationError): store.publish(value,directory.parent)
     with transaction(settings.database_url,write=True) as db:
         db.execute("UPDATE task_runs SET status='completed',phase='ended',ended_at=started_at WHERE id=%s",(run['id'],))

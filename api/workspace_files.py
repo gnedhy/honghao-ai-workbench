@@ -33,6 +33,14 @@ LIMITS = dict(file_bytes=20_000_000, batch_bytes=20_000_000*10, batch_files=10,
               account_bytes=250*1024**2, extracted_bytes=256*1024, chat_bytes=128*1024)
 OUTPUT_LIMITS = dict(file_bytes=10*1024**2, batch_bytes=50*1024**2, batch_files=50)
 EXTENSIONS = ('.txt', '.md', '.csv', '.pdf', '.docx', '.xlsx', '.pptx', '.html', *IMAGE_FORMATS)
+# 企业微信等内置浏览器按类型决定用什么打开文件；网页和其余格式仍按普通文件下载
+DOWNLOAD_TYPES = {
+    '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.pdf': 'application/pdf', '.zip': 'application/zip',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp',
+}
 STORAGE_NAMES = {'content'+suffix for suffix in (*EXTENSIONS, '.zip')}
 PUBLIC = 'id,project_id,kind,run_id,path,version,sha256,size_bytes,validation,created_at'
 # 能按文字比较两版差异的格式
@@ -657,7 +665,10 @@ def create_files_router(store,current_user):
         return store.changes(current_user(request)['id'],str(file_id))
 
     @router.get('/{file_id}/download')
-    def download(request:Request,file_id:UUID):
-        row,path=store.download(current_user(request)['id'],str(file_id))
-        return FileResponse(path,filename=PurePosixPath(row['path']).name,media_type='application/octet-stream',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+    def download(request:Request,file_id:UUID,actor:UUID|None=None):
+        # 直接打开下载地址时带不了账号请求头，用 actor 参数核对
+        user=current_user(request)['id']
+        if actor is not None and str(actor)!=str(user): raise WorkspaceAccessError('账号已切换，请重新下载')
+        row,path=store.download(user,str(file_id));name=PurePosixPath(row['path']).name
+        return FileResponse(path,filename=name,media_type=DOWNLOAD_TYPES.get(PurePosixPath(name).suffix.lower(),'application/octet-stream'),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
     return router

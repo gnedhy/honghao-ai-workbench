@@ -56,3 +56,33 @@ def test_sidebar_receives_only_its_owners_committed_transition(controlled):
             assert await asyncio.wait_for(change, timeout=6) == 'data: refresh\n\n'
 
     asyncio.run(observe())
+
+
+def test_thinking_progress_does_not_refresh_the_sidebar(controlled):
+    import psycopg
+    from api.codex_runtime import _event
+
+    settings, client, users, _ = controlled
+    receipt = submit(client, mode='chat', content='LONG')
+    run = client.post(endpoint(receipt), json={}).json()
+    wait_for(lambda: client.get(endpoint(receipt)).json()['output'])
+    state = {'status':'running', 'phase':'generating', 'reason':None}
+    with psycopg.connect(settings.database_url, autocommit=True) as listener:
+        listener.execute(f'LISTEN "ai_activity_{users[0]["id"]}"')
+        with transaction(settings.database_url, write=True) as db:
+            _event(db, run['id'], 'state', {**state, 'thinking_started':True, 'thinking_delta':'合成思考'})
+            _event(db, run['id'], 'state', {**state, 'model_stream_started':True})
+        assert not list(listener.notifies(timeout=.3))
+        with transaction(settings.database_url, write=True) as db:
+            _event(db, run['id'], 'state', {'status':'running', 'question':None})
+        assert len(list(listener.notifies(timeout=3, stop_after=1))) == 1
+
+
+def test_shutdown_ends_running_reply_as_restart(controlled):
+    _, client, _, _ = controlled
+    receipt = submit(client, mode='chat', content='LONG')
+    client.post(endpoint(receipt), json={})
+    wait_for(lambda: client.get(endpoint(receipt)).json()['output'])
+    client.app.state.ai_runtime.close()
+    run = client.get(endpoint(receipt)).json()
+    assert (run['status'], run['stop_reason']) == ('stopped', 'controller_restart') and run['output']

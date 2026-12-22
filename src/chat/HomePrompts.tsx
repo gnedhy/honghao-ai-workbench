@@ -60,13 +60,15 @@ function paginate(widths:number[],width:number,gap:number,shuffle:number):Page[]
 }
 const EXIT_MS=220;
 export default function HomePrompts({mode,scopes,mcp,disabled,onSelect}:{mode:'聊天'|'工作';scopes:readonly Scope[];mcp:boolean;disabled:boolean;onSelect:(item:PresetPrompt)=>void}){
+  // 按内容比较：后台刷新会换一个内容相同的新数组，不能因此重排预设、重放入场动画
+  const scopeKey=scopes.join(',');
   const pool=useMemo(()=>{
     const extra=mode==='聊天'?CHAT_SCOPE:WORK_SCOPE;
-    const usable=scopes.filter(scope=>mcp||(scope!=='crm'&&scope!=='mes'));
+    const usable=(scopeKey.split(',') as Scope[]).filter(scope=>mcp||(scope!=='crm'&&scope!=='mes'));
     const specific=usable.flatMap(scope=>extra[scope]??[]),base=mode==='聊天'?CHAT_BASE:WORK_BASE;
     // 能力相关的题和通用题交替，每批都两类都有
     return Array.from({length:Math.max(specific.length,base.length)},(_,i)=>[specific[i],base[i]]).flat().filter(Boolean) as PresetPrompt[];
-  },[mode,scopes,mcp]);
+  },[mode,scopeKey,mcp]);
   const root=useRef<HTMLDivElement>(null),measure=useRef<HTMLDivElement>(null);
   // 分批结果记住它对应的题库：聊天、工作切换后题库变了，旧下标在新题库里可能越界，重新量完前不用
   const [layout,setLayout]=useState<{pool:PresetPrompt[];pages:Page[]}>({pool:[],pages:[]});
