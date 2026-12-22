@@ -182,8 +182,12 @@ export function SubmitPage({landing,onLanded,onCases,onOpenCase}:{landing?:boole
  </div>;
 }
 
-// 我的提报只读预览：沿用案例详情的卡片写法；底部放修改／撤回（草稿为继续填写／删除）。readOnly：截止后或往期，只看不改
-export function MinePreview({m,state,readOnly,published,onClose,onEdit,onWithdraw,onDelete}:{m:AirSubmission;state:AirState;readOnly?:boolean;published?:boolean;onClose:()=>void;onEdit:()=>void;onWithdraw:()=>Promise<void>;onDelete:()=>Promise<void>}){
+// 提报预览：沿用案例详情的卡片写法；底部放修改／撤回（草稿为继续填写／删除）。readOnly：截止后或往期，只看不改。
+// reviewer：评审人在提报管理里看别人的提报，只看不改，标题上方写编号、提报人和部门
+type PreviewProps={m:AirSubmission;state:AirState;onClose:()=>void}&({reviewer:true}|{reviewer?:false;readOnly?:boolean;published?:boolean;onEdit:()=>void;onWithdraw:()=>Promise<void>;onDelete:()=>Promise<void>});
+export function MinePreview(props:PreviewProps){
+ const {m,state,onClose}=props;
+ const own=props.reviewer?null:props, readOnly=!own||own.readOnly;
  const [view,setView]=useState<UpFile|null>(null);
  const [ask,setAsk]=useState<'withdraw'|'delete'|null>(null);
  const [busy,setBusy]=useState(false);
@@ -192,8 +196,8 @@ export function MinePreview({m,state,readOnly,published,onClose,onEdit,onWithdra
  const none=<span className="air-muted">未填写</span>;
  const files=ownFiles(m,'file').map(upOf),proofs=ownFiles(m,'proof').map(upOf);
  const names=kindNames(state,m.kinds);
- const confirm=async()=>{setBusy(true);setError('');try{await (ask==='delete'?onDelete():onWithdraw());setAsk(null);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- return <><Drawer title={m.name||'未命名成果'} label={`我的提报 · ${m.code??'草稿'}`} onClose={onClose} className="air-drawer air-minepeek">
+ const confirm=async()=>{setBusy(true);setError('');try{await (ask==='delete'?own?.onDelete():own?.onWithdraw());setAsk(null);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ return <><Drawer title={m.name||'未命名成果'} label={own?`我的提报 · ${m.code??'草稿'}`:[m.code??'草稿',m.owner_name,m.owner_department].filter(Boolean).join(' · ')} onClose={onClose} className="air-drawer air-minepeek">
   <div className="air-detail air-detail--cards">
    {draft&&m.missing.length>0&&<Notice>还差 <span className="num">{m.missing.length}</span> 项必填：{m.missing.join('、')}</Notice>}
    <section className="air-pcard"><h3>成果概览<span className="air-pcard__tags"><span className={draft?'air-status':'air-status air-status--ok'}>{draft?'草稿':'已提交'}</span></span></h3>
@@ -209,9 +213,9 @@ export function MinePreview({m,state,readOnly,published,onClose,onEdit,onWithdra
    <section className="air-pcard"><h3>佐证材料</h3>{proofs.length?<FileList list={proofs} onView={setView}/>:<p className="air-pcard__text">{none}</p>}</section>
   </div>
   <div className="air-minepeek__foot">
-   <span className="air-muted">{readOnly?(draft?'已截止，草稿没有提交':published?'结果已公布':'评审中，不能再修改'):draft?'草稿仅自己可见':'截止前可修改或撤回'} · 更新于 <span className="num">{shortTime(m.updated_at)}</span></span>
+   <span className="air-muted">{!own?(m.submitted_at&&!draft?<>提交于 <span className="num">{shortTime(m.submitted_at)}</span></>:'草稿，还没有提交'):readOnly?(draft?'已截止，草稿没有提交':own.published?'结果已公布':'评审中，不能再修改'):draft?'草稿仅自己可见':'截止前可修改或撤回'} · 更新于 <span className="num">{shortTime(m.updated_at)}</span></span>
    {!readOnly&&(draft?<button type="button" className="air-danger-text" onClick={()=>{setError('');setAsk('delete');}}>删除草稿</button>:<button type="button" className="air-danger-text" onClick={()=>{setError('');setAsk('withdraw');}}>撤回提报</button>)}
-   {!readOnly&&<button type="button" className="primary-button" onClick={onEdit}><PenLine size={16} strokeWidth={1.75}/>{draft?'继续填写':'修改'}</button>}
+   {own&&!readOnly&&<button type="button" className="primary-button" onClick={own.onEdit}><PenLine size={16} strokeWidth={1.75}/>{draft?'继续填写':'修改'}</button>}
   </div>
  </Drawer>
  {view?.src&&<ImagePreview src={view.src} alt={view.name} onClose={()=>setView(null)}/>}

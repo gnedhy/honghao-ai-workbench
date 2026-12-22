@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "AI成果共享的「提报管理」列表点一行（或用回车、空格）打开侧栏看提报内容，复用「我的提报」的预览：标题上方写编号、提报人和部门，底部写提交和更新时间，草稿注明还没有提交。已公布的期次打开成果详情。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "src/workbenches/AiresultsWorkbench.tsx",
+    "src/workbenches/airesultsManage.tsx",
+    "src/workbenches/airesultsSubmit.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/AiresultsWorkbench.tsx",
+    "src/workbenches/airesultsManage.tsx"
+  ],
+  "permissions": "不变。提报管理仍只对评审人和管理员开放；侧栏里没有修改和撤回按钮。",
+  "data": "不改数据库和接口，使用列表已经取得的数据，不产生写入。",
+  "lifecycle": "侧栏在当前页面内打开，切换期次和翻页照旧。",
+  "exits": "关闭按钮、Esc 和点击侧栏外关闭，列表保持原位置。",
+  "compatibility": "提报人自己的「我的提报」预览、修改和撤回保持不变。",
+  "recovery": "回退本 PR 即恢复不可点击的列表，没有数据需要回退。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "reviewer-opens-submission-from-manage",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      },
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "manage-page-only-in-reviewer-sidebar",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}
