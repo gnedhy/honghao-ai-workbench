@@ -864,7 +864,9 @@ class CodexRuntime:
     def _native_layout(self, actor, context):
         owner = self.personalization.native_directory(actor, create=True)
         home, cwd = owner/'contexts'/context/'home', owner/'contexts'/context/'cwd'
-        for path in (owner, owner/'state', native_memory_directory(owner), owner/'contexts', home.parent, home, cwd):
+        # 早先的会话已把原路径写进原生记录，继续按原路径运行；之后的会话用 workspace，见 _native_view
+        if not cwd.exists(): cwd = home.parent/'workspace'
+        for path in (owner, owner/'state', native_memory_directory(owner), owner/'contexts', home.parent, home, cwd, owner/'home', owner/'cwd'):
             path.mkdir(mode=0o700, exist_ok=True)
             _protected(path, private=True)
         for name in ('memories', 'memories_v2', 'memories_extensions'):
@@ -872,10 +874,20 @@ class CodexRuntime:
                 _protected(owner/name, private=True)
                 (home/name).mkdir(mode=0o700, exist_ok=True)
                 _protected(home/name, private=True)
-        for path in (home/'sessions',home/'archived_sessions'):
+        for path in (home/'sessions',home/'archived_sessions',owner/'home/sessions',owner/'home/archived_sessions'):
             path.mkdir(mode=0o700,exist_ok=True)
             _protected(path)
         return owner, home, cwd
+
+    @staticmethod
+    def _native_view(owner, home, cwd):
+        """会话目录在隔离环境里的位置。
+
+        记忆说明和项目指令会写出这些路径，每个会话都看到同一个路径，请求开头才一致、缓存才能命中。
+        会话记录放在本人各会话共用的 home/sessions：原生状态库按绝对路径找它，整理记忆时要读其他会话的记录。
+        """
+        if (home.parent/'cwd').exists(): return home, cwd
+        return owner/'home', owner/'cwd' if cwd == home.parent/'workspace' else cwd
 
     def _native_memory_current(self, run, db=None):
         with transaction(self.url, connection=db) as db:
@@ -922,12 +934,13 @@ class CodexRuntime:
         config = self._config()
         owner,home,cwd = self._native_layout(actor,context or str(uuid4()))
         config = {**config,'native_owner':owner,'memory_enabled':False}
-        (home/'config.toml').write_text(_configuration(config,home,cwd,9,self.config_path),encoding='utf-8')
+        view_home,view_cwd = self._native_view(owner,home,cwd)
+        (home/'config.toml').write_text(_configuration(config,view_home,view_cwd,9,self.config_path),encoding='utf-8')
         (home/'config.toml').chmod(0o600)
         rpc = None
         run_id = str(uuid4())
         try:
-            rpc = _Rpc(self._native_command(config,run_id,home,cwd),cwd,self._native_environment(home))
+            rpc = _Rpc(self._native_command(config,run_id,home,cwd),cwd,self._native_environment(view_home))
             deadline = time.monotonic()+20
             rpc.call('initialize',{'clientInfo':{'name':'honghao_workbench','version':'1'},'capabilities':{'experimentalApi':True}},deadline)
             rpc.send({'method':'initialized','params':{}})
@@ -961,21 +974,27 @@ class CodexRuntime:
                 'DBUS_SESSION_BUS_ADDRESS':f'unix:path=/run/user/{os.geteuid()}/bus'}
 
     def _native_command(self, config, run_id, home, cwd):
-        owner = config['native_owner']
         # Native consolidation replaces its permission profile; the outer view still hides every other account and credential.
         return ['systemd-run','--user','--scope','--quiet','--unit=honghao-ai-'+run_id,
                 f'--property=MemoryMax={config["memory_mib"]}M','--property=MemorySwapMax=0',
                 f'--property=TasksMax={config["processes"]}','--property=CPUQuota=100%',
                 '/usr/bin/prlimit','--nofile=256:256','--fsize=1073741824:1073741824','--',
-                str(config['binary'].parent.parent/'codex-resources/bwrap'),'--die-with-parent','--unshare-pid',
+                *self._native_mounts(config,home,cwd),str(config['binary']),'app-server','--listen','stdio://']
+
+    def _native_mounts(self, config, home, cwd):
+        owner = config['native_owner']
+        view_home, view_cwd = self._native_view(owner,home,cwd)
+        moved = [] if view_home == home else [
+            '--bind',str(home),str(view_home),*(['--bind',str(cwd),str(view_cwd)] if view_cwd != cwd else []),
+            *[arg for name in ('sessions','archived_sessions') for arg in ('--bind',str(owner/'home'/name),str(view_home/name))]]
+        return [str(config['binary'].parent.parent/'codex-resources/bwrap'),'--die-with-parent','--unshare-pid',
                 '--ro-bind','/','/','--proc','/proc','--dev','/dev','--tmpfs','/tmp','--tmpfs','/run',
                 '--tmpfs','/home','--tmpfs',str(self.settings.data_dir.resolve()),
                 *(['--tmpfs',str(Path(self.config_path).resolve().parent)] if self.config_path else []),
-                '--ro-bind','/dev/null',str(config['key_file']),'--bind',str(owner),str(owner),
+                '--ro-bind','/dev/null',str(config['key_file']),'--bind',str(owner),str(owner),*moved,
                 '--ro-bind',str(config['catalog']),str(config['catalog']),
                 *[arg for name in ('memories', 'memories_v2', 'memories_extensions') if (owner/name).exists()
-                  for arg in ('--bind', str(owner/name), str(home/name))], '--chdir',str(cwd),'--',
-                str(config['binary']),'app-server','--listen','stdio://']
+                  for arg in ('--bind', str(owner/name), str(view_home/name))], '--chdir',str(view_cwd),'--']
 
     def _publish_outputs(self, db, run, cwd, config):
         features = self._check_run_features(db, run)
@@ -1101,12 +1120,13 @@ class CodexRuntime:
             run.setdefault('file_snapshot',[])
             with transaction(self.url) as db:
                 library_access = 'library' in self._check_run_features(db, run) and (run.get('personalization_snapshot') or {}).get('library_access', True)
+            view_home, view_cwd = self._native_view(owner,home,cwd)
             file_prompt=self.files.prepare_run(run,cwd) if file_work or run['file_snapshot'] else ''
             if file_work and not library_access:
                 file_prompt += '\nThe file library is disabled for this user. Answer in the conversation. Do not create deliverables under outputs/.'
             if file_prompt: prompt+='\n\n'+file_prompt
             snapshot = run.get('personalization_snapshot') or {}
-            config = {**config,'file_work':file_work,'publish_files':library_access,'native_owner':owner,'native_home':home,
+            config = {**config,'file_work':file_work,'publish_files':library_access,'native_owner':owner,'native_home':view_home,
                       'memory_enabled':bool(library_access and not snapshot.get('file_context') and snapshot.get('memory_enabled'))}
             question = native_sources.public_question(objective).strip()
             choice = run.get('model_config_snapshot') or {}
@@ -1150,6 +1170,7 @@ class CodexRuntime:
             skills=(run.get('personalization_snapshot') or {}).get('skills',[])
             try: skill_paths=native_skills.prepare(skills,cwd)
             except (ValueError,OSError): raise RuntimeBlocked('skill_snapshot') from None
+            skill_paths={str(view_cwd/Path(path).relative_to(cwd)):skill for path,skill in skill_paths.items()}
             config['skills_enabled']=bool(skills)
             token = uuid4().hex + uuid4().hex
             choice = run.get('model_config_snapshot') or {}
@@ -1193,10 +1214,10 @@ class CodexRuntime:
                 lookup_pool = ThreadPoolExecutor(max_workers=1)
                 lookup = lookup_pool.submit(self._collect_public_reference, run, config, server, token, objective, deadline)
             guard_db = connect(self.url)
-            env = self._native_environment(home,token)
-            (home / 'config.toml').write_text(_configuration(config, home, cwd, server.server_port, self.config_path), encoding='utf-8')
+            env = self._native_environment(view_home,token)
+            (home / 'config.toml').write_text(_configuration(config, view_home, view_cwd, server.server_port, self.config_path), encoding='utf-8')
             (home / 'config.toml').chmod(0o600)
-            self._sandbox(config, home, cwd, env, server.server_port)
+            self._sandbox(config, home, view_cwd, self._native_environment(home,token), server.server_port)
             command = self._native_command(config,run['id'],home,cwd)
             def check():
                 _require(not run['proxy_failure'], run['proxy_failure'] or 'model_failed')
@@ -1212,7 +1233,7 @@ class CodexRuntime:
             rpc.coalesce_output=not file_work or bool(config.get('public_search'))
             rpc.call('initialize', {'clientInfo': {'name': 'honghao_workbench', 'version': '1'}, 'capabilities': {'experimentalApi': True}}, deadline)
             rpc.send({'method': 'initialized', 'params': {}})
-            try: skill_inputs=native_skills.configure(rpc,cwd,skill_paths,deadline)
+            try: skill_inputs=native_skills.configure(rpc,view_cwd,skill_paths,deadline)
             except ValueError as error: raise RuntimeBlocked(str(error)) from None
             if skills:
                 with transaction(self.url,write=True) as db:
@@ -1231,7 +1252,7 @@ class CodexRuntime:
                         valid={row[0] for row in db.execute('SELECT thread_id FROM ai_contexts WHERE owner_id=%s AND reusable=1',(run['owner_id'],))}
                     for invalid_thread in eligible-valid:
                         rpc.call('thread/memoryMode/set',{'threadId':invalid_thread,'mode':'disabled'},deadline)
-                params = {'cwd': str(cwd), 'model': config['model'], 'modelProvider': 'deepseek'}
+                params = {'cwd': str(view_cwd), 'model': config['model'], 'modelProvider': 'deepseek'}
                 resumed = False
                 if context['thread_id'] and config['execution_mode']!='goal':
                     try:
@@ -2016,7 +2037,7 @@ if sys.argv[4]=="plan":
                         if metadata['request_kind']=='memory':
                             _require(body.get('text',{}).get('format',{}).get('type')=='json_schema' and not body.get('tools'), 'model_request')
                         else:
-                            expected=str(native_memory_directory(config['native_home']))
+                            expected=str(config['native_home']/native_memory_directory(config.get('native_owner',config['native_home'])).name)
                             # Native workspace metadata is optional Git enrichment, not the filesystem boundary.
                             workspaces=metadata.get('workspaces',{})
                             _require(type(workspaces) is dict and set(workspaces)<={expected} and metadata.get('sandbox_mode')=='workspace-write', 'model_request')
@@ -2056,6 +2077,10 @@ if sys.argv[4]=="plan":
                                 custom=() if bridge else CUSTOM_TOOLS if config.get('code_mode') else tuple(name for name in CUSTOM_TOOLS if name in _mode_tools(config))
                                 _require(custom and (item['type']=='custom_tool_call_output' or item.get('name') in custom),'tool_unavailable')
                                 messages.append(item);continue
+                            if item.get('type')=='reasoning':
+                                # DeepSeek 要求带工具的对话传回之前每一步的思考原文；缺了它，拼出的历史和上一次请求对不上，缓存也会从头重算
+                                if item.get('content'): messages.append(item)
+                                continue
                             if item.get('role') not in ('user','assistant','developer'):
                                 continue
                             parts = item.get('content', [])
