@@ -23,6 +23,7 @@ from tests.test_ai_workspace import login, submit
 from tests.test_tasks import chat_and_task_settings
 
 ORIGINAL_PROXY = runtime.CodexRuntime._proxy
+ORIGINAL_TITLE = runtime.CodexRuntime._title_request
 ORIGINAL_STOP_SCOPE = runtime.CodexRuntime._stop_scope
 ORIGINAL_RPC = runtime._Rpc
 
@@ -804,9 +805,10 @@ def test_chat_proxy_keeps_request_and_full_window_budgets(controlled, monkeypatc
 
 
 def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled,monkeypatch):
-    """标题由模型随第一次回答带回：每个会话、每个任务只要一次；本人改过名、没带回标题或已停止时保持原样。"""
+    """标题另发请求：每个会话、每个任务只要一次；本人改过名、没拿到标题时保持原样。"""
     settings,client,users,config=controlled
     monkeypatch.setattr(runtime.CodexRuntime,'_execute',lambda *args:None)
+    monkeypatch.setattr(runtime.CodexRuntime,'_title_request',ORIGINAL_TITLE)
     sent=[];rename=None;returned='日常闲聊与兴趣话题'
     class Provider:
         def connect(self): pass
@@ -814,11 +816,13 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
         def __init__(self,*args,**kwargs):pass
         def request(self,method,path,body,headers):self.body=json.loads(body);sent.append(self.body)
         def getresponse(self):
-            assert self.body['stream']
-            if rename:rename()
-            response={'usage':{'total_tokens':10}}
-            if self.body.get('title') and returned:response['title']=returned
             class Result(io.BytesIO):status=200
+            if not self.body['stream']:
+                assert self.body['reasoning']=={'effort':'none'},'Short title budget was consumed by hidden reasoning'
+                assert set(json.loads(self.body['input'][0]['content']))=={'task_to_name'} and not self.body.get('tools')
+                if rename:rename()
+                return Result(json.dumps({'usage':{'total_tokens':7},'output':[{'type':'message','content':[{'type':'output_text','text':returned or ''}]}]}).encode())
+            response={'usage':{'total_tokens':10}}
             return Result(b'data: '+json.dumps({'type':'response.completed','response':response}).encode()+b'\n\n')
         def close(self):pass
     monkeypatch.setattr(runtime.http.client,'HTTPSConnection',Provider)
@@ -832,7 +836,9 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
     def request(server):
         with closing(http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=5)) as connection:
             connection.request('POST','/responses',json.dumps({'model':'deepseek-flash','input':[]}),{'Authorization':'Bearer private-token'})
-            response=connection.getresponse();response.read();return response.status
+            response=connection.getresponse();response.read()
+        if server.title_worker:server.title_worker.join(5)
+        return response.status
     def finish(run,server):
         server.shutdown();server.server_close()
         with transaction(settings.database_url,write=True) as db:runtime._finish(db,run['id'],'completed')
@@ -851,7 +857,7 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
             value=client.get(endpoint(first)).json()
             if case=='normal':
                 assert value['conversation']['title']=='日常闲聊与兴趣话题' and value['conversation']['revision']==original['revision']+1
-                assert value['model_requests']==1 and value['reported_model_tokens']==10
+                assert value['model_requests']==1 and value['reported_model_tokens']==17
                 assert len(value['activity'])==3,'Metadata appeared as a processing step'
             elif case=='manual':assert value['conversation']['title']=='本人手动命名'
             else:assert value['conversation']['title']==original['title']
@@ -862,13 +868,14 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
                 assert value.get('task_title')==task.get('title')
                 if case=='normal':assert value['conversation']['pinned'] is True and value['conversation']['archived'] is False
             assert request(server)==200 and run['proxy_failure'] is None
-            assert [body.get('title') for body in sent[before:]]==[{'enabled':True},None],'Title was requested more than once'
+            titles=[body for body in sent[before:] if not body['stream']]
+            assert len(titles)==1 and len(sent)==before+3,'Title was requested more than once'
+            assert json.loads(titles[0]['input'][0]['content'])=={'task_to_name':content[:256]}
         finally:finish(run,server)
-    # 新会话拿到模型这次带回的标题
     rename=None;returned='另一个标题';config['file_work']=False
     first=submit(client,mode='chat',content='original chat topic',title='original chat topic')
     run,server=start(first)
-    try:assert request(server)==200 and sent[-1]['title']=={'enabled':True}
+    try:assert request(server)==200 and not all(body['stream'] for body in sent[-2:])
     finally:finish(run,server)
     assert client.get(endpoint(first)).json()['conversation']['title']=='另一个标题'
     path=f"/api/conversations/{first['conversation']['id']}/submissions"
@@ -877,22 +884,23 @@ def test_title_is_bounded_once_revision_safe_and_does_not_block_reply(controlled
     config['file_work']=True;returned='独立任务标题'
     run,server=start(work)
     try:
-        assert request(server)==200 and sent[-1]['title']=={'enabled':True}
+        assert request(server)==200 and not all(body['stream'] for body in sent[-2:])
         assert client.get(endpoint(work)).json()['conversation']['title']=='另一个标题'
         assert client.get('/api/tasks').json()[-1]['title']=='独立任务标题'
     finally:finish(run,server)
     next_input=client.post(path,json={'mode':'work','task_id':work['task']['id'],'content':'task supplement','submission_key':str(uuid4())}).json()
     assert next_input['task']['title']=='独立任务标题'
     run,server=start(next_input)
-    try:assert request(server)==200 and 'title' not in sent[-1],'Continuation asked for another task title'
+    try:before=len(sent);assert request(server)==200 and len(sent)==before+1,'Continuation asked for another task title'
     finally:finish(run,server)
 
 
 @pytest.mark.parametrize('refused',[False,True])
-def test_work_title_is_requested_apart_from_code_mode_tools(controlled,monkeypatch,refused):
-    """DeepSeek 不接受 title 和 exec 等自定义工具同时出现：工作模式的正文不带 title，标题另发小请求；标题失败不影响正文。"""
+def test_title_is_requested_apart_from_code_mode_tools(controlled,monkeypatch,refused):
+    """DeepSeek 不接受 title 和 exec 等自定义工具同时出现：正文不带 title，标题另发小请求；标题失败不影响正文。"""
     settings,client,users,config=controlled
     monkeypatch.setattr(runtime.CodexRuntime,'_execute',lambda *args:None)
+    monkeypatch.setattr(runtime.CodexRuntime,'_title_request',ORIGINAL_TITLE)
     sent=[]
     class Provider:
         sock=None
@@ -965,7 +973,7 @@ def test_stop_closes_delayed_model_connection_before_worker_ends(controlled, mon
     path = endpoint(first)
     run = client.post(path, json={}).json()
     assert body_entered.wait(10), 'Body stream did not reach its delayed read'
-    # 标题随这次回答一起请求，没有单独的标题连接
+    # 标题请求不计入正文请求次数
     assert client.get(path).json()['model_requests'] == 1
     assert not released.is_set()
     started=time.monotonic()

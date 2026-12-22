@@ -1868,7 +1868,7 @@ if sys.argv[4]=="plan":
                     'topic':task['objective'] if name_task else first['content']}
 
     def _title_request(self, server, run, claim, key, model, choice):
-        """工作模式单独起标题；失败时保持原标题，不影响正文。"""
+        """标题单独请求；失败时保持原标题，不影响正文。"""
         usage_id = upstream = None
         sent = False
         try:
@@ -2130,16 +2130,13 @@ if sys.argv[4]=="plan":
                         if finish_repeated_query:
                             body.update(tools=[],tool_choice='none')
                             body['input'].append({'role':'developer','content':'连续三次只尝试了同一失败条件。请用已取得的结果完成答复，写明哪些部分仍无法核实。'})
-                    # 会话标题由模型随第一次回答免费带回（DeepSeek 的 title 扩展）；
-                    # 对方不允许 title 和自定义工具（Code Mode 的 exec、apply_patch）同时出现，工作模式改为另发一个小请求
-                    title_claim = separate_title = None
+                    # 标题另发一个小请求。DeepSeek 的 title 扩展不能和自定义工具（Code Mode 的 exec、apply_patch）同时用，
+                    # 第一次请求先调用工具时也不带回标题
+                    title_claim = None
                     if root_response and not collect_reference and not run.get('title_tried'):
                         run['title_tried'] = True
                         with suppress(Exception):
                             title_claim = controller._title_claim(run)
-                        if title_claim and any(tool.get('type')=='custom' for tool in body.get('tools') or []):
-                            separate_title, title_claim = title_claim, None
-                        if title_claim: body['title'] = {'enabled': True}
                     body.update(max_output_tokens=output_tokens,stream=True)
                     body['user'] = hashlib.sha256(run['owner_id'].encode()).hexdigest()
                     body.pop('previous_response_id', None)
@@ -2209,8 +2206,8 @@ if sys.argv[4]=="plan":
                     purpose = 'memory' if memory_request else 'compaction' if compaction else 'foreground'
                     choice = run.get('model_config_snapshot') or controller.control.selection(run['owner_id'])
                     usage_id = controller.control.begin_request(run['owner_id'],run['id'],chosen_model,purpose,choice['prices'],input_upper,output_tokens,price_revision=choice.get('price_revision'))
-                    if separate_title:
-                        self.server.title_worker = threading.Thread(target=controller._title_request, args=(self.server,run,separate_title,key,chosen_model,choice), daemon=True)
+                    if title_claim:
+                        self.server.title_worker = threading.Thread(target=controller._title_request, args=(self.server,run,title_claim,key,chosen_model,choice), daemon=True)
                         self.server.title_worker.start()
                     connection = http.client.HTTPSConnection('api.deepseek.com', timeout=min(MODEL_STREAM_IDLE_SECONDS, max(1, expiry-time.monotonic())), context=ssl.create_default_context())
                     connection.connect()
@@ -2324,10 +2321,6 @@ if sys.argv[4]=="plan":
                                     _event(db, run['id'], 'state', {'status': 'running', 'phase': 'generating', 'reason': None, 'model_stream_started': True})
                                 stream_started = True
                                 run.pop('provider_refused', None)
-                            if title_claim and event.get('type') in ('response.completed','response.incomplete'):
-                                with suppress(Exception):
-                                    controller._title_save(run, title_claim, event.get('response',{}).get('title'))
-                                title_claim = None
                             usage = event.get('response', {}).get('usage') or {}
                             # 对方报错时可能没有用量；照样转给 Harness，由它重试
                             if event.get('type') in ('response.completed','response.incomplete','response.failed') and not memory_request and not (event['type']=='response.failed' and not usage):
