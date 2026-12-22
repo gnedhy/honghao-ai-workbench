@@ -160,12 +160,12 @@ BUSINESS_INSTRUCTIONS = (
 
 
 def asks_user(text):
-    """回复最后一段是在向用户要信息（以问号结尾，或写明“请提供/请补充/请上传/请粘贴”）。"""
+    """回复最后一段是在向用户要信息（以问号结尾，或写明“请提供/请补充/请上传/请粘贴”）；以清单结尾时也看清单前的引导句。"""
     tail = [line.strip() for line in str(text or '').strip().splitlines() if line.strip()]
     if not tail:
         return False
-    last = tail[-1]
-    return last.endswith(('？', '?')) or bool(re.search(r'请(?:把|将)?[^。]{0,30}(?:提供|补充|上传|粘贴|发给我|贴出)', last))
+    lead = next((line for line in reversed(tail) if not re.match(r'(?:[-*•]|\d+[.、)）])\s*', line)), '')
+    return any(line.endswith(('？', '?')) or re.search(r'请(?:把|将)?[^。]{0,30}(?:提供|补充|上传|粘贴|发给我|贴出)', line) for line in (tail[-1], lead))
 
 
 WEEKDAYS = '一二三四五六日'
