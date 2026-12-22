@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "会话管理新增一键删除归档会话：确认后逐个永久删除，显示进度并可停止，搜索时只删除搜索结果；会话管理和审计日志的普通记录不再加粗。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/ConversationManagement.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不改变权限。逐个调用现有的单个删除接口，仍由服务端核对归属、版本、已归档和未在运行。",
+  "data": "不改数据库结构和接口。删除范围与现有单个永久删除相同，未归档会话不受影响。",
+  "lifecycle": "删除前弹窗确认；删除期间不能关闭设置，可以停止，已删除的不能恢复。",
+  "exits": "个别会话删除失败时跳过并继续，结束后说明删除和未删除的数量。",
+  "compatibility": "无迁移，原有单个恢复和删除不变。",
+  "recovery": "回滚前端即可；已永久删除的会话不能恢复。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-identity-switch-never-submits-old-draft",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}
