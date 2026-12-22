@@ -739,7 +739,8 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 .message-body__text strong { font-weight: 600; }
 .message-body__text blockquote { margin: var(--space-3_5) 0; padding: var(--space-0_5) 0 var(--space-0_5) var(--space-3_5); border-left: 1px solid rgb(var(--c-outline-variant)); color: rgb(var(--c-on-surface-variant)); }
 .message-body__text blockquote p:last-child { margin-bottom: 0; }
-.message-body__text a { color: rgb(var(--c-on-surface-variant)); text-decoration: underline; text-underline-offset: 3px; }
+.message-body__text a, .reply-file-link { color: rgb(var(--c-on-surface-variant)); text-decoration: underline; text-underline-offset: 3px; }
+.reply-file-link { display: inline; padding: 0; border: 0; background: none; font: inherit; text-align: inherit; cursor: pointer; }
 .message-body__text code { padding: var(--space-0_5) var(--space-1); border-radius: var(--radius-sm); background: rgb(var(--c-surface-container-low)); font: var(--type-mono-sm); font-variant-numeric: tabular-nums; }
 .message-body__text pre { max-width: 100%; margin: var(--space-3_5) 0 var(--space-4); padding: var(--space-3_5) var(--space-4); overflow-x: auto; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-background)); line-height: 1.6; }
 .message-body__text pre code { padding: 0; background: transparent; white-space: pre; }

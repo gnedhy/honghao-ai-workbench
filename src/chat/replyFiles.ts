@@ -1,0 +1,14 @@
+import {createContext} from 'react';
+
+/** 一条回复下方的文件卡片把自己的文件登记给正文，正文里指向同一文件的链接就能直接下载。 */
+export type ReplyFiles={paths:string[];download:(path:string)=>void};
+export const ReplyFilesSetter=createContext<((files:ReplyFiles|null)=>void)|null>(null);
+export const ReplyFilesContext=createContext<ReplyFiles|null>(null);
+
+/** 链接指向任务的 outputs/ 目录时返回其中的文件路径；网址、锚点和站内链接返回 null。 */
+export function outputPath(href:string):string|null {
+  if(/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(href))return null;
+  let path=href.split(/[?#]/,1)[0];
+  try{path=decodeURIComponent(path);}catch{/* 文件名里有单独的 % 时按原文匹配 */}
+  return path.match(/(?:^|\/)outputs\/(.+)$/)?.[1]??null;
+}
