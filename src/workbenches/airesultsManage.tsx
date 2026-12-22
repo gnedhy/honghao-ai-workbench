@@ -14,7 +14,7 @@ import './airesults.css';
 import {airGet,airWrite,createPeriod,exportUrl,loadAir,publishPeriod,setShare,shortTime,startReview,updatePeriod,uploadAttachment,useAir,TIER_NAMES,
  type AirPeriod,type AirStage,type AirSubmission} from './airesultsData';
 import {casesOf,tierClass,Tier,LIB_FORMS,kindOf,mainForm,type Case} from './airesultsCommon';
-import {Field} from './airesultsSubmit';
+import {Field,MinePreview} from './airesultsSubmit';
 import {TrendChart,Panel} from './airesultsOverview';
 
 const errText=(error:unknown)=>error instanceof Error?error.message:'操作没有完成，请重试';
@@ -232,7 +232,7 @@ export function ResultAnalysis({period}:{period:AirPeriod}){
 
 /* ---------- 提报管理 ---------- */
 const PAGE=10;
-export function ManagePage(){
+export function ManagePage({onOpenCase}:{onOpenCase:(c:Case)=>void}){
  const phone=useSheetMode();
  const air=useAir(), periods=air.periods, level=air.level;
  const [picked,setPicked]=useState<string|null>(null);
@@ -240,6 +240,7 @@ export function ManagePage(){
  const [query,setQuery]=useState('');
  const [focus,setFocus]=useState<{id:string;n:number}|null>(null);
  const [page,setPage]=useState(1);
+ const [peek,setPeek]=useState<string|null>(null);
  const [qr,setQr]=useState(false);
  const [settings,setSettings]=useState(false);
  const [creating,setCreating]=useState(false);
@@ -253,13 +254,16 @@ export function ManagePage(){
  const key=query.trim().toLowerCase();
  const rows=all.filter(r=>(status==='全部'||(published?(status==='获奖')===Boolean(r.result?.tier):(status==='已提交')===(r.status==='submitted')))
   &&(!key||[r.name,r.owner_name,r.owner_department,r.code??''].some(t=>t.toLowerCase().includes(key))));
+ const peeked=all.find(r=>r.id===peek)??null;
+ // 和「我的提报」同一规则：已公布的打开成果详情，其余打开提报预览
+ const openRow=(r:ManageRow)=>{const found=published?air.cases.find(c=>c.id===r.id):undefined;if(found)onOpenCase(found);else setPeek(r.id);};
  const pageRows=rows.slice((page-1)*PAGE,page*PAGE);
  useEffect(()=>{if(focus)document.querySelector(`[data-row="${focus.id}"]`)?.scrollIntoView({block:'center',behavior:'smooth'});},[focus]);
  const onFocus=(id:string)=>{setStatus('全部');setQuery('');setPage(Math.floor(Math.max(0,all.findIndex(r=>r.id===id))/PAGE)+1);setFocus(v=>({id,n:(v?.n??0)+1}));};
- const switchPeriod=(id:string)=>{setPicked(id);setStatus('全部');setQuery('');setPage(1);setFocus(null);};
+ const switchPeriod=(id:string)=>{setPicked(id);setStatus('全部');setQuery('');setPage(1);setFocus(null);setPeek(null);};
  const create=async()=>{setCreating(true);setError('');try{const p=await createPeriod();switchPeriod(p.id);setSettings(true);}catch(e){setError(errText(e));}finally{setCreating(false);}};
  const kindLabel=(r:ManageRow)=>{const k=(published&&r.result?.main_kind)||r.kinds[0];return k?air.state.kinds[k]??k:'—';};
- const overlays=<>{qr&&<QrDialog onClose={()=>setQr(false)}/>}{settings&&<PeriodSettings initial={period?.id} onClose={()=>setSettings(false)}/>}</>;
+ const overlays=<>{qr&&<QrDialog onClose={()=>setQr(false)}/>}{settings&&<PeriodSettings initial={period?.id} onClose={()=>setSettings(false)}/>}{peeked&&<MinePreview reviewer m={peeked} state={air.state} onClose={()=>setPeek(null)}/>}</>;
  if(!air.ready)return <div className="air-page air-mgr-page">{air.error?<Notice>{air.error}</Notice>:<p className="air-muted">正在读取…</p>}</div>;
  if(!period)return <div className="air-page air-mgr-page">
   <EmptyState icon={CalendarDays} title="还没有期次">
@@ -299,7 +303,7 @@ export function ManagePage(){
   </div>
   {list.error&&<Notice>{list.error}</Notice>}
   <div className="air-table-frame"><table className="air-table"><thead><tr><th>编号</th><th>成果名称</th><th>部门</th><th>提报人</th><th>成果类型</th><th className="num">附件</th><th>{published?'总分':'提交时间'}</th><th>{published?'评审结果':'状态'}</th></tr></thead>
-   <tbody>{pageRows.map(r=>{const tier=r.result?.tier?TIER_NAMES[r.result.tier]:'';return <tr key={r.id} data-row={r.id} className={focus?.id===r.id?'is-focus':undefined} tabIndex={0}>
+   <tbody>{pageRows.map(r=>{const tier=r.result?.tier?TIER_NAMES[r.result.tier]:'';return <tr key={r.id} data-row={r.id} className={focus?.id===r.id||peek===r.id?'is-focus':undefined} tabIndex={0} aria-haspopup="dialog" aria-label={'查看 '+(r.name||'未命名')} onClick={()=>openRow(r)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openRow(r);}}}>
     <td className="num">{r.code??'—'}</td><td><strong>{r.name||'未命名'}</strong></td><td>{r.owner_department}</td><td>{r.owner_name}</td><td>{kindLabel(r)}</td><td className="num">{r.attachments.length}</td>
     {published?<><td className="num">{scoreOf(r)??'—'}</td><td>{tier?<span className={tierClass(tier)}>{tier}</span>:<span className="air-status">未获奖</span>}</td></>
      :<><td className="num">{shortTime(r.submitted_at)||'—'}</td><td><span className={r.status==='submitted'?'air-status air-status--ok':'air-status'}>{r.status==='submitted'?'已提交':'草稿'}</span></td></>}</tr>;})}</tbody></table>
