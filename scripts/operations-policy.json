@@ -5,6 +5,11 @@
       "health",
       "readiness",
       "api_errors"
+    ],
+    "workmanagement": [
+      "health",
+      "readiness",
+      "api_errors"
     ]
   },
   "intervalSeconds": 300,
