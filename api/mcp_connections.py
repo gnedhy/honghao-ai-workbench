@@ -1,4 +1,4 @@
-"""Administrator diagnostics and scoped read-only service directories."""
+"""Connection diagnostics for administrators and for employees granted a service."""
 import asyncio
 import json
 import os
@@ -174,14 +174,13 @@ def create_mcp_router(require_system_admin, current_user):
     async def refresh_employee_status(key, name, description, servers):
         try:
             result = await connection_status(key, name, description, servers)
-            public = {field: result[field] for field in ("name", "description", "state", "checked_at")}
-            cached[key] = (monotonic() + ttl, public)
-            return public
+            cached[key] = (monotonic() + ttl, result)
+            return result
         finally:
             probes.pop(key, None)
 
-    async def employee_status(key, name, description):
-        previous = cached.get(key)
+    async def employee_status(key, name, description, refresh=False):
+        previous = None if refresh else cached.get(key)
         if previous and monotonic() < previous[0]:
             return previous[1]
         if key not in probes:
@@ -209,44 +208,24 @@ def create_mcp_router(require_system_admin, current_user):
         return user["ai_enabled"] and can_use_mcp_service(user["scope_levels"], name.lower())
 
     @router.get("/api/mcp-connections")
-    async def available(request: Request, response: Response, status: bool = False):
+    async def available(request: Request, response: Response, status: bool = False, detail: bool = False,
+                        refresh: bool = False, service: str | None = None):
+        """status 只给状态和检测时间；detail 给和管理员一样的检测详情；refresh 跳过缓存重测，同时发起的合并成一次。"""
         user = current_user(request)
         response.headers["Cache-Control"] = "no-store"
-        targets = [item for item in SERVERS if authorized(user, item[1])]
-        if not status or not targets:
-            return [{"name": name, "description": description} for _, name, description in targets]
-        results = await asyncio.gather(*(employee_status(*item) for item in targets))
-        user = current_user(request, revalidate=True)
-        return [row for row in results if authorized(user, row["name"])]
-
-    @router.get("/api/mcp-connections/{service}/tables")
-    async def tables(request: Request, response: Response, service: str):
-        name = service.upper()
-        key = next((key for key, label, _ in SERVERS if label == name), None)
-        if key is None:
+        if service is not None and service not in [item[1] for item in SERVERS]:
             raise HTTPException(404, "Unknown MCP service")
-        if not authorized(current_user(request), name):
+        targets = [item for item in SERVERS if service in (None, item[1]) and authorized(user, item[1])]
+        if service is not None and not targets:
             raise HTTPException(403, "Permission denied")
-        config = configured_servers().get(key)
-        if not config:
-            raise HTTPException(503, "MCP service unavailable")
-        try:
-            async with service_session(config) as session:
-                await session.initialize()
-                result = await session.call_tool(name.lower() + "_list_tables", {})
-                if result.is_error:
-                    raise ValueError("Directory read failed")
-                content = "\n".join(block.text for block in result.content if block.type == "text")
-                if not content and result.structured_content is not None:
-                    content = json.dumps(result.structured_content, ensure_ascii=False, indent=2)
-                if not content or len(content.encode()) > 256 * 1024:
-                    raise ValueError("Invalid directory response")
-        except Exception:
-            raise HTTPException(503, "MCP directory unavailable") from None
-        # A slow upstream call may span an administrator revoking this grant.
-        if not authorized(current_user(request, revalidate=True), name):
+        if not (status or detail) or not targets:
+            return [{"name": name, "description": description} for _, name, description in targets]
+        results = await asyncio.gather(*(employee_status(*item, refresh=refresh) for item in targets))
+        # A slow probe may span an administrator revoking this grant.
+        user = current_user(request, revalidate=True)
+        rows = [row for row in results if authorized(user, row["name"])]
+        if service is not None and not rows:
             raise HTTPException(403, "Permission denied")
-        response.headers["Cache-Control"] = "no-store"
-        return {"name": name, "content": content}
+        return rows if detail else [{field: row[field] for field in ("name", "description", "state", "checked_at")} for row in rows]
 
     return router

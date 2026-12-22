@@ -368,7 +368,7 @@ def test_personal_ai_grants_leave_other_accounts_and_admin_controls_intact(tmp_p
         del grants["mes"]
         assert client.patch(target, json={"scope_levels": grants}).status_code == 200
         assert [x["name"] for x in client.get("/api/mcp-connections").json()] == ["CRM"]
-        assert client.get("/api/mcp-connections/MES/tables").status_code == 403
+        assert client.get("/api/mcp-connections?detail=true&service=MES").status_code == 403
         assert client.patch(target, json={"ai_enabled": False}).status_code == 200
         for endpoint in ("/api/personalization", "/api/ai-files/limits", "/api/tasks", "/api/mcp-connections"):
             assert client.get(endpoint).status_code == 403, endpoint
