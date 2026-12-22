@@ -183,9 +183,15 @@ class PersonalizationStore:
                     if project and project['content_path'] is not None:
                         relative,digest,revision,source,scope=project['content_path'],project['content_sha256'],project['revision'],'project',project_id
                 instructions=self._read(relative,digest,actor_id,scope)
+            # 项目指令叠加在个人指令之上：两份各自冻结，由 Harness 按全局、项目两级读取
+            personal={}
+            if source=='project' and row['instructions_path'] is not None:
+                text=self._read(row['instructions_path'],row['instructions_sha256'],actor_id,'personal')
+                if text.strip():
+                    personal={'personal_instructions':text,'personal_instruction_path':row['instructions_path'],'personal_instruction_sha256':row['instructions_sha256']}
             try: refs=[{'file':item['id'],'sha256':sha256(item['content'].encode()).hexdigest()} for item in self.memories(actor_id)['items']] if row['memory_enabled'] else []
             except WorkspaceConflictError: refs=[]
-            return {'instruction_source':source,'instruction_revision':revision,'instructions':instructions,'instruction_path':relative,'instruction_sha256':digest,'instruction_scope':scope,'memory_refs':refs,'memory_epoch':row['memory_epoch'],'memory_enabled':row['memory_enabled']}
+            return {'instruction_source':source,'instruction_revision':revision,'instructions':instructions,'instruction_path':relative,'instruction_sha256':digest,'instruction_scope':scope,'memory_refs':refs,'memory_epoch':row['memory_epoch'],'memory_enabled':row['memory_enabled'],**personal}
 
 
 

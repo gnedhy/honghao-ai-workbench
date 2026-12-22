@@ -118,7 +118,7 @@ export function ProjectDrawer({project,owner,conversations,tasks,tasksReady=true
       </div>
       {!baseline&&<form className="admin-form-grid ai-project-create panel-card" onSubmit={event=>{event.preventDefault();void save();}}>
         {nameField}
-        <label><span>项目指令 <small>（选填）</small></span><textarea aria-label="项目指令" aria-describedby="project-instruction-help" rows={5} maxLength={16000} value={instructions} disabled={busy||unknown} onChange={event=>setInstructions(event.target.value)} placeholder="写下本项目的术语、输出格式或核对要求…"/><small id="project-instruction-help">支持 Markdown。留空时，聊天和工作沿用个人指令。</small></label>
+        <label><span>项目指令 <small>（选填）</small></span><textarea aria-label="项目指令" aria-describedby="project-instruction-help" rows={5} maxLength={16000} value={instructions} disabled={busy||unknown} onChange={event=>setInstructions(event.target.value)} placeholder="写下本项目的术语、输出格式或核对要求…"/><small id="project-instruction-help">支持 Markdown。叠加在个人指令之上，冲突时以项目指令为准；留空则只使用个人指令。</small></label>
         <div className="admin-form-actions"><button ref={saveButton} className="primary-button" type="submit" disabled={busy||(!unknown&&!name.trim())}>{unknown?'重新确认创建结果':'创建项目'}</button></div>
       </form>}
       {error&&<PageState error>{error}{baseline&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void reload().then(()=>setError('已重新读取当前设置，提议保留。')).catch(failure=>{if(!denied(failure))setError('读取失败，请重试。');})}>重新读取项目</button>}</PageState>}
