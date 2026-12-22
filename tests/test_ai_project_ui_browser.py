@@ -4,6 +4,7 @@ import os
 import re
 import socket
 import subprocess
+import warnings
 from pathlib import Path
 from threading import Thread
 from time import monotonic, sleep
@@ -44,9 +45,11 @@ def test_browser_ai_project_ui_actual_consumers(controlled):
             except subprocess.TimeoutExpired:
                 # Only fixed stage names and numeric timings may enter CI diagnostics.
                 progress = [line for line in (output / 'driver-stderr.log').read_text(encoding='utf-8').splitlines()
-                    if re.fullmatch(r'H05 runtime v[0-9.]+|H05 modules (?:status [0-9]{3}|request failed)|H05 (?:server ready|title animation) [0-9]+ ms|(?:START|PASS) (?:h05|h07|ai-config)-[a-z-]+(?: [0-9]+ ms)?', line)]
+                    if re.fullmatch(r'H05 runtime v[0-9.]+|H05 modules (?:status [0-9]{3}|request failed)|H05 (?:server ready|title animation) [0-9]+ ms|H05 frame wait capped|(?:START|PASS) (?:h05|h07|ai-config)-[a-z-]+(?: [0-9]+ ms)?', line)]
                 raise AssertionError('H05 driver exceeded 150s; stages: ' + '; '.join(progress)) from None
             assert reply.returncode == 0, (output / 'driver-stderr.log').read_text(encoding='utf-8')
+            capped = (output / 'driver-stderr.log').read_text(encoding='utf-8').count('H05 frame wait capped')
+            if capped: warnings.warn(f'H05 frame wait capped {capped} time(s)')
             result = (output / 'driver-stdout.log').read_text(encoding='utf-8')
             evidence = json.loads(result)
             assert len(evidence) == 8 and all(row['status'] == 'passed' for row in evidence)

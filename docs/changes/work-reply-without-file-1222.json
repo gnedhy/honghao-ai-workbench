@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "工作模式中模型已有回复但没有生成任何文件时，按正常结束处理，不再用句式猜测它是否在追问材料。聊天单行输入框放入附件胶囊时不再出现滚动条。",
+  "modules": [
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构。",
+  "lifecycle": "新运行立即生效；历史失败记录保持原样。",
+  "exits": "模型没有任何回复，或生成的文件格式与要求不符时，仍按原规则判为交付失败。",
+  "compatibility": "无迁移。",
+  "recovery": "回滚上一版前后端即可。",
+  "verification": {
+    "api": [
+      "tests/test_ask_ai_context.py::test_work_clarifying_question_is_not_a_missing_deliverable",
+      "tests/test_file_delivery.py::test_empty_or_wrong_format_stops_before_publication",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

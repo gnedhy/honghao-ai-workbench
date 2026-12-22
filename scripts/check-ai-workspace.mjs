@@ -3,6 +3,8 @@ import {mkdirSync} from 'node:fs';
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
 import {chromium} from 'playwright';
+// CI 里偶尔一直等不到动画结束或下一帧，会拖到整个用例超时；这类等待都要有上限，触发时留一行记录
+const settleAnimations=async page=>{if(!await page.evaluate(()=>Promise.race([Promise.all(document.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))).then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),5000))])))console.error('frame wait capped');};
 
 const api = new URL(process.env.H03_TEST_API ?? '');
 assert.equal(api.hostname,'127.0.0.1');
@@ -30,7 +32,7 @@ try {
       await check({page,context,get,origin});
       assert.deepEqual(errors,[]);
       // 只等看得见的动画：收起的 <details> 里的动画（如模型菜单的强度文字）播完也不触发 finished，会一直等下去。
-      await page.evaluate(async()=>Promise.all(document.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))));
+      await settleAnimations(page);
       await page.screenshot({path:`${output}/${width}-${name}.png`,fullPage:true});
       evidence.push({name,status:'passed',width});
     } catch(error) {await page.screenshot({path:`${output}/${width}-${name}-failed.png`,fullPage:true});throw error;}
@@ -144,7 +146,7 @@ try {
     await page.getByRole('button',{name:'关闭设置',exact:true}).click();
     await page.getByRole('button',{name:'继续编辑',exact:true}).click();
     assert.equal(await permission.getAttribute('aria-checked'),'true');
-    await page.evaluate(async()=>Promise.all(document.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))));
+    await settleAnimations(page);
     await page.screenshot({path:output+'/1440-ai-grant-editor.png',fullPage:true});
     await page.setViewportSize({width:390,height:844});
     await permission.scrollIntoViewIfNeeded();

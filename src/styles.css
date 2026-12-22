@@ -689,8 +689,8 @@ dialog.drawer-panel .ai-project-create :is(input, textarea) { color: rgb(var(--c
 .draft-probe {position:absolute;grid-column:2/3;inset-inline:0;visibility:hidden;pointer-events:none;max-height:2px;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;padding-inline:var(--space-1_5);font:var(--type-body-sm);line-height:1px;}
 .chat-entry .draft-field {grid-area:1/2/3;min-height:var(--control-md);}
 .chat-entry:not(:has(.draft-expand)) .draft-field :is(textarea,.draft-measure) {padding:var(--space-2) var(--space-1_5);}
-/* 聊天单行输入里放入胶囊时，内边距已由外层 draft-measure 给出，不再叠加 */
-.chat-entry:not(:has(.draft-expand)) .draft-field .skill-text-field {min-height:0;padding:0;}
+/* 聊天单行输入里放入胶囊时，内边距已由外层 draft-measure 给出，不再叠加；胶囊比单行略高，不出滚动条 */
+.chat-entry:not(:has(.draft-expand)) .draft-field .skill-text-field {min-height:0;padding:0;overflow:hidden;}
 .chat-entry:has(.draft-expand) .draft-field {grid-column:1/-1;min-height:60px;margin-bottom:calc(var(--actions-height) + var(--space-1));}
 @media (max-width: 767px) {
   .chat-entry { grid-template-rows: auto auto; }
