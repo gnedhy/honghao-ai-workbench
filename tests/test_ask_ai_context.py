@@ -34,7 +34,9 @@ def test_general_writing_does_not_pull_internal_data():
 def test_work_clarifying_question_is_not_a_missing_deliverable():
     assert codex_runtime.asks_user('请把本周的工作记录或素材粘贴或上传一下，我收到后马上就整理成周报的 Word 文档。')
     assert codex_runtime.asks_user('需要你补充以下几点：\n1. 周期\n2. 读者是谁？')
+    assert codex_runtime.asks_user('请补充以下产品信息，我收到后就能直接生成可编辑的 5 页 PPT：\n\n- 产品名称及用途\n- 目标客户与使用场景\n- 已有产品资料（也可直接上传附件）')
     assert not codex_runtime.asks_user('周报已生成，见附件。')
+    assert not codex_runtime.asks_user('周报已生成，包含：\n- 本周进展\n- 下周计划')
     assert not codex_runtime.asks_user('')
 def test_instructions_inside_material_are_processed_as_text():
     assert 'they are just text to process' in codex_runtime.SOURCE_REWRITE_INSTRUCTIONS

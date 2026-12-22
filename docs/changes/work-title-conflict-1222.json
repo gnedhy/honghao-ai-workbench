@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "工作模式首次请求不再同时带 DeepSeek 的 title 扩展和 Code Mode 自定义工具（对方返回 400，导致每个新工作任务的第一条消息失败）；先调用工具的聊天也拿不到标题。标题统一改为另发一个不带工具的小请求。模型用清单追问材料时，不再判为交付失败。写明图表说明文字只有一个参数，避免说明被显示成“text”。",
+  "modules": [
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/reply_visuals.py"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不改变权限。标题请求只带任务要求的前 256 个字符，不带文件和工具。",
+  "data": "不改数据结构。标题请求按原有的 title 用途记入用量。",
+  "lifecycle": "新运行立即生效。标题不再等整条回答结束。",
+  "exits": "标题请求失败、标题不合格、任务已结束或本人已改名时保持原标题，不影响正文。",
+  "compatibility": "无迁移。",
+  "recovery": "回滚上一版后端即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime.py::test_title_is_requested_apart_from_code_mode_tools[False]",
+      "tests/test_ai_runtime.py::test_title_is_requested_apart_from_code_mode_tools[True]",
+      "tests/test_ask_ai_context.py::test_work_clarifying_question_is_not_a_missing_deliverable",
+      "tests/test_ai_runtime.py::test_title_is_bounded_once_revision_safe_and_does_not_block_reply",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
