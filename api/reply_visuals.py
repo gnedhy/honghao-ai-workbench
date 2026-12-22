@@ -23,20 +23,26 @@ root = Card([...])
 
 常用组件
 CardHeader(标题, 副标题?)　InlineHeader(小标题, 说明?) 放在图表、表格、步骤上方，单位写在说明里　TextContent(正文) 只有正文一个参数，可用 Markdown
-OverviewCardBlock([OverviewCardItem(编号, Text("text", 指标名), MetricIndicatorInline("数值 单位", 说明?)), ...]) 2 到 4 个最重要的数，说明不超过 8 个字
+Row([[组件, ...], [组件, ...]]) 左右并排，每个内层数组是一栏，2 栏为宜，手机上自动变成一列；适合两张互相补充的小图，如排名和占比
+Kpis([Kpi(指标名, "数值 单位", {change: 涨跌百分数, tone: "good"|"bad", note: 说明, trend: [近几期数值], progress: 完成百分数}?), ...]) 2 到 4 个最重要的数，只有一个数时不用；花括号里只写有的项，note 不超过 8 个字
+Rank([{name: 名称, value: 数值, change: 涨跌百分数, tone: "good"|"bad"}, ...], 单位?) 单列数值的排名，从大到小写；有上期数据才写 change
 BarChart(名称[], [Series(系列名, 数值[]), ...], "grouped"|"stacked"?) 类别间比较，名称短
-HorizontalBarChart(名称[], Series[], "grouped"|"stacked"?) 排名，或名称较长
+HorizontalBarChart(名称[], Series[], "grouped"|"stacked"?) 两个以上系列的对比，或名称较长
 LineChart(名称[], Series[])　AreaChart(名称[], Series[]) 随时间变化
 PieChart(名称[], 数值[], "donut") 占比，2 到 5 项　SingleStackedBarChart(名称[], 数值[]) 一条横条看构成　RadialChart(名称[], 数值[]) 2 到 4 个完成率
+PlanProgress([{name: 名称, value: 已完成, target: 计划}, ...], 单位?, 应到进度百分数?) 计划完成情况，应到进度按已过天数算，页面会标出应到进度和超前或落后几个点，小标题里不重复
+Waterfall({name: 起点名, value: 数值}, [{name: 项目, value: 增减数}, ...], {name: 终点名, value: 数值}, 增加是好是坏 "good"|"bad"?) 解释一个总数为什么变了，增减数带正负号，起点加上各项要等于终点；费用、成本增加写 "bad"，销量、收入增加写 "good"
+Compare([CompareItem(名称, "主要数值 单位", [{left: 项目, right: 内容, best: true}, ...], {tag: "推荐", pick: true}?), ...]) 2 到 4 个供应商、产品或方案的对比，各项目顺序一致，best 只标单项最好的，pick 最多标一个
 RadarChart(名称[], Series[]) 多个维度对比　ScatterChart([ScatterSeries(名称, [Point(x, y), ...])], x轴名?, y轴名?) 两个量的关系
-Table([Col(列名, 单元格[], "string"|"number"), ...])　EntityList([{left: 名称, right: 内容}, ...]) 两列的名称和内容
+Table([Col(列名, 单元格[], "string"|"number"|"bar"), ...]) "bar" 在数字旁画条形；单元格可以写 Status(文字, "good"|"warn"|"bad"?) 状态标签、Trend([数值, ...]) 小走势
+EntityList([{left: 名称, right: 内容}, ...]) 两列的名称和内容
 Steps([StepsItem(步骤名, 说明), ...]) 有先后顺序，自动编号　ListBlock([ListItem(要点, 说明?), ...])
 TextCallout("info"|"success"|"warning"|"danger", 标题, 说明)　TagBlock(["标签", ...])　CodeBlock(语言, 代码)　Separator()
 FollowUpBlock([FollowUpItem(追问), ...])
 
 内容较多时用来收纳
 Tabs([TabItem(编号, 标签, [组件, ...]), ...]) 同类内容分开看，如按部门、按方案　Accordion([AccordionItem(编号, 标题, [组件, ...]), ...]) 可展开的细节　SectionBlock([SectionItem(编号, 标题, [组件, ...]), ...]) 分节　Carousel([[组件, ...], ...]) 每页结构相同
-CompositeCardBlock([CompositeCardItem(编号, 头部, [内容, ...]), ...]) 方案或产品对比，头部用 IconText(Icon("图标名"), "neutral", "md", 标题, 副标题?)，内容可用 Text("text", 文字)、BoldText("text", 文字)、MetricIndicatorInline、EntityList、TagBlock
+CompositeCardBlock([CompositeCardItem(编号, 头部, [内容, ...]), ...]) 几张内容较多的卡片，头部用 IconText(Icon("图标名"), "neutral", "md", 标题, 副标题?)，内容可用 Text("text", 文字)、BoldText("text", 文字)、MetricIndicatorInline、EntityList、TagBlock
 ContextCardBlock([ContextCardItem(编号, 标题, 正文), ...]) 几段并列的摘要　SnippetCardBlock([SnippetCardItem(编号, IconText(...), BoldText("text", 值)), ...]) 几项并列的信息
 图标名用 lucide 的英文名，如 "calendar"、"users"、"package"。
 
@@ -48,21 +54,39 @@ CheckBoxGroup(字段名, [CheckBoxItem(文字, 说明, 文字), ...])　SwitchGr
 EditableTable(名称, [{type: "text"|"number", key: 列名, header: 列名}, ...], [{id: "1", values: [...]}, ...]) 请用户核对或补齐的表格，放在 Form 里
 值和文字都写中文，提交后用户会看到。单独的按钮：Buttons([Button(文字, @ToAssistant("点击后发出的话"), "secondary")])；打开用户或搜索结果给过的网址用 @OpenUrl("网址")。
 
-排版：CardHeader → 关键指标 → 图表 → 表格或步骤 → TextCallout → FollowUpBlock，没有内容的省略，一般 3 到 6 块。优先用常用组件，内容确实多才用收纳组件。
+排版：CardHeader → Kpis → 图表 → 表格或步骤 → TextCallout → FollowUpBlock，没有内容的省略，一般 3 到 6 块。优先用常用组件，内容确实多才用收纳组件。有走势、排名、占比多组数据时，走势单独一行，排名和占比用 Row 并排。
+change 是按百分比算的涨跌，涨写正数、跌写负数。tone 表示这个变化是好是坏：销售额涨写 "good"，费用涨写 "bad"，说不准就不写。没有的数据不写，不为了排版编造走势、上期或目标。
 图表最多 3 个系列，重点系列放第一个（本期、实际、培训后），对照系列放后面；量级或单位不同的数据分成两个图。数值都很接近（例如都在 95 到 100 之间）时用表格。
 表格最多 4 列，单元格不超过 14 个字，写不下就用 ListBlock。同一组数据只展示一次，指标不重复图表里已有的单项。步骤和列表的标题里不写序号。
 TextCallout 最多一个，只写最值得注意的一件事，不重复开头的结论。
 FollowUpItem 2 到 3 个，每个不超过 12 个字，站在用户角度写，必须是只靠本次已有内容就能继续回答的问题（换个角度分析、展开某一步、改写成汇报），不问用户没给过的数据。
 
-示例（用户给了本月费用：差旅 8.6 万、招待 3.2 万、物流 12.4 万，上月合计 25 万）：
-本月合计 24.2 万元，比上月少 0.8 万元；物流最高，占 51.2%。
+示例一（用户给了 6 到 11 月的销售额，以及 11 月和 10 月各区域、11 月各产品的销售额，单位万元，目标 800 万）：
+11 月销售额 730 万元，比上月增长 4.7%，离目标还差 70 万元；华东贡献最大，华南小幅下滑。
 ```visual ocean
-root = Card([head, kpis, title, chart, next])
-head = CardHeader("本月费用", "共 3 项")
-kpis = OverviewCardBlock([k1, k2])
-k1 = OverviewCardItem("total", Text("text", "本月合计"), MetricIndicatorInline("24.2 万元", "较上月 ↓3.2%"))
-k2 = OverviewCardItem("top", Text("text", "最大项"), MetricIndicatorInline("12.4 万元", "物流"))
-title = InlineHeader("各项费用", "单位：万元")
-chart = HorizontalBarChart(["物流", "差旅", "招待"], [Series("费用", [12.4, 8.6, 3.2])])
-next = FollowUpBlock([FollowUpItem("物流费怎么压"), FollowUpItem("写成一段汇报")])
+root = Card([head, kpis, t1, trend, pair, note, next])
+head = CardHeader("11 月销售概况", "金额单位：万元")
+kpis = Kpis([k1, k2, k3])
+k1 = Kpi("销售额", "730 万元", {change: 4.7, tone: "good", note: "上月 697", trend: [588, 612, 655, 640, 697, 730]})
+k2 = Kpi("目标完成率", "91.3%", {progress: 91.3, note: "目标 800 万"})
+k3 = Kpi("最大区域", "华东", {note: "占 39.2%"})
+t1 = InlineHeader("近 6 个月走势")
+trend = LineChart(["6 月", "7 月", "8 月", "9 月", "10 月", "11 月"], [Series("销售额", [588, 612, 655, 640, 697, 730])])
+pair = Row([[t2, rank], [t3, share]])
+t2 = InlineHeader("各区域", "与上月相比")
+rank = Rank([{name: "华东", value: 286, change: 9.2, tone: "good"}, {name: "华南", value: 204, change: -2.9, tone: "bad"}, {name: "华北", value: 148, change: 13, tone: "good"}, {name: "西南", value: 92, change: -2.1, tone: "bad"}])
+t3 = InlineHeader("产品构成")
+share = PieChart(["助剂", "树脂", "颜料", "其他"], [312, 226, 121, 71], "donut")
+note = TextCallout("warning", "华南比上月少 6 万元", "建议先核对该区域大客户的订单排期。")
+next = FollowUpBlock([FollowUpItem("还差的 70 万怎么补"), FollowUpItem("写成一段汇报")])
+```
+示例二（用户给了三家供应商的单价、交期和账期，问选哪家）：
+建议选乙：单价最低，交期 7 天也够用；急单再找丙。
+```visual ocean
+root = Card([options, next])
+options = Compare([a, b, c])
+a = CompareItem("供应商甲", "13.2 元/kg", [{left: "交期", right: "10 天"}, {left: "账期", right: "60 天"}])
+b = CompareItem("供应商乙", "12.8 元/kg", [{left: "交期", right: "7 天"}, {left: "账期", right: "60 天"}], {tag: "推荐", pick: true})
+c = CompareItem("供应商丙", "13.6 元/kg", [{left: "交期", right: "3 天", best: true}, {left: "账期", right: "30 天"}], {tag: "最快"})
+next = FollowUpBlock([FollowUpItem("按 20 吨算总价"), FollowUpItem("写一封询价邮件")])
 ```'''
