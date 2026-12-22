@@ -254,6 +254,10 @@ try{
    await nav();await page.getByRole('tab',{name:'工作',exact:true}).click();
    // 点预设题：输入框直接出现完整提示词；换一题时替换未改动的上一题
    const presets=page.locator('.home-prompts__row button:not(.home-prompts__shuffle)');await presets.first().waitFor();
+   // 后台刷新会话列表时，预设题不能重新挂载、重放入场动画
+   await presets.first().evaluate(node=>{window.h07Preset=node;});
+   const refreshed=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/conversations');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed;await page.waitForTimeout(300);
+   assert.ok(await page.evaluate(()=>window.h07Preset.isConnected),'Refreshing the conversation list must not remount preset prompts');
    const promptOf=button=>button.evaluate(el=>el.getAttribute('title')??el.dataset.tooltip);const firstPrompt=await promptOf(presets.nth(0)),secondPrompt=await promptOf(presets.nth(1));
    await presets.nth(0).click();assert.equal(await draftText('输入工作要求'),firstPrompt.trim(),'preset puts its full prompt into the composer');
    await presets.nth(1).click();assert.equal(await draftText('输入工作要求'),secondPrompt.trim(),'another preset replaces the untouched previous one');

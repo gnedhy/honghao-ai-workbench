@@ -220,7 +220,9 @@ def _verify_file_hash(path, expected, diagnostic_hashes=None):
 
 def _event(db, run, kind, payload):
     seq, owner = db.execute('UPDATE task_runs SET event_seq=event_seq+1 WHERE id=%s RETURNING event_seq,owner_id', (run,)).fetchone()
-    if owner and ('status' in payload or 'native_status' in payload):
+    # 思考和流式进度也带 status，但不改变侧栏状态；逐段通知会让页面每秒重读几次会话列表
+    progress = payload.keys() & {'thinking_delta', 'thinking_started', 'model_stream_started'}
+    if owner and ('native_status' in payload or 'status' in payload and not progress):
         db.execute('SELECT pg_notify(%s,%s)', ('ai_activity_' + owner, ''))
     db.execute('INSERT INTO ai_run_events(run_id,seq,kind,payload) VALUES(%s,%s,%s,%s)', (run, seq, kind, Jsonb({**payload,'at':datetime.now(UTC).isoformat()})))
 
@@ -842,7 +844,8 @@ class CodexRuntime:
         if self.scheduler: self.scheduler.join(timeout=2)
         self._cancel_background()
         with transaction(self.url, write=True) as db:
-            db.execute("UPDATE task_runs SET stop_requested=1 WHERE status IN ('running','waiting')")
+            # 用户已经点过停止的保留原样，其余记为服务重启
+            db.execute("UPDATE task_runs SET stop_requested=1,stop_reason=COALESCE(stop_reason,'controller_restart') WHERE status IN ('running','waiting') AND stop_requested=0")
         for worker in tuple(self.workers.values()):
             # Keep the database lease until bounded native/HTTP cleanup actually completes.
             while worker.is_alive():
@@ -1764,6 +1767,8 @@ class CodexRuntime:
                             if reason == 'time_budget':
                                 kind, at = run.get('last_model_event') or ('none', '')
                                 logging.getLogger(__name__).warning('Run time budget reached: run=%s last_model_event=%s at=%s', run['id'], kind, at)
+                            if status != 'completed' and db.execute('SELECT stop_reason FROM task_runs WHERE id=%s', (run['id'],)).fetchone()[0] == 'controller_restart':
+                                status, reason = 'stopped', 'controller_restart'
                             _finish(db, run['id'], status, reason)
                             db.execute("UPDATE memory_extractions SET status=%s WHERE run_id=%s AND status='running'",(run.get('native_memory_outcome','failed'),run['id']))
                     else:
