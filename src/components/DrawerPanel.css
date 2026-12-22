@@ -116,6 +116,5 @@ dialog.drawer-panel .skill-readme__open > span { display: flex; min-width: 0; fl
 dialog.drawer-panel .skill-readme__open strong { font: var(--type-label-lg); }
 dialog.drawer-panel .skill-readme__open small { color: rgb(var(--c-on-surface-variant)); font: var(--type-mono-sm); }
 
-/* 历史版本、MCP 只读目录：内容放进白卡片 */
+/* 历史版本：内容放进白卡片 */
 dialog.drawer-panel .library-history { padding-block: var(--space-2); }
-dialog.drawer-panel .mcp-directory pre { margin: var(--space-2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--type-mono-sm); color: rgb(var(--c-on-surface)); }

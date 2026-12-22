@@ -21,62 +21,29 @@ type Connection = {
   steps: {label: string; status: string; detail?: string; ms?: number}[];
 };
 
+// 管理员看全部服务，每次打开和每分钟都实测；员工看授权给自己的服务，平时共用服务端最近一次的结果，点「重新检测／重新测试」才实测。
 export default function McpConnections({owner,admin}: {owner:string;admin:boolean}) {
-  return admin?<McpDiagnostics owner={owner}/>:<ServiceDirectory owner={owner}/>;
-}
-
-function ServiceDirectory({owner}:{owner:string}){
-  const [rows,setRows]=useState<{name:string;description:string}[]>([]);
-  const [selected,setSelected]=useState('');
-  const [content,setContent]=useState('');
-  const [error,setError]=useState('');
-  const [loading,setLoading]=useState(true);
-  const [attempt,retry]=useState(0);
-  useEffect(()=>{
-    const controller=new AbortController();
-    setLoading(true);setError('');setContent('');
-    const request={signal:controller.signal,headers:workspaceHeaders(owner)};
-    async function read(){
-      try {
-        if(selected){
-          const result=await fetchJson<{content:string}>('/api/mcp-connections/'+selected+'/tables',request);
-          if(!controller.signal.aborted)setContent(result.content);
-        } else {
-          const list=await fetchJson<typeof rows>('/api/mcp-connections',request);
-          if(!controller.signal.aborted)setRows(list);
-        }
-      } catch(reason){
-        if(!controller.signal.aborted)setError(reason instanceof Error?reason.message:'读取失败');
-      } finally {if(!controller.signal.aborted)setLoading(false);}
-    }
-    void read();
-    return ()=>controller.abort();
-  },[owner,selected,attempt]);
-  const state=error?<PageState error onRetry={()=>retry(n=>n+1)}>{error}</PageState>:loading?<WorkbenchLoading local title="正在读取连接…"/>:null;
-  return <><header className="skills-header"><h2>MCP 服务</h2></header>
-    {!selected&&state||<div className="plugin-connections">{rows.map(row=><button key={row.name} className="skills-row" onClick={()=>{setContent('');setError('');setLoading(true);setSelected(row.name);}}>
-      <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description}</small></span><ChevronRight size={16}/></button>)}</div>}
-    {selected&&<Drawer panel title={selected+' 只读目录'} onClose={()=>setSelected('')}>{state||<section className="panel-card mcp-directory"><h3>只读目录</h3><pre>{content}</pre></section>}</Drawer>}
-  </>;
-}
-
-function McpDiagnostics({owner}:{owner:string}) {
+  const note=admin?'页面打开时每分钟检测一次。':'检测结果自动更新，也可以点「重新检测」。';
   const [rows, setRows] = useState<Connection[] | null>([]);
   const [loading, setLoading] = useState('*');
 
-  const run = useRef<(service?: string) => void>(() => {});
+  const run = useRef<(service?: string, manual?: boolean) => void>(() => {});
   const [search, setSearch] = useState('');
   const [selected, setDetail] = useState<string | null>(null);
   const detail = rows?.find(row => row.name === selected);
   useEffect(() => {
     const controller = new AbortController();
     let busy = false;
-    async function check(service?: string) {
+    async function check(service?: string, manual = false) {
       if (document.hidden || busy) return;
       busy = true;
       setLoading(service || '*');
       try {
-        const data = await fetchJson<Connection[]>('/api/admin/mcp-connections' + (service ? '?service=' + encodeURIComponent(service) : ''), {
+        const query = new URLSearchParams();
+        if (service) query.set('service', service);
+        if (!admin) query.set('detail', 'true');
+        if (!admin && manual) query.set('refresh', 'true');
+        const data = await fetchJson<Connection[]>((admin ? '/api/admin/mcp-connections?' : '/api/mcp-connections?') + query, {
           headers: workspaceHeaders(owner), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(16000)]), cache: 'no-store',
         });
         if (!controller.signal.aborted) {
@@ -96,11 +63,11 @@ function McpDiagnostics({owner}:{owner:string}) {
     run.current = check;
     pollVisible(() => void check(), 60000, controller.signal);
     return () => controller.abort();
-  }, [owner]);
+  }, [owner, admin]);
 
   const query = search.trim().toLowerCase();
   const visible = rows?.filter(row => (row.name + ' ' + row.description).toLowerCase().includes(query));
-  const refresh = () => run.current();
+  const refresh = () => run.current(undefined, true);
   const checking = (row: Connection) => loading === '*' || loading === row.name;
   const failed = detail?.steps.find(step => step.status === '失败')?.label;
   const failedRow = useRef<HTMLLIElement>(null);
@@ -112,12 +79,12 @@ function McpDiagnostics({owner}:{owner:string}) {
     {slots?<><PluginActions><button className="secondary-button header-action" aria-label="重新检测" title="重新检测" disabled={!!loading} onClick={refresh}><RefreshCw size={16} aria-hidden="true"/><span>重新检测</span></button></PluginActions>
       {rows&&<PluginCount>{rows.length} 个连接</PluginCount>}</>:null}
     <header className="skills-header">
-      {!slots&&<div className="skills-heading"><h2>MCP 连接</h2><p>页面打开时每分钟检测一次。</p></div>}
+      {!slots&&<div className="skills-heading"><h2>MCP 连接</h2><p>{note}</p></div>}
       <div className="skills-toolbar">
         <SearchField className="catalog-search" label="搜索 MCP" placeholder="搜索连接名称或描述" type="search" value={search} onValue={setSearch}/>
         {!slots&&<button className="secondary-button" disabled={!!loading} onClick={refresh}>重新检测</button>}
       </div>
-      {slots&&<p className="plugins-note">页面打开时每分钟检测一次。</p>}
+      {slots&&<p className="plugins-note">{note}</p>}
     </header>
     {!rows ? <PageState error onRetry={refresh}>无法读取连接状态。</PageState>
       : loading && !rows.length ? <WorkbenchLoading local title="正在检测连接…"/>
@@ -133,7 +100,7 @@ function McpDiagnostics({owner}:{owner:string}) {
           </button>;
         })}</div>}
     {detail && <Drawer panel title={detail.name + ' 连接详情'} className="skill-detail" onClose={() => setDetail(null)}
-      titleAction={<button className="secondary-button panel-title-action" disabled={!!loading} onClick={() => run.current(detail.name)}>重新测试</button>}>
+      titleAction={<button className="secondary-button panel-title-action" disabled={!!loading} onClick={() => run.current(detail.name, true)}>重新测试</button>}>
       <section className="panel-card mcp-overview"><h3>连接状态<Status text={checking(detail) ? '检测中' : states[detail.state]}/></h3>
         <p>{detail.message}</p>
         <dl className="panel-rows"><div><dt>上次检测</dt><dd>{formatDateTime(detail.checked_at)}</dd></div>

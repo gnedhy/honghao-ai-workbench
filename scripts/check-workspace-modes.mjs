@@ -25,6 +25,18 @@ try{
    await detail.getByRole('heading',{name:'Documents'}).waitFor();
    assert.equal(await detail.getByRole('switch').count(),0);
    await detail.getByRole('button',{name:'关闭详情',exact:true}).click();
+   // 有 MCP 权限的员工：只列出授权的服务，详情和管理员一样，重新测试只测这一个服务。
+   await page.getByRole('tab',{name:'MCP',exact:true}).click();
+   const service=page.locator('.plugin-connections .skills-row');await service.first().waitFor();
+   assert.deepEqual(await service.locator('strong').allTextContents(),['CRM']);
+   await service.click();
+   const connection=page.getByRole('dialog',{name:'CRM 连接详情',exact:true});
+   await connection.getByText('crm_query',{exact:true}).waitFor();
+   for(const text of ['运行正常','上次检测','连接测试','工具检测'])assert.ok((await connection.innerText()).includes(text),text);
+   const retest=page.waitForResponse(r=>r.url().includes('/api/mcp-connections?')&&r.url().includes('refresh=true'));
+   await connection.getByRole('button',{name:'重新测试',exact:true}).click();
+   assert.deepEqual((await (await retest).json()).map(row=>row.name),['CRM']);
+   await connection.getByRole('button',{name:'关闭详情',exact:true}).click();await connection.waitFor({state:'hidden'});
    const add=page.getByLabel('添加文件',{exact:true}),menu=page.locator('.workspace-file-menu>div');
    await nav();await page.getByRole('tab',{name:'工作',exact:true}).click();
    const draft=page.getByRole('textbox',{name:'输入工作要求',exact:true});
