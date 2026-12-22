@@ -57,6 +57,8 @@ def controlled(tmp_path, monkeypatch):
     rpc = runtime._Rpc
     monkeypatch.setattr(runtime.CodexRuntime, '_config', lambda self, *, diagnostic=False: config.copy())
     monkeypatch.setattr(runtime.CodexRuntime, '_sandbox', lambda *args: None)
+    # 测试直接运行 Harness，没有外层挂载，目录按原位置使用
+    monkeypatch.setattr(runtime.CodexRuntime, '_native_view', staticmethod(lambda owner, home, cwd: (home, cwd)))
     monkeypatch.setattr(runtime.CodexRuntime, '_native_background', lambda *args: None)
     monkeypatch.setattr(runtime.CodexRuntime, '_stop_scope', lambda *args: True)
     monkeypatch.setattr(runtime, '_protected', lambda path, **kwargs: Path(path).resolve())
