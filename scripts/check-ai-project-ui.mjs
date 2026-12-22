@@ -753,6 +753,41 @@ try{
     await settings.getByRole('button',{name:'关闭设置',exact:true}).click();await settings.waitFor({state:'detached'});
     assert.equal(await page.getByLabel('输入聊天消息',{exact:true}).inputValue(),'');
     await page.reload();assert.ok(!(await get('api/conversations')).some(row=>row.id===disposableRow.id));
+    // 一键删除：先只删搜索结果，再全部删除；单个失败不影响其余会话，未归档会话保留
+    const kept=(await get('api/conversations')).filter(row=>!row.archived).map(row=>row.id).sort();
+    for(const title of ['H05 bulk alpha one','H05 bulk alpha two','H05 bulk beta one','H05 bulk beta two','H05 bulk beta three']){
+      const row=await (await context.request.post(origin+'api/conversations',{data:{title}})).json();
+      assert.equal((await context.request.patch(origin+`api/conversations/${row.id}`,{data:{archived:true,revision:row.revision}})).status(),200);
+    }
+    const archivedTitles=async()=>(await get('api/conversations')).filter(row=>row.archived).map(row=>row.title).sort();
+    await page.reload();await page.getByLabel('最近列表操作',{exact:true}).click();await page.getByRole('button',{name:'已归档会话',exact:true}).click();
+    await settings.getByText('5 个会话',{exact:true}).waitFor();await page.screenshot({path:output+'/1440-settings-clear-archives.png',animations:'disabled'});
+    await settings.getByLabel('搜索会话名称',{exact:true}).fill('alpha');
+    await settings.getByRole('button',{name:'删除搜索结果',exact:true}).click();
+    const clearing=page.getByRole('alertdialog',{name:'永久删除 2 个会话？',exact:true});
+    await clearing.getByRole('button',{name:'取消',exact:true}).click();assert.equal((await archivedTitles()).length,5);
+    await settings.getByRole('button',{name:'删除搜索结果',exact:true}).click();await clearing.getByRole('button',{name:'全部永久删除',exact:true}).click();
+    await settings.getByText('已永久删除 2 个会话。',{exact:true}).waitFor();
+    assert.deepEqual(await archivedTitles(),['H05 bulk beta one','H05 bulk beta three','H05 bulk beta two']);
+    await settings.getByLabel('搜索会话名称',{exact:true}).fill('');
+    let releaseClear;const clearGate=new Promise(resolve=>{releaseClear=resolve;});let clearRequests=0;
+    await page.route(deleteRoute,async route=>{
+      if(route.request().method()!=='DELETE')return route.continue();
+      if(++clearRequests===1){await clearGate;return route.fulfill({status:409,contentType:'application/json',body:'{"detail":"Stop the active run before deleting the conversation"}'});}
+      return route.continue();
+    });
+    await settings.getByRole('button',{name:'全部删除',exact:true}).click();const clearAll=page.getByRole('alertdialog',{name:'永久删除 3 个会话？',exact:true});
+    await clearAll.waitFor();await page.screenshot({path:output+'/1440-settings-clear-confirm.png'});
+    await clearAll.getByRole('button',{name:'全部永久删除',exact:true}).click();
+    await settings.getByText('正在删除 1 / 3',{exact:true}).waitFor();assert.ok(await settings.getByRole('button',{name:'关闭设置',exact:true}).isDisabled());
+    await page.screenshot({path:output+'/1440-settings-clear-progress.png'});releaseClear();
+    await settings.getByText('已永久删除 2 个会话，1 个未能删除，运行中的会话需先停止。',{exact:true}).waitFor();
+    assert.equal((await archivedTitles()).length,1);await page.unroute(deleteRoute);
+    await page.screenshot({path:output+'/1440-settings-clear-partial.png'});
+    await settings.getByRole('button',{name:'全部删除',exact:true}).click();await page.getByRole('button',{name:'全部永久删除',exact:true}).click();
+    await settings.getByText('暂无已归档会话',{exact:true}).waitFor();assert.equal(await settings.getByRole('button',{name:'全部删除',exact:true}).count(),0);
+    assert.deepEqual((await get('api/conversations')).map(row=>row.id).sort(),kept);
+    await settings.getByRole('button',{name:'关闭设置',exact:true}).click();await settings.waitFor({state:'detached'});
     await page.screenshot({path:output+'/1440-sidebar-projects-recents.png',fullPage:true});
     await page.setViewportSize({width:390,height:900});await page.getByRole('button',{name:'打开导航',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().x>=0);

@@ -1322,7 +1322,8 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 .audit-alerts { display: inline-flex; align-items: center; gap: var(--space-1_5); height: var(--control-sm); padding: 0 var(--space-2_5); border: 1px solid rgb(var(--c-error-border)); border-radius: var(--radius-full); background: rgb(var(--c-error-container)); color: rgb(var(--c-error)); font: var(--type-label-sm); cursor: pointer; }
 .audit-alerts[aria-pressed="true"] { border-color: rgb(var(--c-error)); background: rgb(var(--c-error)); color: rgb(var(--c-surface-container-lowest)); }
 .audit-row p { display: flex; min-width: 0; align-items: baseline; gap: var(--space-2); margin: 0; font: var(--type-label-lg); }
-.audit-row p strong { flex: none; font: inherit; font-weight: 600; }
+.audit-row p strong { flex: none; font: inherit; font-weight: 400; }
+.audit-row[data-tone="danger"] p strong { font-weight: 600; }
 .audit-row p span { overflow: hidden; color: rgb(var(--c-on-surface)); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .audit-row[data-tone="danger"] p span { color: rgb(var(--c-error)); }
 .audit-row time { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-variant-numeric: tabular-nums; }
@@ -1702,9 +1703,13 @@ dialog.settings-dialog:not([open]) { display: none; }
 .sidebar-rename-error { margin: var(--space-1) var(--space-3) var(--space-2); color: rgb(var(--c-error)); font: var(--type-caption); }
 .conversation-management .audit-toolbar .search-field { flex: 1; min-width: 100px; }
 .conversation-management .audit-toolbar > .icon-button { margin-left: auto; }
+.conversation-management .audit-toolbar > .conversation-management__clear { margin-left: auto; }
+.conversation-management .audit-toolbar > .conversation-management__clear + .icon-button { margin-left: 0; }
+.conversation-management__clear.is-danger { color: rgb(var(--c-error)); }
 .conversation-management__meta { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm);  }
 .conversation-management__row > button { min-width: 0; padding: 0; background: transparent; text-align: left; cursor: pointer; }
-.conversation-management__row strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-management__row strong { display: block; font: var(--type-body-md); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-management__row p { margin-top: var(--space-0_5, 2px); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-weight: 400; }
 .conversation-management__row > button:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .conversation-management__actions { display: flex; flex: none; gap: var(--space-1); }
 .conversation-management__preview-heading { display: flex; align-items: start; gap: var(--space-2_5); margin-top: var(--space-1); }
