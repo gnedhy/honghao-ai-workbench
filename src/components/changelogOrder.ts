@@ -1,7 +1,7 @@
 /** 每天的更新按 PR 分组：title 概括这次更新，items 是具体改动（[小标题, 说明...]）。
  *  merged_at 不写进仓库，由打包时按 git 记录里 PR 的合并时间补上。 */
 export type ChangelogGroup = {pr?:number;title:string;items:string[][];merged_at?:string};
-export type ChangelogEntry = {date:string;label:string;updated:boolean;by?:string;groups:ChangelogGroup[]};
+export type ChangelogEntry = {date:string;label:string;by?:string;groups:ChangelogGroup[]};
 
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 
