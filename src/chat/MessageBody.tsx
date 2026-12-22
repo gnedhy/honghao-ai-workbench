@@ -1,4 +1,4 @@
-import {lazy,memo,Suspense,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {lazy,memo,Suspense,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Check,CheckCircle2,Copy,GitBranch,ListPlus,RotateCw} from 'lucide-react';
 import Markdown from 'react-markdown';
 import {markdownPlugins} from './markdownPlugins';
@@ -11,6 +11,7 @@ import type {WorkbenchId} from '../types';
 import ImagePreview from './ImagePreview';
 import {allowedImage,segments,toCopy} from './visualBlocks';
 import {retry} from './retry';
+import {outputPath,ReplyFilesContext,ReplyFilesSetter,type ReplyFiles} from './replyFiles';
 
 // 组件库较大，第一次出现可视化回复时才加载
 let toMarkdown:((source:string)=>string)|null=null;
@@ -27,14 +28,24 @@ function ReplyImage({src,alt,onPreview}:{src?:string;alt?:string;onPreview:()=>v
   return <><button type="button" aria-label={`放大预览：${alt||'图片'}`} onClick={onPreview} className="reply-image"><img src={src} alt={alt||'搜索结果图片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/></button></>;
 }
 
+// 智能体常把成果写成服务器上的 outputs/ 路径，浏览器打不开：有对应文件就直接下载，没有就只显示文字
+function ReplyLink({href,children}:{href?:string;children?:ReactNode}) {
+  const files=useContext(ReplyFilesContext);
+  const path=href?outputPath(href):null;
+  if(path!==null&&files?.paths.includes(path))return <button type="button" className="reply-file-link" onClick={()=>files.download(path)}>{children}</button>;
+  if(!href||path!==null)return <span>{children}</span>;
+  return <a href={href} target={href.startsWith('#')?undefined:'_blank'} rel="noreferrer noopener">{children}</a>;
+}
+
 export default memo(function MessageBody({content,pending=false,children,messageId,rating,evidence,onAccessLost,onOpenSource,onNewWork,onFollowUp,review,onRegenerate,onBranch,actionBusy=false}:{onRegenerate?:()=>void;onBranch?:()=>void;actionBusy?:boolean;onFollowUp?:(value:string)=>void;content:string;pending?:boolean;children?:ReactNode;messageId?:string;rating?:Rating|null;evidence?:boolean;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void;onNewWork?:()=>void;review?:{done:boolean;busy:boolean;onAccept:()=>void}}) {
   const [preview,setPreview]=useState<{src:string;alt:string}|null>(null);
   const components=useMemo<NonNullable<import('react-markdown').Options['components']>>(()=>({
       table:({children})=><div className="message-body__table" role="region" aria-label="回复表格" tabIndex={0}><table>{children}</table></div>,
       td:({children,node:_,...cell})=><td {...cell} className={typeof children==='string'&&/^[+-]?\d[\d\s.,:/％%年月日时分秒-]*$/.test(children.trim())?'message-body__number':undefined}>{children}</td>,
-      a:({children,href})=>href?<a href={href} target={href.startsWith('#')?undefined:'_blank'} rel="noreferrer noopener">{children}</a>:<span>{children}</span>,
+      a:({children,href})=><ReplyLink href={href}>{children}</ReplyLink>,
       img:({src,alt})=><ReplyImage key={src} src={src} alt={alt} onPreview={()=>setPreview({src:src!,alt:alt||'搜索结果图片'})}/>
     }),[]);
+  const [files,setFiles]=useState<ReplyFiles|null>(null);
   const body=useRef<HTMLDivElement>(null);const [feedback,setFeedback]=useState('');
   const parts=useMemo(()=>segments(content),[content]);
   // 开始生成时就先取组件库，等图表内容到达时不用再等下载
@@ -46,10 +57,10 @@ export default memo(function MessageBody({content,pending=false,children,message
     }catch{setFeedback('复制未完成，可选中文本复制。');}
   };
   return <div className="message-body">
-    <div className="message-body__text" ref={body}>{parts.map((part,index)=>part.kind==='text'?<Markdown key={index} remarkPlugins={markdownPlugins} components={components}>{part.text}</Markdown>
-      :<Suspense key={index} fallback={<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:onFollowUp}/></Suspense>)}</div>
+    <ReplyFilesContext value={files}><div className="message-body__text" ref={body}>{parts.map((part,index)=>part.kind==='text'?<Markdown key={index} remarkPlugins={markdownPlugins} components={components}>{part.text}</Markdown>
+      :<Suspense key={index} fallback={<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:onFollowUp}/></Suspense>)}</div></ReplyFilesContext>
     {preview&&<ImagePreview {...preview} onClose={()=>setPreview(null)}/>}
-    {children}
+    <ReplyFilesSetter value={setFiles}>{children}</ReplyFilesSetter>
     {!pending&&<div className="message-body__actions">
       {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
       <button className="icon-button message-body__copy" type="button" aria-label="复制回复" data-tooltip={feedback||'复制回复'} onClick={()=>void copy()}>{feedback==='已复制'?<Check size={14}/>:<Copy size={14}/>}</button><span className="sr-only" role="status">{feedback}</span>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}

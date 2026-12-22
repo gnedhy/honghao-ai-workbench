@@ -152,6 +152,10 @@ def turn(thread, prompt):
     if 'MARKDOWN' in prompt:
         markdown='\n\n## 合成排班表\n\n**合成说明**：按人员和日期核对。\n\n| 人员 | 周一 | 周二 | 周三 | 周四 | 周五 | 周六 | 周日 |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 合成员工甲 | 早班 | 中班 | 晚班 | 早班 | 中班 | 晚班 | 休息 |\n\n- 第一项\n- 第二项\n\n> 仅用于测试\n\n```python\nprint("synthetic")\n```\n\n[安全链接](https://example.com) [不安全链接](javascript:alert(1))\n\n![合成图片](https://invalid.example/synthetic.png)\n\n<script>window.syntheticMarkdownExecuted=true</script>\n'
         emit({'method':'item/agentMessage/delta','params':{'threadId':thread,'turnId':'turn-1','itemId':'item-1','delta':markdown}})
+    if prompt.startswith('H06_GENERATE'):
+        from urllib.parse import quote
+        links=f"\n\n[下载核对结果]({quote(os.getcwd().replace(os.sep,'/').split(':')[-1])}/outputs/{quote('核对结果.xlsx')})，[未生成的附件](outputs/missing.md)"
+        emit({'method':'item/agentMessage/delta','params':{'threadId':thread,'turnId':'turn-1','itemId':'item-1','delta':links}})
     if prompt == 'H05 wait for task stop':
         cancelled.wait()
     elif 'LONG' in prompt:

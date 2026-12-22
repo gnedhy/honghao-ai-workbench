@@ -11,6 +11,7 @@ import {SegmentedControl} from '../components/SegmentedControl';
 import './workspaceFiles.css';
 
 import {fileGlyph,LibraryIcon} from '../components/FileIcons';
+import {ReplyFilesSetter} from './replyFiles';
 export type FileVersion={id:string;family?:string;project_id:string|null;path:string;version:number;size_bytes:number;kind:'original'|'artifact';run_id:string|null;validation:{format:string};created_at:string;changes?:{added:number;removed:number}};
 type FileChange={previous_version:number;added:number;removed:number;lines:{op:'same'|'added'|'removed'|'gap';text:string}[]};
 type Limits={file_bytes:number;batch_bytes:number;batch_files:number;extensions:string[]};
@@ -18,6 +19,8 @@ type Entry={id:string;path:string;local?:File;version?:FileVersion;error?:string
 type Batch={id:string;manifest:{files:{id:string;path:string;status:'pending'|'saved'|'failed';file:FileVersion|null;error:string|null}[]}};
 const size=(bytes:number)=>bytes<1000?`${bytes} B`:bytes<1000**2?`${Math.ceil(bytes/1000)} KB`:`${Number((bytes/1000**2).toFixed(1))} MB`;
 const fileName=(path:string)=>path.split('/').pop()!;
+// 企业微信内置浏览器不一定认页面里生成的 blob 地址：改为打开服务器的下载地址，由客户端打开或保存
+const inWecom=()=>/wxwork/i.test(navigator.userAgent);
 function uploadFormats(extensions:string[]) {
   const groups:Record<string,string[]>={};
   for(const ext of extensions){
@@ -279,10 +282,27 @@ export function FileVersions({owner,ids,runId,terminal,files,compact,onHistory,f
     try{
       const response=await fetch('/api/ai-files/'+encodeURIComponent(file.id)+'/download',workspaceRead(request.signal,owner));
       if(!response.ok){await responseJson(response);return;}
+      if(inWecom()){
+        // 前面只确认了文件可以下载，内容交给下载地址
+        await response.body?.cancel();
+        window.location.assign(`/api/ai-files/${encodeURIComponent(file.id)}/download?actor=${encodeURIComponent(owner)}`);
+        return;
+      }
       const blob=await response.blob();if(request.signal.aborted)return;const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=fileName(file.path);link.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);setDownloaded(ids=>[...ids,file.id]);
     }catch(error){if(!request.signal.aborted&&!onAccessLost(error)){failedDownload.current=file;setError(fileError(error));}}finally{if(!request.signal.aborted)setDownloading(null);downloadRequest.current=null;}
   };
+  // 卡片在回复下方时，让正文里的文件链接走同一个下载
+  const registerFiles=useContext(ReplyFilesSetter);
+  const downloadLatest=useRef(download);downloadLatest.current=download;
+  useEffect(()=>{
+    if(!registerFiles)return;
+    registerFiles({paths:rows.map(file=>file.path),download:path=>{
+      const file=rows.filter(row=>row.path===path).sort((a,b)=>b.version-a.version)[0];
+      if(file)void downloadLatest.current(file);
+    }});
+    return()=>registerFiles(null);
+  },[registerFiles,rows]);
   const saveSkill=async(file:FileVersion)=>{
     if(downloading)return;setDownloading(file.id);setError('');setNotice('');
     try{await fetchJson('/api/skills/from-file/'+file.id,{method:'POST',headers:workspaceHeaders(owner)});setSavedSkills(ids=>[...ids,file.id]);setNotice('已保存到技能库。');}
