@@ -672,6 +672,12 @@ dialog.drawer-panel .ai-project-create :is(input, textarea) { color: rgb(var(--c
 .app-main > .task-board { animation: surface-in var(--motion-enter) var(--ease-out) both; }
 .new-conversation-empty__content { display: flex; flex: none; min-height: 0; width: min(720px, 100%); flex-direction: column; align-items: center; justify-content: center; gap: var(--space-5); text-align: center; }
 .new-conversation-empty__input { width: min(650px, 100%); flex: none; }
+/* 桌面首页：聊天和工作的输入框同高，标题不随切换上下跳；手机布局另写 */
+@media (min-width: 768px) {
+  .app-main > .new-conversation-empty h1 { font: var(--type-display-md-mobile); letter-spacing: var(--tracking-display-md-mobile); }
+  .app-main > .new-conversation-empty .new-conversation-empty__input { min-height: 240px; }
+  .app-main > .new-conversation-empty .draft-body { padding-top: var(--space-1); }
+}
 .draft-field {position:relative;min-width:0;min-height:60px;max-height:40dvh;overflow:hidden;}
 .conversation-composer .draft-field :is(textarea,.draft-measure[aria-hidden],.skill-text-field) {box-sizing:border-box;width:100%;margin:0;padding:var(--space-2_5) var(--space-1_5) var(--space-2) var(--space-4);font:inherit;font:var(--type-body-sm);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;}
 .conversation-composer .draft-field textarea {height:100%;min-height:0;max-height:none;}
@@ -784,12 +790,6 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 .run-activity__spinner, .composer__busy { animation: run-activity-spin var(--spin-duration) linear infinite; }
 @keyframes run-activity-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .run-activity__spinner, .composer__busy { animation: none; } }
-.conversation-map { position: absolute; z-index: 3; left: 8px; top: 50%; display: flex; flex-direction: column; max-height: 60%; transform: translateY(-50%); overflow-y: auto; scrollbar-width: none; }
-.conversation-map::-webkit-scrollbar { display: none; }
-.conversation-map button { position: relative; display: flex; width: 24px; height: 20px; flex: none; align-items: center; justify-content: flex-start; padding: var(--space-1); border: 0; background: transparent; cursor: pointer; }
-.conversation-map__tick { display: block; width: 8px; height: 2px; border-radius: var(--radius-sm); background: rgb(var(--c-surface-container-highest)); }
-.conversation-map button:is(:hover,:focus-visible,[aria-current="location"]) .conversation-map__tick { width: 16px; background: rgb(var(--c-inverse-surface)); }
-.conversation-map__label { position: absolute; z-index: 4; left: 36px; width: max-content; max-width: min(280px, calc(100% - 56px)); padding: var(--space-1_5) var(--space-2_5); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); transform: translateY(-50%); animation: fade-in var(--motion-fast) var(--ease-out); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); line-height: 1.5; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 
 .workspace-layout { display: grid; grid-template-columns: minmax(280px, 350px) minmax(0, 1fr); width: min(1160px, calc(100% - 56px)); height: calc(100% - 118px); min-height: 520px; margin: var(--space-7) auto; overflow: hidden; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); }
 .workspace-list-panel { min-width: 0; padding: var(--space-6) var(--space-4) var(--space-5) var(--space-6); border-right: 1px solid rgb(var(--c-outline-variant)); overflow: auto; background: rgb(var(--c-background)); }
@@ -2475,7 +2475,6 @@ dialog.settings-dialog:not([open]) { display: none; }
   .conversation-screen > .new-conversation-empty { justify-content: flex-end; gap: var(--space-4); padding: var(--space-4) var(--space-3) max(var(--space-3), var(--safe-bottom)); }
   .conversation-screen > .new-conversation-empty > .new-conversation-empty__content { flex: 1; justify-content: center; }
   .conversation-screen > .new-conversation-empty > .new-conversation-empty__input { display: flex; flex-direction: column-reverse; gap: var(--space-3); }
-  .conversation-map, .conversation-map__label { display: none; }
   .conversation-map ~ .work-thread .work-thread__messages { margin-inline: 0; }
 
 }

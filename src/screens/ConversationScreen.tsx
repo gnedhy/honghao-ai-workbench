@@ -30,6 +30,7 @@ import FileLibrary from '../chat/FileLibrary';
 import type {Skill} from '../chat/Skills';
 import '../chat/skills.css';
 import MessageBody,{preloadReply} from '../chat/LazyMessageBody';
+import {ConversationMap} from '../chat/ConversationMap';
 import HomePrompts,{type PresetPrompt,HomeGreeting} from '../chat/HomePrompts';
 import {acceptTask,fetchJson,workspaceHeaders} from '../api';
 import {toast} from '../components/Toaster';
@@ -209,8 +210,13 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   useEffect(()=>{setSelectedInput(null);},[conversationId]);
   const scroller=useRef<HTMLDivElement>(null);const follow=useRef(true);
   const [visibleInput,setVisibleInput]=useState<string|null>(null);
-  const [mapPreview,setMapPreview]=useState<{id:string;text:string;top:number}|null>(null);
-  const preview=(node:HTMLButtonElement,row:typeof inputs[number])=>{const top=node.getBoundingClientRect().top-(node.closest('.conversation-screen')?.getBoundingClientRect().top??0);setMapPreview({id:row.id,text:messageText(row),top:top+10});};
+  // 这一问对应的回复：优先按运行记录对应，旧消息取它和下一问之间的最后一条
+  const replyOf=(row:typeof inputs[number])=>{
+    const at=messages.indexOf(row),end=messages.findIndex((message,index)=>index>at&&inputs.includes(message));
+    const replies=messages.filter(message=>message.role==='assistant');
+    return (replies.filter(message=>!!row.execution_run_id&&message.run_id===row.execution_run_id).at(-1)
+      ??messages.slice(at+1,end<0?undefined:end).filter(message=>message.role==='assistant').at(-1))?.content;
+  };
   function updateScroll(node: HTMLDivElement, scrolled=false) {
     const remaining = Math.max(0, node.scrollHeight - node.clientHeight - node.scrollTop);
     if(scrolled) follow.current = remaining < 60;
@@ -369,7 +375,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   const blockNew=draft.busy||draft.unknown||files.busy||files.dirty||libraryUpload.pending||retrying;
   const replyContext=replyDraft&&(preparing?<span className="reply-context" role="status">{handoff.error?<>{handoff.error} <button type="button" className="source-link" onClick={handoff.retry}>重试</button></>:<><LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/>{replyDraft.long?'正在压缩对话内容…':'正在准备对话背景…'}</>}</span>:<ReplySource summary={handoff.data?.summary} key={replyDraft.answer} title={replyDraft.title} url={handoffUrl!} count={replyDraft.count} owner={ownerId} lost={workspace.handleLost} onRemove={()=>{droppedReply.current=replyDraft.answer;onDropReply();}}/>);
   const composer=<Composer placeholder={workbenchChat&&mode==='聊天'?workbenchPlaceholder(workbenchChat):undefined} steering={steering&&!draft.unknown} modeControl={modeTag} maxLength={maxLength} sourceContext={replyContext} workActions={<>{access.library&&<button type="button" disabled={changing||readonly} onClick={files.openUpload}><Files size={14}/>文件</button>}{access.skills&&<button type="button" disabled={draftLocked} onClick={openSkills}><Puzzle size={14}/>插件</button>}</>} fileControl={files.control(draftLocked,mode==='工作'?{active:executionMode,skills:access.skills?openSkills:undefined,select:(value:string)=>setExecutionMode(current=>current===value?'default':value==='plan'?'plan':'goal')}:undefined)} modelControl={modelSelection.control(changing||readonly,contextInfo)}
-    skillDraft={{refs:draft.outgoing?[]:skills,selection:skillSelection,focusRequest:skillFocus,locked:draftLocked,onEdit:editSkills,onRemove:removeSkill,onExpand:expandSkill,fileState:id=>files.inline.state(id.slice(5)),onFileAction:fileAction}} readOnly={readonly} compact={mode==='聊天'||phone} empty={welcome} mode={mode} value={draft.value} onChange={editText} onSubmit={submit} onStop={execution.active?execution.stop:undefined} stopDisabled={draft.busy||execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested)} projects={projects} projectId={projectId} onProjectChange={onProjectChange} projectSaving={readonly||projectAssociation.busy||changing} busy={draft.busy||execution.busy} disabled={disabled||draft.unknown} />;
+    skillDraft={{refs:draft.outgoing?[]:skills,selection:skillSelection,focusRequest:skillFocus,locked:draftLocked,onEdit:editSkills,onRemove:removeSkill,onExpand:expandSkill,fileState:id=>files.inline.state(id.slice(5)),onFileAction:fileAction}} readOnly={readonly} compact={phone||mode==='聊天'&&!(welcome&&!workbenchChat)} empty={welcome} mode={mode} value={draft.value} onChange={editText} onSubmit={submit} onStop={execution.active?execution.stop:undefined} stopDisabled={draft.busy||execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested)} projects={projects} projectId={projectId} onProjectChange={onProjectChange} projectSaving={readonly||projectAssociation.busy||changing} busy={draft.busy||execution.busy} disabled={disabled||draft.unknown} />;
   if(skillsOpen)return <Suspense fallback={<WorkbenchLoading title="正在读取插件…"/>}><Skills {...chrome} grantKey={grantKey} admin={admin} owner={ownerId} projects={projects} onCreate={tasksEnabled?onCreateSkill:undefined}/></Suspense>;
   if(fileLibraryOpen)return <><FileLibrary key={ownerId} {...chrome} projects={projects} owner={ownerId} upload={libraryUpload} onAccessLost={workspace.handleLost}
     workEnabled={tasksEnabled} onUse={onLibraryNew}/>{draft.confirmation}</>;
@@ -404,8 +410,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
       <div className="new-conversation-empty__content">{workbenchChat?<WorkbenchChatWelcome context={workbenchChat} mode={mode} disabled={disabled} onSelect={value=>editSkills(value,[])}/>:<HomeGreeting key={mode} mode={mode} projectTitle={projectTitle||undefined}/>}</div>
       <div className="new-conversation-empty__input">{composer}{submitIssue}{!workbenchChat&&<HomePrompts mode={mode} scopes={inspector?.scopes??[]} mcp={access.mcp} disabled={draftLocked||!!draft.outgoing} onSelect={insertPrompt}/>}</div></section>:
       <>
-        {inputs.length>1&&<nav className="conversation-map" aria-label="会话消息定位" onScroll={()=>setMapPreview(null)}>{inputs.map(row=><button type="button" key={row.id} aria-label={`定位到：${messageText(row)}`} aria-describedby={mapPreview?.id===row.id?'conversation-map-preview':undefined} aria-current={visibleInput===row.id?'location':undefined} onMouseEnter={event=>preview(event.currentTarget,row)} onMouseLeave={()=>setMapPreview(null)} onFocus={event=>preview(event.currentTarget,row)} onBlur={()=>setMapPreview(null)} onClick={()=>{follow.current=false;document.getElementById(`message-${row.id}`)?.scrollIntoView({block:'start',behavior:scrollBehavior()});}}><span className="conversation-map__tick"/></button>)}</nav>}
-        {mapPreview&&<span id="conversation-map-preview" className="conversation-map__label" role="tooltip" style={{top:mapPreview.top}}>{mapPreview.text}</span>}
+        {inputs.length>1&&<ConversationMap key={conversationId} inputs={inputs} replyOf={replyOf} current={visibleInput} onJump={id=>{follow.current=false;document.getElementById(`message-${id}`)?.scrollIntoView({block:'start',behavior:scrollBehavior()});}}/>}
       <section className="work-thread">
         <div className="work-thread__messages" ref={scroller} tabIndex={0} aria-label="对话内容" onClickCapture={event=>{
           if((event.target as Element).closest('summary')) follow.current=false;
