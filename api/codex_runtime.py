@@ -159,15 +159,6 @@ BUSINESS_INSTRUCTIONS = (
 )
 
 
-def asks_user(text):
-    """回复最后一段是在向用户要信息（以问号结尾，或写明“请提供/请补充/请上传/请粘贴”）；以清单结尾时也看清单前的引导句。"""
-    tail = [line.strip() for line in str(text or '').strip().splitlines() if line.strip()]
-    if not tail:
-        return False
-    lead = next((line for line in reversed(tail) if not re.match(r'(?:[-*•]|\d+[.、)）])\s*', line)), '')
-    return any(line.endswith(('？', '?')) or re.search(r'请(?:把|将)?[^。]{0,30}(?:提供|补充|上传|粘贴|发给我|贴出)', line) for line in (tail[-1], lead))
-
-
 WEEKDAYS = '一二三四五六日'
 
 
@@ -990,8 +981,8 @@ class CodexRuntime:
             required = requested_files(message, required)
         if required and not any((cwd / 'outputs').iterdir()):
             row = db.execute('SELECT output FROM task_runs WHERE id=%s', (run['id'],)).fetchone()
-            if row and asks_user(row[0]):
-                # 缺材料时模型先追问、一个文件都没生成：这是等用户补充，不算交付失败
+            if row and str(row[0] or '').strip():
+                # 模型已回复但没生成文件（多半在等用户补充材料）：以回复为准，不猜测是否失败
                 required = []
         if config.get('publish_files', True) and 'library' in features:
             self.files.publish(run,cwd,required=required)
