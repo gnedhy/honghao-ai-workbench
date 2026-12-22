@@ -1,11 +1,41 @@
 {
   "schema": 1,
-  "fixture": {"browserSamples": 5, "apiSamples": 9, "cpuSlowdown": 4, "airesultsCases": 200},
+  "fixture": {
+    "browserSamples": 5,
+    "apiSamples": 9,
+    "cpuSlowdown": 4,
+    "airesultsCases": 200,
+    "workmanagementTasks": 200
+  },
   "paginationModules": [],
   "apiProfiles": {
-    "airesultsCases": {"module":"airesults", "test":"tests/test_performance_budget.py::test_critical_store_performance"}
+    "airesultsCases": {
+      "module": "airesults",
+      "test": "tests/test_performance_budget.py::test_critical_store_performance"
+    },
+    "workmanagementStatus": {
+      "module": "workmanagement",
+      "test": "tests/test_performance_budget.py::test_critical_store_performance"
+    }
   },
-  "retired": {"modules": ["procurement", "research", "sales"], "fixture": ["procurementRows", "researchRows", "salesProducts", "apiProducts", "apiMaterials", "apiHistoryPerProduct", "apiFormulaLines", "apiCalculatorPanels"], "reason": "采购、研发、销售工作台已退役；其页面、接口与样本一起移除，不再测量。"},
+  "retired": {
+    "modules": [
+      "procurement",
+      "research",
+      "sales"
+    ],
+    "fixture": [
+      "procurementRows",
+      "researchRows",
+      "salesProducts",
+      "apiProducts",
+      "apiMaterials",
+      "apiHistoryPerProduct",
+      "apiFormulaLines",
+      "apiCalculatorPanels"
+    ],
+    "reason": "采购、研发、销售工作台已退役；其页面、接口与样本一起移除，不再测量。"
+  },
   "warnings": {
     "bundle.initialJsKiB": 180,
     "bundle.initialCssKiB": 72,
@@ -13,9 +43,27 @@
     "bundle.totalCssKiB": 150
   },
   "limits": {
-    "bundle.initialJsKiB": 200, "bundle.initialCssKiB": 80, "bundle.totalJsKiB": 1400, "bundle.totalCssKiB": 160,
+    "bundle.initialJsKiB": 200,
+    "bundle.initialCssKiB": 80,
+    "bundle.totalJsKiB": 1400,
+    "bundle.totalCssKiB": 160,
     "bundle.airesults.incrementalJsKiB": 20,
-    "browser.airesults.readyMedianMs": 1500, "browser.airesults.readyMaxMs": 3000, "browser.airesults.filterMedianMs": 150, "browser.airesults.filterMaxMs": 400, "browser.airesults.requests": 5,
-    "api.airesultsCases.medianMs": 500, "api.airesultsCases.maxMs": 1200, "api.airesultsCases.sqlCalls": 12
+    "browser.airesults.readyMedianMs": 1500,
+    "browser.airesults.readyMaxMs": 3000,
+    "browser.airesults.filterMedianMs": 150,
+    "browser.airesults.filterMaxMs": 400,
+    "browser.airesults.requests": 5,
+    "api.airesultsCases.medianMs": 500,
+    "api.airesultsCases.maxMs": 1200,
+    "api.airesultsCases.sqlCalls": 12,
+    "bundle.workmanagement.incrementalJsKiB": 20,
+    "browser.workmanagement.readyMedianMs": 1500,
+    "browser.workmanagement.readyMaxMs": 3000,
+    "browser.workmanagement.filterMedianMs": 150,
+    "browser.workmanagement.filterMaxMs": 400,
+    "browser.workmanagement.requests": 0,
+    "api.workmanagementStatus.medianMs": 500,
+    "api.workmanagementStatus.maxMs": 1200,
+    "api.workmanagementStatus.sqlCalls": 12
   }
 }
