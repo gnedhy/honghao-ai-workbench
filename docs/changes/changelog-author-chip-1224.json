@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "「关于系统」的更新日志：更新人改为带头像的细边框胶囊，放在每条标题右侧；12 月 22 日及更早的更新人从日期挪到每条；成果评审的条目归到实际合并的 12 月 24 日。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/main.py",
+    "src/components/Changelog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/changelogOrder.ts",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/components/Changelog.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "GET /api/changelog/authors 仍需登录。带 avatars=1 时多返回账号编号和预设头像编号，不返回其他账号资料。",
+  "data": "不改数据结构。更新日志文件只存账号编号，姓名和头像取自账号资料。",
+  "lifecycle": "打开「关于系统」时读取；账号改名或换头像后这里跟着变。",
+  "exits": "接口失败或账号不存在时不显示更新人，更新日志照常显示；没有头像时显示姓名首字。",
+  "compatibility": "不带 avatars 时接口返回和原来一样，发布时还没刷新的旧页面不受影响。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_auth.py::test_changelog_authors_resolve_account_ids_to_names_for_signed_in_users",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-lazy-stable-1440",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

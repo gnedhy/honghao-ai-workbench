@@ -1443,11 +1443,11 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         return Response(status_code=204)
 
     @app.get('/api/changelog/authors')
-    def changelog_authors(request: Request, ids: str = '') -> dict[str, str]:
-        # 更新日志里只存账号编号，姓名在这里按当前账号资料取，不进仓库。
+    def changelog_authors(request: Request, ids: str = '', avatars: bool = False) -> dict[str, str | dict[str, str | int | None]]:
+        # 更新日志里只存账号编号，姓名和头像在这里按当前账号资料取，不进仓库。不带 avatars 时只返回姓名，给还没刷新的旧页面用。
         current_user(request)
         users = {uid: identities.get_user(uid) for uid in dict.fromkeys(filter(None, ids.split(',')))}
-        return {uid: user['display_name'] for uid, user in users.items() if user}
+        return {uid: {key: user[key] for key in ('id', 'display_name', 'avatar_id')} if avatars else user['display_name'] for uid, user in users.items() if user}
 
     @app.get('/api/conversations/runtime-status')
     def execution_runtime_status(request: Request):
