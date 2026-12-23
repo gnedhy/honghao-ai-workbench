@@ -1,3 +1,4 @@
+import type {TaskReminder} from "../tasks/taskFilters";
 import { Menu, PanelRightOpen, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ModuleMode, RuntimeEnvironment } from "../types";
@@ -8,6 +9,8 @@ export type ScreenChromeProps = {
   onToggleContext: () => void;
   moduleMode: ModuleMode;
   environment: RuntimeEnvironment | null;
+  /** 手机上侧栏收起时，在菜单按钮上提示有任务要处理。 */
+  taskReminder?: TaskReminder;
 };
 
 type TopBarProps = ScreenChromeProps & {
@@ -41,12 +44,13 @@ export function TopBar({
   onToggleContext,
   moduleMode,
   environment,
+  taskReminder,
 }: TopBarProps) {
   return (
     <header className={minimal ? "screen-header screen-header--minimal" : "screen-header"} style={leading && !tabs ? { gridTemplateColumns: "1fr auto auto" } : undefined}>
       <div className="screen-header__identity">
-        <button className="icon-button mobile-nav-trigger" type="button" onClick={onOpenNavigation} aria-label="打开导航">
-          <Menu size={16} strokeWidth={1.75} />
+        <button className="icon-button mobile-nav-trigger" type="button" onClick={onOpenNavigation} aria-label="打开导航" aria-description={taskReminder?.detail}>
+          <Menu size={16} strokeWidth={1.75} />{taskReminder&&<span className="nav-reminder-dot" data-tone={taskReminder.tone} aria-hidden="true"/>}
         </button>
         {leading}
         <div className="screen-header__title">

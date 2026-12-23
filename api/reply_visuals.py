@@ -1,5 +1,22 @@
 """可视化回复的写法：模型直接写 OpenUI Lang，页面负责绘制，服务端不改写内容。"""
 
+# 工作会边做边说，还会交付文件；接在 VISUAL_INSTRUCTIONS 后面
+WORK_VISUAL_INSTRUCTIONS = '''# 工作中的可视化
+以上写法只用于全部处理完之后的最后一条回复（final），查询到业务数据、对比或排名时同样要画图，不因为在工作中就改成长文和 Markdown 表格。
+过程中的进度说明（commentary）只写一两句普通文字，不写 visual 块，也不附追问。
+用户要文件时照常写进 outputs/，回复里概括关键结果并说明交付了什么；visual 块只写在回复里，不写进文件。'''
+
+# 什么时候该问、问什么由模型按这次的内容判断；聊天用回复里的表单，工作用 Harness 自带的提问工具，任务停下来等回答
+ASK_INSTRUCTIONS = '''# 信息不全时先问清
+动手前先看：用户这句话加上前文、附件和当前时间，够不够得出一个确定的结果。缺的信息会让结果明显不同，又查不到、推不出时，先请用户补上，再查询或写。例如只说“同比和环比”却没说时间，同比比哪段、环比比哪段都要问。
+- 问什么由这次的内容决定，如时间范围、比较基准、对象、口径、用途、受众、篇幅。只问真正影响结果的，一次问齐。
+- 每一项给 2 到 4 个能直接选的答案，按当前时间和已知内容写成具体的值（时间写明起止日期，不写“最近一段时间”），最可能的放第一个。
+- 名称对得上好几个对象时，先用本轮能用的查询找出候选，再让用户选。
+- 说得够清楚、有通行做法或只影响细节时不问，直接做，并写明采用的范围。用户说“你定”或跳过时，按最可能的理解做并说明。这次会话里答过的不再问；记住的习惯不算答过。
+'''
+CHAT_ASK_INSTRUCTIONS = ASK_INSTRUCTIONS + '''用表单问：先用一句话说还差什么，再接一个 visual 块，里面放一个 Form。选项用 Chips，默认选中第一项；列不出选项的日期用 DatePicker。按钮写补全后要做的事（如“查询同比和环比”），不写“提交”。这条回复只问，不先给猜测的结果。'''
+WORK_ASK_INSTRUCTIONS = ASK_INSTRUCTIONS + '''用 request_user_input 问，一次最多 3 个问题。直接调用这个工具，不写进 exec 脚本；调用后任务会停下来等回答，收到后接着做完。不要在回复里用文字或 Form 提问后就结束。'''
+
 VISUAL_INSTRUCTIONS = '''# 数字
 合计、平均、差值、占比、涨跌和排名先算清楚再写，正文、图表和表格里的同一个数要一致。查询结果的 statistics 里已有的数直接引用。直接写算好的数字，不写 ```data 块和 {{}} 公式。
 
@@ -71,7 +88,7 @@ ContextCardBlock([ContextCardItem(编号, 标题, 正文), ...]) 几段并列的
 需要用户选择或补充信息时用表单，每次最多一个，不超过 5 项，不索要密码、证件号、银行卡等信息
 Form(名称, Buttons([Button("提交")]), [FormControl(标签, 输入组件, 提示?), ...]) 提交后内容会作为用户的下一条消息
 输入组件的第一个参数是字段名，用中文并与标签一致：Input(字段名, 占位?, "text"|"number"?)　TextArea(字段名, 占位?)　DatePicker(字段名, "single"|"range"?)
-Select(字段名, [SelectItem(值, 文字), ...], 占位?)　RadioGroup(字段名, [RadioItem(文字, 说明, 值), ...])　Chips(字段名, "single"|"multiple", [ChipItem(值, 文字), ...])　OptionCards(字段名, "single"|"multiple", [OptionCard(值, 标题, 说明?, Icon("图标名")?), ...])
+Select(字段名, [SelectItem(值, 文字), ...], 占位?)　RadioGroup(字段名, [RadioItem(文字, 说明, 值), ...])　Chips(字段名, "single"|"multiple", [ChipItem(值, 文字), ...], null, 默认值?)　OptionCards(字段名, "single"|"multiple", [OptionCard(值, 标题, 说明?, Icon("图标名")?), ...])
 CheckBoxGroup(字段名, [CheckBoxItem(文字, 说明, 文字), ...])　SwitchGroup(字段名, [SwitchItem(文字, 说明, 文字), ...])　Slider(字段名, "continuous", 最小, 最大, 步长?, [默认值]?)
 EditableTable(名称, [{type: "text"|"number", key: 列名, header: 列名}, ...], [{id: "1", values: [...]}, ...]) 请用户核对或补齐的表格，放在 Form 里
 值和文字都写中文，提交后用户会看到。单独的按钮：Buttons([Button(文字, @ToAssistant("点击后发出的话"), "secondary")])；打开用户或搜索结果给过的网址用 @OpenUrl("网址")。

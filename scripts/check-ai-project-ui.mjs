@@ -136,6 +136,7 @@ try{
     assert.equal(await page.locator('.ai-project-menu-summary p').textContent(),'0 个会话 · 0 个任务');
     await page.keyboard.press('Escape');
     await page.getByRole('button',{name:'在H05 later proposed name中新建会话',exact:true}).click();
+    assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');await page.getByRole('tab',{name:'工作',exact:true}).click();
     await page.getByRole('button',{name:'移除项目：H05 later proposed name',exact:true}).waitFor();
     await page.getByLabel('输入工作要求',{exact:true}).fill('H05 project dirty');
     await page.getByRole('tab',{name:'聊天',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();
@@ -144,6 +145,7 @@ try{
     await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByRole('button',{name:'移除项目：H05 later proposed name',exact:true}).waitFor();
     await nav('新聊天');assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');
     await page.getByRole('button',{name:'在H05 later proposed name中新建会话',exact:true}).click();
+    assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');await page.getByRole('tab',{name:'工作',exact:true}).click();
     assert.equal(await page.locator('.ai-conversation-source').count(),0);
     assert.ok(await page.locator('.new-conversation-empty').evaluate(node=>{
       const area=node.getBoundingClientRect(),heading=node.querySelector('h1').getBoundingClientRect(),composer=node.querySelector('.conversation-composer').getBoundingClientRect();
@@ -155,7 +157,7 @@ try{
     assert.equal((await page.request.patch(origin+`api/projects/${saved.id}`,{data:{title:longName,revision:saved.revision}})).status(),200);
     await page.setViewportSize({width:390,height:844});await page.reload();
     await page.getByRole('button',{name:'打开导航',exact:true}).click();
-    await page.getByRole('button',{name:`在${longName}中新建会话`,exact:true}).click();
+    await page.getByRole('button',{name:`在${longName}中新建会话`,exact:true}).click();await page.getByRole('tab',{name:'工作',exact:true}).click();
     // 手机上项目放在输入框里模型左边，点开面板换项目；超长名称省略，不挤占模型和发送
     const phoneProject=page.locator('.composer__phone-context .composer__project-picker > summary').filter({hasText:longName});await phoneProject.waitFor();
     assert.ok(await page.locator('.chat-entry').evaluate(node=>{const p=node.querySelector('.composer__phone-context').getBoundingClientRect(),m=node.querySelector('.conversation-model-controls').getBoundingClientRect(),s=node.querySelector('.composer__submit').getBoundingClientRect(),f=node.querySelector('.workspace-file-trigger').getBoundingClientRect();return p.left>=f.right&&p.right<=m.left&&m.right<=s.left&&s.right<=node.getBoundingClientRect().right;}),'Phone project sits left of the model and long names do not push controls out');
@@ -603,7 +605,7 @@ try{
     await page.getByLabel('会话筛选',{exact:true}).click();await page.keyboard.press('Escape');assert.equal(await page.locator('.sidebar-header-menu[open]').count(),0);
     await page.getByRole('button',{name:'收起最近',exact:true}).click();await page.locator('.conversation-row').first().waitFor({state:'hidden'});
     await page.getByRole('button',{name:'展开最近',exact:true}).click();await page.locator('.conversation-row').first().waitFor({state:'visible'});
-    await page.getByRole('button',{name:'在H05 sidebar A中新建会话',exact:true}).click();await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).waitFor();
+    await page.getByRole('button',{name:'在H05 sidebar A中新建会话',exact:true}).click();await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).waitFor();
     await page.getByRole('button',{name:'开启新聊天',exact:true}).click();assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');
     await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByLabel('选择项目',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).count(),0);
     await page.getByRole('tab',{name:'聊天',exact:true}).click();

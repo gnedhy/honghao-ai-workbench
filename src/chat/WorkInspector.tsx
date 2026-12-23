@@ -5,7 +5,7 @@ import {ProjectMark} from '../components/ProjectMark';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {ProjectInstructionsEntry} from '../personalization/Personalization';
 import {formatDateTime} from '../formatDateTime';
-import {taskStatusLabel} from '../taskPresentation';
+import {taskLabel} from '../taskPresentation';
 import type {ConversationMessage,Project,TaskItem} from '../types';
 import type {Evidence} from './AnswerEvidence';
 import type {AnswerSourceCache} from './useAnswerSourceCache';
@@ -29,7 +29,7 @@ function Row({label,children}:{label:string;children:ReactNode}){
   return <div className="inspector-row"><span>{label}</span><div>{children}</div></div>;
 }
 function TaskState({task}:{task:TaskItem}){
-  return <span className={'task-status task-status--'+task.status}>{taskStatusLabel(task.status)}</span>;
+  return <span className={'task-status task-status--'+task.status}>{taskLabel(task)}</span>;
 }
 
 function Sources({cache,ids,scopes,messageState}:{cache:AnswerSourceCache;ids:string;scopes:Scope[];messageState:string}){

@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {createConversationSubmission,deleteConversation,fetchActiveExecution,fetchConversations,fetchMessages,fetchProjects,fetchTasks,regenerateReply,branchConversation,startExecution,steerExecution,submitConversation,updateConversation,type ConversationUpdate,type ConversationExecution} from '../api';
+import {createConversationSubmission,deleteConversation,fetchActiveExecution,fetchConversations,fetchMessages,fetchProjects,fetchTasks,regenerateReply,editMessage,branchConversation,startExecution,steerExecution,submitConversation,updateConversation,type ConversationUpdate,type ConversationExecution} from '../api';
 import type {Conversation,ConversationMessage,ConversationView,Project,TaskItem} from '../types';
 import {useConversationProject} from './useConversationProject';
 
@@ -157,6 +157,18 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     };
     await Promise.all([readTasks(),readMessages()]);
   },[readMessages,owner,handleTaskLost,conversationSaved]);
+  // 有任务在后台运行时静默更新任务，离开任务面板和来源会话也能及时提醒；失败留给下一次
+  const working=tasks.some(task=>task.owner_id===owner&&(task.status==='queued'||task.status==='running'));
+  useEffect(()=>{
+    if(!working||!online||!tasksEnabled||!tasksAvailable)return;
+    let controller:AbortController|null=null;
+    const timer=setInterval(()=>{
+      if(document.hidden||controller)return;
+      const request=controller=new AbortController(),generation=taskReadGeneration.current;
+      void fetchTasks(request.signal,owner).then(rows=>{if(!request.signal.aborted&&generation===taskReadGeneration.current&&!revoked.current)setTasks(values=>mergeTasks(values,rows,true));},()=>{}).finally(()=>{controller=null;});
+    },5000);
+    return()=>{clearInterval(timer);controller?.abort();};
+  },[working,online,tasksEnabled,tasksAvailable,owner]);
   const changeConversation=async(row:Conversation,changes:ConversationUpdate)=>{
     if(revoked.current||!binding.current.chat)throw new Error('Workspace access changed');
     try{const saved=await updateConversation(row,changes,owner);if(mounted.current)conversationSaved(saved);if(row.archived&&!saved.archived)await reload();return saved;}
@@ -216,6 +228,14 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     try{await regenerateReply(conversation,answer,owner,selection);if(mounted.current)setMessages(current=>current.filter(row=>row.id!==answer));}
     finally{if(mounted.current)setExecutionRevision(value=>value+1);}
   };
+  // 修改提问：后面的旧回复拿掉，同一条提问换成新内容重新执行
+  const edit=async(conversation:string,message:string,content:string,selection?:{model:string;effort:string})=>{
+    try{
+      await editMessage(conversation,message,content,owner,selection);messageGeneration.current++;
+      if(mounted.current)setMessages(current=>{const at=current.findIndex(row=>row.id===message);return at<0?current:[...current.slice(0,at),
+        {...current[at],content,created_at:new Date().toISOString(),execution_status:undefined,execution_run_id:undefined,execution_ended_at:undefined}];});
+    }finally{if(mounted.current)setExecutionRevision(value=>value+1);}
+  };
   const branch=async(conversation:string,answer:string)=>{
     const created=await branchConversation(conversation,answer,owner);
     if(mounted.current)setConversations(current=>mergeConversations(current,[created]));
@@ -230,5 +250,5 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
       taskCount:taskReady?relatedTasks.length:null,runningCount:taskReady?relatedTasks.filter(task=>task.status==='running').length:null}];
   }));
   return {projects:chat?projects:[],conversations:chat?conversations:[],tasks:tasksEnabled?visibleTasks:[],projectSummaries,messages,active,state,taskState,tasksAvailable:tasksEnabled&&tasksAvailable,messagesState,
-    projectAssociation,projectSaved,taskSaved,changeConversation,removeConversation,reload,readMessages,refreshExecution,accept,regenerate,branch,executionRevision,startIssue,handleLost,handleTaskLost,denied,draftEpoch,discardDraft:()=>setDraftEpoch(value=>value+1)};
+    projectAssociation,projectSaved,taskSaved,changeConversation,removeConversation,reload,readMessages,refreshExecution,accept,regenerate,edit,branch,executionRevision,startIssue,handleLost,handleTaskLost,denied,draftEpoch,discardDraft:()=>setDraftEpoch(value=>value+1)};
 }

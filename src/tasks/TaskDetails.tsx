@@ -6,7 +6,7 @@ import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import type {useTaskRuns} from '../chat/useTaskRuns';
 import {useConversationExecution} from '../chat/useConversationExecution';
-import {taskStatusLabel,taskTitle,taskDate} from '../taskPresentation';
+import {taskLabel,taskStatusLabel,taskTitle,taskDate} from '../taskPresentation';
 import type {TaskItem} from '../types';
 
 import MessageBody from '../chat/LazyMessageBody';
@@ -67,7 +67,7 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     reviewOperation.current=true;setReviewBusy(true);
     try{
       if(unconfirmed){await reconcileReview();return;}
-      if(task.status!=='review'||!latest||latest.id!==shownRun?.id||latest.status!=='completed'||latest.phase!=='ended'||history.state!=='ready')return;
+      if(task.status!=='review'||task.plan_ready||!latest||latest.id!==shownRun?.id||latest.status!=='completed'||latest.phase!=='ended'||history.state!=='ready')return;
       reviewTarget.current=latest.id;
       try{const saved=await acceptTask(task,latest.id,ownerId);if(live.current){onTaskSaved(saved);history.reload();setReviewIssue('');}}
       catch(error){if(!live.current)return;if([401,403,404].includes((error as {status?:number}).status??0)){lost.current(error);onDataRetry();setReviewIssue('当前任务不可验收，请刷新。');}else{setUnconfirmed(true);await reconcileReview();}}
@@ -85,7 +85,7 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     const fold=action.kind==='result'?result.current:progress.current;
     if(fold){fold.open=true;revealed.current=action;}
   },[action,shownRun?.id]);
-  const conversationAction=!ownTask?'查看来源会话':task.status==='completed'?'延伸任务':task.status==='review'?'继续修改':task.status==='created'?'查看来源会话':task.status==='running'?'查看对话':'继续处理';
+  const conversationAction=!ownTask?'查看来源会话':task.status==='completed'?'延伸任务':task.plan_ready?'查看并确认计划':task.status==='review'?'继续修改':task.status==='created'?'查看来源会话':task.status==='running'?'查看对话':'继续处理';
   const actionButton=(Icon:typeof Play,label:string,disabled:boolean,onClick:()=>void,note?:string)=>
     <button className="tool-action" type="button" disabled={disabled} onClick={onClick}><Icon size={16} strokeWidth={1.75}/><span><strong>{label}</strong>{note&&<small>{note}</small>}</span></button>;
   // 不能开始的原因直接写在「开始任务」下方，不再单独占一行。
@@ -93,15 +93,15 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
   return <section className="task-panel-detail">
     <h2 className="sr-only" ref={title} tabIndex={-1}>{taskTitle(task)}</h2>
     <section className="task-detail-card">
-    <h3 className="task-detail-card__title">任务<span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span></h3>
+    <h3 className="task-detail-card__title">任务<span className={`task-status task-status--${task.status}`}>{taskLabel(task)}</span></h3>
     <div className="task-panel-detail-actions">
-      {ownTask&&(task.status==='review'||unconfirmed)&&actionButton(CheckCircle2,reviewBusy?'正在验收…':unconfirmed?'重新读取验收结果':'验收此结果',reviewBusy||execution.busy||(!unconfirmed&&(history.state!=='ready'||latest?.id!==shownRun?.id||latest?.status!=='completed'||latest?.phase!=='ended')),()=>void review())}
+      {ownTask&&(task.status==='review'&&!task.plan_ready||unconfirmed)&&actionButton(CheckCircle2,reviewBusy?'正在验收…':unconfirmed?'重新读取验收结果':'验收此结果',reviewBusy||execution.busy||(!unconfirmed&&(history.state!=='ready'||latest?.id!==shownRun?.id||latest?.status!=='completed'||latest?.phase!=='ended')),()=>void review())}
       {writable&&task.status==='created'&&!latest&&actionButton(Play,execution.busy?'正在开始…':'开始任务',!input||!execution.ready||!execution.confirmed||execution.busy,execution.start,startNote)}
       {actionButton(ArrowLeft,conversationAction,!chatEnabled||execution.busy||reviewBusy||unconfirmed,()=>onTaskOpen(task))}
       {writable&&execution.active&&actionButton(Square,execution.busy||execution.run?.stop_requested?'正在停止…':'停止任务',execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested),execution.stop)}
     </div>
     {reviewIssue&&<PageState error>{reviewIssue}</PageState>}
-    {task.status==='review'&&<p className="task-panel-caption">查看最新结果后验收；需要调整可继续修改。</p>}
+    {task.status==='review'&&<p className="task-panel-caption">{task.plan_ready?'计划已写好，到会话里确认后开始执行。':'查看最新结果后验收；需要调整可继续修改。'}</p>}
     {inputError&&<PageState error onRetry={()=>setInputRetry(value=>value+1)}>{inputError}</PageState>}
     {!chatEnabled&&<p className="task-panel-caption">聊天模块当前不可用，任务详情仍可查看。</p>}
     {execution.error&&<PageState error onRetry={execution.reconcile}>{execution.error}</PageState>}
