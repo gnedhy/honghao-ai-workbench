@@ -138,6 +138,8 @@ dialog:is(.workspace-file-dialog,.file-reader,.draft-editor)[class][open]:not([d
 .execution-questions header,.execution-questions footer {display:flex;align-items:center;gap:var(--space-2_5);flex:none;padding:var(--space-1) var(--space-2);}
 .execution-questions header {margin-bottom:var(--space-2);}
 .execution-questions h3 {flex:1;margin:var(--space-0_5) 0;font:inherit;font-weight:600;line-height:1.5;overflow-wrap:anywhere;}
+.execution-questions h3:focus-visible {outline:none;}
+.execution-questions .execution-questions__body {scrollbar-gutter:auto;}
 .execution-questions__close {display:grid;place-items:center;width:var(--control-sm);height:28px;padding:0;border:0;border-radius:var(--radius-full);background:transparent;color:rgb(var(--c-on-surface-variant));flex:none;}
 .execution-questions__body {overflow:auto;min-height:0;overscroll-behavior:contain;}
 .execution-questions__option {display:flex;align-items:flex-start;gap:var(--space-2);width:100%;padding:var(--space-1_5) var(--space-2);border:0;min-height:var(--control-md);border-radius:var(--radius-default);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere;}

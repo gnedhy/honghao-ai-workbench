@@ -38,7 +38,7 @@ export function ExecutionQuestion({run,owner,hidden,onClose,onAnswered,onAccessL
   const always=question.can_remember&&<label className="execution-questions__remember"><input type="checkbox" checked={remember} disabled={locked} onChange={event=>setRemember(event.target.checked)}/><span>以后都按这个<small>下次预先选好，仍由你确认</small></span></label>;
   if(several)return <form hidden={hidden} className="execution-questions" data-several aria-label="补充信息" onSubmit={event=>{event.preventDefault();void submit(filled());}}>
     <header><h3 ref={heading} tabIndex={-1}>补充这几项，我接着做</h3>{close}</header>
-    <div className="execution-questions__body">
+    <div className="execution-questions__body fading-scrollbar">
       {items.map(item=><div className="execution-questions__item" key={item.id} role="group" aria-label={item.question}>
         <strong>{item.question}</strong>
         {!!item.options?.length&&<div className="execution-questions__choices">{item.options.map(option=><button type="button" key={option.label} aria-pressed={!written(item.id)&&chosen[item.id]===option.label} disabled={locked} onClick={()=>{setChosen(current=>({...current,[item.id]:option.label}));setCustom(current=>({...current,[item.id]:''}));}}><span>{option.label}</span>{option.description&&<small>{option.description}</small>}</button>)}</div>}
@@ -52,7 +52,7 @@ export function ExecutionQuestion({run,owner,hidden,onClose,onAnswered,onAccessL
   const pick=(value:string)=>{setChosen({[item.id]:value});void submit({[item.id]:[value]});};
   return <form hidden={hidden} className="execution-questions" aria-label="补充信息" onSubmit={event=>{event.preventDefault();if(own)void submit(filled());}}>
     <header><h3 ref={heading} tabIndex={-1}>{item.question}</h3>{close}</header>
-    <div className="execution-questions__body" role="group" aria-label={item.question}>
+    <div className="execution-questions__body fading-scrollbar" role="group" aria-label={item.question}>
       {item.options?.map((option,index)=><button type="button" className="execution-questions__option" key={option.label} disabled={locked} onClick={()=>pick(option.label)}><span className="execution-questions__number">{index+1}</span><span>{option.label}{option.description&&<small>{option.description}</small>}</span><ArrowRight size={16} className="execution-questions__arrow"/></button>)}
     </div>
     {retry}

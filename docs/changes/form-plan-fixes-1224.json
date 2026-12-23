@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "修复补充信息表单和计划执行的四个问题：跳过的项明确交给 AI 判断、勾选后记全所选各项、执行后页面跟到最新回复、表单标题焦点框和滚动条样式。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "src/chat/ExecutionQuestion.tsx",
+    "src/chat/workspaceFiles.css",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx",
+    "api/main.py"
+  ],
+  "permissions": "不改权限。",
+  "data": "不改数据库结构和已保存的回答；只调整交给模型的回答文字。",
+  "lifecycle": "新提交的表单回答立即生效。",
+  "exits": "表单仍可跳过；往上滚动会停止跟随，滚回底部恢复。",
+  "compatibility": "无迁移，已有会话和记忆照常显示。",
+  "recovery": "回滚上一版前后端即可。",
+  "verification": {
+    "api": [
+      "tests/test_memory_notes.py::test_form_choice_only_asks_to_remember_when_ticked[True]",
+      "tests/test_memory_notes.py::test_form_choice_only_asks_to_remember_when_ticked[False]",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      },
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-mobile",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}
