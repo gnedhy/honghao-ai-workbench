@@ -69,7 +69,7 @@
   "verification": {
     "api": [
       "tests/test_ai_runtime.py::test_edit_replaces_the_last_question_and_its_reply",
-      "tests/test_ai_runtime.py::test_refused_start_keeps_the_question_and_reply",
+      "tests/test_ai_runtime.py::test_refused_start_keeps_the_question_and_reply[edit]",
       "tests/test_ai_runtime.py::test_branch_from_a_question_copies_only_what_came_before_it",
       "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers",
       "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
