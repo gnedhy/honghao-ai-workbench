@@ -353,3 +353,15 @@ def test_our_own_guides_do_not_choose_views_scenes_or_metrics(monkeypatch):
         assert not {'next_step', 'scope_note'} & found.keys() and '每月订单数' not in found.get('statistics', {})
 
 
+def test_query_performance_is_whitelisted_and_returned_as_is(monkeypatch):
+    rows = [{'姓名': f'员工{i}', '出库金额': float(i + 1)} for i in range(30)]
+    calls = bind(monkeypatch, 'crm', {'query_performance': ('date_from', 'date_to', 'limit', 'offset')},
+                 lambda *_: page(rows, total_count=30))
+    monkeypatch.setattr(mcp.business_summary, 'COUNT_FROM', 20)
+    result = read('crm', 'query_performance', date_from='2026-12-01', date_to='2026-12-22')
+    assert [name for name, _ in calls] == ['query_performance']
+    assert 'query_performance' in mcp.NATIVE['crm'] and mcp.AS_IS == ('query_performance',)
+    assert 'statistics' not in result and 'department' not in result, '自带权威统计的工具原样返回，不按通讯录重算'
+    assert result['data']['data'] == rows
+
+
