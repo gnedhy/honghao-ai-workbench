@@ -15,7 +15,7 @@ import {BoardColumn,TaskCard} from '../tasks/BoardColumn';
 import {TaskDetails,type TaskDetailAction} from '../tasks/TaskDetails';
 import {TaskListRows,TaskRunRows} from '../tasks/TaskPanelRows';
 import {matchesTaskFilters,matchesTaskSearch} from '../tasks/taskFilters';
-import type {Conversation,Project,TaskItem} from '../types';
+import type {Conversation,Project,TaskItem,TaskStatus} from '../types';
 
 const statusOptions=[{value:'all',label:'全部状态'},...groups.map(({id,label})=>({value:id,label}))];
 
@@ -75,7 +75,7 @@ export function TaskBoardScreen({ownerId,tasks,projects,conversations,dataState,
           {refresh}
         </div>
         <div className="task-status-tabs" role="group" aria-label="按状态筛选">
-          {[{id:'all',label:'全部',statuses:[] as string[]},...mobileTabs].map(group=><button key={group.id} type="button" aria-pressed={statusFilter===group.id} onClick={()=>setStatusFilter(group.id)}>{group.label}<span>{group.id==='all'?scoped.length:scoped.filter(task=>(group.statuses as string[]).includes(task.status)).length}</span></button>)}
+          {[{id:'all',label:'全部',statuses:[] as TaskStatus[]},...mobileTabs].map(group=><button key={group.id} type="button" aria-pressed={statusFilter===group.id} onClick={()=>setStatusFilter(group.id)}>{group.label}<span>{group.id==='all'?scoped.length:scoped.filter(task=>matchesTaskFilters(task,group.statuses)).length}</span></button>)}
         </div>
       </>}
       {!isHistory&&!mobile&&<div className="task-panel-toolbar">

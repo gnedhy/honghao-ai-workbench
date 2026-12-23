@@ -1756,7 +1756,7 @@ dialog.air-drawer > header:first-of-type + div { scrollbar-width: thin; scrollba
 @keyframes air-rec-pop { 0% { opacity: 0; transform: scale(.5); } 70% { opacity: 1; transform: scale(1.2); } 100% { transform: none; } }
 .air-libfilters > .air-libactive-wrap:not([data-open]) { border-top-width: 0; }
 /* 页面滚动区始终预留滚动条位置：筛选后内容变短、滚动条消失时版面不左右跳（正式实现需落到工作台主区域） */
-main.app-main { scrollbar-gutter: stable; }
+main.app-main:not(.conversation-screen) { scrollbar-gutter: stable; }
 /* 流程翻页移入时不撑出横向滚动条 */
 .air-pipewrap { overflow-x: clip; overflow-clip-margin: var(--space-1); }
 /* ===== 列表视图（2026-12-14）：成果名＋「现在」、成效、类型、提报人、档位；表头排序；获奖按档分组 ===== */

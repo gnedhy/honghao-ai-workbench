@@ -11,6 +11,8 @@ import type {WorkbenchId} from '../types';
 import ImagePreview from './ImagePreview';
 import {allowedImage,onlyFollowUps,segments,toCopy} from './visualBlocks';
 import {retry} from './retry';
+import {PlanCard,type PlanView} from './PlanCard';
+import {besidesPlan} from './plans';
 import {outputPath,ReplyFilesContext,ReplyFilesSetter,type ReplyFiles} from './replyFiles';
 
 // 组件库较大，第一次出现可视化回复时才加载
@@ -37,17 +39,20 @@ function ReplyLink({href,children}:{href?:string;children?:ReactNode}) {
   return <a href={href} target={href.startsWith('#')?undefined:'_blank'} rel="noreferrer noopener">{children}</a>;
 }
 
-export default memo(function MessageBody({content,pending=false,children,messageId,rating,evidence,onAccessLost,onOpenSource,onNewWork,onFollowUp,review,onRegenerate,onBranch,actionBusy=false}:{onRegenerate?:()=>void;onBranch?:()=>void;actionBusy?:boolean;onFollowUp?:(value:string)=>void;content:string;pending?:boolean;children?:ReactNode;messageId?:string;rating?:Rating|null;evidence?:boolean;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void;onNewWork?:()=>void;review?:{done:boolean;busy:boolean;onAccept:()=>void}}) {
+export default memo(function MessageBody({content,plan,pending=false,children,messageId,rating,evidence,onAccessLost,onOpenSource,onNewWork,onFollowUp,review,onRegenerate,onBranch,actionBusy=false}:{plan?:PlanView;onRegenerate?:()=>void;onBranch?:()=>void;actionBusy?:boolean;onFollowUp?:(value:string)=>void;content:string;pending?:boolean;children?:ReactNode;messageId?:string;rating?:Rating|null;evidence?:boolean;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void;onNewWork?:()=>void;review?:{done:boolean;busy:boolean;onAccept:()=>void}}) {
   const [preview,setPreview]=useState<{src:string;alt:string}|null>(null);
   const components=useMemo<NonNullable<import('react-markdown').Options['components']>>(()=>({
       table:({children})=><div className="message-body__table" role="region" aria-label="回复表格" tabIndex={0}><table>{children}</table></div>,
-      td:({children,node:_,...cell})=><td {...cell} className={typeof children==='string'&&/^[+-]?\d[\d\s.,:/％%年月日时分秒-]*$/.test(children.trim())?'message-body__number':undefined}>{children}</td>,
+      td:({children,node:_,...cell})=><td {...cell} className={typeof children==='string'&&/^[+-]?\d[\d\s.,:/％%-]*$/.test(children.trim())?'message-body__number':undefined}>{children}</td>,
       a:({children,href})=><ReplyLink href={href}>{children}</ReplyLink>,
       img:({src,alt})=><ReplyImage key={src} src={src} alt={alt} onPreview={()=>setPreview({src:src!,alt:alt||'搜索结果图片'})}/>
     }),[]);
   const [files,setFiles]=useState<ReplyFiles|null>(null);
   const body=useRef<HTMLDivElement>(null);const [feedback,setFeedback]=useState('');
-  const parts=useMemo(()=>segments(content),[content]);
+  const besides=plan?besidesPlan(content,plan.text):null;
+  const shown=besides??content;
+  const parts=useMemo(()=>segments(shown),[shown]);
+  const markdown=(text:string)=><Markdown remarkPlugins={markdownPlugins} components={components}>{text}</Markdown>;
   // 开始生成时就先取组件库，等图表内容到达时不用再等下载
   useEffect(()=>{if(pending)void loadVisual().catch(()=>{});},[pending]);
   const copy=async()=>{
@@ -58,7 +63,7 @@ export default memo(function MessageBody({content,pending=false,children,message
   };
   return <div className="message-body">
     <ReplyFilesContext value={files}><div className="message-body__text" ref={body}>{parts.map((part,index)=>part.kind==='text'?<Markdown key={index} remarkPlugins={markdownPlugins} components={components}>{part.text}</Markdown>
-      :onlyFollowUps(part.source)&&(pending||!onFollowUp)?null:<Suspense key={index} fallback={onlyFollowUps(part.source)?null:<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:onFollowUp}/></Suspense>)}</div></ReplyFilesContext>
+      :onlyFollowUps(part.source)&&(pending||!onFollowUp)?null:<Suspense key={index} fallback={onlyFollowUps(part.source)?null:<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:onFollowUp}/></Suspense>)}</div>{plan&&besides!==null&&<PlanCard plan={plan} render={markdown}/>}</ReplyFilesContext>
     {preview&&<ImagePreview {...preview} onClose={()=>setPreview(null)}/>}
     <ReplyFilesSetter value={setFiles}>{children}</ReplyFilesSetter>
     {!pending&&<div className="message-body__actions">

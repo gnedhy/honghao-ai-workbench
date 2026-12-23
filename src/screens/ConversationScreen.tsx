@@ -5,7 +5,7 @@ import {useReplyContext} from '../chat/useHandoff';
 import {ReplySource} from '../chat/ReplySource';
 import {ModuleAccess} from '../moduleAccess';
 import {loadingText,messageText} from '../chat/messagePresentation';
-import {lazy,Suspense,useContext,useEffect,useLayoutEffect,useRef,useState,type DragEvent} from 'react';
+import {lazy,Suspense,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type DragEvent} from 'react';
 import {useSheetMode} from '../components/sheet';
 import {ArrowLeft,ArrowUp,Files,SquarePen,Puzzle,Lightbulb,LoaderCircle,MessageCircle,RotateCw,Target,Upload} from 'lucide-react';
 import {createClientId} from '../clientId';
@@ -20,8 +20,12 @@ import {useMessageDraft} from '../chat/useMessageDraft';
 import {WorkbenchChatHeader,WorkbenchChatWelcome,workbenchPlaceholder,type WorkbenchChatContext} from '../chat/WorkbenchChat';
 import type {useChatWorkspace} from '../chat/useChatWorkspace';
 import type {ConversationView,Project,TaskItem} from '../types';
-import {taskStatusLabel,taskTitle} from '../taskPresentation';
-import {ExecutionQuestion} from '../chat/ExecutionQuestion';
+import {taskLabel,taskStatusLabel,taskTitle} from '../taskPresentation';
+import type {PlanView} from '../chat/PlanCard';
+import {EXECUTE_PLAN,planMarks} from '../chat/plans';
+import {UserMessage} from '../chat/UserMessage';
+import {Steady} from '../chat/Steady';
+import {ExecutionQuestion,MemoryUpdates,PlanConfirm,preloadParts} from '../chat/onDemand';
 import {RunActivity} from '../chat/RunActivity';
 import {useModelSelection} from '../chat/ModelSelection';
 import {FileVersions,useWorkspaceFiles,type FileVersion} from '../chat/WorkspaceFiles';
@@ -56,7 +60,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   savedDraft?:{draft:string};workbenchChat?:WorkbenchChatContext;
   fileLibraryOpen:boolean;
   skillsOpen?:boolean;creationSkill:import('../chat/Skills').Skill|null;onCreateSkill:(skill:import('../chat/Skills').Skill)=>void;onCreationConsumed:()=>void;
-  onOpenConversation:(id:string)=>void;
+  onOpenConversation:(id:string,draft?:string)=>void;
   libraryFiles:FileVersion[]|null;onLibraryFilesConsumed:()=>void;onLibraryNew:(files:FileVersion[],mode:'聊天'|'工作')=>Promise<void>;
   view:ConversationView;conversationId:string|null;conversationTitle:string;mode:'聊天'|'工作';onModeChange:(mode:'聊天'|'工作')=>void;onEntryMode:(mode:'聊天'|'工作')=>void;
   projects:Project[];projectId:string|null;onProjectChange:(id:string|null)=>void;ownerId:string;
@@ -66,12 +70,12 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   const inspectorTab=projectId?inspector?.tab??'会话状态':'会话状态';
   const sourceCache=useAnswerSourceCache(ownerId,conversationId,grantKey,inspector?.scopes,workspace.handleLost);
   const {messagesState,projectAssociation}=workspace;
-  useEffect(()=>{if(messagesState!=='ready')return;const timer=setTimeout(preloadReply,3000);return ()=>clearTimeout(timer);},[messagesState]);
+  useEffect(()=>{if(messagesState!=='ready')return;const timer=setTimeout(()=>{preloadReply();preloadParts();},3000);return ()=>clearTimeout(timer);},[messagesState]);
   const panel=useRef<HTMLElement>(null);
   const [dropping,setDropping]=useState(false);const dragDepth=useRef(0);const presetText=useRef('');
   const presentation=workbenchChat?.presentation;
   useEffect(()=>{if(presentation&&presentation!=='closed')panel.current?.querySelector<HTMLButtonElement>('header button')?.focus({preventScroll:true});},[presentation]);
-  const messages=workspace.messages.filter(message=>message.conversation_id===conversationId);
+  const messages=useMemo(()=>workspace.messages.filter(message=>message.conversation_id===conversationId),[workspace.messages,conversationId]);
   const [skillPicker,setSkillPicker]=useState(false);
   const [skills,setSkills]=useState<InlineSkillRef[]>([]);
   const skillSelection=useRef<DraftSelection>({start:0,end:0});
@@ -149,6 +153,12 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   useEffect(()=>{
     if(replyDraft){const field=panel.current?.querySelector<HTMLTextAreaElement>('.composer textarea');field?.focus();field?.setSelectionRange(field.value.length,field.value.length);}
   },[replyDraft]);
+  // 从一条提问新开会话后，光标直接落在带过来的那句话末尾
+  const forkedTo=useRef<string|null>(null);
+  useEffect(()=>{
+    if(!conversationId||forkedTo.current!==conversationId)return;forkedTo.current=null;
+    const field=panel.current?.querySelector<HTMLTextAreaElement>('.composer textarea');field?.focus();field?.setSelectionRange(field.value.length,field.value.length);
+  },[conversationId]);
   const setDraftValue=draft.setValue;
   // 附件胶囊和已选文件双向同步：新选的文件插到光标处，文件被移除时去掉正文里的胶囊
   const removingFiles=useRef(new Set<string>());
@@ -251,8 +261,16 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
     });
   };
   // 点“接着问”直接发送这一句，输入框里的草稿和附件保持不动
-  const canFollowUp=mode==='聊天'&&!readonly&&!changing&&!preparing&&inputAllowed&&!draft.unknown&&messagesState==='ready';
+  const canFollowUp=!readonly&&!changing&&!preparing&&inputAllowed&&!draft.unknown&&messagesState==='ready';
   const askFollowUp=(value:string)=>{follow.current=true;void draft.submit(accepted=>{if(!accepted.steerRun)setSelectedInput(null);},value);};
+  const ended=tasksEnabled&&inputAllowed&&eligible&&execution.confirmed&&execution.run?.phase==='ended'&&input?.id===latestInput?.id?execution.run:null;
+  const planRun=ended?.execution_mode==='plan'&&ended.status==='completed'&&ended.plan?ended.id:null;
+  const pausedGoal=ended?.execution_mode==='goal'&&ended.goal&&ended.goal.status!=='complete';
+  const [collapsedPlan,setCollapsedPlan]=useState<string|null>(null);
+  // 计划写好时正在打字，就不抢走输入框，只给出确认入口
+  const typing=useRef(false);typing.current=Boolean(draft.value.trim());
+  useLayoutEffect(()=>{if(planRun&&typing.current)setCollapsedPlan(planRun);},[planRun]);
+  const planOpen=planRun!==null&&collapsedPlan!==planRun;
   const submitIssue=draft.error&&<PageState error onRetry={draft.unknown?submit:undefined}>{draft.error}</PageState>;
   const failed=execution.run?.phase==='ended'&&['failed','blocked'].includes(execution.run.status)&&input?.id===latestInput?.id;
   const retry=async()=>{
@@ -268,10 +286,30 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
     if(!tasksEnabled||!inputAllowed||!run||!input||changing||retryBusy.current||draft.unknown)return;
     retryBusy.current=true;setRetrying(true);setRetryError('');
     const nextMode=run.execution_mode==='plan'?'default':'goal';
-    try{await workspace.accept({conversationId:conversationId!,projectId:task?task.project_id:projectId,mode:'work',taskId:input.task_id??undefined,content:run.execution_mode==='plan'?'确认并执行上一条已完成的计划。请按已确认的范围执行。':run.goal!.objective,key:run.id,selection:modelSelection.selection,fileIds:input.file_ids,skillIds:input.skill_ids,executionMode:nextMode});setExecutionMode(nextMode);setSelectedInput(null);}
+    try{await workspace.accept({conversationId:conversationId!,projectId:task?task.project_id:projectId,mode:'work',taskId:input.task_id??undefined,content:run.execution_mode==='plan'?EXECUTE_PLAN:run.goal!.objective,key:run.id,selection:modelSelection.selection,fileIds:input.file_ids,skillIds:input.skill_ids,executionMode:nextMode});setExecutionMode(nextMode);setSelectedInput(null);}
     catch(error){if(!workspace.handleLost(error))setRetryError('操作结果尚未确认，请重新点击确认。');}
     finally{retryBusy.current=false;setRetrying(false);}
   };
+  // 调整意见按计划保存：会话底部和预览窗口写的是同一份
+  const [planNote,setPlanNote]=useState<{run:string;text:string}|null>(null);
+  const confirmPlan=(run:string)=>({busy:retrying||changing||draft.unknown,text:planNote?.run===run?planNote.text:'',onText:(text:string)=>setPlanNote({run,text}),
+    onExecute:()=>{follow.current=true;void continueRun();},onRevise:(text:string)=>{follow.current=true;void draft.submit(accepted=>{if(!accepted.steerRun)setSelectedInput(null);},text,'plan');}});
+  const [planReading,setPlanReading]=useState(false);
+  const plans=useMemo(()=>planMarks(messages),[messages]);
+  const planView=(run:string|null|undefined,text:string|null|undefined):PlanView|undefined=>{
+    if(!run||!text)return;
+    const mark=plans.marks.get(run),current=run===planRun;
+    return {text,version:mark?.version??plans.next,state:current?'待确认':mark?.state??null,download:`/api/conversations/${conversationId}/executions/${run}/plan?actor=${ownerId}`,
+      onReading:setPlanReading,confirm:current?close=>{const actions=latest.current.confirmPlan(run);return <Suspense fallback={null}><PlanConfirm {...actions} onExecute={()=>{close();actions.onExecute();}} onRevise={value=>{close();actions.onRevise(value);}}/></Suspense>;}:undefined};
+  };
+  // 消息只在自己的内容变化时重画，里面的操作统一从这里取最新的一份
+  const actions={workspace,replyAction,acceptReply,askFollowUp,confirmPlan,onNewReplyWork,onOpenConversation,onAccessLost,onOpenSource,selection:modelSelection.selection};
+  const latest=useRef(actions);latest.current=actions;
+  const [steady]=useState(()=>({
+    lost:(error:unknown)=>latest.current.workspace.handleLost(error),accessLost:()=>latest.current.onAccessLost(),
+    source:(scope:import('../types').WorkbenchId)=>latest.current.onOpenSource?.(scope),followUp:(value:string)=>latest.current.askFollowUp(value),
+  }));
+  const messageDeps=[messages,mode,tasksEnabled,readonly,messagesState,changing,conversationId,conversationTitle,grantKey,inputAllowed,latestInput?.id,canFollowUp,replyBusy,acceptBusy,task,ownerId,access.library,planRun,execution.active,Boolean(onOpenSource)];
   const reloadExecution=<button className="secondary-button" type="button" onClick={execution.reconcile}>重新读取执行状态</button>;
   const context=execution.run?.context_usage;
   const usedPercent=context&&context.window_tokens>0?Math.min(100,Math.max(0,Math.round(context.used_tokens/context.window_tokens*1000)/10)):0;
@@ -291,7 +329,10 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   </details>;
   const draftLocked=changing||readonly||draft.unknown;
   const inlineMode=view==='existing'&&mode==='工作';
-  const modeTag=executionMode!=='default'&&<RemovableTag label={inlineMode?modeName:modeLabel} action={`关闭${modeLabel}`} disabled={draftLocked}
+  const goalStatus=eligible&&execution.run?.goal?execution.run.question?'待补充信息':({active:'进行中',complete:'已完成',paused:'已暂停',blocked:'等待处理',budgetLimited:'已达用量上限',usageLimited:'已达用量上限'} as Record<string,string>)[execution.run.goal.status]??'已停止':'';
+  // 标签同时是下一条消息的模式；开始写新内容后，不再挂上一个目标的状态。
+  const goalLabel=executionMode==='goal'&&goalStatus&&(execution.active||!draft.value)?`目标 · ${goalStatus}`:modeName;
+  const modeTag=executionMode!=='default'&&<RemovableTag label={inlineMode?goalLabel:modeLabel} action={`关闭${modeLabel}`} disabled={draftLocked}
     icon={executionMode==='goal'?<Target size={14}/>:<Lightbulb size={14}/>} onRemove={()=>setExecutionMode('default')}
     description={inlineMode?undefined:executionMode==='plan'?'先制定计划，确认后再执行':'围绕目标持续推进，可随时停止'}/>;
   const maxLength=steering?4000:10000-(workbenchChat?workbenchChat.label.length+8:0);
@@ -399,7 +440,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
           locked={readonly||projectAssociation.busy||changing} onProject={onProjectChange} onTask={inspector.onTask} onCreate={inspector.onCreate}/>}
     </div>,inspector.target)}
     {mode==='工作'&&(Boolean(task&&task.project_id!==projectId)||tasks.length>1)&&<div className="ai-conversation-source">
-      {task&&task.project_id!==projectId&&<span>当前任务归属：{frozenTitle??'未关联项目'} · {taskStatusLabel(task.status)}</span>}
+      {task&&task.project_id!==projectId&&<span>当前任务归属：{frozenTitle??'未关联项目'} · {taskLabel(task)}</span>}
       {tasks.length>1&&<WorkbenchOptionMenu label="选择继续任务" value={task?.id??''} options={tasks.map(row=>({value:row.id,label:taskTitle(row),disabled:changing}))} onSelect={onTaskChange}/>}
     </div>}
     {projectAssociation.error&&<PageState error onRetry={projectAssociation.retry}>{projectAssociation.error}</PageState>}
@@ -420,37 +461,47 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
         {messagesState==='error'&&<PageState error onRetry={()=>void workspace.readMessages().catch(()=>{})}>会话内容读取失败，已确认正文保留。</PageState>}
         {messagesState==='ready'&&!messages.length&&!outgoing&&<div className="conversation-empty-state"><MessageCircle size={18}/><p>这个会话还没有内容。</p></div>}
         {messages.map((message,index)=>{
+          const currentInput=message.id===input?.id,live=currentInput||message.id===liveAnchor;
+          // 计划的调整意见和按钮状态只影响待确认的那一版
+          const confirming=planRun!==null&&(message.run_id===planRun||live);
+          return <Steady key={message.id} deps={[...messageDeps,message,currentInput,live&&message.id===liveAnchor,live?execution.run:null,...(confirming?[planNote,retrying,draft.unknown]:[])]} render={()=>{
           const assistant=message.role==='assistant';
           const source=assistant&&message.mode==='chat'&&mode==='聊天'&&tasksEnabled&&!readonly&&messagesState==='ready'
             ? (message.run_id?inputs.find(row=>row.execution_run_id===message.run_id):messages.slice(0,index).reverse().find(row=>row.role==='user')):undefined;
           const newWork=source&&(!source.execution_status||source.execution_status==='completed')?()=>{
             const history=messages.slice(0,index+1).filter(row=>row.role==='user'||row.role==='assistant');
-            onNewReplyWork({
+            latest.current.onNewReplyWork({
               conversation:message.conversation_id,answer:message.id,title:conversationTitle,access:grantKey,
               value:'',count:history.length,long:new Blob(history.map(row=>row.content)).size>128*1024
             });
           }:undefined;
-          const currentInput=message.id===input?.id;
           // 聊天回复才有：重新生成只在最后一条回复上，新开会话每条都有
           const replyActions=assistant&&message.mode==='chat'&&mode==='聊天'&&!readonly&&messagesState==='ready'&&!changing&&Boolean(conversationId);
-          const regenerate=replyActions&&index===messages.length-1&&message.run_id&&inputAllowed?()=>void replyAction(()=>workspace.regenerate(conversationId!,message.id,modelSelection.selection),'重新生成没有开始，请稍后再试。'):undefined;
-          const branch=replyActions?()=>void replyAction(async()=>{const created=await workspace.branch(conversationId!,message.id);toast('已新开会话，原会话保持不变。',{tone:'success'});onOpenConversation(created.id);},'新开会话没有成功，请稍后再试。'):undefined;
+          const regenerate=replyActions&&index===messages.length-1&&message.run_id&&inputAllowed?()=>void latest.current.replyAction(()=>latest.current.workspace.regenerate(conversationId!,message.id,latest.current.selection),'重新生成没有开始，请稍后再试。'):undefined;
+          const branch=replyActions?()=>void latest.current.replyAction(async()=>{const created=await latest.current.workspace.branch(conversationId!,message.id);toast('已新开会话，原会话保持不变。',{tone:'success'});latest.current.onOpenConversation(created.id);},'新开会话没有成功，请稍后再试。'):undefined;
+          // 用户提问：从这里新开会话时，这句放进新会话的输入框；修改只对最后一条提问开放
+          const askedActions=!assistant&&message.role==='user'&&!message.run_id&&message.mode==='chat'&&mode==='聊天'&&!readonly&&messagesState==='ready'&&!changing&&Boolean(conversationId);
+          const asked=messageText(message);
+          const forkAsked=askedActions?()=>void latest.current.replyAction(async()=>{const created=await latest.current.workspace.branch(conversationId!,message.id);forkedTo.current=created.id;latest.current.onOpenConversation(created.id,asked);},'新开会话没有成功，请稍后再试。'):undefined;
+          const editAsked=askedActions&&message.id===latestInput?.id&&inputAllowed?(text:string)=>latest.current.replyAction(()=>latest.current.workspace.edit(conversationId!,message.id,message.content.slice(0,message.content.length-asked.length)+text,latest.current.selection),'修改没有成功，原来的内容还在。'):undefined;
           // 会话内验收：本人的待验收任务，且这条回复正是最新一次运行
           const reviewable=assistant&&mode==='工作'&&tasksEnabled&&!readonly&&messagesState==='ready'&&!!task&&!!message.run_id&&message.run_id===task.latest_run&&(!message.task_id||message.task_id===task.id)&&!execution.active;
-          const review=reviewable&&task&&(task.status==='review'||task.status==='completed')?{done:task.status==='completed',busy:acceptBusy,onAccept:()=>void acceptReply(task,message.run_id!)}:undefined;
+          const review=reviewable&&task&&!task.plan_ready&&(task.status==='review'||task.status==='completed')?{done:task.status==='completed',busy:acceptBusy,onAccept:()=>void latest.current.acceptReply(task,message.run_id!)}:undefined;
           const runId=assistant?message.run_id:currentInput?execution.run?.id:message.execution_run_id;
+          // 写入记忆的提示固定跟在过程后面：回复生成中和完成后是同一处，展开和撤销不会丢
+          const memories=assistant||!runId?null:messages.find(row=>row.role==='assistant'&&row.run_id===runId)?.memories??(currentInput?execution.run?.memories:null);
           const terminal=assistant||(currentInput?execution.run?.phase==='ended':Boolean(message.execution_ended_at));
-          const artifacts=access.library&&runId&&terminal&&<FileVersions key={`${ownerId}/${runId}/artifacts`} owner={ownerId} runId={runId} terminal onAccessLost={workspace.handleLost}/>;
-          const attachments=access.library&&Boolean(message.file_ids?.length)&&<FileVersions key={`${ownerId}/${message.id}/files`} owner={ownerId} ids={message.file_ids} onAccessLost={workspace.handleLost}/>;
-          return <div className={`conversation-entry conversation-entry--${assistant?'assistant':'user'}`} key={message.id} id={`message-${message.id}`}>
-          <div className={`chat-turn chat-turn--${assistant?'assistant':'user'}`} data-mode={assistant?message.mode:undefined}>{assistant?<Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} onFollowUp={canFollowUp&&index===messages.length-1?askFollowUp:undefined} onNewWork={newWork} review={review} onRegenerate={regenerate} onBranch={branch} actionBusy={replyBusy} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={onAccessLost} onOpenSource={onOpenSource}>{artifacts}</MessageBody></Suspense>:<p>{messageText(message)}</p>}</div>
-          {assistant?attachments:attachments&&<div className="user-attachments">{attachments}</div>}
-        {message.role==='user'&&((currentInput&&execution.run)||message.execution_status)&&!readonly&&<RunActivity ownerId={ownerId} key={`${ownerId}/${message.id}`} message={message} liveRun={currentInput?execution.run:null} onAccessLost={onAccessLost}/>}
-          {message.id===liveAnchor&&execution.run?.output&&!messages.some(row=>row.role==='assistant'&&row.run_id===execution.run?.id)&&<div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{loadingText(execution.run.output)}</p>}><MessageBody content={execution.run.output} pending={execution.active}>{artifacts}</MessageBody></Suspense></div>}
+          const artifacts=access.library&&runId&&terminal&&<FileVersions key={`${ownerId}/${runId}/artifacts`} owner={ownerId} runId={runId} terminal onAccessLost={steady.lost}/>;
+          const attachments=access.library&&Boolean(message.file_ids?.length)&&<FileVersions key={`${ownerId}/${message.id}/files`} owner={ownerId} ids={message.file_ids} onAccessLost={steady.lost}/>;
+          return <div className={`conversation-entry conversation-entry--${assistant?'assistant':'user'}`} id={`message-${message.id}`}>
+          {assistant?<><div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} plan={planView(message.run_id,message.plan)} onFollowUp={canFollowUp&&index===messages.length-1?steady.followUp:undefined} onNewWork={newWork} review={review} onRegenerate={regenerate} onBranch={branch} actionBusy={replyBusy} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={steady.accessLost} onOpenSource={onOpenSource&&steady.source}>{artifacts}</MessageBody></Suspense></div>{attachments}</>
+            :<UserMessage text={asked} sentAt={message.created_at} busy={replyBusy} onFork={forkAsked} onEdit={editAsked}>{attachments}</UserMessage>}
+        {message.role==='user'&&((currentInput&&execution.run)||message.execution_status)&&!readonly&&<RunActivity ownerId={ownerId} key={`${ownerId}/${message.id}`} message={message} liveRun={currentInput?execution.run:null} onAccessLost={steady.accessLost}/>}
+          {!!memories?.length&&<Suspense fallback={null}><MemoryUpdates items={memories} owner={ownerId} readonly={readonly} onAccessLost={steady.accessLost}/></Suspense>}
+          {message.id===liveAnchor&&execution.run?.output&&!messages.some(row=>row.role==='assistant'&&row.run_id===execution.run?.id)&&<div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{loadingText(execution.run.output)}</p>}><MessageBody content={execution.run.output} plan={planView(execution.run.id,execution.run.plan)} pending={execution.active}>{artifacts}</MessageBody></Suspense></div>}
           {message.role==='user'&&!messages.some(row=>row.role==='assistant'&&row.run_id===runId)&&!(currentInput&&execution.run?.output)&&artifacts}
-        </div>;})}
-        {eligible&&execution.run?.goal&&<p className="conversation-state" role="status">目标：{({active:'进行中',complete:'已完成',paused:'已暂停',blocked:'等待处理',budgetLimited:'已达目标 Token 上限',usageLimited:'达到用量限制'} as Record<string,string>)[execution.run.goal.status]??'已停止'}</p>}
-        {tasksEnabled&&inputAllowed&&eligible&&execution.confirmed&&execution.run?.phase==='ended'&&input?.id===latestInput?.id&&((execution.run.execution_mode==='plan'&&execution.run.status==='completed'&&execution.run.plan)||(execution.run.execution_mode==='goal'&&execution.run.goal&&execution.run.goal.status!=='complete'))&&<div className="conversation-retry"><button type="button" className="secondary-button" disabled={changing||draft.unknown} onClick={()=>void continueRun()}>{execution.run.execution_mode==='plan'?'确认计划并执行':'继续目标'}</button></div>}
+        </div>;}}/>;})}
+        {goalStatus&&<p className="sr-only" role="status">目标：{goalStatus}</p>}
         {!pendingLabel&&eligible&&(!hasReply||execution.run||execution.confirmed)&&<div className={`ai-run-state conversation-state${!execution.run&&execution.confirmed&&!changing&&messagesState==='ready'?'':' sr-only'}`} aria-live="polite">
           <span>{execution.run?.phase==='ended'?taskStatusLabel(execution.run.status):execution.active?execution.run?.stop_requested?'正在停止回复…':execution.run?.output?'正在回复…':'正在准备回复…':execution.confirmed?execution.ready?'消息已接受，回复尚未开始。':execution.availability:'正在读取回复状态…'}</span>
           {!execution.run&&execution.confirmed&&!changing&&messagesState==='ready'&&!execution.ready&&!execution.error&&reloadExecution}
@@ -471,9 +522,12 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
         node.focus({preventScroll:true});
         node.scrollTo({top:node.scrollHeight,behavior:scrollBehavior()});
       }}><ArrowUp size={18}/></button></div>
-        {question&&execution.run&&<ExecutionQuestion key={question.id} run={execution.run} owner={ownerId} hidden={collapsedQuestion===question.id} onClose={()=>setCollapsedQuestion(question.id)} onAnswered={execution.reconcile} onAccessLost={workspace.handleLost}/>}
+        {question&&execution.run&&<Suspense fallback={null}><ExecutionQuestion key={question.id} run={execution.run} owner={ownerId} hidden={collapsedQuestion===question.id} onClose={()=>setCollapsedQuestion(question.id)} onAnswered={execution.reconcile} onAccessLost={workspace.handleLost}/></Suspense>}
         {question&&collapsedQuestion===question.id&&<button className="execution-question-reminder" type="button" onClick={()=>setCollapsedQuestion(null)}>需要用户输入 · 继续回答</button>}
-        {(!question||collapsedQuestion===question.id)&&composer}</section></>}
+        {planRun&&<Suspense fallback={null}><PlanConfirm key={planRun} hidden={!planOpen} covered={planReading} {...confirmPlan(planRun)} onClose={()=>setCollapsedPlan(planRun)}/></Suspense>}
+        {planRun&&!planOpen&&<button className="execution-question-reminder" type="button" onClick={()=>{setExecutionMode('plan');setCollapsedPlan(null);}}>计划待确认 · 查看并执行</button>}
+        {pausedGoal&&<button className="execution-question-reminder" type="button" disabled={retrying||changing||draft.unknown} onClick={()=>void continueRun()}>目标{goalStatus} · 继续目标</button>}
+        {(!question||collapsedQuestion===question.id)&&!planOpen&&composer}</section></>}
     {skillError&&<p className="conversation-state" role="alert">{skillError}</p>}
     {access.skills&&skillPicker&&<Suspense fallback={null}><SkillPicker owner={ownerId} projectId={skillProject} onClose={()=>setSkillPicker(false)} onPick={pickSkill}/></Suspense>}
     {files.panel}

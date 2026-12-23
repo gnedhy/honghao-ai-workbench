@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { ArrowLeft, X } from "lucide-react";
 import { LibraryIcon } from './FileIcons';
 import { useExitTransition } from "./Interaction";
@@ -62,15 +62,30 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   };
   const drag = useSheetDrag(() => dialog.current, () => void close());
   const [expanded, setExpanded] = useState(false);
+  const resizing = useRef<DOMRect | null>(null);
+  const growing = useRef<Animation | null>(null);
+  const resize = (next: boolean) => { resizing.current = dialog.current?.getBoundingClientRect() ?? null; setExpanded(next); };
+  // 窗口与铺满页面之间平滑过渡；键盘操作和减弱动态效果时直接切换
+  useLayoutEffect(() => {
+    const element = dialog.current, from = resizing.current;
+    resizing.current = null;
+    if (!element || !from || document.documentElement.dataset.inputModality === "keyboard" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const to = element.getBoundingClientRect(), style = getComputedStyle(element);
+    if (Math.abs(to.width - from.width) + Math.abs(to.height - from.height) < 1) return;
+    const size = (rect: DOMRect) => ({ width: `${rect.width}px`, height: `${rect.height}px`, maxWidth: "100%", maxHeight: "100dvh" });
+    growing.current = element.animate([size(from), size(to)], { duration: parseFloat(style.getPropertyValue("--motion-surface")), easing: style.getPropertyValue("--ease-dialog").trim() });
+  }, [expanded]);
   const toggleFullscreen = async () => {
     // The Fullscreen API accepts the modal's content but rejects the dialog element.
     const surface = dialog.current!.firstElementChild as HTMLElement;
     if (expanded) {
       if (document.fullscreenElement === surface) await document.exitFullscreen();
-      setExpanded(false);
+      else resize(false);
     } else {
-      surface.onfullscreenchange = () => setExpanded(document.fullscreenElement === surface);
-      try { await surface.requestFullscreen(); } catch { setExpanded(true); }
+      surface.onfullscreenchange = () => { if (document.fullscreenElement !== surface) resize(false); };
+      // 先铺满页面再尝试系统全屏：有的内嵌浏览器收到请求后既不成功也不报错
+      flushSync(() => resize(true));
+      try { await growing.current?.finished; await surface.requestFullscreen(); } catch { /* 系统全屏不可用时保持铺满页面 */ }
     }
   };
   const heading = <div>{label && <span>{label}</span>}<div className={styles.drawerTitle}><h2>{title}</h2>{expandable && <button type="button" className="icon-button preview-expand" aria-label={expanded ? "退出全屏" : "全屏预览"} data-tooltip={expanded ? "退出全屏" : "全屏预览"} aria-pressed={expanded} onClick={toggleFullscreen}><LibraryIcon name={expanded?'minimize':'maximize'} size={16}/></button>}{titleAction}</div></div>;

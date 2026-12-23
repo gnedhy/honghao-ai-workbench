@@ -302,11 +302,16 @@
 .reply-visual [role=tab], .reply-visual [role=tab] * { font: var(--type-label-lg); }
 .reply-visual :is(.openui-input,.openui-select-trigger,.openui-date-picker-renderer-floating-input-container,textarea) { min-height: var(--control-lg); border: 1px solid rgb(var(--c-outline-field)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); box-shadow: none; }
 .reply-visual .openui-chip-item { min-height: var(--control-md); padding: 0 var(--space-3_5); border-radius: var(--radius-full); font: var(--type-label-lg); }
-/* 表单放在一块面板里；选中的选项用主题色；相邻的短输入项在宽屏并排 */
+/* 表单放在一块面板里；选中的选项用品牌浅黄，不随图表主题变；相邻的短输入项在宽屏并排 */
 .reply-visual [role=form] { padding: var(--space-5); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); }
+/* 表单的提交按钮与工作模式的「确认并继续」一致：靠右、品牌黄 */
+.reply-visual [role=form] .openui-buttons-horizontal { justify-content: flex-end; }
+.reply-visual [role=form] .openui-button-base-primary { background: rgb(var(--c-primary)); box-shadow: var(--shadow-primary-rim); }
+.reply-visual [role=form] .openui-button-base-primary:hover { background: rgb(var(--c-primary-container)); }
+.reply-visual [role=form] .openui-button-base-primary, .reply-visual [role=form] .openui-button-base-primary * { color: rgb(var(--c-on-primary)); }
 .reply-visual .openui-label { color: rgb(var(--c-on-surface)); font: var(--type-label-lg); }
 .reply-visual :is(.openui-option-card,.openui-chip-item) { border-color: rgb(var(--c-outline-field)); box-shadow: none; transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out); }
-.reply-visual :is(.openui-option-card--selected,.openui-chip-item--selected) { border-color: rgb(var(--rv-lead)); color: rgb(var(--c-on-surface)); background: rgb(var(--rv-lead) / .08); box-shadow: inset 0 0 0 1px rgb(var(--rv-lead)); /* ds-allow: 选中描边 */ }
+.reply-visual :is(.openui-option-card--selected,.openui-chip-item--selected) { border-color: rgb(var(--c-primary)); color: rgb(var(--c-on-primary-tint)); background: rgb(var(--c-primary-tint)); }
 .reply-visual .openui-chip-item--selected * { color: inherit; }
 .reply-visual .openui-option-card__content { flex-direction: row; align-items: center; gap: var(--space-2_5); }
 .reply-visual .openui-slider-range { background: rgb(var(--rv-lead)); }

@@ -71,7 +71,7 @@ def test_native_memories_are_read_only_and_account_isolated(workspace, directory
         assert client.get('/api/personalization/memories').json()['items']==[]
     login(client,'alice')
     assert client.get('/api/personalization/memories',headers={'X-Workspace-Actor':users[1]['id']}).status_code==401
-    assert client.patch('/api/personalization/memories/memory_summary.md',json={'content':'overwrite','revision':0}).status_code==404
+    assert client.patch('/api/personalization/memories/memory_summary.md',json={'content':'overwrite','revision':0}).status_code==405
     assert client.delete('/api/personalization/memories/memory_summary.md').status_code==404
     assert (root/'memory_summary.md').read_bytes().decode('utf-8')==rows[0]['content']
     enabled=store.snapshot(actor_id=actor,mode='chat')

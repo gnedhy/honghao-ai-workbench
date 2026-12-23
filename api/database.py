@@ -68,8 +68,26 @@ def _revision(row, revision):
         raise WorkspaceConflictError('Version changed; refresh before saving')
 
 
+# 连续的同类动作算一步，分类与 src/chat/runSteps.ts 一致；查询前后的说明不计入，但会把前后动作隔开
+RUN_STEPS = """SELECT count(*) FROM (
+    SELECT step,lag(step) OVER (ORDER BY seq) AS previous FROM (
+        SELECT min(e.seq) AS seq,CASE
+            WHEN p.kind='message' THEN 'message:' || p.id
+            WHEN p.kind='status' THEN COALESCE('status:' || p.id,e.seq::text)
+            WHEN p.text IN ('已查询业务数据','业务查询未完成') THEN 'business'
+            WHEN p.text IN ('已搜索网页','已读取网页','网页工具未完成') THEN 'web'
+            WHEN p.text='已搜索图片' THEN 'image'
+            WHEN p.text IN ('已执行命令','命令执行失败') THEN 'command'
+            WHEN p.text IN ('已修改文件','文件修改未完成') THEN 'file'
+            ELSE e.seq::text END AS step
+        FROM ai_run_events e CROSS JOIN LATERAL (SELECT e.payload->'progress'->>'kind' AS kind,
+            e.payload->'progress'->>'id' AS id,e.payload->'progress'->>'text' AS text) p
+        WHERE e.run_id=r.id AND e.payload ? 'progress' AND COALESCE(p.id,'') !~ '^query-'
+        GROUP BY 2,CASE WHEN p.kind='message' THEN p.id ELSE e.seq::text END
+    ) rows
+) steps WHERE step IS DISTINCT FROM previous AND step !~ '^message:note-'"""
 TASK_LATEST_JOIN = """LEFT JOIN LATERAL (
-    SELECT id,phase,waiting_reason FROM task_runs WHERE task_id=t.id ORDER BY _order DESC LIMIT 1
+    SELECT id,phase,waiting_reason,model_config_snapshot->>'execution_mode' AS mode FROM task_runs WHERE task_id=t.id ORDER BY _order DESC LIMIT 1
 ) recent ON true"""
 TASK_LATEST_COLUMNS = """recent.id AS latest_run,
     CASE WHEN t.status IN ('running','waiting') THEN COALESCE((
@@ -79,7 +97,8 @@ TASK_LATEST_COLUMNS = """recent.id AS latest_run,
         ORDER BY e.seq DESC LIMIT 1
     ), CASE recent.phase WHEN 'starting' THEN '正在准备执行' WHEN 'generating' THEN '正在处理请求' END)
     END AS progress_label,
-    (t.status='waiting' AND recent.waiting_reason='user_input') IS TRUE AS needs_input"""
+    (t.status='waiting' AND recent.waiting_reason='user_input') IS TRUE AS needs_input,
+    (t.status='review' AND recent.mode='plan' AND EXISTS(SELECT 1 FROM ai_run_events e WHERE e.run_id=recent.id AND e.payload ? 'plan')) IS TRUE AS plan_ready"""
 
 
 def _task(db, row):
@@ -389,7 +408,7 @@ class Database:
     def list_messages(self, conversation_id, *, actor_id):
         with transaction(self.url) as db:
             _resource(db, 'conversations', conversation_id, actor_id)
-            return _rows(db, "SELECT m.id,m.conversation_id,m.owner_id,m.role,m.mode,m.content,m.created_at,m.task_id,m.run_id,(m.role<>'user' OR m.submission_receipt IS NOT NULL) AS accepted,r.id AS execution_run_id,m.file_ids,(EXISTS(SELECT 1 FROM ai_business_sources s WHERE s.run_id=m.run_id) OR EXISTS(SELECT 1 FROM task_runs nr WHERE nr.id=m.run_id AND (COALESCE(jsonb_array_length(nr.native_sources->'web'),0)>0 OR nr.native_sources ? 'files')) OR EXISTS(SELECT 1 FROM ai_run_events ev WHERE ev.run_id=m.run_id AND (ev.payload->>'business_trace_complete'='true' OR ev.payload->'progress'->>'text'='业务查询未完成'))) AS business_evidence,(SELECT jsonb_build_object('vote',f.vote,'reason',f.reason,'note',f.note) FROM answer_feedback f WHERE f.message_id=m.id AND f.owner_id=m.owner_id) AS answer_rating,COALESCE(m.submission_request->'skill_ids','[]'::jsonb) AS skill_ids,COALESCE(m.submission_request->>'execution_mode','default') AS execution_mode,t.status AS task_status,r.status AS execution_status,r.started_at AS execution_started_at,r.ended_at AS execution_ended_at,(SELECT count(DISTINCT CASE WHEN e.payload->'progress'->>'id' ~ '^(note|query)-' THEN NULL WHEN e.payload->'progress'->>'kind'='message' THEN e.payload->'progress'->>'id' ELSE e.seq::text END) FROM ai_run_events e WHERE e.run_id=r.id AND e.payload ? 'progress') AS execution_steps FROM conversation_messages m LEFT JOIN tasks t ON t.id=m.task_id LEFT JOIN task_runs r ON r.input_message_id=m.id AND r.context_id IS NOT NULL WHERE m.conversation_id=%s ORDER BY m._order", (conversation_id,))
+            return _rows(db, "SELECT m.id,m.conversation_id,m.owner_id,m.role,m.mode,m.content,m.created_at,m.task_id,m.run_id,(m.role<>'user' OR m.submission_receipt IS NOT NULL) AS accepted,r.id AS execution_run_id,m.file_ids,(EXISTS(SELECT 1 FROM ai_business_sources s WHERE s.run_id=m.run_id) OR EXISTS(SELECT 1 FROM task_runs nr WHERE nr.id=m.run_id AND (COALESCE(jsonb_array_length(nr.native_sources->'web'),0)>0 OR nr.native_sources ? 'files')) OR EXISTS(SELECT 1 FROM ai_run_events ev WHERE ev.run_id=m.run_id AND (ev.payload->>'business_trace_complete'='true' OR ev.payload->'progress'->>'text'='业务查询未完成'))) AS business_evidence,(SELECT jsonb_build_object('vote',f.vote,'reason',f.reason,'note',f.note) FROM answer_feedback f WHERE f.message_id=m.id AND f.owner_id=m.owner_id) AS answer_rating,COALESCE(m.submission_request->'skill_ids','[]'::jsonb) AS skill_ids,COALESCE(m.submission_request->>'execution_mode','default') AS execution_mode,CASE WHEN m.role='assistant' THEN (SELECT pe.payload->>'plan' FROM ai_run_events pe WHERE pe.run_id=m.run_id AND pe.payload ? 'plan' ORDER BY pe.seq DESC LIMIT 1) END AS plan,CASE WHEN m.role='assistant' THEN (SELECT jsonb_agg(me.payload->'memory' ORDER BY me.seq) FROM ai_run_events me WHERE me.run_id=m.run_id AND me.payload ? 'memory') END AS memories,t.status AS task_status,r.status AS execution_status,r.started_at AS execution_started_at,r.ended_at AS execution_ended_at,(" + RUN_STEPS + ") AS execution_steps FROM conversation_messages m LEFT JOIN tasks t ON t.id=m.task_id LEFT JOIN task_runs r ON r.input_message_id=m.id AND r.context_id IS NOT NULL WHERE m.conversation_id=%s ORDER BY m._order", (conversation_id,))
 
     def list_tasks(self, *, actor_id):
         with transaction(self.url) as db:
@@ -416,6 +435,8 @@ class Database:
             latest = _one(db, 'SELECT * FROM task_runs WHERE task_id=%s ORDER BY _order DESC LIMIT 1', (task_id,))
             if conversation['archived'] or task['status'] != 'review' or latest is None or latest['id'] != run_id or latest['status'] != 'completed' or latest['phase'] != 'ended':
                 raise WorkspaceConflictError('Only the latest successful result awaiting review can be accepted')
+            if _task(db, task)['plan_ready']:
+                raise WorkspaceConflictError('Confirm and execute the plan before accepting a result')
             if db.execute("SELECT 1 FROM task_runs WHERE conversation_id=%s AND status IN ('queued','running','waiting')", (task['conversation_id'],)).fetchone():
                 raise WorkspaceConflictError('Conversation already has an active run')
             if db.execute("SELECT 1 FROM conversation_messages m WHERE m.task_id=%s AND m.role='user' AND m.submission_receipt IS NOT NULL AND NOT EXISTS (SELECT 1 FROM task_runs r WHERE r.input_message_id=m.id AND r.context_id IS NOT NULL)", (task_id,)).fetchone():
