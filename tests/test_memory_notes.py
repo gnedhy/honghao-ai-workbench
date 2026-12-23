@@ -110,7 +110,8 @@ def test_form_choice_only_asks_to_remember_when_ticked(controlled, monkeypatch, 
     done = ended(client, path)
     answers = next(row['result']['answers'] for row in sent if row.get('id') == 998)
     assert answers['format']['answers'][0] == '表格' and len(answers['format']['answers']) == 1 + ticked
-    assert answers['detail']['answers'] == []
+    assert answers['detail']['answers'] == [runtime.SKIPPED_ANSWER]
+    if ticked: assert '1 项' in answers['format']['answers'][1]
     shown = next(row for row in done['progress'] if row['text'] == '已补充信息')['answers']
     assert (shown[-1]['label'] == '记忆') is ticked
 

@@ -218,7 +218,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
     }
   },[conversationId,view,messagesState,latestInput,task]);
   useEffect(()=>{setSelectedInput(null);},[conversationId]);
-  const scroller=useRef<HTMLDivElement>(null);const follow=useRef(true);
+  const scroller=useRef<HTMLDivElement>(null);const follow=useRef(true);const scrolledTo=useRef(0);
   const [visibleInput,setVisibleInput]=useState<string|null>(null);
   // 这一问对应的回复：优先按运行记录对应，旧消息取它和下一问之间的最后一条
   const replyOf=(row:typeof inputs[number])=>{
@@ -229,7 +229,9 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   };
   function updateScroll(node: HTMLDivElement, scrolled=false) {
     const remaining = Math.max(0, node.scrollHeight - node.clientHeight - node.scrollTop);
-    if(scrolled) follow.current = remaining < 60;
+    // 只有往上滚才停止跟随：内容长得快时，自动滚动后也会暂时离底部较远
+    if(scrolled && (remaining < 60 || node.scrollTop < scrolledTo.current)) follow.current = remaining < 60;
+    scrolledTo.current = node.scrollTop;
     node.toggleAttribute('data-history', !follow.current && remaining > 1);
     node.style.setProperty('--fade-top', Math.min(40, Math.max(0, node.scrollTop)) + 'px');
     node.style.setProperty('--fade-bottom', Math.min(40, remaining) + 'px');
