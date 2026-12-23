@@ -1,6 +1,6 @@
 [project]
 name = "honghao-ai-workbench-api"
-version = "1.0.6"
+version = "1.0.7"
 description = "Local API for AI小组"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -10,7 +10,7 @@ dependencies = [
   "pillow>=13.0.0,<14",
   "openpyxl>=3.1.5,<4",
   "fastapi>=0.116,<1",
-  "pypdf==6.21.4",
+  "pypdf==7.4.2",
   "python-multipart==0.0.32",
   "uvicorn[standard]>=0.35,<1",
   "psycopg[binary,pool]>=3.3,<4",

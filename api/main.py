@@ -62,7 +62,7 @@ from api.operations import readiness_checks, service_marker
 from api.airesults import AiResultsStore, create_airesults_router
 
 
-API_VERSION = "1.0.6"
+API_VERSION = "1.0.7"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
 

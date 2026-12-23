@@ -9,11 +9,8 @@
 @keyframes conversation-map-swap{from{opacity:.55}}
 .conversation-map__card p{margin:0}
 .conversation-map__question{overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
-.conversation-map__reply{display:-webkit-box;overflow:hidden;color:rgb(var(--c-on-surface-variant));overflow-wrap:anywhere;-webkit-box-orient:vertical}
+.conversation-map__reply{display:-webkit-box;overflow:hidden;color:rgb(var(--c-on-surface-variant));overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .conversation-map__question + .conversation-map__reply{margin-top:var(--space-0_5)}
-.conversation-map__reply strong{font-weight:600;color:rgb(var(--c-on-surface))}
-.conversation-map__reply[data-bullet]{position:relative;padding-left:var(--space-3_5)}
-.conversation-map__reply[data-bullet]::before{content:"";position:absolute;left:var(--space-1);top:.7em;width:4px;height:4px;border-radius:var(--radius-full);background:currentColor}
 @media (pointer:coarse){.conversation-map button{height:20px}}
 @media (prefers-reduced-motion:reduce){.conversation-map__card{transition:none}.conversation-map__content{animation:none}}
 /* 手机不显示定位条 */
