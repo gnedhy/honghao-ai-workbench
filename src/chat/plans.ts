@@ -6,7 +6,7 @@ export const EXECUTE_PLAN='确认并执行上一条已完成的计划。请按�
 /** 计划是一段 Markdown：取开头的标题，其余作为正文。没有标题时用通用名称，正文保持原样。 */
 export function planParts(plan:string) {
   const text=plan.trim();
-  const heading=/^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/.exec(text);
+  const heading=text.match(/^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/);
   const title=heading?.[1].replaceAll('**','').replace(/`([^`]*)`/g,'$1').trim();
   return title?{title,body:text.slice(heading![0].length).trim()}:{title:'执行计划',body:text};
 }
