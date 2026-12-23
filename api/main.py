@@ -61,6 +61,7 @@ from api.workbenches import (
 )
 from api.operations import readiness_checks, service_marker
 from api.airesults import AiResultsStore, create_airesults_router
+from api.airesults_review import ModelClient, ReviewDesk
 
 
 API_VERSION = "1.0.8"
@@ -512,6 +513,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     ai_runtime = CodexRuntime(runtime_settings)
     directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
     airesults = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
+    review_desk = ReviewDesk(airesults, ModelClient(ai_runtime))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -549,6 +551,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 app.state.ai_runtime = ai_runtime
                 ai_runtime.recover()
                 app.state.knowledge = knowledge
+                app.state.review_desk = review_desk
+                if runtime_settings.workbench_modes["airesults"] == "active":
+                    review_desk.recover()
                 if directory.config is not None:
                     directory_task = asyncio.create_task(run_directory_sync())
                     if runtime_settings.workbench_modes["airesults"] == "active":
@@ -1710,7 +1715,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 raise HTTPException(status_code=403, detail='Permission denied')
             return TaskResponse(**request.app.state.database.accept_task(task_id, action.revision, action.run_id, actor_id=actor['id']))
 
-    app.include_router(create_airesults_router(airesults, runtime_settings))
+    app.include_router(create_airesults_router(airesults, runtime_settings, review_desk))
     app.include_router(create_feedback_router(feedback, current_user))
     app.include_router(create_files_router(ai_runtime.files,current_user))
     app.include_router(create_mcp_router(require_system_admin, current_user))

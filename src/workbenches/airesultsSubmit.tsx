@@ -66,8 +66,9 @@ export function FileList({list,onView,onRemove}:{list:UpFile[];onView:(f:UpFile)
 function PastState({m,published}:{m:AirSubmission;published:boolean}){
  if(!published)return <span className="air-status">评审中</span>;
  const tier=m.result?.tier?TIER_NAMES[m.result.tier]:'';
- if(!tier&&!m.result?.recommended)return <span className="air-status">未获奖</span>;
- return <span className="air-tiergroup">{tier?<span className={tierClass(tier)}>{tier}</span>:<span className="air-status">未获奖</span>}{m.result?.recommended&&<span className={tierClass(tier)+' air-recmark'} title="AI小组推荐"><Lightbulb size={14} strokeWidth={1.75} aria-hidden="true"/>推荐</span>}</span>;
+ const missed=<span className="air-status">{m.result?.outcome??'未获奖'}</span>;
+ if(!tier&&!m.result?.recommended)return missed;
+ return <span className="air-tiergroup">{tier?<span className={tierClass(tier)}>{tier}</span>:missed}{m.result?.recommended&&<span className={tierClass(tier)+' air-recmark'} title="AI小组推荐"><Lightbulb size={14} strokeWidth={1.75} aria-hidden="true"/>推荐</span>}</span>;
 }
 
 // 扫码或点提报链接进入时 landing=true：直接打开空白申报表；提交后回到「我的提报」并提示查阅案例库或再提报一项
@@ -164,7 +165,7 @@ export function SubmitPage({landing,onLanded,onCases,onOpenCase}:{landing?:boole
      <span className="air-mine__main"><strong>{m.name||'未命名成果'}</strong>
       <span className="air-mine__meta"><span>{names.length>1&&'另含 '+names.slice(1).join('、')+' · '}{scope&&scope+' · '}附件 <span className="num">{n}</span> 个</span></span>
       <small>{m.code&&<><span className="num">{m.code}</span> · </>}更新于 <span className="num">{shortTime(m.updated_at)}</span></small></span>
-     <span className="air-mine__state"><span className={ok?'air-status air-status--ok':'air-status'}>{ok?'已提交':'草稿'}</span><small>{ok?(open?'截止前可修改':period?.stage==='published'?'已公布':'评审中'):!open?'未提交':m.missing.length?`还差 ${m.missing.length} 项必填`:'填好了，还没提交'}</small></span>
+     <span className="air-mine__state">{ok&&period?.stage==='published'?<PastState m={m} published/>:<span className={ok?'air-status air-status--ok':'air-status'}>{ok?'已提交':'草稿'}</span>}{!(ok&&period?.stage==='published')&&<small>{ok?(open?'截止前可修改':'评审中'):!open?'未提交':m.missing.length?`还差 ${m.missing.length} 项必填`:'填好了，还没提交'}</small>}</span>
      <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
     </button>;})}
    </section>

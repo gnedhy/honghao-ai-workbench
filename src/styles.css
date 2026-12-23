@@ -2396,11 +2396,9 @@ dialog.settings-dialog:not([open]) { display: none; }
   .task-panel-screen .board-column:has(.column-empty) .column-header { padding-bottom: var(--space-3); }
 }
 
-/* 手机上打开工作台模块：高度按页头以下剩余空间伸展，不用「100% - 62px」估算，免得页面底部留一条白边把内容切掉 */
-@media (max-width: 767px) {
-  .app-main:has(> .workspace-layout--workbench.is-module-open) { display: flex; flex-direction: column; }
-  .app-main > .workspace-layout--workbench.is-module-open { flex: 1 1 0; height: auto; min-height: 0; }
-}
+/* 打开工作台模块：高度按页头以下剩余空间伸展，不用「100% - 62px」估算。页头实际高 63px，估算会让手机底部留白边、电脑多出一条滚动条 */
+.app-main:has(> .workspace-layout--workbench.is-module-open) { display: flex; flex-direction: column; }
+.app-main > .workspace-layout--workbench.is-module-open { flex: 1 1 0; height: auto; min-height: 0; }
 /* 手机输入框上方的计划/目标模式：单独一行，浅金底胶囊（和「工作模式」同色系），左边灯泡/靶心只作标识，行尾 × 关闭。
    × 看起来 24px，点按范围靠 ::after 往外扩到 44px，不把胶囊撑开。 */
 @media (max-width: 767px) {

@@ -189,7 +189,7 @@ export function Sidebar({
   const airesultsOpen=activeSection==='workbench'&&openedWorkbenchId==='airesults'&&!skillsOpen&&!fileLibraryOpen;
   const airesultsNav=(label:string,Icon:LucideIcon)=>{
     const switchable=workbenches.filter(item=>workbenchStatuses.some(status=>status.id===item.id&&status.mode==='active'));
-    const pages=workbenchPages.airesults.filter(page=>page.id!=='manage'||currentUser.is_system_admin||(currentUser.scope_levels.airesults??0)>=3);
+    const pages=workbenchPages.airesults.filter(page=>(page.id!=='manage'&&page.id!=='review')||currentUser.is_system_admin||(currentUser.scope_levels.airesults??0)>=3);
     return <>
       <div className="air-wbrow">
         <button type="button" className="nav-row" aria-current="true" onClick={()=>{onWorkbenchSwitch(null);onMobileClose();}}><Icon size={18} strokeWidth={1.75} aria-hidden="true"/><span>{label}</span></button>

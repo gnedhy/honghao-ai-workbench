@@ -15,7 +15,7 @@ from api.postgres import transaction
 
 MODELS = ('deepseek-flash', 'deepseek-v4-pro')
 EFFORTS = ('auto', 'low', 'high', 'max')
-PURPOSES = ('foreground', 'compaction', 'title', 'memory', 'test')
+PURPOSES = ('foreground', 'compaction', 'title', 'memory', 'test', 'review')
 CONTEXT_WINDOW = 1048576
 MODEL_OUTPUT_WINDOW = 393216
 

@@ -598,6 +598,7 @@ button.materialLink::after {
 .drawerLayer.closing .drawer, :is(.newsDialog, dialog.drawer).closing { transform: translateX(100%); transition-duration: var(--motion-exit); }
 @starting-style { .drawerLayer, :is(.newsDialog, dialog.drawer)[open]::backdrop { opacity: 0; } .drawer, :is(.newsDialog, dialog.drawer)[open] { transform: translateX(100%); } }
 dialog.drawer:not([open]) { display: none; }
+dialog.drawer[data-still]:not(#_), dialog.drawer[data-still]:not(#_)::backdrop { transition: none; }
 .drawerHeader { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 68px; padding: var(--space-3_5) var(--space-4); border-bottom: 1px solid rgb(var(--c-outline-variant)); }
 .drawerHeader > div:first-child { min-width: 0; }
 .drawerHeader span { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }

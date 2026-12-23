@@ -20,7 +20,7 @@ import {DiscardChangesDialog} from '../components/Interaction';
 import './airesults.css';
 import {getAir,periodLabel,setRecommended,type Case,type Stage} from './airesultsData';
 export type {Case,Stage};
-export type Page='overview'|'cases'|'submit'|'manage';
+export type Page='overview'|'cases'|'submit'|'manage'|'review';
 export type Role='员工'|'评审人';
 export const STAGE_META:Record<Stage,{cls:string;pill:string;cur:number}>={'提报中':{cls:'stage-collect',pill:'air-status--warn',cur:0},'即将截止':{cls:'stage-urgent',pill:'air-status--urgent',cur:0},'评审中':{cls:'stage-review',pill:'air-status--review',cur:1},'已公布':{cls:'stage-done',pill:'air-status--ok',cur:2},'共享会':{cls:'stage-share',pill:'air-status--share',cur:3}};
 export const tierOrder=['一档','二档','三档'];

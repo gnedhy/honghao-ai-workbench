@@ -571,6 +571,7 @@
   .air-honor__info strong { font: var(--type-title-md); }
 }
 .air-panel__link { white-space: nowrap; flex: none; }
+.air-panel__links { display: inline-flex; flex: none; gap: var(--space-4); }
 
 /* ===== v8：照采购／研发排行的计时翻页 ===== */
 .air-timer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-md); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
@@ -1730,6 +1731,8 @@ dialog.air-drawer > header:first-of-type + div { scrollbar-width: thin; scrollba
   .air-detail--cards > :nth-child(4) { animation-delay: 90ms; }
   .air-detail--cards > :nth-child(5) { animation-delay: 120ms; }
   .air-detail--cards > :nth-child(n+6) { animation-delay: 150ms; }
+  /* 详情和编辑原位互换：内容已经在眼前，不再重新浮现 */
+  .air-swap .air-detail--cards > :not(.rv-glow, .rv-covers) { animation: none; }
   /* 迁移场景切换：右列交叉淡入，底色过渡 */
   .air-migrate__table td:last-child { transition: background-color var(--motion-fast) var(--ease-out); }
   .air-migrate__val { animation: air-fade var(--motion-fast) var(--ease-out); }

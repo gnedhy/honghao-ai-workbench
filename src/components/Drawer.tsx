@@ -7,7 +7,7 @@ import { useSheetDrag, useSheetMode } from "./sheet";
 import styles from "./WorkbenchSurface.module.css";
 import "./DrawerPanel.css";
 
-export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情", panel = false, mobileSheet = true }: {
+export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情", panel = false, mobileSheet = true, still }: {
   expandable?: boolean; title: string; label?: string; titleAction?: ReactNode; children: ReactNode | ((requestClose: () => void) => ReactNode);
   onClose: () => void; onBack?: () => void; restoreFocus?: () => HTMLElement | null; backLabel?: string; beforeClose?: () => boolean | Promise<boolean>; busy?: boolean;
   className?: string; bodyClassName?: string; closeLabel?: string; closeIcon?: string;
@@ -15,12 +15,15 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   panel?: boolean;
   /** 手机宽度下以底部面板呈现（默认）。全屏预览、自带布局的编辑器传 false。 */
   mobileSheet?: boolean;
+  /** 同一个位置换内容（如详情切到编辑）：enter 打开时不滑入，both 关闭时也直接换走。 */
+  still?: "enter" | "both";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previousFocus = useRef(document.activeElement as HTMLElement | null);
   const restore = useRef(restoreFocus);
   restore.current = restoreFocus;
   const checking = useRef(false);
+  const appear = useRef(still); // 只看打开那一刻
   const exitAction = useRef(onClose);
   // 宽屏时侧栏与「会话详情」一样停靠在右侧、与内容并排，不遮挡会话；窄屏仍以遮罩方式覆盖。
   const [docked] = useState(() => panel && window.matchMedia("(min-width: 1180px)").matches);
@@ -33,6 +36,12 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
     if (docked) {
       element?.show();
       if (shell) { shell.dataset.sidePanels = String(Number(shell.dataset.sidePanels ?? 0) + 1); shell.classList.add("has-side-panel"); }
+    } else if (element && appear.current) {
+      element.dataset.still = "";
+      element.showModal();
+      // 先按不带过渡算一次样式，再放开，之后关闭和拖动照常有动画。
+      void getComputedStyle(element).transform; void getComputedStyle(element, "::backdrop").opacity;
+      delete element.dataset.still;
     } else element?.showModal();
     return () => {
       element?.close();
@@ -48,7 +57,7 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   const close = async (action = onClose) => {
     if (busy || checking.current || closing) return;
     checking.current = true;
-    try { if (!beforeClose || await beforeClose()) { if (expandable && document.fullscreenElement === dialog.current?.firstElementChild) await document.exitFullscreen(); exitAction.current = action; finishClose(); } }
+    try { if (!beforeClose || await beforeClose()) { if (expandable && document.fullscreenElement === dialog.current?.firstElementChild) await document.exitFullscreen(); if (still === "both") action(); else { exitAction.current = action; finishClose(); } } }
     finally { checking.current = false; }
   };
   const drag = useSheetDrag(() => dialog.current, () => void close());

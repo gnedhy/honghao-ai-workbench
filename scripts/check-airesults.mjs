@@ -149,12 +149,16 @@ try {
     await sidebarPage(page, '我的提报').waitFor();
     await sidebarPage(page, '案例库').waitFor();
     assert.equal(await sidebarPage(page, '提报管理').count(), 0);
+    assert.equal(await sidebarPage(page, '成果评审').count(), 0);
     // 换成评审人再进一次：多出「提报管理」。
     const login = await page.context().request.post(new URL('/api/login', api).href, { data: { username: 'air-reviewer', password: process.env.AIR_TEST_PASSWORD } });
     assert.equal(login.status(), 200); assert.equal((await login.json()).scope_levels.airesults, 3);
     await page.reload();
     await sidebarPage(page, '我的提报').waitFor();
     await sidebarPage(page, '提报管理').waitFor();
+    // 成果评审：还在征集时说明什么时候可以开始。
+    await sidebarPage(page, '成果评审').click();
+    await page.getByText('现在没有要评审的期次', { exact: true }).waitFor();
   });
 
   await run('cases-link-lands-on-case-library', 'air-member', async ({ page, writes }) => {

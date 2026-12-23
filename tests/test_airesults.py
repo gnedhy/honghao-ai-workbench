@@ -471,7 +471,7 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert admin.post(test, json={"kind": "nudge"}).status_code == 200
         assert fake.sent[-1] == ("deng", "还剩 10 天") and fake.cards[-1]["title"] == "【测试】12 月期还在征集"
         assert admin.post(test, json={"kind": "publish", "title": "结果 {期次}", "text": "看看"}).status_code == 200
-        assert (fake.cards[-1]["title"], fake.cards[-1]["url"], fake.cards[-1]["btntxt"]) == ("【测试】结果 12 月期", "http://testserver/", "查看")
+        assert (fake.cards[-1]["title"], fake.cards[-1]["url"], fake.cards[-1]["btntxt"]) == ("【测试】结果 12 月期", "http://testserver/?go=ai-results-awards", "查看")
         assert admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["publish"] is None
         assert any(row["action"] == "airesults.notice.tested" for row in admin.get("/api/admin/audit-events").json())
 
@@ -534,6 +534,7 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert admin.patch(period_url, json={"notices": publish_scope}).json()["notices"]["publish"]["scope"]["userids"] == ["li", "zhang"]
         with postgres.transaction(settings.database_url, write=True) as db:
             db.execute("INSERT INTO airesults_results (submission_id,main_kind,updated_at) VALUES (%s,'skill','x')", (short["id"],))
+            db.execute("UPDATE airesults_periods SET locked_at='x' WHERE id='2026-12'")
         assert admin.post(f"{BASE}/periods/2026-12/publish").json()["stage"] == "published"
         assert len(fake.sent) == sent_count + 2 and sorted(fake.sent[-1][0].split("|")) == ["li", "zhang"] and fake.cards[-1]["title"] == "AI成果共享 · 12 月期评审结果已发布"
         assert admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["publish"] == "2026-12-20T16:00:00+00:00"
