@@ -14,6 +14,7 @@ test('reply preview never goes blank when there is something to show', () => {
   assert.equal(replyPreview('我来帮你看一下。'), '我来帮你看一下。');
   assert.equal(replyPreview('```visual ocean\nroot = Text("x")\n```'), '以图表回复');
   assert.equal(replyPreview('| 客户 | 数量 |\n|---|---|\n| 甲 | 1 |'), '');
+  assert.equal(replyPreview('```visual ocean\nroot = Card([next])\nnext = FollowUpBlock([FollowUpItem("缩短")])\n```'), '');
   assert.equal(replyPreview(''), '');
   assert.ok(replyPreview('很长的结论'.repeat(200)).length <= 120);
 });

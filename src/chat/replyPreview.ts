@@ -1,4 +1,4 @@
-import {segments} from './visualBlocks.ts';
+import {onlyFollowUps,segments} from './visualBlocks.ts';
 
 const LIMIT=120;
 const opener=/^(?:好的|好呀|好|当然可以|当然|没问题|可以|收到|明白了?|你好|您好)[，,。！!～~、]\s*/;
@@ -29,6 +29,6 @@ export function replyPreview(content:string):string{
     if(out.length>=LIMIT)break;
     out+=(out&&!/[。！？；，、：.!?;,:]$/.test(out)?'；':'')+line;
   }
-  if(!out&&parts.some(part=>part.kind==='visual'))return '以图表回复';
+  if(!out&&parts.some(part=>part.kind==='visual'&&!onlyFollowUps(part.source)))return '以图表回复';
   return out.slice(0,LIMIT);
 }
