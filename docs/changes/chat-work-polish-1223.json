@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天和工作模式的一组改进：过程步骤合并、缺信息时用表单补全、计划确认卡与文档预览、按用户要求记住习惯并可撤销、用户消息的时间、复制、修改和分叉、工作模式可视化回复、任务提醒数字。",
+  "modules": [
+    "chat",
+    "tasks",
+    "airesults"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/database.py",
+    "api/main.py",
+    "api/personalization.py",
+    "api/reply_visuals.py",
+    "src/App.tsx",
+    "src/api.ts",
+    "src/chat/ExecutionQuestion.tsx",
+    "src/chat/MemoryUpdates.tsx",
+    "src/chat/MessageBody.tsx",
+    "src/chat/MessageEdit.tsx",
+    "src/chat/PlanCard.tsx",
+    "src/chat/PlanConfirm.tsx",
+    "src/chat/ProjectDrawer.tsx",
+    "src/chat/ReplyVisual.css",
+    "src/chat/RunActivity.tsx",
+    "src/chat/Steady.tsx",
+    "src/chat/UserMessage.tsx",
+    "src/chat/WorkInspector.tsx",
+    "src/chat/onDemand.ts",
+    "src/chat/onDemandParts.ts",
+    "src/chat/plans.ts",
+    "src/chat/runSteps.ts",
+    "src/chat/useChatWorkspace.ts",
+    "src/chat/useConversationExecution.ts",
+    "src/chat/useMessageDraft.ts",
+    "src/chat/workspaceFiles.css",
+    "src/components/Drawer.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/TopBar.tsx",
+    "src/personalization/Personalization.css",
+    "src/personalization/Personalization.tsx",
+    "src/screens/AutomationScreen.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/screens/KnowledgeScreen.tsx",
+    "src/screens/TaskBoardScreen.tsx",
+    "src/styles.css",
+    "src/taskPresentation.ts",
+    "src/tasks/BoardColumn.tsx",
+    "src/tasks/TaskDetails.tsx",
+    "src/tasks/TaskPanelRows.tsx",
+    "src/tasks/taskFilters.ts",
+    "src/types.ts",
+    "src/workbenches/airesults.css"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/screens/TaskBoardScreen.tsx",
+    "src/personalization/Personalization.tsx",
+    "api/main.py"
+  ],
+  "permissions": "不新增权限。修改、分叉和撤销记忆只对本人的会话和记忆有效，沿用聊天、工作和资料权限校验。",
+  "data": "不改数据库结构。用户要求记住的内容按 Harness 约定写入本人记忆目录，一条一个文件；修改提问会替换原内容，并删除它后面的旧回复，用量记录保留。",
+  "lifecycle": "新运行立即生效；记住的内容从下一次会话开始使用。",
+  "exits": "表单可以跳过；计划可以继续完善；记忆可以逐条撤销；修改可以取消，没能开始执行时，原提问和原回复都保留。",
+  "compatibility": "无迁移，已有会话和记忆照常显示。工作消息只提供时间和复制。",
+  "recovery": "回滚上一版前后端即可；已写入的记忆文件仍是 Harness 的原生格式。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime.py::test_edit_replaces_the_last_question_and_its_reply",
+      "tests/test_ai_runtime.py::test_refused_start_keeps_the_question_and_reply",
+      "tests/test_ai_runtime.py::test_branch_from_a_question_copies_only_what_came_before_it",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      },
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-mobile",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

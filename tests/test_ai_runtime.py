@@ -703,7 +703,7 @@ def test_model_proxy_rejects_strangers_and_limits_actual_requests(controlled, mo
         assert run['proxy_failure'] is None
         assert len(checks)==2,'Empty SSE separators repeated the database authorization lookup'
         assert checks[0] is checks[1] and checks[0] is not None
-        assert sent[0]['tools'] == [{'type':'function','name':'exec_command'}] and sent[0]['tool_choice'] == 'auto'
+        assert sent[0]['tools'] == [{'type':'function','name':'exec_command'}, runtime.QUESTION_TOOL] and sent[0]['tool_choice'] == 'auto'
         assert sent[0]['reasoning'] == {'effort':'high'}
         assert 'model requests remain' not in json.dumps(sent[0])
         assert 'PRIVATE_' not in json.dumps(sent[0]) and 'previous_response_id' not in sent[0]
@@ -1088,7 +1088,7 @@ def test_chat_proxy_preserves_business_roundtrip_but_rejects_other_tools(control
     try:
         user={'role':'user','content':'CF007B price'}
         assert request([user])==200
-        assert [tool['name'] for tool in sent[0]['tools']]==(['business_query','web_search'] if mode=='chat' else ['business_query','exec_command','web_search'])
+        assert [tool['name'] for tool in sent[0]['tools']]==(['business_query','web_search'] if mode=='chat' else ['business_query','exec_command','web_search','request_user_input'])
         schema=sent[0]['tools'][0]['parameters']['properties']
         assert schema['scope']['enum'] == ['airesults']
         assert {'cases','case','overview','mine'} <= set(schema['resource']['enum'])
@@ -1247,6 +1247,40 @@ def test_chat_answer_is_passed_through_as_the_model_wrote_it(controlled, monkeyp
         server.shutdown(); server.server_close()
 
 
+@pytest.mark.parametrize('execution,drawn', [('default', True), ('goal', True), ('plan', False)])
+def test_work_replies_are_told_to_draw_except_when_planning(controlled, monkeypatch, execution, drawn):
+    settings, client, users, config = controlled
+    monkeypatch.setattr(runtime.CodexRuntime, '_execute', lambda *args: None)
+    run = client.post(endpoint(submit(client, mode='work', content='示例部门业绩如何')), json={}).json()
+    with runtime.connect(settings.database_url) as db:
+        choice = db.execute('SELECT model_config_snapshot FROM task_runs WHERE id=%s', (run['id'],)).fetchone()[0]
+    run.update(owner_id=users[0]['id'], proxy_failure=None, model_config_snapshot={**choice, 'effort': 'high'})
+    config.update(file_work=True, execution_mode=execution, effort='high')
+    sent = []
+    class Provider:
+        sock = None
+        def __init__(self, *args, **kwargs): pass
+        def connect(self): pass
+        def close(self): pass
+        def request(self, method, path, body, headers): sent.append(json.loads(body))
+        def getresponse(self):
+            done = {'type': 'response.completed', 'response': {'usage': {'input_tokens': 5, 'output_tokens': 5, 'total_tokens': 10}}}
+            stream = io.BytesIO(('data: ' + json.dumps(done) + '\n\n').encode()); stream.status = 200
+            return stream
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', Provider)
+    server = ORIGINAL_PROXY(runtime.CodexRuntime(settings), run, config, 'private-token', 'synthetic-key')
+    try:
+        with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
+            connection.request('POST', '/responses', json.dumps({'model': 'deepseek-flash', 'input': [{'role': 'user', 'content': '示例部门业绩如何'}], 'tools': []}),
+                               {'Authorization': 'Bearer private-token'})
+            connection.getresponse().read()
+        assert (runtime.VISUAL_INSTRUCTIONS + '\n' + runtime.WORK_VISUAL_INSTRUCTIONS in sent[0]['instructions']) is drawn
+        assert runtime.WORK_ASK_INSTRUCTIONS in sent[0]['instructions']
+        assert [tool['name'] for tool in sent[0]['tools']] == ['request_user_input']
+    finally:
+        server.shutdown(); server.server_close()
+
+
 def _messages(client, conversation):
     return client.get(f'/api/conversations/{conversation}/messages').json()
 
@@ -1316,7 +1350,6 @@ def test_branch_copies_history_into_a_new_conversation_and_forks_the_native_thre
     login(client, 'bob')
     assert client.post(f'/api/conversations/{conversation}/messages/{source[1]["id"]}/branch', json={}).status_code == 404
     login(client, 'alice')
-    assert client.post(f'/api/conversations/{conversation}/messages/{source[0]["id"]}/branch', json={}).status_code == 404
     created = client.post(f'/api/conversations/{conversation}/messages/{source[1]["id"]}/branch', json={})
     assert created.status_code == 200
     branch = created.json()
@@ -1336,3 +1369,80 @@ def test_branch_copies_history_into_a_new_conversation_and_forks_the_native_thre
         {'method':'thread/fork', 'threadId':'synthetic-thread', 'lastTurnId':'turn-1', 'excludeTurns':True,
          **{key: value for key, value in _native_calls(config)[-1].items() if key in ('cwd', 'model', 'modelProvider')}}]
     assert len(_messages(client, branch['id'])) == 4 and _messages(client, conversation) == source
+
+
+def test_edit_replaces_the_last_question_and_its_reply(controlled):
+    settings, client, _, config = controlled
+    first = submit(client, mode='chat', content='第一问')
+    conversation = first['conversation']['id']
+    client.post(endpoint(first), json={})
+    ended(client, endpoint(first))
+    second = client.post(f'/api/conversations/{conversation}/submissions', json={'mode':'chat', 'content':'第二问', 'submission_key':str(uuid4())}).json()
+    client.post(endpoint(second), json={})
+    previous = ended(client, endpoint(second))
+    before = _messages(client, conversation)
+    path = lambda row: f'/api/conversations/{conversation}/messages/{row["id"]}/edit'
+    assert client.post(path(before[0]), json={'content':'改早的'}).status_code == 409
+    assert client.post(path(before[3]), json={'content':'改回复'}).status_code == 404
+    assert client.post(path(before[2]), json={'content':'  '}).status_code == 422
+    login(client, 'bob')
+    assert client.post(path(before[2]), json={'content':'别人改'}).status_code == 404
+    login(client, 'alice')
+    assert _messages(client, conversation) == before
+    started = client.post(path(before[2]), json={'content':'改过的第二问'})
+    assert started.status_code == 200
+    done = ended(client, endpoint(second))
+    assert done['status'] == 'completed' and done['id'] == started.json()['id'] != previous['id']
+    after = _messages(client, conversation)
+    assert after[:2] == before[:2] and len(after) == 4
+    assert after[2]['id'] == before[2]['id'] and after[2]['content'] == '改过的第二问'
+    assert after[3]['id'] != before[3]['id'] and after[3]['run_id'] == done['id']
+    assert [call['method'] for call in _native_calls(config) if call['method'] == 'thread/revert'] == ['thread/revert']
+
+
+def test_branch_from_a_question_copies_only_what_came_before_it(controlled):
+    _, client, _, config = controlled
+    first = submit(client, mode='chat', content='第一问')
+    conversation = first['conversation']['id']
+    client.post(endpoint(first), json={})
+    ended(client, endpoint(first))
+    second = client.post(f'/api/conversations/{conversation}/submissions', json={'mode':'chat', 'content':'第二问', 'submission_key':str(uuid4())}).json()
+    client.post(endpoint(second), json={})
+    ended(client, endpoint(second))
+    source = _messages(client, conversation)
+    empty = client.post(f'/api/conversations/{conversation}/messages/{source[0]["id"]}/branch', json={})
+    assert empty.status_code == 200 and _messages(client, empty.json()['id']) == []
+    created = client.post(f'/api/conversations/{conversation}/messages/{source[2]["id"]}/branch', json={}).json()
+    assert [row['content'] for row in _messages(client, created['id'])] == [row['content'] for row in source[:2]]
+    for target in (created, empty.json()):
+        follow = client.post(f'/api/conversations/{target["id"]}/submissions', json={'mode':'chat', 'content':'换个问法', 'submission_key':str(uuid4())})
+        path = endpoint(follow.json())
+        client.post(path, json={})
+        assert ended(client, path)['status'] == 'completed'
+    assert [call['lastTurnId'] for call in _native_calls(config) if call['method'] == 'thread/fork'] == ['turn-1']
+    assert _messages(client, conversation) == source
+
+
+@pytest.mark.parametrize('action', ('edit', 'regenerate'))
+def test_refused_start_keeps_the_question_and_reply(controlled, monkeypatch, action):
+    _, client, _, config = controlled
+    first = submit(client, mode='chat', content='第一问')
+    conversation = first['conversation']['id']
+    client.post(endpoint(first), json={})
+    ended(client, endpoint(first))
+    before = _messages(client, conversation)
+    target = f'/api/conversations/{conversation}/messages/{before[0 if action == "edit" else 1]["id"]}/{action}'
+    body = {'content':'改过的第一问'} if action == 'edit' else {}
+    from api.ai_control import AIControlStore
+    from api.database import WorkspaceConflictError
+    def refuse(*args, **kwargs):
+        raise WorkspaceConflictError('Not available')
+    with monkeypatch.context() as patch:
+        patch.setattr(AIControlStore, 'selection', refuse)
+        assert client.post(target, json=body).status_code == 409
+    assert _messages(client, conversation) == before
+    assert client.post(target, json=body).status_code == 200
+    assert ended(client, endpoint(first))['status'] == 'completed'
+    after = _messages(client, conversation)
+    assert len(after) == 2 and after[1]['id'] != before[1]['id']
+    assert after[0]['content'] == body.get('content', '第一问')

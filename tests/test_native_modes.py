@@ -49,13 +49,53 @@ def test_plan_question_restores_and_answers_once(controlled, selected):
     assert [e['kind'] for e in plan_rows]==['message','message','tool','message']
     assert plan_rows[2]['detail']=='python3 -c "print(71*29)"\n\n2059'
     assert '需要先了解你的偏好' not in result['output']
-    assert [e['text'] for e in result['progress'] if e['kind']=='status']==['等待你补充信息','已收到回答，继续处理']
+    assert [e['text'] for e in result['progress'] if e['kind']=='status']==['等待你补充信息','已补充信息']
     assert client.get(path).json()['progress']==result['progress']
+    # 计划写好但没执行：任务不是「待验收」，也不能验收
+    task=client.get('/api/tasks/'+value['task']['id']).json()
+    assert task['status']=='review' and task['plan_ready'] is True
+    assert next(t for t in client.get('/api/tasks').json() if t['id']==task['id'])['plan_ready'] is True
+    accept={'revision':task['revision'],'run_id':run['id']}
+    assert client.post(f'/api/tasks/{task["id"]}/acceptance',json=accept).status_code==409
     home=next(config['runtime_root'].parent.rglob('config.toml'))
     permissions=tomllib.loads(home.read_text())['permissions']['honghao']['filesystem']
     assert all(access!='write' for access in permissions.values())
     messages=client.get(f'/api/conversations/{run["conversation_id"]}/messages').json()
-    assert messages[0]['execution_mode']=='plan'
+    assert messages[0]['execution_mode']=='plan' and messages[0]['plan'] is None
+    reply=next(m for m in messages if m['role']=='assistant')
+    assert reply['plan']==result['plan'] and reply['content'].endswith(reply['plan'])
+    plan_path=f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/plan'
+    saved=client.get(plan_path)
+    assert saved.text==result['plan'] and saved.headers['content-type'].startswith('text/markdown') and 'attachment' in saved.headers['content-disposition']
+    assert client.get(plan_path+'?actor=00000000-0000-0000-0000-000000000000').status_code==403
+    login(client,'bob')
+    assert client.get(plan_path).status_code==404
+    login(client,'alice')
+
+
+@pytest.mark.parametrize('execution', ['default', 'goal'])
+def test_work_waits_for_missing_information_in_every_mode(controlled, execution):
+    _, client, _, config = controlled
+    value = submit(client, content='H06_ASK', execution_mode=execution)
+    path = endpoint(value)
+    assert client.post(path, json={}).status_code == 200
+    until = time.monotonic()+10
+    while time.monotonic() < until:
+        run = client.get(path).json()
+        if run.get('question') or run['status'] not in ('queued', 'running'): break
+        time.sleep(.03)
+    assert run['status'] == 'waiting', (run['stop_reason'], [e['text'] for e in run['progress']])
+    features = tomllib.loads(next(config['runtime_root'].parent.rglob('config.toml')).read_text())['features']
+    assert features['default_mode_request_user_input'] is True
+    answer = {'question_id': run['question']['id'], 'answers': {'format': ['表格'], 'detail': []}}
+    assert client.post(f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/answer', json=answer).is_success
+    run = ended(client, path)
+    assert run['status'] == 'completed' and run['question'] is None
+    answered = next(e for e in run['progress'] if e['text'] == '已补充信息')
+    assert answered['detail'] == '使用哪种格式？ 表格（便于核对）\n需要多详细？ 由 AI 判断'
+    assert [(a['value'], a['note'], a['skipped']) for a in answered['answers']] == [('表格', '便于核对', False), ('由 AI 判断', '', True)]
+    if execution == 'goal':
+        assert run['goal'] == {'objective': 'H06_ASK\n\n已确认的信息：\n' + answered['detail'], 'status': 'complete'}
 
 
 def test_modes_are_frozen_and_work_only(controlled):
@@ -95,7 +135,7 @@ def test_mode_tool_boundaries():
     assert 'apply_patch' not in runtime._mode_tools({'file_work':True,'execution_mode':'plan'})
     assert 'request_user_input' in runtime._mode_tools({'file_work':True,'execution_mode':'plan'})
     assert 'update_goal' in runtime._mode_tools({'file_work':True,'execution_mode':'goal'})
-    assert runtime._mode_tools({'file_work':True})==runtime.FILE_TOOLS
+    assert runtime._mode_tools({'file_work':True})==(*runtime.FILE_TOOLS,'request_user_input')
     assert runtime._mode_tools({})==()
 
 

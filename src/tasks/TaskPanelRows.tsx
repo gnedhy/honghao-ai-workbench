@@ -2,12 +2,12 @@ import {CheckCircle2,Circle,CircleAlert,CirclePause,CircleX,ClipboardCheck,Folde
 import type {TaskRun} from '../api';
 import type {TaskItem,TaskStatus} from '../types';
 import {EmptyState} from '../components/WorkbenchLayout';
-import {taskDate,taskStatusLabel,taskTitle} from '../taskPresentation';
+import {taskDate,taskLabel,taskStatusLabel,taskTitle} from '../taskPresentation';
 
 const statusIcons={created:Circle,queued:Circle,running:LoaderCircle,waiting:CirclePause,blocked:CircleAlert,failed:CircleX,stopped:CirclePause,review:ClipboardCheck,completed:CheckCircle2};
-function Status({status,run=false}:{status:TaskStatus;run?:boolean}) {
+function Status({status,label,run=false}:{status:TaskStatus;label?:string;run?:boolean}) {
   const Icon=statusIcons[status];
-  return <span className={`task-status task-status--${status}`}><Icon className={status==='running'?'run-activity__spinner':undefined} size={14} strokeWidth={1.75} aria-hidden="true"/>{run&&status==='completed'?'运行成功':taskStatusLabel(status)}</span>;
+  return <span className={`task-status task-status--${status}`}><Icon className={status==='running'?'run-activity__spinner':undefined} size={14} strokeWidth={1.75} aria-hidden="true"/>{label??(run&&status==='completed'?'运行成功':taskStatusLabel(status))}</span>;
 }
 function TableHead({labels}:{labels:string[]}) {
   return <><colgroup>{labels.map(label=><col key={label}/>)}</colgroup><thead><tr>{labels.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead></>;
@@ -25,7 +25,7 @@ export function TaskListRows({tasks,ownerId,project,conversation,selectedId,empt
     <table className="task-table task-list-table" aria-label="任务列表"><TableHead labels={['任务','状态','项目','来源会话','创建时间']}/>
       <tbody>{tasks.map(task=><tr key={task.id} className={selectedId===task.id?'is-active':undefined}>
         <td><button className="ai-task-open task-row-title" type="button" title={task.title??task.objective} aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onInspect(task)}>{taskTitle(task)}</button><small title={task.objective}>{task.owner_id!==ownerId?'历史只读':task.needs_input?'需要补充信息':task.progress_label??task.objective}</small></td>
-        <td><Status status={task.status}/></td><td><span className="ui-meta-tag task-row-project" data-empty={!task.project_id||undefined} title={project(task.project_id)}><Folder size={14} strokeWidth={1.75} aria-hidden="true"/><span>{project(task.project_id)}</span></span></td>
+        <td><Status status={task.status} label={taskLabel(task)}/></td><td><span className="ui-meta-tag task-row-project" data-empty={!task.project_id||undefined} title={project(task.project_id)}><Folder size={14} strokeWidth={1.75} aria-hidden="true"/><span>{project(task.project_id)}</span></span></td>
         <td><button className="ai-task-open task-row-truncate" type="button" title={conversation(task)} disabled={!chatEnabled||task.owner_id!==ownerId} onClick={()=>onOpenConversation(task)}>{conversation(task)}</button></td><td><time dateTime={task.created_at}>{taskDate(task.created_at)}</time></td>
       </tr>)}</tbody>
     </table>

@@ -1,3 +1,4 @@
+import {taskReminder} from './tasks/taskFilters';
 import {useStaticJson} from './useStaticJson';
 import {ModuleAccess,lockedModules,mcpScopes,moduleAccess,workbenchAllowed} from './moduleAccess';
 import {pollVisible} from './pollVisible';
@@ -379,7 +380,9 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const toggleContext = () => { if (contextOpen) void closeContext(); else {openContext();setContextFocus(n=>n+1);} };
 
   const runtimeEnvironment = serviceConnection.state === "online" ? serviceConnection.health.environment : null;
+  const reminder=enabledModules.tasks&&workspace.tasksAvailable?taskReminder(tasks,currentUser.id):null;
   const screenChrome = {
+    taskReminder: reminder,
     contextOpen,
     onOpenNavigation: openNavigation,
     onToggleContext: toggleContext,
@@ -388,7 +391,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   };
 
   const openConversation=(id:string,taskId?:string,fromProject=false)=>{showSection('chat',inConversation);setConversationView('existing');setSelectedConversationId(id);setProjectSelectionId(fromProject?id:null);setSelectedTaskId(taskId??null);setConversationMode(taskId||conversations.find(row=>row.id===id)?.mode==='work'?'工作':'聊天');};
-  const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode(projectId&&enabledModules.tasks&&workspace.tasksAvailable?'工作':'聊天');};
+  const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode('聊天');};
   const openTask=(task:TaskItem)=>openConversation(task.conversation_id,task.id);
   const changeConversation=async(row:Conversation,changes:ConversationUpdate)=>{
     if(changes.project_id!==undefined&&row.id===selectedConversationId){
@@ -438,6 +441,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   return (
     <ModuleAccess.Provider value={enabledModules}><LibraryNav.Provider value={libraryNav}><div className={contextLayoutOpen && !skillsOpen && !fileLibraryOpen ? "app-shell has-context" : "app-shell"}>
       <div style={{display:"contents"}} inert={assistant==='modal'}><Sidebar
+        taskReminder={reminder}
         currentUser={currentUser}
         activeSection={section}
         skillsOpen={skillsOpen} onSkillsOpen={async()=>{if(section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setSkillsOpen(true);}}
@@ -482,7 +486,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       {(moduleRegistryState === "loading" || moduleRegistryState === "error" && !moduleStatuses.length) && <main className="app-main">{moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取模块状态"/> : <PageState error className="workspace-detail-empty"><strong>模块状态不可用</strong><p>请重新加载页面后重试。</p><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></PageState>}</main>}
       {(moduleRegistryState === "error" && moduleStatuses.length > 0 || workbenchRegistryState === "error" && visibleWorkbenchStatuses.length > 0) && <PageState error className="app-registry-status" onRetry={() => setRegistryRetry(value => value + 1)}>状态刷新失败，当前保留上次确认的入口和未保存输入。</PageState>}
       {(moduleRegistryState === "ready" || moduleRegistryState === "error" && moduleStatuses.length > 0) && !MODULE_IDS.some(id => enabledModules[id]) && <main className="app-main"><EmptyState icon={ShieldCheck} className="workspace-detail-empty" title="暂无可用模块">请联系管理员确认访问范围。</EmptyState></main>}
-      {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div ref={assistantHost} onClick={event=>{if(assistant==='modal'&&event.target===event.currentTarget)closeAssistant();}} role={assistant==='modal'?'dialog':undefined} aria-modal={assistant==='modal'||undefined} aria-label={assistant==='modal'?'工作台问答':undefined} className={section==='workbench'?`workbench-chat-host is-${assistant}${assistant==='closed'?' is-'+resumeAssistant.current:''}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} onNewChat={afterLeave(()=>newConversation())} onOpenConversation={afterLeave((id:string)=>openConversation(id))} contextOpen={contextLayoutOpen} grantKey={permissions} admin={currentUser.is_system_admin}
+      {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div ref={assistantHost} onClick={event=>{if(assistant==='modal'&&event.target===event.currentTarget)closeAssistant();}} role={assistant==='modal'?'dialog':undefined} aria-modal={assistant==='modal'||undefined} aria-label={assistant==='modal'?'工作台问答':undefined} className={section==='workbench'?`workbench-chat-host is-${assistant}${assistant==='closed'?' is-'+resumeAssistant.current:''}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} onNewChat={afterLeave(()=>newConversation())} onOpenConversation={afterLeave((id:string,draft?:string)=>{if(draft)priorQuestions.set(id,{label:'',draft});openConversation(id);})} contextOpen={contextLayoutOpen} grantKey={permissions} admin={currentUser.is_system_admin}
         replyDraft={replyDraft?.access===permissions&&conversationView==='new'&&conversationMode==='工作'&&enabledModules.tasks?replyDraft:null}
         inspector={inConversation?{
           tab:workTab, target:contextOpen?workContent:null,

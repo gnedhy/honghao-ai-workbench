@@ -2,6 +2,7 @@
 from uuid import UUID, uuid4
 from pathlib import Path
 import os
+import re
 from datetime import UTC, datetime
 from hashlib import sha256
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -21,6 +22,10 @@ def native_memory_directory(owner):
     # Match native fresh-profile selection; never silently replace existing v1 memory.
     legacy = owner / 'memories'
     return legacy if legacy.exists() or legacy.is_symlink() else owner / 'memories_v2'
+
+
+# 用户明确要求记住的内容，按 Harness 的约定存成一条一个文件的小笔记，之后由原生整理并入汇总
+NOTE_ID = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-(note|forget)-[0-9a-f]{12}')
 
 
 def instruction_file(data_dir, relative, digest, actor_id, scope):
@@ -148,7 +153,8 @@ class PersonalizationStore:
         root = native_memory_directory(self.native_directory(actor_id))
         if root.is_symlink() or root.is_junction():
             raise WorkspaceConflictError('Native memory links are forbidden')
-        items = []
+        items = [{'id':note['id'],'content':note['text'],'revision':0,'updated_at':datetime.fromtimestamp(note['saved'],UTC).isoformat(),
+                  'source_conversation_id':None,'source_title':None} for note in reversed(self.notes(actor_id)) if note['kind'] == 'note']
         for name in ('memory_summary.md', 'MEMORY.md'):
             path = root / name
             if path.is_symlink() or path.is_junction():
@@ -169,6 +175,83 @@ class PersonalizationStore:
                 items.append({'id':name,'content':content,'revision':0,'updated_at':datetime.fromtimestamp(updated,UTC).isoformat(),
                               'source_conversation_id':None,'source_title':None})
         return {'items':items}
+
+    def _notes_directory(self, actor_id, *, create=False):
+        directory = native_memory_directory(self.native_directory(actor_id, create=create))
+        for part in (None, 'extensions', 'ad_hoc', 'notes'):
+            directory = directory / part if part else directory
+            if directory.is_symlink() or directory.is_junction():
+                raise WorkspaceConflictError('Native memory links are forbidden')
+            if create:
+                directory.mkdir(mode=0o700, exist_ok=True)
+        return directory
+
+    def _summary_time(self, actor_id):
+        path = native_memory_directory(self.native_directory(actor_id)) / 'memory_summary.md'
+        return path.stat().st_mtime if path.is_file() and not path.is_symlink() else 0
+
+    def notes(self, actor_id):
+        """用户要求记住的内容，从早到晚。每次对话都直接带上，不等原生整理。"""
+        directory = self._notes_directory(actor_id)
+        rows = []
+        for path in sorted(directory.glob('*.md')) if directory.is_dir() else ():
+            match = NOTE_ID.fullmatch(path.stem)
+            if not match or path.is_symlink() or not path.is_file():
+                continue
+            try:
+                text, saved = path.read_text(encoding='utf-8').strip(), path.stat().st_mtime
+            except (OSError, UnicodeError):
+                continue
+            rows.append({'id':path.stem, 'text':text, 'kind':match[1], 'saved':saved})
+        return rows
+
+    def note_lines(self, actor_id):
+        """带进对话的内容：仍有效的笔记；撤销说明只在汇总重新整理之前需要。"""
+        summary = self._summary_time(actor_id)
+        return [row for row in self.notes(actor_id) if row['kind'] == 'note' or row['saved'] >= summary]
+
+    def _write_note(self, actor_id, kind, text):
+        note = f"{datetime.now(UTC):%Y-%m-%dT%H-%M-%S}-{kind}-{uuid4().hex[:12]}"
+        path = self._notes_directory(actor_id, create=True) / (note + '.md')
+        with path.open('x', encoding='utf-8', newline='\n') as stream:
+            if os.name != 'nt': os.chmod(path, 0o600)
+            stream.write(text + '\n'); stream.flush(); os.fsync(stream.fileno())
+        return note
+
+    def add_note(self, actor_id, text, epoch, connection=None):
+        """写入一条笔记；记忆已关闭或已清除（代次变化）时不写，返回 None。"""
+        with transaction(self.url, write=True, connection=connection) as db:
+            row = self._settings(db, actor_id)
+            if not row['memory_enabled'] or row['memory_epoch'] != epoch:
+                return None
+            return self._write_note(actor_id, 'note', text)
+
+    def remove_note(self, actor_id, note, connection=None):
+        """撤销一条笔记，返回它的内容；已不存在时返回 None。"""
+        with transaction(self.url, write=True, connection=connection) as db:
+            self._settings(db, actor_id)
+            row = next((row for row in self.notes(actor_id) if row['id'] == note and row['kind'] == 'note'), None)
+            if row is None:
+                return None
+            if row['saved'] < self._summary_time(actor_id):
+                # 可能已并入汇总：留一条撤销说明，让原生整理时一并去掉
+                self._write_note(actor_id, 'forget', '用户已撤销下面这条记忆，请从所有记忆文件中删除，不再采用：\n' + row['text'])
+            (self._notes_directory(actor_id) / (note + '.md')).unlink(missing_ok=True)
+            return row['text']
+
+    def clear_notes(self, actor_id):
+        directory = self._notes_directory(actor_id)
+        for row in self.notes(actor_id):
+            (directory / (row['id'] + '.md')).unlink(missing_ok=True)
+
+    def mark_notes(self, actor_id, rows):
+        """给每条记忆标明现在是否还在用。"""
+        if any(row.get('memories') for row in rows):
+            kept = {note['id'] for note in self.notes(actor_id)}
+            for row in rows:
+                for memory in row.get('memories') or []:
+                    memory['active'] = memory['id'] in kept
+        return rows
 
     def snapshot(self, *, actor_id, mode, project_id=None, connection=None):
         with transaction(self.url, write=True, connection=connection) as db:
@@ -230,5 +313,10 @@ def create_personalization_router(store,current_user,reset_memory):
     @router.delete('/api/personalization/memories',status_code=204)
     def clear(request:Request):
         reset_memory(current_user(request)['id'])
+        return Response(status_code=204)
+    @router.delete('/api/personalization/memories/{note_id}',status_code=204)
+    def forget(request:Request,note_id:str):
+        # 只有用户要求记住的内容能单条撤销，原生整理出的汇总文件不能单独删
+        if store.remove_note(current_user(request)['id'],note_id) is None: raise HTTPException(404,'这条记忆已不存在')
         return Response(status_code=204)
     return router

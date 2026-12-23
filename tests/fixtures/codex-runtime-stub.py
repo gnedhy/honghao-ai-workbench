@@ -45,6 +45,13 @@ def turn(thread, prompt):
             assert cancelled.wait(3)
         emit({'method':'turn/completed','params':{'threadId':thread,'turn':{'id':turn_id,'status':status}}})
         return
+    if prompt.startswith('H07_REMEMBER '):
+        emit({'id':997,'method':'item/tool/call','params':{'threadId':thread,'turnId':'turn-1','callId':'memory-1','tool':'remember','arguments':json.loads(prompt[13:])}})
+        assert business_ready.wait(10)
+    if prompt.startswith('H07_LOOKUP'):
+        command='cat '+os.path.join(os.environ['CODEX_HOME'],'memories_v2','MEMORY.md')
+        emit({'method':'item/started','params':{'threadId':thread,'turnId':'turn-1','item':{'type':'commandExecution','id':'look','command':command}}})
+        emit({'method':'item/completed','params':{'threadId':thread,'turnId':'turn-1','item':{'type':'commandExecution','id':'look','command':command,'aggregatedOutput':'','exitCode':0}}})
     if prompt.startswith('H08_BUSINESS'):
         emit({'id':997,'method':'item/tool/call','params':{'threadId':thread,'turnId':'turn-1','callId':'business-1','tool':'business_query','arguments':{'scope':'airesults','resource':'overview'}}})
         assert business_ready.wait(10)
@@ -63,8 +70,8 @@ def turn(thread, prompt):
         emit({'method':'item/completed','params':{'threadId':thread,'turnId':'turn-1','item':{'type':'commandExecution','id':'calc','command':'python3 -c "print(71*29)"','aggregatedOutput':'2059','exitCode':0}}})
     if prompt.startswith('H06_PLAN'):
         emit({'method':'item/agentMessage/delta','params':{'threadId':thread,'turnId':'turn-1','itemId':'legacy-progress','delta':'需要先了解你的偏好。'}})
-    if prompt.startswith('H06_PLAN'):
-        emit({'id':998,'method':'item/tool/requestUserInput','params':{'threadId':thread,'turnId':'turn-1','itemId':'q1','questions':[{'id':'format','header':'格式','question':'使用哪种格式？','options':[{'label':'表格','description':'便于核对'},{'label':'文字','description':'简要说明'}]}]+([{'id':'detail','header':'内容深度','question':'需要多详细？','options':[{'label':'简要结论','description':'只展示结果'},{'label':'详细步骤','description':'逐项核对'}]}] if prompt.startswith('H06_PLAN_TWO') else [])}})
+    if prompt.startswith(('H06_PLAN','H06_ASK')):
+        emit({'id':998,'method':'item/tool/requestUserInput','params':{'threadId':thread,'turnId':'turn-1','itemId':'q1','questions':[{'id':'format','header':'格式','question':'使用哪种格式？','options':[{'label':'表格','description':'便于核对'},{'label':'文字','description':'简要说明'}]}]+([{'id':'detail','header':'内容深度','question':'需要多详细？','options':[{'label':'简要结论','description':'只展示结果'},{'label':'详细步骤','description':'逐项核对'}]}] if prompt.startswith(('H06_PLAN_TWO','H06_ASK')) else [])}})
         while not answer_ready.wait(.05):
             if cancelled.is_set():break
     if prompt=='DSML':

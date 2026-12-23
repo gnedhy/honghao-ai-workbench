@@ -26,12 +26,12 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
   useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
   const leave=useUnsavedChanges(Boolean(value.trim())&&value!==initialValue||unknown||Boolean(files?.dirty),busy||Boolean(files?.busy),'放弃当前草稿？已接收的消息会保留。','workbench-before-leave');
   // direct：直接发送这段文字（例如点“接着问”），输入框里的草稿保持不动
-  const submit=async(onStored:(sent:Submission,unchanged:boolean)=>void,direct?:string)=>{
+  const submit=async(onStored:(sent:Submission,unchanged:boolean)=>void,direct?:string,mode=request.executionMode)=>{
     if(running.current||files?.busy||files?.pending||(!pending.current&&!(direct??value).trim())||(direct&&pending.current))return;
     running.current=true;setBusy(true);setError('');
     const target=binding;
     if(!pending.current){
-      pending.current={request:{...request,...(direct?{content:direct.trim(),fileIds:[],skillIds:[]}:{content:(expand?expand(value):value).trim()}),key:createClientId()},original:direct?null:value};
+      pending.current={request:{...request,executionMode:mode,...(direct?{content:direct.trim(),fileIds:[],skillIds:[]}:{content:(expand?expand(value):value).trim()}),key:createClientId()},original:direct?null:value};
       edited.current=Boolean(direct);
     }
     const {request:snapshot,original}=pending.current;

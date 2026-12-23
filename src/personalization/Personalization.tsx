@@ -1,6 +1,6 @@
 import {Suspense,useEffect,useRef,useState} from 'react';
 import {BookOpen,ChevronRight,FileText,Pencil,Trash2} from 'lucide-react';
-import {fetchPersonalization,updatePersonalization,fetchPersonalMemories,clearPersonalMemories,fetchProjectInstructions,updateProjectInstructions} from '../api';
+import {fetchPersonalization,updatePersonalization,fetchPersonalMemories,clearPersonalMemories,removePersonalMemory,fetchProjectInstructions,updateProjectInstructions} from '../api';
 import type {PersonalizationSettings,PersonalMemory,ProjectInstructions} from '../types';
 import {Drawer} from '../components/Drawer';
 import {DiscardChangesDialog,useUnsavedChanges} from '../components/Interaction';
@@ -56,7 +56,7 @@ export function PersonalizationSettingsPanel({ownerId,onBusy}:{ownerId:string;on
     {error&&<PageState error>{error}{!blocked&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>setReload(value=>value+1)}>重新读取</button>}</PageState>}
     {settings&&<><section><h3>记忆</h3><p className="personalization-help">保存信息供后续对话参考，不覆盖指令。</p><div className="personalization-card">
       <div className="personalization-row"><span className="module-setting-row__icon" aria-hidden="true"><BookOpen size={16}/></span><div><strong>启用个人记忆</strong><p>参考记忆，后台整理新信息。</p></div><Switch aria-label="启用个人记忆" aria-checked={settings.memory_enabled} disabled={busy||blocked} onClick={()=>void change(async()=>setSettings(await updatePersonalization({revision:settings.revision,memory_enabled:!settings.memory_enabled},ownerId)))} /></div>
-      <button className="personalization-row personalization-entry" type="button" disabled={busy||blocked} onClick={()=>setMemories(true)}><span className="module-setting-row__icon" aria-hidden="true"><BookOpen size={16}/></span><span><strong>查看记忆</strong><small>{settings.memory_count?'查看记忆摘要和详细内容':'暂无个人记忆 · 查看说明'}</small></span><ChevronRight size={16}/></button>
+      <button className="personalization-row personalization-entry" type="button" disabled={busy||blocked} onClick={()=>setMemories(true)}><span className="module-setting-row__icon" aria-hidden="true"><BookOpen size={16}/></span><span><strong>查看记忆</strong><small>{settings.memory_count?'查看或撤销记住的内容':'暂无个人记忆 · 查看说明'}</small></span><ChevronRight size={16}/></button>
       <div className="personalization-row"><span className="module-setting-row__icon" aria-hidden="true"><Trash2 size={16}/></span><div><strong>清除全部记忆</strong><p>清除已保存的记忆，保留历史会话。</p></div><button type="button" className="personalization-danger" disabled={busy||blocked||(!settings.memory_count&&!settings.legacy_memory_count)} onClick={()=>setClear(true)}>清除</button></div>
     </div>{!!settings.legacy_memory_count&&<p className="personalization-help">旧版记忆清除时一并删除。</p>}</section>
     <section><h3>自定义指令</h3><div className="personalization-card"><button className="personalization-row personalization-entry" type="button" disabled={busy||blocked} onClick={()=>setEditor(true)}><span className="module-setting-row__icon" aria-hidden="true"><FileText size={16}/></span><span><strong>个人指令 <small>AGENTS.md</small></strong><small>聊天和工作的默认指令</small></span><ChevronRight size={16}/></button></div><p className="personalization-help">保存后从下一轮生效。已设置专用指令的项目使用项目指令。</p></section>
@@ -70,12 +70,15 @@ export function PersonalizationSettingsPanel({ownerId,onBusy}:{ownerId:string;on
 function MemoryManager({ownerId,onClose}:{ownerId:string;onClose:()=>void}){
   const [items,setItems]=useState<PersonalMemory[]|null>(null);const [error,setError]=useState('');const [blocked,setBlocked]=useState(false);const [retry,setRetry]=useState(0);
   useEffect(()=>{const controller=new AbortController();void fetchPersonalMemories(controller.signal,ownerId).then(value=>{if(!controller.signal.aborted){setItems(value.items);setError('');}}).catch(reason=>{if(!controller.signal.aborted){setError(failureText(reason));setBlocked(denied(reason));}});return()=>controller.abort();},[retry,ownerId]);
+  const [busy,setBusy]=useState('');
+  const notes=items?.filter(row=>!row.id.endsWith('.md'))??[],files=items?.filter(row=>row.id.endsWith('.md'))??[];
+  const undo=async(id:string)=>{setBusy(id);setError('');try{await removePersonalMemory(id,ownerId);}catch(reason){if((reason as {status?:number}).status!==404){setError(failureText(reason));setBlocked(denied(reason));setBusy('');return;}}setItems(current=>current?.filter(row=>row.id!==id)??null);setBusy('');};
   return <Drawer title="个人记忆" className="personalization-editor personalization-instructions personalization-native-memory settings-dialog settings-dialog--admin" bodyClassName="personalization-editor__body" mobileSheet={false} onClose={onClose}>{requestClose=><>
     <div className="personalization-editor__content">
       {error&&<PageState error>{error}{!blocked&&<button type="button" className="secondary-button" onClick={()=>setRetry(value=>value+1)}>重新读取</button>}</PageState>}
       {!items&&!error&&<WorkbenchLoading local skeleton="text" title="正在读取个人记忆…"/>}
-      {items?.length===0&&<EmptyState icon={BookOpen} className="task-rows-empty personalization-memory-empty" title="暂无个人记忆">后续对话会尝试整理闲置会话。</EmptyState>}
-      {!!items?.length&&<div className="personalization-reader personalization-markdown" role="region" aria-label="个人记忆内容" tabIndex={0}><Suspense fallback={<WorkbenchLoading local title="正在准备预览…"/>}>{items.map(row=><section key={row.id}><h3>{row.id==='memory_summary.md'?'记忆摘要':'详细记忆'}</h3><p className="personalization-help">更新于 {dateText(row.updated_at)}</p><MessageBody content={row.content}/></section>)}</Suspense></div>}
+      {items?.length===0&&<EmptyState icon={BookOpen} className="task-rows-empty personalization-memory-empty" title="暂无个人记忆">对 AI 说“记住”，或等后台整理闲置会话。</EmptyState>}
+      {!!items?.length&&<div className="personalization-reader personalization-markdown" role="region" aria-label="个人记忆内容" tabIndex={0}>{notes.length>0&&<section><h3>你要求记住的</h3><ul className="personalization-notes">{notes.map(row=><li key={row.id}><span>{row.content}<small>{dateText(row.updated_at)}</small></span><button type="button" className="secondary-button" disabled={Boolean(busy)||blocked} onClick={()=>void undo(row.id)}>{busy===row.id?'正在撤销…':'撤销'}</button></li>)}</ul></section>}<Suspense fallback={<WorkbenchLoading local title="正在准备预览…"/>}>{files.map(row=><section key={row.id}><h3>{row.id==='memory_summary.md'?'记忆摘要':'详细记忆'}</h3><p className="personalization-help">更新于 {dateText(row.updated_at)}</p><MessageBody content={row.content}/></section>)}</Suspense></div>}
     </div>
     <div className="personalization-editor__dock"><footer className="personalization-editor__footer"><span/><button type="button" className="secondary-button" onClick={requestClose}>返回</button></footer></div>
   </>}</Drawer>;
