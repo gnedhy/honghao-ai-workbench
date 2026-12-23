@@ -2,25 +2,30 @@
 // 图形颜色跟着 LOGO 原图走，深浅色主题下都一样，所以写在这里而不是设计变量里。
 import mark from '../../design-system/assets/ai-xiaozu-mark.svg?raw';
 
+/** 图形只来自仓库里的 LOGO 和下面算出来的坐标，直接生成节点，不往页面里插 HTML。 */
+const parse=(text:string)=>document.importNode(new DOMParser().parseFromString(text,'image/svg+xml').documentElement,true);
+const fill=(...draw:string[])=>(host:Element|null)=>{host?.replaceChildren(...draw.map(parse));};
+
 /** 原图按层拆成三份：底板、实心积木、透明积木。颜色不变，只把落在深色底上的重阴影去掉。 */
-export const LOGO=(()=>{
- if(typeof DOMParser==='undefined')return '';
+const LOGO=(()=>{
+ if(typeof DOMParser==='undefined')return [];
  // 编号加前缀，免得和页面里别的图形撞名
  const own=mark.replace(/\bid="([^"]+)"/g,'id="aw-$1"').replace(/url\(#([^)]+)\)/g,'url(#aw-$1)');
  const layers=[...new DOMParser().parseFromString(own,'image/svg+xml').documentElement.children],defs=layers.find(k=>k.tagName==='defs')?.outerHTML??'',cap=layers.findIndex(k=>k.tagName==='g'&&k.getAttribute('opacity')==='0.8');
  layers[cap]?.removeAttribute('style');
- const draw=(name:string,list:Element[])=>`<svg class="aw__${name}" viewBox="0 0 1024 1024">${defs}${list.map(k=>k.outerHTML.replace('filter="url(#aw-sh)"','')).join('')}</svg>`;
- return draw('tile',layers.slice(1,3))+draw('body',layers.slice(4,cap))+draw('cap',layers.slice(cap));
+ const draw=(name:string,list:Element[])=>`<svg xmlns="http://www.w3.org/2000/svg" class="aw__${name}" viewBox="0 0 1024 1024">${defs}${list.map(k=>k.outerHTML.replace('filter="url(#aw-sh)"','')).join('')}</svg>`;
+ return [draw('tile',layers.slice(1,3)),draw('body',layers.slice(4,cap)),draw('cap',layers.slice(cap))];
 })();
+export const drawLogo=fill(...LOGO);
 
 const SIDE=[[196,508,112,462],[186,566,84,566],[204,622,124,672]];
-export const TICKS=`<svg viewBox="0 0 1024 1024">${[...SIDE,...SIDE.map(([a,b,c,d])=>[1024-a,b,1024-c,d])].map(([a,b,c,d])=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" pathLength="1"/>`).join('')}</svg>`;
+export const drawTicks=fill(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${[...SIDE,...SIDE.map(([a,b,c,d])=>[1024-a,b,1024-c,d])].map(([a,b,c,d])=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" pathLength="1"/>`).join('')}</svg>`);
 
 type At=[number,number];
 const HULL:At[]=[[512,254],[772,404],[772,696],[512,846],[252,696],[252,404]],ENDS=[.7,1,.82,.6,.94,.74,1,.66,.88];
 
 /** 卡背：LOGO 的两块积木做成暗纹，线路顺着积木的 30° 斜边往两侧展开，底下铺一层细圆点。
- * art 是平时看到的淡纹；mask 用来限定镭射光只在线路和暗纹上亮。 */
+ * draw 画出平时看到的淡纹；mask 用来限定镭射光只在线路和暗纹上亮。 */
 export function cardBack(w:number,h:number){
  const k=h*.7/592,cx=w/2,cy=h/2,X=(x:number)=>+(cx+(x-512)*k).toFixed(1),Y=(y:number)=>+(cy+(y-550)*k).toFixed(1),line=(points:At[])=>'M'+points.map(([x,y])=>X(x)+' '+Y(y)).join('L');
  const stud=([x,y]:At)=>`<path d="M${X(x-55)} ${Y(y-30)}V${Y(y)}A${55*k} ${32*k} 0 0 0 ${X(x+55)} ${Y(y)}V${Y(y-30)}"/><ellipse cx="${X(x)}" cy="${Y(y-30)}" rx="${55*k}" ry="${32*k}"/>`;
@@ -40,5 +45,5 @@ export function cardBack(w:number,h:number){
  const box=(body:string)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" fill="none" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
  const lines=(color:string,thin:number,bold:number)=>`<g stroke="${color}" stroke-opacity="${thin}" stroke-width="1.1"><path d="${wire}"/>${node}</g><g stroke="${color}" stroke-opacity="${bold}" stroke-width="1.3">${brick}</g>`;
  const dots=(color:string,alpha:number)=>`<defs><pattern id="aw-dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r=".85" fill="${color}" fill-opacity="${alpha}"/></pattern></defs><path fill="url(#aw-dots)" fill-rule="evenodd" d="M12 12H${w-12}V${h-12}H12Z${line(HULL)}Z"/>`;
- return {art:box(dots('#DCE6F2',.13)+faces+lines('#DCE6F2',.17,.26)),mask:`url("data:image/svg+xml,${encodeURIComponent(box(dots('#000',.3)+lines('#000',.8,1)))}") 0 0 / 100% 100% no-repeat`};
+ return {draw:fill(box(dots('#DCE6F2',.13)+faces+lines('#DCE6F2',.17,.26))),mask:`url("data:image/svg+xml,${encodeURIComponent(box(dots('#000',.3)+lines('#000',.8,1)))}") 0 0 / 100% 100% no-repeat`};
 }

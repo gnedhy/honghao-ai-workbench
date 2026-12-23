@@ -139,7 +139,7 @@ export default function FinalEntry({period}:{period:string}){
  useEffect(()=>{document.title='终审 · AI成果共享';void load();},[load]);
  // 一次只发一个，免得先写的后到；别人先确定了、结果换了一版时，重新读一遍
  const save=(sent_at:string,confirm:boolean):Save=>(overall,comments)=>{const run=async()=>{
-   try{const next=await airSend<FinalResult>(confirm?'POST':'PUT',path+(confirm?'/confirm':'/draft'),{sent_at,overall,comments});if(confirm)setData(next);return '';}
+   try{const next=await airSend<FinalResult>(confirm?'POST':'PUT',path+(confirm?'/confirm':'/draft'),{sent_at,overall,comments},undefined,true);if(confirm)setData(next);return '';}
    catch(e){const failed=e as Error&{status?:number};if(failed.status===409){toast(failed.message,{tone:'info',duration:6000});await load();return '';}return confirm?failed.message:'点评没有保存，请检查网络';}};
   const result=queue.current.then(run);queue.current=result;return result;};
  if(stop)return <main className="fin fin--stop"><EmptyState icon={CircleHelp} title={stop}><button type="button" className="secondary-button" onClick={()=>void load()}>刷新</button></EmptyState></main>;

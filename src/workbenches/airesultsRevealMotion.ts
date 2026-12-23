@@ -45,8 +45,8 @@ export function playReveal(root:HTMLElement,onEnd:()=>void){
   const grow=count?Math.min((W-(small?32:120))/homes[0].width,(H-48-gapY*(count-1))/tall,count>1?1.22:1.42):1;
   if(count){run(veil,[{opacity:0},{opacity:1}],first,380);run(veil,[{opacity:1},{opacity:0}],flip+(count-1)*220+260,480,'ease-in',stay);}
   let down=(H-tall*grow-gapY*(count-1))/2;
-  homes.forEach((home,i)=>{const card=cards[i],inner=card.firstElementChild!,start=first+i*90,go=flip+i*220,{art,mask}=cardBack(Math.round(home.width),Math.round(home.height)),foil=card.querySelector<HTMLElement>('.aw__foil')!;
-   Object.assign(card.style,{width:home.width+'px',height:home.height+'px',zIndex:String(count-i)});card.querySelector('.aw__art')!.innerHTML=art;foil.style.webkitMask=mask;foil.style.mask=mask;
+  homes.forEach((home,i)=>{const card=cards[i],inner=card.firstElementChild!,start=first+i*90,go=flip+i*220,{draw,mask}=cardBack(Math.round(home.width),Math.round(home.height)),foil=card.querySelector<HTMLElement>('.aw__foil')!;
+   Object.assign(card.style,{width:home.width+'px',height:home.height+'px',zIndex:String(count-i)});draw(card.querySelector('.aw__art'));foil.style.webkitMask=mask;foil.style.mask=mask;
    const cx=(W-home.width)/2,cy=down+home.height*(grow-1)/2,mid=`translate(${cx}px,${cy}px) scale(${grow})`,end=`translate(${home.left}px,${home.top}px)`;down+=home.height*grow+gapY;
    run(card,[{transform:`translate(${cx}px,${cy+H*.3}px) scale(${grow*.72})`,opacity:0},{opacity:1,offset:.35},{transform:mid,opacity:1}],start,620);
    run(card,[{transform:mid,easing:MOVE},{transform:`${end} scale(1.03)`,offset:.86,easing:'ease-in'},{transform:`${end} scale(1)`}],go,800,'linear',stay);

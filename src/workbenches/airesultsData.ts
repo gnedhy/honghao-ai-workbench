@@ -86,7 +86,8 @@ const json=(method:string,body?:unknown):RequestInit=>({method,headers:body===un
 async function write<T>(path:string,init:RequestInit):Promise<T>{const result=await fetchJson<T>(BASE+path,init);await loadAir();return result;}
 export const airGet=<T,>(path:string,signal?:AbortSignal)=>fetchJson<T>(BASE+path,{signal});
 /** 只写不刷新整份数据，给自己管数据的页面用。 */
-export const airSend=<T,>(method:string,path:string,body?:unknown,signal?:AbortSignal)=>fetchJson<T>(BASE+path,{...json(method,body),signal});
+/** keepalive：页面关掉时也把请求发完。 */
+export const airSend=<T,>(method:string,path:string,body?:unknown,signal?:AbortSignal,keepalive=false)=>fetchJson<T>(BASE+path,{...json(method,body),signal,keepalive});
 export const airWrite=<T,>(method:string,path:string,body?:unknown)=>write<T>(path,json(method,body));
 
 export const createSubmission=(fields:AirFields)=>write<AirSubmission>('/submissions',json('POST',fields));

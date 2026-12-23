@@ -6,7 +6,7 @@ import logoUrl from '../../design-system/assets/ai-xiaozu-mark.svg';
 import {UserAvatar} from '../components/UserAvatar';
 import {mainForm,type Case} from './airesultsCommon';
 import {fullLabel,TIER_NAMES,type AirPeriod} from './airesultsData';
-import {LOGO,TICKS} from './airesultsRevealArt';
+import {drawLogo,drawTicks} from './airesultsRevealArt';
 import {playReveal} from './airesultsRevealMotion';
 import './airesultsReveal.css';
 
@@ -39,7 +39,7 @@ export function AwardReveal({period,items,mine,onClose}:{period:AirPeriod;items:
  const prizes=(list:Case[],tier:number)=>list.map(c=><li key={c.id}><Prize c={c} tier={tier} mine={mine.has(c.id)}/>{tier===1&&<i className="aw__sheen" aria-hidden="true"/>}</li>);
  return <dialog ref={box} tabIndex={-1} className="aw" aria-label={`${name}获奖名单`} data-many={items.length>9||ones.length>1||undefined} data-ended={ended||undefined} data-leaving={leaving||undefined} onClick={()=>{if(!ended)show.current?.skip();}} onCancel={e=>{e.preventDefault();close();}}>
   <canvas className="aw__back" aria-hidden="true"/>
-  <div className="aw__ground" aria-hidden="true"/><div className="aw__ticks" aria-hidden="true" dangerouslySetInnerHTML={{__html:TICKS}}/>
+  <div className="aw__ground" aria-hidden="true"/><div className="aw__ticks" aria-hidden="true" ref={drawTicks}/>
   <div className="aw__stage"><div className="aw__card">
    <div className="aw__halo" aria-hidden="true"/>
    <section className="aw__panel">
@@ -55,7 +55,7 @@ export function AwardReveal({period,items,mine,onClose}:{period:AirPeriod;items:
    </section></div></div>
   <canvas className="aw__front" aria-hidden="true"/>
   <div className="aw__say" aria-hidden="true"><span>{name}</span><strong>{items.length} 项 AI 成果<br/>获奖啦<i>！</i></strong></div>
-  <div className="aw__logo" aria-hidden="true" dangerouslySetInnerHTML={{__html:LOGO}}/>
+  <div className="aw__logo" aria-hidden="true" ref={drawLogo}/>
   <div className="aw__veil" aria-hidden="true"/>
   <div className="aw__fly" aria-hidden="true">{ones.map(c=><div className="aw__flip" key={c.id}><div><div className="aw__prize"><Prize c={c} tier={1} mine={mine.has(c.id)}/></div>
    <div className="aw__reverse"><div className="aw__art"/><div className="aw__film"><i/></div><div className="aw__foil"><i/></div><div className="aw__glare"/></div></div></div>)}</div>

@@ -100,7 +100,9 @@ export function ReviewPage(){
  const period=[...periods].filter(p=>p.stage==='closed'||p.stage==='reviewing').sort((a,b)=>a.id.localeCompare(b.id))[0];
  // 已发布的期次留着评审记录，可以切过去看
  const [past,setPast]=useState<string[]|null>(null);const [pick,setPick]=useState('');
- useEffect(()=>{void airGet<string[]>('/reviews').then(setPast,()=>setPast([]));},[]);
+ const published=periods.filter(p=>p.stage==='published').map(p=>p.id).join();
+ // 刚公布的这期也要马上能看到记录
+ useEffect(()=>{setPast(null);void airGet<string[]>('/reviews').then(setPast,()=>setPast([]));},[published]);
  const ids=[...(period?[period.id]:[]),...(past??[]).filter(id=>id!==period?.id)],now=ids.includes(pick)?pick:ids[0];
  if(now)return <PeriodReview key={now} periodId={now} level={level} periods={ids.map(id=>({value:id,label:periods.find(p=>p.id===id)?.label??id}))} onPeriod={setPick}/>;
  if(!past)return <WorkbenchLoading title="正在加载成果评审" local/>;
