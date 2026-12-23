@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {actionMessage,cleanProps,safeLink,segments,toCopy} from '../src/chat/visualBlocks.ts';
+import {actionMessage,cleanProps,onlyFollowUps,safeLink,segments,toCopy} from '../src/chat/visualBlocks.ts';
 import {loadingText} from '../src/chat/messagePresentation.ts';
 
 const reply='合计 24 万元。\n```visual forest\nroot = Card([a])\na = CardHeader("本月费用")\n```';
@@ -33,4 +33,10 @@ test('visuals cannot load outside images or open unsafe links',()=>{
   assert.deepEqual(cleanProps(props),{items:[{image:{src:undefined,alt:'x'}},{bgImageSrc:'https://upload.wikimedia.org/a.jpg'}],text:'[x](https://evil.example/b.png)'});
   const same={a:['b',{c:1}]};assert.equal(cleanProps(same),same);
   assert.equal(safeLink('javascript:alert(1)'),null);assert.equal(safeLink('/api/logout'),null);assert.equal(safeLink('https://a.com/x'),'https://a.com/x');
+});
+test('a block with only follow-up buttons is told apart from a visual and never copied',()=>{
+  const source='root = Card([next])\nnext = FollowUpBlock([FollowUpItem("解释 Table(列) 的写法"), FollowUpItem("缩短到 100 字")])';
+  for(const part of ['','root = ','root = Card([','root = Card([next])\nnext = FollowUpBlock([FollowUpItem("缩短',source])assert.ok(onlyFollowUps(part),part);
+  for(const part of ['root = Card([a])\na = CardHeader("费用")','root = Card([kpis, next])\nkpis = Kpis([','root = "文字"'])assert.ok(!onlyFollowUps(part),part);
+  assert.equal(toCopy('译文。\n```visual ocean\n'+source+'\n```',()=>'不该出现'),'译文。');
 });

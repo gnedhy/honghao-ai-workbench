@@ -21,8 +21,14 @@ export function segments(content:string):Segment[] {
   return out;
 }
 
+// 文字回复末尾只有追问按钮的块。边生成边判断：出现别的组件或直接写了文字就不算
+export function onlyFollowUps(source:string){
+  const names=[...source.replace(/"(?:\\.|[^"\\])*(?:"|$)/g,'').matchAll(/\b([A-Za-z]+)\s*\(/g)].map(match=>match[1]);
+  return names.length?names.every(name=>/^(card|followupblock|followupitem)$/i.test(name)):!source.includes('"');
+}
+
 // 复制成普通文字。图表转成表格；组件还没加载时只取说明文字
-export const toCopy=(content:string,convert:((source:string)=>string)|null)=>segments(content).map(part=>part.kind==='text'?part.text.trim():convert?.(part.source)??'').filter(Boolean).join('\n\n');
+export const toCopy=(content:string,convert:((source:string)=>string)|null)=>segments(content).map(part=>part.kind==='text'?part.text.trim():onlyFollowUps(part.source)?'':convert?.(part.source)??'').filter(Boolean).join('\n\n');
 
 type FormState=Record<string,unknown>;
 const readable=(value:unknown):string=>{

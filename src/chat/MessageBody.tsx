@@ -9,7 +9,7 @@ import AnswerEvidence from './AnswerEvidence';
 import type {WorkbenchId} from '../types';
 
 import ImagePreview from './ImagePreview';
-import {allowedImage,segments,toCopy} from './visualBlocks';
+import {allowedImage,onlyFollowUps,segments,toCopy} from './visualBlocks';
 import {retry} from './retry';
 import {outputPath,ReplyFilesContext,ReplyFilesSetter,type ReplyFiles} from './replyFiles';
 
@@ -58,7 +58,7 @@ export default memo(function MessageBody({content,pending=false,children,message
   };
   return <div className="message-body">
     <ReplyFilesContext value={files}><div className="message-body__text" ref={body}>{parts.map((part,index)=>part.kind==='text'?<Markdown key={index} remarkPlugins={markdownPlugins} components={components}>{part.text}</Markdown>
-      :<Suspense key={index} fallback={<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:onFollowUp}/></Suspense>)}</div></ReplyFilesContext>
+      :onlyFollowUps(part.source)&&(pending||!onFollowUp)?null:<Suspense key={index} fallback={onlyFollowUps(part.source)?null:<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:onFollowUp}/></Suspense>)}</div></ReplyFilesContext>
     {preview&&<ImagePreview {...preview} onClose={()=>setPreview(null)}/>}
     <ReplyFilesSetter value={setFiles}>{children}</ReplyFilesSetter>
     {!pending&&<div className="message-body__actions">
