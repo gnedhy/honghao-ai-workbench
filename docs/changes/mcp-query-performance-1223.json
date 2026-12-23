@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "工作台问数白名单接入 CRM 业绩实销工具 query_performance；该工具自带范围合计、名次与口径说明，结果整理阶段原样返回，不再按企业微信通讯录重算按人员/按部门统计，避免第二套部门归属覆盖服务端权威结果。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/answer_evidence.py"
+  ],
+  "permissions": "不改变权限。仍只放行只读工具，query_performance 由 MCP 服务端鉴权登记。",
+  "data": "不改数据结构。统计与部门归属以 MCP 服务端返回为准，工作台对该工具不再叠加通讯录口径。",
+  "lifecycle": "部署后立即生效；旧的本地业绩指引已随主线版本移除。",
+  "exits": "服务端不可用或超时仍走原错误路径；超大范围查询仍受响应上限保护，提示缩小范围。",
+  "compatibility": "无迁移。其他工具的统计重算与部门归类行为不变。",
+  "recovery": "回滚本次发布即可恢复旧行为。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_query_performance_is_whitelisted_and_returned_as_is",
+      "tests/test_mcp_business.py::test_our_own_guides_do_not_choose_views_scenes_or_metrics",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

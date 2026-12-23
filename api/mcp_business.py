@@ -20,7 +20,7 @@ from api.modules import effective_module_mode
 # Explicit allowlist. The upstream service credential can also access administrative tables.
 NATIVE = {
     'crm': ('get_account_profile', 'get_customer_orders', 'list_scenes', 'ask_scene',
-            'list_views', 'describe_view', 'query_view'),
+            'list_views', 'describe_view', 'query_view', 'query_performance'),
     'mes': ('get_running_mos', 'get_mo_status', 'get_production_summary', 'get_mo_yield',
             'get_machine_output', 'get_qms_adjustment', 'get_mo_time_chain',
             'get_warehouse_efficiency', 'get_check_wait_time', 'get_item_catalog',
@@ -64,6 +64,8 @@ READ_SECONDS = 25
 # 交给模型的明细体积（返回体积另有 60000 字节硬上限）
 SHOW_BYTES = 45000
 CATALOGS = ('tools', 'list_scenes', 'list_views', 'describe_view')
+# 这些资源自带权威的合计、名次与范围说明：程序不再重算统计，也不按通讯录重新归类部门
+AS_IS = ('query_performance',)
 
 
 def _dumps(value):
@@ -607,7 +609,7 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
                 {'department': team, 'department_note': note, 'directory_synced_at': directory.synced_at,
                  **({'statistics': _named(business_summary.summarize(rows, who), directory, rows, who, amount, label)} if rows else {})})
     rows = data.get('data') if isinstance(data, dict) else None
-    if (query.resource in (*CATALOGS, *DERIVED) or not isinstance(rows, list) or not rows
+    if (query.resource in (*CATALOGS, *DERIVED, *AS_IS) or not isinstance(rows, list) or not rows
             or not all(isinstance(row, dict) for row in rows)):
         return data, coverage, {}
     if coverage['status'] == 'complete':
