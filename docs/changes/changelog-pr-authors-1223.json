@@ -8,8 +8,7 @@
   "files": [
     "src/components/Changelog.tsx",
     "src/components/changelogOrder.ts",
-    "src/components/SettingsDialog.tsx",
-    "src/components/changelog.json"
+    "src/components/SettingsDialog.tsx"
   ],
   "consumers": [
     "src/components/SettingsDialog.tsx"
