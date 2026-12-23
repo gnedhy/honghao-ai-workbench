@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "AI成果共享新增「成果评审」：AI 初审、人工审核、比稿、定奖、锁定并送终审，发布仍在期次设置里点，锁定后才能发布。审核时左右拖动改分，也能让 AI 按要求重看分数和依据。每位评审人各留一份记录，可以逐项对比，由管理员从 AI 和各人的结果里选定一份作为评审稿，再定奖。定奖时 AI 先排建议，管理员可以直接改或用一句话让 AI 改；锁定时用企业微信把结果发给审核人，审核人在单独一页里点评和确定，确定后通知管理员，才能发布。发布后第一次打开概览先看名单揭晓。发布后提报人能看到自己没获奖的类别。案例介绍可以直接在详情页上改，也能让 AI 按要求改；发布后评审人仍可修改。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/ai_control.py",
+    "api/airesults.py",
+    "api/airesults_final.py",
+    "api/airesults_review.py",
+    "api/main.py",
+    "api/migrations/postgresql/0067_airesults_reviews.sql",
+    "src/App.tsx",
+    "src/components/Drawer.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/WorkbenchSurface.module.css",
+    "src/styles.css",
+    "src/types.ts",
+    "src/workbenchRegistry.ts",
+    "src/workbenches/AiresultsWorkbench.tsx",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsAward.tsx",
+    "src/workbenches/airesultsCases.tsx",
+    "src/workbenches/airesultsCommon.tsx",
+    "src/workbenches/airesultsData.ts",
+    "src/workbenches/airesultsFinal.css",
+    "src/workbenches/airesultsFinal.tsx",
+    "src/workbenches/airesultsManage.tsx",
+    "src/workbenches/airesultsOverview.tsx",
+    "src/workbenches/airesultsPlaybook.ts",
+    "src/workbenches/airesultsReveal.css",
+    "src/workbenches/airesultsReveal.tsx",
+    "src/workbenches/airesultsRevealArt.ts",
+    "src/workbenches/airesultsRevealMotion.ts",
+    "src/workbenches/airesultsRevealSky.ts",
+    "src/workbenches/airesultsReview.css",
+    "src/workbenches/airesultsReview.tsx",
+    "src/workbenches/airesultsReviewItem.tsx",
+    "src/workbenches/airesultsReviewRecord.tsx",
+    "src/workbenches/airesultsSend.tsx",
+    "src/workbenches/airesultsStory.tsx",
+    "src/workbenches/airesultsStoryCover.tsx",
+    "src/workbenches/airesultsStoryDoc.ts",
+    "src/workbenches/airesultsStoryFloat.tsx",
+    "src/workbenches/airesultsSubmit.tsx"
+  ],
+  "consumers": [
+    "src/screens/WorkbenchScreen.tsx"
+  ],
+  "permissions": "初审、审核、改案例介绍（含发布后修改和让 AI 改）要评审人（3 级）；改分还要在本期评审人名单里；调整名单、选定评审稿、定奖（含让 AI 排）、设默认审核人、锁定和解锁要管理员（4 级）。自己没审完一项前，接口不返回别人对这一项的分数和依据。提报人打不开评审接口，发布后只在自己的提报里看到没获奖的类别。终审页只认这次送审的收件人（按企业微信成员号），不看工作台级别，只给这一期；没确定的点评不给管理员看。",
+  "data": "迁移 0067 新增 airesults_review_rules、airesults_reviews、airesults_period_reviewers 和 airesults_review_records（每位评审人一份，发布后保留）、airesults_final_reviewers（默认审核人）、airesults_final_reviews（每次送审的收件人、确定时间和点评），期次加 locked_at、locked_by、final_rule、final_sent_at、final_notified_at，AI 用量的用途加 review，评审结果加 story_edited_at、story_edited_by。提报说明、截图和附件内容会发给已配置的模型服务。评分规则和各档奖励由管理员写入数据库，不在仓库里。",
+  "lifecycle": "初审在服务进程内排队，同时 4 项，重启后接着跑；失败由人重试。评审草稿在发布时写成评审结果，发布后不能解锁。发布后改案例介绍直接更新评审结果并记录修改人；AI 修改案例介绍只返回结果，保存才写入；AI 重看评审项同样只返回结果，页面随后自动保存，原来的初审结果保留。AI 排定奖同样只返回结果，由页面保存。锁定先写入再发消息，一个都没送达就退回未锁定，上次的点评也恢复。解锁后确定作废、点评保留，重新送审才换掉。终审确定的通知由后台任务发，没发成每分钟再试，每次送审只发一次。名单揭晓看过与否记在本机。",
+  "exits": "没有规则、模型停用或账号没有 AI 权限时不能开始，并说明原因。锁定后所有改动返回 409。送审后按规则没确定够人时，发布返回 409；要绕开可以解锁后不带审核人重新锁定。终审页拿着旧一版结果确定也返回 409。",
+  "compatibility": "已发布的期次不受影响。抽屉新增可选的 still（原位换内容，不滑入滑出），不传时和原来一样。评审中的期次发布前要先锁定，原来只要有评审结果就能发布。",
+  "recovery": "停用 AI成果共享 即停止。回退程序前撤销迁移 0067：删六张新表和期次的五列、评审结果的两列，恢复用途约束。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_review.py::test_review_from_first_pass_to_publish",
+      "tests/test_airesults_review.py::test_interrupted_review_continues_after_restart",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission",
+      "tests/test_airesults_review.py::test_ai_only_changes_what_was_picked",
+      "tests/test_airesults_review.py::test_ai_revision_is_returned_not_saved",
+      "tests/test_airesults_review.py::test_ai_rescores_only_what_was_picked",
+      "tests/test_airesults_review.py::test_icons_match_the_page",
+      "tests/test_airesults_review.py::test_each_reviewer_keeps_a_record",
+      "tests/test_airesults_review.py::test_award_answers_are_held_to_the_rules",
+      "tests/test_airesults_review.py::test_award_suggestion_and_sending_for_final_review"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "manage-page-only-in-reviewer-sidebar",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

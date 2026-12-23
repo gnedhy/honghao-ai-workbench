@@ -212,8 +212,8 @@ export type TaskItem = {
   needs_input?: boolean;
 };
 
-export type AiresultsPage = "overview" | "cases" | "submit" | "manage";
-export const AIRESULTS_PAGE_LABELS: Record<AiresultsPage,string> = {overview:"概览",cases:"案例库",submit:"我的提报",manage:"提报管理"};
+export type AiresultsPage = "overview" | "cases" | "submit" | "manage" | "review";
+export const AIRESULTS_PAGE_LABELS: Record<AiresultsPage,string> = {overview:"概览",cases:"案例库",submit:"我的提报",manage:"提报管理",review:"成果评审"};
 export type PersonalizationSettings = {revision:number; memory_enabled:boolean; instructions:string; updated_at:string|null; memory_count:number; legacy_memory_count:number};
 export type ProjectInstructions = {revision:number; content:string|null; updated_at:string|null; source:'project'|'personal'; effective_content:string};
 export type PersonalMemory = {id:string; content:string; revision:number; updated_at:string; source_conversation_id:string|null; source_title:string|null};

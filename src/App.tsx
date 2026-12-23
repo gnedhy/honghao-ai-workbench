@@ -7,7 +7,7 @@ import "./chat/AnswerFeedback.css";
 import "./chat/WorkbenchChat.css";
 import { confirmWorkbenchLeave } from "./components/interactionNavigation";
 import { FolderClosed, FolderKanban, LibraryBig, MessageCircle, PanelsTopLeft, ShieldCheck, Search, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { fetchCurrentUser, fetchLockedModules, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
 import { ContextSidebar } from "./components/ContextSidebar";
@@ -73,10 +73,16 @@ function loadUiFontSize(): UiFontSize {
 }
 
 // 提报链接和二维码（?go=ai-results-submit）进入时直接落在 AI成果共享 的申报表；
-// 案例库链接（?go=ai-results-cases，企业微信应用菜单用）直接落在案例库。
-const airesultsGo = new URLSearchParams(window.location.search).get("go");
+// 案例库链接（?go=ai-results-cases，企业微信应用菜单用）直接落在案例库；结果发布的通知落在概览（先看获奖名单），终审确定的通知落在成果评审。
+const airesultsQuery = new URLSearchParams(window.location.search);
+const airesultsGo = airesultsQuery.get("go");
 const airesultsLanding = airesultsGo === "ai-results-submit";
-const airesultsEntry = airesultsLanding || airesultsGo === "ai-results-cases";
+const airesultsPages: Partial<Record<string, AiresultsPage>> = { "ai-results-submit": "submit", "ai-results-cases": "cases", "ai-results-awards": "overview", "ai-results-review": "review" };
+const airesultsTarget = airesultsPages[airesultsGo ?? ""];
+const airesultsEntry = Boolean(airesultsTarget);
+// 送审卡片（?go=ai-results-final&period=2026-12）：审核人只看这一页，不进系统其他地方。
+const finalPeriod = airesultsGo === "ai-results-final" ? airesultsQuery.get("period") ?? "" : null;
+const FinalEntry = lazy(() => import("./workbenches/airesultsFinal"));
 
 function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
   const sessionCallbacks=useRef({onUserChanged,onSessionInvalid});
@@ -150,7 +156,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [workbenchRegistryState, setWorkbenchRegistryState] = useState<"loading" | "ready" | "error">("loading");
   const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>("airesults");
   const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(airesultsEntry ? "airesults" : null);
-  const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsLanding ? "submit" : airesultsEntry ? "cases" : "overview");
+  const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsTarget ?? "overview");
   const [knowledgeScope, setKnowledgeScope] = useState<"个人" | "公共">("个人");
   const knowledgeCopy = useStaticJson<typeof import("./components/knowledgeSidebar.json")>(section === "knowledge" ? new URL("./components/knowledgeSidebar.json?no-inline",import.meta.url).href : null);
   const [selectedKnowledgeTitle, setSelectedKnowledgeTitle] = useState(knowledgeItems[0].title);
@@ -732,6 +738,11 @@ function SearchResultIcon({ kind }: { kind: SearchResultKind }) {
   return null;
 }
 
-function App(props:AppProps) { return <AppShell key={props.currentUser.id} {...props}/>; }
+function FinalScreen({ period }: { period: string }) {
+  useEffect(finishBoot, []);
+  return <Suspense fallback={<WorkbenchLoading title="正在打开终审结果" />}><FinalEntry period={period} /></Suspense>;
+}
+
+function App(props:AppProps) { return finalPeriod === null ? <AppShell key={props.currentUser.id} {...props}/> : <FinalScreen key={props.currentUser.id} period={finalPeriod}/>; }
 
 export default App;
