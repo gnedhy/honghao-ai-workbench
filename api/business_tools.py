@@ -88,8 +88,9 @@ def definitions(mcp_enabled, scopes=None):
     else:
         props = {key: props[key] for key in ('scope','resource')}
     if set(scopes).intersection(mcp_business.READS):
+        guides.append(mcp_business.GUIDE)
         props['arguments'] = {'type':'object', 'description':'当前 MCP 工具的原生参数，按 tools 给出的字段填写。'}
-        guides.append('tools 列出当前连接的只读资源和参数。coverage 为 partial 或 unknown 时，不能从样本推断全量。')
+        guides.append('coverage 为 partial 或 unknown 时，不能从样本推断全量。')
     return [{**base, 'description':' '.join(guides),
              'inputSchema':{**schema,'properties':props}}]
 
@@ -193,7 +194,10 @@ def execute(controller,run,config,name,arguments,deadline):
             (usage,run['id'],config['model'],Jsonb({'per_request_cny':'0'}),run['owner_id']))
     try:
         if external:
-            encoded,version=asyncio.run(mcp_business.read(query,directory))
+            introduced = run.setdefault('mcp_introduced',set())
+            encoded,version=asyncio.run(mcp_business.read(query,directory,query.scope not in introduced))
+            if query.resource != mcp_business.ROSTER:  # 通讯录不经过 MCP，带不回说明
+                introduced.add(query.scope)
         else:
             encoded,required,version=read(controller.settings,run['owner_id'],query)
         with transaction(controller.url,write=True) as db:
