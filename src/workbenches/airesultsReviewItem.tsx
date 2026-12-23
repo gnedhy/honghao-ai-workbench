@@ -10,7 +10,7 @@ import {airSend,attachmentUrl,useAir,TIER_NAMES} from './airesultsData';
 import {tierClass} from './airesultsCommon';
 import {Follow,Glow} from './airesultsStoryFloat';
 import {Dock,errText,type Quick} from './airesultsStoryCover';
-import type {Ready,Review,ScoreItem,Send,Verify,Why} from './airesultsReview';
+import type {Ready,Review,ScoreItem,Send,Verify,Why} from './airesultsReviewParts';
 
 type Edit={scores?:Record<string,number>;why?:Record<string,Why>;reason?:string;verify?:Verify;verify_note?:string;risk_ok?:boolean};
 const REVIEWER='评审补充';
@@ -38,7 +38,8 @@ export function Materials({row,hit,peek,onZoom}:{row:Ready;hit:string;peek:strin
  const files=row.attachments.filter(a=>a.role!=='deck').map(a=>({...a,label:known.get(a.id)?.label??a.filename,opened:known.get(a.id)?.opened??false}));
  const shots=files.filter(a=>a.image),others=files.filter(a=>!a.image),place=(label:string)=>shots.findIndex(a=>a.label===label);
  const [at,setAt]=useState(0);
- useEffect(()=>{const found=place(hit);if(found>=0)setAt(found);},[hit]); // eslint-disable-line react-hooks/exhaustive-deps
+ const find=useRef(place);find.current=place;
+ useEffect(()=>{const found=find.current(hit);if(found>=0)setAt(found);},[hit]);
  const lit=peek||hit,seen=place(peek)>=0?place(peek):at,shot=shots[seen],card=(on:boolean)=>'air-pcard'+(on?' is-hit':'');
  return <div className="rv-mat">
   {shot&&<section className={card(place(lit)>=0)}><h3>佐证截图<span className="air-pcard__tags air-muted"><span className="num">{seen+1} / {shots.length}</span></span></h3>

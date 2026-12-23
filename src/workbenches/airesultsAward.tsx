@@ -13,7 +13,7 @@ import {kindOf} from './airesultsCommon';
 import {Dock,errText,type Quick} from './airesultsStoryCover';
 import {Follow,Glow,Light} from './airesultsStoryFloat';
 import {useSide} from './airesultsReviewItem';
-import {Evidence,Marks,byAward,byScore,isWin,people,scoreOf,tierOf,type Desk,type Rule,type Outcome,type Ready,type Send} from './airesultsReview';
+import {Evidence,Marks,byAward,byScore,isWin,people,scoreOf,tierOf,type Desk,type Rule,type Outcome,type Ready,type Send} from './airesultsReviewParts';
 import {splitOf} from './airesultsReviewRecord';
 import {Layer,Notice,NoticePreview,RecipientPicker,TestDialog,useLeave,useLoad,type Recipients} from './airesultsSend';
 

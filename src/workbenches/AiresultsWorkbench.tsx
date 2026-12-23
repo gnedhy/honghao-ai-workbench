@@ -21,6 +21,7 @@ const CaseDetail = lazy(() => casesChunk().then(module => ({default: module.Case
 const ManagePage = lazy(() => manageChunk().then(module => ({default: module.ManagePage})));
 const ReviewPage = lazy(() => reviewChunk().then(module => ({default: module.ReviewPage})));
 const AwardReveal = lazy(() => import("./airesultsReveal").then(module => ({default: module.AwardReveal})));
+const storyEditor = () => import("./airesultsStory").then(module => module.CaseStoryEditor);
 const Overview = lazy(() => overviewChunk().then(module => ({default: module.Overview})));
 const WorkbenchHome = lazy(() => overviewChunk().then(module => ({default: module.WorkbenchHome})));
 const SubmitPage = lazy(() => submitChunk().then(module => ({default: module.SubmitPage})));
@@ -119,6 +120,6 @@ export function AiresultsWorkbench({accessLevel, currentUser, view, page, onPage
     </Suspense></div>
     {actions && shown === "cases" && isOpen(current) && createPortal(<button type="button" className="primary-button" onClick={() => go("submit")}><FileUp size={16} strokeWidth={1.75} />提报成果</button>, actions)}
     {revealing && showing && current && <Suspense fallback={null}><AwardReveal period={current} items={awards} mine={mine} onClose={() => setRevealing(false)} /></Suspense>}
-    {opened && <Suspense fallback={null}><Page.Detail c={opened} role={role} onClose={() => setDetail(null)} /></Suspense>}
+    {opened && <Suspense fallback={null}><Page.Detail c={opened} role={role} onClose={() => setDetail(null)} loadEditor={storyEditor} /></Suspense>}
   </div>;
 }

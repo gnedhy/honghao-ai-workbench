@@ -38,6 +38,7 @@
     "src/workbenches/airesultsReview.css",
     "src/workbenches/airesultsReview.tsx",
     "src/workbenches/airesultsReviewItem.tsx",
+    "src/workbenches/airesultsReviewParts.tsx",
     "src/workbenches/airesultsReviewRecord.tsx",
     "src/workbenches/airesultsSend.tsx",
     "src/workbenches/airesultsStory.tsx",

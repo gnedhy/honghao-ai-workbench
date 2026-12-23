@@ -1,6 +1,5 @@
 // AI成果共享：案例库（卡片／列表）、成果详情、截图查看、分享 PPT 入口。数据来自 airesultsData，外观沿用设计预览。
-import {lazy,memo,startTransition,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import type {CaseStoryEditor} from './airesultsStory';
+import {lazy,memo,startTransition,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ComponentType,type CSSProperties,type ReactNode} from 'react';
 import {SlidersHorizontal,Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,PenLine,SearchCheck} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {SegmentedControl} from '../components/SegmentedControl';
@@ -266,19 +265,21 @@ export function SubmissionNotes({c,onZoom}:{c:Case;onZoom:(src:string)=>void}){
  </details>;
 }
 export const PIPE_N=4;
-export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void}){
+/** 修改介绍的界面，点了才下载。 */
+export type CaseEditor=ComponentType<{c:Case;onClose:()=>void;restoreFocus:()=>HTMLElement|null}>;
+export function CaseDetail({c,role,onClose,loadEditor}:{c:Case;role:Role;onClose:()=>void;loadEditor?:()=>Promise<CaseEditor>}){
  const air=useAir();
  const [zoom,setZoom]=useState<string|null>(null);
  const [scene,setScene]=useState(0);
  const [pipeAt,setPipeAt]=useState(0);const [pipeDir,setPipeDir]=useState<'next'|'prev'|''>('');
  // 详情和编辑在同一个侧栏位置直接换：先把编辑器取回来再换，正在看的那张卡片留在原处
  const origin=useRef(document.activeElement as HTMLElement|null);const place=useRef<{card:number;top:number}|null>(null);const [swapped,setSwapped]=useState(false);
- const [Editor,setEditor]=useState<typeof CaseStoryEditor|null>(null);
- const swapTo=(next:typeof CaseStoryEditor|null)=>{
+ const [Editor,setEditor]=useState<CaseEditor|null>(null);
+ const swapTo=(next:CaseEditor|null)=>{
   const body=document.querySelector('dialog.air-drawer[open] .air-detail')?.parentElement,top=body?.getBoundingClientRect().top??0;
   const cards=[...body?.querySelectorAll('.air-pcard')??[]],y=cards.map(x=>x.getBoundingClientRect().top-top),first=y.findIndex(v=>v>=0&&v<(body?.clientHeight??0)/2),card=first>=0?first:y.filter(v=>v<0).length-1;
   place.current=body?.scrollTop&&card>=0?{card,top:y[card]}:null;setSwapped(true);setEditor(()=>next);};
- const edit=()=>void import('./airesultsStory').then(m=>swapTo(m.CaseStoryEditor),e=>setEditor(()=>{throw e;}));
+ const edit=()=>void loadEditor?.().then(swapTo,e=>setEditor(()=>{throw e;}));
  useLayoutEffect(()=>{const at=place.current;place.current=null;if(!at)return;
   const body=document.querySelector('dialog.air-drawer[open] .air-detail')?.parentElement,card=body?.querySelectorAll('.air-pcard')[at.card];
   if(body&&card)body.scrollTop+=card.getBoundingClientRect().top-body.getBoundingClientRect().top-at.top;},[Editor]);

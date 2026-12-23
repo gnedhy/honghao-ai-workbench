@@ -9,7 +9,7 @@ import ImagePreview from '../chat/ImagePreview';
 import {airGet,shortTime,useAir,TIER_NAMES} from './airesultsData';
 import {tierClass} from './airesultsCommon';
 import {Materials,ReviewItem} from './airesultsReviewItem';
-import type {Ready,Rec,Review} from './airesultsReview';
+import type {Ready,Rec,Review} from './airesultsReviewParts';
 import './airesultsReview.css';
 
 const SAID={todo:'没有核实',used:'确实在用',unused:'没有人用'};

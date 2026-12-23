@@ -35,7 +35,7 @@ export function dependencyFindings(sources, policy) {
       const specifier = source.value;
       if (specifier.startsWith('@/')) { findings.push(`${file}: undeclared alias ${specifier}`); return; }
       if (!specifier.startsWith('.') && !specifier.startsWith('/src/')) return;
-      if (/\.(css|svg|png|jpg|json)$/.test(specifier)) return; // Assets are checked by the unchanged build gate.
+      if (/\.(css|svg|png|jpg|json)(\?raw)?$/.test(specifier)) return; // Assets are checked by the unchanged build gate.
       const base = path.posix.normalize(specifier.startsWith('/src/') ? specifier.slice(1) : path.posix.join(path.posix.dirname(file), specifier));
       const target = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find(candidate => Object.hasOwn(sources, candidate));
       if (!target) { findings.push(`${file}: unresolved local module ${specifier}`); return; }

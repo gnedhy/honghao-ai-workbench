@@ -23,6 +23,7 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   const restore = useRef(restoreFocus);
   restore.current = restoreFocus;
   const checking = useRef(false);
+  const appear = useRef(still); // 只看打开那一刻
   const exitAction = useRef(onClose);
   // 宽屏时侧栏与「会话详情」一样停靠在右侧、与内容并排，不遮挡会话；窄屏仍以遮罩方式覆盖。
   const [docked] = useState(() => panel && window.matchMedia("(min-width: 1180px)").matches);
@@ -35,7 +36,7 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
     if (docked) {
       element?.show();
       if (shell) { shell.dataset.sidePanels = String(Number(shell.dataset.sidePanels ?? 0) + 1); shell.classList.add("has-side-panel"); }
-    } else if (element && still) {
+    } else if (element && appear.current) {
       element.dataset.still = "";
       element.showModal();
       // 先按不带过渡算一次样式，再放开，之后关闭和拖动照常有动画。

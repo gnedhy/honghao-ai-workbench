@@ -16,7 +16,7 @@ import {stepIcon} from './airesultsPlaybook';
 import {blankStep,cardOf,docOf,newId,revert,storyOf,type Doc,type Step,type TextKey} from './airesultsStoryDoc';
 import {CoverDialog,Dock,IconPicker,LABEL,caseOf,errText,reviseDoc,type Quick,type Round} from './airesultsStoryCover';
 import {Follow,Glow,useWide} from './airesultsStoryFloat';
-import type {Ready,Send} from './airesultsReview';
+import type {Ready,Send} from './airesultsReviewParts';
 
 const WHOLE=['overview','idea','reuse'];
 const Back=({onClick}:{onClick:()=>void})=><button type="button" className="rv-undo" onClick={e=>{e.stopPropagation();onClick();}} onDoubleClick={e=>e.stopPropagation()}><Undo2 size={14} strokeWidth={1.75} aria-hidden="true"/>还原</button>;
