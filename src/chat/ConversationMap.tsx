@@ -7,7 +7,7 @@ import './conversationMap.css';
 const REST=.27,CURRENT=.62,REACH=4.5,EDGE=12,LENGTH=26,INDENT=4;
 type Motion={pointer:number|null;active:number;current:number;ticks:number[];shades:number[][];top:number;height:number;frame:number;last:number};
 
-/** 对话左侧的消息定位条：刻度随鼠标位置连续伸缩，旁边的卡片跟着滑动，显示这一问和回复开头。 */
+/** 对话左侧的消息定位条：刻度随鼠标位置连续伸缩，旁边的卡片跟着滑动，显示这一问和回复要点，最多 3 行。 */
 export function ConversationMap({inputs,replyOf,current,onJump}:{
   inputs:ConversationMessage[];replyOf:(row:ConversationMessage)=>string|undefined;current:string|null;onJump:(id:string)=>void;
 }){
@@ -96,7 +96,7 @@ export function ConversationMap({inputs,replyOf,current,onJump}:{
     <div ref={card} id="conversation-map-preview" className="conversation-map__card" role="tooltip" data-open={active?true:undefined}>
       <div ref={body} className="conversation-map__body">{row&&<div key={row.id} className="conversation-map__content">
         <p className="conversation-map__question">{messageText(row)}</p>
-        {reply?.map((line,at)=><p key={at} className="conversation-map__reply" data-bullet={line.bullet||undefined} style={{WebkitLineClamp:line.lines}}>{line.parts.map((part,n)=>part.strong?<strong key={n}>{part.text}</strong>:part.text)}</p>)}
+        {reply&&<p className="conversation-map__reply">{reply}</p>}
       </div>}</div>
     </div>
   </>;

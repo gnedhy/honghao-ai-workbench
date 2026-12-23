@@ -1,15 +1,14 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "去掉我们自己写的 CRM/MES 查数预设（指定视图、场景和口径，按月订单的专门统计，大客户提示），改为每次提问首次查某个来源时现读 MCP 服务自带的使用说明并交给 AI，不保存副本。系统版本升到 1.0.7。",
+  "summary": "去掉我们自己写的 CRM/MES 查数预设（指定视图、场景和口径，按月订单的专门统计，大客户提示），改为每次提问首次查某个来源时现读 MCP 服务自带的使用说明并交给 AI，不保存副本。",
   "modules": [
     "chat"
   ],
   "files": [
     "api/mcp_business.py",
     "api/business_tools.py",
-    "api/codex_runtime.py",
-    "api/main.py"
+    "api/codex_runtime.py"
   ],
   "consumers": [
     "api/codex_runtime.py"
