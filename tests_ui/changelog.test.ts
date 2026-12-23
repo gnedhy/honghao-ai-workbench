@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mergedAt, ordered, type ChangelogEntry} from '../src/components/changelogOrder.ts';
+import {authorIds, mergedAt, ordered, type ChangelogEntry} from '../src/components/changelogOrder.ts';
 
 const entries: ChangelogEntry[] = JSON.parse(readFileSync(new URL('../src/components/changelog.json', import.meta.url), 'utf8'));
 
@@ -34,4 +34,15 @@ test('groups order by merge time with unmerged first and old records last', () =
 test('merge time shows Beijing time, with the date when merged on another day', () => {
   assert.equal(mergedAt('2026-12-21T08:11:04Z', '2026-12-21'), '16:11');
   assert.equal(mergedAt('2026-12-19T16:11:00Z', '2026-12-19'), '12-20 00:11');
+});
+
+test('changelog resolves distinct PR authors and legacy day authors in one request', () => {
+  const day = entries.find(entry => entry.groups.some(g => g.pr === 207))!;
+  const author = (pr:number) => day.groups.find(g => g.pr === pr)?.by;
+  assert.ok(author(207) && author(206));
+  assert.notEqual(author(207), author(206));
+  assert.deepEqual(authorIds([{...day,groups:[],by:'legacy'}, {...day,groups:[
+    {title:'one',items:[],by:'a'}, {title:'two',items:[],by:'b'},
+    {title:'three',items:[],by:'a'}, {title:'unknown',items:[]},
+  ]}]), ['legacy','a','b']);
 });
