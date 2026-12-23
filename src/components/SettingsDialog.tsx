@@ -448,10 +448,10 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
     let active = true;
     setLogError(false);
     void import('./Changelog')
-      .then(async ({default: View,changelogUrl}) => {
+      .then(async ({default: View,changelogUrl,authorIds}) => {
         const entries = await fetchJson<ChangelogEntry[]>(changelogUrl);
         if (active) setReleased([...entries].sort((a, b) => b.date.localeCompare(a.date))[0]?.date.slice(0, 10) ?? null);
-        const ids = [...new Set(entries.map(entry => entry.by).filter(Boolean))];
+        const ids = authorIds(entries);
         const authors = ids.length ? await fetchJson<Record<string,string>>(`/api/changelog/authors?ids=${ids.join(',')}`).catch(() => ({})) : {};
         return <View entries={entries} authors={authors}/>;
       })

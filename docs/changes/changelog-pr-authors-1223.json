@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "补录 #207 的期间业绩查询。新日志按 PR 显示更新人，同一天可有多人。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/Changelog.tsx",
+    "src/components/changelogOrder.ts",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不改数据库；只改前端静态的更新日志格式。",
+  "lifecycle": "打开「关于系统」时照旧按需读取更新日志。",
+  "exits": "姓名不可用时隐藏对应署名，更新内容照常显示。",
+  "compatibility": "旧日志保留日期署名，排序、最新标记和展开方式不变。",
+  "recovery": "回退本次前端改动，无数据库变更。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/changelog.test.ts",
+        "id": "changelog resolves distinct PR authors and legacy day authors in one request"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-lazy-stable-1440",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
