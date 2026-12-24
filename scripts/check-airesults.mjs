@@ -176,7 +176,7 @@ try {
     await row.click();
     const drawer = page.getByRole('dialog', { name: fields.name, exact: true });
     await drawer.getByText(fields.problem, { exact: true }).waitFor();
-    for (const text of [fields.usage, '梁秋敏', '领料单流程.png', '运行截图.png']) assert.ok((await drawer.innerText()).includes(text), text);
+    for (const text of [fields.usage, '凌四', '领料单流程.png', '运行截图.png']) assert.ok((await drawer.innerText()).includes(text), text);
     for (const name of ['修改', '撤回提报']) assert.equal(await drawer.getByRole('button', { name, exact: true }).count(), 0, name);
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${output}/manage-drawer.png` });
