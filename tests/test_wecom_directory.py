@@ -76,7 +76,7 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
     settings = Settings.from_data_dir(tmp_path / "wecom")
     with authenticated_client(settings) as client:
         store = IdentityStore(settings.database_url)
-        legacy = store.create_user(username="xiaocong", display_name="萧二", department="旧研发部", password="Legacy-Password-2026", scope_levels={"knowledge": 3})
+        legacy = store.create_user(username="legacy", display_name="萧二", department="旧研发部", password="Legacy-Password-2026", scope_levels={"knowledge": 3})
         status = client.get("/api/admin/directory").json()
         assert status["configured"] and status["managed"]
         # 交给通讯录后，部门和归属不能手工改。
