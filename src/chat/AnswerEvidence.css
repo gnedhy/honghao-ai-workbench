@@ -25,14 +25,8 @@
 .answer-evidence dl>div{display:flex;gap:var(--space-4)}
 .answer-evidence dt{flex-shrink:0}
 .answer-evidence dd{margin:0;overflow-wrap:anywhere}
-.answer-evaluation{margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid rgb(var(--c-outline-variant));font:var(--type-body-sm)}
-
-.answer-evaluation small{display:block;color:rgb(var(--c-on-surface-variant));margin:var(--space-2_5) 0}
-.answer-evaluation textarea{margin:var(--space-3) 0}
-.answer-evaluation .primary-button{margin-top:var(--space-2)}
 @media(max-width:600px){
 .answer-evidence dl{grid-template-columns:1fr}
-.answer-evidence dt{width:64px}
-.answer-evaluation button{width:100%}}
+.answer-evidence dt{width:64px}}
 @media(prefers-reduced-motion:reduce){
 .answer-evidence > summary{transition:none}}

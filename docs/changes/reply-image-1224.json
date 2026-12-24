@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "带图表的聊天回复可以生成一张图片，用来粘贴或转发。线上是 http，浏览器不让网页直接复制图片，所以弹出图片由用户长按或右键复制，电脑可以下载。复制成功的提示改为「已复制」。圆环图中间的合计改为按回复区宽度定位。删掉没有页面在用的旧样式，总体积回到上限内。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/CopyButton.tsx",
+    "src/chat/MessageBody.tsx",
+    "src/chat/ReplyImage.tsx",
+    "src/chat/ReplyImage.css",
+    "src/chat/ReplyVisual.css",
+    "src/chat/visualBlocks.ts",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css",
+    "src/chat/AnswerEvidence.css",
+    "src/chat/WorkInspector.css",
+    "src/chat/skills.css",
+    "src/components/DrawerPanel.css",
+    "src/components/OrganizationControls.css",
+    "src/components/WorkbenchSurface.module.css",
+    "src/workbenches/airesults.css"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不改权限，只处理用户自己已经看到的回复。",
+  "data": "不改数据和接口。图片在浏览器里生成，不上传、不保存。新增前端依赖 modern-screenshot 4.7.0（MIT），点「生成图片」时才下载。",
+  "lifecycle": "点击后在屏幕外排版，图表画完再转图；关掉弹窗即释放。",
+  "exits": "生成失败时说明原因并可重试；组件下载失败时提示刷新页面。",
+  "compatibility": "「复制回复」仍只复制文字。很长的回复降低清晰度，保证完整生成。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "reply-image-from-chat",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
