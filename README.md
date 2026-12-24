@@ -68,11 +68,19 @@ AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，�
 
 ## 版本
 
-<!-- 发布大版本时：先发 GitHub Release，再在下表顶部加一行（版本、真实上线日期、一句话说明），并核对上面的功能和截图。 -->
+<!-- 每上一个新版本：发 GitHub Release（标签 v 加版本号，写真实上线日期），在下表顶部加一行，并核对上面的功能和截图。 -->
 
 | 版本 | 上线日期 | 主要内容 |
 | --- | --- | --- |
-| [H08 整合版](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/workbench-h08-2026-11-28) | 2026‑11‑28 | AI 聊天、工作任务和资料空间随工作台一起上线 |
+| [1.0.8](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.8) | 2026‑12‑24 | AI成果共享可以在系统里评审，图表回复可以转成图片发出去 |
+| [1.0.7](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.7) | 2026‑12‑23 | 查指定时间段、部门的销售业绩，文字回答也能接着问 |
+| [1.0.6](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.6) | 2026‑12‑22 | AI 显示思考过程，自己判断要不要联网，图表种类更多 |
+| [1.0.5](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.5) | 2026‑12‑21 | 回复可以重新生成、从中间新开会话，侧栏、项目和通知改版 |
+| [1.0.4](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.4) | 2026‑12‑20 | CRM、MES 查数更快，统一按企业微信通讯录认人 |
+| [1.0.3](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.3) | 2026‑12‑19 | 回答可以用图表、表格和卡片展示数据，弱网下打开更快 |
+| [1.0.2](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.2) | 2026‑12‑18 | 资料库分为文件、成果、知识，新增 100 个预设头像 |
+| [1.0.1](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.1) | 2026‑12‑17 | 各页面适配手机和平板，包括企业微信内置浏览器 |
+| [1.0.0](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.0) | 2026‑12‑16 | 新名字、新界面，问 AI 可以查公司数据 |
 
 [最新 Release](https://github.com/gnedhy/honghao-ai-workbench/releases/latest) · [全部 Release](https://github.com/gnedhy/honghao-ai-workbench/releases) · [部署记录](docs/releases/) · 日常更新在系统内「关于系统 → 更新日志」查看
 

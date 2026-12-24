@@ -31,7 +31,7 @@ def test_browser_airesults_submission(tmp_path, monkeypatch):
     Image.new("RGB", (8, 8), "white").save(picture, "PNG")
     with authenticated_client(settings) as admin:
         identities = IdentityStore(settings.database_url)
-        for username, name, level in (("air-member", "梁秋敏", 2), ("air-reviewer", "评审人", 3)):
+        for username, name, level in (("air-member", "凌四", 2), ("air-reviewer", "评审人", 3)):
             identities.create_user(username=username, display_name=name, department=None, password=TEST_ADMIN_PASSWORD, scope_levels={"airesults": level})
         period = admin.post(f"{BASE}/periods")
         assert period.status_code == 201 and (period.json()["id"], period.json()["stage"]) == ("2026-12", "collecting")
@@ -64,7 +64,7 @@ def test_browser_airesults_submission(tmp_path, monkeypatch):
         # 浏览器里的操作确实落库：一项已提交的提报、两类附件各一个，文件在数据目录里。
         with transaction(settings.database_url) as db:
             submissions = db.execute("SELECT id,status,code,owner_name,name,kinds,reuse_scope FROM airesults_submissions").fetchall()
-            assert [row[1:] for row in submissions] == [("submitted", "2026-12-001", "梁秋敏", "研发领料单生成", ["skill"], "department")]
+            assert [row[1:] for row in submissions] == [("submitted", "2026-12-001", "凌四", "研发领料单生成", ["skill"], "department")]
             attachments = db.execute("SELECT id,role,filename,content_type FROM airesults_attachments ORDER BY role").fetchall()
             assert [row[1:] for row in attachments] == [("file", "领料单流程.png", "image/png"), ("proof", "运行截图.png", "image/png")]
         folder = settings.data_dir / "ai-results" / submissions[0][0]

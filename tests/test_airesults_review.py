@@ -481,7 +481,7 @@ def test_award_suggestion_and_sending_for_final_review(settings, clock, model, m
         users = dict(fake.users)
         fake.users.clear()
         refused = admin.put(f"{period}/lock", json={"locked": True, "send_to": ["li"]})
-        assert refused.status_code == 409 and "没有锁定" in refused.text and "李盈" in refused.text
+        assert refused.status_code == 409 and "没有锁定" in refused.text and "黎五" in refused.text
         assert admin.get(f"{period}/reviews").json()["period"]["locked_at"] is None
         fake.users.update({key: value for key, value in users.items() if key != "deng"})
         locked = admin.put(f"{period}/lock", json={"locked": True, "send_to": ["li", "deng"]}).json()
@@ -517,13 +517,13 @@ def test_award_suggestion_and_sending_for_final_review(settings, clock, model, m
         fake.users["boss"] = {"userid": "boss", "name": "测试管理员", "department": [3], "main_department": 3, "status": 1}
         fake.error = 60020
         done = li.post(f"{page}/confirm", json=body).json()["done"]
-        assert (done["name"], done["mine"], done["comments"]) == ("李盈", True, {one: "同意二档"}) and len(fake.cards) == 1
+        assert (done["name"], done["mine"], done["comments"]) == ("黎五", True, {one: "同意二档"}) and len(fake.cards) == 1
         assert li.put(f"{page}/draft", json=body).status_code == 409
         # 一人确定即可：另一位看到的是已处理；通知没发成会补发，只发一次。
         assert deng.get(page).json()["done"]["mine"] is False and deng.post(f"{page}/confirm", json=body).status_code == 409
         fake.error = None
         admin.app.state.review_desk.store.send_due_notifications(), admin.app.state.review_desk.store.send_due_notifications()
-        assert fake.sent[1:] == [("boss", "李盈已确定结果，写了 2 条点评。请查看后公布。")]
+        assert fake.sent[1:] == [("boss", "黎五已确定结果，写了 2 条点评。请查看后公布。")]
         assert fake.cards[-1]["title"] == "AI成果共享 · 12 月期终审已确定" and fake.cards[-1]["url"].endswith("/?go=ai-results-review")
 
         # 解锁后确定作废，点评留着；没锁成时还在，重新送审才换掉。
@@ -545,10 +545,10 @@ def test_award_suggestion_and_sending_for_final_review(settings, clock, model, m
         fresh = li.get(page).json()
         assert fresh["rewards"]["1"] == {"money": 7, "pbc": 9} and fresh["draft"] == {"overall": "", "comments": {}}
         half = li.post(f"{page}/confirm", json={"sent_at": fresh["sent_at"]}).json()
-        assert half["done"]["mine"] and half["waiting"] == ["邓楚羿"] and admin.post(publish).status_code == 409 and not fake.sent
+        assert half["done"]["mine"] and half["waiting"] == ["丁一"] and admin.post(publish).status_code == 409 and not fake.sent
         assert deng.get(page).json()["done"] is None
         assert deng.post(f"{page}/confirm", json={"sent_at": fresh["sent_at"]}).json()["waiting"] == []
-        assert fake.sent == [("boss", "李盈、邓楚羿已确定结果，没有写点评。请查看后公布。")]
+        assert fake.sent == [("boss", "黎五、丁一已确定结果，没有写点评。请查看后公布。")]
         assert admin.get(f"{period}/reviews").json()["period"]["final_waiting"] is False
 
         # 不送审直接锁定，上次的记录清掉，可以发布。
