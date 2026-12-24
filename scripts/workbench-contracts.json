@@ -13,7 +13,7 @@
    ],
    "owner": "工作管理维护者",
    "permissions": "沿用 workmanagement 授权范围：查看（等级 ≥2）可读、编辑（等级 ≥3）可写删除，服务端统一校验；启用后显示独立导航入口。",
-   "data": "任务与子任务落 PostgreSQL（迁移 0067），负责人引用 identity_users(id)，任务带版本号，整批单事务写入、冲突整批拒绝；独立预览仍用浏览器 localStorage。",
+   "data": "任务与子任务落 PostgreSQL（迁移 0069），负责人引用 identity_users(id)，任务带版本号，整批单事务写入、冲突整批拒绝；独立预览仍用浏览器 localStorage。",
    "lifecycle": "应用内保存、拖动与删除经 /api/workbenches/workmanagement/state 整批写入服务端，支持撤销与并发冲突提示；项目线由标签关联工作日期生成。",
    "exits": "详情编辑保留在抽屉内，保存后写入服务端；取消丢弃当前编辑。",
    "compatibility": "默认 prototype，管理员启用后显示入口；独立预览保留。",

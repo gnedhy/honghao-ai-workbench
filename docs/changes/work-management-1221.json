@@ -11,7 +11,7 @@
   "api/main.py",
   "api/workbenches.py",
   "api/work_management.py",
-  "api/migrations/postgresql/0067_work_management.sql",
+  "api/migrations/postgresql/0069_work_management.sql",
   "src/App.tsx",
   "src/api.ts",
   "src/chat/WorkInspector.tsx",
@@ -36,10 +36,10 @@
   "src/workbenches/WorkManagementWorkbench.tsx"
  ],
  "permissions": "沿用工作台可见级别及启用状态：workmanagement 授权范围查看（等级 ≥2）可读、编辑（等级 ≥3）可写删除，服务端对列表、写入、排序与撤销统一校验；查看级账号在界面隐藏新建、拖动和保存入口。应用内记录保存到服务端，负责人显示名匹配在用账号并保存稳定用户 ID。",
- "data": "任务与子任务落 PostgreSQL（迁移 0067，含回滚说明），负责人引用 identity_users(id)，看板与未安排列表各自保存排序，任务带版本号；写入整批单事务，携带读取时的版本号，冲突整批拒绝。独立预览仍保存在浏览器 localStorage，演示记录不导入业务库。",
+ "data": "任务与子任务落 PostgreSQL（迁移 0069，含回滚说明），负责人引用 identity_users(id)，看板与未安排列表各自保存排序，任务带版本号；写入整批单事务，携带读取时的版本号，冲突整批拒绝。独立预览仍保存在浏览器 localStorage，演示记录不导入业务库。",
  "lifecycle": "打开工作详情编辑副本，保存写服务端；看板拖动显示插入位置，并保存状态和手动排序，落位时移动卡片与相邻卡片平滑归位，支持撤销。日历与未安排列表可双向拖动排期及取消截止日期，已排期任务改期时同步平移开始日期和子任务日期。项目标签筛选后，按匹配记录的项目日期范围浮起相关日期块。日期格根据可用页面宽高缩放为等大的正方形，只展示当前月份需要的周数，按可用空间最多显示三个事项，点击日期或更多查看当天全部事项。项目标签可搜索，筛选弹层提供我的工作、本周到期和逾期快捷条件。详情内支持子任务拖动及按钮排序。保存失败时保留界面并提示；他人先更新过任务时整批拒绝并刷新服务端状态后提示重试。",
  "exits": "未保存详情关闭前由共享组件确认，确认放弃只丢弃本次编辑。已保存记录保存在服务端；关闭入口不删除服务端数据。",
- "compatibility": "AI成果共享入口保持独立；工作管理默认 prototype，管理员启用后可使用。迁移 0067 只建新表并扩展 disabled_workbenches 约束，不改既有业务表数据；独立预览兼容原本地记录，未手动排序的任务按原优先级及截止日期排序。",
+ "compatibility": "AI成果共享入口保持独立；工作管理默认 prototype，管理员启用后可使用。迁移 0069 只建新表并扩展 disabled_workbenches 约束，不改既有业务表数据；独立预览兼容原本地记录，未手动排序的任务按原优先级及截止日期排序。",
  "recovery": "关闭工作管理入口即可停用；回退代码不修改服务端数据。迁移回滚为删除 work_management_subtasks、work_management_tasks 两表并还原 disabled_workbenches 约束，见迁移文件头说明。",
  "verification": {
   "api": [
