@@ -65,7 +65,6 @@ dialog.drawer-panel .skill-detail-footer { margin: 0; padding: 0; border: 0; }
 
 /* MCP 连接详情 */
 dialog.drawer-panel .skills-heading.panel-card p { margin: var(--space-1_5) 0 0; }
-dialog.drawer-panel .mcp-heading h2 { margin: 0; }
 dialog.drawer-panel .mcp-tests,
 dialog.drawer-panel .mcp-tools { margin: 0; }
 dialog.drawer-panel .mcp-tests li { grid-template-columns: minmax(0, 1fr) auto 6ch; gap: var(--space-2); font: var(--type-body-sm); }

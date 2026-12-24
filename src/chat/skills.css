@@ -64,7 +64,7 @@
 .plugins-page .skills-toolbar { justify-content:flex-end; }
 .plugins-page .skills-toolbar .catalog-search { flex-basis:100%; max-width:none; } }
 
-.mcp-heading,.mcp-tests summary,.mcp-tools h3 { display:flex; align-items:center; justify-content:space-between; }
+.mcp-tests summary,.mcp-tools h3 { display:flex; align-items:center; justify-content:space-between; }
 .mcp-tests summary,.mcp-tools h3 { margin:0; font:var(--type-title-md); font-weight:600; }
 .mcp-tests summary,.mcp-tools summary { cursor:pointer; }
 .mcp-tests ol { margin:var(--space-2) 0 0; padding:0; }
