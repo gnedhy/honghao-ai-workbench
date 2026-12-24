@@ -396,4 +396,6 @@ def test_changelog_authors_resolve_account_ids_to_names_for_signed_in_users(tmp_
         me = client.post("/api/login", json={"username": "admin", "password": "Correct-Horse-2026"}).json()
         found = client.get(f"/api/changelog/authors?ids={me['id']},missing,{me['id']}")
         assert found.status_code == 200 and found.json() == {me["id"]: me["display_name"]}
+        shown = client.get(f"/api/changelog/authors?avatars=1&ids={me['id']}").json()
+        assert shown == {me["id"]: {"id": me["id"], "display_name": me["display_name"], "avatar_id": me["avatar_id"]}}
         assert client.get("/api/changelog/authors").json() == {}

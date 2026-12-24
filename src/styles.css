@@ -1632,10 +1632,11 @@ to { opacity: 1; } }
 .settings-timeline>li+li{margin-top:var(--space-5);}
 .changelog-date{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:var(--space-2);padding:var(--space-3) 0 var(--space-2);background:var(--about-surface,rgb(var(--c-surface)));}
 .changelog-date time{font:var(--type-title-md);color:rgb(var(--c-on-surface));font-variant-numeric:tabular-nums;}
-.changelog-latest,.changelog-count,.changelog-by{display:inline-flex;align-self:center;align-items:center;height:20px;padding:0 var(--space-2);border-radius:var(--radius-full);font:var(--type-caption);line-height:1;white-space:nowrap;}
+.changelog-latest,.changelog-count{display:inline-flex;align-self:center;align-items:center;height:20px;padding:0 var(--space-2);border-radius:var(--radius-full);font:var(--type-caption);line-height:1;white-space:nowrap;}
 .changelog-latest{background:rgb(var(--c-brand-gold) / .22);font-weight:600;}
-.changelog-count,.changelog-by{background:rgb(var(--c-surface-container));color:rgb(var(--c-on-surface-variant));font-variant-numeric:tabular-nums;}
-.changelog-by{margin-left:auto;}
+.changelog-count{background:rgb(var(--c-surface-container));color:rgb(var(--c-on-surface-variant));font-variant-numeric:tabular-nums;}
+.changelog-by{display:inline-flex;align-items:center;gap:var(--space-1_5);height:24px;margin-left:auto;padding:0 var(--space-2) 0 var(--space-0_5);border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-full);color:rgb(var(--c-on-surface));font:var(--type-caption);line-height:1;white-space:nowrap;}
+.changelog-by__avatar{display:grid;width:18px;height:18px;flex:none;place-items:center;overflow:hidden;border-radius:var(--radius-full);background:rgb(var(--c-surface-container));}
 .settings-timeline-content{display:grid;padding:0 var(--space-4);border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-md);background:rgb(var(--c-surface-container-lowest));}
 .changelog-group{padding:var(--space-3_5) 0;}
 .changelog-group+.changelog-group{border-top:1px solid rgb(var(--c-outline-variant) / .6);}

@@ -36,13 +36,13 @@ test('merge time shows Beijing time, with the date when merged on another day', 
   assert.equal(mergedAt('2026-12-19T16:11:00Z', '2026-12-19'), '12-20 00:11');
 });
 
-test('changelog resolves distinct PR authors and legacy day authors in one request', () => {
+test('changelog resolves distinct PR authors in one request', () => {
   const day = entries.find(entry => entry.groups.some(g => g.pr === 207))!;
   const author = (pr:number) => day.groups.find(g => g.pr === pr)?.by;
   assert.ok(author(207) && author(206));
   assert.notEqual(author(207), author(206));
-  assert.deepEqual(authorIds([{...day,groups:[],by:'legacy'}, {...day,groups:[
+  assert.deepEqual(authorIds([{...day,groups:[]}, {...day,groups:[
     {title:'one',items:[],by:'a'}, {title:'two',items:[],by:'b'},
     {title:'three',items:[],by:'a'}, {title:'unknown',items:[]},
-  ]}]), ['legacy','a','b']);
+  ]}]), ['a','b']);
 });

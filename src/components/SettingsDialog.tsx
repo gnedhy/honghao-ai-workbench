@@ -6,7 +6,7 @@ import { UserAvatar } from "./UserAvatar";
 import {aiScopes,mcpScopes} from '../moduleAccess';
 import {PersonalizationSettingsPanel} from '../personalization/Personalization';
 import {AIConfigSettings} from './AIConfigSettings';
-import type {ChangelogEntry} from './Changelog';
+import type {ChangelogAuthor,ChangelogEntry} from './Changelog';
 import { sectionNavigation, workbenchSettings, workbenchLabels } from "../workbenchRegistry";
 import {EmptyState, PageState, WorkbenchLoading} from "./WorkbenchLayout";
 import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMenus";
@@ -452,7 +452,7 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
         const entries = await fetchJson<ChangelogEntry[]>(changelogUrl);
         if (active) setReleased([...entries].sort((a, b) => b.date.localeCompare(a.date))[0]?.date.slice(0, 10) ?? null);
         const ids = authorIds(entries);
-        const authors = ids.length ? await fetchJson<Record<string,string>>(`/api/changelog/authors?ids=${ids.join(',')}`).catch(() => ({})) : {};
+        const authors = ids.length ? await fetchJson<Record<string,ChangelogAuthor>>(`/api/changelog/authors?avatars=1&ids=${ids.join(',')}`).catch(() => ({})) : {};
         return <View entries={entries} authors={authors}/>;
       })
       .then(content => {if (active) setChangelog(content);})
