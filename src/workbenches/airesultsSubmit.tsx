@@ -10,7 +10,7 @@ import {DiscardChangesDialog} from '../components/Interaction';
 import './airesults.css';
 import {Case,tierClass,LIB_FORMS,kindOf,SCORE_AXES,STAGE_META} from './airesultsCommon';
 import {useAir,loadAir,isOpen,stageOf,shortTime,daysLeft,attachmentUrl,TIER_NAMES,createSubmission,updateSubmission,submitSubmission,withdrawSubmission,deleteSubmission,
- uploadAttachment,removeAttachment,type AirAttachment,type AirFields,type AirPeriod,type AirState,type AirSubmission} from './airesultsData';
+ uploadAttachment,removeAttachment,type AirAttachment,type AirFields,type AirPeriod,type AirState,type AirSubmission,type PreviewSubmission} from './airesultsData';
 
 export const FORM_KINDS:{key:string;desc:string}[]=[
  {key:'技能',desc:'在 AI 助手里说一句话或给文件，按固定步骤做出表格、单据等结果'},
@@ -21,8 +21,8 @@ export const FORM_KINDS:{key:string;desc:string}[]=[
 ];
 const errorText=(error:unknown)=>error instanceof Error?error.message:'操作没有完成，请重试';
 const fmtSize=(bytes:number)=>bytes>=1048576?`${(bytes/1048576).toFixed(1)} MB`:`${Math.max(1,Math.round(bytes/1024))} KB`;
-const kindNames=(state:AirState,kinds:string[])=>kinds.map(kind=>state.kinds[kind]??kind);
-const ownFiles=(m:AirSubmission,role:'file'|'proof')=>m.attachments.filter(a=>a.role===role);
+const kindNames=(state:Pick<AirState,'kinds'>,kinds:string[])=>kinds.map(kind=>state.kinds[kind]??kind);
+const ownFiles=(m:Pick<AirSubmission,'attachments'>,role:'file'|'proof')=>m.attachments.filter(a=>a.role===role);
 // 界面内的提示条（必填缺口、保存失败）：沿用预览抽屉里的提示样式
 function Notice({children,alert}:{children:ReactNode;alert?:boolean}){
  return <div className="air-minepeek__miss" role={alert?'alert':'note'}><CircleAlert size={16} strokeWidth={1.75} aria-hidden="true"/><span>{children}</span></div>;
@@ -185,9 +185,10 @@ export function SubmitPage({landing,onLanded,onCases,onOpenCase}:{landing?:boole
 
 // 提报预览：沿用案例详情的卡片写法；底部放修改／撤回（草稿为继续填写／删除）。readOnly：截止后或往期，只看不改。
 // reviewer：评审人在提报管理里看别人的提报，只看不改，标题上方写编号、提报人和部门
-type PreviewProps={m:AirSubmission;state:AirState;onClose:()=>void}&({reviewer:true}|{reviewer?:false;readOnly?:boolean;published?:boolean;onEdit:()=>void;onWithdraw:()=>Promise<void>;onDelete:()=>Promise<void>});
+// pictureUrl：收到核实消息的同事看别人的提报，附件只有截图，从这个地址取
+type PreviewProps={m:PreviewSubmission;state:Pick<AirState,'kinds'|'reuse_scopes'>;onClose:()=>void}&({reviewer:true;pictureUrl?:(id:string)=>string}|{reviewer?:false;pictureUrl?:undefined;readOnly?:boolean;published?:boolean;onEdit:()=>void;onWithdraw:()=>Promise<void>;onDelete:()=>Promise<void>});
 export function MinePreview(props:PreviewProps){
- const {m,state,onClose}=props;
+ const {m,state,onClose,pictureUrl}=props;
  const own=props.reviewer?null:props, readOnly=!own||own.readOnly;
  const [view,setView]=useState<UpFile|null>(null);
  const [ask,setAsk]=useState<'withdraw'|'delete'|null>(null);
@@ -210,8 +211,9 @@ export function MinePreview(props:PreviewProps){
    </section>
    <section className="air-pcard"><h3>成果解决了什么工作问题</h3><p className="air-pcard__text air-minepeek__text">{m.problem||none}</p></section>
    <section className="air-pcard"><h3>成果如何使用</h3><p className="air-pcard__text air-minepeek__text">{m.usage||none}</p></section>
+   {pictureUrl?m.attachments.length>0&&<section className="air-pcard"><h3>截图</h3><FileList list={m.attachments.map(a=>({...upOf(a),src:pictureUrl(a.id)}))} onView={setView}/></section>:<>
    <section className="air-pcard"><h3>成果文件</h3>{files.length?<FileList list={files} onView={setView}/>:<p className="air-pcard__text">{none}</p>}</section>
-   <section className="air-pcard"><h3>佐证材料</h3>{proofs.length?<FileList list={proofs} onView={setView}/>:<p className="air-pcard__text">{none}</p>}</section>
+   <section className="air-pcard"><h3>佐证材料</h3>{proofs.length?<FileList list={proofs} onView={setView}/>:<p className="air-pcard__text">{none}</p>}</section></>}
   </div>
   <div className="air-minepeek__foot">
    <span className="air-muted">{!own?(m.submitted_at&&!draft?<>提交于 <span className="num">{shortTime(m.submitted_at)}</span></>:'草稿，还没有提交'):readOnly?(draft?'已截止，草稿没有提交':own.published?'结果已公布':'评审中，不能再修改'):draft?'草稿仅自己可见':'截止前可修改或撤回'} · 更新于 <span className="num">{shortTime(m.updated_at)}</span></span>

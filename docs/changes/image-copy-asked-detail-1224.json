@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "修正生成图片时标题和指标说明折行、叠在一起；「已复制」标签盖住的按钮整个淡出，不露半个图标；收到核实消息的人都能点开成果卡片看提报内容。",
+  "modules": [
+    "airesults",
+    "chat"
+  ],
+  "files": [
+    "api/airesults_check.py",
+    "src/chat/ReplyImage.tsx",
+    "src/styles.css",
+    "src/workbenches/airesultsData.ts",
+    "src/workbenches/airesultsReply.css",
+    "src/workbenches/airesultsReply.tsx",
+    "src/workbenches/airesultsSubmit.tsx"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx",
+    "src/screens/WorkbenchScreen.tsx"
+  ],
+  "permissions": "提报内容和截图只给收到这条核实消息的人（含收到测试的），不看工作台级别；成果文件和其他同事补充的材料看不到，没收到的人打不开。提报人本人仍从「我的提报」取，看得到全部附件。",
+  "data": "新增两个只读接口，不改表和已有接口。",
+  "lifecycle": "点开卡片时才取提报内容；锁定以后仍能看。",
+  "exits": "取不到时提示原因，填写的内容不受影响。",
+  "compatibility": "回复、补充材料和「我的提报」的用法不变。生成图片的尺寸和样式不变。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_check.py::test_files_from_colleagues_are_placed_then_merged"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "reply-image-from-chat",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

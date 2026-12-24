@@ -102,6 +102,10 @@ export const uploadAttachment=(submission:string,role:AirAttachment['role'],file
 /** 同事在核实页补充的材料：选了就传，提交回复时才算数。 */
 export type SentFile={id:string;filename:string;image:boolean;size:number;/** 审核完成后已并入这项成果的材料。 */merged:boolean};
 export const checkFileUrl=(submission:string,file:string,download=false)=>`${BASE}/checks/${submission}/files/${file}${download?'?download=true':''}`;
+/** 收到核实消息的人点开看的提报：只读，附件只有截图。 */
+export type AskedDetail=Pick<AirState,'kinds'|'reuse_scopes'>&{submission:PreviewSubmission};
+export type PreviewSubmission=Pick<AirSubmission,'id'|'code'|'owner_name'|'owner_department'|'name'|'kinds'|'problem'|'usage'|'effect'|'reuse_scope'|'status'|'submitted_at'|'updated_at'|'missing'|'attachments'>;
+export const checkPictureUrl=(submission:string,attachment:string)=>`${BASE}/checks/${submission}/attachments/${attachment}`;
 export const uploadCheckFile=(submission:string,file:File)=>
  fetchJson<SentFile>(`${BASE}/checks/${submission}/files?filename=${encodeURIComponent(file.name)}`,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:file});
 export const setRecommended=(id:string,value:boolean)=>write<unknown>(`/cases/${id}/recommended`,json('PUT',{value}));

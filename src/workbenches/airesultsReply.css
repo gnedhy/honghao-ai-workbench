@@ -15,16 +15,14 @@
 .rp-from strong, .rp-thing strong, .rp-mine > div strong { font: var(--type-label-lg); }
 .rp-ask { font: var(--type-headline-md); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 .rp-ask.is-long { font: var(--type-body-md); line-height: 1.75; }
-.rp-thing { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-3_5); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest) / .8); overflow-wrap: anywhere; }
 .rp-about { display: -webkit-box; overflow: hidden; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-/* 提报人自己的：整张卡片能点开看提报内容 */
-.rp-thing.is-open { display: flex; align-items: center; gap: var(--space-2); width: 100%; border: 0; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--motion-fast) var(--ease-out); }
-.rp-thing.is-open > span { display: grid; flex: 1; gap: inherit; min-width: 0; }
-.rp-thing.is-open > svg { flex: none; color: rgb(var(--c-on-surface-variant)); }
+/* 哪项成果：整张卡片能点开看提报内容 */
+.rp-thing { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-3) var(--space-3_5); border: 0; border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest) / .8); color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; transition: background-color var(--motion-fast) var(--ease-out); }
+.rp-thing > span { display: grid; flex: 1; gap: var(--space-1); min-width: 0; }
+.rp-thing > svg { flex: none; color: rgb(var(--c-on-surface-variant)); }
 /* 填写时收成小卡片，说明只露一行 */
-.is-filling .rp-thing { padding: var(--space-2) var(--space-3_5); }
-.is-filling .rp-thing, .is-filling .rp-thing > span:not(.rp-about) { gap: 0; }
-.is-filling .rp-thing.is-open { gap: var(--space-2); padding-right: var(--space-2_5); }
+.is-filling .rp-thing { padding: var(--space-2) var(--space-2_5) var(--space-2) var(--space-3_5); }
+.is-filling .rp-thing > span { gap: 0; }
 .is-filling .rp-thing :is(strong, .rp-about) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-picks { display: grid; gap: var(--space-2); }
 .rp-picks button { display: flex; align-items: center; gap: var(--space-2_5); min-height: 48px; padding: 0 var(--space-3_5); border: 1px solid rgb(var(--c-outline-field)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); font: var(--type-label-lg); text-align: left; cursor: pointer; transition: border-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out); }
@@ -80,7 +78,7 @@
   .rp-from strong { font: var(--type-title-md); }
   .rp-ask { grid-area: 2 / 1 / auto / -1; line-height: 1.7; }
   .is-filling .rp-thing { max-width: 280px; }
-  .is-filling .rp-thing.is-open:hover { background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); }
+  .is-filling .rp-thing:hover { background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); }
   .rp-form { align-content: start; gap: var(--space-3); padding: var(--space-6); border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: rgb(var(--c-surface-container-lowest)); }
   .rp-picks { display: flex; }
   .rp-picks button { flex: 1 1 auto; min-height: 52px; padding: var(--space-2) var(--space-3_5); font: var(--type-label-md); }
