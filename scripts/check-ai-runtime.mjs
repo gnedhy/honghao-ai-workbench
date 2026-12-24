@@ -66,6 +66,14 @@ try {
     await page.getByRole('alert').filter({hasText:'正文与任务读取失败'}).waitFor({state:'hidden'});
     await page.locator('.chat-turn--assistant').filter({hasText:'synthetic runtime reply'}).waitFor();
     assert.equal(await page.locator('.chat-turn--assistant').filter({hasText:'synthetic runtime reply'}).count(),1);
+    // 线上是 http，浏览器不开放剪贴板接口；复制按钮仍要真的能粘贴出来
+    await page.evaluate(()=>Object.defineProperty(window,'isSecureContext',{value:false,configurable:true}));
+    await page.getByRole('button',{name:'复制回复',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'复制成功'}).waitFor();
+    await page.evaluate(()=>{const box=document.createElement('textarea');box.id='paste-check';document.body.append(box);box.focus();});
+    await page.keyboard.press('Control+V');
+    assert.equal(await page.locator('#paste-check').inputValue(),'synthetic runtime reply');
+    await page.evaluate(()=>document.getElementById('paste-check').remove());
     await page.getByLabel('选择待执行消息',{exact:true}).click();
     await page.getByRole('button',{name:'H04 synthetic supplement',exact:true}).click();
     let releaseTasks;

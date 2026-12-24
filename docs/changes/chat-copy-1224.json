@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "对话里「复制回复」「复制消息」改为点一下就复制，并在图标旁显示「复制成功」。原来线上是 http，浏览器不开放剪贴板接口，点了没有真正复制；现在退回旧的复制方式，与 AI成果共享的「复制链接」共用一份实现。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "src/chat/CopyButton.tsx",
+    "src/chat/MessageBody.tsx",
+    "src/chat/UserMessage.tsx",
+    "src/copyText.ts",
+    "src/styles.css",
+    "src/workbenches/airesultsManage.tsx"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx",
+    "src/chat/UserMessage.tsx",
+    "src/workbenches/airesultsManage.tsx"
+  ],
+  "permissions": "不改权限。",
+  "data": "不改数据和接口。图表回复仍按原来的规则转成文字复制。",
+  "lifecycle": "成功提示显示 1.5 秒，失败提示显示 4 秒，然后复原；提示出现时旁边的图标先淡出，位置不变。",
+  "exits": "复制失败时提示「复制失败，请选中文字复制」。",
+  "compatibility": "https 和本机地址仍用浏览器剪贴板接口。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

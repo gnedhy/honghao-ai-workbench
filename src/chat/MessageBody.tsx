@@ -1,9 +1,10 @@
-import {lazy,memo,Suspense,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {Check,CheckCircle2,Copy,GitBranch,ListPlus,RotateCw} from 'lucide-react';
+import {lazy,memo,Suspense,useContext,useEffect,useMemo,useState,type ReactNode} from 'react';
+import {CheckCircle2,GitBranch,ListPlus,RotateCw} from 'lucide-react';
 import Markdown from 'react-markdown';
 import {markdownPlugins} from './markdownPlugins';
 
 import type {Rating} from './answerFeedbackApi';
+import {CopyButton} from './CopyButton';
 import AnswerFeedback from './AnswerFeedback';
 import AnswerEvidence from './AnswerEvidence';
 import type {WorkbenchId} from '../types';
@@ -48,27 +49,20 @@ export default memo(function MessageBody({content,plan,pending=false,children,me
       img:({src,alt})=><ReplyImage key={src} src={src} alt={alt} onPreview={()=>setPreview({src:src!,alt:alt||'搜索结果图片'})}/>
     }),[]);
   const [files,setFiles]=useState<ReplyFiles|null>(null);
-  const body=useRef<HTMLDivElement>(null);const [feedback,setFeedback]=useState('');
   const besides=plan?besidesPlan(content,plan.text):null;
   const shown=besides??content;
   const parts=useMemo(()=>segments(shown),[shown]);
   const markdown=(text:string)=><Markdown remarkPlugins={markdownPlugins} components={components}>{text}</Markdown>;
   // 开始生成时就先取组件库，等图表内容到达时不用再等下载
   useEffect(()=>{if(pending)void loadVisual().catch(()=>{});},[pending]);
-  const copy=async()=>{
-    try {
-      if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(toCopy(content,toMarkdown));setFeedback('已复制');window.setTimeout(()=>setFeedback(current=>current==='已复制'?'':current),1500);}
-      else if(body.current){const range=document.createRange();range.selectNodeContents(body.current);const selection=window.getSelection();selection?.removeAllRanges();selection?.addRange(range);setFeedback('已选中文本，可使用系统复制操作。');}
-    }catch{setFeedback('复制未完成，可选中文本复制。');}
-  };
   return <div className="message-body">
-    <ReplyFilesContext value={files}><div className="message-body__text" ref={body}>{parts.map((part,index)=>part.kind==='text'?<Markdown key={index} remarkPlugins={markdownPlugins} components={components}>{part.text}</Markdown>
+    <ReplyFilesContext value={files}><div className="message-body__text">{parts.map((part,index)=>part.kind==='text'?<Markdown key={index} remarkPlugins={markdownPlugins} components={components}>{part.text}</Markdown>
       :onlyFollowUps(part.source)&&(pending||!onFollowUp)?null:<Suspense key={index} fallback={onlyFollowUps(part.source)?null:<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:onFollowUp}/></Suspense>)}</div>{plan&&besides!==null&&<PlanCard plan={plan} render={markdown}/>}</ReplyFilesContext>
     {preview&&<ImagePreview {...preview} onClose={()=>setPreview(null)}/>}
     <ReplyFilesSetter value={setFiles}>{children}</ReplyFilesSetter>
     {!pending&&<div className="message-body__actions">
       {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
-      <button className="icon-button message-body__copy" type="button" aria-label="复制回复" data-tooltip={feedback||'复制回复'} onClick={()=>void copy()}>{feedback==='已复制'?<Check size={14}/>:<Copy size={14}/>}</button><span className="sr-only" role="status">{feedback}</span>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
+      <CopyButton label="复制回复" text={()=>toCopy(content,toMarkdown)}/>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
       {onRegenerate&&<button className="icon-button message-body__copy" type="button" aria-label="重新生成" data-tooltip="重新生成这条回复" disabled={actionBusy} onClick={onRegenerate}><RotateCw size={14}/></button>}
       {onBranch&&<button className="icon-button message-body__copy" type="button" aria-label="从这里新开会话" data-tooltip="从这里新开会话" disabled={actionBusy} onClick={onBranch}><GitBranch size={14}/></button>}
       {onNewWork&&<span className="reply-next"><span className="reply-action-divider" aria-hidden="true"/><button type="button" className="icon-button reply-new-work" aria-label="用这段对话新建工作" data-tooltip="用这段对话新建工作" onClick={onNewWork}><ListPlus size={16} aria-hidden="true"/>新建工作</button></span>}

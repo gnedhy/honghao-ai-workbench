@@ -2226,6 +2226,16 @@ dialog.settings-dialog:not([open]) { display: none; }
 /* 复制成功：对勾弹出，1.5s 后复原为复制图标 */
 .message-body__copy .lucide-check { animation: copy-pop var(--motion-fast) var(--ease-spring-tactile); }
 @keyframes copy-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+.copy-button { position: relative; display: inline-flex; }
+.copy-button__status { position: absolute; z-index: 1; top: 50%; left: 100%; transform: translateY(-50%); pointer-events: none; }
+.copy-button[data-side="left"] .copy-button__status { right: 100%; left: auto; }
+.copy-button__tip { display: block; padding: 0 var(--space-1); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); white-space: nowrap; animation: copy-tip var(--motion-fast) var(--ease-out); }
+@keyframes copy-tip { from { opacity: 0; } to { opacity: 1; } }
+.user-message:has(.copy-button__tip) .user-message-meta { opacity: 1; }
+/* 提示占用旁边图标的位置，出现时先让它们淡出；失败提示较长，整排都让开 */
+:is(.message-body__actions, .user-message-meta) > :not(.copy-button) { transition: opacity var(--motion-fast) var(--ease-out); }
+:is(.message-body__actions, .user-message-meta):has(.copy-button__tip) > :not(.copy-button, .reply-next, time),
+:is(.message-body__actions, .user-message-meta):has(.copy-button__tip[data-failed]) > :not(.copy-button) { opacity: 0; pointer-events: none; }
 
 /* 复选框与单选：自绘 16px（Tone checkbox）。描边 outline-control 满足 3:1，内凹底；选中墨色底、勾线 160ms 画出；键盘焦点 on-primary-tint（决策 11）。
    视觉上隐藏的输入（色板、图标、分段、上传、案例类型）排除在外。 */
