@@ -27,7 +27,8 @@
   "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
   "verification": {
     "api": [
-      "tests/test_airesults_check.py::test_files_from_colleagues_are_placed_then_merged"
+      "tests/test_airesults_check.py::test_files_from_colleagues_are_placed_then_merged",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
     ],
     "node": [],
     "browser": [
