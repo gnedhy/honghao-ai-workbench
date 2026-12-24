@@ -98,13 +98,18 @@ const extra=[
   part('BarCell',z.object({value:any,max:any}),({props})=><BarCell value={props.value} max={number(props.max)??1}/>),
 ];
 // 组件库只允许容器里放它认识的组件，这里放开，新组件才能放进卡片、标签页和分节
-const widened:Record<string,z.ZodRawShape>={Card:{children:list},Carousel:{children:z.array(list)},TabItem:{content:list},AccordionItem:{content:list},SectionItem:{content:list},Col:{type:any.optional()},Table:{columns:list},Tabs:{items:list},Accordion:{items:list},SectionBlock:{sections:list},Steps:{items:list},StepsItem:{more:any.optional()}};
+const widened:Record<string,z.ZodRawShape>={Card:{children:list},Carousel:{children:z.array(list)},TabItem:{content:list},AccordionItem:{content:list},SectionItem:{content:list},Col:{type:any.optional()},Table:{columns:list},Tabs:{items:list},Accordion:{items:list},SectionBlock:{sections:list},Steps:{items:list},StepsItem:{more:any.optional()},Form:{buttons:any}};
 const marks={info:Info,neutral:Info,success:CircleCheck,warning:TriangleAlert,danger:CircleX};
 const library=createLibrary({root:base.root,componentGroups:base.componentGroups,components:[...extra,...Object.values(base.components).map(entry=>{
   const draw=entry.component as unknown as Draw,change=redraw[entry.name];
   const component:Draw=input=>{
     // 来源由回复下方的“依据”统一展示；组件库自带的来源条会向外部站点取图标
     const props:Props={...cleanProps(input.props)};if(entry.name==='Card')props.sources=undefined;
+    // 模型有时把按钮写成列表 [btn] 或单个 Button，不因此丢掉整张表单
+    if(entry.name==='Form'){
+      const buttons=(Array.isArray(props.buttons)?props.buttons:[props.buttons]).flatMap(item=>isElement(item)&&item.typeName==='Buttons'?array(item.props.buttons):[item]);
+      if(!isElement(props.buttons)||props.buttons.typeName!=='Buttons')props.buttons={type:'element',typeName:'Buttons',props:{buttons},partial:false};
+    }
     // 生成到一半时列和行还不完整，先只给写完的部分
     if(entry.name==='EditableTable'){
       const columns=array(props.columns),rows=array(props.data),ready=(column:unknown)=>typeof (column as Props|null)?.key==='string';

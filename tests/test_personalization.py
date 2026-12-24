@@ -4,7 +4,7 @@ from contextlib import closing
 from uuid import uuid4
 from datetime import datetime, UTC
 from psycopg.types.json import Jsonb
-from api.personalization import PersonalizationStore
+from api.personalization import PersonalizationStore, DEFAULT_INSTRUCTIONS
 from api.database import Database
 from api.postgres import transaction
 from tests.test_ai_workspace import workspace, login, submit
@@ -20,6 +20,23 @@ def completed_run(settings,client,actor,store,text='我长期喜欢简洁中文'
         db.execute('''INSERT INTO task_runs(id,owner_id,input_message_id,conversation_id,status,started_at,ended_at,runtime_version,phase,output,personalization_snapshot)
             VALUES(%s,%s,%s,%s,'completed',%s,%s,'synthetic','ended',%s,%s)''',(run_id,actor,message,receipt['conversation']['id'],now,now,output,Jsonb(snapshot)))
     return run_id,receipt['conversation']['id']
+
+
+def test_accounts_without_rules_share_the_default(workspace):
+    from api.codex_runtime import native_instruction_files
+    settings,client,users=workspace
+    login(client,'alice');actor=users[0]['id'];store=PersonalizationStore(settings.database_url,settings.data_dir)
+    home=settings.data_dir/'home';cwd=settings.data_dir/'cwd';home.mkdir();cwd.mkdir()
+    snapshot=store.snapshot(actor_id=actor,mode='chat')
+    assert (snapshot['instructions'],snapshot['instruction_path'])==(DEFAULT_INSTRUCTIONS,None)
+    assert [path.read_bytes().decode() for path in native_instruction_files(snapshot,home,cwd)]==[DEFAULT_INSTRUCTIONS]
+    project=client.post('/api/projects',json={'title':'专用项目'}).json()
+    store.save_project(actor,project['id'],0,'项目规则')
+    layered=store.snapshot(actor_id=actor,mode='work',project_id=project['id'])
+    assert (layered['instructions'],layered['personal_instructions'])==('项目规则',DEFAULT_INSTRUCTIONS)
+    own=store.update(actor,store.get(actor)['revision'],{'instructions':'个人规则'})
+    assert store.snapshot(actor_id=actor,mode='chat')['instructions']=='个人规则'
+    assert store.update(actor,own['revision'],{'instructions':' '})['instructions']==DEFAULT_INSTRUCTIONS
 
 
 def test_rule_api(workspace):
@@ -47,7 +64,7 @@ def test_rule_api(workspace):
         assert store.snapshot(actor_id=actor,mode=mode,project_id=project['id'])['instructions']=='个人规则'
     for name in ('bob','test-admin'):
         login(client,name)
-        assert client.get('/api/personalization').json()['instructions']==''
+        assert client.get('/api/personalization').json()['instructions']==DEFAULT_INSTRUCTIONS
         assert client.get(path).status_code==404
         assert client.put(path,json={'revision':2,'content':'steal'}).status_code==404
     login(client,'alice')

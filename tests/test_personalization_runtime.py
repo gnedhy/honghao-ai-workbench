@@ -312,20 +312,17 @@ def test_public_search_only_sends_the_question_then_applies_private_rules(contro
             assert sent[0]['reasoning'] == {'effort':'none'} and sent[0]['tools'] == []
             assert json.loads(sent[0]['input'][-1]['content'])['sources'][0]['excerpt'] == 'Public Q1'
         else:
-            assert len(sent) == (2 if rule else 1)
+            assert len(sent) == 2  # 有没有个人指令，都先取证再作答
             public_input = sent[0]['input']
             assert len(public_input) == 1 and public_input[0]['role'] == 'user'
             public_text = public_input[0]['content']
-            if rule:
-                assert public_text.startswith(question + '\n') and '后续回答取证' in public_text
-            else:
-                assert public_text == question
+            assert public_text.startswith(question + '\n') and '后续回答取证' in public_text
             assert sent[0]['tools'] == search_tool and 'private' not in str(sent[0])
-            if rule:
-                assert without_time(sent[1]['input'])[:len(inputs)] == inputs and sent[1]['tools'] == []
-                evidence = json.loads(next(item['content'] for item in sent[1]['input'] if item['content'].startswith('{"public_search_result"')))
-                assert evidence['partial'] == partial and evidence['sources'][0]['url'] == url
-                assert evidence['public_search_result'] == 'Published Q1'
+            assert without_time(sent[1]['input'])[:len(inputs)] == inputs and sent[1]['tools'] == []
+            assert runtime.VISUAL_INSTRUCTIONS in sent[1]['instructions']
+            evidence = json.loads(next(item['content'] for item in sent[1]['input'] if item['content'].startswith('{"public_search_result"')))
+            assert evidence['partial'] == partial and evidence['sources'][0]['url'] == url
+            assert evidence['public_search_result'] == 'Published Q1'
         assert run.get('proxy_failure') == ('tool_unavailable' if unexpected_tool else None)
         assert not run.get('output_truncated')
         with transaction(settings.database_url) as db:
@@ -335,10 +332,10 @@ def test_public_search_only_sends_the_question_then_applies_private_rules(contro
         assert links[0]['url'] == url
         if not unexpected_tool:
             with transaction(settings.database_url, write=True) as db:
-                db.execute("UPDATE task_runs SET output='Published Q1' WHERE id=%s", (run['id'],))
+                db.execute("UPDATE task_runs SET output=E'Published Q1\\n\\n<citation_entries>\\n</citation_entries>\\n<rollout_ids>\\n</rollout_ids>\\n</oai-mem-citation>' WHERE id=%s", (run['id'],))
                 runtime._finish(db, run['id'], 'completed')
                 stored = db.execute("SELECT content FROM conversation_messages WHERE run_id=%s",(run['id'],)).fetchone()[0]
-            assert stored == ('Published Q1' if rule else 'Published Q1 [[1]]('+url+')')
+            assert stored == 'Published Q1'
     finally:
         server.shutdown(); server.server_close()
 
