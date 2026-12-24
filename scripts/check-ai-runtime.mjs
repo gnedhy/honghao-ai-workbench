@@ -18,6 +18,9 @@ try {
     const context=await browser.newContext({viewport:{width,height:900}});
     const page=await context.newPage();const errors=[];
     page.on('pageerror',error=>errors.push(error.name));
+    // 失败时把现场写进输出：CI 上看不到页面，只有超时提示查不出原因
+    const trail=[];page.on('framenavigated',frame=>trail.push('打开 '+new URL(frame.url()).pathname));
+    page.on('response',response=>{const path=new URL(response.url()).pathname;if(path.startsWith('/api/'))trail.push(`${response.request().method()} ${path} ${response.status()}`);});
     assert.equal((await context.request.post(origin+'api/login',{data:{username:'alice',password:process.env.H04_TEST_PASSWORD}})).status(),200);
     const get=async path=>{const response=await context.request.get(origin+path);assert.equal(response.status(),200);return response.json();};
     try {
@@ -31,7 +34,10 @@ try {
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.screenshot({path:`${output}/${width}-${name}.png`,fullPage:true});
       evidence.push({name,status:'passed',width});
-    } catch(error) {await page.screenshot({path:`${output}/${width}-${name}-failed.png`,fullPage:true});throw error;}
+    } catch(error) {
+      const state=await page.evaluate(()=>({dialogs:[...document.querySelectorAll('dialog')].map(node=>node.innerText.slice(0,200)),feedback:[...document.querySelectorAll('.answer-feedback-menu')].map(node=>`${node.querySelector('[data-vote]')?.dataset.vote??'-'} ${node.checkVisibility()?'显示':'隐藏'}`),text:document.body.innerText.slice(-600)})).catch(reason=>String(reason));
+      console.error(JSON.stringify({name,errors,state,trail:trail.slice(-25)},null,1));
+      await page.screenshot({path:`${output}/${width}-${name}-failed.png`,fullPage:true});throw error;}
     finally {await context.close();}
   }
   const send=async(page,text)=>{
