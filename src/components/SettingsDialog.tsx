@@ -634,7 +634,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     return children ? <PluginBranch label={label} {...branchProps(scope as AccessScope)} row={trigger => <div className="permission-toggle-row"><span>{trigger}{note}</span>{control}</div>}>{children}</PluginBranch>
       : <label key={scope} className="permission-toggle-row"><span>{label}{note}</span>{control}</label>;
   };
-  const workbenchIds = (['airesults'] as const).filter(id => workbenchRow(id));
+  const workbenchIds = (['airesults', 'workmanagement'] as const).filter(id => workbenchRow(id));
   const workbenchRows = workbenchIds.map(workbenchRow);
   // 子项只开了一部分时，和「功能模块」页一样写开了几项
   const partOf = (ids: AccessScope[]) => { const on = ids.filter(scope => scopeLevels[scope]).length; return ids.length > 1 && on < ids.length ? `${on} / ${ids.length} 项已授权` : undefined; };

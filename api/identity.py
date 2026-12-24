@@ -33,7 +33,7 @@ def wecom_avatar(wecom_userid: str) -> int:
 
 SCOPE_ACCESS_LEVELS = (2, 3, 4)
 AI_SCOPES = ("tasks", "library", "plugins", "skills", "mcp", "crm", "mes")
-SCOPE_IDS = ("airesults", "knowledge", *AI_SCOPES)
+SCOPE_IDS = ("airesults", "workmanagement", "knowledge", *AI_SCOPES)
 
 SYSTEM_ROLES: tuple[tuple[str, str], ...] = (
     (SYSTEM_ADMIN_ROLE_ID, "系统管理员"),

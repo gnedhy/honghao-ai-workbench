@@ -26,7 +26,7 @@
 | 文件附件与成果 | `src/chat/WorkspaceFiles.tsx` | 用户消息附带的文件位于该消息气泡上方并靠右对齐，与模型交付物区分；生成成果按 run_id 关联到助手最终回复，在正文之后、复制操作之前展示；流式最终输出同序，无正文的结束运行保留成果入口。Composer的fileControl／fileChips槽；加号复用WorkbenchOptionMenu，单项上传菜单进入居中确认弹窗，支持文件／目录拖入及选择；侧栏资料空间复用FileVersions查看、选用及下载。批次／重试／版本与权限在业务Hook维护。 加号菜单12px外框（2026-12-08 随设计系统由14px调整）／8px选项，进退场随菜单统一（220ms 弹出、120ms 收起，见「动效」），避免与上传窗口交叠；上传说明区始终预留两行，异步首读不重新居中；上传窗口CSS复用现有短动效与Drawer关闭生命周期（退出计时统一兼容CSS秒／毫秒）；手机仅淡入、键盘及减少动态效果有保护，拖入覆盖层和首次选用状态轻过渡，不为移除增加等待。 |
 | 插件与技能详情 | `src/chat/Skills.tsx` | 插件包含技能与 MCP 页签，默认显示技能。已获技能权限的员工在工作中可使用四个默认启用的内置技能。创建技能会选中 Skill Creator 并进入工作模式。工作输入框和大编辑器复用 `src/components/SkillTextField.tsx`，在光标位置插入带图标的技能引用，发送时携带对应的技能 ID。员工上传或从成果保存的个人及项目技能首次默认启用，之后可在详情中自行开关，重复保存保留原选择。详情复用 Drawer、Switch 和 MessageBody。MCP 管理员页通过 `/api/admin/mcp-connections` 检测 CRM、MES 并展示实际工具清单。 |
 | 分段选择 | `SegmentedControl.tsx` | 值、选项、可访问名称及整体 disabled 由业务提供；按选项数量等宽排版，指示底跟随当前项；聊天意图、任务面板、知识库和自动化现有消费者 |
-| 抽屉 | `src/components/Drawer.tsx` | 标题、宽度、正文、关闭前检查；`backLabel` 显示标题左侧返回箭头，可用 `onBack` 注入上层配方导航，未提供时关闭子层。返回与关闭共用 busy／关闭前检查和完整退出动效；下层原生抽屉打开时隐藏上层抽屉及遮罩，退出后恢复，上层保持挂载以保留状态，退出下层后按现有抽屉节奏滑入；研发详情／编辑、采购版本／本轮记录、销售参数／历史 |
+| 抽屉 | `src/components/Drawer.tsx` | 标题、宽度、正文、关闭前检查；`backLabel` 显示标题左侧返回箭头，可用 `onBack` 注入上层配方导航，未提供时关闭子层。返回与关闭共用 busy／关闭前检查和完整退出动效；下层原生抽屉打开时隐藏上层抽屉及遮罩，退出后恢复，上层保持挂载以保留状态，退出下层后按现有抽屉节奏滑入；`panel` 配合 `dock={false}` 使用覆盖式侧栏，工作管理详情与当天事项列表使用该模式，主内容布局保持稳定。研发详情／编辑、采购版本／本轮记录、销售参数／历史 |
 | 个性化与指令 | `src/personalization/Personalization.tsx` | SettingsDialog 常显页签、ProjectDrawer 项目入口；复用 Drawer、Switch、DiscardChangesDialog 和安全 MessageBody。指令 Markdown 默认阅读、显式编辑；原生记忆只读查看两个汇总文件、单独确认整体清除；用户要求记住的内容逐条列出，可撤销。回复里的「已更新记忆」用 `src/chat/MemoryUpdates.tsx`，固定跟在过程后面。用户消息用 `src/chat/UserMessage.tsx`：浅灰背景，悬停（触屏点一下）才出现发送时间、从这里新开会话、修改和复制；修改只对聊天的最后一条提问开放，发送后替换原回复。共用 settings-dialog 居中外框、内部滚动和固定操作区，外框 clip 防止聚焦卷走标题；版本冲突保留指令草稿。 |
 | 会话管理 | `src/chat/ConversationManagement.tsx` → `SettingsDialog.tsx` | 工作台系统设置内的归档查看／恢复／永久删除；复用设置标题／日志列表、搜索、永久删除确认及安全Markdown预览，复用workspace owner／revision更新和busy出口；Sidebar归档入口指向同页 |
 | 关于系统与更新日志 | `src/components/SettingsDialog.tsx` → `Changelog.tsx` | 关于页挂载后按需加载日志，保留全部日期和正文；固定列表外框、内部滚动，退出忽略迟到结果，加载失败可重新加载页面。桌面与390px消费者验证见H06组合验收。 |
@@ -129,6 +129,10 @@ ProjectDrawer 底部移除操作复用 admin-form-actions、DiscardChangesDialog
 H05切换稳定性：TaskBoardScreen在原选择区提示读取，计数在页头、清除在固定工具栏；ConversationScreen／ConversationManagement同步过滤当前来源，预览重读保留正文并继续逐次鉴权。WorkbenchMenus选择关闭归还焦点使用preventScroll；设置／反馈内容切换不重复淡入，弹窗开启关闭动效不变。见[本轮记录](history/records/项目AI工作区-H05切换稳定性修复-2026-10-12.md)。
 
 运行任务选择复用 WorkbenchOptionMenu 的 side/right 原生顶层弹层和视口避让，公共表面样式支持固定定位，避免 app-main 裁切；PriceDateRangeMenu 打开时限制横向位置，覆盖采购、研发、销售消费者。工作台目录未首次确认前保持 loading，不将尚未读取视为空集合。实际消费者检查及未覆盖项见[菜单与工作台检查](history/records/工作台切换与菜单裁切修复-2026-10-12.md)。
+
+工作管理的多选筛选复用 WorkbenchOptionMenu 的 `keepOpenOnContentChange`，勾选、取消勾选和切换筛选类别时保持弹层打开，并在内容变化后重新定位。点击弹层外部或按 Escape 仍可关闭。
+
+工作管理复用 `WorkbenchOptionMenu` 的筛选菜单、`Toaster` 的操作反馈和撤销、`useUnsavedChanges` 的详情退出确认及 `useFadingScrollbars` 的列内滚动反馈。拖动落位使用原有按压回弹曲线和 200ms 位移，日历月份切换沿用短动效；减少动态效果时直接更新。工作记录、手动顺序及撤销逻辑留在工作管理业务组件内。
 
 台账及管理员日志的“显示”菜单打开时调用 WorkbenchMenus 的 positionWorkbenchDisplayMenu，按视口及最近滚动容器的上下空间避让。标题和底部浏览设置固定，字段列表在可用高度内独立滚动，重开回到列表顶部，滚动不传递给页面；只有极小空间容不下固定控件时保留整层滚动兜底。采购台账／分发、研发产品／原料、销售和审计日志共用，销售横向避让仍由其原入口负责。
 

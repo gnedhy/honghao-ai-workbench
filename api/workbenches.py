@@ -13,11 +13,11 @@ from api.modules import (
 )
 
 
-WorkbenchId = Literal["airesults"]
+WorkbenchId = Literal["airesults", "workmanagement"]
 WorkbenchMode = Literal["prototype", "active", "off"]
 WORKBENCH_MODES: tuple[WorkbenchMode, ...] = ("prototype", "active", "off")
 
-WORKBENCH_IDS: tuple[WorkbenchId, ...] = ("airesults",)
+WORKBENCH_IDS: tuple[WorkbenchId, ...] = ("airesults", "workmanagement")
 # 已退役的工作台：正式环境已保存的配置里可能还留有它们的模式、审核与变更记录，读取时忽略
 RETIRED_WORKBENCH_IDS = ("management", "procurement", "research", "sales")
 

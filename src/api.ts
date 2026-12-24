@@ -342,3 +342,10 @@ export const updateProjectInstructions = (id:string,payload:{revision:number;con
 export const fetchPersonalMemories = (signal?:AbortSignal,actor?:string) => fetchJson<{items:import('./types').PersonalMemory[]}>('/api/personalization/memories',workspaceRead(signal, actor));
 export const removePersonalMemory = (id:string,actor?:string) => fetchJson<void>(`/api/personalization/memories/${encodeURIComponent(id)}`,{method:'DELETE',headers:workspaceHeaders(actor)});
 export const clearPersonalMemories = (actor?:string) => fetchJson<void>('/api/personalization/memories',{method:'DELETE',headers:workspaceHeaders(actor)});
+
+// 工作管理（总经办日常工作）：看板与日历任务的整批读写；写入携带版本号，冲突时返回 409。
+export type WorkManagementApiSub = {id: string; title: string; done: boolean; due: string | null};
+export type WorkManagementApiTask = {id: string; title: string; stage: string; start: string | null; due: string | null; priority: string; tags: string[]; note: string; owner_user_id: string | null; owner_name: string; board_order: number; unscheduled_order: number | null; revision: number; subs: WorkManagementApiSub[]};
+export type WorkManagementState = {tasks: WorkManagementApiTask[]; can_edit: boolean};
+export const fetchWorkManagementState = (signal?: AbortSignal) => fetchJson<WorkManagementState>("/api/workbenches/workmanagement/state", {signal});
+export const saveWorkManagementState = (tasks: unknown[], known: {id: string; revision: number}[]) => fetchJson<WorkManagementState>("/api/workbenches/workmanagement/state", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tasks, known})});

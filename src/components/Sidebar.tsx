@@ -269,7 +269,8 @@ export function Sidebar({
 
         <nav className="primary-nav" aria-label="主要导航">
           {navItems.map(({id,label,icon})=><Fragment key={id}>
-            {id==='knowledge'?(enabledModules.knowledge||enabledModules.library)&&navLink('资料库',icon,fileLibraryOpen||!skillsOpen&&activeSection==='knowledge',onLibraryOpen)
+            {id==='workmanagement'?enabledModules.workbench&&workbenchStatuses.some(s=>s.id==='workmanagement'&&s.mode==='active')&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id,()=>selectSection(id))
+            :id==='knowledge'?(enabledModules.knowledge||enabledModules.library)&&navLink('资料库',icon,fileLibraryOpen||!skillsOpen&&activeSection==='knowledge',onLibraryOpen)
             :id==='workbench'&&airesultsOpen?enabledModules[id]&&airesultsNav(label,icon)
             :enabledModules[id]&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id&&id!=='chat',()=>id==='chat'?onNewConversation():selectSection(id),false,id==='tasks'?taskReminder:null)}
             {id==='chat'&&(enabledModules.skills||enabledModules.mcp)&&onSkillsOpen&&navLink('插件',Puzzle,Boolean(skillsOpen),onSkillsOpen)}

@@ -19,6 +19,7 @@ def test_workbench_registry_defaults_to_prototypes(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert response.json() == [
         {"id": "airesults", "mode": "off"},
+        {"id": "workmanagement", "mode": "prototype"},
     ]
 
 
@@ -35,6 +36,7 @@ def test_workbench_registry_reads_independent_environment_modes(tmp_path: Path, 
     assert response.status_code == 200
     assert response.json() == [
         {"id": "airesults", "mode": "active"},
+        {"id": "workmanagement", "mode": "prototype"},
     ]
 
 
@@ -191,7 +193,7 @@ def test_retired_workbench_entries_in_persisted_config_are_ignored(tmp_path: Pat
 
     settings = Settings.from_data_dir(data_dir, environment="production")
 
-    assert settings.workbench_modes == {"airesults": "active"}
+    assert settings.workbench_modes == {"airesults": "active", "workmanagement": "prototype"}
 
 
 @pytest.mark.parametrize("workbench_id", ["management", "procurement", "research", "sales"])

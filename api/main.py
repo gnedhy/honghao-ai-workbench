@@ -62,6 +62,7 @@ from api.workbenches import (
 from api.operations import readiness_checks, service_marker
 from api.airesults import AiResultsStore, create_airesults_router
 from api.airesults_review import ModelClient, ReviewDesk
+from api.work_management import WorkManagementStore, create_work_management_router
 
 
 API_VERSION = "1.0.8"
@@ -155,7 +156,7 @@ class LoginRequest(BaseModel):
 
 
 AccessLevel = Literal[2, 3, 4]
-AccessScope = Literal["airesults", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
+AccessScope = Literal["airesults", "workmanagement", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
 
 
 class CurrentUserResponse(BaseModel):
@@ -513,6 +514,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     ai_runtime = CodexRuntime(runtime_settings)
     directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
     airesults = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
+    work_management = WorkManagementStore(runtime_settings.database_url)
     model_client = ModelClient(ai_runtime)
     review_desk = ReviewDesk(airesults, model_client)
 
@@ -1717,6 +1719,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             return TaskResponse(**request.app.state.database.accept_task(task_id, action.revision, action.run_id, actor_id=actor['id']))
 
     app.include_router(create_airesults_router(airesults, runtime_settings, review_desk))
+    app.include_router(create_work_management_router(work_management, runtime_settings))
     app.include_router(create_feedback_router(feedback, current_user, model_client))
     app.include_router(create_files_router(ai_runtime.files,current_user))
     app.include_router(create_mcp_router(require_system_admin, current_user))

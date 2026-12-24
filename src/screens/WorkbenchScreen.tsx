@@ -26,6 +26,7 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
   const modes = new Map(statuses.map((status) => [status.id, status.mode]));
   const visibleWorkbenches = dataState === "ready"
     ? workbenches.filter((item) => {
+        if (item.id === "workmanagement") return false;
         const mode = modes.get(item.id);
         return mode === "prototype" || mode === "active";
       })

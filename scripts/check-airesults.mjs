@@ -243,7 +243,9 @@ try {
     await group.getByRole('button', { name: '工作台', exact: true }).click();
     await group.getByRole('switch', { name: 'AI成果共享启用' }).waitFor();
     for (const name of ['总经办工作台', '采购工作台', '研发工作台', '销售工作台']) assert.equal(await group.getByText(name, { exact: true }).count(), 0, name);
-    assert.equal(await group.locator('.module-setting-row').count(), 1);
+    assert.equal(await group.locator('.module-setting-row').count(), 2);
+    assert.equal(await group.locator('.module-setting-row').filter({ hasText: 'AI成果共享' }).count(), 1);
+    assert.equal(await group.locator('.module-setting-row').filter({ hasText: '工作管理' }).count(), 1);
   });
 
   writeFileSync('.scratch/airesults-ui/browser-results.json', JSON.stringify(evidence, null, 2));

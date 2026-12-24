@@ -23,6 +23,7 @@ import {ConversationScreen,type ReplyDraft} from './screens/ConversationScreen';
 import WorkbenchChatLauncher,{useAssistantWindow,type AssistantView} from './chat/WorkbenchChat';
 import { KnowledgeScreen } from "./screens/KnowledgeScreen";
 import { TaskBoardScreen } from "./screens/TaskBoardScreen";
+import { TopBar } from "./components/TopBar";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
 import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 import {sectionNavigation,workbenches,workbenchContext} from "./workbenchRegistry";
@@ -34,6 +35,8 @@ import {taskTitle} from "./taskPresentation";
 import { finishBoot } from "./components/BootScreen";
 import { EmptyState, PageState, WorkbenchLoading } from "./components/WorkbenchLayout";
 import {LibraryNav,type LibraryView} from "./components/LibraryTabs";
+
+const WorkManagementWorkbench=lazy(()=>import("./workbenches/WorkManagementWorkbench").then(m=>({default:m.WorkManagementWorkbench})));
 
 type AppProps = {
   currentUser: CurrentUser;
@@ -60,7 +63,7 @@ function afterLeave<Args extends unknown[]>(action:(...args:Args)=>void|Promise<
   return async (...args:Args)=>{if(await confirmWorkbenchLeave())await action(...args);};
 }
 
-const MODULE_IDS=sectionNavigation.map(item=>item.id);
+const MODULE_IDS=sectionNavigation.map(item=>item.id).filter((id):id is Exclude<typeof id,"workmanagement">=>id!=="workmanagement");
 const UI_FONT_SIZE_KEY = "honghao-ui-font-size";
 
 function loadUiFontSize(): UiFontSize {
@@ -255,7 +258,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
 
   useEffect(() => {
     if (moduleRegistryState !== "ready") return;
-    if (!enabledModules[section]) {
+    if (section==='workmanagement' ? !enabledModules.workbench : !enabledModules[section]) {
       const fallback = MODULE_IDS.find((id) => enabledModules[id]);
       if (fallback) setSection(fallback);
     }
@@ -395,7 +398,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     contextOpen,
     onOpenNavigation: openNavigation,
     onToggleContext: toggleContext,
-    moduleMode: moduleStatuses.find((module) => module.id === section)?.mode ?? "off" as const,
+    moduleMode: moduleStatuses.find((module) => module.id === (section==='workmanagement'?'workbench':section))?.mode ?? "off" as const,
     environment: runtimeEnvironment,
   };
 
@@ -535,6 +538,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
       {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} airesultsPage={airesultsPage} onAiresultsPageChange={afterLeave(setAiresultsPage)} airesultsLanding={airesultsLanding} onEnterWorkbench={enterWorkbench} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
+      {section==='workmanagement' && enabledModules.workbench && visibleWorkbenchStatuses.some(s=>s.id==='workmanagement'&&s.mode==='active') && <main className="app-main"><TopBar {...screenChrome} title="工作管理" subtitle="看板与日历" tabs={null} contextEnabled={false}/><Suspense fallback={<WorkbenchLoading title="正在加载工作管理"/>}><WorkManagementWorkbench embedded currentName={currentUser.display_name} currentUser={currentUser}/></Suspense></main>}
       {section === 'tasks' && enabledModules.tasks && !workspace.denied && <TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
         detailContainer={taskDetailsContainer} runId={selectedTaskRunId} onRunChange={afterLeave(setSelectedTaskRunId)} onTaskSaved={workspace.taskSaved}
         chatEnabled={enabledModules.chat} onNewTask={afterLeave(projectId=>{newConversation(projectId);setConversationMode('工作');})} onDataRetry={()=>void workspace.reload().catch(()=>{})} onSelectedTaskChange={afterLeave(task=>{setSelectedTaskId(task.id);setSelectedTaskRunId(null);})}
