@@ -19,6 +19,25 @@ async function settled(card:HTMLElement,live:()=>boolean){
 }
 /** 表格和图表比卡片宽时会横向滚动，图片里滚不了，按超出的部分加宽 */
 const overflow=(card:HTMLElement)=>Math.max(0,...[...card.querySelectorAll<HTMLElement>('*')].filter(node=>/auto|scroll/.test(getComputedStyle(node).overflowX)).map(node=>node.scrollWidth-node.clientWidth));
+/** 转图时每个框按页面上的宽度写死，而图片里的字可能宽出一点点，刚好放下的一行就会折行、压到下面。只有一行的直接不许折行，多行的标出来，转图时放宽一点。 */
+function keepLines(card:HTMLElement){
+  const blocks=new Set<HTMLElement>(),walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+    let box=walker.currentNode.parentElement;
+    if(!walker.currentNode.nodeValue?.trim()||box?.closest('svg'))continue;
+    while(box&&box!==card&&getComputedStyle(box).display==='inline')box=box.parentElement;
+    if(box&&box!==card)blocks.add(box);
+  }
+  // 先量完再改，免得改一处就重新排一次
+  const range=document.createRange(),single=[...blocks].filter(box=>{
+    range.selectNodeContents(box);
+    const rects=[...range.getClientRects()].filter(rect=>rect.width),first=Math.min(...rects.map(rect=>rect.bottom));
+    return rects.every(rect=>rect.top<first)&&/^(normal|pre-line)$/.test(getComputedStyle(box).whiteSpace);
+  });
+  for(const box of blocks)if(!single.includes(box))box.dataset.lines='';
+  for(const box of single)box.style.whiteSpace='nowrap';
+}
+const loosen=(node:Node)=>{if(node instanceof HTMLElement&&node.dataset.lines!==undefined&&node.style.width.endsWith('px')){node.style.width=`${parseFloat(node.style.width)+3}px`;node.style.maxWidth='none';node.style.marginRight=`${(parseFloat(node.style.marginRight)||0)-3}px`;}};
 
 async function draw(card:HTMLElement,live:()=>boolean){
   // 屏幕外的图片不会自己开始加载
@@ -27,10 +46,11 @@ async function draw(card:HTMLElement,live:()=>boolean){
   const extra=overflow(card);
   if(extra>1){card.style.width=`${Math.min(1600,card.offsetWidth+extra)}px`;await settled(card,live);}
   if(!live())return null;
+  keepLines(card);
   const width=card.offsetWidth,height=card.offsetHeight;
   // 手机浏览器的画布有面积和边长上限，很长的回复降低清晰度，保证能完整生成
   const scale=Math.min(2,Math.sqrt(16e6/(width*height)),16000/height);
-  const blob=await domToBlob(card,{scale,width,height,timeout:8000,backgroundColor:getComputedStyle(card).backgroundColor,style:{position:'static',left:'0'}});
+  const blob=await domToBlob(card,{scale,width,height,timeout:8000,onCloneEachNode:loosen,backgroundColor:getComputedStyle(card).backgroundColor,style:{position:'static',left:'0'}});
   if(!blob?.size)throw new Error('image');
   // 企业微信长按保存认图片内容本身，不认页面里的临时地址
   const src=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result as string);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});

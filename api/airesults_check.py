@@ -277,6 +277,28 @@ class CheckDesk:
         with transaction(self.url) as db:
             return self._asked(db, user, submission_id)[0]
 
+    def _pictures(self, db, submission: dict[str, Any]) -> list[dict[str, Any]]:
+        """收件人能看的附件：和公布以后一样只有截图；其他同事回复时补充、已经并入的不算。"""
+        sent = {key for key, in db.execute("SELECT id FROM airesults_check_files WHERE submission_id=%s", (submission["id"],))}
+        return [file for file in submission["attachments"] if file["image"] and file["role"] != "deck" and file["id"] not in sent]
+
+    def detail(self, user: dict[str, Any], submission_id: str) -> dict[str, Any]:
+        """收到消息的人点开看提报写了什么。类型和范围的名称一起给，对方不一定有工作台权限。"""
+        with transaction(self.url) as db:
+            self._asked(db, user, submission_id)
+            submission = self.store._submission(db, submission_id)
+            shown = {key: submission[key] for key in ("id", "code", "owner_name", "owner_department", "name", "kinds", "problem", "usage", "effect", "reuse_scope", "status", "submitted_at", "updated_at")}
+            return {"submission": {**shown, "missing": [], "attachments": self._pictures(db, submission)}, "kinds": airesults.KINDS, "reuse_scopes": airesults.REUSE_SCOPES}
+
+    def open_picture(self, user: dict[str, Any], submission_id: str, attachment_id: str) -> tuple[dict[str, Any], Path]:
+        with transaction(self.url) as db:
+            self._asked(db, user, submission_id)
+            found = next((file for file in self._pictures(db, self.store._submission(db, submission_id)) if file["id"] == attachment_id), None)
+        path = self.store.root / submission_id / attachment_id
+        if found is None or not path.is_file():
+            raise KeyError("没有这个附件")
+        return found, path
+
     def add_file(self, user: dict[str, Any], submission_id: str, filename: str, raw: bytes) -> dict[str, Any]:
         """同事选好材料就先传上来，提交回复时才算数。"""
         name, content_type = airesults.inspect_upload(filename, raw, "proof")
@@ -451,6 +473,14 @@ def add_check_routes(router: APIRouter, desk: airesults_review.ReviewDesk, actor
     @router.post("/checks/{submission_id}")
     def reply(request: Request, submission_id: UUID, body: ReplyBody):
         return run(checks.reply, actor(request), str(submission_id), body.answer, body.note, [str(key) for key in body.files])
+
+    @router.get("/checks/{submission_id}/submission")
+    def asked_detail(request: Request, submission_id: UUID):
+        return run(checks.detail, actor(request), str(submission_id))
+
+    @router.get("/checks/{submission_id}/attachments/{attachment_id}")
+    def asked_picture(request: Request, submission_id: UUID, attachment_id: UUID):
+        return airesults.send_file(*run(checks.open_picture, actor(request), str(submission_id), str(attachment_id)), False)
 
     @router.put("/checks/{submission_id}/files", status_code=201)
     async def add_file(request: Request, submission_id: UUID, filename: str):

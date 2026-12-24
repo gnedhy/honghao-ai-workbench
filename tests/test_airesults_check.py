@@ -278,6 +278,15 @@ def test_files_from_colleagues_are_placed_then_merged(settings, clock, model, mo
         assert not (folder / extra).exists() and "files" in seen[-1][2]["required"]
         assert sum(part["type"] == "input_image" for part in seen[-1][1]) == 2 and any("单号" in part.get("text", "") for part in seen[-1][1])
 
+        # 收到消息的人都能点开看提报内容，附件只有截图；没收到的看不到。
+        shown = zhang.get(f"{asked}/submission").json()
+        given = {a["id"]: a for a in item_of()["attachments"]}
+        assert (shown["submission"]["name"], shown["submission"]["owner_name"]) == ("来料登记", "陈一") and shown["submission"]["problem"] and "owner_user_id" not in shown["submission"]
+        pictures = [a["id"] for a in shown["submission"]["attachments"]]
+        assert pictures and pictures == [key for key, a in given.items() if a["image"]]
+        assert all(zhang.get(f"{asked}/attachments/{key}").status_code == (200 if key in pictures else 404) for key in given)
+        assert staff.get(f"{asked}/submission").status_code == 403 and staff.get(f"{asked}/attachments/{pictures[0]}").status_code == 403
+
         # AI 放好位置，评审人看得到；还没并入提报的附件，提报人也看不到。
         item = item_of()
         before = [a["id"] for a in item["attachments"]]
@@ -298,6 +307,8 @@ def test_files_from_colleagues_are_placed_then_merged(settings, clock, model, mo
         assert [m["label"] for m in item["review"]["ai"]["materials"]][-2:] == [label, "模板.csv"]
         assert [file["merged"] for file in item["review"]["replies"][0]["files"]] == [True, True, False]
         assert staff.get(f"{BASE}/attachments/{shot}").status_code == 200
+        # 别的同事补充的材料并入以后，收件人仍然看不到。
+        assert [a["id"] for a in zhang.get(f"{asked}/submission").json()["submission"]["attachments"]] == pictures and zhang.get(f"{asked}/attachments/{shot}").status_code == 404
 
         # 并入以后同事再改回复，已经并入的留着，没并入的能删。
         assert [file["id"] for file in li.post(asked, json={"answer": "using", "files": []}).json()["mine"]["files"]] == [shot, book]
