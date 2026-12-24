@@ -1,12 +1,13 @@
 import {createPortal} from 'react-dom';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent} from 'react';
-import {CalendarDays, Columns3, Plus, ChevronLeft, ChevronRight, X, ListFilter, UserRound, Tag, Clock, CircleDot, Ellipsis, GripVertical, ChevronUp, ChevronDown} from 'lucide-react';
+import {CalendarDays, Columns3, Plus, ChevronLeft, ChevronRight, X, ListFilter, UserRound, Tag, Clock, CircleDot, Ellipsis, GripVertical, ChevronUp, ChevronDown, Check, Inbox, SearchX} from 'lucide-react';
 import {Drawer} from '../components/Drawer';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {SearchField} from '../components/SearchField';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
-import {EmptyState, FormFooter} from '../components/WorkbenchLayout';
-import {useFadingScrollbars, useUnsavedChanges} from '../components/Interaction';
+import {EmptyState, FormFooter, PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
+import {DiscardChangesDialog, useFadingScrollbars, useUnsavedChanges} from '../components/Interaction';
+import {UserAvatar} from '../components/UserAvatar';
 import {dismissToast, toast} from '../components/Toaster';
 import {fetchWorkManagementState, saveWorkManagementState, type WorkManagementApiTask} from '../api';
 import type {CurrentUser} from '../types';
@@ -14,9 +15,9 @@ import './workManagement.css';
 
 const stages = ['待执行','进行中','待验收','已完成'] as const;
 type Stage = typeof stages[number];
-function stageClass(s:Stage) {return ({'待执行':'wm-neutral','进行中':'wm-warning','待验收':'wm-error','已完成':'wm-success'})[s];}
+function stageClass(s:Stage) {return ({'待执行':'wm-neutral','进行中':'wm-neutral','待验收':'wm-warning','已完成':'wm-success'})[s];}
 type Sub = {id?:string; title:string; done:boolean; due:string};
-type Work = {id:string; title:string; stage:Stage; owner:string; start?:string; due:string; priority:string; tags:string; note:string; subs:Sub[]; boardOrder?:number; unscheduledOrder?:number; revision?:number};
+type Work = {id:string; title:string; stage:Stage; owner:string; ownerUserId?:string; start?:string; due:string; priority:string; tags:string; note:string; subs:Sub[]; boardOrder?:number; unscheduledOrder?:number; revision?:number};
 type Insertion = {anchorId:string|null; placement:'before'|'after'};
 type BoardDrop = Insertion & {stage:Stage};
 type FilterKey='owner'|'tag'|'due'|'stage';
@@ -65,14 +66,20 @@ function FilterMenu({filters,setFilters,options,currentName}:{filters:Filters;se
  function toggle(k:FilterKey,v:string){setFilters({...filters,[k]:filters[k].includes(v)?filters[k].filter(x=>x!==v):[...filters[k],v]});}
  const selected=filterDims.find(d=>d.key===dim);
  const values=dim?[...new Set([...filters[dim],...options[dim]])].filter(v=>dim!=='tag'||v.toLowerCase().includes(tagSearch.trim().toLowerCase())):[];
+ const preset=(label:string,k:FilterKey,v:string)=><button type="button" data-option={'preset-'+v} key={label} className="wm-filter-preset" aria-pressed={filters[k].includes(v)} onClick={()=>toggle(k,v)}>{label}{filters[k].includes(v)&&<Check size={14}/>}</button>;
  return <WorkbenchOptionMenu label="筛选" value="" options={[]} onSelect={()=>{}} onOpen={()=>{setDim(null);setTagSearch('');}} side="right" keepOpenOnContentChange className="wm-filter"
   display={<><ListFilter size={16} strokeWidth={1.75}/> 筛选 {count>0&&<span className="wm-filter-count">{count}</span>}</>}>
-  <div className="wm-filter-pop">{selected&&dim?<><button type="button" data-option="back" className="wm-filter-back" onClick={()=>{setDim(null);setTagSearch('');}}><ChevronLeft size={16} strokeWidth={1.75}/> {selected.label}</button>
-  {dim==='tag'&&<SearchField label="搜索项目标签" value={tagSearch} onValue={setTagSearch} className="search-field--compact"/>}
-  {values.length?values.map(v=><label className="wm-filter-check" key={v}><input type="checkbox" checked={filters[dim].includes(v)} onChange={()=>toggle(dim,v)}/>{v}</label>):<p>暂无可选项</p>}</>:
-  <><div className="wm-filter-presets" aria-label="快捷筛选"><button type="button" aria-pressed={filters.owner.includes(currentName)} onClick={()=>toggle('owner',currentName)}>我的工作</button><button type="button" aria-pressed={filters.due.includes('本周到期')} onClick={()=>toggle('due','本周到期')}>本周到期</button><button type="button" aria-pressed={filters.due.includes('逾期')} onClick={()=>toggle('due','逾期')}>逾期</button></div>
-  {filterDims.map(({key,label,icon:Icon})=><button type="button" data-option={key} className="wm-filter-row" key={key} onClick={()=>setDim(key)}><Icon size={16} strokeWidth={1.75}/><span>{label}{filters[key].length>0&&<small className="wm-filter-summary">{filters[key].join('、')}</small>}</span>{filters[key].length>0&&<small>{filters[key].length}</small>}<ChevronRight size={14} strokeWidth={1.75}/></button>)}</>}
-  {count>0&&<button type="button" className="wm-filter-clear" onClick={()=>{setFilters(emptyFilters());setDim(null);}}>清除全部筛选</button>}</div>
+  {selected&&dim?<>
+   <button type="button" data-option="back" className="wm-filter-back" onClick={()=>{setDim(null);setTagSearch('');}}><span className="workbench-option-label"><ChevronLeft size={14}/><span>{selected.label}</span></span></button>
+   {dim==='tag'&&<SearchField label="搜索项目标签" value={tagSearch} onValue={setTagSearch} className="search-field--compact wm-filter-search"/>}
+   {values.length?values.map(v=><button type="button" data-option={v} className="wm-filter-check" key={v} aria-pressed={filters[dim].includes(v)} onClick={()=>toggle(dim,v)}>{v}{filters[dim].includes(v)&&<Check size={14}/>}</button>):<EmptyState inline icon={SearchX} title="暂无可选项"/>}
+  </>:<>
+   {preset('我的工作','owner',currentName)}{preset('本周到期','due','本周到期')}{preset('逾期','due','逾期')}
+   <hr className="wm-filter-divider"/>
+   {filterDims.map(({key,label,icon:Icon})=><button type="button" data-option={key} className="wm-filter-row" key={key} onClick={()=>setDim(key)}>
+    <span className="workbench-option-label"><Icon size={16} strokeWidth={1.75}/><span>{label}{filters[key].length>0&&<small className="workbench-option-description">{filters[key].join('、')}</small>}</span></span><ChevronRight size={14}/></button>)}
+  </>}
+  {count>0&&<><hr className="wm-filter-divider"/><button type="button" data-option="clear" className="wm-filter-clear" onClick={()=>{setFilters(emptyFilters());setDim(null);}}>清除全部筛选</button></>}
  </WorkbenchOptionMenu>;
 }
 function tagsOf(w:Work) {return [...new Set((w.tags||'').split(/[,，、]/).map(t=>t.trim()).filter(Boolean))];}
@@ -111,7 +118,7 @@ function sampleWorks():Work[] {
 function load():Work[] {try {const raw=localStorage.getItem(key); if(raw===null)return sampleWorks(); const data=JSON.parse(raw); return Array.isArray(data)?data:[];} catch {return [];}}
 // 服务端任务与界面任务的互转：接口字段为 snake_case，界面上标签是顿号连接的字符串。
 function fromApi(task:WorkManagementApiTask):Work {
- return {id:task.id,title:task.title,stage:(stages as readonly string[]).includes(task.stage)?task.stage as Stage:'待执行',owner:task.owner_name,
+ return {id:task.id,title:task.title,stage:(stages as readonly string[]).includes(task.stage)?task.stage as Stage:'待执行',owner:task.owner_name,ownerUserId:task.owner_user_id??undefined,
   start:task.start??undefined,due:task.due??'',priority:task.priority,tags:task.tags.join('、'),note:task.note,
   subs:task.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due??''})),
   boardOrder:task.board_order,unscheduledOrder:task.unscheduled_order??undefined,revision:task.revision};
@@ -122,16 +129,24 @@ function toApi(work:Work) {
   subs:work.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due||null})),
   board_order:work.boardOrder??0,unscheduled_order:work.unscheduledOrder??null};
 }
+function OwnerAvatar({work,currentName,currentUser}:{work:Work;currentName:string;currentUser?:CurrentUser}) {
+ const name=work.owner||currentName;
+ const mine=currentUser&&(work.ownerUserId?work.ownerUserId===currentUser.id:name===currentUser.display_name);
+ return <span className="wm-owner" title={name}><UserAvatar className="wm-avatar" user={{id:work.ownerUserId||name,display_name:name,avatar_id:mine?currentUser.avatar_id:null}}/></span>;
+}
 export function WorkManagementWorkbench({currentName='自己', embedded=false, currentUser}:{currentName?:string; embedded?:boolean; currentUser?:CurrentUser}) {
  const remote=Boolean(currentUser);
  const [rows,setRows]=useState<Work[]>(remote?[]:load);
  const [canEdit,setCanEdit]=useState(!remote);
  const [remoteError,setRemoteError]=useState('');
+ const [loaded,setLoaded]=useState(!remote);
  const [view,setView]=useState<'看板'|'日历'>('看板');
  const [month,setMonth]=useState(()=>new Date(new Date().getFullYear(),new Date().getMonth(),1));
  const first=new Date(month.getFullYear(),month.getMonth(),1);
  const daysInMonth=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
- const weekCount=Math.ceil((first.getDay()+daysInMonth)/7);
+ // 日历从周一开始：月初前补齐到周一。
+ const leading=(first.getDay()+6)%7;
+ const weekCount=Math.ceil((leading+daysInMonth)/7);
  const [query,setQuery]=useState('');
  const [filters,setFilters]=useState<Filters>(emptyFilters);
  const [edit,setEdit]=useState<Work|null>(null);
@@ -164,7 +179,9 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
   return()=>{observer.disconnect();window.removeEventListener('resize',measure);};
  },[view,weekCount,filters]);
  const [error,setError]=useState('');
+ const [fieldErrors,setFieldErrors]=useState<{title?:string;dates?:string;subs?:string}>({});
  const [confirmDelete,setConfirmDelete]=useState(false);
+ const [deleting,setDeleting]=useState(false);
  const [dragId,setDragId]=useState<string|null>(null);
  const [boardDrop,setBoardDrop]=useState<BoardDrop|null>(null);
  const [dropDate,setDropDate]=useState<string|null>(null);
@@ -177,7 +194,6 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
  const [landedId,setLandedId]=useState<string|null>(null);
  const [unscheduledTarget,setUnscheduledTarget]=useState<Insertion|null>(null);
  const [calendarPreview,setCalendarPreview]=useState<HTMLElement|null>(null);
- const [monthDirection,setMonthDirection]=useState<-1|0|1>(0);
  const [subDrag,setSubDrag]=useState<number|null>(null);
  const undoToast=useRef<number|null>(null);
  const revision=useRef(0);
@@ -190,7 +206,7 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
  const reload=useCallback(()=>{
   if(!remote)return;
   setRemoteError('');
-  fetchWorkManagementState().then(state=>{setRows(state.tasks.map(fromApi));setCanEdit(state.can_edit);}).catch((error:Error)=>setRemoteError('加载失败：'+error.message));
+  fetchWorkManagementState().then(state=>{setRows(state.tasks.map(fromApi));setCanEdit(state.can_edit);setLoaded(true);}).catch((error:Error)=>setRemoteError('工作管理读取失败：'+error.message));
  },[remote]);
  useEffect(()=>{reload();},[reload]);
  const leave=useUnsavedChanges(dirty,false,'本次编辑尚未保存，关闭后将丢弃修改。','workbench-before-leave');
@@ -248,14 +264,22 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
  function open(w:Work) {
   const item={...structuredClone(w),owner:w.owner||currentName};
   editBaseline.current=JSON.stringify(item);allowClose.current=false;
-  setEdit(item);setConfirmDelete(false);setError('');setNewSub('');setNewTag('');setEditingOwner(false);setSubDrag(null);
+  setEdit(item);setConfirmDelete(false);setError('');setFieldErrors({});setNewSub('');setNewTag('');setEditingOwner(false);setSubDrag(null);
  }
- function change<K extends keyof Work>(field:K,value:Work[K]) {setEdit(w=>w?{...w,[field]:value}:w);}
+ function change<K extends keyof Work>(field:K,value:Work[K]) {
+  setEdit(w=>w?{...w,[field]:value}:w);
+  const slot=field==='title'?'title':field==='start'||field==='due'?'dates':field==='subs'?'subs':null;
+  if(slot)setFieldErrors(errors=>errors[slot]?{...errors,[slot]:undefined}:errors);
+ }
  async function save(close:()=>void) {
   if(!edit)return;
-  if(!edit.title.trim()){setError('请填写工作名称。');return;}
-  if(edit.start&&edit.due&&edit.start>edit.due){setError('开始日期不得晚于截止日期。');return;}
-  if(edit.subs.some(s=>!s.title.trim() || (s.due && edit.due && s.due>edit.due))){setError('子任务名称不能为空，截止日期不得晚于主任务。');return;}
+  const errors={
+   title:edit.title.trim()?undefined:'请填写工作名称。',
+   dates:edit.start&&edit.due&&edit.start>edit.due?'开始日期不得晚于截止日期。':undefined,
+   subs:edit.subs.some(s=>!s.title.trim())?'子任务名称不能为空。':edit.subs.some(s=>s.due&&edit.due&&s.due>edit.due)?'子任务截止日期不得晚于主任务。':undefined,
+  };
+  setFieldErrors(errors);
+  if(errors.title||errors.dates||errors.subs){setError('');return;}
   const item={...edit,title:edit.title.trim(),tags:[...new Set([...tagsOf(edit),newTag.trim()].filter(Boolean))].join('、'),subs:newSub.trim()?[...edit.subs,{title:newSub.trim(),done:false,due:''}]:edit.subs};
   if(await persist([...rows.filter(r=>r.id!==item.id),item])){allowClose.current=true;toast('工作已保存。');close();}
  }
@@ -266,12 +290,16 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
  const compareUnscheduled=(a:Work,b:Work)=>
   (a.unscheduledOrder??Infinity)-(b.unscheduledOrder??Infinity)||compareWorkPriority(a,b);
  const unscheduled=filtered.filter(r=>!r.due).sort(compareUnscheduled);
+ // 搜索、筛选或看板时间范围把全部工作都排除时，整块显示筛选无结果；没有任何工作时仍显示看板和日历，便于新建。
+ const narrowing=Boolean(query.trim())||Object.values(filters).some(values=>values.length>0)||(view==='看板'&&Boolean(boardMonth));
+ const noMatch=narrowing&&rows.length>0&&filtered.length===0;
+ function clearAll(){setQuery('');setFilters(emptyFilters());setBoardMonth('');}
  const previewWork=calendarPreview?rows.find(r=>r.id===dragId):undefined;
  function calendarCard(work:Work) {
   return <>
    <span className="wm-card-title"><strong>{work.title}</strong><PriorityMark priority={work.priority}/></span>
    <span className="wm-card-foot">
-    <span className="wm-avatar" title={work.owner||currentName}>{(work.owner||currentName)[0]}</span>
+    <OwnerAvatar work={work} currentName={currentName} currentUser={currentUser}/>
     <span className={'ui-status-badge wm-pill '+stageClass(work.stage)}>{work.stage}</span>
     {tagsOf(work).map(tag=><span key={tag} className="wm-tag">{tag}</span>)}
    </span>
@@ -284,7 +312,7 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
   return {tag,start:starts[0]||'',end:ends.at(-1)||''};
  }).filter(t=>t.start&&t.end);
  function addTag(){if(!edit||!newTag.trim())return;const next=[...new Set([...tagsOf(edit),newTag.trim()])];change('tags',next.join('、'));setNewTag('');}
- const start=new Date(first);start.setDate(1-first.getDay());
+ const start=new Date(first);start.setDate(1-leading);
  const dates=Array.from({length:weekCount*7},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return d;});
  async function move(id:string,target:BoardDrop) {
   const item=rows.find(row=>row.id===id);
@@ -365,7 +393,6 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
  function finishDrag() {clearPreview.current?.();setDragId(null);setBoardDrop(null);setDropDate(null);setUnscheduledTarget(null);setCalendarPreview(null);}
  function changeMonth(direction:-1|0|1) {
   const next=direction===0?new Date():new Date(month.getFullYear(),month.getMonth()+direction,1);
-  setMonthDirection(direction===0?(next>month?1:-1):direction);
   setMonth(new Date(next.getFullYear(),next.getMonth(),1));
  }
  function moveSub(from:number,to:number) {
@@ -415,14 +442,17 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
  }
  const detailDrawer=edit&&<Drawer panel dock={false} backLabel={dayDetails?"返回当天事项":undefined} title="工作详情" beforeClose={()=>allowClose.current||leave.request()} className="wm-drawer" onClose={()=>{setEdit(null);setError("");}}>{close=><form className="wm-form" onSubmit={e=>{e.preventDefault();save(close);}}>
  <section className="wm-detail-head panel-card"><div className="wm-badges"><span className={'ui-status-badge wm-pill '+stageClass(edit.stage)}>{edit.stage}</span>{edit.priority==='高'&&edit.stage!=='已完成'&&<span className="ui-status-badge wm-pill wm-error">高优先</span>}</div>
- <input className="wm-title-input" aria-label="工作名称" placeholder="工作名称" value={edit.title} onChange={e=>change('title',e.target.value)}/>
+ <div className="wm-title-field"><span className="wm-field-label" aria-hidden="true">工作名称<em>*</em></span>
+ <input className="wm-title-input" aria-label="工作名称" aria-required="true" aria-invalid={Boolean(fieldErrors.title)} aria-describedby={fieldErrors.title?'wm-title-error':undefined} placeholder="输入工作名称" value={edit.title} onChange={e=>change('title',e.target.value)}/>
+ {fieldErrors.title&&<small id="wm-title-error" className="wm-field-error" role="alert">{fieldErrors.title}</small>}</div>
  <div className="wm-badges"><button type="button" className="secondary-button wm-meta" onClick={()=>setEditingOwner(true)}>{edit.owner||currentName}</button><span className="wm-meta">{edit.due||'未设截止'}</span><span className="wm-meta">优先级 {priorities[priorityIndex(edit.priority)]}</span></div>
  {editingOwner&&<label className="wm-field">负责人<input autoFocus value={edit.owner} onChange={e=>change('owner',e.target.value)} onBlur={()=>setEditingOwner(false)}/></label>}</section>
  <section className="panel-card wm-field"><h3>说明</h3><AutoNote value={edit.note} onChange={v=>change('note',v)}/></section>
  <section className="wm-field panel-card"><h3>属性</h3><div className="wm-field-grid">
  <div className="wm-control"><span>状态</span><WorkbenchOptionMenu label="状态" value={edit.stage} options={stages.map(s=>({value:s,label:s,icon:<i className={'wm-stage-dot '+stageClass(s)}/>}))} onSelect={s=>change('stage',s as Stage)} side="right"/></div>
  <label>开始日期<input type="date" value={edit.start||''} onChange={e=>change('start',e.target.value)}/></label>
- <label>截止日期<input type="date" value={edit.due} onChange={e=>change('due',e.target.value)}/></label>
+ <label>截止日期<input type="date" aria-invalid={Boolean(fieldErrors.dates)} aria-describedby={fieldErrors.dates?'wm-dates-error':undefined} value={edit.due} onChange={e=>change('due',e.target.value)}/></label>
+ {fieldErrors.dates&&<small id="wm-dates-error" className="wm-field-error wm-grid-error" role="alert">{fieldErrors.dates}</small>}
  <div className="wm-control"><span>优先级</span><WorkbenchOptionMenu label="优先级" value={priorities[priorityIndex(edit.priority)]} options={priorities.map(p=>({value:p,label:p,icon:<PriorityMark priority={p}/>}))} onSelect={p=>change('priority',p)} side="right"/></div>
  </div></section>
  <section className="wm-field panel-card"><h3>项目标签</h3><div className="wm-badges">{tagsOf(edit).map(t=><span className="wm-tag" key={t}>{t}<button type="button" aria-label={'移除标签 '+t} onClick={()=>change('tags',tagsOf(edit).filter(x=>x!==t).join('、'))}><X size={14} strokeWidth={1.75}/></button></span>)}</div>
@@ -435,15 +465,17 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
   <input type="checkbox" aria-label="完成子任务" checked={s.done} onChange={e=>change('subs',edit.subs.map((x,j)=>i===j?{...x,done:e.target.checked}:x))}/><input className="wm-sub-title" aria-label="子任务名称" value={s.title} onChange={e=>change('subs',edit.subs.map((x,j)=>i===j?{...x,title:e.target.value}:x))}/><input aria-label="子任务截止日期" type="date" max={edit.due||undefined} value={s.due} onChange={e=>change('subs',edit.subs.map((x,j)=>i===j?{...x,due:e.target.value}:x))}/>
   <div className="wm-sub-actions"><button className="icon-button" type="button" aria-label="上移子任务" disabled={i===0} onClick={()=>moveSub(i,i-1)}><ChevronUp size={14} strokeWidth={1.75}/></button><button className="icon-button" type="button" aria-label="下移子任务" disabled={i===edit.subs.length-1} onClick={()=>moveSub(i,i+1)}><ChevronDown size={14} strokeWidth={1.75}/></button><button className="icon-button" type="button" aria-label="移除子任务" onClick={()=>change('subs',edit.subs.filter((_,j)=>i!==j))}><X size={14} strokeWidth={1.75}/></button></div></div>)}
  <div className="wm-sub-add"><input aria-label="新子任务" placeholder="添加子任务，回车确认" value={newSub} onChange={e=>setNewSub(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSub();}}}/><button className="secondary-button" type="button" onClick={addSub}>添加</button></div>
- <small>子任务截止不得晚于主任务截止。</small></section>
- {error&&<p role="alert">{error}</p>}
+ {fieldErrors.subs?<small className="wm-field-error" role="alert">{fieldErrors.subs}</small>:<small>子任务截止不得晚于主任务截止。</small>}</section>
+ {error&&<PageState error className="wm-form-error">{error}</PageState>}
  {!editable&&<p className="wm-notice">当前账号只有查看权限，修改不会被保存。</p>}
- <FormFooter status={null}>{editable&&rows.some(r=>r.id===edit.id)&&<button type="button" className="secondary-button wm-delete" onClick={async()=>{if(!confirmDelete){setConfirmDelete(true);return;}if(await persist(rows.filter(r=>r.id!==edit.id))){allowClose.current=true;close();}}}>{confirmDelete?'确认删除':'删除'}</button>}<button type="button" className="secondary-button" onClick={close}>取消</button>{editable&&<button className="primary-button" type="submit">保存</button>}</FormFooter>
+ <FormFooter status={null}>{editable&&rows.some(r=>r.id===edit.id)&&<button type="button" className="secondary-button wm-delete" onClick={()=>setConfirmDelete(true)}>删除</button>}<button type="button" className="secondary-button" onClick={close}>取消</button>{editable&&<button className="primary-button" type="submit">保存</button>}</FormFooter>
  {leave.confirmation}
+ {confirmDelete&&<DiscardChangesDialog title="删除这项工作？" description={'「'+(edit.title.trim()||'未命名工作')+'」及其子任务将被删除，删除后无法恢复。'} cancelLabel="取消" confirmLabel="删除" disabled={deleting}
+  onCancel={()=>setConfirmDelete(false)} onDiscard={async()=>{setDeleting(true);const done=await persist(rows.filter(r=>r.id!==edit.id));setDeleting(false);setConfirmDelete(false);if(done){allowClose.current=true;toast('工作已删除。');close();}}}/>}
  </form>}</Drawer>;
  return <section ref={rootRef} className="wm" aria-label="工作管理">
  {calendarPreview&&previewWork&&createPortal(calendarCard(previewWork),calendarPreview)}
- <header className="wm-head"><div>{!embedded&&<h1>工作管理</h1>}{remote?(remoteError?<p className="wm-notice" role="alert">{remoteError} <button type="button" className="secondary-button" onClick={reload}>重试</button></p>:<p className="wm-notice">数据已保存到服务端，团队内共享。</p>):<p className="wm-notice">预览数据保存在当前浏览器，仅供本机验证。</p>}</div>{editable&&<button className="primary-button" onClick={()=>open(blank())}><Plus size={16} strokeWidth={1.75}/> 新建工作</button>}</header>
+ <header className="wm-head"><div>{!embedded&&<h1>工作管理</h1>}{remote?<p className="wm-notice">数据已保存到服务端，团队内共享。</p>:<p className="wm-notice">预览数据保存在当前浏览器，仅供本机验证。</p>}</div>{editable&&loaded&&<button className="primary-button" onClick={()=>open(blank())}><Plus size={16} strokeWidth={1.75}/> 新建工作</button>}</header>
  <div className="wm-tools">
  <SegmentedControl value={view} options={['看板','日历'] as const} onChange={setView} label="工作管理视图" renderOption={v=><span className="wm-view-option">{v==='看板'?<Columns3 size={16} strokeWidth={1.75}/>:<CalendarDays size={16} strokeWidth={1.75}/>}<span>{v}</span></span>}/>
  <SearchField className="search-field--compact wm-search" label="搜索工作" placeholder="搜索名称、负责人、标签" value={query} onValue={setQuery}/>
@@ -456,7 +488,9 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
   <button className="secondary-button" onClick={()=>changeMonth(0)}>今天</button>
  </div>}
  </div>
- {view==='看板'?<div className="wm-board">{stages.map(s=><section key={s} className={'wm-column'+(!filtered.some(r=>r.stage===s)?' is-empty':'')+(boardDrop?.stage===s?' is-drop-target':'')+(boardDrop?.stage===s&&boardDrop.anchorId===null?' is-drop-empty':'')}
+ {remote&&!loaded?(remoteError?<PageState error className="wm-state" onRetry={reload}><p>{remoteError}</p></PageState>:<WorkbenchLoading local title="正在读取工作管理"/>):
+  noMatch?<EmptyState icon={SearchX} title="没有符合条件的工作">当前条件下没有工作，调整搜索或筛选后再看。<div className="wm-empty-actions"><button type="button" className="secondary-button" onClick={clearAll}>清除筛选</button></div></EmptyState>:
+  view==='看板'?<div className="wm-board">{stages.map(s=><section key={s} className={'wm-column'+(!filtered.some(r=>r.stage===s)?' is-empty':'')+(boardDrop?.stage===s?' is-drop-target':'')+(boardDrop?.stage===s&&boardDrop.anchorId===null?' is-drop-empty':'')}
  onDragEnter={e=>{if(dragId){e.preventDefault();e.dataTransfer.dropEffect='move';}}}
  onDragOver={e=>{
   if(!dragId)return;
@@ -467,10 +501,11 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
  onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setBoardDrop(previous=>previous?.stage===s?null:previous);}}
  onDrop={e=>{e.preventDefault();if(dragId)move(dragId,{stage:s,...insertionAt(e.currentTarget,dragId,e.clientY)});finishDrag();}}>
  <header><strong className={'ui-status-badge wm-pill '+stageClass(s)}>{s}</strong><span className="wm-count">{filtered.filter(r=>r.stage===s).length} 项</span></header>
+ {!filtered.some(r=>r.stage===s)&&<EmptyState compact icon={Inbox} className="wm-column-empty" title={'暂无'+s+'任务'}/>}
  {filtered.some(r=>r.stage===s)&&<div className="wm-column-list fading-scrollbar" role="region" aria-label={s+'工作列表'} tabIndex={0}>
  {filtered.filter(r=>r.stage===s).map(r=><div className="wm-card-shell" key={r.id}><article data-work-id={r.id} role="button" tabIndex={0} className={'wm-card'+(dragId===r.id?' is-dragging':'')+(landedId===r.id?' is-landed':'')+(boardDrop?.stage===s&&boardDrop.anchorId===r.id?' is-insert-'+boardDrop.placement:'')} draggable={editable} onDragStart={e=>{if(editable)startDrag(e,r);}} onDragEnd={finishDrag} onClick={()=>open(r)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(r);}}}>
  <span className="wm-card-title"><strong>{r.title}</strong><PriorityMark priority={r.priority}/></span>
- <span className="wm-card-foot"><span className="wm-avatar" title={r.owner||currentName}>{(r.owner||currentName)[0]}</span>
+ <span className="wm-card-foot"><OwnerAvatar work={r} currentName={currentName} currentUser={currentUser}/>
  {r.tags.split(/[,，、]/).filter(Boolean).map(t=><span className="wm-tag" key={t}>{t}</span>)}
  <span className={'wm-due '+(r.due&&r.stage!=='已完成'&&r.due<day(new Date())?'is-overdue':'')}><CalendarDays size={14} strokeWidth={1.75}/>{r.due?r.due.slice(5).replace('-','/'):'未设'}</span></span>
  {r.subs.length>0&&<span className="wm-progress"><span><i style={{width:(r.subs.filter(x=>x.done).length/r.subs.length*100)+'%'}}/></span><small>{r.subs.filter(x=>x.done).length}/{r.subs.length}</small></span>}
@@ -478,8 +513,8 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
  </div>}
  {editable&&<button className="wm-add" onClick={()=>open({...blank(),stage:s})}><Plus size={14} strokeWidth={1.75}/>新建{s}任务</button>}
  </section>)}</div>:<div className="wm-calendar-layout" style={{'--wm-day-height':rowHeight+'px','--wm-event-height':eventHeight+'px','--wm-event-gap':eventGap===4?'var(--space-1)':'var(--space-0_5)'} as React.CSSProperties}>
- <div ref={calendarRef} className="wm-calendar fading-scrollbar"><div className="wm-weekdays">{['日','一','二','三','四','五','六'].map(d=><strong key={d}>{d}</strong>)}</div>
- <div className="wm-calendar-month-body"><div key={month.getTime()} className="wm-calendar-days" data-direction={monthDirection}>{Array.from({length:weekCount},(_,i)=>calendarWeek(dates.slice(i*7,i*7+7)))}</div></div></div>
+ <div ref={calendarRef} className="wm-calendar fading-scrollbar"><div className="wm-weekdays">{['一','二','三','四','五','六','日'].map(d=><strong key={d}>{d}</strong>)}</div>
+ <div className="wm-calendar-month-body">{Array.from({length:weekCount},(_,i)=>calendarWeek(dates.slice(i*7,i*7+7)))}</div></div>
  <aside className={'wm-unscheduled'+(unscheduledTarget?' is-drop-target':'')} aria-labelledby="wm-unscheduled-title"
   onDragEnter={event=>{if(dragId)event.preventDefault();}}
   onDragOver={event=>{
@@ -516,7 +551,7 @@ export function WorkManagementWorkbench({currentName='自己', embedded=false, c
     <span className="wm-day-task-meta"><span className={'ui-status-badge wm-pill '+stageClass(r.stage)}>{r.stage}</span><span>{r.owner||currentName}</span></span>
     {tagsOf(r).length>0&&<span className="wm-badges">{tagsOf(r).map(tag=><span className="wm-tag" key={tag}>{tag}</span>)}</span>}
    </button>)}
-   {!rows.some(r=>r.due===dayDetails)&&<p className="wm-empty">当天暂无事项</p>}
+   {!rows.some(r=>r.due===dayDetails)&&<EmptyState compact icon={CalendarDays} title="当天暂无事项"/>}
    {editable&&<button type="button" className="secondary-button" onClick={()=>open(blank(dayDetails))}><Plus size={16} strokeWidth={1.75}/> 新建工作</button>}
   </div>
   {detailDrawer}

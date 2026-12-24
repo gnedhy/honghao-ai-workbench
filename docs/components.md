@@ -132,7 +132,7 @@ H05切换稳定性：TaskBoardScreen在原选择区提示读取，计数在页�
 
 工作管理的多选筛选复用 WorkbenchOptionMenu 的 `keepOpenOnContentChange`，勾选、取消勾选和切换筛选类别时保持弹层打开，并在内容变化后重新定位。点击弹层外部或按 Escape 仍可关闭。
 
-工作管理复用 `WorkbenchOptionMenu` 的筛选菜单、`Toaster` 的操作反馈和撤销、`useUnsavedChanges` 的详情退出确认及 `useFadingScrollbars` 的列内滚动反馈。拖动落位使用原有按压回弹曲线和 200ms 位移，日历月份切换沿用短动效；减少动态效果时直接更新。工作记录、手动顺序及撤销逻辑留在工作管理业务组件内。
+工作管理复用 `WorkbenchOptionMenu` 的筛选菜单（选项行、勾选与返回行沿用菜单原样式）、`UserAvatar` 的负责人头像、`DiscardChangesDialog` 的删除确认、`WorkbenchLoading`／`PageState` 的首次读取与失败重试、`EmptyState` 的空列与筛选无结果（配「清除筛选」）、`Toaster` 的操作反馈和撤销、`useUnsavedChanges` 的详情退出确认及 `useFadingScrollbars` 的列内滚动反馈。卡片悬停只加阴影不上浮，拖动插入只留出空位、不做翻折，日历从周一开始、切换月份直接更新；拖动落位使用原有按压回弹曲线和 200ms 位移，减少动态效果时直接更新。详情表单的必填项标红色星号，校验错误显示在对应字段下方。工作记录、手动顺序及撤销逻辑留在工作管理业务组件内。
 
 台账及管理员日志的“显示”菜单打开时调用 WorkbenchMenus 的 positionWorkbenchDisplayMenu，按视口及最近滚动容器的上下空间避让。标题和底部浏览设置固定，字段列表在可用高度内独立滚动，重开回到列表顶部，滚动不传递给页面；只有极小空间容不下固定控件时保留整层滚动兜底。采购台账／分发、研发产品／原料、销售和审计日志共用，销售横向避让仍由其原入口负责。
 

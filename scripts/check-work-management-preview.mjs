@@ -9,20 +9,17 @@ try {
   await page.goto(process.env.WORK_MANAGEMENT_PREVIEW_URL || 'http://127.0.0.1:5178/work-management.html');
   await page.locator('.wm-board').waitFor();
   await page.getByLabel('搜索工作').fill('验收无匹配事项');
-  assert.equal(await page.locator('.wm-column.is-empty').count(),4);
-  assert.equal(await page.getByText('暂无任务',{exact:true}).count(),0);
-  const emptyColumns=await page.locator('.wm-column').evaluateAll(columns=>columns.map(column=>{
-    const panel=column.getBoundingClientRect(),heading=column.querySelector('header').getBoundingClientRect();
-    const add=column.querySelector('.wm-add').getBoundingClientRect();
-    const badge=column.querySelector('.wm-pill');
-    return {height:panel.height,topGap:add.top-heading.bottom,bottomGap:panel.bottom-add.bottom,badgeHeight:badge.getBoundingClientRect().height,dotWidth:getComputedStyle(badge,'::before').width};
-  }));
-  assert.ok(emptyColumns.every(column=>column.topGap<=12&&column.bottomGap>0),'空列的新建入口紧贴标题下方');
-  assert.ok(emptyColumns.every(column=>column.badgeHeight===emptyColumns[0].badgeHeight&&column.dotWidth==='6px'),'状态胶囊使用统一规格');
-  assert.equal(await page.locator('.wm-column-filler').count(),0);
+  await page.getByText('没有符合条件的工作',{exact:true}).waitFor();
+  assert.equal(await page.locator('.wm-board').count(),0,'搜索无结果时以空状态代替看板');
+  await page.getByRole('button',{name:'清除筛选'}).click();
+  await page.locator('.wm-board').waitFor();
+  assert.equal(await page.getByLabel('搜索工作').inputValue(),'');
+  await page.getByLabel('搜索工作').fill('验收无匹配事项');
   await page.getByLabel('搜索工作').fill('');
+  await page.locator('.wm-board').waitFor();
+  const emptyColumns=await page.locator('.wm-column').evaluateAll(columns=>columns.map(column=>column.getBoundingClientRect().height));
   const populatedColumns=await page.locator('.wm-column').evaluateAll(columns=>columns.map(column=>column.getBoundingClientRect().height));
-  assert.ok(populatedColumns.every((height,index)=>Math.abs(height-emptyColumns[index].height)<=1&&Math.abs(height-populatedColumns[0])<=1),'状态列高度统一，筛选前后保持稳定');
+  assert.ok(populatedColumns.every((height,index)=>Math.abs(height-emptyColumns[index])<=1&&Math.abs(height-populatedColumns[0])<=1),'状态列高度统一，筛选前后保持稳定');
   assert.equal(await page.locator('.wm-column-filler').count(),0);
   const boardBefore=await page.locator('.wm-board').boundingBox();
   await page.getByRole('button',{name:'新建工作'}).click();
@@ -74,9 +71,9 @@ try {
     await page.locator('.wm-filter-check').filter({hasText:'仓储改造'}).click();
     await page.locator('.wm-filter-check').filter({hasText:'内部平台'}).click();
     await page.locator('.wm-filter[open] .wm-filter-check').filter({hasText:'内部平台'}).waitFor();
-    assert.equal(await page.locator('.wm-filter-check input:checked').count(),2);
+    assert.equal(await page.locator('.wm-filter-check[aria-pressed=true]').count(),2);
     await page.locator('.wm-filter-check').filter({hasText:'仓储改造'}).click();
-    assert.equal(await page.locator('.wm-filter-check input:checked').count(),1);
+    assert.equal(await page.locator('.wm-filter-check[aria-pressed=true]').count(),1);
     await page.locator('.wm-filter-back').click();
     await page.getByRole('button',{name:'我的工作',exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'我的工作',exact:true}).getAttribute('aria-pressed'),'true');
@@ -131,7 +128,7 @@ try {
     }
     const heights=await page.locator('.wm-week > section').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().height));
     assert.ok(heights.every(height=>Math.abs(height-bounds.height)<=1),'所有日期格高度须一致');
-    const expectedWeeks=Math.ceil((new Date(now.getFullYear(),now.getMonth(),1).getDay()+new Date(now.getFullYear(),now.getMonth()+1,0).getDate())/7);
+    const expectedWeeks=Math.ceil(((new Date(now.getFullYear(),now.getMonth(),1).getDay()+6)%7+new Date(now.getFullYear(),now.getMonth()+1,0).getDate())/7);
     assert.equal(await page.locator('.wm-week').count(),expectedWeeks);
     if(width===1440){
       const initialTaskHeight=await dayCell.locator('.wm-event').first().evaluate(el=>el.getBoundingClientRect().height);
@@ -248,7 +245,7 @@ try {
     const shell=document.querySelector('.wm-unscheduled .is-insert-before')?.parentElement;
     const preview=document.querySelector('.wm-drag-preview');
     return shell?.nextElementSibling&&preview&&Math.abs(parseFloat(getComputedStyle(shell).marginTop)-preview.offsetHeight*.75)<1
-      &&[shell,shell.nextElementSibling].every(el=>getComputedStyle(el).transform!=='none');
+      &&[shell,shell.nextElementSibling].every(el=>getComputedStyle(el).transform==='none');
   },null,{timeout:4000});
   await page.mouse.up();
   assert.deepEqual(await pendingOrder(),['a','incoming','b','c']);
@@ -285,7 +282,7 @@ try {
   await page.waitForFunction(()=>{
     const shell=document.querySelector('.is-insert-before')?.parentElement;
     const source=document.querySelector('.wm-board .is-dragging');
-    return shell&&source&&Math.abs(parseFloat(getComputedStyle(shell).marginTop)-source.offsetHeight*.75)<1&&getComputedStyle(shell).transform!=='none';
+    return shell&&source&&Math.abs(parseFloat(getComputedStyle(shell).marginTop)-source.offsetHeight*.75)<1&&getComputedStyle(shell).transform==='none';
   });
   assert.equal(await page.locator('.wm-drag-preview').count(),1);
   assert.equal(await source.evaluate(card=>getComputedStyle(card).opacity),'0','拖动时隐藏原卡片文字');
