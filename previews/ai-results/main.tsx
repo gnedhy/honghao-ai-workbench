@@ -907,7 +907,7 @@ function QrDialog({onClose}:{onClose:()=>void}){
   <div className="air-qr"><svg viewBox="-2 -2 33 33" role="img" aria-label="二维码示意">{cells.map((on,i)=>on&&<rect key={i} x={i%29} y={Math.floor(i/29)} width="1" height="1"/>)}</svg></div>
   <p className="air-qr__caption"><strong>AI 成果提报</strong>用企业微信扫码 · 长期有效</p>
   <p className="air-muted">二维码固定指向「当前期次」。征集中直接进入提报，截止后显示「本期提报已结束」和下期开放时间。</p>
-  <div className="air-copy"><span className="num">https://ai.gdhonghao.com/…?go=ai-results-submit</span><button type="button" className="secondary-button air-small">复制链接</button></div>
+  <div className="air-copy"><span className="num">https://ai.example.com/…?go=ai-results-submit</span><button type="button" className="secondary-button air-small">复制链接</button></div>
   <FormFooter status={<span className="air-muted">也可导出带期次号的海报</span>}><button type="button" className="secondary-button">下载 PNG</button><button type="button" className="primary-button"><Download size={16} strokeWidth={1.75}/>下载海报</button></FormFooter>
  </div></div>;
 }
