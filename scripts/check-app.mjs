@@ -135,6 +135,45 @@ try{
    await cancel(page);
    assert.equal(await level.innerText(),'评审');
  });
+ await scenario('access-confirm-previews-changes-and-notice-before-saving','',async({page,get,send,requests})=>{
+   const viewer=(await get('/api/users')).find(user=>user.display_name==='W8 合成查看者');
+   // 只在页面上当作已绑定企业微信；通知接口在这里拦下，不真的发送。
+   const notices=[];
+   await page.route('**/api/users',async route=>route.request().method()==='GET'?route.fulfill({json:(await get('/api/users')).map(user=>user.id===viewer.id?{...user,wecom_userid:'w8-viewer'}:user)}):route.fallback());
+   await page.route('**/access-notice',async route=>{notices.push({path:new URL(route.request().url()).pathname,body:route.request().postDataJSON()});await route.fulfill({status:204});});
+   const patches=()=>requests.filter(r=>r.method==='PATCH'&&r.path==='/api/users/'+viewer.id).length;
+   await page.locator('.profile-trigger').click();
+   await page.getByRole('menuitem',{name:/系统设置/}).click();
+   await page.getByRole('button',{name:'用户管理',exact:true}).click();
+   await page.getByRole('button').filter({hasText:'W8 合成查看者'}).click();
+   await page.locator('.scope-access-editor').getByRole('button',{name:'工作台',exact:true}).click();
+   const access=page.locator('.permission-toggle-row').filter({has:page.getByRole('switch',{name:'AI成果共享使用权',exact:true})});
+   await access.locator('summary[aria-label="业务权限"]').click();
+   await access.getByRole('button',{name:'评审',exact:true}).click();
+   const save=page.getByRole('button',{name:'保存授权',exact:true}),dialog=page.locator('dialog.access-confirm');
+   await save.click();await dialog.waitFor();
+   assert.match(await dialog.locator('li[data-mark="changed"]').innerText(),/AI成果共享\s*提报 → 评审/);
+   assert.equal(await dialog.locator('.access-confirm__counts').innerText(),'新增 0、调整 1、取消 0');
+   await dialog.getByRole('button',{name:'返回',exact:true}).click();await dialog.waitFor({state:'detached'});
+   assert.equal(patches(),0);
+   await save.click();await dialog.waitFor();
+   const notify=dialog.getByRole('checkbox',{name:'发送企业微信通知'}),confirm=dialog.getByRole('button',{name:'确定',exact:true});
+   assert.equal(await notify.isChecked(),false);await notify.check();
+   // 展开后内容要真的看得见：透明度为 0 时元素仍算「可见」，所以直接看计算样式。
+   await page.waitForFunction(()=>{const box=document.querySelector('.access-notice__collapse');return box&&getComputedStyle(box).opacity==='1'&&box.clientHeight>=box.firstElementChild.offsetHeight-1;});
+   await dialog.getByText('你的工作台权限有更新',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'编辑',exact:true}).click();
+   const keep=dialog.getByRole('button',{name:'保存内容',exact:true});
+   assert.equal(await confirm.isDisabled(),true);assert.equal(await keep.isDisabled(),true);
+   await dialog.getByRole('textbox',{name:'通知标题',exact:true}).fill('W8 改过的标题');await keep.click();
+   await dialog.getByText('W8 改过的标题',{exact:true}).waitFor();
+   assert.equal(patches(),0);assert.deepEqual(notices,[]);
+   await confirm.click();await dialog.waitFor({state:'detached'});
+   assert.equal(patches(),1);assert.equal(notices.length,1);
+   assert.equal(notices[0].path,`/api/users/${viewer.id}/access-notice`);assert.equal(notices[0].body.title,'W8 改过的标题');
+   assert.equal((await get('/api/users')).find(user=>user.id===viewer.id).scope_levels.airesults,3);
+   await send('/api/users/'+viewer.id,{scope_levels:viewer.scope_levels},'PATCH');
+ });
  await scenario('profile-avatar-picker-saves-preset-avatar','',async({page})=>{
    await page.locator('.profile-trigger').click();
    await page.getByRole('menuitem',{name:'我的账号',exact:true}).click();

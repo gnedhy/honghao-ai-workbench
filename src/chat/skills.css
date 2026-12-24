@@ -112,3 +112,10 @@
 }
 /* 范围菜单从按钮左缘向右展开，避免在 768 平板上被侧栏盖住 */
 .skills-filter > details > div:not([popover]) { left: 0; right: auto; }
+
+/* 连接器页签：MCP、CLI 两组；「重新检测」在 MCP 组标题右边 */
+.connector-group + .connector-group { margin-top: var(--space-6); }
+.connector-group__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-md); margin-bottom: var(--space-2); }
+.connector-group__head h3 { margin: 0; color: rgb(var(--c-on-surface)); font: var(--type-label-sm); font-weight: 600; }
+.connector-group__action { height: var(--control-sm); }
+.connector-group > .ui-empty-state { border: 1px dashed rgb(var(--c-outline-variant)); border-radius: var(--radius-md); }

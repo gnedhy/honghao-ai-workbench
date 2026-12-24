@@ -2535,3 +2535,82 @@ dialog.settings-dialog:not([open]) { display: none; }
   .sidebar .sidebar-conversation:has(.sidebar-conversation-actions) > button { padding-right: calc(var(--control-md) + var(--space-2)); }
   .sidebar .sidebar-conversation:has(.sidebar-conversation-actions) > button:has(.sidebar-running) { padding-right: calc(var(--control-md) + var(--space-8)); }
 }
+
+/* 用户管理：连接器权限按类归成卡片（卡内分区，内凹无边框），MCP 卡里一行两个服务 */
+.connector-cards { display: grid; gap: var(--space-2); padding: var(--space-1) 0 var(--space-2); }
+.connector-card { padding: var(--space-2) var(--space-3); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-low)); }
+.connector-card h4 { margin: 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
+.connector-card__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-4); }
+.scope-access-editor .connector-card__grid .permission-toggle-row + .permission-toggle-row { border-top: 0; }
+.connector-card__empty { margin: var(--space-1) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+@media (max-width: 440px) { .connector-card__grid { grid-template-columns: minmax(0, 1fr); } .scope-access-editor .connector-card__grid .permission-toggle-row + .permission-toggle-row { border-top: 1px solid rgb(var(--c-outline-variant)); } }
+
+/* 「确认权限」弹窗：上面是人，下面是功能权限预览（复用「我的账号」的列表，一行两格）；顶部固定，展开通知时只向下变长 */
+.access-confirm { display: flex; flex-direction: column; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - max(var(--space-8), 8dvh) - var(--space-6)); margin: max(var(--space-8), 8dvh) auto auto; padding: 0; overflow: hidden; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-lg); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); box-shadow: var(--shadow-overlay); animation: dialog-in var(--motion-surface) var(--ease-dialog); }
+.access-confirm::backdrop { background: var(--scrim-heavy); }
+.access-confirm[data-closing] { animation: none; opacity: 0; transform: scale(.98); transition: opacity var(--motion-exit) var(--ease-out), transform var(--motion-exit) var(--ease-out); pointer-events: none; }
+.access-confirm[data-closing]::backdrop { opacity: 0; transition: opacity var(--motion-exit) var(--ease-out); }
+.access-confirm__person { display: flex; flex: none; align-items: center; gap: var(--space-3); padding: var(--space-5) var(--space-6) var(--space-4); }
+.access-confirm .access-confirm__person h2 { margin: 0; font: var(--type-title-md); }
+.access-confirm .access-confirm__person p { margin: var(--space-0_5) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
+.access-confirm__avatar { flex: none; width: 40px; height: 40px; font: var(--type-label-lg); }
+.access-confirm__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--space-6) var(--space-4); }
+.access-confirm__heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2_5); }
+.access-confirm__heading h3 { margin: 0; font: var(--type-label-sm); font-weight: 600; }
+.access-confirm__counts { color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); white-space: nowrap; }
+.access-confirm__counts b { color: rgb(var(--c-on-surface)); font: var(--type-mono-sm); font-variant-numeric: tabular-nums; }
+.access-confirm__grid li[data-mark="removed"] .personal-access-name s { text-decoration-thickness: 1px; }
+.access-mark { display: inline-flex; align-items: center; gap: 2px; padding: 0 var(--space-1_5); border-radius: var(--radius-full); font: var(--type-caption); }
+.access-mark--added { background: rgb(var(--c-success-container)); color: rgb(var(--c-on-success-container)); }
+.access-mark--removed { background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface-variant)); }
+.access-notice__collapse[data-open="true"] { opacity: 1; }
+.access-notice__collapse > div { padding-top: var(--space-4); }
+.access-notice { padding: var(--space-3) var(--space-4) var(--space-4); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-low)); }
+.access-notice__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--control-sm); margin-bottom: var(--space-2); }
+.access-notice__label { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
+.access-notice__ops { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.access-notice__ops :is(.primary-button, .secondary-button) { height: var(--control-sm); min-height: var(--control-sm); padding-inline: var(--space-2_5); }
+.access-notice__preview strong { display: block; font: var(--type-label-lg); }
+.access-notice__preview p { margin: var(--space-1) 0 0; color: rgb(var(--c-on-surface-secondary)); font: var(--type-body-sm); white-space: pre-line; overflow-wrap: anywhere; }
+.access-notice__edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.access-notice__edit > input, .access-notice__edit > textarea { width: 100%; border: 1px solid rgb(var(--c-outline-field)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); }
+.access-notice__edit > input { height: var(--control-md); padding: 0 var(--space-2_5); font: var(--type-label-lg); }
+.access-notice__edit > textarea { padding: var(--space-2) var(--space-2_5); resize: none; field-sizing: content; min-height: 112px; max-height: 240px; font: var(--type-body-sm); }
+.access-notice__ai { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-1); }
+.access-notice__ai-open { gap: var(--space-1_5); height: var(--control-sm); min-height: var(--control-sm); padding-inline: var(--space-2_5); }
+.access-notice__orb { width: 16px; height: 16px; }
+.access-notice__note { color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+/* AI 修改输入框：原位替换按钮；20px 虹彩球 + 输入 + 末端动作。手机上末端在「用这句」和发送之间渐隐切换 */
+.access-ai-ask { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-md); padding: 0 var(--space-1) 0 var(--space-2_5); border: 1px solid rgb(var(--c-outline-field)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-field-trough); transition: border-color var(--motion-micro) var(--ease-out), box-shadow var(--motion-micro) var(--ease-out); }
+.access-ai-ask:focus-within { border-color: rgb(var(--c-outline)); box-shadow: var(--shadow-field-ring); }
+.access-ai-ask > .workbench-ai-orb { flex: none; width: 20px; height: 20px; }
+.access-ai-ask > input { flex: 1 1 auto; min-width: 0; height: calc(var(--control-md) - 2px); padding: 0; border: 0; background: transparent; box-shadow: none; outline: none; font: var(--type-body-sm); --field-ring: none; --field-trough: none; }
+.access-ai-ask > input::placeholder { color: rgb(var(--c-on-surface-variant)); }
+.access-ai-ask__end { display: grid; flex: none; align-items: center; justify-items: end; }
+.access-ai-ask__end > * { grid-area: 1 / 1; }
+.access-ai-ask .composer__submit { width: var(--control-sm); height: var(--control-sm); min-height: var(--control-sm); padding: 0; }
+.access-ai-ask__use { height: var(--control-sm); min-height: var(--control-sm); padding-inline: var(--space-2_5); white-space: nowrap; }
+.access-ai-ask__use, .access-ai-ask__send { transition: opacity var(--motion-fast) var(--ease-out); }
+.access-ai-ask__use:not([data-shown]), .access-ai-ask__send:not([data-shown]) { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .access-ai-ask__use, .access-ai-ask__send { transition: none; } }
+.access-confirm__footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-6) var(--space-4); border-top: 1px solid rgb(var(--c-outline-variant)); }
+.access-confirm__footer .admin-form-actions { margin: 0; }
+.access-confirm__notify { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font: var(--type-body-sm); cursor: pointer; }
+.access-confirm__notify > span { display: grid; }
+.access-confirm__notify small { color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+.access-confirm__notify[data-disabled] { color: rgb(var(--c-on-surface-variant)); cursor: default; }
+@media (max-width: 767px) {
+  .access-confirm { width: calc(100vw - 24px); max-height: calc(100dvh - 2 * var(--space-6)); margin-top: var(--space-6); }
+  .access-confirm__person { padding: var(--space-4) var(--space-4) var(--space-3); }
+  .access-confirm__body { padding: 0 var(--space-4) var(--space-3); }
+  .access-confirm__footer { flex-wrap: wrap; padding: var(--space-3) var(--space-4); }
+  .access-confirm__footer .admin-form-actions { margin-left: auto; }
+  .access-confirm__notify { min-height: 44px; } /* ds-allow: 手机触控区 44px（Switch 规范同口径），不是控件高度 */
+  /* 手机上仍一行两格；440px 以下角色变化换到名字下一行 */
+  .access-confirm .access-confirm__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .access-confirm__grid li { gap: var(--space-1); padding: var(--space-2); }
+}
+@media (max-width: 440px) {
+  .access-confirm__grid li[data-mark="changed"] { flex-wrap: wrap; }
+  .access-confirm__grid li[data-mark="changed"] .personal-access-name { flex-basis: 100%; }
+}

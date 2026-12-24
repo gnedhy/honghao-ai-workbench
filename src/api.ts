@@ -236,6 +236,18 @@ export function updateUser(userId: string, input: { is_active?: boolean; is_syst
   return fetchJson<ManagedUser>(`/api/users/${userId}`, workspaceJson('PATCH', input));
 }
 
+/** 保存授权后发给这个人的企业微信通知；试发只发给当前管理员自己；改写只返回改完的样子。 */
+type AccessNoticeText = { title: string; text: string };
+export function sendAccessNotice(userId: string, notice: AccessNoticeText): Promise<void> {
+  return fetchJson<void>(`/api/users/${userId}/access-notice`, workspaceJson('POST', notice));
+}
+export function testAccessNotice(notice: AccessNoticeText): Promise<void> {
+  return fetchJson<void>('/api/admin/access-notice/test', workspaceJson('POST', notice));
+}
+export function reviseAccessNotice(notice: AccessNoticeText, ask: string, signal?: AbortSignal): Promise<AccessNoticeText> {
+  return fetchJson<AccessNoticeText>('/api/admin/access-notice/revise', { ...workspaceJson('POST', { ...notice, ask }), signal });
+}
+
 export function fetchDirectory(): Promise<import('./types').DirectoryStatus> {
   return fetchJson('/api/admin/directory');
 }
