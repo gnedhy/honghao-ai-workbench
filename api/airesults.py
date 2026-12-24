@@ -20,7 +20,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from api import airesults_final, airesults_review
+from api import airesults_check, airesults_final, airesults_review
 from api.authorization import AuthorizationStore
 from api.identity import wecom_avatar
 from api.postgres import transaction
@@ -232,6 +232,24 @@ def inspect_upload(filename: str, raw: bytes, role: str) -> tuple[str, str]:
         # 不靠系统的扩展名表：WebP 等在部分系统上查不到，会被当成普通文件、不进截图。
         return name, "image/" + IMAGE_FORMATS[suffix].lower()
     return name, mimetypes.types_map.get(suffix, "application/octet-stream") if suffix != ".md" else "text/markdown"
+
+
+async def receive_file(request: Request) -> bytes:
+    """边收边量大小，超过上限就停。"""
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > FILE_LIMIT:
+            raise HTTPException(422, "单个文件不能超过 20 MB")
+        raw.extend(chunk)
+    return bytes(raw)
+
+
+def send_file(found: dict[str, Any], path: Path, download: bool) -> FileResponse:
+    """图片直接显示，其他文件只供下载。"""
+    inline = found["content_type"].startswith("image/") and not download
+    return FileResponse(path, filename=found["filename"], media_type=found["content_type"] if inline else "application/octet-stream",
+                        content_disposition_type="inline" if inline else "attachment",
+                        headers={"Cache-Control": "private, max-age=3600" if inline else "no-store", "X-Content-Type-Options": "nosniff"})
 
 
 class AiResultsStore:
@@ -1622,12 +1640,7 @@ def create_airesults_router(store: AiResultsStore, settings, desk: airesults_rev
         import asyncio
 
         user = actor(request)
-        raw = bytearray()
-        async for chunk in request.stream():
-            if len(raw) + len(chunk) > FILE_LIMIT:
-                raise HTTPException(422, "单个文件不能超过 20 MB")
-            raw.extend(chunk)
-        added = await asyncio.to_thread(run, store.add_attachment, user, str(submission_id), role, filename, bytes(raw))
+        added = await asyncio.to_thread(run, store.add_attachment, user, str(submission_id), role, filename, await receive_file(request))
         if role == "deck":
             background.add_task(store.warm_deck_previews)  # 传完马上在后台转好，第一次打开不用等
         return added
@@ -1638,11 +1651,7 @@ def create_airesults_router(store: AiResultsStore, settings, desk: airesults_rev
 
     @router.get("/attachments/{attachment_id}")
     def attachment(request: Request, attachment_id: UUID, download: bool = False):
-        found, path = run(store.open_attachment, actor(request), str(attachment_id))
-        inline = found["content_type"].startswith("image/") and not download
-        return FileResponse(path, filename=found["filename"], media_type=found["content_type"] if inline else "application/octet-stream",
-                            content_disposition_type="inline" if inline else "attachment",
-                            headers={"Cache-Control": "private, max-age=3600" if inline else "no-store", "X-Content-Type-Options": "nosniff"})
+        return send_file(*run(store.open_attachment, actor(request), str(attachment_id)), download)
 
     @router.get("/attachments/{attachment_id}/preview")
     def preview_attachment(request: Request, attachment_id: UUID, reader: Literal["native", "pages"] | None = None):
@@ -1669,6 +1678,7 @@ def create_airesults_router(store: AiResultsStore, settings, desk: airesults_rev
         return run(store.set_recommended, actor(request), str(submission_id), body.value)
 
     airesults_review.add_review_routes(router, desk, actor, run)
+    airesults_check.add_check_routes(router, desk, actor, run)
     airesults_final.add_final_routes(router, store, actor, run)
 
     return router

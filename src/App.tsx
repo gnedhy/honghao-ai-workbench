@@ -83,6 +83,9 @@ const airesultsTarget = airesultsPages[airesultsGo ?? ""];
 const airesultsEntry = Boolean(airesultsTarget);
 // 送审卡片（?go=ai-results-final&period=2026-12）：审核人只看这一页，不进系统其他地方。
 const finalPeriod = airesultsGo === "ai-results-final" ? airesultsQuery.get("period") ?? "" : null;
+// 核实卡片（?go=ai-results-check&id=…）：收到的同事只看这一页，填完就走。
+const checkId = airesultsGo === "ai-results-check" ? airesultsQuery.get("id") ?? "" : null;
+const ReplyEntry = lazy(() => import("./workbenches/airesultsReply"));
 const FinalEntry = lazy(() => import("./workbenches/airesultsFinal"));
 
 function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
@@ -747,6 +750,11 @@ function FinalScreen({ period }: { period: string }) {
   return <Suspense fallback={<WorkbenchLoading title="正在打开终审结果" />}><FinalEntry period={period} /></Suspense>;
 }
 
-function App(props:AppProps) { return finalPeriod === null ? <AppShell key={props.currentUser.id} {...props}/> : <FinalScreen key={props.currentUser.id} period={finalPeriod}/>; }
+function ReplyScreen({ id }: { id: string }) {
+  useEffect(finishBoot, []);
+  return <Suspense fallback={<WorkbenchLoading title="正在打开" />}><ReplyEntry id={id} /></Suspense>;
+}
+
+function App(props:AppProps) { if (checkId !== null) return <ReplyScreen key={props.currentUser.id} id={checkId}/>; return finalPeriod === null ? <AppShell key={props.currentUser.id} {...props}/> : <FinalScreen key={props.currentUser.id} period={finalPeriod}/>; }
 
 export default App;
