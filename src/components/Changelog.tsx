@@ -26,9 +26,9 @@ function Group({group,date,latest,author}:{author?:ChangelogAuthor;group:Changel
 export default function Changelog({entries,authors={}}:{entries:ChangelogEntry[];authors?:Record<string,ChangelogAuthor>}) {
     const [all,setAll] = useState(false);
     const shown = all ? entries : entries.slice(0,RECENT);
-    return <>{shown.map(({date,label,groups},index) => <li key={date}>
+    return <>{shown.map(({date,label,version,groups},index) => <li key={date}>
       <div className="changelog-date"><time dateTime={date}>{label}</time>
-        <span className="changelog-count">{groups.reduce((sum,group) => sum+group.items.length,0)}项更新</span></div>
+        <span className="changelog-count">{groups.reduce((sum,group) => sum+group.items.length,0)}项更新</span>{version && <span className="changelog-count" title="系统版本">v{version}</span>}</div>
       <div className="settings-timeline-content">{ordered(groups).map((group,i) => <Group key={group.pr ?? `${date}-${i}`} group={group} author={group.by ? authors[group.by] : undefined} date={date} latest={index===0 && i===0}/>)}</div>
     </li>)}
     {!all && entries.length>RECENT && <li className="changelog-more"><button type="button" onClick={() => setAll(true)}>查看更早的更新<ChevronDown size={14} aria-hidden="true"/></button></li>}</>;
