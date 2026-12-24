@@ -23,6 +23,13 @@ def test_says_what_is_being_looked_up():
     assert run_notes.step(query('query_view', view_name='v_bigcustomer_visit')) == '大客户数据'
 
 
+def test_source_rows_name_the_system_the_subject_and_who():
+    assert run_notes.source(query('query_performance', department='示例部门')) == ('CRM', '业绩数据', '示例部门')
+    assert run_notes.source(query('ask_scene', scene='拜访', customer='样例包装材料科技（示例）股份有限公司示例分公司')) == ('CRM', '拜访记录', '样例包装材料科技（示例）股份有限公司示例分公司')
+    assert run_notes.source(query('list_views')) == ('CRM', '可查内容目录', '')
+    assert run_notes.source(query('query_view', view_name='v_new')) == ('CRM', '业务数据', '')
+
+
 def test_catalogue_reads_and_odd_arguments_stay_quiet():
     for arguments in (query('list_scenes'), query('list_views'), query('describe_view', view_name='v'), None, '文字'):
         assert run_notes.step(arguments) == run_notes.before(arguments) == run_notes.after(arguments, result([{}])) == ''
