@@ -1,11 +1,12 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "带图表的聊天回复可以生成一张图片，用来粘贴或转发。线上是 http，浏览器不让网页直接复制图片，所以弹出图片由用户长按或右键复制，电脑可以下载。圆环图中间的合计改为按回复区宽度定位。",
+  "summary": "带图表的聊天回复可以生成一张图片，用来粘贴或转发。线上是 http，浏览器不让网页直接复制图片，所以弹出图片由用户长按或右键复制，电脑可以下载。复制成功的提示改为「已复制」。圆环图中间的合计改为按回复区宽度定位。",
   "modules": [
     "chat"
   ],
   "files": [
+    "src/chat/CopyButton.tsx",
     "src/chat/MessageBody.tsx",
     "src/chat/ReplyImage.tsx",
     "src/chat/ReplyImage.css",

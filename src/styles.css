@@ -2229,14 +2229,14 @@ dialog.settings-dialog:not([open]) { display: none; }
 .copy-button { position: relative; display: inline-flex; }
 .copy-button > button { z-index: 2; }
 .copy-button:has(.copy-button__tip) > .icon-button.message-body__copy:not(:disabled) { color: rgb(var(--c-on-surface)); background: none; }
-/* 勾和文字是一整块小标签：从图标处展开，正好占住点赞、倒赞的位置，复原时缩回图标；只改裁切，不挤动旁边 */
+/* 勾和文字是一整块小标签：从图标处展开，占住后面两个图标的位置，复原时缩回图标；只改裁切，不挤动旁边 */
 .copy-button__tip {
   --copy-tip-shut: inset(0 calc(100% - var(--control-sm)) 0 0 round var(--radius-default));
-  position: absolute; z-index: 1; inset-block: 0; left: 0; display: flex; align-items: center; box-sizing: border-box; min-width: calc(3 * var(--control-sm)); padding-inline: var(--control-sm) var(--space-1);
+  position: absolute; z-index: 1; inset-block: 0; left: 0; display: flex; align-items: center; box-sizing: border-box; padding-inline: var(--control-sm) var(--space-2);
   background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); white-space: nowrap; pointer-events: none;
   clip-path: inset(0 round var(--radius-default)); animation: copy-tip-open var(--motion-page) var(--ease-out);
 }
-.copy-button[data-side="left"] .copy-button__tip { --copy-tip-shut: inset(0 0 0 calc(100% - var(--control-sm)) round var(--radius-default)); right: 0; left: auto; justify-content: flex-end; padding-inline: var(--space-1) var(--control-sm); }
+.copy-button[data-side="left"] .copy-button__tip { --copy-tip-shut: inset(0 0 0 calc(100% - var(--control-sm)) round var(--radius-default)); right: 0; left: auto; justify-content: flex-end; padding-inline: var(--space-2) var(--control-sm); }
 .copy-button__tip[data-closing] { clip-path: var(--copy-tip-shut); animation-name: copy-tip-close; }
 @keyframes copy-tip-open { from { clip-path: var(--copy-tip-shut); } }
 @keyframes copy-tip-close { from { clip-path: inset(0 round var(--radius-default)); } }

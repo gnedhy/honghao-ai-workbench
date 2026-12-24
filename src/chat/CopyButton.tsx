@@ -10,6 +10,6 @@ export function CopyButton({label,text,side='right'}:{label:string;text:()=>stri
   const copy=async()=>{try{await copyText(text());setResult({ok:true});}catch{setResult({ok:false});}};
   return <span className="copy-button" data-side={side}>
     <button className="icon-button message-body__copy" type="button" aria-label={label} data-tooltip={result?undefined:label} onClick={()=>void copy()}>{result?.ok?<Check size={14}/>:<Copy size={14}/>}</button>
-    <span role="status">{result&&<span className="copy-button__tip" data-failed={result.ok?undefined:true} data-closing={result.closing}>{result.ok?'复制成功':'复制失败，请选中文字复制'}</span>}</span>
+    <span role="status">{result&&<span className="copy-button__tip" data-failed={result.ok?undefined:true} data-closing={result.closing}>{result.ok?'已复制':'复制失败，请选中文字复制'}</span>}</span>
   </span>;
 }
