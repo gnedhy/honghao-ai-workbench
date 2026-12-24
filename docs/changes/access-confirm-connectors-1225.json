@@ -3,8 +3,7 @@
   "kind": "business",
   "summary": "用户管理保存授权前先弹「确认权限」，列出新增、调整、取消，可选给本人发企业微信通知，通知可以编辑、试发给自己、让 AI 修改；插件页「MCP」页签改名「连接器」，分 MCP、CLI 两组，用户管理里的权限同样改名并按类归成卡片。",
   "modules": [
-    "plugins",
-    "mcp"
+    "chat"
   ],
   "files": [
     "api/access_notice.py",
@@ -17,8 +16,6 @@
     "src/components/AccessList.tsx",
     "src/components/ProfileDialog.tsx",
     "src/components/SettingsDialog.tsx",
-    "src/components/auditLabels.json",
-    "src/components/changelog.json",
     "src/moduleAccess.ts",
     "src/styles.css"
   ],
@@ -38,9 +35,22 @@
       "tests/test_access_notice.py::test_send_goes_only_to_the_target_and_test_only_to_the_admin",
       "tests/test_access_notice.py::test_unbound_unconfigured_undelivered_and_empty_are_refused",
       "tests/test_access_notice.py::test_revise_returns_the_new_text_without_sending",
-      "tests/test_access_notice.py::test_access_notice_endpoints"
+      "tests/test_access_notice.py::test_access_notice_endpoints",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
     ],
     "node": [],
-    "browser": []
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "access-confirm-previews-changes-and-notice-before-saving",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      },
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
   }
 }
