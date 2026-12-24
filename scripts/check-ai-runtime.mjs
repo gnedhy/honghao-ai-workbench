@@ -161,7 +161,7 @@ try {
     done=saved();await choose('撤销评价');assert.equal((await done).status(),200);
     await menu.locator('[data-vote]').waitFor({state:'detached'});
     const sources=page.locator('.answer-evidence').last();await sources.locator('> summary').click();await sources.locator('.answer-source').first().waitFor();
-    assert.deepEqual(await sources.locator('.answer-source strong').allTextContents(),['CRM · 拜访记录','MES · 设备产出记录','样例网页']);
+    assert.deepEqual(await sources.locator('.answer-source > header strong').allTextContents(),['CRM','MES','网页']);assert.deepEqual(await sources.locator('.answer-source__name').allTextContents(),['拜访记录','设备产出记录','样例网页']);
     assert.equal(await sources.locator('[data-warn]').textContent(),'只查了一部分');
   });
   await run('h04-actual-app-disconnect-stop-and-revoke',390,async({page,context,get})=>{
