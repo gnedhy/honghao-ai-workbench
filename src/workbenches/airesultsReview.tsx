@@ -23,18 +23,22 @@ type Tab='初审'|'比稿'|'评审记录'|'定奖'|'送审';
 /** 评审数据：改动先在本地生效再保存，返回后以服务器为准；初审进行中每 4 秒刷新一次。 */
 function useDesk(periodId:string){
  const [desk,setDesk]=useState<Desk|null>(null);const [error,setError]=useState('');
- const last=useRef(0);
+ const last=useRef(0),saving=useRef(0);
  const load=useCallback(async()=>{const mine=++last.current;
   try{const data=await airGet<Desk>(`/periods/${periodId}/reviews`);if(mine===last.current){setDesk(data);setError('');}}
   catch(e){if(mine===last.current)setError(errText(e));}},[periodId]);
  useEffect(()=>{void load();},[load]);
- const busy=desk?.items.some(row=>row.review?.ai_status==='queued'||row.review?.ai_status==='running');
- useEffect(()=>{if(!busy)return;const timer=window.setInterval(()=>void load(),4000);return()=>window.clearInterval(timer);},[busy,load]);
- const send:Send=async(method,path,body,local)=>{const mine=++last.current;
+ const busy=desk?.items.some(row=>row.review?.ai_status==='queued'||row.review?.ai_status==='running'||row.review?.check_state==='queued'||row.review?.check_state==='running');
+ // 问出去还没回复的，隔一会儿看一次；正在保存时不刷新，免得盖掉刚改的
+ const waiting=desk?.items.some(row=>row.review?.checks.some(check=>check.recipients.some(to=>to.ok&&!to.replied)))&&!desk.period.locked_at,every=busy?4000:waiting?20000:0;
+ useEffect(()=>{if(!every)return;const timer=window.setInterval(()=>{if(!saving.current&&!document.hidden)void load();},every);return()=>window.clearInterval(timer);},[every,load]);
+ const send:Send=async(method,path,body,local)=>{const mine=++last.current;saving.current++;
   if(local)setDesk(d=>d&&{...d,items:d.items.map(local)});
   try{const data=await airSend<Desk>(method,path,body);if(mine===last.current)setDesk(data);return true;}
-  catch(e){toast(errText(e),{tone:'error'});void load();return false;}};
- return {desk,error,load,send};
+  catch(e){toast(errText(e),{tone:'error'});void load();return false;}finally{saving.current--;}};
+ /** 弹窗自己保存、带回整份数据的，直接换上。 */
+ const accept=useCallback((data:Desk)=>{last.current++;setDesk(data);},[]);
+ return {desk,error,load,send,accept};
 }
 
 function Steps({at,desk,ready}:{at:number;desk:Desk;ready:Ready[]}){
@@ -68,7 +72,7 @@ function ReviewList({rows:all,onOpen}:{rows:Ready[];onOpen:(id:string)=>void}){
     <span className="rv-row__score"><b className="num">{row.review.total}</b><small>{row.review.reviewed_at?'已审':'AI'}</small></span>
     <span className="rv-row__main"><strong>{row.name}</strong><small>{[row.owner_department,row.owner_name].filter(Boolean).join(' · ')}</small></span>
     <span className="rv-row__sig"><Marks ai={row.review.ai}/></span>
-    <span className="rv-row__tier">{row.review.ai.tier>0&&<span className={tierOf(row.review.ai.tier)}>建议{TIER_NAMES[row.review.ai.tier]}</span>}<Evidence review={row.review}/></span>
+    <span className="rv-row__tier">{row.review.ai.tier>0&&<span className={tierOf(row.review.ai.tier)}>建议{TIER_NAMES[row.review.ai.tier]}</span>}{!row.review.reviewed_at&&row.review.verify==='todo'&&row.review.checks.length>0?<span className={'air-status'+(row.review.replies.length?' air-status--ok':'')}>{row.review.replies.length?<>已回复 <span className="num">{row.review.replies.length}</span> 人</>:'等同事回复'}</span>:<Evidence review={row.review}/>}</span>
     <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>)}
    {!rows.length&&<EmptyState icon={ClipboardCheck} title={query?'没有符合条件的成果':'这一栏没有成果'} compact/>}</div></>;
 }
@@ -111,7 +115,7 @@ export function ReviewPage(){
 }
 
 function PeriodReview({periodId,level,periods,onPeriod}:{periodId:string;level:number;periods:{value:string;label:string}[];onPeriod:(id:string)=>void}){
- const {desk,error,load,send}=useDesk(periodId);
+ const {desk,error,load,send,accept}=useDesk(periodId);
  const [tab,setTab]=useState<Tab|''>('');const [record,setRecord]=useState<string|null>(null);const [line,setLine]=useState<string[]>([]);const [chosen,setChosen]=useState<string[]>([]);const [open,setOpen]=useState<string|null>(null);const [story,setStory]=useState<string|null>(null);
  const [asking,setAsking]=useState(false);const [settings,setSettings]=useState(false);const [busy,setBusy]=useState(false);
  const [again,setAgain]=useState<{row:Ready;done:(ok:boolean)=>void}|null>(null);
@@ -143,7 +147,7 @@ function PeriodReview({periodId,level,periods,onPeriod}:{periodId:string;level:n
  // 开始前先选评审人：默认所有评审人；一位都没有时先选上自己
  const begin=()=>{const judges=desk.candidates.filter(person=>person.level===3).map(person=>person.id);setChosen(judges.length?judges:desk.candidates.some(person=>person.id===desk.me)?[desk.me]:[]);setAsking(true);};
  return <>{looking?<RecordPage row={looking} rows={line.includes(looking.id)?line.flatMap(id=>order.filter(x=>x.id===id)):order} onOpen={setRecord} onPick={pick} onMine={mine&&!published?()=>{setOpen(looking.id);setRecord(null);}:undefined} onStory={published?undefined:()=>setStory(looking.id)}/>
-  :row?<ReviewItem key={'item'+row.id} row={row} rows={order} me={desk.me} locked={locked} send={send} onOpen={setOpen} onStory={()=>setStory(row.id)} onRecord={desk.reviewers.length>1?()=>setRecord(row.id):undefined}/>:<div className="air-page" ref={page}>
+  :row?<ReviewItem key={'item'+row.id} row={row} rows={order} me={desk.me} locked={locked} send={send} onDesk={accept} onOpen={setOpen} onStory={()=>setStory(row.id)} onRecord={desk.reviewers.length>1?()=>setRecord(row.id):undefined}/>:<div className="air-page" ref={page}>
    <div className="air-toolbar">{periods.length>1?<span className="air-select-wrap rv-periods"><WorkbenchOptionMenu matchAnchorWidth className="air-select" label="期次" value={periodId} display={desk.period.label} options={periods} onSelect={onPeriod}/></span>:<strong className="rv-period">{desk.period.label}</strong>}<span className={'air-status '+(published?'air-status--ok':desk.period.stage==='closed'?'air-status--warn':'air-status--review')}>{published?'已发布':desk.period.stage==='closed'?'已截止，等待评审':locked?(desk.period.final_waiting?'评审中 · 已送审':desk.final_to.length?'评审中 · 终审已确定':'评审中 · 已锁定'):'评审中'}</span><span className="air-toolbar__spacer"/>
     {ready.length>0&&tabs.length>1&&<SegmentedControl value={at0} options={tabs} onChange={value=>{const why=blocked[value];if(why)toast(why+'，完成后才能进入'+value,{tone:'info'});else setTab(value);}} label="评审内容"
      renderOption={option=>blocked[option]?<span className="rv-gate" title={blocked[option]}><Lock size={14} strokeWidth={1.75} aria-hidden="true"/>{option}</span>:option}/>}</div>

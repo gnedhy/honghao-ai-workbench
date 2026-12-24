@@ -48,8 +48,11 @@ AWARDS = tuple(QUOTAS)
 VERIFY = ("todo", "used", "unused")
 REASONS = ("管理方式的改变", "有潜力，可以推广", "部门负责人带头", "新手做出成果", "契合公司重点", "适合当培训案例")
 STORY_TEXTS = ("before_text", "after_text", "effect_text", "method_text")
-COLUMNS = ("submission_id", "ai_status", "ai_error", "items", "ai", "picked", "outcome", "exception_reason", "exception_note", "suggest", "suggest_why", "story", "story_confirmed_at")
+COLUMNS = ("submission_id", "ai_status", "ai_error", "items", "ai", "picked", "outcome", "exception_reason", "exception_note", "suggest", "suggest_why", "story", "story_confirmed_at", "check_state", "check_result")
 RECORD = ("scores", "edits", "verify", "verify_note", "risk_ok", "reviewed_at")  # 一位评审人对一项的评审
+CHECK = ("text", "own", "recipients", "sent_at", "sent_name")  # 一次发给同事的核实
+REPLY = ("userid", "name", "department", "department_ids", "own", "answer", "note", "replied_at")  # 同事的回复
+FILE = ("id", "filename", "size", "place", "about", "opened")  # 同事附的材料
 
 # 步骤和封面能用的图标：lucide 图标名和中文名，要和 src/workbenches/airesultsPlaybook.ts 的 ICON_GROUPS 一致。
 ICONS = {
@@ -261,6 +264,38 @@ def statement(submission: dict[str, Any]) -> str:
         f"复用范围（申报）：{airesults.REUSE_SCOPES.get(submission['reuse_scope'], '未填')}"))
 
 
+def added(review: dict[str, Any], start: int) -> list[dict[str, Any]]:
+    """同事补充、还没并入的材料，写法和提报附件一样。start 是已有几张截图，接着往下编号。"""
+    files = [{**file, "role": file["place"] or "proof"} for reply in review["replies"] for file in reply["files"] if not file["merged"] and file["place"] != "none"]
+    for file in files:
+        start += file["image"]
+        file["label"] = f"截图 {start}" if file["image"] else file["filename"]
+    return files
+
+
+def _shots(submission: dict[str, Any]) -> int:
+    return sum(1 for attachment in submission["attachments"] if attachment["image"] and attachment["role"] != "deck")
+
+
+def _parts(attachment: dict[str, Any], path: Path, spent: int) -> tuple[list[dict[str, Any]], str, int]:
+    """一个附件给模型看的内容、要说明的话，和放进去以后图片一共多大。"""
+    text, pictures = read_attachment(attachment, path)
+    parts: list[dict[str, Any]] = []
+    if text:
+        parts.append({"type": "input_text", "text": text[:TEXT_CHARS] + ("\n（后面的内容太长，没有放进来）" if len(text) > TEXT_CHARS else "")})
+    seen = 0
+    for picture in pictures:
+        if spent + len(picture) > IMAGE_BYTES:
+            break
+        spent += len(picture)
+        seen += 1
+        parts.append({"type": "input_image", "image_url": picture, "detail": "high"})
+    note = "" if parts else "\n（这个文件没能打开，只看得到文件名）"
+    if parts and seen < len(pictures):
+        note = f"\n（只放了前 {seen} 张图，共 {len(pictures)} 张）"
+    return parts, note, spent
+
+
 def gather(submission: dict[str, Any], folder: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """提报的全部材料：(给模型的内容, 材料清单)。清单里的 label 就是模型写依据时用的出处名。"""
     content = [{"type": "input_text", "text": statement(submission)}]
@@ -272,20 +307,7 @@ def gather(submission: dict[str, Any], folder: Path) -> tuple[list[dict[str, Any
         if attachment["image"]:
             shots += 1
         label = f"截图 {shots}" if attachment["image"] else attachment["filename"]
-        text, pictures = read_attachment(attachment, folder / attachment["id"])
-        parts: list[dict[str, Any]] = []
-        if text:
-            parts.append({"type": "input_text", "text": text[:TEXT_CHARS] + ("\n（后面的内容太长，没有放进来）" if len(text) > TEXT_CHARS else "")})
-        seen = 0
-        for picture in pictures:
-            if spent + len(picture) > IMAGE_BYTES:
-                break
-            spent += len(picture)
-            seen += 1
-            parts.append({"type": "input_image", "image_url": picture, "detail": "high"})
-        note = "" if parts else "\n（这个文件没能打开，只看得到文件名）"
-        if parts and seen < len(pictures):
-            note = f"\n（只放了前 {seen} 张图，共 {len(pictures)} 张）"
+        parts, note, spent = _parts(attachment, folder / attachment["id"], spent)
         role = airesults.ROLES.get(attachment["role"], "附件")
         content.append({"type": "input_text", "text": f"【{label}】{role}，文件名 {attachment['filename']}{note}"})
         content.extend(parts)
@@ -750,6 +772,22 @@ def _reviews(db, where: str, params: tuple, *, lock: bool = False) -> list[dict[
         fresh = dict(zip(("key", *RECORD), ("", given, {}, "todo", "", False, None)))
         row["records"] = [{**person, **(dict(zip(("key", *RECORD), saved[person["id"]][2:])) if person["id"] in saved else fresh)} for person in people[period_id]]
         row["records"] += [{"id": None, "name": record[1], **dict(zip(("key", *RECORD), record[2:]))} for record in gone]
+        row["checks"], row["replies"] = [], []
+    listed = {row["submission_id"]: row["checks"] for row in rows}
+    for submission_id, *check in db.execute(f"SELECT submission_id,{','.join(CHECK)} FROM airesults_review_checks WHERE submission_id = ANY(%s) ORDER BY _order", (list(listed),)):
+        listed[submission_id].append(dict(zip(CHECK, check)))
+    answered = {row["submission_id"]: row["replies"] for row in rows}
+    for submission_id, *reply in db.execute(f"SELECT submission_id,{','.join(REPLY)} FROM airesults_check_replies WHERE submission_id = ANY(%s) ORDER BY _order", (list(answered),)):
+        answered[submission_id].append({**dict(zip(REPLY, reply)), "files": []})
+    for submission_id, userid, content_type, *file in db.execute(f"SELECT f.submission_id,f.userid,f.content_type,{','.join('f.' + key for key in FILE)},a.id IS NOT NULL FROM airesults_check_files f "
+                                                                 "LEFT JOIN airesults_attachments a ON a.id=f.id WHERE f.kept AND f.submission_id = ANY(%s) ORDER BY f._order", (list(answered),)):
+        for reply in answered[submission_id]:
+            if reply["userid"] == userid:
+                reply["files"].append({**dict(zip((*FILE, "merged"), file)), "image": content_type.startswith("image/")})
+    for row in rows:  # 发给部门的，部门里有一个人回复就算回复了
+        people, units = {reply["userid"] for reply in row["replies"]}, {key for reply in row["replies"] for key in reply["department_ids"]}
+        for check in row["checks"]:
+            check["recipients"] = [{**to, "replied": to["id"] in (units if to["kind"] == "dept" else people)} for to in check["recipients"]]
     return rows
 
 
@@ -775,7 +813,7 @@ def shown(row: dict[str, Any], user_id: str) -> dict[str, Any]:
     records = [{"id": record["id"], "key": record["key"], "name": record["name"], "reviewed_at": record["reviewed_at"],
                 **({} if hidden and record is not mine else {key: record[key] for key in RECORD} | {"total": total(record)})} for record in row["records"]]
     return {**{key: row[key] for key in COLUMNS}, **{key: own[key] for key in RECORD}, "total": total(own), "used": used({**own, "ai": row["ai"]}),
-            "records": records, "final": None if hidden else final}
+            "records": records, "checks": row["checks"], "replies": [{key: reply[key] for key in ("name", "department", "own", "answer", "note", "replied_at", "files")} for reply in row["replies"]], "final": None if hidden else final}
 
 
 def reasons(db, submission_ids: list[str]) -> dict[str, str]:
@@ -839,6 +877,7 @@ class ReviewDesk:
         self.url = store.url
         self.client = client
         self._slots = threading.Semaphore(WORKERS)
+        self.recover_checks = lambda: None  # 由 airesults_check 换成接着看没看完的回复
 
     # ---- 读 ----
 
@@ -904,6 +943,9 @@ class ReviewDesk:
         mine = next((record for record in row["records"] if record["id"] == user["id"]), None)
         if not mine:
             raise airesults.Closed("你不是本期评审人，只能查看。要参加评审，请管理员把你加进本期评审人")
+        result = row["check_result"]
+        if mine["verify"] == "todo" and not mine["reviewed_at"] and result and result["verify"] != "todo":  # 页面上先选好的是 AI 按回复判断的
+            mine = {**mine, "verify": result["verify"], "verify_note": mine["verify_note"] or result["note"]}
         return {**row, **mine}
 
     @staticmethod
@@ -950,7 +992,7 @@ class ReviewDesk:
             if changes.get("why") or "reason" in changes:
                 edits = {**(review["edits"] or {})}
                 if changes.get("why"):
-                    sources = {"", REVIEWER, *(material["label"] for material in review["ai"]["materials"])}
+                    sources = {"", REVIEWER, *(material["label"] for material in review["ai"]["materials"]), *(file["label"] for file in added(row, _shots(self.store._submission(db, submission_id))))}
                     if any(key not in review["scores"] or text["source"] not in sources for key, text in changes["why"].items()):
                         raise ValueError("依据的出处不在这项的材料里")
                     edits["why"] = {**(edits.get("why") or {}), **changes["why"]}
@@ -961,9 +1003,25 @@ class ReviewDesk:
                 values["reviewed_at"] = _stamp() if changes["done"] else None
                 self.store._audit(db, "airesults.review.completed" if changes["done"] else "airesults.review.reopened", user, "submission", submission_id)
             self._record(db, user, review, values)
+            if changes.get("done"):
+                self._merge(db, user, row)
             if row["picked"] and row["picked"] == review["key"] and changes.keys() - {"risk_ok", "done"}:  # 选定的那份又改了内容，要重新选
                 self._save(db, submission_id, {"picked": "", "picked_at": None, "picked_by": None, **UNDECIDED})
             return self._desk(db, period_id, user)
+
+    def _merge(self, db, user: dict[str, Any], row: dict[str, Any]) -> None:
+        """审核完成：同事补充的材料正式并入这项成果，以后和提报的附件一样。文件本来就在同一个目录，不用搬。"""
+        submission_id = row["submission_id"]
+        files = added(row, _shots(self.store._submission(db, submission_id)))
+        if not files:
+            return
+        for file in files:
+            db.execute("INSERT INTO airesults_attachments (id,submission_id,role,filename,content_type,size,sha256,uploaded_by,created_at) "
+                       "SELECT f.id,f.submission_id,%s,f.filename,f.content_type,f.size,f.sha256,(SELECT u.id FROM identity_users u WHERE u.wecom_userid=f.userid LIMIT 1),f.created_at "
+                       "FROM airesults_check_files f WHERE f.id=%s", (file["role"], file["id"]))
+        materials = [*row["ai"]["materials"], *({"label": file["label"], "attachment_id": file["id"], "opened": file["opened"]} for file in files)]
+        self._save(db, submission_id, {"ai": Jsonb({**row["ai"], "materials": materials})})
+        self.store._audit(db, "airesults.check.merged", user, "submission", submission_id)
 
     def pick(self, user: dict[str, Any], submission_id: str, key: str) -> dict[str, Any]:
         """从 AI 初审和各位评审人的结果里选定一份，作为 AI小组评审稿；key 为空是取消选定。"""
@@ -1135,7 +1193,7 @@ class ReviewDesk:
         if any(target not in parts for target in targets):
             raise ValueError("没有这个评审项")
         chosen = [part for part in parts if part in targets] or parts
-        content, materials = gather(submission, self.store.root / submission_id)
+        content, materials = gather({**submission, "attachments": [*submission["attachments"], *added(review, 0)]}, self.store.root / submission_id)
         labels = [material["label"] for material in materials]
         try:
             answer = self.client.ask(user["id"], rule[0] + RESCORE_FORMAT.format(reviewer=REVIEWER),
@@ -1249,6 +1307,7 @@ class ReviewDesk:
             waiting = db.execute("UPDATE airesults_reviews SET ai_status='queued' WHERE ai_status IN ('running','queued')").rowcount
         if waiting:
             self.kick()
+        self.recover_checks()
 
     def kick(self) -> None:
         # 多开的线程在 _slots 前排队，轮到时队列空了就结束。

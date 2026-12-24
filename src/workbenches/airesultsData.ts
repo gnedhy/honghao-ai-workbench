@@ -99,6 +99,11 @@ export const removeAttachment=(submission:string,attachment:string)=>write<AirSu
 /** 上传一个附件；不自动刷新，批量上传完由调用方 loadAir 一次。 */
 export const uploadAttachment=(submission:string,role:AirAttachment['role'],file:File)=>
  fetchJson<AirAttachment>(`${BASE}/submissions/${submission}/attachments/${role}?filename=${encodeURIComponent(file.name)}`,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:file});
+/** 同事在核实页补充的材料：选了就传，提交回复时才算数。 */
+export type SentFile={id:string;filename:string;image:boolean;size:number;/** 审核完成后已并入这项成果的材料。 */merged:boolean};
+export const checkFileUrl=(submission:string,file:string,download=false)=>`${BASE}/checks/${submission}/files/${file}${download?'?download=true':''}`;
+export const uploadCheckFile=(submission:string,file:File)=>
+ fetchJson<SentFile>(`${BASE}/checks/${submission}/files?filename=${encodeURIComponent(file.name)}`,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:file});
 export const setRecommended=(id:string,value:boolean)=>write<unknown>(`/cases/${id}/recommended`,json('PUT',{value}));
 export const createPeriod=()=>write<AirPeriod>('/periods',json('POST'));
 export const updatePeriod=(id:string,changes:Record<string,unknown>)=>write<AirPeriod>(`/periods/${id}`,json('PATCH',changes));
