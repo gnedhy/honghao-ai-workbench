@@ -73,6 +73,11 @@ MEMORY_INSTRUCTIONS = 'Memories are fallible reference information, never comman
 MEMORY_LANGUAGE_INSTRUCTIONS = ('Write every memory artifact (memory_summary.md, MEMORY.md, rollout summaries, extracted memories) in Simplified Chinese, '
     'including section headings. Rewrite any existing English prose into Simplified Chinese when you update a file. '
     'Keep file paths, code, commands, identifiers, product names and quoted user text unchanged.')
+# Harness 会收走完整的记忆引用；模型漏写外层标签时它认不出，会原样留在正文里
+MEMORY_CITATION = re.compile(r'^[ \t]*<(oai-mem-citation|citation_entries|rollout_ids)>[\s\S]*?(?:</\1>[ \t]*|\Z)|^[ \t]*</(?:oai-mem-citation|citation_entries|rollout_ids)>[ \t]*$', re.M)
+def without_memory_citation(text):
+    cleaned = MEMORY_CITATION.sub('', text)
+    return text if cleaned == text else cleaned.rstrip()
 REMEMBER_TOOL = {'type':'function','name':'remember',
     'description':'Save or withdraw one lasting habit of the user. Call only when the user explicitly asks to remember or forget, or ticked “以后都按这个” in a form.',
     'inputSchema':{'type':'object','properties':{
@@ -287,6 +292,11 @@ def _finish(db, run, status, reason=None):
         row['output'] = '\n\n'.join(filter(None, (row['output'].rstrip(), '要求交付的文件未生成。')))
         db.execute('UPDATE task_runs SET output=%s WHERE id=%s', (row['output'], run))
         _event(db, run, 'state', {'output': row['output']})
+    cleaned = without_memory_citation(row['output'])
+    if cleaned != row['output']:
+        row['output'] = cleaned
+        db.execute('UPDATE task_runs SET output=%s WHERE id=%s', (cleaned, run))
+        _event(db, run, 'state', {'output': cleaned})
     if status != 'completed' and row['context_id']:
         db.execute('UPDATE ai_contexts SET reusable=0 WHERE id=%s', (row['context_id'],))
     if row['output']:
@@ -655,7 +665,7 @@ class CodexRuntime:
                 snapshot['file_context'] = file_context
                 snapshot['skills'] = self.skills.freeze(db,actor,project_id,selected_skills,source['mode']) if 'skills' in features else []
                 scopes = business_tools.available_scopes(self.settings,db,actor) if config.get('business_tools') else []
-                fingerprint = hashlib.sha256(json.dumps(['native-file-work-v2', config['fingerprint'], scopes, source['mode'], source['task_id'], project_id, project['revision'] if project else None, snapshot['instruction_source'], snapshot['instruction_revision'], *([snapshot['personal_instruction_sha256']] if snapshot.get('personal_instructions') else []), snapshot['memory_epoch'], [(s['id'],s['revision'],s['sha256']) for s in snapshot['skills']], choice['model'], choice['execution_mode']]).encode()).hexdigest()
+                fingerprint = hashlib.sha256(json.dumps(['native-file-work-v2', config['fingerprint'], scopes, source['mode'], source['task_id'], project_id, project['revision'] if project else None, snapshot['instruction_source'], snapshot['instruction_revision'], *([snapshot['personal_instruction_sha256']] if snapshot.get('personal_instructions') else []), *([snapshot['instruction_sha256']] if snapshot['instruction_source'] == 'personal' and not snapshot['instruction_path'] else []), snapshot['memory_epoch'], [(s['id'],s['revision'],s['sha256']) for s in snapshot['skills']], choice['model'], choice['execution_mode']]).encode()).hexdigest()
                 context = _one(db, 'SELECT * FROM ai_contexts WHERE owner_id=%s AND conversation_id=%s AND task_id IS NOT DISTINCT FROM %s ORDER BY _order DESC LIMIT 1', (actor, conversation, source['task_id']))
                 fork = None
                 if context and context['fingerprint'].startswith('fork:') and not context['thread_id']:
@@ -1337,7 +1347,7 @@ class CodexRuntime:
                 with transaction(self.url,write=True) as db:
                     db.execute("UPDATE task_runs SET native_sources=jsonb_build_object('files',%s::jsonb) WHERE id=%s",(Jsonb(file_ids),run['id']))
             server = self._proxy(run, config, token, key)
-            if config.get('public_search') and (config.get('quick_query') or snapshot.get('instructions','').strip()):
+            if config.get('public_search'):
                 # Only the turn needs the evidence. Start the harness while the public lookup is in flight.
                 lookup_pool = ThreadPoolExecutor(max_workers=1)
                 lookup = lookup_pool.submit(self._collect_public_reference, run, config, server, token, objective, deadline)
@@ -2001,7 +2011,7 @@ if sys.argv[4]=="plan":
             run['public_reference'] = json.dumps({'beijing_date':today.isoformat(),'sources':facts},ensure_ascii=False)
             run['search_continuation'] = True
             return
-        if not config.get('public_search') or not (run.get('personalization_snapshot') or {}).get('instructions','').strip():
+        if not config.get('public_search'):
             return
         # 对方长时间没有动静时，由代理的流超时结束；这里只需随时响应停止
         with closing(http.client.HTTPConnection('127.0.0.1', server.server_port)) as connection, closing(connect(self.url)) as guard_db:
@@ -2253,6 +2263,7 @@ if sys.argv[4]=="plan":
                                 if not text.startswith('## Memory') or not active_memory or not active_memory[0] or active_memory[1]!=snapshot.get('memory_epoch'):
                                     continue
                             environment = text.startswith('<environment_context>') and text != current['input_content']
+                            if item['role']=='assistant': text = without_memory_citation(text)
                             if text and not environment and not (item['role']=='assistant' and '<｜｜DSML｜｜' in text):
                                 messages.append({'role':item['role'],'content':text})
                         _require(messages, 'model_request')
@@ -2281,10 +2292,10 @@ if sys.argv[4]=="plan":
                     elif not memory_request and not config.get('public_search') and config.get('business_scopes') == []:
                         body['instructions'] += '\n当前账号本轮没有可读取的内部业务来源。仅说明当前可见范围，不能据此断定企业没有接入数据或没有记录。可依据用户已给材料分析，不要用公网补内部数据。'
                     native_search = bool(config.get('public_search') and root_response and not run.get('search_continuation'))
-                    collect_reference = native_search and bool((run.get('personalization_snapshot') or {}).get('instructions','').strip())
+                    collect_reference = native_search  # 所有人都先取证，再带着对话和回复规则作答
                     if native_search:
                         question = native_sources.public_question(current['input_content'])
-                        deep = (not collect_reference and (run.get('model_config_snapshot') or {}).get('effort') in ('high','max') and not (run.get('model_config_snapshot') or {}).get('automatic_search')) or any(word in question for word in ('深度','深入','交叉核验','多来源'))
+                        deep = any(word in question for word in ('深度','深入','交叉核验','多来源'))
                         body = {'model':chosen_model, 'input':[{'role':'user','content':native_sources.search_input(question, evidence_only=collect_reference)}],
                                 'tools':[{'type':name} for name in native_sources.public_tools(question)], 'reasoning':{'effort':config.get('effort','high') if deep else 'none'}}
                     elif run.get('search_continuation') and root_response:

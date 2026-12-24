@@ -24,6 +24,9 @@ def native_memory_directory(owner):
     return legacy if legacy.exists() or legacy.is_symlink() else owner / 'memories_v2'
 
 
+# 没有填写个人指令的账号都用这一份，大家的回复方式才一致；自己填写后以自己的为准
+DEFAULT_INSTRUCTIONS = Path(__file__).with_name('default_instructions.md').read_bytes().decode('utf-8')
+
 # 用户明确要求记住的内容，按 Harness 的约定存成一条一个文件的小笔记，之后由原生整理并入汇总
 NOTE_ID = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-(note|forget)-[0-9a-f]{12}')
 
@@ -68,6 +71,12 @@ class PersonalizationStore:
         except (OSError,ValueError) as error:
             raise WorkspaceConflictError('指令文件缺失或校验失败，请检查受控存储后重试') from error
 
+    def _personal(self, row, actor_id):
+        """实际生效的个人指令、受控文件路径和校验值；没填或留空时用默认的一份，没有受控文件。"""
+        text = self._read(row['instructions_path'],row['instructions_sha256'],actor_id,'personal')
+        if text.strip(): return text,row['instructions_path'],row['instructions_sha256']
+        return DEFAULT_INSTRUCTIONS,None,sha256(DEFAULT_INSTRUCTIONS.encode()).hexdigest()
+
     def _write(self, actor_id, scope, content):
         if len(content)>16000: raise WorkspaceConflictError('Instructions exceed 16000 characters')
         actor_id=UUID(actor_id).hex;scope='personal' if scope=='personal' else UUID(scope).hex
@@ -101,7 +110,7 @@ class PersonalizationStore:
             legacy_count = db.execute('SELECT count(*) FROM personal_memories WHERE owner_id=%s', (actor_id,)).fetchone()[0]
             try: count=len(self.memories(actor_id)['items'])
             except WorkspaceConflictError: count=1  # Keep the switch and reset accessible when an optional memory file needs repair.
-            return {key: row[key] for key in ('revision','memory_enabled','updated_at')} | {'memory_count':count,'legacy_memory_count':legacy_count,'instructions':self._read(row['instructions_path'],row['instructions_sha256'],actor_id,'personal')}
+            return {key: row[key] for key in ('revision','memory_enabled','updated_at')} | {'memory_count':count,'legacy_memory_count':legacy_count,'instructions':self._personal(row,actor_id)[0]}
 
     def update(self, actor_id, revision, changes):
         with transaction(self.url, write=True) as db:
@@ -134,7 +143,7 @@ class PersonalizationStore:
             row = _one(db,'SELECT revision,content_path,content_sha256,updated_at FROM project_instructions WHERE project_id=%s',(project_id,)) or {'revision':0,'content_path':None,'content_sha256':None,'updated_at':None}
             content=self._read(row['content_path'],row['content_sha256'],actor_id,project_id) if row['content_path'] is not None else None
             return {'revision':row['revision'],'updated_at':row['updated_at'],'content':content,'source':'project' if content is not None else 'personal',
-                'effective_content':content if content is not None else self._read(settings['instructions_path'],settings['instructions_sha256'],actor_id,'personal')}
+                'effective_content':content if content is not None else self._personal(settings,actor_id)[0]}
 
     def save_project(self, actor_id, project_id, revision, content):
         with transaction(self.url, write=True) as db:
@@ -259,19 +268,19 @@ class PersonalizationStore:
             instructions, revision, source = '',0,'none'
             relative,digest,scope=None,None,'personal'
             if mode in ('chat', 'work'):
-                relative,digest,revision,source=row['instructions_path'],row['instructions_sha256'],row['revision'],'personal'
+                own,relative,digest=self._personal(row,actor_id)
+                instructions,revision,source=own,row['revision'],'personal'
                 if project_id:
                     self._project(db,actor_id,project_id)
                     project=_one(db,'SELECT * FROM project_instructions WHERE project_id=%s',(project_id,))
                     if project and project['content_path'] is not None:
                         relative,digest,revision,source,scope=project['content_path'],project['content_sha256'],project['revision'],'project',project_id
-                instructions=self._read(relative,digest,actor_id,scope)
+                        instructions=self._read(relative,digest,actor_id,scope)
             # 项目指令叠加在个人指令之上：两份各自冻结，由 Harness 按全局、项目两级读取
             personal={}
-            if source=='project' and row['instructions_path'] is not None:
-                text=self._read(row['instructions_path'],row['instructions_sha256'],actor_id,'personal')
-                if text.strip():
-                    personal={'personal_instructions':text,'personal_instruction_path':row['instructions_path'],'personal_instruction_sha256':row['instructions_sha256']}
+            if source=='project':
+                text,path,sha=self._personal(row,actor_id)
+                personal={'personal_instructions':text,'personal_instruction_path':path,'personal_instruction_sha256':sha}
             try: refs=[{'file':item['id'],'sha256':sha256(item['content'].encode()).hexdigest()} for item in self.memories(actor_id)['items']] if row['memory_enabled'] else []
             except WorkspaceConflictError: refs=[]
             return {'instruction_source':source,'instruction_revision':revision,'instructions':instructions,'instruction_path':relative,'instruction_sha256':digest,'instruction_scope':scope,'memory_refs':refs,'memory_epoch':row['memory_epoch'],'memory_enabled':row['memory_enabled'],**personal}

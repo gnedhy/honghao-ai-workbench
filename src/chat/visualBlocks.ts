@@ -5,7 +5,13 @@ export type Segment={kind:'text';text:string}|{kind:'visual';theme:Theme;source:
 
 const fence=/^```visual(?:[ \t]+([a-z]*))?[^\n]*(?:\n([\s\S]*?)(?:^```[ \t]*$\n?|(?![\s\S]))|(?![\s\S]))/gim;
 
-export function segments(content:string):Segment[] {
+// Harness 会收走完整的记忆引用；模型漏写外层标签时会原样留在正文里，边生成边去掉，已有的回复也一样
+const citation=/^[ \t]*<(oai-mem-citation|citation_entries|rollout_ids)>[\s\S]*?(?:<\/\1>[ \t]*|(?![\s\S]))|^[ \t]*<\/(?:oai-mem-citation|citation_entries|rollout_ids)>[ \t]*$/gm;
+const unfinished=/^[ \t]*<\/?([a-z][a-z_-]*)$(?![\s\S])/m;
+const withoutCitation=(content:string)=>content.replace(citation,'').replace(unfinished,(tag,name:string)=>['oai-mem-citation','citation_entries','rollout_ids'].some(mark=>mark.startsWith(name))?'':tag);
+
+export function segments(raw:string):Segment[] {
+  const content=withoutCitation(raw);
   const out:Segment[]=[];let at=0;
   for(const match of content.matchAll(fence)){
     // 写在别的代码块里的 visual 是示例，按原文显示
