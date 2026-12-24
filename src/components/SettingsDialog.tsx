@@ -3,7 +3,9 @@ import { BrandIcon } from "./ModelBrand";
 import { BrandMark } from "./BrandMark";
 import { AccessRoleHelp, ROLE_MATRICES } from "./AccessRoleHelp";
 import { UserAvatar } from "./UserAvatar";
-import {aiScopes,mcpScopes} from '../moduleAccess';
+import {aiScopes,mcpScopes,moduleAccess} from '../moduleAccess';
+import {AccessConfirmDialog,type AccessNoticeText} from './AccessConfirmDialog';
+import {accessItems,accessMarks} from './AccessList';
 import {PersonalizationSettingsPanel} from '../personalization/Personalization';
 import {AIConfigSettings} from './AIConfigSettings';
 import type {ChangelogAuthor,ChangelogEntry} from './Changelog';
@@ -37,6 +39,9 @@ import {
   updateAdminWorkbenchSetting,
   updateUser,
   updateUserProfile,
+  sendAccessNotice,
+  testAccessNotice,
+  reviseAccessNotice,
   type ServiceConnection,
 } from "../api";
 import type {
@@ -85,15 +90,15 @@ const UI_FONT_SIZES: { id: UiFontSize; label: string }[] = [
   { id: 5, label: "大" },
 ];
 
-// 顺序与左侧导航一致：新聊天、插件（技能、MCP）、资料库（文件和成果、知识）、工作台、任务面板。
+// 顺序与左侧导航一致：新聊天、插件（技能、连接器）、资料库（文件和成果、知识）、工作台、任务面板。
 // 资料库本身不是模块，只是把 library 和 knowledge 两个模块收在一个可展开的分组里。
 // 自动化页面目前在前端固定关闭（见 moduleAccess），这里不提供无效开关。
 const navigationItem=(id:typeof sectionNavigation[number]['id'])=>sectionNavigation.find(item=>item.id===id)!;
 const MODULE_OPTIONS = [
   navigationItem('chat'),
-  {id:'plugins',label:'插件',description:'统一控制技能和 MCP，关闭时保留子项设置。',icon:Puzzle},
+  {id:'plugins',label:'插件',description:'统一控制技能和连接器，关闭时保留子项设置。',icon:Puzzle},
   {id:'skills',label:'技能',description:'技能管理和工作调用',icon:ClipboardList},
-  {id:'mcp',label:'MCP',description:'外部服务连接与只读调用',icon:Server},
+  {id:'mcp',label:'连接器',description:'MCP、CLI 外部服务连接与只读调用',icon:Server},
   {id:'library',label:'文件和成果',description:'资料库的文件和成果页签：上传、搜索、预览及下载',icon:Archive},
   {...navigationItem('knowledge'),label:'知识',description:'资料库的知识页签：按级别查看和上传资料'},
   navigationItem('workbench'),
@@ -181,6 +186,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const [userAiDraft, setUserAiDraft] = useState(false);
   const [paused, setPaused] = useState<WorkbenchId[]>([]);
   const [userScopeDraft, setUserScopeDraft] = useState<Partial<Record<AccessScope, AccessLevel>>>({});
+  const [confirmingAccess, setConfirmingAccess] = useState<ReturnType<typeof accessPreviewOf> | null>(null);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -313,8 +319,10 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
     } finally { busy.current = false; setSaving(false); }
   };
 
-  const saveUserAccess = async () => {
-    if (!selectedUser || busy.current || !accessDirty) return;
+  // 保存授权前先弹「确认权限」：按「我的账号」的列表预览改动，可选发企业微信通知。
+  const accessPreview = () => accessPreviewOf(selectedUser, { moduleStatuses, workbenchStatuses, adminModuleSettings, draft: { is_system_admin: userAdminDraft, ai_enabled: userAiDraft, scope_levels: userScopeDraft, disabled_workbenches: paused } });
+  const saveUserAccess = async (notice: AccessNoticeText | null) => {
+    if (!selectedUser || busy.current || !accessDirty) return false;
     busy.current = true; setSaving(true);
     try {
       const roleChanged = userAdminDraft !== selectedUser.is_system_admin;
@@ -326,9 +334,13 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
       });
       setUsers((current) => current.map((user) => user.id === updated.id ? updated : user));
       if (updated.id === currentUser.id) onUserChanged(updated);
-      showNotice("账号授权已保存");
+      if (!notice) { showNotice("账号授权已保存"); return true; }
+      try { await sendAccessNotice(updated.id, notice); showNotice("账号授权已保存，已发送企业微信通知"); }
+      catch (error) { toast("账号授权已保存，通知没有发出：" + (error instanceof Error ? error.message : "请稍后重试"), { tone: "error" }); }
+      return true;
     } catch {
       showNotice("账号授权更新失败");
+      return false;
     } finally { busy.current = false; setSaving(false); }
   };
 
@@ -397,6 +409,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
           </nav>
           <article className={tab === "ai-config" ? "settings-ai-content" : tab === "accounts" ? "settings-accounts-content" : tab === "audit" || tab === "about" || tab === "conversations" ? "settings-log-content" : undefined}>
             {departmentToDelete && <DiscardChangesDialog title="删除部门？" description={<>将删除“{departments.find(d => d.id === departmentToDelete)?.name}”。仅可删除没有人员或子部门的空部门。{departmentError && <span role="alert" className="login-error">{departmentError}</span>}</>} cancelLabel="取消" confirmLabel="删除部门" disabled={saving} onCancel={() => { if (!busy.current) { setDepartmentToDelete(null); setDepartmentError(""); } }} onDiscard={async () => { if (busy.current) return; busy.current = true; setSaving(true); setDepartmentError(""); try { await deleteDepartment(departmentToDelete); setDepartmentToDelete(null); showNotice("部门已删除"); try { await refreshOrganization(); } catch { showNotice("部门已删除，列表刷新失败，请重新打开设置"); } } catch (error) { setDepartmentError(error instanceof Error ? error.message : "删除失败，请重试"); } finally { busy.current = false; setSaving(false); } }} />}
+            {confirmingAccess && selectedUser && <AccessConfirmDialog key={selectedUser.id} user={selectedUser} department={departmentPath(departments, selectedUser.primary_department_id || null)} items={confirmingAccess.items} marks={confirmingAccess.marks} selfBound={Boolean(users.find(user => user.id === currentUser.id)?.wecom_userid)} onTest={testAccessNotice} onRevise={reviseAccessNotice} onCancel={() => setConfirmingAccess(null)} onConfirm={saveUserAccess} />}
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}
             {tab === "general" && <><FontSizeSetting value={uiFontSize} onChange={onUiFontSizeChange} /><GeneralSettings serviceCopy={serviceCopy} environment={runtimeEnvironment} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} isAdmin={isAdmin} adminModuleSettings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice} /></>}
             {tab === 'personalization' && (moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取个性化设置…"/> : !personalizationNotice ? <PersonalizationSettingsPanel key={currentUser.id} ownerId={currentUser.id} onBusy={value=>{busy.current=value;setSaving(value);}}/> : <EmptyState icon={PenLine} className="settings-state" title="个性化">{personalizationNotice}</EmptyState>)}
@@ -423,7 +436,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                   {!profileOpen && <>{directory && managed && <WecomBinding key={selectedUser.id + ":wecom"} user={selectedUser} status={directory} bind={userid => bindWecomMember(selectedUser.id, userid)} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onChanged={wecomChanged} />}<h3 className="settings-section-label settings-permissions-title" id="account-access-title">访问权限 <AccessPolicyHelp /></h3>
                   <fieldset aria-labelledby="account-access-title" className="admin-edit-fields admin-access-section" disabled={saving}>
                     <AccountAccessEditor key={selectedUser.id} id="user-access" paused={paused} onPause={setPaused} runtime={accessRuntime} dirty={accessDirty} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id}>
-                    {accessDirty && <div className="admin-form-actions account-access-actions"><span className="admin-dirty">授权有未保存修改</span><button className="secondary-button" type="button" onClick={resetDrafts}>取消</button><button className="primary-button" type="button" onClick={saveUserAccess}>保存授权</button></div>}
+                    {accessDirty && <div className="admin-form-actions account-access-actions"><span className="admin-dirty">授权有未保存修改</span><button className="secondary-button" type="button" onClick={resetDrafts}>取消</button><button className="primary-button" type="button" onClick={() => setConfirmingAccess(accessPreview())}>保存授权</button></div>}
                     </AccountAccessEditor>
                   </fieldset>
                   <h3 className="settings-section-label" id="account-status-title">账号状态</h3><section aria-labelledby="account-status-title" className="admin-account-status"><div><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用。" : selectedUser.is_active ? "停用后无法登录，已有会话立即失效。" : selectedUser.left_directory ? "成员已不在通讯录，同步时自动停用。数据和授权保留。" : "启用后可使用原有工作台与功能权限。"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" disabled={saving || selectedUser.id === currentUser.id} onClick={toggleUserActive}>{selectedUser.is_active ? "停用账号" : "启用账号"}</button></section></>}
@@ -654,8 +667,14 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
       {libraryChangeable.length > 0 && <Switch aria-label="资料库使用权" aria-checked={libraryAllOn} onClick={() => { branchProps("library").onOpen(!libraryAllOn); libraryChangeable.forEach(scope => libraryAllOn ? onScopeLevelChange(scope, null) : !scopeLevels[scope] && onScopeLevelChange(scope, 2)); }}/>}</div>}>
       {fileRow}{knowledgeRow}
     </PluginBranch>;
+  // 连接器按类归成卡片：MCP 一张（一行两个服务），CLI 一张；总开关一开全开、一关全关，只开一部分时写开了几项
+  const mcpRows = mcpScopes.filter(scope => aiRow(scope));
+  const connectorCards = <div className="connector-cards">
+    <section className="connector-card" aria-label="MCP"><h4>MCP</h4>{mcpRows.length ? <div className="connector-card__grid">{mcpRows.map(scope => aiRow(scope))}</div> : <p className="connector-card__empty">还没有可用的服务</p>}</section>
+    <section className="connector-card" aria-label="CLI"><h4>CLI</h4><p className="connector-card__empty">还没有接入</p></section>
+  </div>;
   const moduleRows = [aiRow('chat'), aiRow('tasks'), libraryRow, aiRow('plugins', <>
-          {aiRow('skills')}{aiRow('mcp', mcpScopes.map(scope => aiRow(scope)))}
+          {aiRow('skills')}{aiRow('mcp', connectorCards, undefined, partOf([...mcpRows]))}
         </>, undefined, partOf([...pluginChildren]))].filter(Boolean);
   return <fieldset className="scope-access-editor" data-admin={isSystemAdmin}>
       <legend className="scope-access-help">访问权限</legend>
@@ -796,6 +815,24 @@ function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleS
       <button className="primary-button" type="button" disabled={changingMode} onClick={() => void saveModes(selected, "active", true)}>{changingMode ? "正在保存…" : "确认启用"}</button>
     </div>
   </section>}<h3 id="settings-security-title" className="settings-section-label">运行与安全</h3><section className="settings-security" aria-labelledby="settings-security-title"><div className="settings-security-row"><span className="settings-security-icon"><Server size={20} /></span><div><strong>本地服务</strong><p>{serviceCopy.label === "已连接" ? "工作台与本地服务连接正常" : serviceCopy.label === "连接中" ? "正在检查工作台服务连接" : "服务尚未连接，请启动服务后刷新"}</p></div><span className={`setting-connection setting-connection--${serviceCopy.label === "已连接" ? "online" : serviceCopy.label === "连接中" ? "checking" : "offline"}`}><i />{serviceCopy.label}</span></div><div className="settings-security-row"><span className="settings-security-icon"><ShieldCheck size={20} /></span><div><strong>访问保护</strong><p>按账号权限限制查看和操作</p></div><span className="setting-enabled"><Check size={14} />已启用</span></div></section></section>;
+}
+
+
+type AccessDraft = Pick<ManagedUser, "is_system_admin" | "ai_enabled" | "scope_levels" | "disabled_workbenches">;
+/** 「确认权限」的预览：用「我的账号」的同一套开通判断，比较保存前后的列表。 */
+function accessPreviewOf(user: ManagedUser | null, { moduleStatuses, workbenchStatuses, adminModuleSettings, draft }: { moduleStatuses: ModuleStatus[]; workbenchStatuses: WorkbenchStatus[]; adminModuleSettings: AdminModuleSettings | null; draft: AccessDraft }) {
+  if (!user) return null;
+  const modes = new Map<ModuleId, ModuleMode>(moduleStatuses.map(item => [item.id, item.mode]));
+  adminModuleSettings?.modules.forEach(item => modes.set(item.id, item.current_mode));
+  const statuses = [...modes].map(([id, mode]) => ({ id, mode }));
+  const airesults = adminModuleSettings?.workbenches.find(item => item.id === "airesults")?.current_mode ?? workbenchStatuses.find(item => item.id === "airesults")?.mode ?? "off";
+  const running = (id: ModuleId) => (modes.get(id) ?? "off") !== "off" && (id !== "workbench" || airesults !== "off");
+  const listOf = (value: AccessDraft) => {
+    const items = accessItems(moduleAccess({ ...user, ...value }, statuses), running, value.scope_levels, value.is_system_admin, true);
+    return value.is_system_admin || user.is_system_admin ? [{ id: "system-admin", name: "系统管理", on: value.is_system_admin }, ...items] : items;
+  };
+  const before = listOf(user), after = listOf(draft);
+  return { items: after, marks: accessMarks(before, after) };
 }
 
 function setScopeLevel(levels: Partial<Record<AccessScope, AccessLevel>>, scopeId: AccessScope, level: AccessLevel | null) { const updated = { ...levels }; if (level === null) delete updated[scopeId]; else updated[scopeId] = level; return updated; }

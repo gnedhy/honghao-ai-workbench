@@ -1,14 +1,14 @@
 import {formatDateTime} from "../formatDateTime";
 import {pollVisible} from '../pollVisible';
 import {useEffect, useRef, useState} from 'react';
-import {ChevronRight, PanelsTopLeft, RefreshCw, UserRound} from 'lucide-react';
+import {ChevronRight, PanelsTopLeft, RefreshCw, Server, Terminal, UserRound} from 'lucide-react';
 import {fetchJson, workspaceHeaders} from '../api';
 import {Drawer} from '../components/Drawer';
-import {PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
+import {EmptyState, PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
 import {SearchField} from '../components/SearchField';
 
 import {states, Status} from './McpStatus';
-import {PluginActions,PluginCount,usePluginSlots} from './pluginSlots';
+import {PluginCount,usePluginSlots} from './pluginSlots';
 type Connection = {
   name: string;
   description: string;
@@ -75,30 +75,37 @@ export default function McpConnections({owner,admin}: {owner:string;admin:boolea
   useEffect(() => {
     if (failed) failedRow.current?.scrollIntoView({block:'nearest'});
   }, [selected, failed]);
+  // 连接器页签分两组：MCP（重新检测只管这一组）和 CLI（现在没有接入）。
+  const recheck = <button className="secondary-button connector-group__action" disabled={!!loading} onClick={refresh}><RefreshCw size={16} aria-hidden="true"/><span>重新检测</span></button>;
   return <>
-    {slots?<><PluginActions><button className="secondary-button header-action" aria-label="重新检测" title="重新检测" disabled={!!loading} onClick={refresh}><RefreshCw size={16} aria-hidden="true"/><span>重新检测</span></button></PluginActions>
-      {rows&&<PluginCount>{rows.length} 个连接</PluginCount>}</>:null}
+    {slots&&rows&&<PluginCount>{rows.length} 个连接</PluginCount>}
     <header className="skills-header">
-      {!slots&&<div className="skills-heading"><h2>MCP 连接</h2><p>{note}</p></div>}
+      {!slots&&<div className="skills-heading"><h2>连接器</h2><p>{note}</p></div>}
       <div className="skills-toolbar">
-        <SearchField className="catalog-search" label="搜索 MCP" placeholder="搜索连接名称或描述" type="search" value={search} onValue={setSearch}/>
-        {!slots&&<button className="secondary-button" disabled={!!loading} onClick={refresh}>重新检测</button>}
+        <SearchField className="catalog-search" label="搜索连接器" placeholder="搜索连接名称或描述" type="search" value={search} onValue={setSearch}/>
       </div>
       {slots&&<p className="plugins-note">{note}</p>}
     </header>
-    {!rows ? <PageState error onRetry={refresh}>无法读取连接状态。</PageState>
-      : loading && !rows.length ? <WorkbenchLoading local title="正在检测连接…"/>
-      : !visible?.length ? <PageState>未找到匹配的连接。</PageState>
-      : <div className="plugin-connections">{visible.map(row => {
-          const Icon = row.name === 'CRM' ? UserRound : PanelsTopLeft;
-          return <button className="skills-row" key={row.name} onClick={() => setDetail(row.name)}>
-            <span className="skills-icon"><Icon size={20} aria-hidden="true"/></span>
-            <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description} · {formatDateTime(row.checked_at)}</small></span>
-            <span className="plugin-prepare">{row.tools && row.tools.length + ' 个工具'}</span>
-            <Status text={checking(row) ? '检测中' : states[row.state]}/>
-            <ChevronRight size={16} aria-hidden="true"/>
-          </button>;
-        })}</div>}
+    <section className="connector-group" aria-labelledby="connector-mcp-title">
+      <div className="connector-group__head"><h3 id="connector-mcp-title">MCP</h3>{recheck}</div>
+      {!rows ? <PageState error onRetry={refresh}>无法读取连接状态。</PageState>
+        : loading && !rows.length ? <WorkbenchLoading local title="正在检测连接…"/>
+        : !visible?.length ? <EmptyState compact icon={Server} title={query ? '未找到匹配的连接' : '还没有接入'}/>
+        : <div className="plugin-connections">{visible.map(row => {
+            const Icon = row.name === 'CRM' ? UserRound : PanelsTopLeft;
+            return <button className="skills-row" key={row.name} onClick={() => setDetail(row.name)}>
+              <span className="skills-icon"><Icon size={20} aria-hidden="true"/></span>
+              <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description} · {formatDateTime(row.checked_at)}</small></span>
+              <span className="plugin-prepare">{row.tools && row.tools.length + ' 个工具'}</span>
+              <Status text={checking(row) ? '检测中' : states[row.state]}/>
+              <ChevronRight size={16} aria-hidden="true"/>
+            </button>;
+          })}</div>}
+    </section>
+    <section className="connector-group" aria-labelledby="connector-cli-title">
+      <div className="connector-group__head"><h3 id="connector-cli-title">CLI</h3></div>
+      <EmptyState compact icon={Terminal} title="还没有接入"/>
+    </section>
     {detail && <Drawer panel title={detail.name + ' 连接详情'} className="skill-detail" onClose={() => setDetail(null)}
       titleAction={<button className="secondary-button panel-title-action" disabled={!!loading} onClick={() => run.current(detail.name, true)}>重新测试</button>}>
       <section className="panel-card mcp-overview"><h3>连接状态<Status text={checking(detail) ? '检测中' : states[detail.state]}/></h3>

@@ -86,10 +86,10 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
 export function SkillPicker({owner,projectId,onPick,onClose}:{owner:string;projectId:string|null;onPick:(skill:Skill)=>void;onClose:()=>void}){return <Drawer panel title="选择技能" onClose={onClose}><SkillList owner={owner} projectId={projectId} onPick={onPick}/></Drawer>;}
 export default function Skills({owner,projects,onCreate,admin=false,grantKey,...chrome}:ScreenChromeProps&{owner:string;projects:Project[];grantKey:string;onCreate?:(skill:Skill)=>void;admin?:boolean}){
   const access=useContext(ModuleAccess);
-  const options:('技能'|'MCP')[]=[];
+  const options:('技能'|'连接器')[]=[];
   if(access.skills)options.push('技能');
-  if(access.mcp)options.push('MCP');
-  const [scope,setScope]=useState(''),[selected,setTab]=useState<'技能'|'MCP'>('技能');
+  if(access.mcp)options.push('连接器');
+  const [scope,setScope]=useState(''),[selected,setTab]=useState<'技能'|'连接器'>('技能');
   const tab=options.includes(selected)?selected:options[0];
   const [countSlot,setCountSlot]=useState<HTMLElement|null>(null),[actionSlot,setActionSlot]=useState<HTMLElement|null>(null);
   return <main className="app-main"><PluginSlots.Provider value={{count:countSlot,action:actionSlot}}>

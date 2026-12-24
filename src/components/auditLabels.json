@@ -6,6 +6,7 @@
     "field.created": "新增敏感字段",
     "user.created": "创建账号",
     "user.updated": "修改账号",
+    "user.access_notice.sent": "发送权限更新通知",
     "user.profile.updated": "修改用户资料",
     "user.departments.updated": "调整人员部门归属",
     "department.created": "新增部门",
