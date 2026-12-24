@@ -1,4 +1,5 @@
 // 提报管理：期次列表、本期分析、待跟进催报、评审结果分析、提报二维码、期次设置。数据全部来自 airesultsData。
+import {copyText} from '../copyText';
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {CalendarCheck,CalendarDays,Check,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,CircleAlert,Clock,Download,MoreHorizontal,FileUp,Inbox,PenLine,Plus,Presentation,QrCode,Search,Send,Settings,X,type LucideIcon} from 'lucide-react';
 import {SegmentedControl} from '../components/SegmentedControl';
@@ -372,17 +373,6 @@ function qrCanvas(matrix:boolean[][],scale:number,poster?:{title:string;lines:st
 }
 function saveCanvas(canvas:HTMLCanvasElement,filename:string){
  canvas.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');
-}
-// 剪贴板接口只在 https 和本机地址开放；线上是 http 时退回旧的复制方式。
-function copyText(text:string){
- if(window.isSecureContext&&navigator.clipboard?.writeText)return navigator.clipboard.writeText(text);
- const area=document.createElement('textarea');
- area.value=text;area.readOnly=true;area.className='sr-only';
- (document.activeElement?.closest('dialog')??document.body).appendChild(area);
- area.select();
- const ok=document.execCommand('copy');
- area.remove();
- return ok?Promise.resolve():Promise.reject(new Error('copy'));
 }
 export function QrDialog({onClose}:{onClose:()=>void}){
  const air=useAir(),period=air.state.period;
