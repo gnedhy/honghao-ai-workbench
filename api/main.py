@@ -513,7 +513,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     ai_runtime = CodexRuntime(runtime_settings)
     directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
     airesults = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
-    review_desk = ReviewDesk(airesults, ModelClient(ai_runtime))
+    model_client = ModelClient(ai_runtime)
+    review_desk = ReviewDesk(airesults, model_client)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -1716,7 +1717,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             return TaskResponse(**request.app.state.database.accept_task(task_id, action.revision, action.run_id, actor_id=actor['id']))
 
     app.include_router(create_airesults_router(airesults, runtime_settings, review_desk))
-    app.include_router(create_feedback_router(feedback, current_user))
+    app.include_router(create_feedback_router(feedback, current_user, model_client))
     app.include_router(create_files_router(ai_runtime.files,current_user))
     app.include_router(create_mcp_router(require_system_admin, current_user))
     app.include_router(create_skills_router(ai_runtime.skills,current_user,ai_runtime.files))

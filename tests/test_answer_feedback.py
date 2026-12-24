@@ -1,4 +1,5 @@
 from uuid import uuid4
+from api.airesults_review import ModelClient
 from api.identity import IdentityStore
 from api.postgres import transaction
 from tests.test_ai_workspace import workspace, login, submit
@@ -18,7 +19,7 @@ def test_ai_revocation_preserves_general_feedback_only(workspace):
     assert client.put(path, json={'vote':'up'}).status_code == 403
 
 
-def test_answer_feedback_owner_admin_and_reversible_vote(workspace):
+def test_answer_feedback_owner_admin_and_reversible_vote(workspace, monkeypatch):
     settings,client,users=workspace
     login(client,'alice');receipt=submit(client,'核算 12 × 8.5')
     conversation=receipt['conversation']['id'];message=str(uuid4());run=str(uuid4())
@@ -38,6 +39,7 @@ def test_answer_feedback_owner_admin_and_reversible_vote(workspace):
     assert client.put(path,json={'vote':'up'}).status_code==200
     assert client.put(path,json={'vote':'down','reason':'文件或排版问题','note':'排版需调整'}).status_code==200
     assert client.get(path).json()['note']=='排版需调整'
+    assert client.post(path+'/check').status_code==403
     messages=client.get('/api/conversations/'+conversation+'/messages').json()
     assert next(m for m in messages if m['id']==message)['answer_rating']['vote']=='down'
     assert client.get('/api/feedback').json()==[]
@@ -53,6 +55,13 @@ def test_answer_feedback_owner_admin_and_reversible_vote(workspace):
     assert client.get('/api/feedback/answers?offset=1').json()==[]
     detail=client.get(path+'/detail').json();assert detail['answer']=='102 元' and detail['question']=='核算 12 × 8.5'
     assert detail['run_id']==run and detail['files']==[]
+    seen=[]
+    def ask(actor,instructions,content,name,schema):
+        seen.append(''.join(part['text'] for part in content));return {'problem':'排版错位','cause':'材料里看不出原因','suggestion':'先看表格'}
+    monkeypatch.setattr(ModelClient,'ask',lambda self,*args:ask(*args))
+    assert client.post(path+'/check',headers={'origin':'https://foreign.invalid'}).status_code==403
+    assert client.post(path+'/check').json()['problem']=='排版错位'
+    assert all(text in seen[0] for text in ('文件或排版问题；排版需调整','核算 12 × 8.5','102 元'))
     login(client,'alice')
     assert client.put(path,json={'vote':'up','note':'discard'}).json()['note']==''
     assert client.put(path,json={'vote':None}).status_code==200

@@ -24,3 +24,14 @@
 .reply-image-dialog__hint { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 @media (pointer: coarse) { .reply-image-dialog > footer { justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .reply-image-dialog[open], .reply-image-dialog__view img { animation: none; } .reply-image-dialog, .reply-image-dialog::backdrop { transition: none; } }
+
+/* 处理反馈：图片下方的问题说明，图片和说明各自滚动 */
+.reply-image-card .message-body__actions { display: none; }
+.answer-check { flex: none; max-height: 42%; overflow: auto; padding: var(--space-3) var(--space-4); border-top: 1px solid rgb(var(--c-outline-variant)); font: var(--type-body-sm); }
+.answer-check header { display: flex; align-items: center; justify-content: space-between; }
+.answer-check h3 { margin: 0; font: var(--type-label-md); }
+.answer-check :is(dl, dd, p) { margin: 0; }
+.answer-check dl > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: var(--space-2); padding-block: var(--space-1); }
+.answer-check :is(dt, p) { color: rgb(var(--c-on-surface-variant)); }
+.answer-check dd { white-space: pre-line; overflow-wrap: anywhere; }
+.answer-check p { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-1); }

@@ -1,9 +1,10 @@
 import AnswerEvidence,{type Evidence,type Evaluation} from '../chat/AnswerEvidence';
-import {Suspense} from 'react';
+import {lazy,Suspense} from 'react';
+import {retry} from '../chat/retry';
 import MessageBody from '../chat/LazyMessageBody';
 import {EmptyState,WorkbenchLoading} from "./WorkbenchLayout";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import {MessageSquareMore, ArrowLeft, X, ImagePlus, LockKeyhole, UserRound, Check, ChevronRight, CircleAlert, Lightbulb, ThumbsUp, ThumbsDown, type LucideIcon } from "lucide-react";
+import {MessageSquareMore, ArrowLeft, X, ImagePlus, LockKeyhole, UserRound, Check, ChevronRight, CircleAlert, Lightbulb, ThumbsUp, ThumbsDown, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "./Toaster";
 import type { CurrentUser } from "../types";
 import { DiscardChangesDialog, useExitTransition, useUnloadGuard } from "./Interaction";
@@ -11,6 +12,9 @@ import {WorkbenchOptionMenu} from "./WorkbenchMenus";
 import {SegmentedControl} from "./SegmentedControl";
 
 import {fetchJson,workspaceJson} from "../api";
+// 用到才下载；下载不到时收起，按钮可以再点
+const AnswerCheck=lazy(()=>retry(()=>import('../chat/AnswerCheck')).catch(()=>({default:CheckFailed as unknown as typeof import('../chat/AnswerCheck')['default']})));
+function CheckFailed({onClose}:{onClose:()=>void}){useEffect(()=>{toast('处理反馈没有加载成功，请刷新页面后重试。',{tone:'error'});onClose();},[onClose]);return null;}
 type Retest = {run_id:string;ended_at:string;answer:string;status_label:string;rules:string;evidence:Evidence};
 type Feedback = {
   id: string; owner_id: string; owner_name: string; kind: string; text: string;
@@ -25,8 +29,8 @@ const KIND_ICONS: Record<string, LucideIcon> = { 问题反馈: CircleAlert, 功�
 // 状态胶囊：待处理中性、处理中/需改进/待复核提醒、已处理/有帮助/通过成功、未通过/失败出错
 function badgeTone(value: string) {
   if (/未通过|失败|不一致/.test(value)) return " ui-badge-error";
-  if (/已处理|有帮助|通过|一致/.test(value)) return " ui-badge-success";
   if (/处理中|需改进|复核/.test(value)) return " ui-badge-warning";
+  if (/已处理|有帮助|通过|一致/.test(value)) return " ui-badge-success";
   return "";
 }
 function Badge({ children }: { children: string }) { return <span className={"ui-status-badge" + badgeTone(children)}>{children}</span>; }
@@ -58,6 +62,8 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
   const [answerTab,setAnswerTab]=useState(false);
   const [expected,setExpected]=useState('');
   const [offset,setOffset]=useState(0);
+  const [checking,setChecking]=useState(false);
+  const closeCheck=useCallback(()=>setChecking(false),[]);
   const [records, setRecords] = useState<Feedback[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -203,7 +209,7 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
       <header className="feedback-header">
         {view !== "list" && <button ref={backButton} className="feedback-icon" aria-label="返回列表" data-tooltip="返回列表" disabled={busy || imageLoading} onClick={() => leave(list)}><ArrowLeft size={20} /></button>}
         <h2 id="feedback-title">{view === "new" ? "新建反馈" : view === "detail" ? (answerTab ? "回答反馈详情" : "反馈详情") : admin ? "用户反馈" : "我的反馈"}</h2>
-        {view === "list" && <button className="secondary-button" disabled={answerTab} data-tooltip={answerTab ? "回答反馈从对话里的点赞点踩提交" : undefined} onClick={() => { readSequence.current++; setError(""); setView("new"); }}>{hasDraft ? "继续填写" : "新建反馈"}</button>}
+        {view === "list" && <button className="secondary-button" disabled={answerTab} data-tooltip={answerTab ? "回答反馈在对话里的回复下面提交" : undefined} onClick={() => { readSequence.current++; setError(""); setView("new"); }}>{hasDraft ? "继续填写" : "新建反馈"}</button>}
         <button className="feedback-icon" aria-label="关闭反馈" disabled={busy || imageLoading} onClick={() => leave(close)}><X size={20} /></button>
       </header>
       {tabsVisible&&<div hidden role="tabpanel" id={"feedback-"+categories[answerTab?0:1]}/>}
@@ -214,7 +220,7 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
             onChange={label=>{setAnswerTab(label==="回答反馈");setFilter("全部");setOffset(0);}}/> : <span>{loading&&!rows.length ? "反馈" : <><span className="num">{rows.length}</span> 条反馈</>}</span>}<div className="feedback-toolbar-actions">{admin && !answerTab && <button type="button" className="feedback-mine" aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}><UserRound size={14} />仅看我提交的{onlyMine && <Check size={14} />}</button>}<WorkbenchOptionMenu className="feedback-filter" label="筛选反馈" value={filter}
             options={["全部", ...(answerTab?["有帮助","需改进"]:statuses)].map(value=>({value,label:value}))} onSelect={value=>{setFilter(value);setOffset(0);}}/></div></div>
           {loading&&<WorkbenchLoading local compact={rows.length>0} skeleton={rows.length?undefined:"list"} title="正在读取反馈…"/>}
-          {!loading && !error && !rows.length && <EmptyState icon={MessageSquareMore} className="feedback-empty" title={filter !== "全部" || onlyMine ? "没有匹配的反馈" : answerTab ? "还没有回答反馈" : "暂无反馈"}>{(filter !== "全部" || onlyMine) ? <button type="button" className="secondary-button" onClick={() => { setFilter("全部"); setOnlyMine(false); setOffset(0); }}>清除筛选</button> : answerTab ? "用户在对话里点赞或点踩后会出现在这里。" : undefined}</EmptyState>}
+          {!loading && !error && !rows.length && <EmptyState icon={MessageSquareMore} className="feedback-empty" title={filter !== "全部" || onlyMine ? "没有匹配的反馈" : answerTab ? "还没有回答反馈" : "暂无反馈"}>{(filter !== "全部" || onlyMine) ? <button type="button" className="secondary-button" onClick={() => { setFilter("全部"); setOnlyMine(false); setOffset(0); }}>清除筛选</button> : answerTab ? "用户评价对话里的回复后会出现在这里。" : undefined}</EmptyState>}
           {tabsVisible&&rows.length>0&&<p className="feedback-count-line">共 <span className="num">{rows.length}</span> 条</p>}
           {rows.length>0&&<div className="feedback-list">{rows.map(row => <button className="feedback-item" data-unread={row.unread || undefined} key={row.id} onClick={() => void open(row)}>
             {kindIcon(row.kind)}
@@ -244,13 +250,15 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
           {!answerTab && (selected.result ? <section className="feedback-card feedback-result"><header className="feedback-card-head"><h3>处理结果</h3>{selected.result_at && <small>{date(selected.result_at)}</small>}</header><p className="feedback-text">{selected.result}</p></section>
             : !admin && <p className="feedback-hint">{selected.status === "处理中" ? "管理员正在处理，有结果后会通知你。" : "已收到你的反馈，等待管理员处理。"}</p>)}
           {answerTab&&(selected.question==null||selected.answer==null?!error&&<WorkbenchLoading local skeleton="text" title="正在读取回答…"/>:<>
-            <section className="feedback-card"><header className="feedback-card-head"><h3>问题与回答</h3></header>
+            <section className="feedback-card"><header className="feedback-card-head"><h3>问题与回答</h3>{selected.kind==='需改进'&&<button type="button" className="secondary-button" onClick={()=>setChecking(true)}><Wrench size={16} aria-hidden="true"/>处理反馈</button>}</header>
               <p className="feedback-label">用户问题</p><p className="feedback-text">{selected.question}</p>
               <p className="feedback-label">模型回答</p><div className="feedback-answer"><Suspense fallback={<p className="feedback-text">{selected.answer}</p>}><MessageBody content={selected.answer}/></Suspense></div>
               {selected.evidence&&<AnswerEvidence data={selected.evidence}/>}
               {selected.files?.length ? <><p className="feedback-label">交付物</p><ul className="feedback-files">{selected.files.map(f=><li key={f.id}>{f.path}</li>)}</ul></> : null}
             </section>
-            <section className="feedback-card"><header className="feedback-card-head"><h3>业务评测</h3><span className="feedback-badges"><Badge>{selected.evidence?.state==='complete'?'业务依据完整':'业务依据不完整'}</Badge><Badge>正确性待复核</Badge></span></header>
+            {checking&&<Suspense fallback={null}><AnswerCheck id={selected.id} question={selected.question} answer={selected.answer} feedback={selected.text===selected.context?'':selected.text} date={selected.created_at} runId={selected.run_id} onClose={closeCheck}/></Suspense>}
+            <details className="ui-fold feedback-fold" open={selected.evaluation?true:undefined}><summary><span>业务评测</span><ChevronRight size={14} strokeWidth={1.75} aria-hidden="true"/></summary>
+            <section className="feedback-card"><header className="feedback-card-head"><h3>评测标准</h3><span className="feedback-badges"><Badge>{selected.evidence?.state==='complete'?'业务依据完整':'业务依据不完整'}</Badge><Badge>正确性待复核</Badge></span></header>
               <form className="feedback-form" onSubmit={e=>{e.preventDefault();void saveEvaluation()}}><label className="feedback-field-label" htmlFor="evaluation-expected">期望答案或验收标准</label><textarea id="evaluation-expected" value={expected} disabled={busy} maxLength={2000} placeholder="写明期望结果、单位和口径。" onChange={e=>setExpected(e.target.value)}/><div className="feedback-form-actions"><button className="primary-button" disabled={busy||!expected.trim()||expected===selected.evaluation?.expected}>{busy?'正在保存…':selected.evaluation?'更新评测标准':'纳入评测'}</button></div></form>
             </section>
             {selected.evaluation&&<section className="feedback-card"><header className="feedback-card-head"><h3>复测结果</h3>{selected.retest?<Badge>{selected.retest.status_label}</Badge>:<Badge>未关联复测</Badge>}</header>
@@ -263,6 +271,7 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
                 <label className="feedback-field-label" htmlFor="evaluation-run">复测运行编号<small id="evaluation-run-hint" aria-hidden="true">授权执行记录里的编号</small></label>
                 <div className="feedback-inline"><input id="evaluation-run" aria-describedby="evaluation-run-hint" name="run" maxLength={100} required disabled={busy} /><button className="secondary-button" disabled={busy||dirty}>核对并关联</button></div>
               </form></section>}
+            </details>
           </>)}
         </>}
       </div>

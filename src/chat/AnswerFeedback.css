@@ -1,13 +1,23 @@
 .message-body__actions{flex-wrap:wrap}
-.answer-feedback-action[aria-pressed=true],.answer-feedback-reasons button[aria-pressed=true]{background:rgb(var(--c-surface-container));color:rgb(var(--c-on-surface))}
+/* 叠放图标，点开小菜单再选 */
+.answer-feedback-menu.answer-feedback-menu{flex:none}
+.answer-feedback-menu.answer-feedback-menu > summary{display:block;width:var(--control-sm);height:28px;min-height:0;padding:0;border:0;border-radius:var(--radius-default);color:rgb(var(--c-on-surface-variant));background:none;box-shadow:none}
+.answer-feedback-menu > summary > svg{display:none}
+.answer-feedback-menu > summary:hover,.answer-feedback-menu[open] > summary{color:rgb(var(--c-on-surface));background:rgb(var(--c-on-surface) / .06)}
+.answer-feedback-menu > div[popover]:not([data-sheet]){min-width:144px}
+.answer-feedback-icon{display:grid;width:var(--control-sm);height:28px;place-items:center}
+.answer-feedback-icon[data-vote] > svg{color:rgb(var(--c-on-surface));fill:rgb(var(--c-on-surface) / .16)}
+.answer-feedback-form textarea{animation:fade-in var(--motion-page) var(--ease-out)}
+.answer-feedback-reasons button[aria-pressed=true]{background:rgb(var(--c-surface-container));color:rgb(var(--c-on-surface))}
 .answer-feedback-reasons{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-4)}
 .answer-feedback-form .feedback-actions{flex-wrap:wrap;padding:var(--space-3_5) 0 0;border:0}
-.answer-feedback-form small,.answer-feedback-form .primary-button{width:100%}
+.answer-feedback-form small{width:100%}.answer-feedback-form footer button{flex:1}
 .reply-action-divider{align-self:center;width:1px;height:13px;margin:0 var(--space-1);background:rgb(var(--c-outline-variant))}
 .icon-button.reply-new-work {grid-auto-flow:column;width:auto;height:var(--control-sm);gap:var(--space-1_5);padding:0 var(--space-2);font:var(--type-label-sm);}
 /* 会话内验收后的只读标记：图标和文字都用成功绿（--c-success，深绿在小字号下像灰色），不响应悬停 */
 .icon-button.reply-accepted{color:rgb(var(--c-success));cursor:default;pointer-events:none;}
 @media(pointer:coarse){
+.answer-feedback-menu.answer-feedback-menu{margin-inline:var(--space-1)}
 .reply-new-work{min-height:var(--control-md)}}
 
 @media (pointer: coarse), (max-width: 560px) {
@@ -16,7 +26,7 @@
 }
 
 /* 电脑和手机统一：「新建工作」「验收此结果」和来源、评价按钮同一行：「查看来源」缩成「来源」后一行放得下（360 宽也够）。
-   不要分隔线，按钮用浅金色（品牌色）圆角胶囊，和灰色的「来源」分开，紧跟在点踩后面，读作这条回复的下一步；图标与胶囊垂直居中。 */
+   不要分隔线，按钮用浅金色（品牌色）圆角胶囊，和灰色的「来源」分开，紧跟在评价后面，读作这条回复的下一步；图标与胶囊垂直居中。 */
 .reply-next { display: contents; }
 .message-body__actions { align-items: center; }
 .message-body__actions > .reply-next { display: flex; margin-left: var(--space-1_5); }

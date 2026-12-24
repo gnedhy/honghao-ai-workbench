@@ -203,7 +203,7 @@ def test_native_chat_reads_business_without_creating_task_and_rechecks_revocatio
                         ('tool', 'business-1', '已查询 AI成果共享 数据')], '查询前说一句，查完在原位改成已查询'
     answers = client.get('/api/conversations/' + run['conversation_id'] + '/messages').json()
     assert next(row for row in answers if row['role'] == 'user')['execution_steps'] == len(rows) - sum(ident is not None and ident.startswith(('note-', 'query-')) for _, ident, _ in rows)
-    # 连续的同类动作算一步；中间有说明文字或别的动作就分开算
+    # 连续的同类动作算一步；中间有 AI 的说明或别的动作就分开算，程序写的查询说明不隔开
     with transaction(settings.database_url, write=True) as db:
         db.execute('DELETE FROM ai_run_events WHERE run_id=%s', (run['id'],))
         for kind, ident, text in [('tool', None, '已准备技能'), ('message', 'm1', '先核对'), ('message', 'm1', '业绩。'),
@@ -212,7 +212,7 @@ def test_native_chat_reads_business_without_creating_task_and_rechecks_revocatio
                                   ('tool', None, '已搜索网页'), ('tool', None, '已读取网页'), ('tool', None, '已执行命令')]:
             _event(db, run['id'], 'state', {'progress': {'kind': kind, 'text': text, **({'id': ident} if ident else {})}})
     counted = client.get('/api/conversations/' + run['conversation_id'] + '/messages').json()
-    assert next(row for row in counted if row['role'] == 'user')['execution_steps'] == 6
+    assert next(row for row in counted if row['role'] == 'user')['execution_steps'] == 5
     source = next(row for row in answers if row['role'] == 'assistant')
     # A newer exchange must never enter work created from an older reply.
     client.post('/api/conversations/' + run['conversation_id'] + '/submissions', json={

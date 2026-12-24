@@ -1,11 +1,30 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {ArrowUpRight,Award,Database,FileText,Globe} from 'lucide-react';
 import {fetchJson} from '../api';
 import type {WebReference,WorkbenchId} from '../types';
 export type {WebReference};
 import './AnswerEvidence.css';
 
-export type Evidence={denied_queries?:number;failed_queries?:number;no_business_calls?:boolean;state:'none'|'complete'|'incomplete';references?:WebReference[];sources:{scope:WorkbenchId|'crm'|'mes';title:string;records:string;queried_at:string;price_dates:string[];units:string[];basis:string;coverage?:string;complete:boolean;inherited:boolean}[]};
+export type Evidence={denied_queries?:number;failed_queries?:number;no_business_calls?:boolean;state:'none'|'complete'|'incomplete';references?:WebReference[];sources:{scope:WorkbenchId|'crm'|'mes';title:string;/** 查的是什么，例如「拜访记录」 */subject?:string;records:string;queried_at:string;price_dates:string[];units:string[];basis:string;coverage?:string;complete:boolean;inherited:boolean}[]};
 export type Evaluation={expected:string;included_at:string};
+type Source=Evidence['sources'][number];
+const STATES:Record<string,string>={complete:'已取全',empty:'没有匹配记录',partial:'只查了一部分',ambiguous_customer:'客户没有确定',customer_not_found:'没找到这个客户'};
+const time=(value:string)=>new Date(value).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+const day=(value?:string)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric'}):'';
+/** 所有来源共用的一行：图标、名称、范围、时间，右侧是状态或打开箭头。新增来源类型时只填这些内容，不另写排版。 */
+function SourceRow({icon,name,scope,when,state,warn,href,onOpen}:{icon:ReactNode;name:string;scope?:string;when?:string;state?:string;warn?:boolean;href?:string;onOpen?:()=>void}){
+ const body=<><span className="answer-source__icon" aria-hidden="true">{icon}</span><span className="answer-source__main"><strong>{name}</strong>{(scope||when)&&<span className="answer-source__meta">{scope&&<span>{scope}</span>}{when&&<span>{when}</span>}</span>}</span>{(state||href||onOpen)&&<span className="answer-source__side">{state&&<span data-warn={warn||undefined}>{state}</span>}{(href||onOpen)&&<ArrowUpRight size={14} aria-hidden="true"/>}</span>}</>;
+ return <li>{href?<a className="answer-source" href={href} target="_blank" rel="noopener noreferrer">{body}</a>:onOpen?<button type="button" className="answer-source" onClick={onOpen}>{body}</button>:<div className="answer-source">{body}</div>}</li>;
+}
+function sourceRow(source:Source,onOpenSource?:(scope:WorkbenchId)=>void){
+ const {scope,subject,coverage,complete}=source,system=scope==='crm'||scope==='mes';
+ // AI成果共享的范围以查询对象开头，名称里已经有了就不再重复
+ const range=subject&&source.records.startsWith(subject)?source.records.slice(subject.length).replace(/^ · /,''):source.records;
+ return {icon:system?<Database size={16}/>:<Award size={16}/>,name:[source.title,subject].filter(Boolean).join(' · '),scope:range,
+  when:time(source.queried_at)+' 查询'+(source.inherited?' · 沿用前文':''),
+  state:!complete?'数值无法还原':coverage?STATES[coverage]??'范围没有确认':'',warn:!complete||!!coverage&&coverage!=='complete'&&coverage!=='empty',
+  onOpen:onOpenSource&&!system?()=>onOpenSource(scope as WorkbenchId):undefined};
+}
 export default function AnswerEvidence({messageId,data,onAccessLost,onOpenSource,initialOpen=false}:{initialOpen?:boolean;messageId?:string;data?:Evidence;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void}){
  const [open,setOpen]=useState(initialOpen),[loaded,setLoaded]=useState<Evidence|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  // 按钮进入视口时先读取一次依据，以便直接显示来源数量；展开后再随窗口聚焦刷新。
@@ -29,8 +48,9 @@ export default function AnswerEvidence({messageId,data,onAccessLost,onOpenSource
  if(!data&&loaded&&!count&&!loaded.denied_queries&&!loaded.failed_queries)return null;
  return <details ref={root} className="answer-evidence" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary aria-label={count?`查看来源，共 ${count} 项`:'查看来源'}>来源{count>0&&<span className="answer-evidence__count" aria-hidden="true">{count}</span>}</summary>{open&&<div className="answer-evidence-content">
  {!value&&!error&&<p role="status">正在读取依据…</p>}{error&&<p role="alert">{error}<button type="button" className="source-link" onClick={()=>setRetry(n=>n+1)}>重试</button></p>}
- {value?.sources.map((source,i)=><section key={i}><strong>{source.title}{source.records&&` · ${source.records}`}</strong><small>{source.inherited?'沿用前文读取的依据':'回答时读取的记录'}</small><dl><div><dt>查询时间</dt><dd>{new Date(source.queried_at).toLocaleString('zh-CN',{hour12:false})}</dd></div>{source.price_dates.length>0&&<div><dt>价格日期</dt><dd>{source.price_dates.join('、')}</dd></div>}<div><dt>数据口径</dt><dd>{source.basis}</dd></div>{source.units.length>0&&<div><dt>计价单位</dt><dd>{source.units.join('、')}</dd></div>}</dl><p>{source.coverage==='partial'?'仅查询了部分范围，详细覆盖见数据口径。':source.coverage==='empty'?'本次在授权范围内未命中。':source.coverage==='unknown'?'现有记录无法确认查询覆盖范围。':source.complete?'这份依据对应当时读取的数据，当前记录可能已经更新。':'旧记录缺少完整查询结果，仅能确认来源，不能还原当时数值。'}</p>{onOpenSource&&source.scope!=='crm'&&source.scope!=='mes'&&<button className="source-link" type="button" onClick={()=>onOpenSource(source.scope as WorkbenchId)}>打开{source.title} ↗</button>}</section>)}
- {value?.references?.map(ref=><section key={ref.url}><a className="source-link" href={ref.url} target="_blank" rel="noopener noreferrer">{ref.title} ↗</a>{ref.site&&<small>{ref.site}{ref.date&&Number.isFinite(Date.parse(ref.date))?' · '+new Date(ref.date).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}):''}</small>}</section>)}
+ {count>0&&<ul>{value!.sources.map((source,index)=><SourceRow key={index} {...sourceRow(source,onOpenSource)}/>)}
+  {value!.references?.map(ref=><SourceRow key={ref.url} href={ref.url} name={ref.title} icon={ref.site?<Globe size={16}/>:<FileText size={16}/>} scope={ref.site??'资料库文件'} when={day(ref.date)}/>)}</ul>}
+ {Boolean(value?.sources.length)&&<p>数据按查询时间为准，现在的记录可能已经更新。</p>}
  {Boolean(value?.denied_queries)&&<p>本轮有 {value!.denied_queries} 次业务查询因权限受限。</p>}
  {Boolean(value?.failed_queries)&&<p>本轮有 {value!.failed_queries} 次业务查询未完成，可展开处理记录查看。</p>}
  {value?.no_business_calls&&<p>本轮未调用业务查询工具。</p>}

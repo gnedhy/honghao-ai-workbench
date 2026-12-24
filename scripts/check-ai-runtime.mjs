@@ -129,6 +129,41 @@ try {
     assert.match((await saved).suggestedFilename(),/^AI小组回复.*\.png$/);
     await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
   });
+  // 点赞点踩合成一个菜单，来源各类型用同一行模板
+  await run('feedback-menu-and-sources',1440,async({page})=>{
+    const base={price_dates:[],units:[],basis:'合成',inherited:false,queried_at:'2026-12-01T02:00:00Z'};
+    // 反馈接口核对来源：转发时换成接口自己的地址，校验仍然生效
+    await page.route('**/api/feedback/answers/*',async route=>{const url=new URL(route.request().url());
+      await route.fulfill({response:await route.fetch({url:new URL(url.pathname+url.search,api).href,headers:{...route.request().headers(),origin:api.origin}})});});
+    await page.route('**/api/feedback/answers/*/evidence',route=>route.fulfill({json:{state:'incomplete',failed_queries:0,
+      sources:[{...base,scope:'crm',title:'CRM',subject:'拜访记录',records:'样例公司',coverage:'complete',complete:true},
+        {...base,scope:'mes',title:'MES',subject:'设备产出记录',records:'',coverage:'partial',complete:true}],
+      references:[{url:'https://example.com/a',title:'样例网页',site:'example.com'}]}}));
+    await page.getByRole('button',{name:'H04 synthetic first',exact:true}).click();
+    const menu=page.locator('.answer-feedback-menu').last(),trigger=menu.locator('> summary');
+    const choose=async name=>{await trigger.click();await menu.getByRole('button',{name,exact:true}).click();};
+    const saved=()=>page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().includes('/api/feedback/answers/'));
+    await trigger.click();
+    assert.ok(await menu.locator('> div').evaluate(panel=>{const box=panel.getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight&&box.right<=innerWidth;}));
+    await page.keyboard.press('Escape');
+    let done=saved();await choose('有帮助');assert.equal((await done).status(),200);
+    await menu.locator('[data-vote="up"]').waitFor();
+    // 问题点必选，补充说明选填
+    await choose('需改进');
+    const dialog=page.getByRole('dialog',{name:'哪里需要改进？',exact:true});await dialog.waitFor();
+    assert.equal(await dialog.getByLabel('补充说明',{exact:true}).count(),0);
+    await dialog.getByRole('button',{name:'内容不准确',exact:true}).click();
+    await dialog.getByLabel('补充说明',{exact:true}).waitFor();
+    done=saved();await dialog.getByRole('button',{name:'提交反馈',exact:true}).click();
+    const response=await done;assert.equal(response.status(),200);
+    assert.deepEqual(response.request().postDataJSON(),{vote:'down',reason:'内容不准确',note:''});
+    await dialog.waitFor({state:'detached'});await menu.locator('[data-vote="down"]').waitFor();
+    done=saved();await choose('撤销评价');assert.equal((await done).status(),200);
+    await menu.locator('[data-vote]').waitFor({state:'detached'});
+    const sources=page.locator('.answer-evidence').last();await sources.locator('> summary').click();await sources.locator('.answer-source').first().waitFor();
+    assert.deepEqual(await sources.locator('.answer-source strong').allTextContents(),['CRM · 拜访记录','MES · 设备产出记录','样例网页']);
+    assert.equal(await sources.locator('[data-warn]').textContent(),'只查了一部分');
+  });
   await run('h04-actual-app-disconnect-stop-and-revoke',390,async({page,context,get})=>{
     let disconnected=false;
     await page.route('**/api/conversations/*/executions/*/events?*',route=>{

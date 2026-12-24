@@ -38,7 +38,7 @@ async function draw(card:HTMLElement,live:()=>boolean){
 }
 
 /** 把一条图表回复排成图片。线上是 http，浏览器不让网页直接复制图片，所以弹出来由用户长按或右键复制。 */
-export default function ReplyImage({question,date,children,onClose}:{question:string;date:string;children:ReactNode;onClose:()=>void}){
+export default function ReplyImage({question,date,children,onClose,title:heading='图片已生成',beside}:{/** 图片下方的补充内容 */beside?:ReactNode;title?:string;question:string;date:string;children:ReactNode;onClose:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null),card=useRef<HTMLDivElement>(null),title=useId();
   const [image,setImage]=useState<{blob:Blob;src:string}|null>(null);
   const [failed,setFailed]=useState(false),[turn,setTurn]=useState(0);
@@ -63,11 +63,12 @@ export default function ReplyImage({question,date,children,onClose}:{question:st
       <footer><BrandMark/><strong>AI小组</strong><span>{[shown,'内容由 AI 生成，请核对'].filter(Boolean).join(' · ')}</span></footer>
     </div>}
     <dialog ref={dialog} className="reply-image-dialog" data-closing={closing} aria-labelledby={title} onCancel={event=>{event.preventDefault();event.stopPropagation();close();}} onClick={event=>{if(event.target===dialog.current)close();}}>
-      <header><h2 id={title}>{image?'图片已生成':failed?'图片没有生成':'正在生成图片'}</h2><button className="icon-button" type="button" aria-label="关闭" disabled={closing} onClick={close}><X size={18}/></button></header>
+      <header><h2 id={title}>{image||beside?heading:failed?'图片没有生成':'正在生成图片'}</h2><button className="icon-button" type="button" aria-label="关闭" disabled={closing} onClick={close}><X size={18}/></button></header>
       <div className="reply-image-dialog__view" tabIndex={0} role="region" aria-label="图片预览">
         {image?<img src={image.src} alt={question?`「${question.slice(0,40)}」的回复图片`:'回复图片'}/>
           :<div className="reply-image-dialog__state" role="status">{failed?<><span>没能生成图片，可以再试一次。</span><button type="button" className="secondary-button" onClick={()=>{setFailed(false);setTurn(value=>value+1);}}>重新生成图片</button></>:<span>正在排版，马上就好…</span>}</div>}
       </div>
+      {beside}
       {image&&<footer>{touch?<span className="reply-image-dialog__hint"><Pointer size={16} aria-hidden="true"/>长按图片，可以复制或转发</span>
         :<><span className="reply-image-dialog__hint"><MouseRight size={16} aria-hidden="true"/>右键图片可以复制</span><button type="button" className="primary-button" onClick={download}><Download size={16} aria-hidden="true"/>下载图片</button></>}</footer>}
     </dialog>
