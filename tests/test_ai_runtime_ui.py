@@ -25,7 +25,7 @@ def test_browser_ai_runtime_actual_consumers(controlled):
                 env={**os.environ,'H04_TEST_API':f'http://127.0.0.1:{listener.getsockname()[1]}','H04_TEST_PASSWORD':TEST_ADMIN_PASSWORD})
             assert result.returncode==0,result.stderr
             evidence=json.loads(result.stdout)
-            assert len(evidence)==2 and all(row['status']=='passed' for row in evidence)
+            assert len(evidence)==3 and all(row['status']=='passed' for row in evidence)
             print(result.stdout)
         finally:
             server.should_exit=True;thread.join(timeout=10)

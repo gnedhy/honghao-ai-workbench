@@ -360,7 +360,8 @@
 @media (prefers-reduced-motion: reduce) { .reply-visual * { animation: none !important; } }
 
 @media (pointer: coarse) { .reply-visual .openui-follow-up-item { min-height: 40px; } }
-@media (max-width: 560px) {
+/* 以下按回复区实际宽度排版 */
+@container rv (max-width: 530px) {
   .rv-panel, .reply-visual :is([role=form],[class*=-chart-container]:not(.rv-panel),.openui-steps-container,.openui-list-block) { padding: var(--space-4); }
   .reply-visual .openui-inline-header:has(+ :is([class*=-chart-container],.rv-panel)) { padding: var(--space-4) var(--space-4) 0; }
   .rv-donut { gap: var(--space-4); }
@@ -368,7 +369,6 @@
   .rv-donut__sum { left: var(--space-4); }
   .rv-donut li { padding: var(--space-1_5) 0; }
 }
-/* 以下按回复区实际宽度排版 */
 @container rv (min-width: 600px) {
   .rv-row { grid-template-columns: repeat(min(var(--rv-count), 3), minmax(0, 1fr)); }
   .rv-row > div > :last-child { flex: 1; }

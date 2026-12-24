@@ -112,6 +112,23 @@ try {
     assert.deepEqual(runs.map(run=>run.status),['completed','completed','stopped']);
     assert.ok(!await page.locator('.conversation-screen').textContent().then(text=>text.includes('synthetic-thread')));
   });
+  // 图表回复生成图片：没有剪贴板接口也能得到一张完整的图
+  await run('reply-image-from-chat',1440,async({page})=>{
+    const chart='销售额逐月上升。\n\n```visual ocean\nroot = Card([t])\nt = BarChart(["一月", "二月"], [Series("销售额", [12, 18])])\n```';
+    await page.route('**/api/conversations/*/messages',async route=>{
+      if(route.request().method()!=='GET')return route.continue();
+      const response=await route.fetch();const rows=await response.json();
+      await route.fulfill({response,json:rows.map(row=>row.role==='assistant'?{...row,content:chart}:row)});
+    });
+    await page.getByRole('button',{name:'H04 synthetic first',exact:true}).click();
+    await page.getByRole('button',{name:'生成图片',exact:true}).first().click();
+    const dialog=page.getByRole('dialog',{name:'图片已生成',exact:true});await dialog.waitFor();
+    const size=await dialog.locator('img').evaluate(async image=>{await image.decode();return [image.naturalWidth,image.naturalHeight];});
+    assert.equal(size[0],1360);assert.ok(size[1]>600);
+    const saved=page.waitForEvent('download');await dialog.getByRole('button',{name:'下载图片',exact:true}).click();
+    assert.match((await saved).suggestedFilename(),/^AI小组回复.*\.png$/);
+    await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+  });
   await run('h04-actual-app-disconnect-stop-and-revoke',390,async({page,context,get})=>{
     let disconnected=false;
     await page.route('**/api/conversations/*/executions/*/events?*',route=>{

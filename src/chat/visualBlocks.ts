@@ -33,6 +33,9 @@ export function onlyFollowUps(source:string){
   return names.length?names.every(name=>/^(card|followupblock|followupitem)$/i.test(name)):!source.includes('"');
 }
 
+// 有图表、表格这类内容才值得转成图片；要用户填的表单和只有追问按钮的不算
+export const hasPicture=(parts:Segment[])=>parts.some(part=>part.kind==='visual'&&!onlyFollowUps(part.source)&&!/\bForm\s*\(/i.test(part.source.replace(/"(?:\\.|[^"\\])*"/g,'')));
+
 // 复制成普通文字。图表转成表格；组件还没加载时只取说明文字
 export const toCopy=(content:string,convert:((source:string)=>string)|null)=>segments(content).map(part=>part.kind==='text'?part.text.trim():onlyFollowUps(part.source)?'':convert?.(part.source)??'').filter(Boolean).join('\n\n');
 

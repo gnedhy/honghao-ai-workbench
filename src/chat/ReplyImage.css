@@ -1,0 +1,26 @@
+/* 图表回复转成的图片。排版用的卡片放在屏幕外，宽度固定，手机和电脑生成的一样 */
+.reply-image-card { position: fixed; top: 0; left: -99999px; box-sizing: border-box; width: 680px; padding: var(--space-7) var(--space-7) var(--space-5); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); font: var(--type-body-md); pointer-events: none; }
+/* Safari 转图时会把阴影画成灰块，只留描边 */
+.reply-image-card :is(*, ::before, ::after) { box-shadow: none !important; animation: none !important; transition: none !important; }
+.reply-image-card .rv-metrics > div + div { border-left: 1px solid rgb(var(--c-outline-variant)); }
+.reply-image-card__question { margin: 0 0 var(--space-4); font: var(--type-headline-sm); white-space: pre-line; overflow-wrap: anywhere; }
+.reply-image-card pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply-image-card footer { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-5); padding-top: var(--space-3_5); border-top: 1px solid rgb(var(--c-outline-variant)); color: rgb(var(--c-on-surface-faint)); font: var(--type-caption); }
+.reply-image-card footer .brand-mark { width: 20px; height: 20px; }
+.reply-image-card footer strong { color: rgb(var(--c-on-surface)); font: var(--type-label-sm); font-weight: 600; }
+.reply-image-card footer span { margin-left: auto; }
+
+.reply-image-dialog[open] { display: flex; flex-direction: column; width: min(560px, calc(100vw - 32px)); max-height: 88dvh; margin: auto; padding: 0; overflow: hidden; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-lg); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); animation: dialog-in var(--motion-surface) var(--ease-dialog) both; }
+.reply-image-dialog::backdrop { background: var(--scrim-heavy); }
+.reply-image-dialog, .reply-image-dialog::backdrop { transition: opacity var(--motion-exit) var(--ease-out); }
+.reply-image-dialog[data-closing=true] { animation: none; }
+.reply-image-dialog[data-closing=true], .reply-image-dialog[data-closing=true]::backdrop { opacity: 0; }
+.reply-image-dialog > :is(header, footer) { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.reply-image-dialog h2 { margin: 0; font: var(--type-title-md); }
+.reply-image-dialog__view { flex: 1; min-height: 160px; overflow: auto; padding: var(--space-4); background: rgb(var(--c-surface-container-low)); }
+/* 长按和右键要能用到图片本身，不禁用系统菜单 */
+.reply-image-dialog__view img { display: block; width: 100%; border-radius: var(--radius-sm); box-shadow: var(--shadow-control); -webkit-touch-callout: default; animation: fade-in var(--motion-page) var(--ease-out); }
+.reply-image-dialog__state { display: grid; place-items: center; align-content: center; gap: var(--space-3); min-height: 200px; margin: 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
+.reply-image-dialog__hint { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
+@media (pointer: coarse) { .reply-image-dialog > footer { justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .reply-image-dialog[open], .reply-image-dialog__view img { animation: none; } .reply-image-dialog, .reply-image-dialog::backdrop { transition: none; } }
