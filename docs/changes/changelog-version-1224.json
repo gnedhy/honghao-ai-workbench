@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "「关于系统」的更新日志在每天的日期后面显示当天的系统版本，滚动时随吸顶的日期行切换。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/Changelog.tsx",
+    "src/components/changelogOrder.ts"
+  ],
+  "consumers": [
+    "src/components/Changelog.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不改权限。",
+  "data": "更新日志文件给 1.0.0 起的每一天加 version 字段，不改数据库和接口。",
+  "lifecycle": "打开「关于系统」时随更新日志一起读取。",
+  "exits": "没有 version 的旧日期不显示版本号。",
+  "compatibility": "version 是可选字段，更早的记录照常显示。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/changelog.test.ts",
+        "id": "each update day since 1.0.0 carries its own version, newest matching the package"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-lazy-stable-1440",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
