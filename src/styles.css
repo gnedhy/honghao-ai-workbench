@@ -2545,8 +2545,8 @@ dialog.settings-dialog:not([open]) { display: none; }
 .connector-card__empty { margin: var(--space-1) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
 @media (max-width: 440px) { .connector-card__grid { grid-template-columns: minmax(0, 1fr); } .scope-access-editor .connector-card__grid .permission-toggle-row + .permission-toggle-row { border-top: 1px solid rgb(var(--c-outline-variant)); } }
 
-/* 「确认权限」弹窗：上面是人，下面是功能权限预览（复用「我的账号」的列表，一行两格）；顶部固定，展开通知时只向下变长 */
-.access-confirm { display: flex; flex-direction: column; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - max(var(--space-8), 8dvh) - var(--space-6)); margin: max(var(--space-8), 8dvh) auto auto; padding: 0; overflow: hidden; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-lg); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); box-shadow: var(--shadow-overlay); animation: dialog-in var(--motion-surface) var(--ease-dialog); }
+/* 「确认权限」弹窗：上面是人，下面是功能权限预览（复用「我的账号」的列表，一行两格）；打开时居中，位置由组件算好后固定，展开通知时只向下变长 */
+.access-confirm { display: flex; flex-direction: column; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - var(--access-confirm-top, var(--space-6)) - var(--space-6)); margin: var(--access-confirm-top, var(--space-6)) auto auto; padding: 0; overflow: hidden; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-lg); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); box-shadow: var(--shadow-overlay); animation: dialog-in var(--motion-surface) var(--ease-dialog); }
 .access-confirm::backdrop { background: var(--scrim-heavy); }
 .access-confirm[data-closing] { animation: none; opacity: 0; transform: scale(.98); transition: opacity var(--motion-exit) var(--ease-out), transform var(--motion-exit) var(--ease-out); pointer-events: none; }
 .access-confirm[data-closing]::backdrop { opacity: 0; transition: opacity var(--motion-exit) var(--ease-out); }
@@ -2600,7 +2600,7 @@ dialog.settings-dialog:not([open]) { display: none; }
 .access-confirm__notify small { color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
 .access-confirm__notify[data-disabled] { color: rgb(var(--c-on-surface-variant)); cursor: default; }
 @media (max-width: 767px) {
-  .access-confirm { width: calc(100vw - 24px); max-height: calc(100dvh - 2 * var(--space-6)); margin-top: var(--space-6); }
+  .access-confirm { width: calc(100vw - 24px); }
   .access-confirm__person { padding: var(--space-4) var(--space-4) var(--space-3); }
   .access-confirm__body { padding: 0 var(--space-4) var(--space-3); }
   .access-confirm__footer { flex-wrap: wrap; padding: var(--space-3) var(--space-4); }
