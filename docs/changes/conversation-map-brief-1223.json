@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "对话定位条的预览卡片精简为最多 3 行：1 行问题，最多 2 行回复要点。回复从第一句有内容的话开始取，跳过开场白、标题、引导句、代码、表格和图片，列表连成一段。系统版本递进到 1.0.7。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/main.py",
+    "src/chat/ConversationMap.tsx",
+    "src/chat/conversationMap.css",
+    "src/chat/replyPreview.ts"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不改数据库和接口，只在页面上从已有回复里取文字，不调用 AI。",
+  "lifecycle": "卡片出现、滑动、点击跳转和减少动画时的处理保持不变。",
+  "exits": "整条回复只有开场白或标题时按原文显示；只有图表时显示「以图表回复」。",
+  "compatibility": "旧会话同样生效；手机仍不显示定位条。",
+  "recovery": "回退本 PR 即恢复原来的卡片，没有数据需要回退。",
+  "verification": {
+    "api": [
+      "tests/test_health.py::test_health_reports_database_schema_after_repeated_startup",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/replyPreview.test.ts",
+        "id": "reply preview starts at the first useful sentence"
+      },
+      {
+        "file": "tests_ui/replyPreview.test.ts",
+        "id": "reply preview never goes blank when there is something to show"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-chat-work-draft-and-real-history",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}

@@ -4,7 +4,7 @@ from contextlib import closing
 from uuid import uuid4
 from datetime import datetime, UTC
 from psycopg.types.json import Jsonb
-from api.personalization import PersonalizationStore
+from api.personalization import PersonalizationStore, DEFAULT_INSTRUCTIONS
 from api.database import Database
 from api.postgres import transaction
 from tests.test_ai_workspace import workspace, login, submit
@@ -20,6 +20,23 @@ def completed_run(settings,client,actor,store,text='我长期喜欢简洁中文'
         db.execute('''INSERT INTO task_runs(id,owner_id,input_message_id,conversation_id,status,started_at,ended_at,runtime_version,phase,output,personalization_snapshot)
             VALUES(%s,%s,%s,%s,'completed',%s,%s,'synthetic','ended',%s,%s)''',(run_id,actor,message,receipt['conversation']['id'],now,now,output,Jsonb(snapshot)))
     return run_id,receipt['conversation']['id']
+
+
+def test_accounts_without_rules_share_the_default(workspace):
+    from api.codex_runtime import native_instruction_files
+    settings,client,users=workspace
+    login(client,'alice');actor=users[0]['id'];store=PersonalizationStore(settings.database_url,settings.data_dir)
+    home=settings.data_dir/'home';cwd=settings.data_dir/'cwd';home.mkdir();cwd.mkdir()
+    snapshot=store.snapshot(actor_id=actor,mode='chat')
+    assert (snapshot['instructions'],snapshot['instruction_path'])==(DEFAULT_INSTRUCTIONS,None)
+    assert [path.read_bytes().decode() for path in native_instruction_files(snapshot,home,cwd)]==[DEFAULT_INSTRUCTIONS]
+    project=client.post('/api/projects',json={'title':'专用项目'}).json()
+    store.save_project(actor,project['id'],0,'项目规则')
+    layered=store.snapshot(actor_id=actor,mode='work',project_id=project['id'])
+    assert (layered['instructions'],layered['personal_instructions'])==('项目规则',DEFAULT_INSTRUCTIONS)
+    own=store.update(actor,store.get(actor)['revision'],{'instructions':'个人规则'})
+    assert store.snapshot(actor_id=actor,mode='chat')['instructions']=='个人规则'
+    assert store.update(actor,own['revision'],{'instructions':' '})['instructions']==DEFAULT_INSTRUCTIONS
 
 
 def test_rule_api(workspace):
@@ -39,14 +56,15 @@ def test_rule_api(workspace):
     assert client.put(path,json={'revision':0,'content':'  '}).status_code==422
     assert client.put(path,json={'revision':0,'content':'项目规则'}).status_code==200
     for mode in ('chat','work'):
-        assert store.snapshot(actor_id=actor,mode=mode,project_id=project['id'])['instructions']=='项目规则'
+        layered=store.snapshot(actor_id=actor,mode=mode,project_id=project['id'])
+        assert (layered['instructions'],layered['personal_instructions'])==('项目规则','个人规则')
     assert client.put(path,json={'revision':0,'content':None}).status_code==409
     assert client.put(path,json={'revision':1,'content':None}).json()['effective_content']=='个人规则'
     for mode in ('chat','work'):
         assert store.snapshot(actor_id=actor,mode=mode,project_id=project['id'])['instructions']=='个人规则'
     for name in ('bob','test-admin'):
         login(client,name)
-        assert client.get('/api/personalization').json()['instructions']==''
+        assert client.get('/api/personalization').json()['instructions']==DEFAULT_INSTRUCTIONS
         assert client.get(path).status_code==404
         assert client.put(path,json={'revision':2,'content':'steal'}).status_code==404
     login(client,'alice')
@@ -70,7 +88,7 @@ def test_native_memories_are_read_only_and_account_isolated(workspace, directory
         assert client.get('/api/personalization/memories').json()['items']==[]
     login(client,'alice')
     assert client.get('/api/personalization/memories',headers={'X-Workspace-Actor':users[1]['id']}).status_code==401
-    assert client.patch('/api/personalization/memories/memory_summary.md',json={'content':'overwrite','revision':0}).status_code==404
+    assert client.patch('/api/personalization/memories/memory_summary.md',json={'content':'overwrite','revision':0}).status_code==405
     assert client.delete('/api/personalization/memories/memory_summary.md').status_code==404
     assert (root/'memory_summary.md').read_bytes().decode('utf-8')==rows[0]['content']
     enabled=store.snapshot(actor_id=actor,mode='chat')
@@ -175,6 +193,7 @@ def test_rule_files(workspace):
     content=raw.decode('utf-8')
     saved=store.update(actor,store.get(actor)['revision'],{'instructions':content})
     snapshot=store.snapshot(actor_id=actor,mode='work')
+    assert 'personal_instructions' not in snapshot
     path=settings.data_dir/snapshot['instruction_path']
     assert path.name=='AGENTS.md' and path.read_bytes()==raw
     assert saved['instructions']==content==snapshot['instructions']
@@ -220,6 +239,7 @@ def test_rule_restore(workspace,tmp_path,second_pg,directory):
     project_snapshot=store.snapshot(actor_id=actor,mode='work',project_id=project['id'])
     backup=create_snapshot(settings,tmp_path/'s')
     manifest=verify_snapshot(backup)
+    assert project_snapshot['personal_instruction_path']==personal['instruction_path']
     assert {personal['instruction_path'],project_snapshot['instruction_path']}<=set(manifest['references'])
     target=Settings.from_data_dir(tmp_path/'restored',database_url=second_pg['migration_url'])
     restore_snapshot(target,backup)

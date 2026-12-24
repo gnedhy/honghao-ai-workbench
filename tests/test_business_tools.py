@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from api import business_sources, business_tools
-from api.codex_runtime import CodexRuntime, _mode_tools
+from api.codex_runtime import CodexRuntime, _event, _mode_tools
 from api.database import WorkspaceAccessError, _one
 from api.identity import IdentityStore
 from api.postgres import transaction
@@ -203,6 +203,16 @@ def test_native_chat_reads_business_without_creating_task_and_rechecks_revocatio
                         ('tool', 'business-1', '已查询 AI成果共享 数据')], '查询前说一句，查完在原位改成已查询'
     answers = client.get('/api/conversations/' + run['conversation_id'] + '/messages').json()
     assert next(row for row in answers if row['role'] == 'user')['execution_steps'] == len(rows) - sum(ident is not None and ident.startswith(('note-', 'query-')) for _, ident, _ in rows)
+    # 连续的同类动作算一步；中间有 AI 的说明或别的动作就分开算，程序写的查询说明不隔开
+    with transaction(settings.database_url, write=True) as db:
+        db.execute('DELETE FROM ai_run_events WHERE run_id=%s', (run['id'],))
+        for kind, ident, text in [('tool', None, '已准备技能'), ('message', 'm1', '先核对'), ('message', 'm1', '业绩。'),
+                                  ('tool', 'q1', '已查询业务数据'), ('tool', 'q2', '业务查询未完成'), ('tool', 'q3', '已查询业务数据'),
+                                  ('message', 'note-q4', '我再查一下'), ('status', 'query-q4', '正在查询业绩数据'), ('tool', 'q4', '已查询业务数据'),
+                                  ('tool', None, '已搜索网页'), ('tool', None, '已读取网页'), ('tool', None, '已执行命令')]:
+            _event(db, run['id'], 'state', {'progress': {'kind': kind, 'text': text, **({'id': ident} if ident else {})}})
+    counted = client.get('/api/conversations/' + run['conversation_id'] + '/messages').json()
+    assert next(row for row in counted if row['role'] == 'user')['execution_steps'] == 5
     source = next(row for row in answers if row['role'] == 'assistant')
     # A newer exchange must never enter work created from an older reply.
     client.post('/api/conversations/' + run['conversation_id'] + '/submissions', json={
@@ -243,7 +253,7 @@ def test_mcp_grant_is_checked_before_read_and_again_before_publication(business,
     config = {'mcp_tools': True, 'requests': 8, 'model': 'deepseek-flash'}
     calls = []
 
-    async def read_and_revoke(query, directory):
+    async def read_and_revoke(query, directory, introduce):
         calls.append(query.resource)
         identity.update_user(user['id'], scope_levels=grants)
         return 'private-result', 'version'
@@ -273,6 +283,31 @@ def test_mcp_grant_is_checked_before_read_and_again_before_publication(business,
     with transaction(settings.database_url) as db:
         assert not business_sources.has_sources(db, run['id'])
         assert db.execute('SELECT status FROM ai_request_usage WHERE run_id=%s', (run['id'],)).fetchone() == ('void',)
+
+
+def test_service_instructions_come_once_per_question_and_source(business, monkeypatch):
+    settings, client, _, user = business
+    settings.module_modes.update(plugins='active', mcp='active')
+    IdentityStore(settings.database_url).update_user(user['id'], scope_levels={'plugins': 2, 'mcp': 2, 'tasks': 2, 'library': 2, 'crm': 2, 'mes': 2})
+    login(client)
+    controller = CodexRuntime(settings)
+    asked = []
+
+    async def fake(query, directory, introduce):
+        asked.append((query.scope, query.resource, introduce))
+        if query.resource == 'list_scenes':
+            raise business_tools.mcp_business.McpReadError('合成失败')
+        return '{}', 'version'
+    monkeypatch.setattr(business_tools.mcp_business, 'read', fake)
+    monkeypatch.setattr(business_tools.mcp_business, 'enabled', lambda _: True)
+    for _ in range(2):  # 每次提问都重新读
+        asked.clear()
+        run = make_run(settings, client, user['id'])
+        for scope, resource, arguments in (('crm', 'people', {'name': '甲'}), ('crm', 'list_scenes', {}), ('crm', 'list_views', {}),
+                                           ('crm', 'tools', {}), ('mes', 'list_views', {})):
+            business_tools.execute(controller, run, {'mcp_tools': True, 'model': 'deepseek-flash'}, 'business_query',
+                                   {'scope': scope, 'resource': resource, 'arguments': arguments}, time.monotonic() + 30)
+        assert [introduce for _, _, introduce in asked] == [True, True, True, False, True], '通讯录和失败的查询不算读过'
 
 
 @pytest.mark.parametrize('mode', ['chat', 'work'])

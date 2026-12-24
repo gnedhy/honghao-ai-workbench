@@ -1,0 +1,17 @@
+.conversation-map{position:absolute;z-index:3;left:var(--space-1);inset-block:0;display:flex;flex-direction:column;height:fit-content;max-height:60%;margin-block:auto;padding-block:var(--space-1);overflow-y:auto;scrollbar-width:none}
+.conversation-map::-webkit-scrollbar{display:none}
+.conversation-map button{width:32px;height:11px;flex:none;padding:0;border:0;background:transparent;cursor:pointer}
+.conversation-map__ticks{position:absolute;z-index:3;left:var(--space-1);pointer-events:none}
+.conversation-map__card{position:absolute;z-index:4;top:0;left:44px;box-sizing:border-box;width:min(340px,calc(100% - 60px));overflow:hidden;border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-md);background:rgb(var(--c-surface-container-lowest));box-shadow:var(--shadow-card);color:rgb(var(--c-on-surface));font:var(--type-body-sm);line-height:1.6;pointer-events:none;opacity:0;visibility:hidden;translate:-6px 0;transition:opacity var(--motion-fast) var(--ease-out),translate var(--motion-fast) var(--ease-out),visibility 0s var(--motion-fast)}
+.conversation-map__card[data-open]{opacity:1;visibility:visible;translate:none;transition-delay:0s}
+.conversation-map__body{padding:var(--space-2_5) var(--space-3)}
+.conversation-map__content{animation:conversation-map-swap var(--motion-fast) var(--ease-out)}
+@keyframes conversation-map-swap{from{opacity:.55}}
+.conversation-map__card p{margin:0}
+.conversation-map__question{overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.conversation-map__reply{display:-webkit-box;overflow:hidden;color:rgb(var(--c-on-surface-variant));overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.conversation-map__question + .conversation-map__reply{margin-top:var(--space-0_5)}
+@media (pointer:coarse){.conversation-map button{height:20px}}
+@media (prefers-reduced-motion:reduce){.conversation-map__card{transition:none}.conversation-map__content{animation:none}}
+/* 手机不显示定位条 */
+@media (max-width:767px){.conversation-map,.conversation-map__ticks,.conversation-map__card{display:none}}

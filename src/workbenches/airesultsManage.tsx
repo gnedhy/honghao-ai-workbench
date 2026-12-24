@@ -1,4 +1,5 @@
 // 提报管理：期次列表、本期分析、待跟进催报、评审结果分析、提报二维码、期次设置。数据全部来自 airesultsData。
+import {copyText} from '../copyText';
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {CalendarCheck,CalendarDays,Check,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,CircleAlert,Clock,Download,MoreHorizontal,FileUp,Inbox,PenLine,Plus,Presentation,QrCode,Search,Send,Settings,X,type LucideIcon} from 'lucide-react';
 import {SegmentedControl} from '../components/SegmentedControl';
@@ -14,30 +15,16 @@ import './airesults.css';
 import {airGet,airWrite,createPeriod,exportUrl,loadAir,publishPeriod,setShare,shortTime,startReview,updatePeriod,uploadAttachment,useAir,TIER_NAMES,
  type AirPeriod,type AirStage,type AirSubmission} from './airesultsData';
 import {casesOf,tierClass,Tier,LIB_FORMS,kindOf,mainForm,type Case} from './airesultsCommon';
-import {Field} from './airesultsSubmit';
+import {Field,MinePreview} from './airesultsSubmit';
 import {TrendChart,Panel} from './airesultsOverview';
+import {Layer,Notice,NoticePreview,RecipientPicker,SCOPE_MODES,TestDialog,nowLocal,scopeText,sentText,toLocal,useLeave,useLoad,type Recipients,type Scope,type SendResult} from './airesultsSend';
+export {nowLocal,toLocal} from './airesultsSend';
 
 const errText=(error:unknown)=>error instanceof Error?error.message:'操作没有完成，请重试';
-function Notice({children}:{children:ReactNode}){
- return <div className="air-minepeek__miss" role="alert"><CircleAlert size={16} strokeWidth={1.75} aria-hidden="true"/><span>{children}</span></div>;
-}
-/** 读一个只读接口；path 或 dep 变了重新读，重读期间保留上一次的结果。 */
-function useLoad<T>(path:string|null,dep?:unknown){
- const [state,setState]=useState<{path:string|null;data:T|null;error:string}>({path:null,data:null,error:''});
- useEffect(()=>{if(!path)return;const ctl=new AbortController();
-  airGet<T>(path,ctl.signal).then(data=>setState({path,data,error:''}),e=>{if(!ctl.signal.aborted)setState(s=>({path,data:s.path===path?s.data:null,error:errText(e)}));});
-  return()=>ctl.abort();},[path,dep]);
- const fresh=state.path===path;
- return {data:fresh?state.data:null,error:fresh?state.error:'',loading:!fresh,set:(data:T)=>setState({path,data,error:''})};
-}
-
 /* ---------- 时间：接口用带时区的时刻，界面按东八区填写 ---------- */
 export const pad2=(n:number)=>String(n).padStart(2,'0');
-/** 时刻 → 东八区的 `2026-12-20T23:59`。 */
-export const toLocal=(instant:string|number)=>new Date(new Date(instant).getTime()+8*3600000).toISOString().slice(0,16);
 /** 东八区的 `2026-12-20T23:59` → 带时区的时刻文本。 */
 export const toInstant=(local:string)=>`${local}:00+08:00`;
-export const nowLocal=()=>toLocal(Date.now());
 export const pName=(id:string)=>{const [y,m]=id.split('-');return `${y} 年 ${+m} 月期`;};
 export const mmdd=(t:string)=>t.slice(5,10)+' '+t.slice(11,16);
 export const nextId=(id:string)=>{const [y,m]=id.split('-').map(Number);return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`;};
@@ -232,7 +219,7 @@ export function ResultAnalysis({period}:{period:AirPeriod}){
 
 /* ---------- 提报管理 ---------- */
 const PAGE=10;
-export function ManagePage(){
+export function ManagePage({onOpenCase}:{onOpenCase:(c:Case)=>void}){
  const phone=useSheetMode();
  const air=useAir(), periods=air.periods, level=air.level;
  const [picked,setPicked]=useState<string|null>(null);
@@ -240,6 +227,7 @@ export function ManagePage(){
  const [query,setQuery]=useState('');
  const [focus,setFocus]=useState<{id:string;n:number}|null>(null);
  const [page,setPage]=useState(1);
+ const [peek,setPeek]=useState<string|null>(null);
  const [qr,setQr]=useState(false);
  const [settings,setSettings]=useState(false);
  const [creating,setCreating]=useState(false);
@@ -253,13 +241,16 @@ export function ManagePage(){
  const key=query.trim().toLowerCase();
  const rows=all.filter(r=>(status==='全部'||(published?(status==='获奖')===Boolean(r.result?.tier):(status==='已提交')===(r.status==='submitted')))
   &&(!key||[r.name,r.owner_name,r.owner_department,r.code??''].some(t=>t.toLowerCase().includes(key))));
+ const peeked=all.find(r=>r.id===peek)??null;
+ // 和「我的提报」同一规则：已公布的打开成果详情，其余打开提报预览
+ const openRow=(r:ManageRow)=>{const found=published?air.cases.find(c=>c.id===r.id):undefined;if(found)onOpenCase(found);else setPeek(r.id);};
  const pageRows=rows.slice((page-1)*PAGE,page*PAGE);
  useEffect(()=>{if(focus)document.querySelector(`[data-row="${focus.id}"]`)?.scrollIntoView({block:'center',behavior:'smooth'});},[focus]);
  const onFocus=(id:string)=>{setStatus('全部');setQuery('');setPage(Math.floor(Math.max(0,all.findIndex(r=>r.id===id))/PAGE)+1);setFocus(v=>({id,n:(v?.n??0)+1}));};
- const switchPeriod=(id:string)=>{setPicked(id);setStatus('全部');setQuery('');setPage(1);setFocus(null);};
+ const switchPeriod=(id:string)=>{setPicked(id);setStatus('全部');setQuery('');setPage(1);setFocus(null);setPeek(null);};
  const create=async()=>{setCreating(true);setError('');try{const p=await createPeriod();switchPeriod(p.id);setSettings(true);}catch(e){setError(errText(e));}finally{setCreating(false);}};
  const kindLabel=(r:ManageRow)=>{const k=(published&&r.result?.main_kind)||r.kinds[0];return k?air.state.kinds[k]??k:'—';};
- const overlays=<>{qr&&<QrDialog onClose={()=>setQr(false)}/>}{settings&&<PeriodSettings initial={period?.id} onClose={()=>setSettings(false)}/>}</>;
+ const overlays=<>{qr&&<QrDialog onClose={()=>setQr(false)}/>}{settings&&<PeriodSettings initial={period?.id} onClose={()=>setSettings(false)}/>}{peeked&&<MinePreview reviewer m={peeked} state={air.state} onClose={()=>setPeek(null)}/>}</>;
  if(!air.ready)return <div className="air-page air-mgr-page">{air.error?<Notice>{air.error}</Notice>:<p className="air-muted">正在读取…</p>}</div>;
  if(!period)return <div className="air-page air-mgr-page">
   <EmptyState icon={CalendarDays} title="还没有期次">
@@ -299,7 +290,7 @@ export function ManagePage(){
   </div>
   {list.error&&<Notice>{list.error}</Notice>}
   <div className="air-table-frame"><table className="air-table"><thead><tr><th>编号</th><th>成果名称</th><th>部门</th><th>提报人</th><th>成果类型</th><th className="num">附件</th><th>{published?'总分':'提交时间'}</th><th>{published?'评审结果':'状态'}</th></tr></thead>
-   <tbody>{pageRows.map(r=>{const tier=r.result?.tier?TIER_NAMES[r.result.tier]:'';return <tr key={r.id} data-row={r.id} className={focus?.id===r.id?'is-focus':undefined} tabIndex={0}>
+   <tbody>{pageRows.map(r=>{const tier=r.result?.tier?TIER_NAMES[r.result.tier]:'';return <tr key={r.id} data-row={r.id} className={focus?.id===r.id||peek===r.id?'is-focus':undefined} tabIndex={0} aria-haspopup="dialog" aria-label={'查看 '+(r.name||'未命名')} onClick={()=>openRow(r)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openRow(r);}}}>
     <td className="num">{r.code??'—'}</td><td><strong>{r.name||'未命名'}</strong></td><td>{r.owner_department}</td><td>{r.owner_name}</td><td>{kindLabel(r)}</td><td className="num">{r.attachments.length}</td>
     {published?<><td className="num">{scoreOf(r)??'—'}</td><td>{tier?<span className={tierClass(tier)}>{tier}</span>:<span className="air-status">未获奖</span>}</td></>
      :<><td className="num">{shortTime(r.submitted_at)||'—'}</td><td><span className={r.status==='submitted'?'air-status air-status--ok':'air-status'}>{r.status==='submitted'?'已提交':'草稿'}</span></td></>}</tr>;})}</tbody></table>
@@ -383,17 +374,6 @@ function qrCanvas(matrix:boolean[][],scale:number,poster?:{title:string;lines:st
 function saveCanvas(canvas:HTMLCanvasElement,filename:string){
  canvas.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');
 }
-// 剪贴板接口只在 https 和本机地址开放；线上是 http 时退回旧的复制方式。
-function copyText(text:string){
- if(window.isSecureContext&&navigator.clipboard?.writeText)return navigator.clipboard.writeText(text);
- const area=document.createElement('textarea');
- area.value=text;area.readOnly=true;area.className='sr-only';
- (document.activeElement?.closest('dialog')??document.body).appendChild(area);
- area.select();
- const ok=document.execCommand('copy');
- area.remove();
- return ok?Promise.resolve():Promise.reject(new Error('copy'));
-}
 export function QrDialog({onClose}:{onClose:()=>void}){
  const air=useAir(),period=air.state.period;
  const link=air.state.submit_link||location.origin+'/?go=ai-results-submit';
@@ -414,57 +394,6 @@ export function QrDialog({onClose}:{onClose:()=>void}){
  </div></div>;
 }
 
-/* ---------- 收件人：通讯录里的部门和成员，用于发送范围、测试和立即发送 ---------- */
-type Recipients={can_send:boolean;me:string|null;departments:{id:string;name:string;path:string;members:number}[];members:{userid:string;name:string;department:string}[]};
-type Scope={everyone:boolean;department_ids:string[];userids:string[]};
-type SendResult={everyone?:boolean;departments:number;members:number;undelivered:string[]};
-type Pick={key:string;kind:'dept'|'member';id:string;name:string;meta:string;size:number};
-const SCOPE_MODES=['all','pick'] as const;
-const scopeText=(scope:Scope)=>scope.everyone?'发给全员':`发给 ${[scope.department_ids.length&&`${scope.department_ids.length} 个部门`,scope.userids.length&&`${scope.userids.length} 人`].filter(Boolean).join('、')||'指定的人'}`;
-const sentText=(r:SendResult,verb='已发给')=>r.everyone?`${verb}全员`:`${verb} ${[r.members&&`${r.members} 人`,r.departments&&`${r.departments} 个部门`].filter(Boolean).join('、')}`;
-/** 搜姓名或部门，点选加入；已选的显示成标签。value 只存部门 id 和成员号。 */
-function RecipientPicker({data,value,onChange,autoFocus=false}:{data:Recipients|null;value:Scope;onChange:(v:Scope)=>void;autoFocus?:boolean}){
- const [query,setQuery]=useState('');
- const options=useMemo<Pick[]>(()=>data?[
-  ...data.departments.map(d=>({key:'d:'+d.id,kind:'dept' as const,id:d.id,name:d.name,meta:d.path,size:d.members})),
-  ...data.members.map(m=>({key:'m:'+m.userid,kind:'member' as const,id:m.userid,name:m.name,meta:m.department,size:1}))]:[],[data]);
- const byKey=useMemo(()=>new Map(options.map(o=>[o.key,o])),[options]);
- const picked=[...value.department_ids.map(id=>'d:'+id),...value.userids.map(id=>'m:'+id)].map(key=>byKey.get(key)??{key,kind:key[0]==='d'?'dept' as const:'member' as const,id:key.slice(2),name:key.slice(2),meta:'',size:0});
- const has=(o:Pick)=>picked.some(p=>p.key===o.key);
- const toggle=(o:Pick)=>{const field=o.kind==='dept'?'department_ids':'userids';const list=value[field];onChange({...value,[field]:list.includes(o.id)?list.filter(x=>x!==o.id):[...list,o.id]});};
- const q=query.trim().toLowerCase();
- const found=q?options.filter(o=>o.name.toLowerCase().includes(q)||o.meta.toLowerCase().includes(q)).slice(0,40):[];
- return <div className="air-invite__pick">
-  <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索姓名或部门" aria-label="搜索收件人" autoFocus={autoFocus}/></label>
-  {picked.length>0&&<div className="air-invite__chips">{picked.map(p=><span key={p.key} className="air-chip">{p.name}{p.kind==='dept'&&<small className="num">{p.size} 人</small>}<button type="button" aria-label={`移除${p.name}`} onClick={()=>toggle(p)}><X size={14} strokeWidth={1.75}/></button></span>)}</div>}
-  {q?<ul className="air-invite__list" aria-label="搜索结果">{found.length?found.map(o=><li key={o.key}><button type="button" aria-pressed={has(o)} className={has(o)?'is-on':''} onClick={()=>toggle(o)}>
-    <span className="air-invite__main"><strong>{o.name}</strong><small>{o.kind==='dept'?<>部门 · <span className="num">{o.size}</span> 人{o.meta!==o.name&&` · ${o.meta}`}</>:o.meta||'未分部门'}</small></span>
-    {has(o)&&<Check size={16} strokeWidth={1.75} aria-hidden="true"/>}</button></li>):<li><EmptyState icon={Search} title="没有找到对应的人或部门" inline/></li>}</ul>
-   :!picked.length&&<p className="air-field__hint">搜姓名选人，或搜部门名发给整个部门（含下级部门）。</p>}
- </div>;
-}
-/** 收起或关闭前先播完退场动效（减少动态效果时直接关）；leaving 期间界面不再响应点击。 */
-const LEAVE_MS=120;
-function useLeave(done:()=>void):[boolean,()=>void]{
- const [leaving,setLeaving]=useState(false);
- const timer=useRef<number|undefined>(undefined);
- useEffect(()=>()=>window.clearTimeout(timer.current),[]);
- const leave=useCallback(()=>{
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches){done();return;}
-  setLeaving(true);timer.current=window.setTimeout(()=>{setLeaving(false);done();},LEAVE_MS);
- },[done]);
- return [leaving,leave];
-}
-/** 在期次设置抽屉之上再开一层：用原生对话框进顶层，Esc 只关这一层。 */
-function Layer({label,onClose,leaving=false,children}:{label:string;onClose:()=>void;leaving?:boolean;children:ReactNode}){
- const box=useRef<HTMLDialogElement>(null);
- useEffect(()=>{const el=box.current;el?.showModal();return()=>el?.close();},[]);
- return <dialog ref={box} className="air-layer" data-leaving={leaving||undefined} aria-label={label} onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}} onKeyDown={e=>{if(e.key==='Escape')e.stopPropagation();}}>
-  <div className="air-modal-backdrop" onClick={onClose}><div className="air-modal air-invite" onClick={e=>e.stopPropagation()}>
-   <header><h2>{label}</h2><button type="button" className="icon-button" aria-label="关闭" onClick={onClose}><X size={18} strokeWidth={1.75}/></button></header>
-   {children}
-  </div></div></dialog>;
-}
 /** 立即发提报提醒：默认按「提报提醒」设的范围，可以临时改。 */
 function NudgeDialog({period,title,text,scope,onClose}:{period:AirPeriod;title:string;text:string;scope:Scope;onClose:()=>void}){
  const [leaving,close]=useLeave(onClose);
@@ -500,39 +429,6 @@ function NudgeDialog({period,title,text,scope,onClose}:{period:AirPeriod;title:s
   </FormFooter>
  </Layer>;
 }
-/** 测试：先选试发给谁（默认自己），再按正在改的内容发一张标「【测试】」的卡片。 */
-function TestDialog({period,kind,title,text,closes,onClose}:{period:AirPeriod;kind:NoticeKind;title:string;text:string;closes:string;onClose:()=>void}){
- const [leaving,close]=useLeave(onClose);
- const targets=useLoad<Recipients>(`/periods/${period.id}/recipients`);
- const data=targets.data;
- const [picked,setPicked]=useState<Scope|null>(null);
- const value=picked??{everyone:false,department_ids:[],userids:data?.me?[data.me]:[]};
- const [busy,setBusy]=useState(false);
- const [error,setError]=useState('');
- const [result,setResult]=useState<SendResult|null>(null);
- const count=value.department_ids.length+value.userids.length;
- const ready=!!data?.can_send&&!busy&&count>0;
- const send=async()=>{
-  if(!ready)return;
-  setBusy(true);setError('');setResult(null);
-  try{setResult(await airWrite<SendResult>('POST',`/periods/${period.id}/notices/test`,{kind,title,text,department_ids:value.department_ids,userids:value.userids}));}
-  catch(e){setError(errText(e));}
-  finally{setBusy(false);}
- };
- return <Layer label={`测试「${NOTICE_TITLES[kind]}」`} onClose={close} leaving={leaving}>
-  {targets.error&&<Notice>{targets.error}</Notice>}
-  {data&&!data.can_send&&<Notice>企业微信还没有配置，暂时不能测试。</Notice>}
-  {error&&<Notice>{error}</Notice>}
-  <NoticePreview period={period} title={'【测试】'+title} text={text} closes={closes}/>
-  <div className="air-field"><span className="air-field__label">试发给</span>
-   <RecipientPicker data={data} value={value} onChange={v=>{setPicked(v);setResult(null);}}/></div>
-  <FormFooter status={<span key={busy?'busy':result?'done':'idle'} className={'air-muted air-fade'+(result?.undelivered.length?' air-invite__warn':'')} role="status">{busy?'正在发送…':result?sentText(result,'已试发给')+(result.undelivered.length?`，其中没送达：${result.undelivered.join('、')}`:''):'只发给选中的人，不算正式发送'}</span>}>
-   <button type="button" className="secondary-button" onClick={close}>{result?'完成':'取消'}</button>
-   <button type="button" className="primary-button" disabled={!ready} onClick={()=>void send()}><Send size={16} strokeWidth={1.75}/>发送测试</button>
-  </FormFooter>
- </Layer>;
-}
-
 /* ---------- 企业微信通知：四条通知的状态、编辑和测试发送 ---------- */
 const NOTICE_KINDS=['open','nudge','remind','publish'] as const;
 type NoticeKind=typeof NOTICE_KINDS[number];
@@ -540,15 +436,6 @@ type NoticeTexts=Record<NoticeKind,{title:string;text:string;scope?:Scope}>;
 const SCOPED:NoticeKind[]=['open','nudge','publish'];
 const NOTICE_TITLES:Record<NoticeKind,string>={open:'开启征集通知',nudge:'提报提醒',remind:'截止前补充提醒',publish:'结果发布通知'};
 const NOTICE_VARS=['期次','截止时间','剩余天数'];
-/** 和服务端一样把 {期次} {截止时间} {剩余天数} 换成实际值，用于预览。 */
-function renderNotice(template:string,period:AirPeriod,closes:string){
- const day=(local:string)=>Date.parse(local.slice(0,10)+'T00:00:00Z');
- const days=Math.max(0,Math.round((day(closes)-day(nowLocal()))/86400000));
- return template.replaceAll('{期次}',`${+period.id.slice(5)} 月期`).replaceAll('{截止时间}',`${+closes.slice(5,7)} 月 ${+closes.slice(8,10)} 日 ${closes.slice(11,16)}`).replaceAll('{剩余天数}',String(days));
-}
-function NoticePreview({period,title,text,closes=toLocal(period.closes_at)}:{period:AirPeriod;title:string;text:string;closes?:string}){
- return <div className="air-notice__preview" aria-label="卡片预览"><span className="air-pclosed__tag">预览</span><strong>{renderNotice(title,period,closes)}</strong><p>{renderNotice(text,period,closes)}</p></div>;
-}
 type NoticeStatus={label:ReactNode;tone:''|'ok'|'warn'};
 function NoticeRow({kind,period,form,up,readOnly,desc,status,toggle,children}:{kind:NoticeKind;period:AirPeriod;form:PForm;up:(patch:Partial<PForm>)=>void;readOnly:boolean;
  desc:ReactNode;status:NoticeStatus;toggle:boolean;children?:ReactNode}){
@@ -575,7 +462,7 @@ function NoticeRow({kind,period,form,up,readOnly,desc,status,toggle,children}:{k
     <button type="button" className="secondary-button air-small" onClick={()=>setTesting(true)}>测试</button>
    </span>
   </div>
-  {testing&&<TestDialog period={period} kind={kind} title={value.title} text={value.text} closes={form.closes} onClose={()=>setTesting(false)}/>}
+  {testing&&<TestDialog period={period} kind={kind} name={NOTICE_TITLES[kind]} title={value.title} text={value.text} closes={form.closes} onClose={()=>setTesting(false)}/>}
   {open&&<div className="air-notice__edit" id={id} data-leaving={folding||undefined}>
    {toggle&&<div className="air-notice__switch"><span>到时自动发送</span><Switch aria-checked={form.notify[kind as 'open']} aria-label={`${NOTICE_TITLES[kind]}自动发送`} disabled={readOnly}
     onClick={()=>up({notify:{...form.notify,[kind]:!form.notify[kind as 'open']}})}/></div>}
@@ -773,6 +660,7 @@ function PeriodEditor({period:p,periods,level,dirty,onPick,onClose,onCancel,bar,
   setConfirm(null);};
  const action=p.stage==='closed'?{kind:'review' as const,label:'开始评审',allowed:level>=3,need:'评审人',desc:`开始评审后，${pName(p.id)}的提报不能再修改或撤回，评审人可以打分。`}
   :p.stage==='reviewing'?{kind:'publish' as const,label:'发布结果',allowed:admin,need:'管理员',desc:`发布后，${pName(p.id)}的评审结果、获奖名单和案例对全员公开${p.notify.publish?'，并发出企业微信结果发布通知':''}。发布后不能撤回。`}:null;
+ const unlocked=action?.kind==='publish'&&(!p.locked_at||Boolean(p.final_waiting));
  const auto=p.stage==='upcoming'?<><span className="num">{mmdd(base.opens)}</span> 自动开放征集</>:p.stage==='collecting'?<><span className="num">{mmdd(base.closes)}</span> 截止后自动进入「已截止」</>:null;
  const times=[null,cur>=1?p.opens_at:null,cur>=2?p.closes_at:null,p.review_started_at,p.published_at].map(t=>t?shortTime(t):'');
  // 通知的状态：已发出的写发出时间；过了时机没发的写「未发送」；关掉的写「已关闭」；其余写什么时候发。
@@ -803,8 +691,8 @@ function PeriodEditor({period:p,periods,level,dirty,onPick,onClose,onCancel,bar,
    <ol>{P_STAGES.map((s,i)=><li key={s} className={i<cur?'is-done':i===cur?'is-current':undefined} aria-current={i===cur?'step':undefined}>
     <i aria-hidden="true">{i<cur?<Check size={14} strokeWidth={1.75}/>:<span className="num">{i+1}</span>}</i><span>{s}</span><small className="num">{times[i]?<>{times[i].slice(0,5)}<br/>{times[i].slice(6)}</>:null}</small></li>)}</ol>
    {(auto||action)&&<div className="air-pstage__foot">{auto?<span className="air-muted"><Clock size={14} strokeWidth={1.75} aria-hidden="true"/>{auto}</span>
-    :action&&<><span className="air-muted">{!action.allowed?`只有${action.need}可以${action.label}`:changed?'先保存或放弃修改，再'+action.label:p.stage==='closed'?'提报已截止，确认材料后开始评审':'评审完成后发布结果'}</span>
-     <button type="button" className="primary-button" disabled={!action.allowed||changed||busy} onClick={()=>setConfirm(action.kind)}>{action.label}</button></>}</div>}
+    :action&&<><span className="air-muted">{!action.allowed?`只有${action.need}可以${action.label}`:unlocked?(p.locked_at?'等审核人确定后再发布':'先在成果评审里锁定结果，再发布'):changed?'先保存或放弃修改，再'+action.label:p.stage==='closed'?'提报已截止，确认材料后开始评审':'结果已锁定，可以发布'}</span>
+     <button type="button" className="primary-button" disabled={!action.allowed||unlocked||changed||busy} onClick={()=>setConfirm(action.kind)}>{action.label}</button></>}</div>}
   </section>
   {!admin&&<p className="air-field__hint">只有管理员可以修改期次设置，这里只能查看。</p>}
 

@@ -15,7 +15,7 @@
 | SegmentedControl | `SegmentedControl.tsx`：`.segmented-control`、`.sliding-segments` |
 | SearchInput | `src/components/SearchField.tsx` |
 | Field | 各处 `input` / `textarea` / `select`：`src/styles.css` 末尾「字段家族」统一内凹与聚焦 |
-| Slider | `.ui-font-range`（界面字号）、`.effort-track`（推理强度） |
+| Slider | `.ui-font-range`（界面字号）、`.effort-track`（推理强度）、`.rv-slide`（评审打分） |
 | Menu | `WorkbenchMenus.tsx` → `WorkbenchOptionMenu` 等（`WorkbenchSurface.module.css` 的 `.columnMenu`） |
 | Dialog | `.settings-dialog`、`.feedback-dialog`（`@keyframes dialog-in`）；抽屉见 `DrawerPanel` |
 | Toast | `src/components/Toaster.tsx`：`toast(message, { tone, action, duration })`，`<Toaster/>` 挂在 `main.tsx` |
@@ -35,7 +35,7 @@
 | with-icon | primary + 16px 前置图标 | 新建类操作 |
 | secondary | `surface-container-lowest` 底、`outline-field` 边、`label-sm` 字；hover `surface-container-low` 底 | 筛选、下拉、次要操作 |
 | icon | 32×32 透明，图标 `on-surface-variant`；hover 墨色 6% 叠加 | 工具栏：搜索、通知、帮助。必须带 `aria-label` |
-| ai-orb | 白色胶囊 `radius-full`、20px 虹彩球、`shadow-ai-orb` | 只用于「问 AI」入口 |
+| ai-orb | 白色胶囊 `radius-full`、20px 虹彩球、`shadow-ai-orb` | 胶囊只用于「问 AI」入口；让 AI 修改内容的输入框、AI 说明卡放 20px 虹彩球，「AI 修改」按钮放 16px，都不用胶囊 |
 | danger（文字） | 透明底、`error` 字；hover `error-container` | 菜单内的退出、删除 |
 
 - 圆角一律 `radius-default`（8px）。现有 `.primary-button` 9px、`.round-action` 圆形（保留圆形，属 `radius-full`）。
@@ -132,7 +132,7 @@
 
 ## Slider
 
-界面字号、推理强度等滑轨：轨道 4px，已填部分 `on-surface`（墨色），未填部分 `surface-container-high`；滑块白芯 + `on-surface` 或 `outline-control` 描边。控件的值用墨色，不用琥珀。键盘焦点 2px `on-primary-tint` 环。
+界面字号、推理强度等滑轨：轨道 4px，已填部分 `on-surface`（墨色），未填部分 `surface-container-high`；滑块白芯 + `on-surface` 或 `outline-control` 描边。控件的值用墨色，不用琥珀。唯一例外是成果评审的打分滑轨 `.rv-slide`（2026-12-23 定）：分数是页面的主要内容，不是设置项，所以用琥珀渐变，轨道 18px、滑块 28px，只停在评分规则给的分值上；只看时滑轨一样粗，不显示滑块。键盘焦点 2px `on-primary-tint` 环。
 
 ## Menu
 

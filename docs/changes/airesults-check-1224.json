@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "成果评审新增「开始核实」：评审人用企业微信问同事有没有在用，AI 写问的话并选好收件人；同事和提报人在单独一页回复、补充材料；AI 看回复先选好核实结果、写好核实记录，并把材料归位，评审人点「审核完成」才写进自己的记录，材料同时并入成果。单项审核页的上一项、下一项移到内容两侧，并标明审过没有。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/airesults.py",
+    "api/airesults_check.py",
+    "api/airesults_review.py",
+    "api/migrations/postgresql/0068_airesults_checks.sql",
+    "src/App.tsx",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsCheck.tsx",
+    "src/workbenches/airesultsData.ts",
+    "src/workbenches/airesultsReply.css",
+    "src/workbenches/airesultsReply.tsx",
+    "src/workbenches/airesultsReview.css",
+    "src/workbenches/airesultsReview.tsx",
+    "src/workbenches/airesultsReviewItem.tsx",
+    "src/workbenches/airesultsReviewParts.tsx",
+    "src/workbenches/airesultsSend.tsx"
+  ],
+  "consumers": [
+    "src/screens/WorkbenchScreen.tsx"
+  ],
+  "permissions": "写问的话、试发、正式发出要本期评审人。回复页只认收到这条核实消息的人（按企业微信成员号，发给部门的含下级部门成员），不看工作台级别；没提交的材料评审人看不到，别人的回复收件人看不到。只有提报人能从回复页点开自己的提报。",
+  "data": "迁移 0068 新增 airesults_review_checks（每次发出）、airesults_check_replies（每人一项一条回复）和 airesults_check_files（补充材料），airesults_reviews 加 check_text、check_own_text、check_tested、check_state、check_result。提报内容、同事的回复和补充材料会发给已配置的模型服务，用量用途仍是 review，记在发出核实的人名下。",
+  "lifecycle": "每次有人回复就排队，AI 重看全部回复，重启后接着看；看的时候又有人回复会再看一遍。结果不完整时重看一次。补充材料在评审人点「审核完成」时按同一个 id 并入提报附件。测试发送不留记录，收到的人填了不记。",
+  "exits": "模型停用、没读成或结果不完整时不替评审人选，回复照常显示，可以自己写问的话、自己选结果。问出去没人回复也能点「审核完成」，会提醒一句。",
+  "compatibility": "只加字段和新表。已审完的记录不变；没问过同事的成果仍可直接手动选核实结果。",
+  "recovery": "停用 AI成果共享 即停止。回退程序前撤销迁移 0068：删三张新表和 airesults_reviews 的五列；已并入的材料留在提报附件里。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_check.py::test_people_and_departments_are_read_from_the_question",
+      "tests/test_airesults_check.py::test_check_is_written_tested_and_sent",
+      "tests/test_airesults_check.py::test_replies_are_judged_and_preselected",
+      "tests/test_airesults_check.py::test_submitter_is_asked_who_uses_it",
+      "tests/test_airesults_check.py::test_files_from_colleagues_are_placed_then_merged",
+      "tests/test_airesults_review.py::test_review_from_first_pass_to_publish",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "manage-page-only-in-reviewer-sidebar",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

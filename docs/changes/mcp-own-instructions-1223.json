@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "去掉我们自己写的 CRM/MES 查数预设（指定视图、场景和口径，按月订单的专门统计，大客户提示），改为每次提问首次查某个来源时现读 MCP 服务自带的使用说明并交给 AI，不保存副本。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py",
+    "api/business_tools.py",
+    "api/codex_runtime.py"
+  ],
+  "consumers": [
+    "api/codex_runtime.py"
+  ],
+  "permissions": "不改变权限：资源允许名单、授权复核和只读限制照旧；服务说明不能改变权限。",
+  "data": "不改数据结构。返回内容在业务数据之外多一项 service_instructions，本轮每个来源首次查询及读取 tools 时才有。",
+  "lifecycle": "MCP 说明更新并重启后，下一次提问即使用新说明。部门、职位、来样统计和设备排名的参数用法仍由我们说明。",
+  "exits": "服务没有写说明时照常查询，只是不带这一项。",
+  "compatibility": "查询参数不变；去掉 next_step、scope_note 和「每月订单数」，没有页面使用它们。MCP 补上月度业绩视图前，仍查不到按月的业绩金额。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_service_instructions_are_read_live_and_kept_apart_from_records",
+      "tests/test_mcp_business.py::test_our_own_guides_do_not_choose_views_scenes_or_metrics",
+      "tests/test_business_tools.py::test_service_instructions_come_once_per_question_and_source",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

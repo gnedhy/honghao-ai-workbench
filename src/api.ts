@@ -58,8 +58,9 @@ export type ServiceConnection =
 
 export type ConversationExecution = {
   plan?:string|null;
+  memories?:import('./types').MemoryUpdate[]|null;
   execution_mode?:import("./types").ExecutionMode;
-  question?:{id:string;questions:{id:string;header:string;question:string;options?:{label:string;description:string}[]|null}[]}|null;
+  question?:{id:string;can_remember?:boolean;questions:{id:string;header:string;question:string;options?:{label:string;description:string}[]|null}[]}|null;
   goal?:{objective:string;status:string}|null;
   id: string; conversation_id: string; input_message_id: string; task_id: string | null;
   status: "queued" | "running" | "waiting" | "completed" | "stopped" | "failed" | "blocked";
@@ -68,7 +69,7 @@ export type ConversationExecution = {
   started_at:string|null; queued_at?:string|null; model?:string;effort?:string; ended_at:string|null;
   conversation?:Conversation;
   task_title?:string|null;
-  progress?:{seq:number;kind:'message'|'tool'|'status';id?:string;text:string;label?:string;detail?:string;references?:import('./types').WebReference[];replace?:boolean}[];
+  progress?:{seq:number;kind:'message'|'tool'|'status';id?:string;text:string;label?:string;detail?:string;answers?:{label:string;value:string;note?:string;skipped?:boolean}[]|null;references?:import('./types').WebReference[];replace?:boolean}[];
   thinking_summary?:string; thinking_started?:boolean;
   context_usage?:{used_tokens:number;window_tokens:number;auto_compact_tokens:number}|null;
   configured_auto_compact_tokens?:number;
@@ -88,6 +89,8 @@ export const startExecution = (conversation: string, message: string, actor?:str
   fetchJson<ConversationExecution>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(message)}/execution`, workspaceJson('POST', selection??{}, actor));
 export const regenerateReply = (conversation: string, answer: string, actor?:string, selection?:{model:string;effort:string}) =>
   fetchJson<ConversationExecution>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(answer)}/regenerate`, workspaceJson('POST', selection??{}, actor));
+export const editMessage = (conversation: string, message: string, content: string, actor?:string, selection?:{model:string;effort:string}) =>
+  fetchJson<ConversationExecution>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(message)}/edit`, workspaceJson('POST', {content,...selection}, actor));
 export const branchConversation = (conversation: string, answer: string, actor?:string) =>
   fetchJson<Conversation>(`/api/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(answer)}/branch`, workspaceJson('POST', {}, actor));
 export const steerExecution = (conversation: string, run: string, text: string, requestId: string, actor: string) =>
@@ -337,6 +340,7 @@ export const updatePersonalization = (payload:{revision:number;memory_enabled?:b
 export const fetchProjectInstructions = (id:string,signal?:AbortSignal,actor?:string) => fetchJson<import('./types').ProjectInstructions>(`/api/projects/${encodeURIComponent(id)}/instructions`,workspaceRead(signal, actor));
 export const updateProjectInstructions = (id:string,payload:{revision:number;content:string|null},actor?:string) => fetchJson<import('./types').ProjectInstructions>(`/api/projects/${encodeURIComponent(id)}/instructions`,workspaceJson('PUT', payload, actor));
 export const fetchPersonalMemories = (signal?:AbortSignal,actor?:string) => fetchJson<{items:import('./types').PersonalMemory[]}>('/api/personalization/memories',workspaceRead(signal, actor));
+export const removePersonalMemory = (id:string,actor?:string) => fetchJson<void>(`/api/personalization/memories/${encodeURIComponent(id)}`,{method:'DELETE',headers:workspaceHeaders(actor)});
 export const clearPersonalMemories = (actor?:string) => fetchJson<void>('/api/personalization/memories',{method:'DELETE',headers:workspaceHeaders(actor)});
 
 // 工作管理（总经办日常工作）：看板与日历任务的整批读写；写入携带版本号，冲突时返回 409。

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天回复的图表换成更清晰的样式，并新增并排排版、带走势和进度的指标、带涨跌的排名、计划完成、瀑布图、方案对比卡，以及表格里的条形、走势和状态标签。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/reply_visuals.py",
+    "src/chat/ReplyVisual.css",
+    "src/chat/ReplyVisual.tsx",
+    "src/chat/visualParts.tsx"
+  ],
+  "consumers": [
+    "api/codex_runtime.py",
+    "src/chat/MessageBody.tsx"
+  ],
+  "permissions": "不改变权限。",
+  "data": "不改数据结构。涨跌好坏由模型注明，没注明时显示灰色；计划超前或落后的点数由页面按完成数和计划数计算。",
+  "lifecycle": "新回复可以用新图形；已保存的回复不改内容，只换样式。",
+  "exits": "模型写错某一项时只少显示那一项；没有图表的回复照旧显示文字。",
+  "compatibility": "无数据库迁移。更新时仍开着旧页面的人，刷新前看不到新图形，开头的文字结论照常显示。",
+  "recovery": "切回上一版即可；用新图形写的回复在旧版里只显示文字和旧图形。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/visualBlocks.test.ts",
+        "id": "text and visual parts keep their order and theme"
+      },
+      {
+        "file": "tests_ui/visualBlocks.test.ts",
+        "id": "visuals cannot load outside images or open unsafe links"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

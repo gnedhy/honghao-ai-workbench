@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "对话定位条跟随鼠标伸缩并预览问题和回复开头；桌面首页聊天与工作输入框同高；账号权限的上级开关带动下级开关并展开或收起。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/ConversationMap.tsx",
+    "src/chat/conversationMap.css",
+    "src/chat/replyPreview.ts",
+    "src/components/SettingsDialog.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/App.tsx"
+  ],
+  "permissions": "不改变权限规则和接口。上级开关只是一次改动多个授权草稿，仍需管理员点保存授权，由服务端核对。",
+  "data": "不改数据库结构和接口；预览只用页面已加载的消息，不新增请求，也不调用模型。",
+  "lifecycle": "定位条动画到位后停止，切换对话和离开页面时取消；系统设置减少动画时直接到位。",
+  "exits": "关闭上级开关会清除下级授权草稿并收起；取消编辑可恢复。没有回复时预览只显示问题。",
+  "compatibility": "无迁移。手机布局和进入对话后的输入框不变，手机仍不显示定位条。",
+  "recovery": "回滚前端即可，无数据影响。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-chat-work-draft-and-real-history",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}

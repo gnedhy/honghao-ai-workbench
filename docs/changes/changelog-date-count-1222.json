@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "「关于系统」的更新日志：日期显示完整年月日，后面加“N项更新”标签，数字按当天各组的具体改动条数自动统计；“最新”从日期行移到最近一次更新的时间标签后面；去掉“已正式更新”，并从 changelog.json 和类型里删除不再使用的 updated 字段。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/Changelog.tsx",
+    "src/components/changelogOrder.ts",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不改数据库；只从前端静态的更新日志里删除 updated 字段。",
+  "lifecycle": "打开「关于系统」时照旧按需读取更新日志。",
+  "exits": "没有 git 记录、各组不显示时间时，“最新”直接跟在标题后面。",
+  "compatibility": "更新人、分组排序、合并时间和查看更早的更新保持不变；日志里若仍带 updated 字段会被忽略。",
+  "recovery": "回退本 PR 即恢复原来的日期行和标签，没有数据需要回退。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/changelog.test.ts",
+        "id": "groups order by merge time with unmerged first and old records last"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "changelog-lazy-stable-1440",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

@@ -328,3 +328,55 @@ def test_native_harness_retries_a_broken_answer(native_app_server, monkeypatch, 
         for kind, payload in db.execute('SELECT kind,payload FROM ai_run_events WHERE run_id=%s ORDER BY seq', (run['id'],)):
             shown = shown + payload['delta'] if kind == 'delta' else payload.get('output', shown)
         assert shown == full, '页面上也不能留下重复的半截文字'
+
+
+@pytest.mark.parametrize('execution', ['default', 'goal', 'plan'])
+def test_native_work_question_waits_and_resumes(native_app_server, monkeypatch, execution):
+    """The pinned Harness runs request_user_input but no longer lists it; the proxy lists it."""
+    _, client, _, _ = native_app_server
+    bodies = []
+    question = {'id':'range', 'header':'时间范围', 'question':'比较哪段时间？', 'options':[
+        {'label':'2026年11月', 'description':'对比10月'}, {'label':'2026年第三季度', 'description':'对比第二季度'}]}
+
+    def provider(*args, **kwargs):
+        connection = Mock(sock=None)
+        def response():
+            bodies.append(json.loads(connection.request.call_args.args[2]))
+            n = len(bodies)
+            if n == 1:
+                item = {'id':'ask', 'type':'function_call', 'name':'request_user_input', 'call_id':'ask-1',
+                        'arguments':json.dumps({'questions':[question]}, ensure_ascii=False)}
+            else:
+                text = '<proposed_plan>\n按所选时间查询\n</proposed_plan>' if execution == 'plan' else '已按所选时间完成'
+                item = {'id':f'msg{n}', 'type':'message', 'role':'assistant', 'phase':'final_answer', 'content':[{'type':'output_text','text':text}]}
+            receipt = {'id':f'resp{n}', 'status':'completed', 'output':[item], 'usage':{'input_tokens':36,'output_tokens':12,'total_tokens':48}}
+            events = [{'type':'response.created','response':{'id':receipt['id'],'status':'in_progress'}},
+                      {'type':'response.output_item.added','output_index':0,'item':item},
+                      {'type':'response.output_item.done','output_index':0,'item':item},
+                      {'type':'response.completed','response':receipt}]
+            stream = io.BytesIO(''.join('data: '+json.dumps(event)+'\n\n' for event in events).encode())
+            stream.status = 200
+            return stream
+        connection.getresponse.side_effect = response
+        return connection
+
+    monkeypatch.setattr(runtime.http.client, 'HTTPSConnection', provider)
+    path = endpoint(submit(client, mode='work', content='示例部门的环比', execution_mode=execution))
+    assert client.post(path, json={}).is_success
+    until = time.monotonic()+30
+    while time.monotonic() < until:
+        run = client.get(path).json()
+        if run['status'] not in ('queued', 'running'): break
+        time.sleep(.1)
+    assert run['status'] == 'waiting', (run['stop_reason'], len(bodies))
+    assert 'request_user_input' in [tool['name'] for tool in bodies[0]['tools']]
+    assert run['question']['questions'] == [question]
+    answer = {'question_id':run['question']['id'], 'answers':{'range':['2026年第三季度']}}
+    assert client.post(f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/answer', json=answer).is_success
+    until = time.monotonic()+30
+    while len(bodies) < 2 and time.monotonic() < until: time.sleep(.1)
+    assert '2026年第三季度' in next(item['output'] for item in bodies[1]['input'] if item.get('type') == 'function_call_output')
+    if execution == 'goal':
+        assert client.get(path).json()['goal']['objective'] == '示例部门的环比\n\n已确认的信息：\n比较哪段时间？ 2026年第三季度（对比第二季度）'
+        client.post(f'/api/conversations/{run["conversation_id"]}/executions/{run["id"]}/stop', json={})
+    assert ended(client, path)['status'] == ('stopped' if execution == 'goal' else 'completed')

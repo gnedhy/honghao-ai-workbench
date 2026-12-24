@@ -1,7 +1,7 @@
 // 由设计预览 previews/ai-results/main.tsx 迁入；数据来自 airesultsData 的 useAir()。
 import {Fragment,useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {Pause,Play,Presentation,ClipboardCheck,Megaphone,LayoutDashboard,ArrowRight,CalendarDays,ChevronLeft,Clock,ChevronRight,ClipboardList,FileText,FileUp,Inbox,Library,PenLine,Settings,Trophy,Upload,Users,ChevronDown} from 'lucide-react';
-import {GitCompareArrows,CalendarCheck,FlaskConical,SquareKanban,Droplets,ScanSearch,ReceiptText,Handshake,RefreshCw,Package,type LucideIcon} from 'lucide-react';
+import {Pause,Play,Presentation,ClipboardCheck,Megaphone,ArrowRight,CalendarDays,ChevronLeft,Clock,ChevronRight,ClipboardList,FileText,FileUp,Inbox,Library,PenLine,Settings,Trophy,Upload,Users,ChevronDown} from 'lucide-react';
+import type {LucideIcon} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {UserAvatar} from '../components/UserAvatar';
 import {SegmentedControl} from '../components/SegmentedControl';
@@ -9,7 +9,8 @@ import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {EmptyState} from '../components/WorkbenchLayout';
 import './airesults.css';
 import {Case,Page,Role,Stage,STAGE_META,casesOf,Tier,mainForm} from './airesultsCommon';
-import {useAir,getAir,isOpen,daysLeft,shortTime,type AirPeriod} from './airesultsData';
+import {ICON_BY_NAME} from './airesultsPlaybook';
+import {fullLabel,useAir,getAir,isOpen,daysLeft,shortTime,type AirPeriod} from './airesultsData';
 
 /* ---------- 日期：一律按东八区 ---------- */
 const DAY=86400000, TZ=8*3600000;
@@ -21,7 +22,6 @@ const cnParts=(v:string)=>{const d=new Date(new Date(v).getTime()+TZ);return {m:
 const cnDate=(v:string,withTime=true)=>{const p=cnParts(v);return `${p.m} 月 ${p.d} 日 周${p.wk}`+(withTime?` ${p.time}`:'');};
 /** 提报期：第一天、最后一天（日序号）、总天数、今天是第几天（未开始时 ≤0）。 */
 export const spanOf=(period:AirPeriod)=>{const first=dayNo(period.opens_at),close=Math.max(first,dayNo(period.closes_at));return {first,close,total:close-first+1,today:dayNo(Date.now())-first+1};};
-const fullLabel=(period:AirPeriod)=>`${period.year} 年 ${period.label}`;
 const last=(a:number[])=>a.length?a[a.length-1]:0;
 
 /* ---------- 给其他页面保留的同名导出：原来是示例常量，现在从真实数据算 ---------- */
@@ -280,11 +280,10 @@ export function useRetiring(page:number){
 // pain＝原来的麻烦，change＝用 AI 之后的变化；数字（fig/unit/note）和流程（flow）只在详情页出现
 export type CoverSpec={icon:LucideIcon;pain:string;change:string;fig?:string;unit?:string;note?:string;flow:string[]};
 // 封面图标按 lucide 图标名查；查不到用默认图标
-const ICONS:Record<string,LucideIcon>={GitCompareArrows,CalendarCheck,FlaskConical,SquareKanban,LayoutDashboard,Droplets,ScanSearch,ReceiptText,Handshake,RefreshCw,Package,Presentation,
- ClipboardCheck,ClipboardList,Megaphone,CalendarDays,Clock,FileText,FileUp,Inbox,Library,PenLine,Settings,Trophy,Upload,Users};
+const ICONS:Record<string,LucideIcon>={...ICON_BY_NAME,ClipboardList,CalendarDays,FileUp,Inbox,Library,Settings,Upload};
 const iconKey=(name:string)=>name.replace(/[^a-z0-9]/gi,'').toLowerCase();
-const ICON_BY_NAME=new Map(Object.entries(ICONS).map(([name,icon])=>[iconKey(name),icon]));
-export const coverIcon=(name?:string):LucideIcon=>(name&&ICON_BY_NAME.get(iconKey(name)))||Presentation;
+const COVER_ICONS=new Map(Object.entries(ICONS).map(([name,icon])=>[iconKey(name),icon]));
+export const coverIcon=(name?:string):LucideIcon=>(name&&COVER_ICONS.get(iconKey(name)))||Presentation;
 /** 成果的获奖封面；评审没有整理封面文案时为空。 */
 export const coverOf=(c:Case):CoverSpec|null=>{const k=c.playbook?.cover;
  return k&&(k.pain||k.change)?{icon:coverIcon(k.icon),pain:k.pain??'',change:k.change??'',fig:k.fig,unit:k.unit,note:k.note,flow:k.flow??[]}:null;};
@@ -429,14 +428,14 @@ export function ShareMeta({period,items}:{period:AirPeriod;items:Case[]}){
 }
 
 /** 某一期的结果：获奖名单 + 案例分享。没有获奖时不显示获奖名单；分享成果要上传了 PPT 才出现，一份都没有时显示「敬请期待」。 */
-export function PeriodResults({period,reviewer,onOpen,onAwards,onShares}:{period:AirPeriod;reviewer:boolean;onOpen:(c:Case)=>void;onAwards:()=>void;onShares:()=>void}){
+export function PeriodResults({period,reviewer,covered,onOpen,onAwards,onShares,onReveal}:{period:AirPeriod;reviewer:boolean;/** 获奖名单正盖在上面；关掉后滚动播放从第一项开始。 */covered?:boolean;onReveal?:()=>void;onOpen:(c:Case)=>void;onAwards:()=>void;onShares:()=>void}){
  const own=useAir().cases.filter(c=>c.period===period.id);
  const items=own.filter(c=>c.tier).sort((a,b)=>a.awardOrder-b.awardOrder);
  const shared=own.filter(c=>c.shareOrder!=null&&c.decks.length>0).sort((a,b)=>a.shareOrder!-b.shareOrder!);
  const {at,place,done}=period.share, name=fullLabel(period), when=at?cnParts(at):null;
  return <>
-  {items.length>0&&<Panel title="获奖名单" eyebrow={<>{name} · 获奖 <span className="num">{items.length}</span> 项 · <span className="num">{new Set(items.flatMap(c=>c.owner.split('、'))).size}</span> 人</>} meta={<button type="button" className="air-link air-panel__link" onClick={onAwards}>全部获奖<ChevronRight size={16} strokeWidth={1.75}/></button>}>
-   <AwardStage key={period.id} items={items} reviewer={reviewer} onOpen={onOpen}/>
+  {items.length>0&&<Panel title="获奖名单" eyebrow={<>{name} · 获奖 <span className="num">{items.length}</span> 项 · <span className="num">{new Set(items.flatMap(c=>c.owner.split('、'))).size}</span> 人</>} meta={<span className="air-panel__links">{onReveal&&<button type="button" className="air-link air-panel__link" onClick={onReveal}>重看名单</button>}<button type="button" className="air-link air-panel__link" onClick={onAwards}>全部获奖<ChevronRight size={16} strokeWidth={1.75}/></button></span>}>
+   <AwardStage key={period.id+(covered?'-':'')} items={items} reviewer={reviewer} onOpen={onOpen}/>
   </Panel>}
   {shared.length>0?<Panel title="案例分享" eyebrow={<>{name} · {done?'共享会已举行':'共享会即将举行'}</>} meta={<button type="button" className="air-link air-panel__link" onClick={onShares}>全部分享<ChevronRight size={16} strokeWidth={1.75}/></button>}>
    <ShareCarousel items={shared} shareDone={done} onOpen={onOpen} meta={<ShareMeta period={period} items={shared}/>}/>
@@ -447,7 +446,7 @@ export function PeriodResults({period,reviewer,onOpen,onAwards,onShares}:{period
  </>;
 }
 
-export function Overview({role,stage,onGo,onOpen,onAwards,onShares}:{role:Role;stage:Stage;onGo:(p:Page)=>void;onOpen:(c:Case)=>void;onAwards:(period:string)=>void;onShares:(period:string)=>void}){
+export function Overview({role,stage,covered,onGo,onOpen,onAwards,onShares,onReveal}:{covered?:boolean;onReveal?:()=>void;role:Role;stage:Stage;onGo:(p:Page)=>void;onOpen:(c:Case)=>void;onAwards:(period:string)=>void;onShares:(period:string)=>void}){
  const air=useAir(), ov=air.overview, period=ov.period, prev=ov.previous;
  const reviewer=role!=='员工';
  const open=isOpen(period), meta=STAGE_META[stage];
@@ -471,15 +470,18 @@ export function Overview({role,stage,onGo,onOpen,onAwards,onShares}:{role:Role;s
   :[['提报',prevTotal,'项'],['最后 5 天',prevTotal-(prevDaily[prevDaily.length-6]??0),'项'],...(chosen.stage==='published'?[['获奖',air.cases.filter(c=>c.period===chosen.id&&c.tier).length,'项'],['入案例库',air.cases.filter(c=>c.period===chosen.id).length,'项']] as [string,number,string][]:[])];
  const action=!period?(reviewer?<button type="button" className="secondary-button" onClick={()=>onGo('manage')}><Settings size={16} strokeWidth={1.75}/>去设置期次</button>:<button type="button" className="secondary-button" onClick={()=>onGo('cases')}><Library size={16} strokeWidth={1.75}/>看案例库</button>)
   :open?(reviewer?<button type="button" className="secondary-button" onClick={()=>onGo('manage')}><ClipboardList size={16} strokeWidth={1.75}/>查看提报</button>:<button type="button" className="primary-button air-rim" onClick={()=>onGo('submit')}><FileUp size={16} strokeWidth={1.75}/>{stage==='即将截止'?'抓紧提报':'提报成果'}</button>)
-  :stage==='评审中'?(reviewer?<button type="button" className="primary-button air-rim" onClick={()=>onGo('manage')}><ClipboardCheck size={16} strokeWidth={1.75}/>开始评审</button>:<button type="button" className="secondary-button" onClick={()=>onGo('submit')}><PenLine size={16} strokeWidth={1.75}/>我的提报</button>)
+  :stage==='评审中'?(reviewer?<button type="button" className="primary-button air-rim" onClick={()=>onGo('review')}><ClipboardCheck size={16} strokeWidth={1.75}/>开始评审</button>:<button type="button" className="secondary-button" onClick={()=>onGo('submit')}><PenLine size={16} strokeWidth={1.75}/>我的提报</button>)
   :<button type="button" className="secondary-button" onClick={()=>onGo('cases')}><Trophy size={16} strokeWidth={1.75}/>看获奖成果</button>;
- const results=result&&<PeriodResults period={result} reviewer={reviewer} onOpen={onOpen} onAwards={()=>onAwards(result.id)} onShares={()=>onShares(result.id)}/>;
+ const results=result&&<PeriodResults period={result} reviewer={reviewer} covered={covered} onReveal={published?onReveal:undefined} onOpen={onOpen} onAwards={()=>onAwards(result.id)} onShares={()=>onShares(result.id)}/>;
  return <div className="air-page air-dash" ref={revealRef}>
   <section className={`air-strip ${meta.cls}`} aria-label="本期进度">
    <StageLead stage={stage} eyebrow/>
    <StageFlow key={stage} stage={stage}/>
    <div className="air-strip__action">{action}</div>
   </section>
+
+  {/* 本期公布后先看获奖成果和案例分享；下一期开始后恢复成放在最下面 */}
+  {published&&results}
 
   <div className="air-dash__row">
     <Panel title="成果数量" eyebrow={chosen?`${fullLabel(chosen)} · 逐日累计`:<SinceStart/>} meta={<div className="air-range" role="group" aria-label="统计范围">
@@ -501,8 +503,8 @@ export function Overview({role,stage,onGo,onOpen,onAwards,onShares}:{role:Role;s
 
   <Leaderboard/>
 
-  {/* 页面结构各阶段一致：下方固定是最近一个已公布期次的结果，本期公布后才换成本期 */}
-  {results}
+  {/* 其他阶段：下方是最近一个已公布期次的结果 */}
+  {!published&&results}
  </div>;
 }
 
@@ -644,8 +646,8 @@ export function WorkbenchHome({role,stage,onGo}:{role:Role;stage:Stage;onGo:(p:P
      <span className="air-segbar__legend">{segs.map(([l,v],i)=><span key={l}><i className={`is-${i+1}`}/>{l} <b className="num">{v}</b></span>)}</span>
      <span className="air-tile__foot">{lib.latest_period?<>最新 {latestPeriod?.label??`${Number(lib.latest_period.slice(5))} 月期`} · 新增 <span className="num">{lib.latest_added}</span> 项</>:'结果公布后入库'}<ChevronRight size={14} strokeWidth={1.75}/></span>
     </button>
-    {reviewer?<button type="button" className="air-tile air-tile--glass" onClick={()=>onGo('manage')}>
-     <span className="air-tile__label"><ClipboardList size={14} strokeWidth={1.75}/>提报管理</span>
+    {reviewer?<button type="button" className="air-tile air-tile--glass" onClick={()=>onGo(stage==='评审中'&&period?'review':'manage')}>
+     <span className="air-tile__label">{stage==='评审中'&&period?<><ClipboardCheck size={14} strokeWidth={1.75}/>成果评审</>:<><ClipboardList size={14} strokeWidth={1.75}/>提报管理</>}</span>
      <strong><span className="num air-tile__big">{n}</span> {stage==='评审中'&&period?'项待评审':'项已提交'}</strong>
      <div className="air-doc"><span className="air-doc__icon"><FileText size={16} strokeWidth={1.75}/></span>{newest?<span><strong>{newest.name}</strong><small>最新 · {newest.department||newest.owner_name} · <span className="num">{shortTime(newest.submitted_at,false)}</span></small></span>
       :<span><strong>{period?'本期还没有提报':'还没有期次'}</strong><small>{period?'收到提报后显示最新一项':'在期次设置里新建'}</small></span>}</div>

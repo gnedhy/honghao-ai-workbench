@@ -154,6 +154,10 @@ export type ConversationMessage = {
   answer_rating?: {vote:'up'|'down'|null;reason:string;note:string}|null;
   skill_ids?: string[];
   execution_mode?:ExecutionMode;
+  /** 计划模式的回复：这一版计划的 Markdown 正文 */
+  plan?:string|null;
+  /** 这次回复真正写入的个人记忆；active 为 false 表示已撤销、被替换或清除 */
+  memories?:MemoryUpdate[]|null;
   execution_run_id?:string|null;
   file_ids?:string[];
   run_id?: string | null;
@@ -211,11 +215,14 @@ export type TaskItem = {
   created_at: string;
   latest_run: string | null;
   progress_label?: string|null;
+  /** 最新一次运行写好了计划，还没确认执行。 */
+  plan_ready?: boolean;
   needs_input?: boolean;
 };
 
-export type AiresultsPage = "overview" | "cases" | "submit" | "manage";
-export const AIRESULTS_PAGE_LABELS: Record<AiresultsPage,string> = {overview:"概览",cases:"案例库",submit:"我的提报",manage:"提报管理"};
+export type AiresultsPage = "overview" | "cases" | "submit" | "manage" | "review";
+export const AIRESULTS_PAGE_LABELS: Record<AiresultsPage,string> = {overview:"概览",cases:"案例库",submit:"我的提报",manage:"提报管理",review:"成果评审"};
 export type PersonalizationSettings = {revision:number; memory_enabled:boolean; instructions:string; updated_at:string|null; memory_count:number; legacy_memory_count:number};
 export type ProjectInstructions = {revision:number; content:string|null; updated_at:string|null; source:'project'|'personal'; effective_content:string};
+export type MemoryUpdate = {id:string; text:string; removed?:boolean; active?:boolean};
 export type PersonalMemory = {id:string; content:string; revision:number; updated_at:string; source_conversation_id:string|null; source_title:string|null};

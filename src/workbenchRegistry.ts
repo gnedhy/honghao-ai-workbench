@@ -1,4 +1,4 @@
-import {Trophy, Library, ClipboardList,PenLine,LibraryBig,WandSparkles,PanelsTopLeft,FolderKanban,LayoutDashboard,Columns3,CalendarDays} from "lucide-react";
+import {Trophy, Library, ClipboardList,ClipboardCheck,PenLine,LibraryBig,WandSparkles,PanelsTopLeft,FolderKanban,LayoutDashboard,Columns3,CalendarDays} from "lucide-react";
 import {AIRESULTS_PAGE_LABELS,type WorkbenchId,type AiresultsPage} from "./types";
 export const sectionNavigation=[
  {id:"chat",label:"新聊天",description:"对话、工作模式及会话侧栏",icon:PenLine},
@@ -16,7 +16,7 @@ export const workbenches = [
     summary: "每月提报 AI 成果，评审定档后进入案例库，供全员查阅和借鉴。",
     icon: Trophy,
 
-    modules: ["成果提报", "案例库", "提报管理"],
+    modules: ["成果提报", "案例库", "提报管理", "成果评审"],
     source: "员工提报的成果、佐证材料与评审结果",
     output: "按期次公布的获奖名单与可借鉴的案例",
   },
@@ -33,7 +33,7 @@ export const workbenches = [
 ] as const;
 export type WorkbenchDefinition=(typeof workbenches)[number];
 export const workbenchPages={
- airesults:[{id:"overview",icon:LayoutDashboard},{id:"cases",icon:Library},{id:"submit",icon:PenLine},{id:"manage",icon:ClipboardList}],
+ airesults:[{id:"overview",icon:LayoutDashboard},{id:"cases",icon:Library},{id:"submit",icon:PenLine},{id:"manage",icon:ClipboardList},{id:"review",icon:ClipboardCheck}],
  workmanagement:[{id:"board",icon:Columns3},{id:"calendar",icon:CalendarDays}],
 } as const;
 export const workbenchLabels={airesults:"AI成果共享",workmanagement:"工作管理"} as const;

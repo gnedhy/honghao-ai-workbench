@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天的文字回答末尾默认附 2 到 3 个可点的追问，沿用图表回答里的追问组件。四种情况不附：打招呼或道谢、AI 在反问用户或给了表单、没查到或没完成、用户指定了输出格式。图表回答按同一规则。新闻速览的写法说明去掉“省去追问”。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/native_sources.py",
+    "api/reply_visuals.py",
+    "src/chat/MessageBody.tsx",
+    "src/chat/replyPreview.ts",
+    "src/chat/visualBlocks.ts"
+  ],
+  "consumers": [
+    "api/codex_runtime.py",
+    "src/screens/ConversationScreen.tsx",
+    "src/chat/ConversationMap.tsx"
+  ],
+  "permissions": "不变。追问点击后按普通消息发送，走原有的权限校验。",
+  "data": "不改数据库和接口。追问由模型在同一次回答里写出，随回复正文保存，不额外调用模型。",
+  "lifecycle": "追问在回答完成后显示，只有最后一条回答显示；之前的回答不显示也不留空位。工作模式不变。",
+  "exits": "模型没有写追问时只显示正文；复制回答和定位条预览不带追问。",
+  "compatibility": "只对新回答生效，旧回答不补。发布前已打开的旧页面同样能显示追问。",
+  "recovery": "回退本 PR 即恢复，没有数据需要回退。",
+  "verification": {
+    "api": [
+      "tests/test_reply_visuals.py::test_text_replies_get_follow_ups_with_four_exceptions",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/visualBlocks.test.ts",
+        "id": "a block with only follow-up buttons is told apart from a visual and never copied"
+      },
+      {
+        "file": "tests_ui/replyPreview.test.ts",
+        "id": "reply preview never goes blank when there is something to show"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-chat-work-draft-and-real-history",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}

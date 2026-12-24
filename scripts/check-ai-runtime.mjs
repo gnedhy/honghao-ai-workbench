@@ -66,6 +66,14 @@ try {
     await page.getByRole('alert').filter({hasText:'正文与任务读取失败'}).waitFor({state:'hidden'});
     await page.locator('.chat-turn--assistant').filter({hasText:'synthetic runtime reply'}).waitFor();
     assert.equal(await page.locator('.chat-turn--assistant').filter({hasText:'synthetic runtime reply'}).count(),1);
+    // 线上是 http，浏览器不开放剪贴板接口；复制按钮仍要真的能粘贴出来
+    await page.evaluate(()=>Object.defineProperty(window,'isSecureContext',{value:false,configurable:true}));
+    await page.getByRole('button',{name:'复制回复',exact:true}).click();
+    await page.getByRole('status').getByText('已复制',{exact:true}).waitFor();
+    await page.evaluate(()=>{const box=document.createElement('textarea');box.id='paste-check';document.body.append(box);box.focus();});
+    await page.keyboard.press('Control+V');
+    assert.equal(await page.locator('#paste-check').inputValue(),'synthetic runtime reply');
+    await page.evaluate(()=>document.getElementById('paste-check').remove());
     await page.getByLabel('选择待执行消息',{exact:true}).click();
     await page.getByRole('button',{name:'H04 synthetic supplement',exact:true}).click();
     let releaseTasks;
@@ -103,6 +111,58 @@ try {
     const runs=await get(`api/tasks/${tasks[0].id}/runs`);assert.equal(runs.length,3);
     assert.deepEqual(runs.map(run=>run.status),['completed','completed','stopped']);
     assert.ok(!await page.locator('.conversation-screen').textContent().then(text=>text.includes('synthetic-thread')));
+  });
+  // 图表回复生成图片：没有剪贴板接口也能得到一张完整的图
+  await run('reply-image-from-chat',1440,async({page})=>{
+    const chart='销售额逐月上升。\n\n```visual ocean\nroot = Card([t])\nt = BarChart(["一月", "二月"], [Series("销售额", [12, 18])])\n```';
+    await page.route('**/api/conversations/*/messages',async route=>{
+      if(route.request().method()!=='GET')return route.continue();
+      const response=await route.fetch();const rows=await response.json();
+      await route.fulfill({response,json:rows.map(row=>row.role==='assistant'?{...row,content:chart}:row)});
+    });
+    await page.getByRole('button',{name:'H04 synthetic first',exact:true}).click();
+    await page.getByRole('button',{name:'生成图片',exact:true}).first().click();
+    const dialog=page.getByRole('dialog',{name:'图片已生成',exact:true});await dialog.waitFor();
+    const size=await dialog.locator('img').evaluate(async image=>{await image.decode();return [image.naturalWidth,image.naturalHeight];});
+    assert.equal(size[0],1360);assert.ok(size[1]>600);
+    const saved=page.waitForEvent('download');await dialog.getByRole('button',{name:'下载图片',exact:true}).click();
+    assert.match((await saved).suggestedFilename(),/^AI小组回复.*\.png$/);
+    await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+  });
+  // 点赞点踩合成一个菜单，来源各类型用同一行模板
+  await run('feedback-menu-and-sources',1440,async({page})=>{
+    const base={price_dates:[],units:[],basis:'合成',inherited:false,queried_at:'2026-12-01T02:00:00Z'};
+    // 反馈接口核对来源：转发时换成接口自己的地址，校验仍然生效
+    await page.route('**/api/feedback/answers/*',async route=>{const url=new URL(route.request().url());
+      await route.fulfill({response:await route.fetch({url:new URL(url.pathname+url.search,api).href,headers:{...route.request().headers(),origin:api.origin}})});});
+    await page.route('**/api/feedback/answers/*/evidence',route=>route.fulfill({json:{state:'incomplete',failed_queries:0,
+      sources:[{...base,scope:'crm',title:'CRM',subject:'拜访记录',records:'样例公司',coverage:'complete',complete:true},
+        {...base,scope:'mes',title:'MES',subject:'设备产出记录',records:'',coverage:'partial',complete:true}],
+      references:[{url:'https://example.com/a',title:'样例网页',site:'example.com'}]}}));
+    await page.getByRole('button',{name:'H04 synthetic first',exact:true}).click();
+    const menu=page.locator('.answer-feedback-menu').last(),trigger=menu.locator('> summary');
+    const choose=async name=>{await trigger.click();await menu.getByRole('button',{name,exact:true}).click();};
+    const saved=()=>page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().includes('/api/feedback/answers/'));
+    await trigger.click();
+    assert.ok(await menu.locator('> div').evaluate(panel=>{const box=panel.getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight&&box.right<=innerWidth;}));
+    await page.keyboard.press('Escape');
+    let done=saved();await choose('有帮助');assert.equal((await done).status(),200);
+    await menu.locator('[data-vote="up"]').waitFor();
+    // 问题点必选，补充说明选填
+    await choose('需改进');
+    const dialog=page.getByRole('dialog',{name:'哪里需要改进？',exact:true});await dialog.waitFor();
+    assert.equal(await dialog.getByLabel('补充说明',{exact:true}).count(),0);
+    await dialog.getByRole('button',{name:'内容不准确',exact:true}).click();
+    await dialog.getByLabel('补充说明',{exact:true}).waitFor();
+    done=saved();await dialog.getByRole('button',{name:'提交反馈',exact:true}).click();
+    const response=await done;assert.equal(response.status(),200);
+    assert.deepEqual(response.request().postDataJSON(),{vote:'down',reason:'内容不准确',note:''});
+    await dialog.waitFor({state:'detached'});await menu.locator('[data-vote="down"]').waitFor();
+    done=saved();await choose('撤销评价');assert.equal((await done).status(),200);
+    await menu.locator('[data-vote]').waitFor({state:'detached'});
+    const sources=page.locator('.answer-evidence').last();await sources.locator('> summary').click();await sources.locator('.answer-source').first().waitFor();
+    assert.deepEqual(await sources.locator('.answer-source strong').allTextContents(),['CRM · 拜访记录','MES · 设备产出记录','样例网页']);
+    assert.equal(await sources.locator('[data-warn]').textContent(),'只查了一部分');
   });
   await run('h04-actual-app-disconnect-stop-and-revoke',390,async({page,context,get})=>{
     let disconnected=false;

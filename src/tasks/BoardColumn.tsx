@@ -4,7 +4,7 @@
 import {CalendarDays,Eye,Folder,Lock,MessageCircle,Play} from 'lucide-react';
 import type {taskBoardGroups} from './taskBoardGroups';
 import type {TaskDetailAction} from './TaskDetails';
-import {taskTitle,taskStatusLabel} from '../taskPresentation';
+import {taskTitle,taskLabel} from '../taskPresentation';
 import type {TaskItem} from '../types';
 import {EmptyState} from '../components/WorkbenchLayout';
 
@@ -33,15 +33,16 @@ export function TaskCard({task,projectName,ownerId,chatEnabled,onOpenTask,onOpen
   const action=(label:string,Icon:typeof Eye,click:()=>void,disabled=false)=><button type="button" onClick={click} disabled={disabled}><Icon size={14} strokeWidth={1.75}/>{label}</button>;
   const inspect=(label:string,Icon:typeof Eye,kind?:TaskDetailAction,disabled=false)=>action(label,Icon,()=>onOpenTask(task,kind),disabled);
   const resume=(label:string,Icon=MessageCircle)=>action(label,Icon,()=>onOpenConversation(task),!chatEnabled);
-  return <article className={`task-card status-${task.status}`}>
+  return <article className={`task-card status-${task.plan_ready?'waiting':task.status}`}>
     <button className="task-card-open" type="button" aria-label={`查看任务：${taskTitle(task)}`} onClick={()=>onOpenTask(task)}>
-      <div className="card-topline">{(showStatus||!columnStatuses.has(task.status))&&<span className={`task-status task-status--${task.status}`}>{taskStatusLabel(task.status)}</span>}</div>
+      <div className="card-topline">{(showStatus||task.plan_ready||!columnStatuses.has(task.status))&&<span className={`task-status task-status--${task.status}`}>{taskLabel(task)}</span>}</div>
       <h3>{task.title??task.objective}</h3>{(task.progress_label||(task.title&&task.title!==task.objective))&&<p className="task-card-body">{task.progress_label??task.objective}</p>}<div className="task-card-meta"><span className="ui-meta-tag task-card-project" data-empty={!task.project_id||undefined} title={projectName}><Folder size={14} strokeWidth={1.75} aria-hidden="true"/><span>{projectName}</span></span>{readonly&&<span className="ui-meta-tag" title="历史只读"><Lock size={14} strokeWidth={1.75} aria-hidden="true"/><span>只读</span></span>}<span className="ui-meta-tag task-card-date"><CalendarDays size={14} strokeWidth={1.75} aria-hidden="true"/><time dateTime={task.created_at}>{cardDate.format(new Date(task.created_at))}</time></span></div>
     </button>
     <footer>
       {readonly?inspect('查看详情',Eye):
         task.status==='created'?inspect('开始任务',Play,'start',!chatEnabled):
         task.status==='running'?inspect('查看进度',Eye,'progress'):
+        task.plan_ready?resume('查看并确认计划'):
         task.status==='review'?inspect('查看并验收',Eye,'result'):
         task.status==='completed'?inspect('查看结果',Eye,'result'):
         resume(task.needs_input?'补充信息':'继续处理')}

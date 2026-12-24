@@ -5,7 +5,13 @@ export type Segment={kind:'text';text:string}|{kind:'visual';theme:Theme;source:
 
 const fence=/^```visual(?:[ \t]+([a-z]*))?[^\n]*(?:\n([\s\S]*?)(?:^```[ \t]*$\n?|(?![\s\S]))|(?![\s\S]))/gim;
 
-export function segments(content:string):Segment[] {
+// Harness 会收走完整的记忆引用；模型漏写外层标签时会原样留在正文里，边生成边去掉，已有的回复也一样
+const citation=/^[ \t]*<(oai-mem-citation|citation_entries|rollout_ids)>[\s\S]*?(?:<\/\1>[ \t]*|(?![\s\S]))|^[ \t]*<\/(?:oai-mem-citation|citation_entries|rollout_ids)>[ \t]*$/gm;
+const unfinished=/^[ \t]*<\/?([a-z][a-z_-]*)$(?![\s\S])/m;
+const withoutCitation=(content:string)=>content.replace(citation,'').replace(unfinished,(tag,name:string)=>['oai-mem-citation','citation_entries','rollout_ids'].some(mark=>mark.startsWith(name))?'':tag);
+
+export function segments(raw:string):Segment[] {
+  const content=withoutCitation(raw);
   const out:Segment[]=[];let at=0;
   for(const match of content.matchAll(fence)){
     // 写在别的代码块里的 visual 是示例，按原文显示
@@ -21,8 +27,17 @@ export function segments(content:string):Segment[] {
   return out;
 }
 
+// 文字回复末尾只有追问按钮的块。边生成边判断：出现别的组件或直接写了文字就不算
+export function onlyFollowUps(source:string){
+  const names=[...source.replace(/"(?:\\.|[^"\\])*(?:"|$)/g,'').matchAll(/\b([A-Za-z]+)\s*\(/g)].map(match=>match[1]);
+  return names.length?names.every(name=>/^(card|followupblock|followupitem)$/i.test(name)):!source.includes('"');
+}
+
+// 有图表、表格这类内容才值得转成图片；要用户填的表单和只有追问按钮的不算
+export const hasPicture=(parts:Segment[])=>parts.some(part=>part.kind==='visual'&&!onlyFollowUps(part.source)&&!/\bForm\s*\(/i.test(part.source.replace(/"(?:\\.|[^"\\])*"/g,'')));
+
 // 复制成普通文字。图表转成表格；组件还没加载时只取说明文字
-export const toCopy=(content:string,convert:((source:string)=>string)|null)=>segments(content).map(part=>part.kind==='text'?part.text.trim():convert?.(part.source)??'').filter(Boolean).join('\n\n');
+export const toCopy=(content:string,convert:((source:string)=>string)|null)=>segments(content).map(part=>part.kind==='text'?part.text.trim():onlyFollowUps(part.source)?'':convert?.(part.source)??'').filter(Boolean).join('\n\n');
 
 type FormState=Record<string,unknown>;
 const readable=(value:unknown):string=>{

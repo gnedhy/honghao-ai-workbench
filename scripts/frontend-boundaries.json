@@ -32,6 +32,26 @@
   },
   "compatibility": [
     {"from":"src/App.tsx","to":"src/workbenches/WorkManagementWorkbench.tsx","symbols":["*"],"reason":"Standalone navigation entry","maintainer":"Work management","removeWhen":"Navigation loads through a shared module entry"},
-    {"from":"src/workbenches/workManagementPreview.tsx","to":"src/workbenches/WorkManagementWorkbench.tsx","symbols":["WorkManagementWorkbench"],"reason":"Standalone preview entry","maintainer":"Work management","removeWhen":"Preview entry is retired"}
+    {"from":"src/workbenches/workManagementPreview.tsx","to":"src/workbenches/WorkManagementWorkbench.tsx","symbols":["WorkManagementWorkbench"],"reason":"Standalone preview entry","maintainer":"Work management","removeWhen":"Preview entry is retired"},
+    {
+      "from": "src/App.tsx",
+      "to": "src/workbenches/airesultsFinal.tsx",
+      "symbols": [
+        "*"
+      ],
+      "reason": "送审卡片打开的终审页是独立整页：审核人只看这一期，不加载工作台外壳和其他页面",
+      "maintainer": "AI成果共享维护者",
+      "removeWhen": "外壳提供不带侧栏的整页入口后，由工作台入口接手并通过终审回归"
+    },
+    {
+      "from": "src/App.tsx",
+      "to": "src/workbenches/airesultsReply.tsx",
+      "symbols": [
+        "*"
+      ],
+      "reason": "核实消息打开的回复页是独立整页：收到的人只看这一个问题，不加载工作台外壳和其他页面",
+      "maintainer": "AI成果共享维护者",
+      "removeWhen": "外壳提供不带侧栏的整页入口后，由工作台入口接手并通过核实回归"
+    }
   ]
 }

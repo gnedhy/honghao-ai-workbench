@@ -6,12 +6,12 @@ const BASE='/api/workbenches/airesults';
 export type AirStage='upcoming'|'collecting'|'closed'|'reviewing'|'published';
 export type AirNoticeKind='open'|'nudge'|'remind'|'publish';
 export type AirPeriod={id:string;label:string;year:number;stage:AirStage;opens_at:string;closes_at:string;soon_days:number;closed_tip:string;closing_soon:boolean;
- review_started_at:string|null;published_at:string|null;notify:{open:boolean;remind:boolean;publish:boolean};notify_sent?:{open:string|null;remind:string|null;publish:string|null};
+ review_started_at:string|null;published_at:string|null;locked_at:string|null;/** 已送审，还没按规则确定够人，这时不能公布。 */final_waiting?:boolean;notify:{open:boolean;remind:boolean;publish:boolean};notify_sent?:{open:string|null;remind:string|null;publish:string|null};
  notices?:Record<AirNoticeKind,{title:string;text:string}>;nudges?:{at:string;sent_at:string|null;manual:boolean}[];
  share:{at:string|null;place:string;done:boolean};cases?:number};
 export type AirAttachment={id:string;role:'file'|'proof'|'deck';filename:string;content_type:string;size:number;image:boolean;created_at:string};
-export type AirResult={main_kind:string;sub_kinds:string[];tier:number|null;recommended:boolean;share_order:number|null};
-export type AirSubmission={id:string;period_id:string;code:string|null;owner_user_id:string|null;owner_name:string;owner_department:string;owner_department_path:string;
+export type AirResult={/** 没获奖的原因类别，只有本人的提报里有。 */outcome?:string;main_kind:string;sub_kinds:string[];tier:number|null;recommended:boolean;share_order:number|null};
+export type AirSubmission={id:string;period_id:string;code:string|null;owner_user_id:string|null;owner_name:string;owner_avatar_id?:number|null;owner_department:string;owner_department_path:string;
  name:string;kinds:string[];problem:string;usage:string;effect:string;reuse_scope:string;status:'draft'|'submitted';submitted_at:string|null;created_at:string;updated_at:string;
  attachments:AirAttachment[];missing:string[];result?:(AirResult&Record<string,unknown>)|null};
 export type AirFields=Partial<Pick<AirSubmission,'name'|'kinds'|'problem'|'usage'|'effect'|'reuse_scope'>>;
@@ -23,10 +23,10 @@ export type AirOverview={period:AirPeriod|null;level:number;current:{submitted:n
  library:{total:number;awarded:number;recommended:number;latest_period:string|null;latest_added:number};
  leaderboard:{owner_name:string;department:string;department_path:string;submitted:number;awarded:number}[];center_sizes?:Record<string,number>};
 export type AirMine={period:AirPeriod|null;current:AirSubmission[];past:{period:AirPeriod;items:AirSubmission[]}[]};
-type ApiCase={id:string;code:string;period_id:string;name:string;owner_name:string;owner_avatar_id?:number|null;department:string;department_path:string;reuse_scope:string;main_kind:string;sub_kinds:string[];
+export type ApiCase={id:string;code:string;period_id:string;name:string;owner_name:string;owner_avatar_id?:number|null;department:string;department_path:string;reuse_scope:string;main_kind:string;sub_kinds:string[];
  tier:number|null;recommended:boolean;share_order:number|null;before_text:string;after_text:string;effect_text:string;pictures:{id:string;label:string}[];
  decks:{id:string;filename:string;size:number}[];rank:number|null;score?:number|null;standing?:string;legacy_forms?:string;problem?:string;usage?:string;effect?:string;
- method_text?:string;playbook?:AirPlaybook|null;rubric?:string[];review_comment?:string;review_ask?:string;review_compare?:string;files?:AirAttachment[]};
+ method_text?:string;playbook?:AirPlaybook|null;rubric?:string[];review_comment?:string;review_ask?:string;review_compare?:string;story_edited_at?:string|null;story_edited_by?:string;files?:AirAttachment[]};
 /** 评审结果里随成果保存的整理内容：实现思路、怎么借鉴，以及获奖封面。节点写法见 airesultsPlaybook.ts。 */
 export type AirPlaybook={summary?:string;nodes?:string[];pattern?:string;scenes?:string[][];watch?:string;
  cover?:{icon?:string;pain:string;change:string;fig?:string;unit?:string;note?:string;flow:string[]}};
@@ -36,15 +36,18 @@ export type Case={id:string;code:string;period:string;month:string;rank:number;n
  /** 拟一档／拟二档／拟三档；未获奖时是评审内部状态（如候补）或空。 */ award:string; /** 一档／二档／三档，或评审内部状态。 */ group:string;
  tier:number|null;rec:boolean;shareOrder:number|null;kinds:string[];mainKind:string;forms:string;declared:string;
  before:string;after:string;why:string;method:string;origin:string;usage:string;decision:string;ask:string;compare:string;rubric:string[];
- pics:{label:string;src:string}[];decks:{id:string;filename:string;size:number;src:string}[];files:AirAttachment[];playbook:AirPlaybook|null;awardOrder:number};
+ pics:{label:string;src:string}[];decks:{id:string;filename:string;size:number;src:string}[];files:AirAttachment[];playbook:AirPlaybook|null;awardOrder:number;
+ /** 发布以后谁改过案例介绍，只有评审人拿得到。 */ edited:{at:string;by:string}|null};
 
 export const TIER_NAMES=['','一档','二档','三档'];
 export const KIND_ORDER=['skill','automation','app','knowledge','agent'];
 export const attachmentUrl=(id:string,download=false)=>`${BASE}/attachments/${id}${download?'?download=true':''}`;
 export const monthOf=(period:string)=>`${Number(period.slice(5))}月`;
+/** 带年份的期次名，如「2026 年 12 月期」。 */
+export const fullLabel=(period:AirPeriod)=>`${period.year} 年 ${period.label}`;
 export const periodLabel=(period:string)=>`${Number(period.slice(5))} 月期`;
 
-function toCase(row:ApiCase,index:number,state:AirState):Case{
+export function toCase(row:ApiCase,index:number,state:AirState):Case{
  const tier=row.tier, group=tier?TIER_NAMES[tier]:(row.standing??'');
  return {id:row.id,code:row.code,period:row.period_id,month:monthOf(row.period_id),rank:row.rank??index+1,name:row.name,dept:row.department,deptPath:row.department_path,
   owner:row.owner_name,ownerAvatar:row.owner_avatar_id??null,score:row.score??null,award:tier?'拟'+TIER_NAMES[tier]:(row.standing??''),group,tier,rec:row.recommended,shareOrder:row.share_order,
@@ -52,7 +55,7 @@ function toCase(row:ApiCase,index:number,state:AirState):Case{
   declared:state.reuse_scopes[row.reuse_scope]??'',before:row.before_text,after:row.after_text,why:row.effect_text,method:row.method_text??'',origin:row.problem??'',
   usage:row.usage??'',decision:row.review_comment??'',ask:row.review_ask??'',compare:row.review_compare??'',rubric:row.rubric??[],
   pics:row.pictures.map(picture=>({label:picture.label,src:attachmentUrl(picture.id)})),decks:row.decks.map(deck=>({...deck,src:attachmentUrl(deck.id)})),
-  files:row.files??[],playbook:row.playbook??null,awardOrder:tier?tier*1000+(row.rank??index):99999};
+  files:row.files??[],edited:row.story_edited_at?{at:row.story_edited_at,by:row.story_edited_by??''}:null,playbook:row.playbook??null,awardOrder:tier?tier*1000+(row.rank??index):99999};
 }
 
 /** 整个工作台共用的一份数据；loadAir 之后各页面用 useAir 读取。 */
@@ -82,6 +85,9 @@ const json=(method:string,body?:unknown):RequestInit=>({method,headers:body===un
 /** 写入后刷新整份数据，页面随之更新。 */
 async function write<T>(path:string,init:RequestInit):Promise<T>{const result=await fetchJson<T>(BASE+path,init);await loadAir();return result;}
 export const airGet=<T,>(path:string,signal?:AbortSignal)=>fetchJson<T>(BASE+path,{signal});
+/** 只写不刷新整份数据，给自己管数据的页面用。 */
+/** keepalive：页面关掉时也把请求发完。 */
+export const airSend=<T,>(method:string,path:string,body?:unknown,signal?:AbortSignal,keepalive=false)=>fetchJson<T>(BASE+path,{...json(method,body),signal,keepalive});
 export const airWrite=<T,>(method:string,path:string,body?:unknown)=>write<T>(path,json(method,body));
 
 export const createSubmission=(fields:AirFields)=>write<AirSubmission>('/submissions',json('POST',fields));
@@ -93,6 +99,11 @@ export const removeAttachment=(submission:string,attachment:string)=>write<AirSu
 /** 上传一个附件；不自动刷新，批量上传完由调用方 loadAir 一次。 */
 export const uploadAttachment=(submission:string,role:AirAttachment['role'],file:File)=>
  fetchJson<AirAttachment>(`${BASE}/submissions/${submission}/attachments/${role}?filename=${encodeURIComponent(file.name)}`,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:file});
+/** 同事在核实页补充的材料：选了就传，提交回复时才算数。 */
+export type SentFile={id:string;filename:string;image:boolean;size:number;/** 审核完成后已并入这项成果的材料。 */merged:boolean};
+export const checkFileUrl=(submission:string,file:string,download=false)=>`${BASE}/checks/${submission}/files/${file}${download?'?download=true':''}`;
+export const uploadCheckFile=(submission:string,file:File)=>
+ fetchJson<SentFile>(`${BASE}/checks/${submission}/files?filename=${encodeURIComponent(file.name)}`,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:file});
 export const setRecommended=(id:string,value:boolean)=>write<unknown>(`/cases/${id}/recommended`,json('PUT',{value}));
 export const createPeriod=()=>write<AirPeriod>('/periods',json('POST'));
 export const updatePeriod=(id:string,changes:Record<string,unknown>)=>write<AirPeriod>(`/periods/${id}`,json('PATCH',changes));

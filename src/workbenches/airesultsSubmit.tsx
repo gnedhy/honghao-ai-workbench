@@ -66,8 +66,9 @@ export function FileList({list,onView,onRemove}:{list:UpFile[];onView:(f:UpFile)
 function PastState({m,published}:{m:AirSubmission;published:boolean}){
  if(!published)return <span className="air-status">评审中</span>;
  const tier=m.result?.tier?TIER_NAMES[m.result.tier]:'';
- if(!tier&&!m.result?.recommended)return <span className="air-status">未获奖</span>;
- return <span className="air-tiergroup">{tier?<span className={tierClass(tier)}>{tier}</span>:<span className="air-status">未获奖</span>}{m.result?.recommended&&<span className={tierClass(tier)+' air-recmark'} title="AI小组推荐"><Lightbulb size={14} strokeWidth={1.75} aria-hidden="true"/>推荐</span>}</span>;
+ const missed=<span className="air-status">{m.result?.outcome??'未获奖'}</span>;
+ if(!tier&&!m.result?.recommended)return missed;
+ return <span className="air-tiergroup">{tier?<span className={tierClass(tier)}>{tier}</span>:missed}{m.result?.recommended&&<span className={tierClass(tier)+' air-recmark'} title="AI小组推荐"><Lightbulb size={14} strokeWidth={1.75} aria-hidden="true"/>推荐</span>}</span>;
 }
 
 // 扫码或点提报链接进入时 landing=true：直接打开空白申报表；提交后回到「我的提报」并提示查阅案例库或再提报一项
@@ -164,7 +165,7 @@ export function SubmitPage({landing,onLanded,onCases,onOpenCase}:{landing?:boole
      <span className="air-mine__main"><strong>{m.name||'未命名成果'}</strong>
       <span className="air-mine__meta"><span>{names.length>1&&'另含 '+names.slice(1).join('、')+' · '}{scope&&scope+' · '}附件 <span className="num">{n}</span> 个</span></span>
       <small>{m.code&&<><span className="num">{m.code}</span> · </>}更新于 <span className="num">{shortTime(m.updated_at)}</span></small></span>
-     <span className="air-mine__state"><span className={ok?'air-status air-status--ok':'air-status'}>{ok?'已提交':'草稿'}</span><small>{ok?(open?'截止前可修改':period?.stage==='published'?'已公布':'评审中'):!open?'未提交':m.missing.length?`还差 ${m.missing.length} 项必填`:'填好了，还没提交'}</small></span>
+     <span className="air-mine__state">{ok&&period?.stage==='published'?<PastState m={m} published/>:<span className={ok?'air-status air-status--ok':'air-status'}>{ok?'已提交':'草稿'}</span>}{!(ok&&period?.stage==='published')&&<small>{ok?(open?'截止前可修改':'评审中'):!open?'未提交':m.missing.length?`还差 ${m.missing.length} 项必填`:'填好了，还没提交'}</small>}</span>
      <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
     </button>;})}
    </section>
@@ -182,8 +183,12 @@ export function SubmitPage({landing,onLanded,onCases,onOpenCase}:{landing?:boole
  </div>;
 }
 
-// 我的提报只读预览：沿用案例详情的卡片写法；底部放修改／撤回（草稿为继续填写／删除）。readOnly：截止后或往期，只看不改
-export function MinePreview({m,state,readOnly,published,onClose,onEdit,onWithdraw,onDelete}:{m:AirSubmission;state:AirState;readOnly?:boolean;published?:boolean;onClose:()=>void;onEdit:()=>void;onWithdraw:()=>Promise<void>;onDelete:()=>Promise<void>}){
+// 提报预览：沿用案例详情的卡片写法；底部放修改／撤回（草稿为继续填写／删除）。readOnly：截止后或往期，只看不改。
+// reviewer：评审人在提报管理里看别人的提报，只看不改，标题上方写编号、提报人和部门
+type PreviewProps={m:AirSubmission;state:AirState;onClose:()=>void}&({reviewer:true}|{reviewer?:false;readOnly?:boolean;published?:boolean;onEdit:()=>void;onWithdraw:()=>Promise<void>;onDelete:()=>Promise<void>});
+export function MinePreview(props:PreviewProps){
+ const {m,state,onClose}=props;
+ const own=props.reviewer?null:props, readOnly=!own||own.readOnly;
  const [view,setView]=useState<UpFile|null>(null);
  const [ask,setAsk]=useState<'withdraw'|'delete'|null>(null);
  const [busy,setBusy]=useState(false);
@@ -192,8 +197,8 @@ export function MinePreview({m,state,readOnly,published,onClose,onEdit,onWithdra
  const none=<span className="air-muted">未填写</span>;
  const files=ownFiles(m,'file').map(upOf),proofs=ownFiles(m,'proof').map(upOf);
  const names=kindNames(state,m.kinds);
- const confirm=async()=>{setBusy(true);setError('');try{await (ask==='delete'?onDelete():onWithdraw());setAsk(null);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- return <><Drawer title={m.name||'未命名成果'} label={`我的提报 · ${m.code??'草稿'}`} onClose={onClose} className="air-drawer air-minepeek">
+ const confirm=async()=>{setBusy(true);setError('');try{await (ask==='delete'?own?.onDelete():own?.onWithdraw());setAsk(null);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ return <><Drawer title={m.name||'未命名成果'} label={own?`我的提报 · ${m.code??'草稿'}`:[m.code??'草稿',m.owner_name,m.owner_department].filter(Boolean).join(' · ')} onClose={onClose} className="air-drawer air-minepeek">
   <div className="air-detail air-detail--cards">
    {draft&&m.missing.length>0&&<Notice>还差 <span className="num">{m.missing.length}</span> 项必填：{m.missing.join('、')}</Notice>}
    <section className="air-pcard"><h3>成果概览<span className="air-pcard__tags"><span className={draft?'air-status':'air-status air-status--ok'}>{draft?'草稿':'已提交'}</span></span></h3>
@@ -209,9 +214,9 @@ export function MinePreview({m,state,readOnly,published,onClose,onEdit,onWithdra
    <section className="air-pcard"><h3>佐证材料</h3>{proofs.length?<FileList list={proofs} onView={setView}/>:<p className="air-pcard__text">{none}</p>}</section>
   </div>
   <div className="air-minepeek__foot">
-   <span className="air-muted">{readOnly?(draft?'已截止，草稿没有提交':published?'结果已公布':'评审中，不能再修改'):draft?'草稿仅自己可见':'截止前可修改或撤回'} · 更新于 <span className="num">{shortTime(m.updated_at)}</span></span>
+   <span className="air-muted">{!own?(m.submitted_at&&!draft?<>提交于 <span className="num">{shortTime(m.submitted_at)}</span></>:'草稿，还没有提交'):readOnly?(draft?'已截止，草稿没有提交':own.published?'结果已公布':'评审中，不能再修改'):draft?'草稿仅自己可见':'截止前可修改或撤回'} · 更新于 <span className="num">{shortTime(m.updated_at)}</span></span>
    {!readOnly&&(draft?<button type="button" className="air-danger-text" onClick={()=>{setError('');setAsk('delete');}}>删除草稿</button>:<button type="button" className="air-danger-text" onClick={()=>{setError('');setAsk('withdraw');}}>撤回提报</button>)}
-   {!readOnly&&<button type="button" className="primary-button" onClick={onEdit}><PenLine size={16} strokeWidth={1.75}/>{draft?'继续填写':'修改'}</button>}
+   {own&&!readOnly&&<button type="button" className="primary-button" onClick={own.onEdit}><PenLine size={16} strokeWidth={1.75}/>{draft?'继续填写':'修改'}</button>}
   </div>
  </Drawer>
  {view?.src&&<ImagePreview src={view.src} alt={view.name} onClose={()=>setView(null)}/>}

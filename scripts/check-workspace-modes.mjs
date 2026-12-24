@@ -25,6 +25,18 @@ try{
    await detail.getByRole('heading',{name:'Documents'}).waitFor();
    assert.equal(await detail.getByRole('switch').count(),0);
    await detail.getByRole('button',{name:'关闭详情',exact:true}).click();
+   // 有 MCP 权限的员工：只列出授权的服务，详情和管理员一样，重新测试只测这一个服务。
+   await page.getByRole('tab',{name:'MCP',exact:true}).click();
+   const service=page.locator('.plugin-connections .skills-row');await service.first().waitFor();
+   assert.deepEqual(await service.locator('strong').allTextContents(),['CRM']);
+   await service.click();
+   const connection=page.getByRole('dialog',{name:'CRM 连接详情',exact:true});
+   await connection.getByText('crm_query',{exact:true}).waitFor();
+   for(const text of ['运行正常','上次检测','连接测试','工具检测'])assert.ok((await connection.innerText()).includes(text),text);
+   const retest=page.waitForResponse(r=>r.url().includes('/api/mcp-connections?')&&r.url().includes('refresh=true'));
+   await connection.getByRole('button',{name:'重新测试',exact:true}).click();
+   assert.deepEqual((await (await retest).json()).map(row=>row.name),['CRM']);
+   await connection.getByRole('button',{name:'关闭详情',exact:true}).click();await connection.waitFor({state:'hidden'});
    const add=page.getByLabel('添加文件',{exact:true}),menu=page.locator('.workspace-file-menu>div');
    await nav();await page.getByRole('tab',{name:'工作',exact:true}).click();
    const draft=page.getByRole('textbox',{name:'输入工作要求',exact:true});
@@ -59,8 +71,8 @@ try{
    await page.getByText('我先确认报告格式，再整理计划。',{exact:true}).waitFor();
    assert.equal(await page.getByText('模型未提供可展示的思考摘要。',{exact:true}).count(),0);
    await page.screenshot({path:`${output}/${width}-native-plan-question.png`});
-   await page.getByRole('button',{name:'1 表格',exact:false}).click();
    await page.getByRole('group',{name:'需要多详细？',exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:/^表格/}).getAttribute('aria-pressed'),'true');
    const custom=page.getByRole('textbox',{name:'内容深度：补充回答'});
    await custom.fill('详细核对后附一句结论');
    await page.getByRole('button',{name:'收起问题',exact:true}).click();
@@ -69,11 +81,15 @@ try{
    assert.equal(await custom.inputValue(),'详细核对后附一句结论');
    await page.setViewportSize({width,height:560});
    assert.ok(await page.locator('.execution-questions').evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}));
-   assert.ok(await page.getByRole('button',{name:'发送',exact:true}).isVisible());
+   assert.ok(await page.getByRole('button',{name:'确认并继续',exact:true}).isVisible());
    await page.setViewportSize({width,height:900});
    await page.screenshot({path:`${output}/${width}-plan-question-step2.png`});
    await custom.press('Enter');
-   const confirm=page.getByRole('button',{name:'确认计划并执行',exact:true});await confirm.waitFor();
+   const confirm=page.getByRole('button',{name:'确认并执行',exact:true});await confirm.waitFor();
+   assert.equal(await page.getByRole('button',{name:'验收此结果',exact:true}).count(),0);
+   await page.getByRole('button',{name:'继续完善计划',exact:true}).click();
+   assert.equal(await page.locator('.conversation-composer').count(),1);
+   await page.getByRole('button',{name:'计划待确认 · 查看并执行',exact:true}).click();
    const executeSubmit=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/submissions'));
    await confirm.click();assert.equal((await (await executeSubmit).json()).message.execution_mode,'default');
    await page.waitForFunction(()=>!document.querySelector('.composer button[aria-label="停止执行"]'));
@@ -81,12 +97,12 @@ try{
    await add.click();await menu.getByRole('button',{name:'目标模式',exact:false}).click();
    await page.getByRole('textbox',{name:'输入工作要求',exact:true}).fill('H06_GOAL LONG');
    await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
-   await page.getByText('目标：进行中',{exact:true}).waitFor();
+   await page.getByText('目标 · 进行中',{exact:true}).waitFor();
    await page.getByRole('button',{name:'停止执行',exact:true}).click();
-   await page.getByRole('button',{name:'继续目标',exact:true}).waitFor();
+   await page.getByRole('button',{name:/ · 继续目标$/}).waitFor();
    await page.screenshot({path:`${output}/${width}-native-goal-paused.png`});
-   await page.getByRole('button',{name:'继续目标',exact:true}).click();
-   await page.getByText('目标：已完成',{exact:true}).waitFor({timeout:20000});
+   await page.getByRole('button',{name:/ · 继续目标$/}).click();
+   await page.getByText('目标 · 已完成',{exact:true}).waitFor({timeout:20000});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 
    assert.deepEqual(errors,[]);

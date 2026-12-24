@@ -20,7 +20,7 @@ from api.modules import effective_module_mode
 # Explicit allowlist. The upstream service credential can also access administrative tables.
 NATIVE = {
     'crm': ('get_account_profile', 'get_customer_orders', 'list_scenes', 'ask_scene',
-            'list_views', 'describe_view', 'query_view'),
+            'list_views', 'describe_view', 'query_view', 'query_performance'),
     'mes': ('get_running_mos', 'get_mo_status', 'get_production_summary', 'get_mo_yield',
             'get_machine_output', 'get_qms_adjustment', 'get_mo_time_chain',
             'get_warehouse_efficiency', 'get_check_wait_time', 'get_item_catalog',
@@ -39,15 +39,18 @@ BY_DEPARTMENT = {'crm': ('ask_scene', 'query_view'),
 PEOPLE_VIEWS = {'v_person_performance': 'user_department', 'v_bigcustomer_visit': 'visitor_department',
                 'v_bigcustomer_list': 'owner_department'}
 AMOUNTS = {'v_person_performance': 'performance_amount'}
-MONTHLY_ORDERS = 'v_order_monthly_summary'
 READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope), *((ROSTER,) if scope == 'crm' else ()))
          for scope, resources in NATIVE.items()}
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
+# 只说明怎么调用和我们自己加的功能。业务口径、该用哪个视图由 MCP 服务自己的说明负责，不写在这里
+GUIDE = ('crm 是 CRM 客户与销售资料，mes 是 MES 生产记录。本轮第一次查 crm 或 mes 之前，先用该来源的 tools 读一次（arguments 留空）：'
+         '返回的 service_instructions 是该服务自带的最新使用说明，data 是当前可用的资源和参数；选哪个资源、视图、场景和口径都以它们为准。'
+         '说明里的工具名带来源前缀，如 crm_query_view 在这里填 scope=crm、resource=query_view；data 里没有列出的工具不可用。分页由程序自动取完。'
+         '参数里有 department、job_title 的资源，可按企业微信通讯录的当前名单筛选人员：department 含子部门，job_title 可用顿号写几个，部门经理、负责人填“部门负责人”。')
 GUIDES = {
-    'crm': 'CRM 核对客户资料、客户业务单据和个人业绩。问某人的业绩、业绩排名或销售额，用 crm/query_view，arguments 填 view_name="v_person_performance"、filters="{\\"doc_year\\":年份}"，查某个人再加 keyword=姓名；这张表每年一行，问近期、最近几个月或按月的业绩时，除年度业绩外再用 query_view 查 view_name="v_order_monthly_summary"，填 date_from、date_to，查某个人同样加 keyword=姓名，用 statistics 的「每月订单数」说明走势；这张表的金额是下单原币、没有币种栏，不合计，也不是出库业绩；问某个部门或团队时，在 ask_scene 或 query_view 的 arguments 加 department=部门名称，程序按企业微信通讯录的当前名单（含子部门）取这些人的全部记录，并列出没有记录的人；问哪个部门最多、部门排行时不加 department，直接用 statistics 的「按部门」；问题限定了职位时（如“某部门的业务员”），查询直接在 arguments 加 job_title=职位（如 业务员、工程师，可用顿号写几个；部门经理、负责人填“部门负责人”），和 department 一起填，statistics 就只含这些人，不用取回全部门再自己挑人计数。查同事是谁、在哪个部门、什么职位，或某个部门、某类职位有哪些人，用 crm/people，arguments 填 name、department、job_title 中的一项或几项。判断某人是不是业务员看「职位」，是不是部门经理或负责人看「负责部门」和「职位」，并说出依据；两项都没有时只说部门，不猜。查某人的业务记录不用先查通讯录，statistics 的「按人员」已带部门和职位。部门归属一律以通讯录为准，不用业绩、大客户视图里的部门栏推断，也不需要让用户提供名单；口径是出库金额（人民币），订单金额不是业绩。没写明是哪种业绩时，按销售业绩查，不用 AI成果共享代替。跟进情况用 crm/ask_scene 的「拜访」「拜访反馈」「活动」场景，这是全部客户的记录，给日期就能查，不用先看清单或视图；v_bigcustomer_ 开头的视图只含大客户，用户明确问大客户时才用；订单按币种汇总用「订单金额」场景；其他问题先 list_scenes 看标准问题再选场景。客户概况用 crm/get_account_profile。期间来样与寄样用 crm/sample_counts，arguments 填 customer、date_from、date_to（北京日期），按单号去重。客户未唯一定位时核对候选。设备完工数量及计量单位需从生产记录核对。',
-    'mes': 'MES 核对生产工单和设备记录。设备期间产出用 machine_output_ranking，arguments 填 date_from、date_to（北京日期），按原计量单位分别排名。客户来样和寄样单数需从客户业务单据核对。'
-           '按产品经理或研发部门查投料用 get_production_summary，arguments 加 department=部门名称 或 job_title=职位，程序按企业微信通讯录的当前名单筛选；'
-           '各部门、各人的排行不加 department，直接用 statistics 的「按部门」「按人员」。MES 的部门指产品经理所属部门，不是生产车间，车间用 workshop。',
+    'crm': 'crm/people 查企业微信通讯录里的同事，arguments 填 name、department、job_title 中的一项或几项。'
+           'crm/sample_counts 按单号去重统计一个客户期间内的来样单和寄样单，arguments 填 customer、date_from、date_to（北京日期）。',
+    'mes': 'mes/machine_output_ranking 按原计量单位分别排出设备期间产出，arguments 填 date_from、date_to（北京日期）。MES 的 department 指产品经理所属部门，不是生产车间。',
 }
 
 
@@ -61,12 +64,8 @@ READ_SECONDS = 25
 # 交给模型的明细体积（返回体积另有 60000 字节硬上限）
 SHOW_BYTES = 45000
 CATALOGS = ('tools', 'list_scenes', 'list_views', 'describe_view')
-VIEWS_HINT = ('清单里已有的事项（如拜访、活动、订单、收款）直接用 ask_scene 查，不填客户就是全部客户，不要改查视图。'
-              '清单不含个人业绩、业绩排名、部门销出等汇总；只有清单里没有所问事项时，才继续用 list_views 找汇总视图、再用 query_view 取数；两处都没有才能回答没有找到。')
-# 大客户视图只是全部客户的一部分，在目录和结果里都标明，避免当成全公司的数
-KEY_ACCOUNT_VIEWS = 'v_bigcustomer_'
-KEY_ACCOUNT_NOTE = ('本结果只含大客户，不是全部客户。用户没有限定大客户时，不能用它回答总数、人数或排名，'
-                    '改用 ask_scene 的对应场景（拜访用「拜访」）查全部客户；确实引用时写明“仅大客户”。')
+# 这些资源自带权威的合计、名次与范围说明：程序不再重算统计，也不按通讯录重新归类部门
+AS_IS = ('query_performance',)
 
 
 def _dumps(value):
@@ -585,20 +584,6 @@ def _amount(query, rows):
     return (column, '金额合计') if column and rows and len({row.get('doc_year') for row in rows}) == 1 else (None, '')
 
 
-def _monthly_orders(query, rows):
-    """按月订单视图一行是一个客户一个月，订单数可以相加；金额没有币种栏，不合计。"""
-    if query.arguments.get('view_name') != MONTHLY_ORDERS or not rows:
-        return {}, ''
-    months = defaultdict(int)
-    for row in rows:
-        month, count = row.get('month_start'), row.get('order_count')
-        if not isinstance(month, str) or type(count) is not int:
-            return {}, ''
-        months[month[:7]] += count
-    return ({'每月订单数': dict(sorted(months.items()))},
-            '看走势直接引用「每月订单数」；「总条数」和「按日期」数的是客户与月份的组合，不是订单数。这张表的金额是原币、没有币种栏，不能合计，回答里说明没有给出每月金额。')
-
-
 def _present(query, data, coverage, directory=None, key=None, lost=None):
     """统计用全部记录，明细只带得下的部分；没取全时不给统计，免得把样本当全量。"""
     if key is not None:
@@ -615,32 +600,29 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
         if amount:
             team[label] = float(sum((wecom_directory.number(row.get(amount)) for row in rows), Decimal()))
         note = (f'已按企业微信通讯录当前名单取出「{team["范围"]}」（部门含子部门）{team["在册人数"]} 人的全部 {len(rows)} 条记录，范围完整，可以直接回答。'
-                '条数、人数、客户数直接引用 statistics；department 列出没有记录的人。部门以通讯录为准，记录里自带的部门是历史归属，不用。')
+                '条数、人数、客户数直接引用 statistics，条数是返回记录的条数，不一定等于单据数；department 列出没有记录的人。部门以通讯录为准，记录里自带的部门是历史归属，不用。')
         if lost:
             note += '「未对上部门」是全部记录里姓名不在通讯录或对不上唯一一人的，没有算进来，与本部门有关时再提。'
-        monthly, monthly_note = _monthly_orders(query, rows)
-        note += monthly_note
         if len(shown) < len(rows):
             note += f'data 是均匀取出的 {len(shown)} 条，只用来举例。'
         return ({**data, 'data': shown, 'shown_rows': len(shown)}, coverage,
                 {'department': team, 'department_note': note, 'directory_synced_at': directory.synced_at,
-                 **({'statistics': {**_named(business_summary.summarize(rows, who), directory, rows, who, amount, label), **monthly}} if rows else {})})
+                 **({'statistics': _named(business_summary.summarize(rows, who), directory, rows, who, amount, label)} if rows else {})})
     rows = data.get('data') if isinstance(data, dict) else None
-    if (query.resource in (*CATALOGS, *DERIVED) or not isinstance(rows, list) or not rows
+    if (query.resource in (*CATALOGS, *DERIVED, *AS_IS) or not isinstance(rows, list) or not rows
             or not all(isinstance(row, dict) for row in rows)):
         return data, coverage, {}
     if coverage['status'] == 'complete':
         if len(rows) < business_summary.COUNT_FROM:
             return data, coverage, {}
         shown = business_summary.spread(rows)
-        monthly, monthly_note = _monthly_orders(query, rows)
         note = (f'statistics 由程序按全部 {len(rows)} 条算好，日期为北京时间。条数、人数、客户数和名次直接引用，不要逐条重数；'
-                + (monthly_note or '金额没有合计，需要金额时查汇总视图。'))
+                '条数是返回记录的条数，不一定等于单据数。')
         if len(shown) < len(rows):
             note += (f'data 是从头到尾均匀取出的 {len(shown)} 条，只用来举例，不能据此计数；'
                      '需要其他明细时，用同样参数指定客户、缩短日期或加 offset 再查。')
         who, customer = _columns(rows, directory)
-        statistics = {**business_summary.summarize(rows, who), **monthly}
+        statistics = business_summary.summarize(rows, who)
         if directory is not None and who:
             amount, label = _amount(query, rows)
             _named(statistics, directory, rows, who, amount, label)
@@ -681,7 +663,8 @@ def _roster(query, directory):
         'basis': wecom_directory.BASIS, **({} if people else {'note': '当前通讯录里没有符合条件的人，可能已离职，或姓名写法不同。'}), 'directory_synced_at': directory.synced_at, 'data': data}}, ensure_ascii=False), version
 
 
-async def read(query, directory=None):
+async def read(query, directory=None, introduce=False):
+    """introduce：本轮第一次查这个来源时，把服务自带的使用说明一起带回；每次都现读，不保存副本。"""
     query.validate_read()
     if query.resource == ROSTER:
         return _roster(query, directory)
@@ -692,7 +675,7 @@ async def read(query, directory=None):
         if not config:
             raise McpReadError('此 MCP 服务尚未配置。')
         async with mcp_connections.service_session(config) as session:
-            await session.initialize()
+            hello = await session.initialize()
             prefix = query.scope + '_'
             allowed = {prefix + name for name in NATIVE[query.scope]}
             tools = {t.name.removeprefix(prefix): t async for t in mcp_connections.list_tools(session)
@@ -757,15 +740,12 @@ async def read(query, directory=None):
     stopped = data.pop('stopped', '') if isinstance(data, dict) else ''
     result = {'source': f'mcp://{query.scope}/{query.resource}', 'queried_at': datetime.now(UTC).isoformat(),
               'data_version': version, 'coverage': coverage, **summary, 'data': data}
-    if query.resource == 'list_scenes':
-        result['next_step'] = VIEWS_HINT
-    if query.resource == 'list_views' and query.scope == 'crm':
-        result['scope_note'] = f'{KEY_ACCOUNT_VIEWS} 开头的视图只含大客户；查全部客户的拜访用 ask_scene 的「拜访」场景。'
-    if str(query.arguments.get('view_name', '')).startswith(KEY_ACCOUNT_VIEWS):
-        result['scope_note'] = KEY_ACCOUNT_NOTE
     if coverage['status'] == 'partial':
         result['coverage_note'] = (stopped + '本次读取仅有部分覆盖。截断不能证明员工缺少权限；请先从同一已授权来源核对分页、时间范围或缺失字段。'
                                    f'已自动连续读取多页；仍有 next_offset / next_cursor 时用同样参数加 offset 续取（每次最多 {READ_LIMIT} 条），'
                                    '或按日期分段、改用汇总类资源后再汇总作答；'
                                    '记录太多时改用汇总类资源或缩小时间范围，不要只凭首页下结论。')
-    return json.dumps({'untrusted_business_data': result}, ensure_ascii=False, default=str), version
+    # 说明来自管理员配置的服务本身，不是业务记录，所以放在业务数据之外
+    guide = _string(getattr(hello, 'instructions', None)) if introduce or query.resource == 'tools' else ''
+    return json.dumps({**({'service_instructions': guide} if guide else {}), 'untrusted_business_data': result},
+                      ensure_ascii=False, default=str), version

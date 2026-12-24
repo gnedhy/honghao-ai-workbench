@@ -54,11 +54,12 @@
     "overview",
     "cases",
     "submit",
-    "manage"
+    "manage",
+    "review"
    ],
    "owner": "AI成果共享（提报、期次、案例库）维护者",
-   "permissions": "api/airesults.py 按 airesults 授权范围分级：查看为提报人，编辑为评审人，管理为管理员，系统管理员视同管理员；新成员默认提报人。提报人只能读写自己的提报，提报管理、导出和推荐要评审人，建期次、改期次、发布和安排共享会要管理员。侧栏对提报人不显示「提报管理」，接口仍各自检查",
-   "data": "airesults_ 前缀的期次、提报、附件、评审结果、催报记录表；附件在数据目录 ai-results/ 下，随快照备份。评审结果目前由整期导入写入，案例库只读已有结果",
+   "permissions": "api/airesults.py 按 airesults 授权范围分级：查看为提报人，编辑为评审人，管理为管理员，系统管理员视同管理员；新成员默认提报人。提报人只能读写自己的提报，提报管理、成果评审、改案例介绍（发布后也能改）、导出和推荐要评审人，调整本期评审人、定奖、锁定和解锁、建期次、改期次、发布和安排共享会要管理员。终审页只有这次送审的收件人能打开。侧栏对提报人不显示「提报管理」「成果评审」，接口仍各自检查",
+   "data": "airesults_ 前缀的期次、提报、附件、评审结果、催报记录表；附件在数据目录 ai-results/ 下，随快照备份。AI 初审、选定的评审稿、定奖和案例介绍存在 airesults_reviews，每位评审人的记录存在 airesults_review_records，发给同事的核实存在 airesults_review_checks，同事的回复和补充材料存在 airesults_check_replies、airesults_check_files，本期评审人存在 airesults_period_reviewers，默认终审人存在 airesults_final_reviewers，送审收件人、确定和点评存在 airesults_final_reviews，发布时才写成评审结果；评分规则存在 airesults_review_rules，由管理员放入数据库，不在代码里。早期期次的结果由整期导入写入",
    "lifecycle": "申报表的草稿只在当前页面里，存草稿或提交时才写入；提交后截止前可改、可撤回，撤回保留编号。期次阶段由开放、截止时间和开始评审、发布动作决定，发布后进入案例库且不能撤回。airesultsData 每次写入后重新读取整份数据",
    "exits": "申报表有未保存内容时点取消会先确认；保存、上传、提交进行中按钮停用。离开页面不保留未保存的填写，已存的草稿留在「我的提报」。过期操作由接口返回 409 并说明原因",
    "compatibility": "默认 off，由系统管理员在设置里启用；启用前接口返回 404、界面不出现。提报链接 /?go=ai-results-submit 直接落在申报表，不在征集期时显示本期状态。11 月及以前的成果按整期导入，原 7 种形态对应到现在的 5 类",
@@ -80,6 +81,7 @@
    "apiTests": [
     "tests/test_airesults.py::test_submission_lifecycle",
     "tests/test_airesults.py::test_import_publishes_case_library",
+    "tests/test_airesults_review.py::test_review_from_first_pass_to_publish",
     "tests/test_airesults_ui.py::test_browser_airesults_submission"
    ],
    "browserTests": [

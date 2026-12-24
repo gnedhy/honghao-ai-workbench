@@ -14,12 +14,12 @@ def page(rows, **meta):
     return {'data': rows, 'row_count': len(rows), 'truncated': False, 'error': None, **meta}
 
 
-def bind(monkeypatch, scope, schemas, handle):
+def bind(monkeypatch, scope, schemas, handle, instructions=None):
     calls = []
 
     class Session:
         async def initialize(self):
-            pass
+            return SimpleNamespace(instructions=instructions)
 
         async def call_tool(self, name, args):
             resource = name.removeprefix(scope + '_')
@@ -329,37 +329,39 @@ def test_partial_rows_trimmed_to_size_keep_a_usable_next_offset(monkeypatch):
     assert result['coverage']['has_more'] and result['coverage']['row_count'] == len(kept)
 
 
-def test_performance_questions_are_pointed_to_the_performance_view(monkeypatch):
-    bind(monkeypatch, 'crm', {'list_scenes': ()}, lambda *_: page([{'场景': '拜访'}]))
-    assert 'list_views' in read('crm', 'list_scenes')['next_step']
-    assert 'v_person_performance' in mcp.GUIDES['crm'] and '{\\"doc_year\\":' in mcp.GUIDES['crm']
-    assert 'v_order_monthly_summary' in mcp.GUIDES['crm'] and '不是出库业绩' in mcp.GUIDES['crm']
-    assert '和 department 一起填' in mcp.GUIDES['crm']
+def test_service_instructions_are_read_live_and_kept_apart_from_records(monkeypatch):
+    def raw(resource, introduce=False, **args):
+        return json.loads(asyncio.run(mcp.read(mcp.McpQuery(scope='crm', resource=resource, arguments=args), None, introduce))[0])
+    schemas = {'list_views': (), 'query_view': ('view_name', 'limit')}
+    bind(monkeypatch, 'crm', schemas, lambda *_: page([{'x': 1}]), '第一版说明')
+    assert raw('tools')['service_instructions'] == '第一版说明' == raw('list_views', True)['service_instructions']
+    assert 'service_instructions' not in raw('list_views') and '第一版说明' not in json.dumps(raw('tools')['untrusted_business_data'], ensure_ascii=False)
+    bind(monkeypatch, 'crm', schemas, lambda *_: page([{'x': 1}]), '更新后的说明')
+    assert raw('tools')['service_instructions'] == '更新后的说明'
+    bind(monkeypatch, 'crm', schemas, lambda *_: page([{'x': 1}]))
+    assert set(raw('tools')) == {'untrusted_business_data'}, '服务没有写说明时照常查询'
 
 
-def test_monthly_orders_are_added_up_but_amounts_are_not(monkeypatch):
-    rows = [{'month_start': f'2026-{month:02d}-01', 'customer_name': f'合成客户{n}', 'sales_owner': '合成业务员', 'order_count': n, 'order_amount': 100.5}
-            for month in (12, 11) for n in range(1, 9)]
-    bind(monkeypatch, 'crm', {'query_view': ('view_name', 'limit', 'offset')}, lambda *_: page(rows, total_count=len(rows)))
-    found = read('crm', 'query_view', view_name='v_order_monthly_summary')
-    assert found['statistics']['每月订单数'] == {'2026-11': 36, '2026-12': 36} and found['statistics']['总条数'] == 16
-    assert '不是订单数' in found['statistics_note'] and '没有币种栏' in found['statistics_note']
-    assert '804' not in json.dumps(found['statistics'])
-    assert '每月订单数' not in read('crm', 'query_view', view_name='v_order_detail')['statistics']
-    rows[0]['order_count'] = None
-    found = read('crm', 'query_view', view_name='v_order_monthly_summary')
-    assert '每月订单数' not in found['statistics'] and found['statistics']['总条数'] == 16, '有一行缺数时不给合计，其余照常'
+def test_our_own_guides_do_not_choose_views_scenes_or_metrics(monkeypatch):
+    text = mcp.GUIDE + ''.join(mcp.GUIDES.values())
+    assert not [word for word in ('v_', '业绩', '订单', '拜访', '大客户', '出库') if word in text]
+    bind(monkeypatch, 'crm', {'list_scenes': (), 'list_views': (), 'query_view': ('view_name', 'limit')},
+         lambda *_: page([{'month_start': '2026-12-01', 'order_count': 2, 'sales_owner': '合成业务员'}] * 12))
+    for resource, args in (('list_scenes', {}), ('list_views', {}), ('query_view', {'view_name': 'v_bigcustomer_visit'}),
+                           ('query_view', {'view_name': 'v_order_monthly_summary'})):
+        found = read('crm', resource, **args)
+        assert not {'next_step', 'scope_note'} & found.keys() and '每月订单数' not in found.get('statistics', {})
 
 
-def test_key_account_views_are_never_presented_as_all_customers(monkeypatch):
-    rows = [{'customer_name': f'大客户{i}', 'visitor_name': '合成业务员'} for i in range(17)]
-    bind(monkeypatch, 'crm', {'list_scenes': (), 'list_views': (), 'describe_view': ('view_name',), 'query_view': ('view_name', 'limit')},
-         lambda *_: page(rows))
-    for resource in ('query_view', 'describe_view'):
-        note = read('crm', resource, view_name='v_bigcustomer_visit')['scope_note']
-        assert '只含大客户' in note and 'ask_scene' in note
-    assert 'scope_note' not in read('crm', 'query_view', view_name='v_person_performance')
-    assert '只含大客户' in read('crm', 'list_views')['scope_note']
-    # 清单里有的事项不能再被引去查视图
-    assert '拜访' in read('crm', 'list_scenes')['next_step'] and '不要改查视图' in mcp.VIEWS_HINT
-    assert '明确问大客户时才用' in mcp.GUIDES['crm']
+def test_query_performance_is_whitelisted_and_returned_as_is(monkeypatch):
+    rows = [{'姓名': f'员工{i}', '出库金额': float(i + 1)} for i in range(30)]
+    calls = bind(monkeypatch, 'crm', {'query_performance': ('date_from', 'date_to', 'limit', 'offset')},
+                 lambda *_: page(rows, total_count=30))
+    monkeypatch.setattr(mcp.business_summary, 'COUNT_FROM', 20)
+    result = read('crm', 'query_performance', date_from='2026-12-01', date_to='2026-12-22')
+    assert [name for name, _ in calls] == ['query_performance']
+    assert 'query_performance' in mcp.NATIVE['crm'] and mcp.AS_IS == ('query_performance',)
+    assert 'statistics' not in result and 'department' not in result, '自带权威统计的工具原样返回，不按通讯录重算'
+    assert result['data']['data'] == rows
+
+

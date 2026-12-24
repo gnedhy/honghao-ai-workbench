@@ -6,7 +6,7 @@ import { UserAvatar } from "./UserAvatar";
 import {aiScopes,mcpScopes} from '../moduleAccess';
 import {PersonalizationSettingsPanel} from '../personalization/Personalization';
 import {AIConfigSettings} from './AIConfigSettings';
-import type {ChangelogEntry} from './Changelog';
+import type {ChangelogAuthor,ChangelogEntry} from './Changelog';
 import { sectionNavigation, workbenchSettings, workbenchLabels } from "../workbenchRegistry";
 import {EmptyState, PageState, WorkbenchLoading} from "./WorkbenchLayout";
 import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMenus";
@@ -62,8 +62,9 @@ import {ConversationManagement,type ConversationManagementProps} from '../chat/C
 type SettingsTab = "general" | "ai-config" | "personalization" | "accounts" | "audit" | "about" | "conversations";
 export type UiFontSize = 1 | 2 | 3 | 4 | 5;
 
-function PluginBranch({label, row, children}: {label: string; row: (trigger: ReactNode) => ReactNode; children: ReactNode}) {
-  const [open, setOpen] = useState(false);
+function PluginBranch({label, row, children, open: controlled, onOpen}: {label: string; row: (trigger: ReactNode) => ReactNode; children: ReactNode; open?: boolean; onOpen?: (open: boolean) => void}) {
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own, setOpen = onOpen ?? setOwn;
   const id = useId();
   const {contentRef, height} = useMeasuredContent();
   const trigger = <button type="button" className="plugin-disclosure" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
@@ -447,11 +448,11 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
     let active = true;
     setLogError(false);
     void import('./Changelog')
-      .then(async ({default: View,changelogUrl}) => {
+      .then(async ({default: View,changelogUrl,authorIds}) => {
         const entries = await fetchJson<ChangelogEntry[]>(changelogUrl);
         if (active) setReleased([...entries].sort((a, b) => b.date.localeCompare(a.date))[0]?.date.slice(0, 10) ?? null);
-        const ids = [...new Set(entries.map(entry => entry.by).filter(Boolean))];
-        const authors = ids.length ? await fetchJson<Record<string,string>>(`/api/changelog/authors?ids=${ids.join(',')}`).catch(() => ({})) : {};
+        const ids = authorIds(entries);
+        const authors = ids.length ? await fetchJson<Record<string,ChangelogAuthor>>(`/api/changelog/authors?avatars=1&ids=${ids.join(',')}`).catch(() => ({})) : {};
         return <View entries={entries} authors={authors}/>;
       })
       .then(content => {if (active) setChangelog(content);})
@@ -610,6 +611,14 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
           onPause(checked ? [...paused,id].sort() : paused.filter(key=>key!==id));
         }}/></div></div>;
   };
+  // 上级开关带着下级一起开关，并展开或收起，让管理员看到改了哪些
+  const [branches, setBranches] = useState<Partial<Record<AccessScope, boolean>>>({});
+  const branchProps = (scope: AccessScope) => ({ open: !!branches[scope], onOpen: (open: boolean) => setBranches(current => ({ ...current, [scope]: open })) });
+  const cascade = (scope: 'plugins' | 'mcp', on: boolean) => {
+    const below = (scope === 'plugins' ? ['skills', 'mcp', ...mcpScopes] as const : mcpScopes).filter(item => aiRow(item));
+    for (const item of [scope, ...below]) if (on !== !!scopeLevels[item]) onScopeLevelChange(item, on ? 2 : null);
+    setBranches(current => ({ ...current, [scope]: on, ...(scope === 'plugins' && { mcp: on }) }));
+  };
   const aiRow = (scope:'chat'|keyof typeof aiScopes, children?: ReactNode, name?: string, partial?: string) => {
     const label = name ?? (scope === 'chat' ? '聊天' : aiScopes[scope]);
     const service = scope === 'crm' || scope === 'mes';
@@ -620,9 +629,9 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     const status = runtime.moduleRegistryState !== 'ready' ? '模块状态待确认' : !running ? '模块未启用' : scope !== 'chat' && !aiEnabled ? '需先授权聊天' : parent && !scopeLevels[parent] ? '随上级停用' : '';
     if (runtime.moduleRegistryState === 'ready' && !running && !checked) return null;
     const control = <Switch aria-label={label+'使用权'} aria-checked={checked}
-      onClick={()=>scope==='chat'?onAiChange(!checked):onScopeLevelChange(scope,checked?null:2)}/>;
+      onClick={()=>scope==='chat'?onAiChange(!checked):scope==='plugins'||scope==='mcp'?cascade(scope,!checked):onScopeLevelChange(scope,checked?null:2)}/>;
     const note = (status || (checked && partial)) && <small>{status || partial}</small>;
-    return children ? <PluginBranch label={label} row={trigger => <div className="permission-toggle-row"><span>{trigger}{note}</span>{control}</div>}>{children}</PluginBranch>
+    return children ? <PluginBranch label={label} {...branchProps(scope as AccessScope)} row={trigger => <div className="permission-toggle-row"><span>{trigger}{note}</span>{control}</div>}>{children}</PluginBranch>
       : <label key={scope} className="permission-toggle-row"><span>{label}{note}</span>{control}</label>;
   };
   const workbenchIds = (['airesults', 'workmanagement'] as const).filter(id => workbenchRow(id));
@@ -641,8 +650,8 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
   const libraryAllOn = libraryIds.length > 0 && libraryIds.every(libraryOnOf);
   const libraryOn = libraryIds.filter(libraryOnOf).length;
   const libraryChangeable = libraryIds.filter(scope => !(scope === 'knowledge' && isSystemAdmin));
-  const libraryRow = libraryIds.length > 0 && <PluginBranch key="library" label="资料库" row={trigger => <div className="permission-toggle-row"><span>{trigger}{libraryOn > 0 && !libraryAllOn && <small>{libraryOn} / {libraryIds.length} 项已授权</small>}</span>
-      {libraryChangeable.length > 0 && <Switch aria-label="资料库使用权" aria-checked={libraryAllOn} onClick={() => libraryChangeable.forEach(scope => libraryAllOn ? onScopeLevelChange(scope, null) : !scopeLevels[scope] && onScopeLevelChange(scope, 2))}/>}</div>}>
+  const libraryRow = libraryIds.length > 0 && <PluginBranch key="library" label="资料库" {...branchProps("library")} row={trigger => <div className="permission-toggle-row"><span>{trigger}{libraryOn > 0 && !libraryAllOn && <small>{libraryOn} / {libraryIds.length} 项已授权</small>}</span>
+      {libraryChangeable.length > 0 && <Switch aria-label="资料库使用权" aria-checked={libraryAllOn} onClick={() => { branchProps("library").onOpen(!libraryAllOn); libraryChangeable.forEach(scope => libraryAllOn ? onScopeLevelChange(scope, null) : !scopeLevels[scope] && onScopeLevelChange(scope, 2)); }}/>}</div>}>
       {fileRow}{knowledgeRow}
     </PluginBranch>;
   const moduleRows = [aiRow('chat'), aiRow('tasks'), libraryRow, aiRow('plugins', <>

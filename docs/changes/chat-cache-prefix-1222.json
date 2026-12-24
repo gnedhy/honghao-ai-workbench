@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "提高聊天的模型端缓存命中：按 DeepSeek 要求把之前每一步的思考原文传回模型；新会话在隔离环境里使用同一个固定路径，记忆说明和项目指令不再因会话不同而变化。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "不改变账号和数据授权。外层隔离仍只挂载本人目录；各会话的配置和工作目录仍相互分开，只有会话记录放在本人各会话共用的目录，供原生记忆整理读取。",
+  "data": "不改数据库结构。新会话的原生记录写入本人目录下的 home/sessions。",
+  "lifecycle": "只有新会话使用固定路径；旧会话按原路径继续。",
+  "exits": "沿用现有停止、失败和删除流程。",
+  "compatibility": "无迁移；旧会话可以续聊、重新生成和分支。",
+  "recovery": "两项分开提交，可以分别回滚；回滚后新会话的记录仍在本人目录内，可继续读取。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers",
+      "tests/test_prompt_cache.py::test_follow_up_extends_the_previous_request",
+      "tests/test_prompt_cache.py::test_new_conversations_share_one_path_and_earlier_ones_keep_theirs",
+      "tests/test_prompt_cache.py::test_shared_path_keeps_conversations_and_accounts_apart"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

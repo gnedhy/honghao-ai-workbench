@@ -368,7 +368,7 @@ def test_personal_ai_grants_leave_other_accounts_and_admin_controls_intact(tmp_p
         del grants["mes"]
         assert client.patch(target, json={"scope_levels": grants}).status_code == 200
         assert [x["name"] for x in client.get("/api/mcp-connections").json()] == ["CRM"]
-        assert client.get("/api/mcp-connections/MES/tables").status_code == 403
+        assert client.get("/api/mcp-connections?detail=true&service=MES").status_code == 403
         assert client.patch(target, json={"ai_enabled": False}).status_code == 200
         for endpoint in ("/api/personalization", "/api/ai-files/limits", "/api/tasks", "/api/mcp-connections"):
             assert client.get(endpoint).status_code == 403, endpoint
@@ -396,4 +396,6 @@ def test_changelog_authors_resolve_account_ids_to_names_for_signed_in_users(tmp_
         me = client.post("/api/login", json={"username": "admin", "password": "Correct-Horse-2026"}).json()
         found = client.get(f"/api/changelog/authors?ids={me['id']},missing,{me['id']}")
         assert found.status_code == 200 and found.json() == {me["id"]: me["display_name"]}
+        shown = client.get(f"/api/changelog/authors?avatars=1&ids={me['id']}").json()
+        assert shown == {me["id"]: {"id": me["id"], "display_name": me["display_name"], "avatar_id": me["avatar_id"]}}
         assert client.get("/api/changelog/authors").json() == {}

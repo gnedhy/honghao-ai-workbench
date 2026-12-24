@@ -60,7 +60,7 @@ def test_raw_reasoning_reaches_the_thinking_record(native_app_server, monkeypatc
 
 
 def test_work_mode_runs_code_mode_with_official_instructions(native_app_server, monkeypatch):
-    """工作模式按官方设置用 Code Mode：模型只看到 exec 和 wait，命令、改文件等工具在脚本里调用；系统提示词来自官方目录。"""
+    """工作模式按官方设置用 Code Mode：模型看到 exec、wait 和向用户提问的工具，命令、改文件等工具在脚本里调用；系统提示词来自官方目录。"""
     settings, client, users, _ = native_app_server
     # 技能包的长路径在 Windows 上超出限制，这里不带技能
     IdentityStore(settings.database_url).update_user(users[0]['id'], ai_enabled=True, scope_levels={'tasks':2, 'library':2})
@@ -75,7 +75,7 @@ def test_work_mode_runs_code_mode_with_official_instructions(native_app_server, 
     run = ended(client, path)
     assert (run['status'], run['output']) == ('completed', answer), run['stop_reason']
     tools = {tool['name']: tool for tool in sent[0]['tools']}
-    assert {name: tool['type'] for name, tool in tools.items()} == {'exec':'custom', 'wait':'function'}
+    assert {name: tool['type'] for name, tool in tools.items()} == {'exec':'custom', 'wait':'function', 'request_user_input':'function'}
     assert 'apply_patch' in tools['exec']['description'] and 'exec_command' in tools['exec']['description']
     # 脚本由 Harness 执行，结果回到下一次请求
     result = next(item for item in sent[1]['input'] if item.get('type') == 'custom_tool_call_output')
@@ -104,7 +104,7 @@ def test_chat_model_decides_to_search_the_web(native_app_server, monkeypatch):
     run = ended(client, path)
     assert (run['status'], run['output']) == ('completed', answer), run['stop_reason']
     assert searched == [('web_search', '合成材料 熔点')]
-    assert [tool['name'] for tool in sent[0]['tools']] == ['web_search', 'web_fetch']
+    assert [tool['name'] for tool in sent[0]['tools']] == ['web_search', 'web_fetch', 'remember']
     assert runtime.CHAT_WEB_INSTRUCTIONS in sent[0]['instructions']
     assert any(item.get('type') == 'function_call_output' and '熔点约 120 度' in str(item.get('output')) for item in sent[1]['input'])
     # 两次请求的指令和工具清单一致，后一次的输入以前一次为开头：模型端缓存可以命中

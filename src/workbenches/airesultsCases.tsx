@@ -1,6 +1,6 @@
 // AI成果共享：案例库（卡片／列表）、成果详情、截图查看、分享 PPT 入口。数据来自 airesultsData，外观沿用设计预览。
-import {lazy,memo,startTransition,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {SlidersHorizontal,Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,SearchCheck} from 'lucide-react';
+import {lazy,memo,startTransition,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ComponentType,type CSSProperties,type ReactNode} from 'react';
+import {SlidersHorizontal,Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,PenLine,SearchCheck} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {Drawer} from '../components/Drawer';
@@ -11,7 +11,7 @@ import {LedgerPagination} from '../components/LedgerPagination';
 import {EmptyState} from '../components/WorkbenchLayout';
 import './airesults.css';
 import {toPlaybook} from './airesultsPlaybook';
-import {attachmentUrl,loadAir,periodLabel,uploadAttachment,useAir} from './airesultsData';
+import {attachmentUrl,loadAir,periodLabel,shortTime,uploadAttachment,useAir} from './airesultsData';
 import {Case,Role,casesOf,pic,tierClass,toggleRec,isRec,RecMark,Tier,ScoreGuide,briefOf,LIB_FORMS,mainForm,inGroup,SHOT_DWELL,CardTag} from './airesultsCommon';
 
 /* ---------- 现场分享与分享 PPT：都从成果数据派生 ---------- */
@@ -23,7 +23,9 @@ export const sharedOf=(period:string):Case[]=>casesOf(period).filter(isShared).s
 export const hasDeck=(c:Case)=>c.decks.length>0;
 export type Deck=Case['decks'][number];
 // PPT 预览抽屉连同资料空间的预览样式单独打包，点开时才加载，不拖慢案例库首屏
+// 改案例介绍只有评审人用，点开时才加载
 const DeckReader=lazy(()=>import('./airesultsDeck').then(m=>({default:m.DeckReader})));
+const CaseRecords=lazy(()=>import('./airesultsReviewRecord').then(module=>({default:module.CaseRecords})));
 const fileSize=(bytes:number)=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1024))+' KB';
 // 评审人未获奖成果的内部状态（如候补）；员工拿不到这个字段，也不显示
 
@@ -244,12 +246,43 @@ export function usageSteps(t:string){
  return t.replace(/([，,])\s*\n/g,"$1").split(/\n|；|;|。(?=.)/).map(x=>x.trim().replace(/^\d+\s*[.、．]\s*/,'').replace(/[。；;，,]$/,'')).filter(x=>x&&!/^使用[:：]?$/.test(x))
   .map(x=>{const m=x.match(/^([^：:"“”]{2,6})[：:](.+)$/);return m?{label:m[1],text:m[2].trim()}:{label:'',text:x};});
 }
+/** 成果说明：提报人自己写的材料，放最后默认收起；右侧显示截图数量。 */
+export function SubmissionNotes({c,onZoom}:{c:Case;onZoom:(src:string)=>void}){
+ const steps=usageSteps(c.usage||'');
+ return <details className="air-pcard air-fold">
+  <summary><span className="air-fold__title">成果说明<HelpHint detail="提报人提交的原始材料：截图、使用方法与交付内容、原做法与使用后变化"/></span>
+   <span className={'air-fold__pics'+(c.pics.length?'':' is-empty')} title={c.pics.length?`${c.pics.length} 张截图`:'没有截图'}><ImageIcon size={14} strokeWidth={1.75} aria-hidden="true"/>{c.pics.length?<span className="num">{c.pics.length}</span>:'无'}</span>
+   <ChevronRight className="air-fold__chev" size={16} strokeWidth={1.75} aria-hidden="true"/></summary>
+  <div className="air-fold__body">
+  {c.pics.length>0&&<ShotViewer pics={c.pics} onZoom={onZoom}/>}
+  <section className="air-foldsec"><h4><ListChecks size={14} strokeWidth={1.75} aria-hidden="true"/>怎么用</h4>
+   {steps.length>1?<ol className="air-usage">{steps.map((x,n)=><li key={n}>{x.label&&<b>{x.label}</b>}{x.text}</li>)}</ol>:<p className="air-pcard__text">{c.usage||'—'}</p>}
+  </section>
+  {c.origin&&<section className="air-foldsec"><h4><Quote size={14} strokeWidth={1.75} aria-hidden="true"/>提报原文<small>原做法与使用后变化</small></h4>
+   <blockquote className="air-verbatim air-quote">{c.origin.trim()}</blockquote>
+  </section>}
+  </div>
+ </details>;
+}
 export const PIPE_N=4;
-export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void}){
+/** 修改介绍的界面，点了才下载。 */
+export type CaseEditor=ComponentType<{c:Case;onClose:()=>void;restoreFocus:()=>HTMLElement|null}>;
+export function CaseDetail({c,role,onClose,loadEditor}:{c:Case;role:Role;onClose:()=>void;loadEditor?:()=>Promise<CaseEditor>}){
  const air=useAir();
  const [zoom,setZoom]=useState<string|null>(null);
  const [scene,setScene]=useState(0);
  const [pipeAt,setPipeAt]=useState(0);const [pipeDir,setPipeDir]=useState<'next'|'prev'|''>('');
+ // 详情和编辑在同一个侧栏位置直接换：先把编辑器取回来再换，正在看的那张卡片留在原处
+ const origin=useRef(document.activeElement as HTMLElement|null);const place=useRef<{card:number;top:number}|null>(null);const [swapped,setSwapped]=useState(false);
+ const [Editor,setEditor]=useState<CaseEditor|null>(null);
+ const swapTo=(next:CaseEditor|null)=>{
+  const body=document.querySelector('dialog.air-drawer[open] .air-detail')?.parentElement,top=body?.getBoundingClientRect().top??0;
+  const cards=[...body?.querySelectorAll('.air-pcard')??[]],y=cards.map(x=>x.getBoundingClientRect().top-top),first=y.findIndex(v=>v>=0&&v<(body?.clientHeight??0)/2),card=first>=0?first:y.filter(v=>v<0).length-1;
+  place.current=body?.scrollTop&&card>=0?{card,top:y[card]}:null;setSwapped(true);setEditor(()=>next);};
+ const edit=()=>void loadEditor?.().then(swapTo,e=>setEditor(()=>{throw e;}));
+ useLayoutEffect(()=>{const at=place.current;place.current=null;if(!at)return;
+  const body=document.querySelector('dialog.air-drawer[open] .air-detail')?.parentElement,card=body?.querySelectorAll('.air-pcard')[at.card];
+  if(body&&card)body.scrollTop+=card.getBoundingClientRect().top-body.getBoundingClientRect().top-at.top;},[Editor]);
  const [recBusy,setRecBusy]=useState(false);const [recError,setRecError]=useState('');
  const movePipe=(d:1|-1)=>{setPipeDir(d>0?'next':'prev');setPipeAt(v=>v+d);};
  useEffect(()=>{setScene(0);setPipeAt(0);setPipeDir('');setRecError('');},[c.id]);
@@ -260,11 +293,13 @@ export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void})
   catch(e){setRecError(e instanceof Error?e.message:'保存失败');}
   finally{setRecBusy(false);}
  };
- const dims=c.rubric.map(r=>{const m=r.match(/^(.*) (\d+)\/(\d+)$/);return m?{name:m[1],got:+m[2],max:+m[3]}:null}).filter(Boolean) as {name:string;got:number;max:number}[];
- const shared=isShared(c);
+ const canEdit=role==='评审人'&&air.casePeriods.find(p=>p.id===c.period)?.stage==='published';
+ const dims=c.rubric.map(r=>{const m=r.match(/^(.*) (\d+(?:\.\d+)?)\/(\d+)$/);return m?{name:m[1],got:+m[2],max:+m[3]}:null}).filter(Boolean) as {name:string;got:number;max:number}[];
+ const shared=isShared(c);const [looked,setLooked]=useState(false);
  const [deck,setDeck]=useState<Deck|null>(null);
- const pb=toPlaybook(c.playbook);const sc=pb?(pb.scenes[scene]??pb.scenes[0]):undefined;const cover=c.playbook?.cover;const [before,after]=briefOf(c);const F=mainForm(c);const steps=usageSteps(c.usage||'');
- return <><Drawer title={c.name} label="成果详情" onClose={onClose} className="air-drawer" titleAction={role==='评审人'&&<button type="button" className="air-recbtn" aria-pressed={c.rec} aria-busy={recBusy||undefined} title={c.rec?'点击取消推荐':'推荐到案例库，员工可按「推荐」筛到'} onClick={()=>void rec()}><span className="air-recbtn__icon" key={c.rec?'on':'off'}>{c.rec?<Check size={14} strokeWidth={1.75} aria-hidden="true"/>:<Lightbulb size={14} strokeWidth={1.75} aria-hidden="true"/>}</span>{c.rec?'已推荐':'推荐'}</button>}>
+ if(Editor)return <Editor c={c} onClose={()=>swapTo(null)} restoreFocus={()=>origin.current}/>;
+ const pb=toPlaybook(c.playbook);const sc=pb?(pb.scenes[scene]??pb.scenes[0]):undefined;const cover=c.playbook?.cover;const [before,after]=briefOf(c);const F=mainForm(c);
+ return <><Drawer title={c.name} label="成果详情" still={swapped?'enter':undefined} restoreFocus={()=>origin.current} onClose={onClose} className={swapped?'air-drawer air-swap':'air-drawer'} titleAction={role==='评审人'&&<>{canEdit&&<button type="button" className="air-recbtn" onClick={edit}><PenLine size={14} strokeWidth={1.75} aria-hidden="true"/>修改介绍</button>}<button type="button" className="air-recbtn" aria-pressed={c.rec} aria-busy={recBusy||undefined} title={c.rec?'点击取消推荐':'推荐到案例库，员工可按「推荐」筛到'} onClick={()=>void rec()}><span className="air-recbtn__icon" key={c.rec?'on':'off'}>{c.rec?<Check size={14} strokeWidth={1.75} aria-hidden="true"/>:<Lightbulb size={14} strokeWidth={1.75} aria-hidden="true"/>}</span>{c.rec?'已推荐':'推荐'}</button></>}>
   <div className="air-detail air-detail--cards">
    {recError&&<p className="air-muted air-errtext" role="alert">推荐没有保存：{recError}</p>}
    <section className="air-pcard"><h3>成果概览<span className="air-pcard__tags">{shared&&<span className="air-chip air-chip--share"><Presentation size={14} strokeWidth={1.75} aria-hidden="true"/>分享</span>}<span className="air-tiergroup"><CardTag c={c}/><RecMark c={c}/></span></span></h3>
@@ -313,33 +348,21 @@ export function CaseDetail({c,role,onClose}:{c:Case;role:Role;onClose:()=>void})
     </div>}
    </section>}
    </>}
-   {/* 成果说明：提报人自己写的材料，放最后默认收起；右侧显示截图数量 */}
-   <details className="air-pcard air-fold">
-    <summary><span className="air-fold__title">成果说明<HelpHint detail="提报人提交的原始材料：截图、使用方法与交付内容、原做法与使用后变化"/></span>
-     <span className={'air-fold__pics'+(c.pics.length?'':' is-empty')} title={c.pics.length?`${c.pics.length} 张截图`:'没有截图'}><ImageIcon size={14} strokeWidth={1.75} aria-hidden="true"/>{c.pics.length?<span className="num">{c.pics.length}</span>:'无'}</span>
-     <ChevronRight className="air-fold__chev" size={16} strokeWidth={1.75} aria-hidden="true"/></summary>
-    <div className="air-fold__body">
-    {c.pics.length>0&&<ShotViewer pics={c.pics} onZoom={setZoom}/>}
-    <section className="air-foldsec"><h4><ListChecks size={14} strokeWidth={1.75} aria-hidden="true"/>怎么用</h4>
-     {steps.length>1?<ol className="air-usage">{steps.map((x,n)=><li key={n}>{x.label&&<b>{x.label}</b>}{x.text}</li>)}</ol>:<p className="air-pcard__text">{c.usage||'—'}</p>}
-    </section>
-    {c.origin&&<section className="air-foldsec"><h4><Quote size={14} strokeWidth={1.75} aria-hidden="true"/>提报原文<small>原做法与使用后变化</small></h4>
-     <blockquote className="air-verbatim air-quote">{c.origin.trim()}</blockquote>
-    </section>}
-    </div>
-   </details>
+   <SubmissionNotes c={c} onZoom={setZoom}/>
    {/* 评审信息默认收起：标题行先放分数小卡片，展开看各维度得分和评语 */}
-   {role==='评审人'&&<details className="air-pcard air-fold air-review">
+   {role==='评审人'&&<details className="air-pcard air-fold air-review" onToggle={e=>{if(e.currentTarget.open)setLooked(true);}}>
     <summary><span className="air-fold__title">评审信息</span>
      <span className="air-fold__pics air-review__chip" title={`${c.score??'—'} 分，第 ${c.rank} 名`}><b className="num">{c.score??'—'}</b>分 · 第 <span className="num">{c.rank}</span> 名</span>
      <small className="air-review__who">仅评审人可见</small>
      <ChevronRight className="air-fold__chev" size={16} strokeWidth={1.75} aria-hidden="true"/></summary>
     <div className="air-fold__body">
+    {c.edited&&<p className="air-muted">案例介绍最近由{c.edited.by||'已停用的账号'}在 <span className="num">{shortTime(c.edited.at)}</span> 改过</p>}
     {dims.length>0&&<section className="air-foldsec"><h4><ChartNoAxesColumn size={14} strokeWidth={1.75} aria-hidden="true"/>各维度得分</h4>
      <div className="air-bars">{dims.map(d=><div key={d.name}><span>{d.name}</span><div className="air-bar"><i style={{width:`${d.got/d.max*100}%`}}/></div><span className="num">{d.got}/{d.max}</span></div>)}</div>
     </section>}
     {!cover&&c.why&&<section className="air-foldsec"><h4><SearchCheck size={14} strokeWidth={1.75} aria-hidden="true"/>核实情况</h4><p className="air-pcard__text">{c.why}</p></section>}
-    {c.decision&&<section className="air-foldsec"><h4><MessageSquareText size={14} strokeWidth={1.75} aria-hidden="true"/>评语</h4><p className="air-pcard__text">{c.decision}</p></section>}
+    {c.decision&&<section className="air-foldsec"><h4><MessageSquareText size={14} strokeWidth={1.75} aria-hidden="true"/>评语</h4><p className="air-pcard__text air-review__said">{c.decision}</p></section>}
+    {looked&&<Suspense fallback={null}><CaseRecords id={c.id}/></Suspense>}
     {c.files.length>0&&<section className="air-foldsec"><h4><Paperclip size={14} strokeWidth={1.75} aria-hidden="true"/>成果文件与佐证材料<small className="num">{c.files.length} 个</small></h4><ul className="air-files">{c.files.map(f=><li key={f.id}><FileText size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>{f.filename}</strong><small className="num">{fileSize(f.size)}</small></span><a className="icon-button" href={attachmentUrl(f.id,true)} download={f.filename} aria-label={'下载 '+f.filename} title="下载"><Download size={16} strokeWidth={1.75} aria-hidden="true"/></a></li>)}</ul></section>}
     </div>
    </details>}

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "回复不再露出记忆引用标记；按钮写成列表的表单照常显示；没有填写个人指令的账号统一使用默认的一份，联网回答也不再因此走两套流程；「复制成功」改为从图标展开的小标签。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/personalization.py",
+    "src/chat/CopyButton.tsx",
+    "src/chat/ReplyVisual.tsx",
+    "src/chat/visualBlocks.ts",
+    "src/personalization/Personalization.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "api/main.py",
+    "src/chat/MessageBody.tsx",
+    "src/chat/UserMessage.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不改权限；联网检索仍只发送公开问题，不带个人指令和对话内容。",
+  "data": "不改数据库结构；新回复保存前去掉露出的引用标记，已有回复显示时去掉，不改写历史数据。默认指令随版本发布，不写入数据库。",
+  "lifecycle": "联网提问一律先取证再作答，没有个人指令的账号比原来多一次模型请求。",
+  "exits": "复制失败时提示「复制失败，请选中文字复制」。",
+  "compatibility": "自己填写的个人指令优先于默认的一份；清空后恢复默认。项目指令仍叠加在个人指令之上。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers",
+      "tests/test_personalization_runtime.py::test_public_search_only_sends_the_question_then_applies_private_rules[-False-False]"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

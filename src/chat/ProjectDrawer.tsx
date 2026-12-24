@@ -7,7 +7,7 @@ import {DiscardChangesDialog,useUnsavedChanges} from '../components/Interaction'
 import {PageState} from '../components/WorkbenchLayout';
 import {ProjectMark,projectIcons,projectColors} from '../components/ProjectMark';
 import {MessageCircle,MessagesSquare,CheckCircle2,ChevronLeft,ChevronRight,CircleDot,CircleHelp,ListChecks,LoaderCircle,Pencil,Plus} from 'lucide-react';
-import {taskStatusLabel,taskTitle} from '../taskPresentation';
+import {taskLabel,taskTitle} from '../taskPresentation';
 import type {Conversation,Project,ProjectIcon,ProjectColor,TaskItem} from '../types';
 
 const ICONS_PER_PAGE=16;
@@ -118,7 +118,7 @@ export function ProjectDrawer({project,owner,conversations,tasks,tasksReady=true
       </div>
       {!baseline&&<form className="admin-form-grid ai-project-create panel-card" onSubmit={event=>{event.preventDefault();void save();}}>
         {nameField}
-        <label><span>项目指令 <small>（选填）</small></span><textarea aria-label="项目指令" aria-describedby="project-instruction-help" rows={5} maxLength={16000} value={instructions} disabled={busy||unknown} onChange={event=>setInstructions(event.target.value)} placeholder="写下本项目的术语、输出格式或核对要求…"/><small id="project-instruction-help">支持 Markdown。留空时，聊天和工作沿用个人指令。</small></label>
+        <label><span>项目指令 <small>（选填）</small></span><textarea aria-label="项目指令" aria-describedby="project-instruction-help" rows={5} maxLength={16000} value={instructions} disabled={busy||unknown} onChange={event=>setInstructions(event.target.value)} placeholder="写下本项目的术语、输出格式或核对要求…"/><small id="project-instruction-help">支持 Markdown。叠加在个人指令之上，冲突时以项目指令为准；留空则只使用个人指令。</small></label>
         <div className="admin-form-actions"><button ref={saveButton} className="primary-button" type="submit" disabled={busy||(!unknown&&!name.trim())}>{unknown?'重新确认创建结果':'创建项目'}</button></div>
       </form>}
       {error&&<PageState error>{error}{baseline&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void reload().then(()=>setError('已重新读取当前设置，提议保留。')).catch(failure=>{if(!denied(failure))setError('读取失败，请重试。');})}>重新读取项目</button>}</PageState>}
@@ -127,7 +127,7 @@ export function ProjectDrawer({project,owner,conversations,tasks,tasksReady=true
         <section className="panel-card"><div className="ai-project-heading"><MessagesSquare size={16} aria-hidden="true"/><h3>项目会话</h3><small>{related.length}</small>{!readonly&&<button className="ai-project-new-conversation" type="button" aria-label="在项目中开启新会话" disabled={busy} onClick={async()=>{if(await leave.request()){onClose();onNewConversation(baseline.id);}}}><Plus size={14}/>新建会话</button>}</div>
         <div className="ai-project-links">{related.length?related.map(row=><button className="ai-project-link" type="button" key={row.id} title={row.title} onClick={async()=>{if(await leave.request()){onClose();onConversation(row.id);}}}><MessageCircle size={16}/><span><strong>{row.title}</strong></span><ChevronRight size={14}/></button>):<p>暂无项目会话</p>}</div></section>
         <section className="panel-card"><div className="ai-project-heading"><ListChecks size={16} aria-hidden="true"/><h3>项目任务</h3><small>{tasksReady?relatedTasks.length:''}</small></div>
-        <div className="ai-project-links">{!tasksReady?<PageState>任务当前不可用，请稍后重试。</PageState>:relatedTasks.length?relatedTasks.map(row=><button className="ai-project-link" type="button" key={row.id} title={row.objective} onClick={async()=>{if(await leave.request()){onClose();onTask(row);}}}><CheckCircle2 size={16}/><span><strong>{taskTitle(row)}</strong><small className={`ai-project-task-status task-status task-status--${row.status}`} data-status={row.status}>{taskStatusLabel(row.status)}</small></span><ChevronRight size={14}/></button>):<p>暂无项目任务</p>}</div></section>
+        <div className="ai-project-links">{!tasksReady?<PageState>任务当前不可用，请稍后重试。</PageState>:relatedTasks.length?relatedTasks.map(row=><button className="ai-project-link" type="button" key={row.id} title={row.objective} onClick={async()=>{if(await leave.request()){onClose();onTask(row);}}}><CheckCircle2 size={16}/><span><strong>{taskTitle(row)}</strong><small className={`ai-project-task-status task-status task-status--${row.status}`} data-status={row.status}>{taskLabel(row)}</small></span><ChevronRight size={14}/></button>):<p>暂无项目任务</p>}</div></section>
       </div>}
       {baseline&&!readonly&&<footer className="admin-form-actions"><button className="secondary-button" type="button" disabled={busy} onClick={()=>setConfirmRemoval(true)}>移除项目</button></footer>}
     </Drawer>{leave.confirmation}

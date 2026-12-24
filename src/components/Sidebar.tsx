@@ -1,3 +1,4 @@
+import type {TaskReminder} from '../tasks/taskFilters';
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
 import {sectionNavigation,workbenchPages,workbenches} from "../workbenchRegistry";
@@ -52,6 +53,7 @@ type SidebarProps = {
   onMobileClose: () => void;
   onOpenSettings: () => void;
   onOpenArchived: () => void;
+  taskReminder: TaskReminder;
   onOpenProfile: () => void;
   onLogout: () => Promise<void>;
 };
@@ -64,6 +66,7 @@ const lockedNav:Record<LockedModule,{label:string;icon:LucideIcon}>={
 };
 
 export function Sidebar({
+  taskReminder,
   currentUser,
   activeSection,
   fileLibraryOpen,skillsOpen,onSkillsOpen,
@@ -176,9 +179,9 @@ export function Sidebar({
     onMobileClose();
   };
 
-  const navLink=(label:string,Icon:LucideIcon,active:boolean,select:()=>void,section=false)=>(
-    <button key={label} type="button" className={(section?'workbench-page-row':'nav-row')+(active?' is-active':'')} aria-current={active?'page':undefined} onClick={select}>
-      <Icon size={18} strokeWidth={active ? 2 : 1.75} aria-hidden="true"/><span>{label}</span>
+  const navLink=(label:string,Icon:LucideIcon,active:boolean,select:()=>void,section=false,reminder:TaskReminder=null)=>(
+    <button key={label} type="button" className={(section?'workbench-page-row':'nav-row')+(active?' is-active':'')} aria-current={active?'page':undefined} aria-description={reminder?.detail} onClick={select}>
+      <Icon size={18} strokeWidth={active ? 2 : 1.75} aria-hidden="true"/><span>{label}</span>{reminder&&<span className="nav-reminder" data-tone={reminder.tone} data-tooltip={reminder.detail} aria-hidden="true">{reminder.count}</span>}
     </button>
   );
 
@@ -186,7 +189,7 @@ export function Sidebar({
   const airesultsOpen=activeSection==='workbench'&&openedWorkbenchId==='airesults'&&!skillsOpen&&!fileLibraryOpen;
   const airesultsNav=(label:string,Icon:LucideIcon)=>{
     const switchable=workbenches.filter(item=>workbenchStatuses.some(status=>status.id===item.id&&status.mode==='active'));
-    const pages=workbenchPages.airesults.filter(page=>page.id!=='manage'||currentUser.is_system_admin||(currentUser.scope_levels.airesults??0)>=3);
+    const pages=workbenchPages.airesults.filter(page=>(page.id!=='manage'&&page.id!=='review')||currentUser.is_system_admin||(currentUser.scope_levels.airesults??0)>=3);
     return <>
       <div className="air-wbrow">
         <button type="button" className="nav-row" aria-current="true" onClick={()=>{onWorkbenchSwitch(null);onMobileClose();}}><Icon size={18} strokeWidth={1.75} aria-hidden="true"/><span>{label}</span></button>
@@ -269,7 +272,7 @@ export function Sidebar({
             {id==='workmanagement'?enabledModules.workbench&&workbenchStatuses.some(s=>s.id==='workmanagement'&&s.mode==='active')&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id,()=>selectSection(id))
             :id==='knowledge'?(enabledModules.knowledge||enabledModules.library)&&navLink('资料库',icon,fileLibraryOpen||!skillsOpen&&activeSection==='knowledge',onLibraryOpen)
             :id==='workbench'&&airesultsOpen?enabledModules[id]&&airesultsNav(label,icon)
-            :enabledModules[id]&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id&&id!=='chat',()=>id==='chat'?onNewConversation():selectSection(id))}
+            :enabledModules[id]&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id&&id!=='chat',()=>id==='chat'?onNewConversation():selectSection(id),false,id==='tasks'?taskReminder:null)}
             {id==='chat'&&(enabledModules.skills||enabledModules.mcp)&&onSkillsOpen&&navLink('插件',Puzzle,Boolean(skillsOpen),onSkillsOpen)}
           </Fragment>)}
         </nav>

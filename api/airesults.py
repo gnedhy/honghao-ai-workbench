@@ -20,6 +20,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
+from api import airesults_check, airesults_final, airesults_review
 from api.authorization import AuthorizationStore
 from api.identity import wecom_avatar
 from api.postgres import transaction
@@ -51,7 +52,7 @@ NOTICE_DEFAULTS = {
     "remind": ("AI成果共享 · {期次}即将截止", "将于 {截止时间} 截止。你还有没提交的草稿或附件不全的提报，请在截止前补充并提交。"),
     "publish": ("AI成果共享 · {期次}评审结果已发布", "可以到 AI小组 的「AI成果共享」查看。"),
 }
-NOTICE_BUTTONS = {"open": "去提报", "nudge": "去提报", "remind": "去补充", "publish": "查看"}
+NOTICE_BUTTONS = {"open": "去提报", "nudge": "去提报", "remind": "去补充", "publish": "查看", "final": "查看结果", "confirmed": "去查看"}  # final 是锁定时发给审核人的，内容见 airesults_review.py；confirmed 是终审确定后发给管理员的
 # 这三条的发送范围可以设：全员（默认），或指定部门和成员；截止前补充提醒发给要补充的提报人，范围固定。
 SCOPED_NOTICES = ("open", "nudge", "publish")
 EVERYONE = {"everyone": True, "department_ids": [], "userids": []}
@@ -59,9 +60,11 @@ EVERYONE = {"everyone": True, "department_ids": [], "userids": []}
 FOLLOWUP_REASONS = ("草稿未提交", "附件少于 2 个", "仅本人使用", "缺佐证截图", "说明不足 50 字")
 Stage = Literal["upcoming", "collecting", "closed", "reviewing", "published"]
 
+# 终审够不够人确定，按 (airesults_periods p JOIN airesults_final_reviews f) GROUP BY p.id 算。
+FINAL_DONE = "(CASE p.final_rule WHEN 'all' THEN bool_and(f.confirmed_at IS NOT NULL) ELSE bool_or(f.confirmed_at IS NOT NULL) END)"
 PERIOD_COLUMNS = ("id,opens_at,closes_at,soon_days,closed_tip,review_started_at,published_at,"
                   "notify_open,notify_remind,notify_publish,share_at,share_place,"
-                  "notify_open_sent_at,notify_remind_sent_at,notify_publish_sent_at,notice_texts")
+                  "notify_open_sent_at,notify_remind_sent_at,notify_publish_sent_at,notice_texts,locked_at")
 SUBMISSION_COLUMNS = ("s.id,s.period_id,s.code,s.owner_user_id,s.owner_name,s.owner_department,s.owner_department_path,"
                       "s.name,s.kinds,s.problem,s.usage,s.effect,s.reuse_scope,s.status,s.submitted_at,s.created_at,s.updated_at")
 RESULT_COLUMNS = ("r.main_kind,r.sub_kinds,r.legacy_forms,r.rank,r.score,r.tier,r.standing,r.recommended,r.share_order,"
@@ -144,13 +147,13 @@ def _period(row: tuple, now: datetime | None = None) -> dict[str, Any]:
         "opens_at": period["opens_at"], "closes_at": period["closes_at"],
         "soon_days": period["soon_days"], "closed_tip": period["closed_tip"],
         "closing_soon": stage == "collecting" and closes - now <= timedelta(days=period["soon_days"]),
-        "review_started_at": period["review_started_at"], "published_at": period["published_at"],
+        "review_started_at": period["review_started_at"], "published_at": period["published_at"], "locked_at": period["locked_at"],
         "notify": {"open": period["notify_open"], "remind": period["notify_remind"], "publish": period["notify_publish"]},
         "notify_sent": {key: period[f"notify_{key}_sent_at"] for key in NOTICES},
         "notices": {kind: {**dict(zip(("title", "text"), _notice_text(period["notice_texts"], kind))),
                            **({"scope": (period["notice_texts"] or {}).get(kind, {}).get("scope") or EVERYONE} if kind in SCOPED_NOTICES else {})}
                     for kind in NOTICE_KINDS},
-        "nudges": [],
+        "nudges": [], "final_waiting": False,
         "share": {"at": period["share_at"], "place": period["share_place"],
                   "done": bool(period["share_at"]) and period["share_at"] <= _text(now)},
     }
@@ -231,6 +234,24 @@ def inspect_upload(filename: str, raw: bytes, role: str) -> tuple[str, str]:
     return name, mimetypes.types_map.get(suffix, "application/octet-stream") if suffix != ".md" else "text/markdown"
 
 
+async def receive_file(request: Request) -> bytes:
+    """边收边量大小，超过上限就停。"""
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > FILE_LIMIT:
+            raise HTTPException(422, "单个文件不能超过 20 MB")
+        raw.extend(chunk)
+    return bytes(raw)
+
+
+def send_file(found: dict[str, Any], path: Path, download: bool) -> FileResponse:
+    """图片直接显示，其他文件只供下载。"""
+    inline = found["content_type"].startswith("image/") and not download
+    return FileResponse(path, filename=found["filename"], media_type=found["content_type"] if inline else "application/octet-stream",
+                        content_disposition_type="inline" if inline else "attachment",
+                        headers={"Cache-Control": "private, max-age=3600" if inline else "no-store", "X-Content-Type-Options": "nosniff"})
+
+
 class AiResultsStore:
     def __init__(self, url: str, data_dir: Path, wecom: WeComClient | None = None) -> None:
         self.url = url
@@ -265,11 +286,15 @@ class AiResultsStore:
 
     @staticmethod
     def _with_nudges(db, periods: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """带上每期的提报提醒：定时的和手动发过的，按时间排。"""
+        """带上每期的提报提醒（定时的和手动发过的，按时间排），以及是不是还在等终审确定。"""
         by_id = {period["id"]: period for period in periods}
         for period_id, send_at, sent_at, manual in db.execute(
                 "SELECT period_id,send_at,sent_at,manual FROM airesults_nudges WHERE period_id = ANY(%s) ORDER BY send_at,_order", (list(by_id),)):
             by_id[period_id]["nudges"].append({"at": send_at, "sent_at": sent_at, "manual": manual})
+        # 已送审，还没按规则确定够人：这时不能发布。
+        for period_id, in db.execute(f"SELECT p.id FROM airesults_periods p JOIN airesults_final_reviews f ON f.period_id=p.id "
+                                     f"WHERE p.id = ANY(%s) AND p.locked_at IS NOT NULL GROUP BY p.id HAVING NOT {FINAL_DONE}", (list(by_id),)):
+            by_id[period_id]["final_waiting"] = True
         return periods
 
     @staticmethod
@@ -382,10 +407,14 @@ class AiResultsStore:
     def publish(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
         self.require(user, 4)
         with transaction(self.url, write=True) as db:
-            if self._period(db, period_id, lock=True)["stage"] != "reviewing":
+            period = self._period(db, period_id, lock=True)
+            if period["stage"] != "reviewing":
                 raise Closed("本期在评审中才能发布结果")
-            if not db.execute("SELECT 1 FROM airesults_results r JOIN airesults_submissions s ON s.id=r.submission_id WHERE s.period_id=%s LIMIT 1", (period_id,)).fetchone():
-                raise Closed("本期还没有评审结果，不能发布")
+            if not period["locked_at"]:
+                raise Closed("先在成果评审里锁定结果，再发布")
+            if period["final_waiting"]:
+                raise Closed("审核人还没有确定结果，确定后才能发布")
+            airesults_review.write_results(db, period_id)
             db.execute("UPDATE airesults_periods SET published_at=%s,published_by=%s,updated_at=%s WHERE id=%s",
                        (_text(_now()), user["id"], _text(_now()), period_id))
             self._audit(db, "airesults.period.published", user, "period", period_id)
@@ -590,9 +619,13 @@ class AiResultsStore:
             by_id = {period["id"]: period for period in periods}
             submissions = self._submissions(db, "s.owner_user_id=%s", (user["id"],))
             results = self._public_results(db, [s["id"] for s in submissions if by_id[s["period_id"]]["stage"] == "published"])
+            # 没获奖的原因类别只告诉提报人本人；分数、评语和破例说明都不给。
+            outcomes = airesults_review.reasons(db, list(results))
             past: dict[str, list[dict[str, Any]]] = {}
             for submission in submissions:
                 submission["result"] = results.get(submission["id"])
+                if submission["result"] and submission["id"] in outcomes:
+                    submission["result"]["outcome"] = outcomes[submission["id"]]
                 if (current is None or submission["period_id"] != current["id"]) and submission["status"] == "submitted":
                     past.setdefault(submission["period_id"], []).append(submission)
             return {"period": current,
@@ -733,14 +766,14 @@ class AiResultsStore:
 
     # ---- 企业微信通知 ----
 
-    def _link(self) -> str:
-        return f"{self.wecom.config.public_url}/?go=ai-results-submit" if self.wecom else ""
+    def _link(self, go: str = "submit") -> str:
+        return f"{self.wecom.config.public_url}/?go=ai-results-{go}" if self.wecom else ""
 
     def _card(self, period: dict[str, Any], kind: str, title: str = "", text: str = "") -> dict[str, str]:
         """按期次的通知设置拼一张卡片；给了 title、text 时用给的（测试发送和手动发送用界面上正在改的内容）。"""
-        notice = period["notices"][kind]
+        notice = period["notices"].get(kind) or {"title": "", "text": ""}
         return {"title": _render(title.strip() or notice["title"], period), "text": _render(text.strip() or notice["text"], period),
-                "url": f"{self.wecom.config.public_url}/" if kind == "publish" else self._link(), "button": NOTICE_BUTTONS[kind]}
+                "url": self._link({"publish": "awards", "final": f"final&period={period['id']}", "confirmed": "review"}.get(kind, "submit")), "button": NOTICE_BUTTONS[kind]}
 
     def _notice(self, db, period: dict[str, Any], kind: str) -> tuple[dict[str, Any] | None, dict[str, str]]:
         """一条期次通知发给谁、卡片写什么；{} 是全员，None 是没有要发的人。"""
@@ -849,6 +882,7 @@ class AiResultsStore:
                         continue
                     with transaction(self.url, write=True) as db:
                         db.execute(f"UPDATE airesults_periods SET notify_{kind}_sent_at=%s WHERE id=%s AND notify_{kind}_sent_at IS NULL", (_text(_now()), period_id))
+                self._send_confirmed()
                 # 定时的提报提醒：到点且本期还在征集中时发给全员；截止后没发的留着显示「未发送」。
                 with transaction(self.url) as db:
                     periods = {period["id"]: period for period in self._periods(db, now)}
@@ -867,6 +901,27 @@ class AiResultsStore:
                         db.execute("UPDATE airesults_nudges SET sent_at=%s WHERE _order=%s AND sent_at IS NULL", (_text(_now()), order))
             except (psycopg.Error, OSError, RuntimeError, ValueError, KeyError):
                 pass
+
+    def _send_confirmed(self) -> None:
+        """终审按规则确定以后，告诉管理员可以发布了；每次送审只发一次，没发成的下次再试。"""
+        with transaction(self.url) as db:
+            due = [(self._period(db, period_id), "、".join(names), count) for period_id, names, count in db.execute(
+                "SELECT p.id,array_agg(f.name ORDER BY f.confirmed_at,f._order) FILTER (WHERE f.confirmed_at IS NOT NULL),"
+                "sum((f.overall<>'')::int+(SELECT count(*) FROM jsonb_object_keys(f.comments))) FILTER (WHERE f.confirmed_at IS NOT NULL) "
+                "FROM airesults_periods p JOIN airesults_final_reviews f ON f.period_id=p.id "
+                f"WHERE p.locked_at IS NOT NULL AND p.published_at IS NULL AND p.final_notified_at IS NULL GROUP BY p.id HAVING {FINAL_DONE}").fetchall()]
+            admins = [userid for userid, in db.execute(
+                "SELECT u.wecom_userid FROM identity_users u LEFT JOIN identity_user_scopes s ON s.user_id=u.id AND s.scope_id=%s "
+                "WHERE u.is_active=1 AND u.wecom_userid IS NOT NULL AND (u.access_level=5 OR s.access_level>=4) AND NOT (%s = ANY(u.disabled_workbenches)) ORDER BY u._order", (SCOPE, SCOPE))]
+        for period, names, count in due:
+            card = self._card(period, "confirmed", f"AI成果共享 · {period['label']}终审已确定", f"{names}已确定结果，" + (f"写了 {count} 条点评" if count else "没有写点评") + "。请查看后公布。")
+            try:
+                if admins:
+                    self._send(card, userids=admins)
+            except (WeComError, ValueError):
+                continue
+            with transaction(self.url, write=True) as db:
+                db.execute("UPDATE airesults_periods SET final_notified_at=%s WHERE id=%s AND final_notified_at IS NULL", (_text(_now()), period["id"]))
 
     # ---- 待跟进与部门覆盖 ----
 
@@ -1025,8 +1080,9 @@ class AiResultsStore:
             return {}
         keys = [column.removeprefix("r.") for column in RESULT_COLUMNS.split(",")]
         found = {}
-        for row in db.execute(f"SELECT r.submission_id,{RESULT_COLUMNS} FROM airesults_results r WHERE r.submission_id = ANY(%s)", (submission_ids,)):
-            result = dict(zip(keys, row[1:]))
+        for row in db.execute(f"SELECT r.submission_id,{RESULT_COLUMNS},r.story_edited_at,u.display_name FROM airesults_results r "
+                              "LEFT JOIN identity_users u ON u.id=r.story_edited_by WHERE r.submission_id = ANY(%s)", (submission_ids,)):
+            result = dict(zip((*keys, "story_edited_at", "story_edited_by"), row[1:]))
             result["score"] = float(result["score"]) if result["score"] is not None else None
             found[row[0]] = result
         return found
@@ -1373,6 +1429,7 @@ def _case(submission: dict[str, Any], result: dict[str, Any], *, reviewer: bool,
         if detail:
             case.update(rubric=result["rubric"], review_comment=result["review_comment"], review_ask=result["review_ask"],
                         review_compare=result["review_compare"],
+                        story_edited_at=result["story_edited_at"], story_edited_by=result["story_edited_by"] or "",
                         files=[a for a in attachments if not a["image"] and a["role"] != "deck"])
     return case
 
@@ -1418,7 +1475,7 @@ class PeriodBody(BaseModel):
 
 
 class NoticeTestBody(NoticeText):
-    kind: Literal["open", "nudge", "remind", "publish"]
+    kind: Literal["open", "nudge", "remind", "publish", "final"]
     department_ids: list[str] = Field(default_factory=list, max_length=500)
     userids: list[str] = Field(default_factory=list, max_length=5000)
 
@@ -1448,7 +1505,7 @@ class NudgeBody(NoticeText):
     userids: list[str] = Field(default_factory=list, max_length=5000)
 
 
-def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
+def create_airesults_router(store: AiResultsStore, settings, desk: airesults_review.ReviewDesk) -> APIRouter:
     router = APIRouter(prefix="/api/workbenches/airesults", tags=["airesults"])
 
     def actor(request: Request) -> dict[str, Any]:
@@ -1583,12 +1640,7 @@ def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
         import asyncio
 
         user = actor(request)
-        raw = bytearray()
-        async for chunk in request.stream():
-            if len(raw) + len(chunk) > FILE_LIMIT:
-                raise HTTPException(422, "单个文件不能超过 20 MB")
-            raw.extend(chunk)
-        added = await asyncio.to_thread(run, store.add_attachment, user, str(submission_id), role, filename, bytes(raw))
+        added = await asyncio.to_thread(run, store.add_attachment, user, str(submission_id), role, filename, await receive_file(request))
         if role == "deck":
             background.add_task(store.warm_deck_previews)  # 传完马上在后台转好，第一次打开不用等
         return added
@@ -1599,11 +1651,7 @@ def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
 
     @router.get("/attachments/{attachment_id}")
     def attachment(request: Request, attachment_id: UUID, download: bool = False):
-        found, path = run(store.open_attachment, actor(request), str(attachment_id))
-        inline = found["content_type"].startswith("image/") and not download
-        return FileResponse(path, filename=found["filename"], media_type=found["content_type"] if inline else "application/octet-stream",
-                            content_disposition_type="inline" if inline else "attachment",
-                            headers={"Cache-Control": "private, max-age=3600" if inline else "no-store", "X-Content-Type-Options": "nosniff"})
+        return send_file(*run(store.open_attachment, actor(request), str(attachment_id)), download)
 
     @router.get("/attachments/{attachment_id}/preview")
     def preview_attachment(request: Request, attachment_id: UUID, reader: Literal["native", "pages"] | None = None):
@@ -1628,5 +1676,9 @@ def create_airesults_router(store: AiResultsStore, settings) -> APIRouter:
     @router.put("/cases/{submission_id}/recommended")
     def recommend(request: Request, submission_id: UUID, body: RecommendBody):
         return run(store.set_recommended, actor(request), str(submission_id), body.value)
+
+    airesults_review.add_review_routes(router, desk, actor, run)
+    airesults_check.add_check_routes(router, desk, actor, run)
+    airesults_final.add_final_routes(router, store, actor, run)
 
     return router

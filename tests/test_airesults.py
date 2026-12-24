@@ -62,7 +62,7 @@ def test_stays_closed_until_enabled(tmp_path):
 
 def test_submission_lifecycle(settings, clock):
     with authenticated_client(settings) as admin:
-        staff = member(admin, settings, "liang", 2, "梁秋敏")
+        staff = member(admin, settings, "liang", 2, "凌四")
         other = member(admin, settings, "huang", 2)
         outsider = member(admin, settings, "nobody", 0)
         assert outsider.get(f"{BASE}/state").status_code == 403
@@ -76,7 +76,7 @@ def test_submission_lifecycle(settings, clock):
 
         # 草稿可以不完整；提交前要补齐必填项和两类附件。
         draft = staff.post(f"{BASE}/submissions", json={"name": "研发领料单生成"}).json()
-        assert draft["status"] == "draft" and draft["code"] is None and draft["owner_name"] == "梁秋敏"
+        assert draft["status"] == "draft" and draft["code"] is None and draft["owner_name"] == "凌四"
         assert draft["missing"] == ["AI成果类型", "成果解决了什么工作问题", "成果如何使用", "成果取得了哪些效果", "成果目前的复用范围", "成果文件", "成果佐证材料"]
         path = f"{BASE}/submissions/{draft['id']}"
         assert staff.post(f"{path}/submit").status_code == 422
@@ -135,7 +135,7 @@ def test_submission_lifecycle(settings, clock):
         listing = reviewer.get(f"{BASE}/periods/2026-12/submissions").json()
         assert [item["code"] for item in listing["items"]] == ["2026-12-001", "2026-12-002"]
         sheet = load_workbook(io.BytesIO(reviewer.get(f"{BASE}/periods/2026-12/export.xlsx").content)).active
-        assert [cell.value for cell in sheet[2]][:7] == ["2026-12-001", "已提交", "梁秋敏", None, None, "研发领料单自动生成", "技能、自动化／工作流"]
+        assert [cell.value for cell in sheet[2]][:7] == ["2026-12-001", "已提交", "凌四", None, None, "研发领料单自动生成", "技能、自动化／工作流"]
         with zipfile.ZipFile(io.BytesIO(reviewer.get(f"{BASE}/periods/2026-12/attachments.zip").content)) as archive:
             assert "2026-12-001 研发领料单自动生成/成果文件/领料单技能.zip" in archive.namelist() and len(archive.namelist()) == 4
         assert not list((settings.data_dir / "ai-results").glob(".export-*"))
@@ -268,7 +268,7 @@ class FakeMessages(FakeWeCom):
         super().__init__()
         self.departments += [{"id": 4, "name": "职能中心", "parentid": 1, "order": 70}, {"id": 5, "name": "总经办", "parentid": 4, "order": 60},
                              {"id": 6, "name": "财务部", "parentid": 4, "order": 50}]
-        self.users["li"] = {"userid": "li", "name": "李盈", "department": [5], "main_department": 5, "status": 1}
+        self.users["li"] = {"userid": "li", "name": "黎五", "department": [5], "main_department": 5, "status": 1}
         self.sent = []
         self.cards = []
 
@@ -328,11 +328,11 @@ def test_imported_submissions_follow_member_to_new_account(settings, clock, monk
                         "HONGHAO_WECOM_SECRET": "app-secret", "HONGHAO_PUBLIC_URL": "http://testserver"}.items():
         monkeypatch.setenv(name, value)
     source = tmp_path / "submissions.json"
-    source.write_text(json.dumps({"period": "2026-12", "items": [{**FIELDS, "owner_name": "肖聪"}]}, ensure_ascii=False), encoding="utf-8")
+    source.write_text(json.dumps({"period": "2026-12", "items": [{**FIELDS, "owner_name": "萧二"}]}, ensure_ascii=False), encoding="utf-8")
     with authenticated_client(settings) as admin:
         assert admin.post("/api/admin/directory/sync", json={}).status_code == 200
         assert admin.post(f"{BASE}/periods").status_code == 201
-        # 导入时肖聪还没开通账号，只记了企业微信成员号和通讯录里的部门。
+        # 导入时萧二还没开通账号，只记了企业微信成员号和通讯录里的部门。
         assert cli(["airesults-import-submissions", str(source), "--files", str(tmp_path), "--apply"], settings=settings) == 0
         assert json.loads(capsys.readouterr().out)["unmatched"] == []
         listed = admin.get(f"{BASE}/periods/2026-12/submissions").json()["items"][0]
@@ -367,7 +367,7 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
             people[userid] = TestClient(create_app(settings))
             assert wecom_login(people[userid], fake, userid).status_code == 303
         xiao, zhang, li = people.values()
-        liang = member(admin, settings, "liang", 2, "梁秋敏")
+        liang = member(admin, settings, "liang", 2, "凌四")
         ids = {name: client.get("/api/me").json()["id"] for name, client in (*people.items(), ("liang", liang))}
         store = airesults.AiResultsStore(settings.database_url, settings.data_dir, wecom.WeComClient(wecom.WeComConfig.from_environment()))
 
@@ -400,11 +400,11 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         followups = admin.get(f"{BASE}/periods/2026-12/followups").json()
         assert followups["can_remind"] and followups["total"] == 3
         owners = {owner["owner_name"]: owner for owner in followups["owners"]}
-        assert set(owners) == {"肖聪", "张晓英", "梁秋敏"}
-        assert owners["肖聪"]["items"] == [{"id": draft["id"], "code": None, "name": "配方检索", "status": "draft", "reasons": list(airesults.FOLLOWUP_REASONS)}]
-        assert owners["张晓英"]["items"][0]["reasons"] == ["说明不足 50 字"] and owners["张晓英"]["owner_wecom_userid"] == "zhang"
-        assert (owners["肖聪"]["department"], owners["肖聪"]["reminded_at"], owners["梁秋敏"]["owner_wecom_userid"]) == ("配方组", None, None)
-        assert "《研发领料单生成》：说明不足 50 字" in owners["张晓英"]["message"] and "12 月 20 日 23:59" in owners["张晓英"]["message"]
+        assert set(owners) == {"萧二", "章三", "凌四"}
+        assert owners["萧二"]["items"] == [{"id": draft["id"], "code": None, "name": "配方检索", "status": "draft", "reasons": list(airesults.FOLLOWUP_REASONS)}]
+        assert owners["章三"]["items"][0]["reasons"] == ["说明不足 50 字"] and owners["章三"]["owner_wecom_userid"] == "zhang"
+        assert (owners["萧二"]["department"], owners["萧二"]["reminded_at"], owners["凌四"]["owner_wecom_userid"]) == ("配方组", None, None)
+        assert "《研发领料单生成》：说明不足 50 字" in owners["章三"]["message"] and "12 月 20 日 23:59" in owners["章三"]["message"]
 
         # 催报：企业微信出错时不记已提醒；没绑定成员、没有待跟进的跳过并说明。
         remind = f"{BASE}/periods/2026-12/followups/remind"
@@ -417,10 +417,10 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
                                                   {"owner_user_id": ids["liang"]}, {"owner_user_id": ids["li"]}]}).json()
         assert done["sent"] == [ids["xiao@hh"], ids["zhang"]] and fake.sent[1] == ("xiao@hh", "记得交")
         # 卡片自带入口：提醒内容不再带链接，换行转成 <br>。
-        assert "http" not in owners["张晓英"]["message"] and fake.sent[2] == ("zhang", owners["张晓英"]["message"].replace("\n", "<br>"))
+        assert "http" not in owners["章三"]["message"] and fake.sent[2] == ("zhang", owners["章三"]["message"].replace("\n", "<br>"))
         assert fake.cards[2]["title"] == "AI成果共享 · 12 月期提报待补充" and fake.cards[2]["url"].endswith("/?go=ai-results-submit")
         assert [(item["owner_user_id"], item["reason"]) for item in done["skipped"]] == [(ids["liang"], "账号没有绑定企业微信成员"), (ids["li"], "没有待跟进的提报")]
-        assert {owner["owner_name"]: owner["reminded_at"] for owner in done["owners"]} == {"肖聪": "2026-12-10T02:00:00+00:00", "张晓英": "2026-12-10T02:00:00+00:00", "梁秋敏": None}
+        assert {owner["owner_name"]: owner["reminded_at"] for owner in done["owners"]} == {"萧二": "2026-12-10T02:00:00+00:00", "章三": "2026-12-10T02:00:00+00:00", "凌四": None}
         assert any(row["action"] == "airesults.followup.reminded" for row in admin.get("/api/admin/audit-events").json())
 
         # 手动发提报提醒：可选通讯录里的部门（人数含下级部门）和成员；按选中的人和部门发卡片，或发给全员。
@@ -471,7 +471,7 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert admin.post(test, json={"kind": "nudge"}).status_code == 200
         assert fake.sent[-1] == ("deng", "还剩 10 天") and fake.cards[-1]["title"] == "【测试】12 月期还在征集"
         assert admin.post(test, json={"kind": "publish", "title": "结果 {期次}", "text": "看看"}).status_code == 200
-        assert (fake.cards[-1]["title"], fake.cards[-1]["url"], fake.cards[-1]["btntxt"]) == ("【测试】结果 12 月期", "http://testserver/", "查看")
+        assert (fake.cards[-1]["title"], fake.cards[-1]["url"], fake.cards[-1]["btntxt"]) == ("【测试】结果 12 月期", "http://testserver/?go=ai-results-awards", "查看")
         assert admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["publish"] is None
         assert any(row["action"] == "airesults.notice.tested" for row in admin.get("/api/admin/audit-events").json())
 
@@ -534,6 +534,7 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert admin.patch(period_url, json={"notices": publish_scope}).json()["notices"]["publish"]["scope"]["userids"] == ["li", "zhang"]
         with postgres.transaction(settings.database_url, write=True) as db:
             db.execute("INSERT INTO airesults_results (submission_id,main_kind,updated_at) VALUES (%s,'skill','x')", (short["id"],))
+            db.execute("UPDATE airesults_periods SET locked_at='x' WHERE id='2026-12'")
         assert admin.post(f"{BASE}/periods/2026-12/publish").json()["stage"] == "published"
         assert len(fake.sent) == sent_count + 2 and sorted(fake.sent[-1][0].split("|")) == ["li", "zhang"] and fake.cards[-1]["title"] == "AI成果共享 · 12 月期评审结果已发布"
         assert admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["publish"] == "2026-12-20T16:00:00+00:00"

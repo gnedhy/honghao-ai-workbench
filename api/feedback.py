@@ -90,7 +90,7 @@ class FeedbackStore:
                 (user['id'],user['id'],user['is_system_admin'],user['id'])).fetchone()[0]
 
 
-def create_feedback_router(store, current_user):
+def create_feedback_router(store, current_user, model=None):
     router = APIRouter(prefix="/api/feedback")
 
     def writer(request):
@@ -100,7 +100,7 @@ def create_feedback_router(store, current_user):
         return current_user(request)
 
     from api.answer_feedback import register_answer_feedback
-    register_answer_feedback(router, store, current_user, writer)
+    register_answer_feedback(router, store, current_user, writer, model)
 
     @router.get("")
     def listing(request: Request):

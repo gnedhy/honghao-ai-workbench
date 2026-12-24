@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "有 MCP 权限的员工在「插件 → MCP」看到和管理员相同的列表与连接详情（状态、检测时间、四步测试、工具检测），只包含授权给自己的服务，可以手动重新检测。GET /api/mcp-connections 增加 detail、refresh、service 参数；去掉原来的只读目录页面和 /api/mcp-connections/{service}/tables 接口。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_connections.py",
+    "src/chat/McpConnections.tsx",
+    "src/components/DrawerPanel.css"
+  ],
+  "consumers": [
+    "src/chat/Skills.tsx",
+    "src/chat/WorkInspector.tsx"
+  ],
+  "permissions": "授权规则不变：需开通 AI、插件、MCP 和对应服务。请求未授权的服务返回 403；检测完成后重新核对权限，期间被收回则不返回结果。管理员接口仍只对系统管理员开放。",
+  "data": "不改数据库。检测结果仍只在进程内短期缓存，内容从 4 个字段改为完整检测结果，不含服务地址和密钥。",
+  "lifecycle": "员工平时共用最近一次检测结果（默认 120 秒），手动重新检测跳过缓存，同时发起的合并成一次。会话右栏的状态接口仍只返回名称、说明、状态和检测时间。",
+  "exits": "关闭详情或离开页面即停止读取；服务异常时在详情里显示失败的步骤，另一个服务不受影响。",
+  "compatibility": "管理员页面和接口不变。发布前已打开的旧页面点开只读目录会提示读取失败，刷新后恢复。",
+  "recovery": "回退本 PR 即恢复只读目录，没有数据需要回退。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_connections.py::test_employee_directories_respect_each_service_and_recheck_after_the_call",
+      "tests/test_mcp_connections.py::test_concurrent_employees_share_probe_and_each_rechecks_permissions",
+      "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-desktop",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      },
+      {
+        "file": "scripts/check-workspace-modes.mjs",
+        "id": "h06-modes-mobile",
+        "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+      }
+    ]
+  }
+}

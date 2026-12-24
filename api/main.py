@@ -12,6 +12,7 @@ from pathlib import Path
 import psycopg
 from api.postgres import transaction
 from typing import Annotated, Literal, cast
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
@@ -60,10 +61,11 @@ from api.workbenches import (
 )
 from api.operations import readiness_checks, service_marker
 from api.airesults import AiResultsStore, create_airesults_router
+from api.airesults_review import ModelClient, ReviewDesk
 from api.work_management import WorkManagementStore, create_work_management_router
 
 
-API_VERSION = "1.0.6"
+API_VERSION = "1.0.8"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
 
@@ -359,6 +361,8 @@ class MessageResponse(BaseModel):
     answer_rating: dict | None = None
     skill_ids: list[str] = Field(default_factory=list)
     execution_mode: Literal["default","plan","goal"] = "default"
+    plan: str | None = None
+    memories: list[dict] | None = None
     execution_run_id: str | None = None
     accepted: bool = True
     file_ids: list[str] = Field(default_factory=list)
@@ -390,6 +394,7 @@ class TaskResponse(BaseModel):
     created_at: str
     latest_run: str | None
     progress_label: str | None = None
+    plan_ready: bool = False
     needs_input: bool = False
 
 
@@ -444,11 +449,16 @@ class ExecutionSteer(ExecutionAction):
 class ExecutionAnswer(ExecutionAction):
     question_id: UUID
     answers: Annotated[dict[Annotated[str, StringConstraints(min_length=1,max_length=4000)], Annotated[list[Annotated[str, StringConstraints(min_length=1,max_length=4000)]], Field(min_length=0,max_length=1)]], Field(min_length=1,max_length=3)]
+    remember: bool = False
 
 
 class ExecutionSelection(ExecutionAction):
     model: Literal['deepseek-flash','deepseek-v4-pro'] | None = None
     effort: Literal['auto','low','high','max'] | None = None
+
+
+class MessageEdit(ExecutionSelection):
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)]
 
 
 class AIConfigUpdate(BaseModel):
@@ -505,6 +515,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
     airesults = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
     work_management = WorkManagementStore(runtime_settings.database_url)
+    model_client = ModelClient(ai_runtime)
+    review_desk = ReviewDesk(airesults, model_client)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -542,6 +554,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 app.state.ai_runtime = ai_runtime
                 ai_runtime.recover()
                 app.state.knowledge = knowledge
+                app.state.review_desk = review_desk
+                if runtime_settings.workbench_modes["airesults"] == "active":
+                    review_desk.recover()
                 if directory.config is not None:
                     directory_task = asyncio.create_task(run_directory_sync())
                     if runtime_settings.workbench_modes["airesults"] == "active":
@@ -1431,11 +1446,11 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         return Response(status_code=204)
 
     @app.get('/api/changelog/authors')
-    def changelog_authors(request: Request, ids: str = '') -> dict[str, str]:
-        # 更新日志里只存账号编号，姓名在这里按当前账号资料取，不进仓库。
+    def changelog_authors(request: Request, ids: str = '', avatars: bool = False) -> dict[str, str | dict[str, str | int | None]]:
+        # 更新日志里只存账号编号，姓名和头像在这里按当前账号资料取，不进仓库。不带 avatars 时只返回姓名，给还没刷新的旧页面用。
         current_user(request)
         users = {uid: identities.get_user(uid) for uid in dict.fromkeys(filter(None, ids.split(',')))}
-        return {uid: user['display_name'] for uid, user in users.items() if user}
+        return {uid: {key: user[key] for key in ('id', 'display_name', 'avatar_id')} if avatars else user['display_name'] for uid, user in users.items() if user}
 
     @app.get('/api/conversations/runtime-status')
     def execution_runtime_status(request: Request):
@@ -1513,6 +1528,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     def regenerate_reply(conversation_id: str, message_id: str, action: ExecutionSelection, request: Request):
         return ai_runtime.regenerate(conversation_id, message_id, current_user(request)['id'], action.model, action.effort)
 
+    @app.post('/api/conversations/{conversation_id}/messages/{message_id}/edit')
+    def edit_message(conversation_id: str, message_id: str, action: MessageEdit, request: Request):
+        return ai_runtime.edit(conversation_id, message_id, current_user(request)['id'], action.content, action.model, action.effort)
+
     @app.post('/api/conversations/{conversation_id}/messages/{message_id}/branch')
     def branch_conversation(conversation_id: str, message_id: str, action: ExecutionAction, request: Request):
         return ai_runtime.branch(conversation_id, message_id, current_user(request)['id'])
@@ -1520,6 +1539,15 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.post('/api/conversations/{conversation_id}/executions/{run_id}/stop')
     def stop_execution(conversation_id: str, run_id: str, action: ExecutionAction, request: Request):
         return ai_runtime.stop(conversation_id, run_id, current_user(request)['id'])
+
+    @app.get('/api/conversations/{conversation_id}/executions/{run_id}/plan')
+    def download_plan(conversation_id: str, run_id: str, request: Request, actor: UUID | None = None):
+        user = current_user(request)['id']
+        if actor is not None and str(actor) != str(user):
+            raise WorkspaceAccessError('账号已切换，请重新下载')
+        return Response(ai_runtime.plan(conversation_id, run_id, user), media_type='text/markdown; charset=utf-8',
+                        headers={'Content-Disposition': "attachment; filename=\"plan.md\"; filename*=UTF-8''" + quote('执行计划.md'),
+                                 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
     @app.get('/api/conversations/{conversation_id}/executions/{run_id}/events')
     def execution_events(conversation_id: str, run_id: str, request: Request, after: Annotated[int, Field(ge=0, le=9223372036854775807)] = 0):
@@ -1561,7 +1589,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     @app.post("/api/conversations/{conversation_id}/executions/{run_id}/answer")
     def answer_execution(conversation_id: str, run_id: str, answer: ExecutionAnswer, request: Request):
-        return ai_runtime.answer(conversation_id, run_id, current_user(request)['id'], str(answer.question_id), answer.answers)
+        return ai_runtime.answer(conversation_id, run_id, current_user(request)['id'], str(answer.question_id), answer.answers, answer.remember)
 
     @app.post(
         "/api/conversation-submissions",
@@ -1648,7 +1676,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             raise HTTPException(status_code=404, detail="Conversation not found")
         return [
             MessageResponse(**message)
-            for message in request.app.state.database.list_messages(conversation_id, actor_id=current_user(request)["id"])
+            for message in ai_runtime.personalization.mark_notes(current_user(request)["id"], request.app.state.database.list_messages(conversation_id, actor_id=current_user(request)["id"]))
         ]
 
     @app.post("/api/conversations/{conversation_id}/messages/{answer}/work-context/prepare")
@@ -1690,9 +1718,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 raise HTTPException(status_code=403, detail='Permission denied')
             return TaskResponse(**request.app.state.database.accept_task(task_id, action.revision, action.run_id, actor_id=actor['id']))
 
-    app.include_router(create_airesults_router(airesults, runtime_settings))
+    app.include_router(create_airesults_router(airesults, runtime_settings, review_desk))
     app.include_router(create_work_management_router(work_management, runtime_settings))
-    app.include_router(create_feedback_router(feedback, current_user))
+    app.include_router(create_feedback_router(feedback, current_user, model_client))
     app.include_router(create_files_router(ai_runtime.files,current_user))
     app.include_router(create_mcp_router(require_system_admin, current_user))
     app.include_router(create_skills_router(ai_runtime.skills,current_user,ai_runtime.files))

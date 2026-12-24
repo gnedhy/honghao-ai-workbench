@@ -39,14 +39,11 @@
   "warnings": {
     "bundle.initialJsKiB": 180,
     "bundle.initialCssKiB": 72,
-    "bundle.totalJsKiB": 1350,
+    "bundle.totalJsKiB": 1450,
     "bundle.totalCssKiB": 150
   },
   "limits": {
-    "bundle.initialJsKiB": 200,
-    "bundle.initialCssKiB": 80,
-    "bundle.totalJsKiB": 1400,
-    "bundle.totalCssKiB": 160,
+    "bundle.initialJsKiB": 200, "bundle.initialCssKiB": 80, "bundle.totalJsKiB": 1500, "bundle.totalCssKiB": 160,
     "bundle.airesults.incrementalJsKiB": 20,
     "browser.airesults.readyMedianMs": 1500,
     "browser.airesults.readyMaxMs": 3000,

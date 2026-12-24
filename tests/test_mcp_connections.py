@@ -114,46 +114,42 @@ def test_employee_directories_respect_each_service_and_recheck_after_the_call(mo
     calls = []
     revoke = False
 
-    class DirectorySession:
-        async def initialize(self): pass
+    async def check(config, tool):
+        calls.append(tool)
+        if revoke:
+            user["scope_levels"].pop("plugins", None)
+        return {"state": "connected", "message": "正常", "steps": [], "tools": [tool], "tool_checks": [{"name": tool, "status": "调用通过"}]}
 
-        async def call_tool(self, name, arguments):
-            assert arguments == {}
-            calls.append(name)
-            if revoke:
-                user["scope_levels"].pop("plugins", None)
-            return SimpleNamespace(is_error=False, content=[SimpleNamespace(type="text", text="table A")])
-
-    @asynccontextmanager
-    async def session(config):
-        yield DirectorySession()
-
-    monkeypatch.setattr(mcp_connections, "service_session", session)
-    monkeypatch.setattr(mcp_connections, "configured_servers", lambda: {"honghao-crm": {"test": True}, "honghao-mes": {"test": True}})
+    monkeypatch.setattr(mcp_connections, "check_service", check)
+    monkeypatch.setattr(mcp_connections, "configured_servers", lambda: {"honghao-crm": {"url": "private-crm"}, "honghao-mes": {"url": "private-mes"}})
     app = FastAPI()
     app.include_router(mcp_connections.create_mcp_router(lambda _: None, lambda _, **kw: user))
     with TestClient(app) as client:
-        assert [r["name"] for r in client.get("/api/mcp-connections").json()] == ["CRM"]
-        async def check(config, tool):
-            assert tool == "crm_list_tables"
-            return {"state": "connected", "tools": ["private diagnostic detail"]}
+        def read(**params):
+            return client.get("/api/mcp-connections", params=params)
 
-        monkeypatch.setattr(mcp_connections, "check_service", check)
-        status = client.get("/api/mcp-connections", params={"status": True}).json()
-        assert len(status) == 1 and status[0]["name"] == "CRM"
-        assert status[0]["state"] == "connected" and status[0]["checked_at"]
-        assert set(status[0]) == {"name", "description", "state", "checked_at"}
-        assert client.get("/api/mcp-connections/MES/tables").status_code == 403
-        result = client.get("/api/mcp-connections/CRM/tables")
-        assert result.json() == {"name": "CRM", "content": "table A"}
-        assert result.headers["Cache-Control"] == "no-store"
+        assert read().json() == [{"name": "CRM", "description": "客户业务信息"}] and calls == []
+        # 会话右栏只要状态；插件页要和管理员一样的详情，两者共用同一次检测。
+        status, = read(status=True).json()
+        assert set(status) == {"name", "description", "state", "checked_at"}
+        response = read(detail=True)
+        detail, = response.json()
+        assert detail["tools"] == ["crm_list_tables"] and detail["tool_checks"] and detail["message"] == "正常"
+        assert detail["checked_at"] == status["checked_at"] and calls == ["crm_list_tables"]
+        assert response.headers["Cache-Control"] == "no-store" and "private" not in response.text
+        # 手动重测跳过缓存；只能测授权给自己的服务。
+        assert [row["name"] for row in read(detail=True, refresh=True, service="CRM").json()] == ["CRM"]
+        assert calls == ["crm_list_tables"] * 2
+        assert read(detail=True, refresh=True, service="MES").status_code == 403
+        assert read(detail=True, service="unknown").status_code == 404
+        assert calls == ["crm_list_tables"] * 2
+        # 检测期间权限被收回：结果不返回。
         revoke = True
-        assert client.get("/api/mcp-connections/CRM/tables").status_code == 403
-        assert calls == ["crm_list_tables", "crm_list_tables"]
-        assert client.get("/api/mcp-connections").json() == []
+        assert read(detail=True, refresh=True, service="CRM").status_code == 403
+        assert read(detail=True).json() == []
         revoke = False
         user["scope_levels"].update(plugins=2, mes=2)
-        assert client.get("/api/mcp-connections/mes/tables").status_code == 200
+        assert [row["name"] for row in read(detail=True).json()] == ["CRM", "MES"]
         assert calls[-1] == "mes_list_tables"
 
 
@@ -240,7 +236,7 @@ def test_concurrent_employees_share_probe_and_each_rechecks_permissions(monkeypa
         app.include_router(mcp_connections.create_mcp_router(lambda _: None, user))
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             def read(actor):
-                return asyncio.create_task(client.get("/api/mcp-connections?status=true", headers={"actor": actor}))
+                return asyncio.create_task(client.get("/api/mcp-connections?detail=true&refresh=true", headers={"actor": actor}))
 
             disconnected = read("disconnected")
             await asyncio.wait_for(started.wait(), timeout=2)

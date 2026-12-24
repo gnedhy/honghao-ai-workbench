@@ -1,3 +1,4 @@
+import {taskReminder} from './tasks/taskFilters';
 import {useStaticJson} from './useStaticJson';
 import {ModuleAccess,lockedModules,mcpScopes,moduleAccess,workbenchAllowed} from './moduleAccess';
 import {pollVisible} from './pollVisible';
@@ -76,10 +77,19 @@ function loadUiFontSize(): UiFontSize {
 }
 
 // 提报链接和二维码（?go=ai-results-submit）进入时直接落在 AI成果共享 的申报表；
-// 案例库链接（?go=ai-results-cases，企业微信应用菜单用）直接落在案例库。
-const airesultsGo = new URLSearchParams(window.location.search).get("go");
+// 案例库链接（?go=ai-results-cases，企业微信应用菜单用）直接落在案例库；结果发布的通知落在概览（先看获奖名单），终审确定的通知落在成果评审。
+const airesultsQuery = new URLSearchParams(window.location.search);
+const airesultsGo = airesultsQuery.get("go");
 const airesultsLanding = airesultsGo === "ai-results-submit";
-const airesultsEntry = airesultsLanding || airesultsGo === "ai-results-cases";
+const airesultsPages: Partial<Record<string, AiresultsPage>> = { "ai-results-submit": "submit", "ai-results-cases": "cases", "ai-results-awards": "overview", "ai-results-review": "review" };
+const airesultsTarget = airesultsPages[airesultsGo ?? ""];
+const airesultsEntry = Boolean(airesultsTarget);
+// 送审卡片（?go=ai-results-final&period=2026-12）：审核人只看这一页，不进系统其他地方。
+const finalPeriod = airesultsGo === "ai-results-final" ? airesultsQuery.get("period") ?? "" : null;
+// 核实卡片（?go=ai-results-check&id=…）：收到的同事只看这一页，填完就走。
+const checkId = airesultsGo === "ai-results-check" ? airesultsQuery.get("id") ?? "" : null;
+const ReplyEntry = lazy(() => import("./workbenches/airesultsReply"));
+const FinalEntry = lazy(() => import("./workbenches/airesultsFinal"));
 
 function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
   const sessionCallbacks=useRef({onUserChanged,onSessionInvalid});
@@ -153,7 +163,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [workbenchRegistryState, setWorkbenchRegistryState] = useState<"loading" | "ready" | "error">("loading");
   const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>("airesults");
   const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(airesultsEntry ? "airesults" : null);
-  const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsLanding ? "submit" : airesultsEntry ? "cases" : "overview");
+  const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsTarget ?? "overview");
   const [knowledgeScope, setKnowledgeScope] = useState<"个人" | "公共">("个人");
   const knowledgeCopy = useStaticJson<typeof import("./components/knowledgeSidebar.json")>(section === "knowledge" ? new URL("./components/knowledgeSidebar.json?no-inline",import.meta.url).href : null);
   const [selectedKnowledgeTitle, setSelectedKnowledgeTitle] = useState(knowledgeItems[0].title);
@@ -382,7 +392,9 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const toggleContext = () => { if (contextOpen) void closeContext(); else {openContext();setContextFocus(n=>n+1);} };
 
   const runtimeEnvironment = serviceConnection.state === "online" ? serviceConnection.health.environment : null;
+  const reminder=enabledModules.tasks&&workspace.tasksAvailable?taskReminder(tasks,currentUser.id):null;
   const screenChrome = {
+    taskReminder: reminder,
     contextOpen,
     onOpenNavigation: openNavigation,
     onToggleContext: toggleContext,
@@ -391,7 +403,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   };
 
   const openConversation=(id:string,taskId?:string,fromProject=false)=>{showSection('chat',inConversation);setConversationView('existing');setSelectedConversationId(id);setProjectSelectionId(fromProject?id:null);setSelectedTaskId(taskId??null);setConversationMode(taskId||conversations.find(row=>row.id===id)?.mode==='work'?'工作':'聊天');};
-  const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode(projectId&&enabledModules.tasks&&workspace.tasksAvailable?'工作':'聊天');};
+  const newConversation=(projectId:string|null=null)=>{workspace.discardDraft();showSection('chat');setConversationView('new');setSelectedConversationId(null);setSelectedTaskId(null);setCurrentProjectId(projectId);setConversationMode('聊天');};
   const openTask=(task:TaskItem)=>openConversation(task.conversation_id,task.id);
   const changeConversation=async(row:Conversation,changes:ConversationUpdate)=>{
     if(changes.project_id!==undefined&&row.id===selectedConversationId){
@@ -441,6 +453,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   return (
     <ModuleAccess.Provider value={enabledModules}><LibraryNav.Provider value={libraryNav}><div className={contextLayoutOpen && !skillsOpen && !fileLibraryOpen ? "app-shell has-context" : "app-shell"}>
       <div style={{display:"contents"}} inert={assistant==='modal'}><Sidebar
+        taskReminder={reminder}
         currentUser={currentUser}
         activeSection={section}
         skillsOpen={skillsOpen} onSkillsOpen={async()=>{if(section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setSkillsOpen(true);}}
@@ -485,7 +498,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       {(moduleRegistryState === "loading" || moduleRegistryState === "error" && !moduleStatuses.length) && <main className="app-main">{moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取模块状态"/> : <PageState error className="workspace-detail-empty"><strong>模块状态不可用</strong><p>请重新加载页面后重试。</p><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></PageState>}</main>}
       {(moduleRegistryState === "error" && moduleStatuses.length > 0 || workbenchRegistryState === "error" && visibleWorkbenchStatuses.length > 0) && <PageState error className="app-registry-status" onRetry={() => setRegistryRetry(value => value + 1)}>状态刷新失败，当前保留上次确认的入口和未保存输入。</PageState>}
       {(moduleRegistryState === "ready" || moduleRegistryState === "error" && moduleStatuses.length > 0) && !MODULE_IDS.some(id => enabledModules[id]) && <main className="app-main"><EmptyState icon={ShieldCheck} className="workspace-detail-empty" title="暂无可用模块">请联系管理员确认访问范围。</EmptyState></main>}
-      {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div ref={assistantHost} onClick={event=>{if(assistant==='modal'&&event.target===event.currentTarget)closeAssistant();}} role={assistant==='modal'?'dialog':undefined} aria-modal={assistant==='modal'||undefined} aria-label={assistant==='modal'?'工作台问答':undefined} className={section==='workbench'?`workbench-chat-host is-${assistant}${assistant==='closed'?' is-'+resumeAssistant.current:''}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} onNewChat={afterLeave(()=>newConversation())} onOpenConversation={afterLeave((id:string)=>openConversation(id))} contextOpen={contextLayoutOpen} grantKey={permissions} admin={currentUser.is_system_admin}
+      {(section === 'chat'||assistantAllowed&&assistant!==null) && enabledModules.chat && !workspace.denied && <div ref={assistantHost} onClick={event=>{if(assistant==='modal'&&event.target===event.currentTarget)closeAssistant();}} role={assistant==='modal'?'dialog':undefined} aria-modal={assistant==='modal'||undefined} aria-label={assistant==='modal'?'工作台问答':undefined} className={section==='workbench'?`workbench-chat-host is-${assistant}${assistant==='closed'?' is-'+resumeAssistant.current:''}`:undefined} style={section==='chat'?{display:'contents'}:undefined} inert={section==='workbench'&&assistant==='closed'}><ConversationScreen {...screenChrome} onNewChat={afterLeave(()=>newConversation())} onOpenConversation={afterLeave((id:string,draft?:string)=>{if(draft)priorQuestions.set(id,{label:'',draft});openConversation(id);})} contextOpen={contextLayoutOpen} grantKey={permissions} admin={currentUser.is_system_admin}
         replyDraft={replyDraft?.access===permissions&&conversationView==='new'&&conversationMode==='工作'&&enabledModules.tasks?replyDraft:null}
         inspector={inConversation?{
           tab:workTab, target:contextOpen?workContent:null,
@@ -736,6 +749,16 @@ function SearchResultIcon({ kind }: { kind: SearchResultKind }) {
   return null;
 }
 
-function App(props:AppProps) { return <AppShell key={props.currentUser.id} {...props}/>; }
+function FinalScreen({ period }: { period: string }) {
+  useEffect(finishBoot, []);
+  return <Suspense fallback={<WorkbenchLoading title="正在打开终审结果" />}><FinalEntry period={period} /></Suspense>;
+}
+
+function ReplyScreen({ id }: { id: string }) {
+  useEffect(finishBoot, []);
+  return <Suspense fallback={<WorkbenchLoading title="正在打开" />}><ReplyEntry id={id} /></Suspense>;
+}
+
+function App(props:AppProps) { if (checkId !== null) return <ReplyScreen key={props.currentUser.id} id={checkId}/>; return finalPeriod === null ? <AppShell key={props.currentUser.id} {...props}/> : <FinalScreen key={props.currentUser.id} period={finalPeriod}/>; }
 
 export default App;

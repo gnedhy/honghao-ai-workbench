@@ -136,6 +136,7 @@ try{
     assert.equal(await page.locator('.ai-project-menu-summary p').textContent(),'0 个会话 · 0 个任务');
     await page.keyboard.press('Escape');
     await page.getByRole('button',{name:'在H05 later proposed name中新建会话',exact:true}).click();
+    assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');await page.getByRole('tab',{name:'工作',exact:true}).click();
     await page.getByRole('button',{name:'移除项目：H05 later proposed name',exact:true}).waitFor();
     await page.getByLabel('输入工作要求',{exact:true}).fill('H05 project dirty');
     await page.getByRole('tab',{name:'聊天',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();
@@ -144,6 +145,7 @@ try{
     await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByRole('button',{name:'移除项目：H05 later proposed name',exact:true}).waitFor();
     await nav('新聊天');assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');
     await page.getByRole('button',{name:'在H05 later proposed name中新建会话',exact:true}).click();
+    assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');await page.getByRole('tab',{name:'工作',exact:true}).click();
     assert.equal(await page.locator('.ai-conversation-source').count(),0);
     assert.ok(await page.locator('.new-conversation-empty').evaluate(node=>{
       const area=node.getBoundingClientRect(),heading=node.querySelector('h1').getBoundingClientRect(),composer=node.querySelector('.conversation-composer').getBoundingClientRect();
@@ -155,7 +157,7 @@ try{
     assert.equal((await page.request.patch(origin+`api/projects/${saved.id}`,{data:{title:longName,revision:saved.revision}})).status(),200);
     await page.setViewportSize({width:390,height:844});await page.reload();
     await page.getByRole('button',{name:'打开导航',exact:true}).click();
-    await page.getByRole('button',{name:`在${longName}中新建会话`,exact:true}).click();
+    await page.getByRole('button',{name:`在${longName}中新建会话`,exact:true}).click();await page.getByRole('tab',{name:'工作',exact:true}).click();
     // 手机上项目放在输入框里模型左边，点开面板换项目；超长名称省略，不挤占模型和发送
     const phoneProject=page.locator('.composer__phone-context .composer__project-picker > summary').filter({hasText:longName});await phoneProject.waitFor();
     assert.ok(await page.locator('.chat-entry').evaluate(node=>{const p=node.querySelector('.composer__phone-context').getBoundingClientRect(),m=node.querySelector('.conversation-model-controls').getBoundingClientRect(),s=node.querySelector('.composer__submit').getBoundingClientRect(),f=node.querySelector('.workspace-file-trigger').getBoundingClientRect();return p.left>=f.right&&p.right<=m.left&&m.right<=s.left&&s.right<=node.getBoundingClientRect().right;}),'Phone project sits left of the model and long names do not push controls out');
@@ -444,6 +446,8 @@ try{
     assert.ok(await rail.evaluate(node=>node.scrollHeight>node.clientHeight));
     assert.ok(await rail.evaluate(node=>{const main=node.closest('.conversation-screen').getBoundingClientRect();return node.getBoundingClientRect().left>=main.left&&getComputedStyle(node.closest('.conversation-screen')).position==='relative';}));
     await rail.getByRole('button',{name:'定位到：H05 locator 25',exact:true}).focus();
+    assert.ok((await page.locator('#conversation-map-preview').textContent()).startsWith('H05 locator 25'));
+    assert.ok(await page.locator('#conversation-map-preview').evaluate(node=>{const card=node.getBoundingClientRect(),screen=node.closest('.conversation-screen').getBoundingClientRect();return card.top>=screen.top&&card.bottom<=screen.bottom&&card.right<=screen.right;}),'The locator preview stays on screen');
     await rail.getByRole('button',{name:'定位到：H05 locator 25',exact:true}).press('Enter');
     await page.waitForFunction(()=>document.querySelector('.work-thread__messages').scrollTop>200);
     await rail.getByRole('button',{name:'定位到：H05 locator 49',exact:true}).focus();
@@ -601,7 +605,7 @@ try{
     await page.getByLabel('会话筛选',{exact:true}).click();await page.keyboard.press('Escape');assert.equal(await page.locator('.sidebar-header-menu[open]').count(),0);
     await page.getByRole('button',{name:'收起最近',exact:true}).click();await page.locator('.conversation-row').first().waitFor({state:'hidden'});
     await page.getByRole('button',{name:'展开最近',exact:true}).click();await page.locator('.conversation-row').first().waitFor({state:'visible'});
-    await page.getByRole('button',{name:'在H05 sidebar A中新建会话',exact:true}).click();await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).waitFor();
+    await page.getByRole('button',{name:'在H05 sidebar A中新建会话',exact:true}).click();await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).waitFor();
     await page.getByRole('button',{name:'开启新聊天',exact:true}).click();assert.equal(await page.getByRole('tab',{name:'聊天',exact:true}).getAttribute('aria-selected'),'true');
     await page.getByRole('tab',{name:'工作',exact:true}).click();await page.getByLabel('选择项目',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'移除项目：H05 sidebar A',exact:true}).count(),0);
     await page.getByRole('tab',{name:'聊天',exact:true}).click();
@@ -753,6 +757,41 @@ try{
     await settings.getByRole('button',{name:'关闭设置',exact:true}).click();await settings.waitFor({state:'detached'});
     assert.equal(await page.getByLabel('输入聊天消息',{exact:true}).inputValue(),'');
     await page.reload();assert.ok(!(await get('api/conversations')).some(row=>row.id===disposableRow.id));
+    // 一键删除：先只删搜索结果，再全部删除；单个失败不影响其余会话，未归档会话保留
+    const kept=(await get('api/conversations')).filter(row=>!row.archived).map(row=>row.id).sort();
+    for(const title of ['H05 bulk alpha one','H05 bulk alpha two','H05 bulk beta one','H05 bulk beta two','H05 bulk beta three']){
+      const row=await (await context.request.post(origin+'api/conversations',{data:{title}})).json();
+      assert.equal((await context.request.patch(origin+`api/conversations/${row.id}`,{data:{archived:true,revision:row.revision}})).status(),200);
+    }
+    const archivedTitles=async()=>(await get('api/conversations')).filter(row=>row.archived).map(row=>row.title).sort();
+    await page.reload();await page.getByLabel('最近列表操作',{exact:true}).click();await page.getByRole('button',{name:'已归档会话',exact:true}).click();
+    await settings.getByText('5 个会话',{exact:true}).waitFor();await page.screenshot({path:output+'/1440-settings-clear-archives.png',animations:'disabled'});
+    await settings.getByLabel('搜索会话名称',{exact:true}).fill('alpha');
+    await settings.getByRole('button',{name:'删除搜索结果',exact:true}).click();
+    const clearing=page.getByRole('alertdialog',{name:'永久删除 2 个会话？',exact:true});
+    await clearing.getByRole('button',{name:'取消',exact:true}).click();assert.equal((await archivedTitles()).length,5);
+    await settings.getByRole('button',{name:'删除搜索结果',exact:true}).click();await clearing.getByRole('button',{name:'全部永久删除',exact:true}).click();
+    await settings.getByText('已永久删除 2 个会话。',{exact:true}).waitFor();
+    assert.deepEqual(await archivedTitles(),['H05 bulk beta one','H05 bulk beta three','H05 bulk beta two']);
+    await settings.getByLabel('搜索会话名称',{exact:true}).fill('');
+    let releaseClear;const clearGate=new Promise(resolve=>{releaseClear=resolve;});let clearRequests=0;
+    await page.route(deleteRoute,async route=>{
+      if(route.request().method()!=='DELETE')return route.continue();
+      if(++clearRequests===1){await clearGate;return route.fulfill({status:409,contentType:'application/json',body:'{"detail":"Stop the active run before deleting the conversation"}'});}
+      return route.continue();
+    });
+    await settings.getByRole('button',{name:'全部删除',exact:true}).click();const clearAll=page.getByRole('alertdialog',{name:'永久删除 3 个会话？',exact:true});
+    await clearAll.waitFor();await page.screenshot({path:output+'/1440-settings-clear-confirm.png'});
+    await clearAll.getByRole('button',{name:'全部永久删除',exact:true}).click();
+    await settings.getByText('正在删除 1 / 3',{exact:true}).waitFor();assert.ok(await settings.getByRole('button',{name:'关闭设置',exact:true}).isDisabled());
+    await page.screenshot({path:output+'/1440-settings-clear-progress.png'});releaseClear();
+    await settings.getByText('已永久删除 2 个会话，1 个未能删除，运行中的会话需先停止。',{exact:true}).waitFor();
+    assert.equal((await archivedTitles()).length,1);await page.unroute(deleteRoute);
+    await page.screenshot({path:output+'/1440-settings-clear-partial.png'});
+    await settings.getByRole('button',{name:'全部删除',exact:true}).click();await page.getByRole('button',{name:'全部永久删除',exact:true}).click();
+    await settings.getByText('暂无已归档会话',{exact:true}).waitFor();assert.equal(await settings.getByRole('button',{name:'全部删除',exact:true}).count(),0);
+    assert.deepEqual((await get('api/conversations')).map(row=>row.id).sort(),kept);
+    await settings.getByRole('button',{name:'关闭设置',exact:true}).click();await settings.waitFor({state:'detached'});
     await page.screenshot({path:output+'/1440-sidebar-projects-recents.png',fullPage:true});
     await page.setViewportSize({width:390,height:900});await page.getByRole('button',{name:'打开导航',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().x>=0);
@@ -905,10 +944,10 @@ try{
     await project.screenshot({path:output+'/390-project-appearance.png',animations:'disabled'});
     await page.keyboard.press('Escape');await project.getByLabel('设置项目外观',{exact:true}).waitFor({state:'visible'});
     await project.getByRole('button',{name:'创建项目',exact:true}).click();await project.waitFor({state:'detached'});await page.getByLabel('H07 rule fixture项目操作',{exact:true}).click();await page.getByRole('button',{name:'项目详情',exact:true}).click();
-    const details=page.getByRole('dialog',{name:'项目详情',exact:true});await details.getByRole('button',{name:/^项目指令/}).click();const editor=page.getByRole('dialog',{name:'项目指令',exact:true});await editor.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();await editor.getByRole('button',{name:'编辑项目指令',exact:true}).click();await editor.getByLabel('项目指令内容',{exact:true}).fill('# H07 project rule\n\n- 项目专用规则。');await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.getByRole('heading',{name:'H07 project rule',exact:true}).waitFor();
+    const details=page.getByRole('dialog',{name:'项目详情',exact:true});await details.getByRole('button',{name:/^项目指令/}).click();const editor=page.getByRole('dialog',{name:'项目指令',exact:true});await editor.getByText('尚未设置项目指令',{exact:true}).waitFor();await editor.getByRole('button',{name:'编辑项目指令',exact:true}).click();assert.equal(await editor.getByLabel('项目指令内容',{exact:true}).inputValue(),'');await editor.getByLabel('项目指令内容',{exact:true}).fill('# H07 project rule\n\n- 项目专用规则。');await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.getByRole('heading',{name:'H07 project rule',exact:true}).waitFor();
     const saved=(await get('api/projects')).find(row=>row.title==='H07 rule fixture');assert.equal((await get(`api/projects/${saved.id}/instructions`)).source,'project');
-    await editor.getByRole('button',{name:'恢复使用个人指令',exact:true}).click();await page.getByRole('button',{name:'恢复使用',exact:true}).click();await editor.waitFor({state:'detached'});assert.equal((await get(`api/projects/${saved.id}/instructions`)).source,'personal');
-    await details.getByRole('button',{name:/^项目指令/}).click();await editor.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();
+    await editor.getByRole('button',{name:'移除项目指令',exact:true}).click();await page.getByRole('button',{name:'移除',exact:true}).click();await editor.waitFor({state:'detached'});assert.equal((await get(`api/projects/${saved.id}/instructions`)).source,'personal');
+    await details.getByRole('button',{name:/^项目指令/}).click();await editor.getByText('尚未设置项目指令',{exact:true}).waitFor();
     const footer=editor.locator('footer');assert.ok(await footer.evaluate(node=>{const r=node.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}));
   });
   await run('ai-config-budget-conflict-and-queue-draft',1440,async({page,get,context,origin})=>{

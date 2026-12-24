@@ -28,8 +28,8 @@
 | --- | --- | --- |
 | 待执行 | created | 开始已接受任务 |
 | 处理中 | running | 查看进度、停止任务 |
-| 待跟进 | waiting／failed／blocked／stopped | 查看原因、回来源会话继续处理 |
-| 待验收 | review | 查看最新结果并验收、继续修改 |
+| 待跟进 | waiting／failed／blocked／stopped，以及计划待确认（review 且 plan_ready） | 查看原因、回来源会话继续处理或确认计划 |
+| 待验收 | review（计划除外，接口也拒绝验收计划） | 查看最新结果并验收、继续修改 |
 | 已完成 | completed | 查看结果、延伸原任务 |
 
 - TaskRun.completed 表示本轮运行成功；Task.review 表示结果等待本人验收。只有本人确认最新成功、已结束结果，任务才 completed。验收不得调用模型、改正文或新增运行；每轮 accepted_at／accepted_by 保留，延伸后重新待验收。

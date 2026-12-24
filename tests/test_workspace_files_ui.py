@@ -8,6 +8,8 @@ from threading import Thread
 from time import monotonic, sleep
 
 import uvicorn
+from api import mcp_connections
+from api.identity import IdentityStore
 from tests.test_ai_runtime import controlled
 from tests.helpers import TEST_ADMIN_PASSWORD
 
@@ -37,5 +39,16 @@ def test_browser_workspace_files_actual_consumers(controlled):
     browser_loop(controlled,'scripts/check-workspace-files.mjs')
 
 
-def test_browser_workspace_modes_actual_consumers(controlled):
+def test_browser_workspace_modes_actual_consumers(controlled,monkeypatch):
+    # 员工只授权 CRM；检测结果是合成的，不连接真实服务。
+    settings,_,users,_=controlled
+    async def check(config,probe):
+        names=[probe,'crm_query']
+        return {'state':'connected','message':'合成检测正常','tools':names,'steps':[{'label':'建立连接','status':'通过','ms':1}],
+                'tool_checks':[{'name':name,'status':'调用通过' if name==probe else '定义通过'} for name in names]}
+    monkeypatch.setattr(mcp_connections,'check_service',check)
+    monkeypatch.setattr(mcp_connections,'configured_servers',lambda:{'honghao-crm':{},'honghao-mes':{}})
+    settings.module_modes.update(mcp='active')
+    for user in users:
+        IdentityStore(settings.database_url).update_user(user['id'],scope_levels={'tasks':2,'library':2,'plugins':2,'skills':2,'mcp':2,'crm':2})
     browser_loop(controlled,'scripts/check-workspace-modes.mjs')
