@@ -54,7 +54,7 @@ export function RecipientPicker({data,value,onChange,autoFocus=false,people=fals
  const found=q?options.filter(o=>o.name.toLowerCase().includes(q)||o.meta.toLowerCase().includes(q)).slice(0,40):[];
  return <div className="air-invite__pick">
   <label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={people?'搜索姓名，添加其他人':'搜索姓名或部门'} aria-label="搜索收件人" autoFocus={autoFocus}/></label>
-  {picked.length>0&&<div className="air-invite__chips">{picked.map(p=><span key={p.key} className="air-chip">{p.name}{p.kind==='dept'&&<small className="num">{p.size} 人</small>}<button type="button" aria-label={`移除${p.name}`} onClick={()=>toggle(p)}><X size={14} strokeWidth={1.75}/></button></span>)}</div>}
+  {picked.length>0&&<div className="air-invite__chips">{picked.map(p=><span key={p.key} className="air-chip">{p.name}{p.kind==='dept'&&<small>{p.size} 人</small>}<button type="button" aria-label={`移除${p.name}`} onClick={()=>toggle(p)}><X size={14} strokeWidth={1.75}/></button></span>)}</div>}
   {q?<ul className="air-invite__list" aria-label="搜索结果">{found.length?found.map(o=><li key={o.key}><button type="button" aria-pressed={has(o)} className={has(o)?'is-on':''} onClick={()=>toggle(o)}>
     <span className="air-invite__main"><strong>{o.name}</strong><small>{o.kind==='dept'?<>部门 · <span className="num">{o.size}</span> 人{o.meta!==o.name&&` · ${o.meta}`}</>:o.meta||'未分部门'}</small></span>
     {has(o)&&<Check size={16} strokeWidth={1.75} aria-hidden="true"/>}</button></li>):<li><EmptyState icon={Search} title={people?'没有找到这个人':'没有找到对应的人或部门'} inline/></li>}</ul>
@@ -84,7 +84,7 @@ export function Layer({label,onClose,leaving=false,children}:{label:string;onClo
   </div></div></dialog>;
 }
 /** 测试：先选试发给谁（默认自己），再按正在改的内容发一张标「【测试】」的卡片。 */
-export function TestDialog({period,kind,name,title,text,closes=toLocal(period.closes_at),onClose}:{period:AirPeriod;kind:string;/** 弹窗标题里的通知名。 */name:string;title:string;text:string;closes?:string;onClose:()=>void}){
+export function TestDialog({period,kind='',name,title,text,closes=toLocal(period.closes_at),send:deliver,onClose}:{period:AirPeriod;kind?:string;/** 不是期次通知的，自己给发送的方法。 */send?:(to:Scope)=>Promise<SendResult>;/** 弹窗标题里的通知名。 */name:string;title:string;text:string;closes?:string;onClose:()=>void}){
  const [leaving,close]=useLeave(onClose);
  const targets=useLoad<Recipients>(`/periods/${period.id}/recipients`);
  const data=targets.data;
@@ -98,7 +98,7 @@ export function TestDialog({period,kind,name,title,text,closes=toLocal(period.cl
  const send=async()=>{
   if(!ready)return;
   setBusy(true);setError('');setResult(null);
-  try{setResult(await airWrite<SendResult>('POST',`/periods/${period.id}/notices/test`,{kind,title,text,department_ids:value.department_ids,userids:value.userids}));}
+  try{setResult(await (deliver?deliver(value):airWrite<SendResult>('POST',`/periods/${period.id}/notices/test`,{kind,title,text,department_ids:value.department_ids,userids:value.userids})));}
   catch(e){setError(errText(e));}
   finally{setBusy(false);}
  };
