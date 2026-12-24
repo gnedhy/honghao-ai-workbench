@@ -59,6 +59,10 @@ function AiAsk({ busy, onSend, onStop, onClose }: { busy: boolean; onSend: (ask:
   </div>;
 }
 
+/** 弹窗离屏幕上下边的最小距离，和通知展开到编辑、AI 修改时最多变长多少。 */
+const EDGE = 24;
+const NOTICE_ROOM = 300;
+
 type Target = { id: string; display_name: string; avatar_id?: number | null; wecom_userid?: string | null };
 
 export function AccessConfirmDialog({ user, department, items, marks, selfBound, onTest, onRevise, onCancel, onConfirm }: {
@@ -95,8 +99,20 @@ export function AccessConfirmDialog({ user, department, items, marks, selfBound,
 
   useEffect(() => {
     const element = dialog.current;
-    element?.showModal();
-    return () => { element?.close(); stopper.current?.abort(); };
+    if (!element) return;
+    element.showModal();
+    // 打开时居中；下面不够展开通知就往上让，但不高过背后的设置窗口。顶部定好后不再动，展开时权限格子才不会跳。
+    const closedHeight = element.offsetHeight;
+    const place = () => {
+      const behind = element.parentElement?.closest("dialog")?.getBoundingClientRect().top ?? 0;
+      const top = Math.min((window.innerHeight - closedHeight) / 2, window.innerHeight - EDGE - closedHeight - NOTICE_ROOM);
+      element.style.setProperty("--access-confirm-top", `${Math.round(Math.max(EDGE, behind, top))}px`);
+    };
+    // 手机弹出键盘也会触发 resize，正在输入时不挪位置。
+    const onResize = () => { if (!element.contains(document.activeElement) || !document.activeElement?.matches("input:not([type=checkbox]), textarea")) place(); };
+    place();
+    window.addEventListener("resize", onResize);
+    return () => { window.removeEventListener("resize", onResize); element.close(); stopper.current?.abort(); };
   }, []);
   useEffect(() => { if (editing) titleInput.current?.focus({ preventScroll: true }); }, [editing]);
 

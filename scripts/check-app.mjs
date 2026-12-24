@@ -158,10 +158,15 @@ try{
    assert.equal(patches(),0);
    await save.click();await dialog.waitFor();
    const notify=dialog.getByRole('checkbox',{name:'发送企业微信通知'}),confirm=dialog.getByRole('button',{name:'确定',exact:true});
-   assert.equal(await notify.isChecked(),false);await notify.check();
+   assert.equal(await notify.isChecked(),false);
+   // 弹窗不高过背后的设置窗口，屏幕够高时居中；展开通知后上边不动。
+   const top=()=>dialog.evaluate(node=>node.offsetTop),room=await dialog.evaluate(node=>({behind:node.parentElement.closest('dialog').getBoundingClientRect().top,middle:(innerHeight-node.offsetHeight)/2,spare:innerHeight-node.offsetHeight-324}));
+   const opened=await top();assert.ok(opened>=Math.floor(room.behind),`弹窗高过设置窗口：${opened} < ${room.behind}`);
+   assert.ok(Math.abs(opened-Math.max(24,room.behind,Math.min(room.middle,room.spare)))<=1);
+   await notify.check();
    // 展开后内容要真的看得见：透明度为 0 时元素仍算「可见」，所以直接看计算样式。
    await page.waitForFunction(()=>{const box=document.querySelector('.access-notice__collapse');return box&&getComputedStyle(box).opacity==='1'&&box.clientHeight>=box.firstElementChild.offsetHeight-1;});
-   await dialog.getByText('你的工作台权限有更新',{exact:true}).waitFor();
+   await dialog.getByText('你的工作台权限有更新',{exact:true}).waitFor();assert.equal(await top(),opened);
    await dialog.getByRole('button',{name:'编辑',exact:true}).click();
    const keep=dialog.getByRole('button',{name:'保存内容',exact:true});
    assert.equal(await confirm.isDisabled(),true);assert.equal(await keep.isDisabled(),true);
