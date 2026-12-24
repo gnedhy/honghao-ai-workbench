@@ -21,6 +21,15 @@ test('changelog days hold PR groups with a title and at least one change', () =>
   }
 });
 
+test('each update day since 1.0.0 carries its own version, newest matching the package', () => {
+  const current = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const versions = entries.filter(entry => entry.date >= '2026-12-16').map(entry => entry.version);
+  assert.equal(versions[0], current);
+  assert.equal(versions.at(-1), '1.0.0');
+  assert.ok(versions.every(Boolean), 'no day without a version');
+  assert.equal(new Set(versions).size, versions.length);
+});
+
 test('groups order by merge time with unmerged first and old records last', () => {
   const groups = [
     {title: 'old', items: [['a']]},
