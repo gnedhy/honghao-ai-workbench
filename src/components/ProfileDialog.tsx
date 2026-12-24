@@ -2,18 +2,16 @@ import {ModuleAccess} from '../moduleAccess';
 import { UserAvatar } from "./UserAvatar";
 import { AvatarDialog } from "./AvatarPicker";
 import {WorkbenchLoading} from './WorkbenchLayout';
-import { Check, ChevronRight, CircleCheck, Pencil, Eye, EyeOff, KeyRound, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronRight, Pencil, Eye, EyeOff, KeyRound, LoaderCircle, X } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { changeMyPassword, fetchPersonalProfile, fetchAIUsage, updateMyAvatar } from "../api";
 import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useUnloadGuard } from "./Interaction";
-import type { AIUsage, CurrentUser, ModuleId, PersonalProfile } from "../types";
+import type { AIUsage, CurrentUser, PersonalProfile } from "../types";
+import { AccessList, accessItems } from "./AccessList";
 import {AIUsageView} from './AIUsageView';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
 
-// 资料页列出系统里在运行的全部功能，逐项标明本人是否开通（开通判断和侧边栏同一套）。
-// AI成果共享的级别是业务角色：2 能进去查看和提报，3 评审，4 管理。
-const KNOWLEDGE_LEVELS: Record<number, string> = { 2: "查看", 3: "编辑", 4: "管理" };
-const AIRESULTS_ROLES: Record<number, string> = { 2: "提报", 3: "评审", 4: "管理" };
+// 资料页列出系统里在运行的全部功能，逐项标明本人是否开通（开通判断和侧边栏同一套），列表见 AccessList。
 
 function PasswordInput({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
   const [visible, setVisible] = useState(false);
@@ -128,13 +126,11 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
         </section>}
         <section className="personal-profile__access" aria-labelledby="my-access-title"><h2 id="my-access-title">功能权限</h2>
           {(() => {
-            const running = (id: ModuleId) => profile.running_modules?.includes(id);
-            const level = (scope: "knowledge" | "airesults") => profile.is_system_admin ? 4 : profile.scope_levels[scope] ?? 0;
-            const rows = ([["chat", "聊天", access.chat], ["tasks", "工作与任务", access.tasks], ["library", "资料库 · 文件", access.library], ["knowledge", "资料库 · 知识", access.knowledge, KNOWLEDGE_LEVELS[level("knowledge")]], ["plugins", "插件", access.plugins], ["skills", "技能", access.skills], ["mcp", "MCP", access.mcp], ["workbench", "AI成果共享", access.workbench, AIRESULTS_ROLES[level("airesults")]]] as [ModuleId, string, boolean, string?][]).filter(([id]) => running(id));
+            const rows = accessItems(access, id => !!profile.running_modules?.includes(id), profile.scope_levels, profile.is_system_admin);
             return <>
               {profile.is_system_admin && <p className="personal-profile__hint">系统管理员，可管理账号、权限和系统设置。</p>}
-              <ul className="personal-access-list">{rows.map(([id, name, on, role]) => <li key={id} data-on={on}><span className="personal-access-name">{name}</span>{on && role && <span className="personal-access-role">{role}</span>}<span className="personal-access-state">{on ? <CircleCheck size={16} strokeWidth={1.75} role="img" aria-label="已开通" /> : "未开通"}</span></li>)}</ul>
-              {!rows.some(([, , on]) => on) && <p className="personal-profile__hint">如需使用，请联系管理员开通。</p>}
+              <AccessList items={rows} />
+              {!rows.some(row => row.on) && <p className="personal-profile__hint">如需使用，请联系管理员开通。</p>}
             </>;
           })()}
         </section>

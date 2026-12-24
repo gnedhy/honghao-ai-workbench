@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "用户管理保存授权前先弹「确认权限」，列出新增、调整、取消，可选给本人发企业微信通知，通知可以编辑、试发给自己、让 AI 修改；插件页「MCP」页签改名「连接器」，分 MCP、CLI 两组，用户管理里的权限同样改名并按类归成卡片。",
+  "modules": [
+    "plugins",
+    "mcp"
+  ],
+  "files": [
+    "api/access_notice.py",
+    "api/main.py",
+    "src/api.ts",
+    "src/chat/McpConnections.tsx",
+    "src/chat/Skills.tsx",
+    "src/chat/skills.css",
+    "src/components/AccessConfirmDialog.tsx",
+    "src/components/AccessList.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/auditLabels.json",
+    "src/components/changelog.json",
+    "src/moduleAccess.ts",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/chat/Skills.tsx"
+  ],
+  "permissions": "三个通知接口只限系统管理员。通知只发给被授权的本人，试发只发给操作的管理员自己；没绑定企业微信的不能发。连接器只改显示名称，权限标识仍是 mcp、crm、mes，已有授权不变。",
+  "data": "不改表结构。发出通知记一条审计 user.access_notice.sent，不存通知内容；AI 修改时标题、正文和要求会发给已配置的模型服务，用量记在操作的管理员名下。",
+  "lifecycle": "先保存授权再发通知；AI 改写只返回内容，不保存也不发送，可以随时停止。",
+  "exits": "通知没发出时授权仍然有效并提示原因；模型停用或没写完时保留原文，可以自己改。",
+  "compatibility": "接口只新增，原有授权接口和数据不变。",
+  "recovery": "回退到上一版即可，没有数据迁移。",
+  "verification": {
+    "api": [
+      "tests/test_access_notice.py::test_send_goes_only_to_the_target_and_test_only_to_the_admin",
+      "tests/test_access_notice.py::test_unbound_unconfigured_undelivered_and_empty_are_refused",
+      "tests/test_access_notice.py::test_revise_returns_the_new_text_without_sending",
+      "tests/test_access_notice.py::test_access_notice_endpoints"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
