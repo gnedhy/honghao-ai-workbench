@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "「关于系统」的更新日志：更新人改为带头像的细边框胶囊，放在每条标题右侧；12 月 22 日及更早的更新人从日期挪到每条；成果评审的条目归到实际合并的 12 月 24 日。",
+  "summary": "「关于系统」的更新日志：更新人改为带头像的细边框胶囊，放在每条标题右侧；12 月 22 日及更早的更新人从日期挪到每条；成果评审的条目归到实际合并的 12 月 24 日。另修复聊天里刚发出消息时停止按钮偶尔闪一下：同一条消息重新读取执行状态时，保留运行中的状态。",
   "modules": [
     "chat"
   ],
   "files": [
     "api/main.py",
+    "src/chat/useConversationExecution.ts",
     "src/components/Changelog.tsx",
     "src/components/SettingsDialog.tsx",
     "src/components/changelogOrder.ts",
@@ -25,7 +26,8 @@
   "verification": {
     "api": [
       "tests/test_auth.py::test_changelog_authors_resolve_account_ids_to_names_for_signed_in_users",
-      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
     ],
     "node": [],
     "browser": [

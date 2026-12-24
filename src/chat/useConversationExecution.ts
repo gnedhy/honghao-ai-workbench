@@ -30,7 +30,9 @@ export function useConversationExecution(owner: string | undefined, conversation
     let timer: ReturnType<typeof setTimeout> | undefined;
     let frame: number | undefined;
     let live = true;
-    setRun(null); setReady(false); setAvailability("正在检查 AI 执行配置…"); setError(""); setConfigError(""); setConfirmed(false); setDenied(false);
+    // 同一条消息只是重新读取时，保留运行中的状态，停止按钮才不会闪一下
+    setRun(current=>current&&current.phase!=="ended"&&current.conversation_id===conversation&&current.input_message_id===message?current:null);
+    setReady(false); setAvailability("正在检查 AI 执行配置…"); setError(""); setConfigError(""); setConfirmed(false); setDenied(false);
     if (!conversation || !message) return () => {controller.abort();};
     const publish = (value: ConversationExecution | null) => {
       if (!live) return;
