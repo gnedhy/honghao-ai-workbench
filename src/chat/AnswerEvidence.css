@@ -17,16 +17,21 @@
 .answer-evidence summary::-webkit-details-marker{display:none}
 /* 数量直接跟在「来源」后面，不再另加小圆底、图标和箭头 */
 .answer-evidence .answer-evidence__count{font-variant-numeric:tabular-nums;color:rgb(var(--c-on-surface-secondary));}
-.answer-evidence small,.answer-evidence p,.answer-evidence dt{color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm)}
-.answer-evidence section>small{display:block}
-.answer-evidence-content{border-top:1px solid rgb(var(--c-outline-variant));margin-top:var(--space-3);padding-top:var(--space-4)}
-.answer-evidence section+section{margin-top:var(--space-5);padding-top:var(--space-4);border-top:1px solid rgb(var(--c-outline-variant))}
-.answer-evidence dl{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3_5) var(--space-6);margin:var(--space-4) 0}
-.answer-evidence dl>div{display:flex;gap:var(--space-4)}
-.answer-evidence dt{flex-shrink:0}
-.answer-evidence dd{margin:0;overflow-wrap:anywhere}
-@media(max-width:600px){
-.answer-evidence dl{grid-template-columns:1fr}
-.answer-evidence dt{width:64px}}
+.answer-evidence-content{margin-top:var(--space-2);border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-md);overflow:hidden}
+.answer-evidence-content > p{margin:0;padding:var(--space-2_5) var(--space-3_5);color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm)}
+.answer-evidence-content > p + p{padding-top:0}
+.answer-evidence ul{margin:0;padding:0;list-style:none}
+/* 所有来源共用的一行：图标 | 名称、范围、时间 | 状态、打开箭头 */
+.answer-source{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--space-3);width:100%;padding:var(--space-3) var(--space-3_5);border:0;border-bottom:1px solid rgb(var(--c-outline-variant));background:none;color:rgb(var(--c-on-surface));font:var(--type-body-sm);text-align:left;text-decoration:none}
+.answer-evidence-content > ul:last-child > li:last-child > .answer-source{border-bottom:0}
+:is(a,button).answer-source{cursor:pointer;transition:background var(--motion-micro) var(--ease-out)}
+:is(a,button).answer-source:hover{background:rgb(var(--c-surface-container-low))}
+.answer-source:focus-visible{outline:2px solid rgb(var(--c-on-surface));outline-offset:-2px}
+.answer-source__icon{display:grid;width:var(--control-sm);height:var(--control-sm);place-items:center;border-radius:var(--radius-default);background:rgb(var(--c-surface-container-low));color:rgb(var(--c-on-surface-variant))}
+.answer-source__main{display:grid;gap:var(--space-0_5);min-width:0;overflow-wrap:anywhere}
+.answer-source__main strong{font:var(--type-label-md)}
+.answer-source__meta{display:flex;flex-wrap:wrap;gap:var(--space-0_5) var(--space-4);color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm)}
+.answer-source__side{display:flex;align-items:center;gap:var(--space-1_5);height:20px;color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);white-space:nowrap}
+.answer-source__side [data-warn]{color:rgb(var(--c-on-warning-container))}
 @media(prefers-reduced-motion:reduce){
 .answer-evidence > summary{transition:none}}

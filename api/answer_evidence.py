@@ -2,6 +2,7 @@
 from collections import defaultdict
 from urllib.parse import urlsplit
 import json
+from api import run_notes
 from api.mcp_business import TITLES
 
 
@@ -139,12 +140,13 @@ def for_run(connection, run):
             customer=args.get('customer')
             records=' · '.join(filter(None,[customer if isinstance(customer,str) else '',period]))
             sources.append({'scope':scope, 'title':TITLES[scope], 'records':records,
+                'subject':'可查内容目录' if resource in run_notes.CATALOGS else run_notes.step({**parameters,'arguments':args}).replace(f' {scope.upper()} 数据',''),
                 'queried_at':source['queried_at'] if source else queried.isoformat(), 'price_dates':[], 'units':[],
                 'basis':f'{scope.upper()} MCP · {name} · {label}', 'coverage':coverage,
                 'complete':bool(source), 'inherited':original_run!=run})
             continue
         if scope=='airesults':
-            sources.append({'scope':scope,'title':names[scope],'queried_at':source['queried_at'] if source else queried.isoformat(),
+            sources.append({'scope':scope,'title':names[scope],'subject':{'cases':'案例库','case':'案例详情','overview':'概况','mine':'我的提报'}.get(resource,''),'queried_at':source['queried_at'] if source else queried.isoformat(),
                             'price_dates':[],'units':[],'complete':bool(source),'inherited':original_run!=run,
                             **_airesults_source(resource,parameters,data if isinstance(data,dict) else {},bool(source))})
             continue

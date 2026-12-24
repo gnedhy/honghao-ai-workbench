@@ -68,7 +68,7 @@ def _revision(row, revision):
         raise WorkspaceConflictError('Version changed; refresh before saving')
 
 
-# 连续的同类动作算一步，分类与 src/chat/runSteps.ts 一致；查询前后的说明不计入，但会把前后动作隔开
+# 连续的同类动作算一步，分类与 src/chat/runSteps.ts 一致；查询前后由程序写的说明不计入，也不隔开前后动作
 RUN_STEPS = """SELECT count(*) FROM (
     SELECT step,lag(step) OVER (ORDER BY seq) AS previous FROM (
         SELECT min(e.seq) AS seq,CASE
@@ -82,10 +82,10 @@ RUN_STEPS = """SELECT count(*) FROM (
             ELSE e.seq::text END AS step
         FROM ai_run_events e CROSS JOIN LATERAL (SELECT e.payload->'progress'->>'kind' AS kind,
             e.payload->'progress'->>'id' AS id,e.payload->'progress'->>'text' AS text) p
-        WHERE e.run_id=r.id AND e.payload ? 'progress' AND COALESCE(p.id,'') !~ '^query-'
+        WHERE e.run_id=r.id AND e.payload ? 'progress' AND COALESCE(p.id,'') !~ '^(query|note)-'
         GROUP BY 2,CASE WHEN p.kind='message' THEN p.id ELSE e.seq::text END
     ) rows
-) steps WHERE step IS DISTINCT FROM previous AND step !~ '^message:note-'"""
+) steps WHERE step IS DISTINCT FROM previous"""
 TASK_LATEST_JOIN = """LEFT JOIN LATERAL (
     SELECT id,phase,waiting_reason,model_config_snapshot->>'execution_mode' AS mode FROM task_runs WHERE task_id=t.id ORDER BY _order DESC LIMIT 1
 ) recent ON true"""

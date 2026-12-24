@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天里连续的同类查询合成一行、次数滚动，查询说明不再隔断合并；点赞点踩合成一个反馈菜单，「需改进」先选问题点再选填说明；来源面板改为各类来源共用一行模板；管理员反馈详情增加「处理反馈」，给出回答图片和 AI 写的问题说明。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/answer_evidence.py",
+    "api/answer_feedback.py",
+    "api/database.py",
+    "api/feedback.py",
+    "api/main.py",
+    "src/chat/AnswerCheck.tsx",
+    "src/chat/AnswerEvidence.css",
+    "src/chat/AnswerEvidence.tsx",
+    "src/chat/AnswerFeedback.css",
+    "src/chat/AnswerFeedback.tsx",
+    "src/chat/ReplyImage.css",
+    "src/chat/ReplyImage.tsx",
+    "src/chat/RunActivity.tsx",
+    "src/chat/runSteps.ts",
+    "src/components/FeedbackDialog.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx",
+    "src/components/FeedbackDialog.tsx",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "新增 POST /api/feedback/answers/{id}/check，仅管理员可用，只对「需改进」的反馈有效，并沿用反馈详情原有的访问检查。其他权限不变。",
+  "data": "不改数据结构。来源接口多返回查询内容名称 subject。问题说明由模型按需生成，不保存；材料是该条反馈、提问、回答和处理过程，每部分限长。",
+  "lifecycle": "点「处理反馈」时生成图片和问题说明，关掉弹窗即取消请求。",
+  "exits": "问题说明生成失败时提示并可重试，图片和员工反馈照常显示；评价提交失败时提示，原评价不变。",
+  "compatibility": "原有来源字段和评价接口不变，发布时还没刷新的旧页面不受影响。旧记录没有 subject 时只显示来源名称。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_answer_feedback.py::test_answer_feedback_owner_admin_and_reversible_vote",
+      "tests/test_answer_evidence.py::test_aggregate_and_mcp_evidence_separates_receipts_from_coverage",
+      "tests/test_business_tools.py::test_native_chat_reads_business_without_creating_task_and_rechecks_revocation"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

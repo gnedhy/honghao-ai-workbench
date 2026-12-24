@@ -1,7 +1,9 @@
 import type {ConversationExecution} from '../api';
 
 export type RunStep=NonNullable<ConversationExecution['progress']>[number];
-export interface StepGroup {key:string;type:string|null;items:RunStep[]}
+/** notes 是程序在查询前后写的说明（查什么、查到多少），跟着这组查询走，不单独成行。 */
+export interface StepGroup {key:string;type:string|null;items:RunStep[];notes:RunStep[]}
+const isNote=(step:RunStep)=>step.kind==='message'&&!!step.id?.startsWith('note-');
 
 // 同一类动作的成功与失败说法；api/database.py 统计步数时用同样的分类
 const TOOL_TYPES:Record<string,string>={
@@ -21,17 +23,27 @@ function stepType(step:RunStep){
   return TOOL_TYPES[step.text]??null;
 }
 
-/** 连续的同类步骤合成一组；中间有说明文字或别的动作就另起一组。 */
+/** 连续的同类步骤合成一组；中间有 AI 自己写的说明或别的动作就另起一组。 */
 export function groupSteps(steps:RunStep[]):StepGroup[]{
-  const groups:StepGroup[]=[];
+  const groups:StepGroup[]=[];let waiting:RunStep[]=[];
   for(const step of steps){
-    const type=stepType(step);const last=groups.at(-1);
+    const last=groups.at(-1);
+    // 第一次查询前的说明先留着，等查询出现再放进那一组
+    if(isNote(step)){if(last?.type==='business')last.notes.push(step);else waiting.push(step);continue;}
+    const type=stepType(step);
     if(type&&last?.type===type)last.items.push(step);
     // 正在查询换成已查询后序号会变，用调用编号保持同一行
-    else groups.push({key:type==='business'&&step.id?step.id.replace(/^query-/,''):String(step.seq),type,items:[step]});
+    else groups.push({key:type==='business'&&step.id?step.id.replace(/^query-/,''):String(step.seq),type,items:[step],notes:type==='business'?waiting:[]});
+    waiting=[];
   }
   return groups;
 }
+
+/** 某一次查询查到了多少；没有统计时返回空。 */
+export const foundNote=(group:StepGroup,step:RunStep)=>{
+  const id=step.id?.replace(/^query-/,'');
+  return id?group.notes.find(note=>note.id==='note-'+id+'-found'||note.id==='note-'+id+'-none')?.text.replace(/。$/,''):undefined;
+};
 
 /** 一组做完后的概括：说法不一致时用统称。 */
 export function groupSummary({type,items}:StepGroup){

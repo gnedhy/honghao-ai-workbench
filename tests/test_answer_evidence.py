@@ -187,7 +187,7 @@ def test_aggregate_and_mcp_evidence_separates_receipts_from_coverage(evidence_pr
     for status in ('complete','empty','partial','unknown','ambiguous_customer','customer_not_found'):
         state,source=inspect('crm','sample_counts',{'status':status},{'status':status},args)
         assert source['coverage']==status and (state=='complete')==(status in ('complete','empty'))
-        assert '样例公司' in source['records'] and '2026-11-01 至 2026-11-12' in source['records']
+        assert '样例公司' in source['records'] and '2026-11-01 至 2026-11-12' in source['records'] and source['subject']=='来样和寄样记录'
     for metadata in ({'status':'partial'},None,'legacy malformed coverage'):
         state,source=inspect('mes','get_machine_output',{},metadata)
         assert state=='incomplete' and source['coverage'] in ('partial','unknown')
