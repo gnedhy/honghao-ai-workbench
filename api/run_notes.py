@@ -7,7 +7,12 @@ import re
 CATALOGS = ('tools', 'list_scenes', 'list_views', 'describe_view')
 PLACES = {'crm': 'CRM', 'mes': 'MES', 'airesults': 'AI成果共享'}
 KINDS = {'v_person_performance': '业绩数据', 'sample_counts': '来样和寄样记录', 'machine_output_ranking': '设备产出记录',
-         'get_account_profile': '客户资料', 'get_customer_orders': '订单记录', 'people': '通讯录资料'}
+         'get_account_profile': '客户资料', 'get_customer_orders': '订单记录', 'people': '通讯录资料',
+         'query_performance': '业绩数据', 'v_order_detail': '订单记录', 'v_order_monthly_summary': '月度订单数据',
+         'v_customer_profile': '客户资料', 'v_customer_product_map': '客户产品资料', 'v_product_catalog': '产品资料',
+         'v_quote_detail': '报价记录', 'v_laiyang_feedback': '来样反馈', 'v_sample_out_feedback_pending': '寄样反馈',
+         'v_rd_outbound_dept': '研发出库数据', 'v_rd_outbound_summary': '研发出库数据'}
+WHO = ('keyword', 'customer', 'customer_name', 'name', 'department', 'job_title')
 
 
 def _parsed(item):
@@ -55,12 +60,24 @@ def step(arguments):
     return _kind(arguments)[1]
 
 
+def _who(inner, limit=20):
+    return next((inner[key].strip() for key in WHO if isinstance(inner.get(key), str) and 0 < len(inner[key].strip()) <= limit), '')
+
+
+def source(arguments):
+    """来源面板的一行：系统名、查的是什么、查的是谁。查目录也算一条来源。"""
+    inner, kind = _kind(arguments)
+    place = PLACES[arguments['scope']]
+    subject = '可查内容目录' if arguments.get('resource') in CATALOGS else '业务数据' if kind == f' {place} 数据' else kind
+    return place, subject, _who(inner, 80)
+
+
 def before(arguments, again=False):
     """查询开始前说一句；查目录属于准备工作，不打扰用户。"""
     if not isinstance(arguments, dict) or arguments.get('resource') in CATALOGS:
         return ''
     inner, kind = _kind(arguments)
-    who = next((str(inner[key]).strip() for key in ('keyword', 'customer', 'customer_name', 'name', 'department', 'job_title') if isinstance(inner.get(key), str) and 0 < len(inner[key].strip()) <= 20), '')
+    who = _who(inner)
     scope = who + (' ' if who and _period(inner) else '') + _period(inner)
     return ('我再查一下' if again else '我先查一下') + (f'{scope}的{kind}。' if scope else f'{kind}。')
 
