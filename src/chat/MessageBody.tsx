@@ -70,8 +70,9 @@ export default memo(function MessageBody({content,plan,pending=false,children,me
     <ReplyFilesSetter value={setFiles}>{children}</ReplyFilesSetter>
     {!pending&&<div className="message-body__actions">
       {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
-      {question!==undefined&&hasPicture(parts)&&<button className="icon-button message-body__copy" type="button" aria-label="生成图片" data-tooltip="生成图片" onClick={()=>setPicture(true)}><ImageIcon size={14}/></button>}
-      <CopyButton label="复制回复" text={()=>toCopy(content,toMarkdown)}/>{messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
+      <CopyButton label="复制回复" text={()=>toCopy(content,toMarkdown)}/>
+      {question!==undefined&&hasPicture(parts)&&<button className="icon-button message-body__copy reply-image-action" type="button" aria-label="生成图片" data-tooltip="生成图片" onClick={()=>setPicture(true)}><ImageIcon size={14}/></button>}
+      {messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
       {onRegenerate&&<button className="icon-button message-body__copy" type="button" aria-label="重新生成" data-tooltip="重新生成这条回复" disabled={actionBusy} onClick={onRegenerate}><RotateCw size={14}/></button>}
       {onBranch&&<button className="icon-button message-body__copy" type="button" aria-label="从这里新开会话" data-tooltip="从这里新开会话" disabled={actionBusy} onClick={onBranch}><GitBranch size={14}/></button>}
       {onNewWork&&<span className="reply-next"><span className="reply-action-divider" aria-hidden="true"/><button type="button" className="icon-button reply-new-work" aria-label="用这段对话新建工作" data-tooltip="用这段对话新建工作" onClick={onNewWork}><ListPlus size={16} aria-hidden="true"/>新建工作</button></span>}

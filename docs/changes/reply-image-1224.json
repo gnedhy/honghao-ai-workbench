@@ -11,7 +11,8 @@
     "src/chat/ReplyImage.css",
     "src/chat/ReplyVisual.css",
     "src/chat/visualBlocks.ts",
-    "src/screens/ConversationScreen.tsx"
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css"
   ],
   "consumers": [
     "src/screens/ConversationScreen.tsx"

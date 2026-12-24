@@ -2243,9 +2243,11 @@ dialog.settings-dialog:not([open]) { display: none; }
 .user-message:has(.copy-button__tip) .user-message-meta { opacity: 1; }
 /* 只让被盖住的点赞、倒赞淡出，来源和其他按钮不动；失败提示较长，后面的按钮都让开 */
 .copy-button ~ *, .user-message-meta > .icon-button { transition: opacity var(--motion-fast) var(--ease-out); }
-.copy-button:has(.copy-button__tip:not([data-closing])) ~ .answer-feedback-action,
+.copy-button:has(.copy-button__tip:not([data-closing])) ~ :is(.reply-image-action, .answer-feedback-action),
 .copy-button:has(.copy-button__tip[data-failed]:not([data-closing])) ~ *,
 .user-message-meta:has(.copy-button__tip:not([data-closing])) > .icon-button { opacity: 0; pointer-events: none; }
+/* 有「生成图片」时标签只盖到点赞，倒赞不用让位 */
+.copy-button:has(.copy-button__tip:not([data-closing], [data-failed])) ~ .reply-image-action + .answer-feedback-action + .answer-feedback-action { opacity: 1; pointer-events: auto; }
 
 /* 复选框与单选：自绘 16px（Tone checkbox）。描边 outline-control 满足 3:1，内凹底；选中墨色底、勾线 160ms 画出；键盘焦点 on-primary-tint（决策 11）。
    视觉上隐藏的输入（色板、图标、分段、上传、案例类型）排除在外。 */
