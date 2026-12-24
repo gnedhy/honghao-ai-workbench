@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "删掉 WorkbenchSurface.module.css 里没有页面引用的样式，多数来自已下线的原料价格等工作台。只删无引用的选择器，其余规则内容和顺序不变，界面不变；样式总量从 159.07 KiB 降到 150.90 KiB，上限不变。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "src/components/WorkbenchSurface.module.css"
+  ],
+  "consumers": [
+    "src/components/Drawer.tsx",
+    "src/components/LedgerPagination.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/WorkbenchLayout.tsx",
+    "src/components/WorkbenchMenus.tsx"
+  ],
+  "permissions": "不改权限。",
+  "data": "不改数据和接口。",
+  "lifecycle": "不改组件逻辑，抽屉、菜单的打开关闭动效不变。",
+  "exits": "关闭、返回和键盘操作不变。",
+  "compatibility": "在用的类名和规则都保留；构建后的短类名会重新编号，没有代码按短类名取元素。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/cssModules.test.ts",
+        "id": "all emitted module selectors are unique and browser hooks remain available"
+      }
+    ],
+    "browser": []
+  }
+}

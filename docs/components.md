@@ -58,9 +58,8 @@
 | 授权组合 | `src/components/ActivationGrants.tsx` | 采购／研发同界面，独立业务 scope；保留确认、权限查询和审计逻辑 |
 | 历史查找与分段展示 | `HistoryBrowser.tsx` | 原料行情、研发成本、销售报价详情复用日期范围与搜索样式；服务端分页使用 `PagedHistoryBrowser`，业务层提供当前页、总数、查询与加载/失败状态，控件不发请求；原 `HistoryBrowser` 保留已在内存的小型记录展示。权限、排序、读取版本失效和展开由业务层负责 |
 | 悬停说明 | `HelpHint.tsx` | 特殊取价依据、采购与研发表头说明；悬停显示完整说明，键盘焦点提供可访问描述，普通取价不显示重复说明 |
-| 历史记录 | `WorkbenchSurface.module.css` → `historyTimeline`、`historyDate` | 日期、事件和时间布局；采购／研发历史。子记录及冻结内容仍由业务负责 |
 
-公共样式原位迁移为 `WorkbenchSurface.module.css`，保留有效选择器及级联顺序；2026-10-18隔离候选清理无CSS Module实际消费者的旧规则，构建类名按文件路径稳定隔离，消费者仍使用原local键；业务专用研究样式留在 `ResearchWorkbench.module.css`。原料只读展示复用上表的现有业务入口，不把整页组件作为通用控件导出。
+公共样式原位迁移为 `WorkbenchSurface.module.css`，保留有效选择器及级联顺序；2026-10-18隔离候选清理无CSS Module实际消费者的旧规则，构建类名按文件路径稳定隔离，消费者仍使用原local键；2026-12-24再次清理随原料价格等工作台下线而无人引用的规则（含 `historyTimeline`、`historyDate`），只保留在用组件与状态胶囊的类；业务专用研究样式留在 `ResearchWorkbench.module.css`。原料只读展示复用上表的现有业务入口，不把整页组件作为通用控件导出。
 
 W6 将采购、分流、排行及研发消费者迁到上述入口，删除宿主的 `MaterialDrawer`／`ledgerCell` 兼容导出。公共展示没有写 API；可写详情、查询及价格会话由采购业务层维护。实际消费者检查见 [关键回归地图](agents/workbench-regression.md)。
 
