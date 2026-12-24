@@ -16,7 +16,7 @@ def settings(tmp_path, mode="active"):
 
 def task(**overrides):
     payload = {"id": "wm-1", "title": "提交周报", "stage": "待执行", "start": "2026-12-21", "due": "2026-12-25",
-               "priority": "重要且紧急", "tags": ["影刀 PMC", "影刀 PMC"], "note": "周五例会前提交。",
+               "priority": "重要且紧急", "tags": ["仓储改造", "仓储改造"], "note": "周五例会前提交。",
                "owner": "", "subs": [], "board_order": 0, "unscheduled_order": None}
     payload.update(overrides)
     return payload
@@ -66,7 +66,7 @@ def test_save_roundtrip_and_validation(tmp_path):
         assert saved.status_code == 200, saved.text
         stored = saved.json()["tasks"][0]
         # 标签去重；负责人显示名匹配到账号时关联稳定用户 ID。
-        assert stored["tags"] == ["影刀 PMC"]
+        assert stored["tags"] == ["仓储改造"]
         assert stored["owner_name"] == "李编辑" and stored["owner_user_id"]
         assert [sub["title"] for sub in stored["subs"]] == ["写初稿", "核对数据"]
         assert stored["subs"][0]["due"] == "2026-12-23" and stored["subs"][1]["due"] is None

@@ -45,10 +45,10 @@ try {
     await page.locator('.wm-filter summary').click();
     await page.locator('.wm-filter-row').filter({hasText:'项目标签'}).click();
     await page.locator('.wm-filter-check').filter({hasText:'验收项目'}).click();
-    await page.locator('.wm-filter-check').filter({hasText:'影刀 PMC'}).click();
+    await page.locator('.wm-filter-check').filter({hasText:'仓储改造'}).click();
     assert.equal(await page.locator('.wm-filter[open]').count(),1);
     assert.equal(await page.locator('.wm-filter-check input:checked').count(),2);
-    await page.locator('.wm-filter-check').filter({hasText:'影刀 PMC'}).click();
+    await page.locator('.wm-filter-check').filter({hasText:'仓储改造'}).click();
     await page.locator('.wm-filter summary').click();
     assert.equal(await page.locator('.is-project-day').count(),0);
     await page.getByRole('tab',{name:'日历',exact:true}).click();
