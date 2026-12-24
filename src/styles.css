@@ -2236,10 +2236,15 @@ dialog.settings-dialog:not([open]) { display: none; }
   background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface)); font: var(--type-label-sm); white-space: nowrap; pointer-events: none;
   clip-path: inset(0 round var(--radius-default)); animation: copy-tip-open var(--motion-page) var(--ease-out);
 }
-.copy-button[data-side="left"] .copy-button__tip { --copy-tip-shut: inset(0 0 0 calc(100% - var(--control-sm)) round var(--radius-default)); right: 0; left: auto; justify-content: flex-end; padding-inline: var(--space-2) var(--control-sm); }
+.copy-button[data-side="left"] .copy-button__tip { --copy-tip-shut: inset(0 0 0 calc(100% - var(--control-sm)) round var(--radius-default)); right: 0; left: auto; padding-inline: 0 var(--space-2); }
+.copy-button__tip > span { display: grid; flex: none; place-items: center; color: inherit; }
+.copy-button__tip svg { width: 16px; height: 16px; stroke-width: 1.75; }
+/* 往左展开时勾画在标签里，原位置的图标让开；缩回时标签淡出，图标回来 */
+.copy-button[data-side="left"]:has(.copy-button__tip:not([data-closing])) > .icon-button.message-body__copy:not(:disabled) { color: transparent; }
+.copy-button[data-side="left"] .copy-button__tip[data-closing] { opacity: 0; }
 .copy-button__tip[data-closing] { clip-path: var(--copy-tip-shut); animation-name: copy-tip-close; }
 @keyframes copy-tip-open { from { clip-path: var(--copy-tip-shut); } }
-@keyframes copy-tip-close { from { clip-path: inset(0 round var(--radius-default)); } }
+@keyframes copy-tip-close { from { clip-path: inset(0 round var(--radius-default)); opacity: 1; } }
 .user-message:has(.copy-button__tip) .user-message-meta { opacity: 1; }
 /* 只让被盖住的点赞、倒赞淡出，来源和其他按钮不动；失败提示较长，后面的按钮都让开 */
 .copy-button ~ *, .user-message-meta > .icon-button { transition: opacity var(--motion-fast) var(--ease-out); }
