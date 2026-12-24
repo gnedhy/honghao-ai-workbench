@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "处理反馈时给 AI 的材料补全：每一步的查询结果不再截到 600 字，加上前面的对话和回答时间，放不下时写明少了多少字；没有材料能证明的错误时直接写没看出问题。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/answer_feedback.py"
+  ],
+  "consumers": [
+    "src/chat/AnswerCheck.tsx"
+  ],
+  "permissions": "不改权限。仍仅管理员可用，只对「需改进」的反馈有效，读取前面的对话前沿用同一会话的访问检查。",
+  "data": "不改数据结构，说明仍不保存。发给模型的材料增加同一会话里最近 10 条消息和完整查询结果，查询结果合计最多 12 万字。",
+  "lifecycle": "点「处理反馈」时读取材料并生成。",
+  "exits": "生成失败时提示并可重试，图片和员工反馈照常显示。",
+  "compatibility": "接口地址和返回字段不变，发布时还没刷新的旧页面不受影响。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_answer_feedback.py::test_check_material_keeps_results_and_earlier_choices",
+      "tests/test_answer_feedback.py::test_answer_feedback_owner_admin_and_reversible_vote",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "feedback-menu-and-sources",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
