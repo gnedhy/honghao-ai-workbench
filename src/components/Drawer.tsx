@@ -7,12 +7,14 @@ import { useSheetDrag, useSheetMode } from "./sheet";
 import styles from "./WorkbenchSurface.module.css";
 import "./DrawerPanel.css";
 
-export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情", panel = false, mobileSheet = true }: {
+export function Drawer({ title, label, titleAction, children, onClose, onBack, restoreFocus, backLabel, beforeClose, busy = false, className = "", bodyClassName = "", expandable = false, closeIcon, closeLabel = "关闭详情", panel = false, dock = true, mobileSheet = true }: {
   expandable?: boolean; title: string; label?: string; titleAction?: ReactNode; children: ReactNode | ((requestClose: () => void) => ReactNode);
   onClose: () => void; onBack?: () => void; restoreFocus?: () => HTMLElement | null; backLabel?: string; beforeClose?: () => boolean | Promise<boolean>; busy?: boolean;
   className?: string; bodyClassName?: string; closeLabel?: string; closeIcon?: string;
   /** 会话侧栏样式（灰底、紧凑标题、副标题在下）；工作台内的抽屉保持原样。 */
   panel?: boolean;
+  /** 侧栏模式下，false 让侧栏覆盖主内容，不占应用网格宽度。 */
+  dock?: boolean;
   /** 手机宽度下以底部面板呈现（默认）。全屏预览、自带布局的编辑器传 false。 */
   mobileSheet?: boolean;
 }) {
@@ -23,7 +25,7 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   const checking = useRef(false);
   const exitAction = useRef(onClose);
   // 宽屏时侧栏与「会话详情」一样停靠在右侧、与内容并排，不遮挡会话；窄屏仍以遮罩方式覆盖。
-  const [docked] = useState(() => panel && window.matchMedia("(min-width: 1180px)").matches);
+  const [docked] = useState(() => panel && dock && window.matchMedia("(min-width: 1180px)").matches);
   const sheet = useSheetMode() && mobileSheet && !expandable && !docked;
   const { closing, close: finishClose } = useExitTransition(() => exitAction.current(), sheet ? "--motion-sheet-exit" : "--motion-exit");
   useLayoutEffect(() => {

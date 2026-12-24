@@ -1,270 +1,294 @@
 {
-  "schema": 1,
-  "workbenches": [
+ "schema": 1,
+ "workbenches": [
+  {
+   "id": "workmanagement",
+   "status": "implemented",
+   "entry": "src/workbenches/WorkManagementWorkbench.tsx",
+   "pageType": "WorkManagementPage",
+   "pageLabels": "WORK_MANAGEMENT_PAGE_LABELS",
+   "pages": [
+    "board",
+    "calendar"
+   ],
+   "owner": "工作管理维护者",
+   "permissions": "沿用 workmanagement 授权范围：查看（等级 ≥2）可读、编辑（等级 ≥3）可写删除，服务端统一校验；启用后显示独立导航入口。",
+   "data": "任务与子任务落 PostgreSQL（迁移 0067），负责人引用 identity_users(id)，任务带版本号，整批单事务写入、冲突整批拒绝；独立预览仍用浏览器 localStorage。",
+   "lifecycle": "应用内保存、拖动与删除经 /api/workbenches/workmanagement/state 整批写入服务端，支持撤销与并发冲突提示；项目线由标签关联工作日期生成。",
+   "exits": "详情编辑保留在抽屉内，保存后写入服务端；取消丢弃当前编辑。",
+   "compatibility": "默认 prototype，管理员启用后显示入口；独立预览保留。",
+   "recovery": "关闭工作管理入口即可停用；迁移回滚删除两张工作管理表并还原约束（见迁移文件头）。",
+   "consumers": [
+    "src/App.tsx",
+    "src/components/Sidebar.tsx",
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/workbenches/workManagementPreview.tsx"
+   ],
+   "apiPatterns": [
+    "test_work_management*.py",
+    "test_app_ui.py",
+    "test_performance_budget.py",
+    "test_postgres.py"
+   ],
+   "apiTests": [
+    "tests/test_work_management_ui.py::test_work_management_default_mode",
+    "tests/test_work_management_ui.py::test_browser_work_management",
+    "tests/test_work_management.py::test_permission_boundaries",
+    "tests/test_work_management.py::test_revision_conflict_rejects_whole_batch"
+   ],
+   "browserTests": [
     {
-      "id": "workmanagement",
-      "status": "implemented",
-      "entry": "src/workbenches/WorkManagementWorkbench.tsx",
-      "pageType": "WorkManagementPage",
-      "pageLabels": "WORK_MANAGEMENT_PAGE_LABELS",
-      "pages": ["board", "calendar"],
-      "owner": "工作管理维护者",
-      "permissions": "沿用 workmanagement 工作台可见级别；启用后显示独立导航入口。",
-      "data": "当前候选使用浏览器 localStorage，提供示例数据，无数据库迁移和共享写入。",
-      "lifecycle": "看板与日历共享本地工作列表；保存、拖动与删除更新浏览器数据，项目线由标签关联工作日期生成。",
-      "exits": "详情编辑保留在抽屉内，保存后写入本地；取消丢弃当前编辑。",
-      "compatibility": "默认 prototype，管理员启用后显示入口；独立预览保留。",
-      "recovery": "关闭工作管理入口即可停用；本地数据仍留在浏览器。",
-      "consumers": ["src/App.tsx", "src/components/Sidebar.tsx", "src/workbenches/WorkbenchModuleSlot.tsx", "src/workbenches/workManagementPreview.tsx"],
-      "apiPatterns": ["test_work_management*.py", "test_app_ui.py", "test_performance_budget.py", "test_postgres.py"],
-      "apiTests": ["tests/test_work_management_ui.py::test_work_management_default_mode", "tests/test_work_management_ui.py::test_browser_work_management"],
-      "browserTests": [{"file":"scripts/check-work-management.mjs","id":"work-management-board-calendar-local-edit","apiTest":"tests/test_work_management_ui.py::test_browser_work_management"}]
+     "file": "scripts/check-work-management.mjs",
+     "id": "work-management-board-calendar-local-edit",
+     "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+    }
+   ]
+  },
+  {
+   "id": "airesults",
+   "status": "implemented",
+   "entry": "src/workbenches/AiresultsWorkbench.tsx",
+   "pageType": "AiresultsPage",
+   "pageLabels": "AIRESULTS_PAGE_LABELS",
+   "pages": [
+    "overview",
+    "cases",
+    "submit",
+    "manage"
+   ],
+   "owner": "AI成果共享（提报、期次、案例库）维护者",
+   "permissions": "api/airesults.py 按 airesults 授权范围分级：查看为提报人，编辑为评审人，管理为管理员，系统管理员视同管理员；新成员默认提报人。提报人只能读写自己的提报，提报管理、导出和推荐要评审人，建期次、改期次、发布和安排共享会要管理员。侧栏对提报人不显示「提报管理」，接口仍各自检查",
+   "data": "airesults_ 前缀的期次、提报、附件、评审结果、催报记录表；附件在数据目录 ai-results/ 下，随快照备份。评审结果目前由整期导入写入，案例库只读已有结果",
+   "lifecycle": "申报表的草稿只在当前页面里，存草稿或提交时才写入；提交后截止前可改、可撤回，撤回保留编号。期次阶段由开放、截止时间和开始评审、发布动作决定，发布后进入案例库且不能撤回。airesultsData 每次写入后重新读取整份数据",
+   "exits": "申报表有未保存内容时点取消会先确认；保存、上传、提交进行中按钮停用。离开页面不保留未保存的填写，已存的草稿留在「我的提报」。过期操作由接口返回 409 并说明原因",
+   "compatibility": "默认 off，由系统管理员在设置里启用；启用前接口返回 404、界面不出现。提报链接 /?go=ai-results-submit 直接落在申报表，不在征集期时显示本期状态。11 月及以前的成果按整期导入，原 7 种形态对应到现在的 5 类",
+   "recovery": "docs/business/AI成果共享.md；在设置里把工作台改回关闭即停用，数据保留。回退程序前撤销迁移 0059 并清理数据目录 ai-results/",
+   "consumers": [
+    "src/workbenches/AiresultsWorkbench.tsx",
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/screens/WorkbenchScreen.tsx",
+    "src/components/Sidebar.tsx",
+    "src/App.tsx"
+   ],
+   "apiPatterns": [
+    "test_airesults*.py",
+    "test_app_ui.py",
+    "test_access_levels.py",
+    "test_performance_budget.py",
+    "test_postgres.py"
+   ],
+   "apiTests": [
+    "tests/test_airesults.py::test_submission_lifecycle",
+    "tests/test_airesults.py::test_import_publishes_case_library",
+    "tests/test_airesults_ui.py::test_browser_airesults_submission"
+   ],
+   "browserTests": [
+    {
+     "file": "scripts/check-airesults.mjs",
+     "id": "member-lands-on-form-saves-draft-and-submits",
+     "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
     },
     {
-      "id": "airesults",
-      "status": "implemented",
-      "entry": "src/workbenches/AiresultsWorkbench.tsx",
-      "pageType": "AiresultsPage",
-      "pageLabels": "AIRESULTS_PAGE_LABELS",
-      "pages": [
-        "overview",
-        "cases",
-        "submit",
-        "manage"
-      ],
-      "owner": "AI成果共享（提报、期次、案例库）维护者",
-      "permissions": "api/airesults.py 按 airesults 授权范围分级：查看为提报人，编辑为评审人，管理为管理员，系统管理员视同管理员；新成员默认提报人。提报人只能读写自己的提报，提报管理、导出和推荐要评审人，建期次、改期次、发布和安排共享会要管理员。侧栏对提报人不显示「提报管理」，接口仍各自检查",
-      "data": "airesults_ 前缀的期次、提报、附件、评审结果、催报记录表；附件在数据目录 ai-results/ 下，随快照备份。评审结果目前由整期导入写入，案例库只读已有结果",
-      "lifecycle": "申报表的草稿只在当前页面里，存草稿或提交时才写入；提交后截止前可改、可撤回，撤回保留编号。期次阶段由开放、截止时间和开始评审、发布动作决定，发布后进入案例库且不能撤回。airesultsData 每次写入后重新读取整份数据",
-      "exits": "申报表有未保存内容时点取消会先确认；保存、上传、提交进行中按钮停用。离开页面不保留未保存的填写，已存的草稿留在「我的提报」。过期操作由接口返回 409 并说明原因",
-      "compatibility": "默认 off，由系统管理员在设置里启用；启用前接口返回 404、界面不出现。提报链接 /?go=ai-results-submit 直接落在申报表，不在征集期时显示本期状态。11 月及以前的成果按整期导入，原 7 种形态对应到现在的 5 类",
-      "recovery": "docs/business/AI成果共享.md；在设置里把工作台改回关闭即停用，数据保留。回退程序前撤销迁移 0059 并清理数据目录 ai-results/",
-      "consumers": [
-        "src/workbenches/AiresultsWorkbench.tsx",
-        "src/workbenches/WorkbenchModuleSlot.tsx",
-        "src/screens/WorkbenchScreen.tsx",
-        "src/components/Sidebar.tsx",
-        "src/App.tsx"
-      ],
-      "apiPatterns": [
-        "test_airesults*.py",
-        "test_app_ui.py",
-        "test_access_levels.py",
-        "test_performance_budget.py",
-        "test_postgres.py"
-      ],
-      "apiTests": [
-        "tests/test_airesults.py::test_submission_lifecycle",
-        "tests/test_airesults.py::test_import_publishes_case_library",
-        "tests/test_airesults_ui.py::test_browser_airesults_submission"
-      ],
-      "browserTests": [
-        {
-          "file": "scripts/check-airesults.mjs",
-          "id": "member-lands-on-form-saves-draft-and-submits",
-          "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
-        },
-        {
-          "file": "scripts/check-airesults.mjs",
-          "id": "manage-page-only-in-reviewer-sidebar",
-          "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
-        }
-      ]
+     "file": "scripts/check-airesults.mjs",
+     "id": "manage-page-only-in-reviewer-sidebar",
+     "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
     }
-  ],
-  "modules": [
+   ]
+  }
+ ],
+ "modules": [
+  {
+   "id": "chat",
+   "owner": "聊天／任务业务维护者",
+   "permissions": "active AND (admin OR ai_enabled)，私有资源仍只属于本人，无主历史管理员只读",
+   "data": "api/database.py 所有者、冻结来源、revision、持久接受回执及真实运行记录；core15—17个人指令／原生记忆引用、AI配置／费用账本及持久队列；H06 core18原件／成果版本、批次、消息文件ID和运行快照，物理迁移32独立编号。",
+   "lifecycle": "持久消息接受与幂等执行分离；私有连续任务、SSE对账与真实停止／重启恢复；输入右侧停止替换发送，流式100ms转发和按帧绘制；Markdown/GFM、按需真实处理记录／公开摘要，终态event_seq合并及长消息定位；全局新聊天默认聊天且清项目，项目入口明确工作，独立Task连续补充；侧栏多项目五条预览与页面排序／收起；上传中断先对账，显式选择版本；聊天只读，工作只写本轮副本，校验成功发布不可变成果。",
+   "exits": "消息与项目名称／图标／颜色草稿／busy参加共享检查；失权立即清理，离开不取消后台。",
+   "compatibility": "连续0005—0010迁移与冻结SQLite原列投影；title-only兼容，旧外观保留；chat 不建 Task，全局新聊天默认无项目，项目草稿切模式保留归属。 message运行状态／时间与execution公开摘要／activity均可选，旧at缺失兼容；raw reasoning不暴露。",
+   "recovery": "结束残留scope后收敛状态；失败不重放，正文／任务／合法成果保留",
+   "consumers": [
+    "src/App.tsx",
+    "src/api.ts",
+    "src/components/SettingsDialog.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/chat/useChatWorkspace.ts",
+    "src/chat/ProjectDrawer.tsx",
+    "src/chat/MessageBody.tsx",
+    "src/chat/RunActivity.tsx",
+    "src/chat/WorkspaceFiles.tsx",
+    "api/workspace_files.py"
+   ],
+   "apiPatterns": [
+    "test_ai_workspace*.py",
+    "test_tasks.py",
+    "test_sqlite_migration.py",
+    "test_migrations.py",
+    "test_ai_runtime*.py",
+    "test_ai_project_ui*.py",
+    "test_conversation_delete.py",
+    "test_task_acceptance.py",
+    "test_personalization*.py",
+    "test_ai_control.py",
+    "test_ai_queue.py",
+    "test_postgres.py",
+    "test_workspace_files*.py",
+    "test_native_modes.py",
+    "test_business_*.py",
+    "test_mcp_business.py",
+    "test_answer_evidence.py",
+    "test_answer_feedback.py",
+    "test_native_citations.py"
+   ],
+   "apiTests": [
+    "tests/test_ai_workspace.py::test_private_graph_and_modules_are_isolated_even_from_administrators",
+    "tests/test_ai_runtime.py::test_execution_private_idempotent_stream_and_continuous_task",
+    "tests/test_ai_project_ui.py::test_project_create_receipt_survives_rename_and_owner_isolation",
+    "tests/test_ai_project_ui.py::test_active_execution_uses_running_input_and_run_history_is_safe",
+    "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers",
+    "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+   ],
+   "browserTests": [
     {
-      "id": "chat",
-      "owner": "聊天／任务业务维护者",
-      "permissions": "active AND (admin OR ai_enabled)，私有资源仍只属于本人，无主历史管理员只读",
-      "data": "api/database.py 所有者、冻结来源、revision、持久接受回执及真实运行记录；core15—17个人指令／原生记忆引用、AI配置／费用账本及持久队列；H06 core18原件／成果版本、批次、消息文件ID和运行快照，物理迁移32独立编号。",
-      "lifecycle": "持久消息接受与幂等执行分离；私有连续任务、SSE对账与真实停止／重启恢复；输入右侧停止替换发送，流式100ms转发和按帧绘制；Markdown/GFM、按需真实处理记录／公开摘要，终态event_seq合并及长消息定位；全局新聊天默认聊天且清项目，项目入口明确工作，独立Task连续补充；侧栏多项目五条预览与页面排序／收起；上传中断先对账，显式选择版本；聊天只读，工作只写本轮副本，校验成功发布不可变成果。",
-      "exits": "消息与项目名称／图标／颜色草稿／busy参加共享检查；失权立即清理，离开不取消后台。",
-      "compatibility": "连续0005—0010迁移与冻结SQLite原列投影；title-only兼容，旧外观保留；chat 不建 Task，全局新聊天默认无项目，项目草稿切模式保留归属。 message运行状态／时间与execution公开摘要／activity均可选，旧at缺失兼容；raw reasoning不暴露。",
-      "recovery": "结束残留scope后收敛状态；失败不重放，正文／任务／合法成果保留",
-      "consumers": [
-        "src/App.tsx",
-        "src/api.ts",
-        "src/components/SettingsDialog.tsx",
-        "src/screens/ConversationScreen.tsx",
-        "src/chat/useChatWorkspace.ts",
-        "src/chat/ProjectDrawer.tsx",
-        "src/chat/MessageBody.tsx",
-        "src/chat/RunActivity.tsx",
-        "src/chat/WorkspaceFiles.tsx",
-        "api/workspace_files.py"
-      ],
-      "apiPatterns": [
-        "test_ai_workspace*.py",
-        "test_tasks.py",
-        "test_sqlite_migration.py",
-        "test_migrations.py",
-        "test_ai_runtime*.py",
-        "test_ai_project_ui*.py",
-        "test_conversation_delete.py",
-        "test_task_acceptance.py",
-        "test_personalization*.py",
-        "test_ai_control.py",
-        "test_ai_queue.py",
-        "test_postgres.py",
-        "test_workspace_files*.py",
-        "test_native_modes.py",
-        "test_business_*.py",
-        "test_mcp_business.py",
-        "test_answer_evidence.py",
-        "test_answer_feedback.py",
-        "test_native_citations.py"
-      ],
-      "apiTests": [
-        "tests/test_ai_workspace.py::test_private_graph_and_modules_are_isolated_even_from_administrators",
-        "tests/test_ai_runtime.py::test_execution_private_idempotent_stream_and_continuous_task",
-        "tests/test_ai_project_ui.py::test_project_create_receipt_survives_rename_and_owner_isolation",
-        "tests/test_ai_project_ui.py::test_active_execution_uses_running_input_and_run_history_is_safe",
-        "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers",
-        "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
-      ],
-      "browserTests": [
-        {
-          "file": "scripts/check-ai-workspace.mjs",
-          "id": "h03-actual-app-task-continuity",
-          "apiTest": "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers"
-        },
-        {
-          "file": "scripts/check-ai-runtime.mjs",
-          "id": "h04-actual-app-execute-and-reconcile",
-          "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
-        },
-        {
-          "file": "scripts/check-ai-project-ui.mjs",
-          "id": "h05-chat-work-draft-and-real-history",
-          "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
-        },
-        {
-          "file": "scripts/check-ai-project-ui.mjs",
-          "id": "h07-personal-project-instructions-and-memory",
-          "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
-        },
-        {
-          "file": "scripts/check-ai-project-ui.mjs",
-          "id": "ai-config-budget-conflict-and-queue-draft",
-          "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
-        },
-        {
-          "file": "scripts/check-workspace-files.mjs",
-          "id": "h06-files-chat-work-versions-download-desktop",
-          "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
-        },
-        {
-          "file": "scripts/check-workspace-files.mjs",
-          "id": "h06-files-chat-work-versions-download-mobile",
-          "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
-        },
-        {
-          "file": "scripts/check-workspace-modes.mjs",
-          "id": "h06-modes-desktop",
-          "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
-        },
-        {
-          "file": "scripts/check-workspace-modes.mjs",
-          "id": "h06-modes-mobile",
-          "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
-        }
-      ]
+     "file": "scripts/check-ai-workspace.mjs",
+     "id": "h03-actual-app-task-continuity",
+     "apiTest": "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers"
     },
     {
-      "id": "tasks",
-      "owner": "聊天／任务业务维护者",
-      "permissions": "active AND (admin OR ai_enabled)，私有资源仍只属于本人，无主历史管理员只读",
-      "data": "api/database.py 所有者、冻结来源、revision、持久接受回执及真实运行记录；core15—17个人指令／原生记忆引用、AI配置／费用账本及持久队列；H06 core18原件／成果版本、批次、消息文件ID和运行快照，物理迁移32独立编号。",
-      "lifecycle": "持久消息接受与幂等执行分离；私有连续任务、SSE对账与真实停止／重启恢复；输入右侧停止替换发送，流式100ms转发和按帧绘制；上传中断先对账，显式选择版本；聊天只读，工作只写本轮副本，校验成功发布不可变成果。",
-      "exits": "消息与项目名称／图标／颜色草稿／busy参加共享检查；失权立即清理，离开不取消后台。",
-      "compatibility": "连续0005—0010迁移与冻结SQLite原列投影；title-only兼容，旧外观保留；chat 不建 Task，全局新聊天默认无项目，项目草稿切模式保留归属。",
-      "recovery": "结束残留scope后收敛状态；失败不重放，正文／任务／合法成果保留",
-      "consumers": [
-        "src/App.tsx",
-        "src/api.ts",
-        "src/components/SettingsDialog.tsx",
-        "src/screens/TaskBoardScreen.tsx",
-        "src/chat/useTaskRuns.ts",
-        "src/chat/WorkspaceFiles.tsx",
-        "api/workspace_files.py"
-      ],
-      "apiPatterns": [
-        "test_ai_workspace*.py",
-        "test_tasks.py",
-        "test_sqlite_migration.py",
-        "test_migrations.py",
-        "test_ai_runtime*.py",
-        "test_ai_project_ui*.py",
-        "test_conversation_delete.py",
-        "test_task_acceptance.py",
-        "test_personalization*.py",
-        "test_ai_control.py",
-        "test_ai_queue.py",
-        "test_postgres.py",
-        "test_workspace_files*.py",
-        "test_native_modes.py",
-        "test_business_*.py",
-        "test_mcp_business.py",
-        "test_answer_evidence.py",
-        "test_answer_feedback.py",
-        "test_native_citations.py"
-      ],
-      "apiTests": [
-        "tests/test_ai_workspace.py::test_private_graph_and_modules_are_isolated_even_from_administrators",
-        "tests/test_ai_runtime.py::test_execution_private_idempotent_stream_and_continuous_task",
-        "tests/test_ai_project_ui.py::test_project_create_receipt_survives_rename_and_owner_isolation",
-        "tests/test_ai_project_ui.py::test_active_execution_uses_running_input_and_run_history_is_safe",
-        "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers",
-        "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
-      ],
-      "browserTests": [
-        {
-          "file": "scripts/check-ai-workspace.mjs",
-          "id": "h03-actual-app-task-continuity",
-          "apiTest": "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers"
-        },
-        {
-          "file": "scripts/check-ai-runtime.mjs",
-          "id": "h04-actual-app-execute-and-reconcile",
-          "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
-        },
-        {
-          "file": "scripts/check-ai-project-ui.mjs",
-          "id": "h05-chat-work-draft-and-real-history",
-          "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
-        },
-        {
-          "file": "scripts/check-ai-project-ui.mjs",
-          "id": "h07-personal-project-instructions-and-memory",
-          "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
-        },
-        {
-          "file": "scripts/check-ai-project-ui.mjs",
-          "id": "ai-config-budget-conflict-and-queue-draft",
-          "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
-        },
-        {
-          "file": "scripts/check-workspace-files.mjs",
-          "id": "h06-files-chat-work-versions-download-desktop",
-          "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
-        },
-        {
-          "file": "scripts/check-workspace-files.mjs",
-          "id": "h06-files-chat-work-versions-download-mobile",
-          "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
-        },
-        {
-          "file": "scripts/check-workspace-modes.mjs",
-          "id": "h06-modes-desktop",
-          "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
-        },
-        {
-          "file": "scripts/check-workspace-modes.mjs",
-          "id": "h06-modes-mobile",
-          "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
-        }
-      ]
+     "file": "scripts/check-ai-runtime.mjs",
+     "id": "h04-actual-app-execute-and-reconcile",
+     "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    },
+    {
+     "file": "scripts/check-ai-project-ui.mjs",
+     "id": "h05-chat-work-draft-and-real-history",
+     "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    },
+    {
+     "file": "scripts/check-ai-project-ui.mjs",
+     "id": "h07-personal-project-instructions-and-memory",
+     "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    },
+    {
+     "file": "scripts/check-ai-project-ui.mjs",
+     "id": "ai-config-budget-conflict-and-queue-draft",
+     "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    },
+    {
+     "file": "scripts/check-workspace-files.mjs",
+     "id": "h06-files-chat-work-versions-download-desktop",
+     "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    },
+    {
+     "file": "scripts/check-workspace-files.mjs",
+     "id": "h06-files-chat-work-versions-download-mobile",
+     "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    },
+    {
+     "file": "scripts/check-workspace-modes.mjs",
+     "id": "h06-modes-desktop",
+     "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    },
+    {
+     "file": "scripts/check-workspace-modes.mjs",
+     "id": "h06-modes-mobile",
+     "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
     }
-  ]
+   ]
+  },
+  {
+   "id": "tasks",
+   "owner": "聊天／任务业务维护者",
+   "permissions": "active AND (admin OR ai_enabled)，私有资源仍只属于本人，无主历史管理员只读",
+   "data": "api/database.py 所有者、冻结来源、revision、持久接受回执及真实运行记录；core15—17个人指令／原生记忆引用、AI配置／费用账本及持久队列；H06 core18原件／成果版本、批次、消息文件ID和运行快照，物理迁移32独立编号。",
+   "lifecycle": "持久消息接受与幂等执行分离；私有连续任务、SSE对账与真实停止／重启恢复；输入右侧停止替换发送，流式100ms转发和按帧绘制；上传中断先对账，显式选择版本；聊天只读，工作只写本轮副本，校验成功发布不可变成果。",
+   "exits": "消息与项目名称／图标／颜色草稿／busy参加共享检查；失权立即清理，离开不取消后台。",
+   "compatibility": "连续0005—0010迁移与冻结SQLite原列投影；title-only兼容，旧外观保留；chat 不建 Task，全局新聊天默认无项目，项目草稿切模式保留归属。",
+   "recovery": "结束残留scope后收敛状态；失败不重放，正文／任务／合法成果保留",
+   "consumers": [
+    "src/App.tsx",
+    "src/api.ts",
+    "src/components/SettingsDialog.tsx",
+    "src/screens/TaskBoardScreen.tsx",
+    "src/chat/useTaskRuns.ts",
+    "src/chat/WorkspaceFiles.tsx",
+    "api/workspace_files.py"
+   ],
+   "apiPatterns": [
+    "test_ai_workspace*.py",
+    "test_tasks.py",
+    "test_sqlite_migration.py",
+    "test_migrations.py",
+    "test_ai_runtime*.py",
+    "test_ai_project_ui*.py",
+    "test_conversation_delete.py",
+    "test_task_acceptance.py",
+    "test_personalization*.py",
+    "test_ai_control.py",
+    "test_ai_queue.py",
+    "test_postgres.py",
+    "test_workspace_files*.py",
+    "test_native_modes.py",
+    "test_business_*.py",
+    "test_mcp_business.py",
+    "test_answer_evidence.py",
+    "test_answer_feedback.py",
+    "test_native_citations.py"
+   ],
+   "apiTests": [
+    "tests/test_ai_workspace.py::test_private_graph_and_modules_are_isolated_even_from_administrators",
+    "tests/test_ai_runtime.py::test_execution_private_idempotent_stream_and_continuous_task",
+    "tests/test_ai_project_ui.py::test_project_create_receipt_survives_rename_and_owner_isolation",
+    "tests/test_ai_project_ui.py::test_active_execution_uses_running_input_and_run_history_is_safe",
+    "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers",
+    "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+   ],
+   "browserTests": [
+    {
+     "file": "scripts/check-ai-workspace.mjs",
+     "id": "h03-actual-app-task-continuity",
+     "apiTest": "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers"
+    },
+    {
+     "file": "scripts/check-ai-runtime.mjs",
+     "id": "h04-actual-app-execute-and-reconcile",
+     "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    },
+    {
+     "file": "scripts/check-ai-project-ui.mjs",
+     "id": "h05-chat-work-draft-and-real-history",
+     "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    },
+    {
+     "file": "scripts/check-ai-project-ui.mjs",
+     "id": "h07-personal-project-instructions-and-memory",
+     "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    },
+    {
+     "file": "scripts/check-ai-project-ui.mjs",
+     "id": "ai-config-budget-conflict-and-queue-draft",
+     "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    },
+    {
+     "file": "scripts/check-workspace-files.mjs",
+     "id": "h06-files-chat-work-versions-download-desktop",
+     "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    },
+    {
+     "file": "scripts/check-workspace-files.mjs",
+     "id": "h06-files-chat-work-versions-download-mobile",
+     "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    },
+    {
+     "file": "scripts/check-workspace-modes.mjs",
+     "id": "h06-modes-desktop",
+     "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    },
+    {
+     "file": "scripts/check-workspace-modes.mjs",
+     "id": "h06-modes-mobile",
+     "apiTest": "tests/test_workspace_files_ui.py::test_browser_workspace_modes_actual_consumers"
+    }
+   ]
+  }
+ ]
 }
