@@ -38,9 +38,16 @@
     "api": [
       "tests/test_answer_feedback.py::test_answer_feedback_owner_admin_and_reversible_vote",
       "tests/test_answer_evidence.py::test_aggregate_and_mcp_evidence_separates_receipts_from_coverage",
-      "tests/test_business_tools.py::test_native_chat_reads_business_without_creating_task_and_rechecks_revocation"
+      "tests/test_business_tools.py::test_native_chat_reads_business_without_creating_task_and_rechecks_revocation",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
     ],
     "node": [],
-    "browser": []
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "feedback-menu-and-sources",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
   }
 }
