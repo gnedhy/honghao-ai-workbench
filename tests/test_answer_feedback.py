@@ -1,5 +1,6 @@
 from uuid import uuid4
 from api.airesults_review import ModelClient
+from api.answer_feedback import CHECK_STEP_CHARS, check_material
 from api.identity import IdentityStore
 from api.postgres import transaction
 from tests.test_ai_workspace import workspace, login, submit
@@ -61,13 +62,23 @@ def test_answer_feedback_owner_admin_and_reversible_vote(workspace, monkeypatch)
     monkeypatch.setattr(ModelClient,'ask',lambda self,*args:ask(*args))
     assert client.post(path+'/check',headers={'origin':'https://foreign.invalid'}).status_code==403
     assert client.post(path+'/check').json()['problem']=='排版错位'
-    assert all(text in seen[0] for text in ('文件或排版问题；排版需调整','核算 12 × 8.5','102 元'))
+    assert all(text in seen[0] for text in ('文件或排版问题；排版需调整','核算 12 × 8.5','102 元','【前面的对话】\n没有'))
     login(client,'alice')
     assert client.put(path,json={'vote':'up','note':'discard'}).json()['note']==''
     assert client.put(path,json={'vote':None}).status_code==200
     login(client,'test-admin')
     assert client.get('/api/feedback/answers').json()==[]
     assert client.get(path+'/detail').status_code==404
+
+def test_check_material_keeps_results_and_earlier_choices():
+    row={'reason':'内容不准确','note':'','question':'查询示例部门','answer':'截至 23 日','answered_at':'2026-12-24'}
+    history=[{'role':'assistant','content':'本月至今：1–23 日（截至最近完整业务日）'}]
+    def text(details,earlier=()): return ''.join(part['text'] for part in check_material(row,[{'text':'查询','detail':d} for d in details],earlier))
+    full=text(['x'*3000+'示例子部门 75 单'],history)
+    assert '示例子部门 75 单' in full and '截至最近完整业务日' in full and '没有放进来' not in full
+    assert '这里还有 7 个字没有放进来' in text(['y'*(CHECK_STEP_CHARS+7)])
+    many=text(['z'*CHECK_STEP_CHARS]*8);assert len(many)<130000 and many.count('没有放进来')==2
+
 
 def test_attach_authorized_retest_to_current_feedback_standard(workspace):
     settings,client,users=workspace

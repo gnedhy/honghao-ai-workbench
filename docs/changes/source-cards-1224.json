@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "来源面板按系统分卡片：同一系统一张卡片，标题写系统名和查询时间，同类查询合成一行并写次数、范围和是否取全；查目录不算来源；网页和资料库文件各一张卡片。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/AnswerEvidence.css",
+    "src/chat/AnswerEvidence.tsx",
+    "src/chat/sourceCards.ts"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx",
+    "src/components/FeedbackDialog.tsx"
+  ],
+  "permissions": "不改权限，来源的读取范围不变。",
+  "data": "不改接口和数据结构，只在页面上合并显示。",
+  "lifecycle": "打开来源面板时按已读取的来源分组。",
+  "exits": "只查了目录、没有查到具体数据时写明；合并后有没取全的查询，写出次数和原因。",
+  "compatibility": "来源接口的字段不变，历史对话打开后同样按卡片显示。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/sourceCards.test.ts",
+        "id": "同一系统一张卡片，同类查询合成一行，目录不算来源"
+      },
+      {
+        "file": "tests_ui/sourceCards.test.ts",
+        "id": "日期段多了写起止和段数，对象多了写个数"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "feedback-menu-and-sources",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

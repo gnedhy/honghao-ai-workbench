@@ -137,10 +137,8 @@ def for_run(connection, run):
             label = labels.get(coverage,'覆盖范围未确认') if source else '缺少可唯一对应的原始查询回执'
             period=' 至 '.join(args[k] for k in ('date_from','date_to') if isinstance(args.get(k),str) and args[k])
             name={'tools':'工具目录','sample_counts':'客户打样与寄样统计','machine_output_ranking':'设备报工排名'}.get(resource,resource)
-            customer=args.get('customer')
-            records=' · '.join(filter(None,[customer if isinstance(customer,str) else '',period]))
-            sources.append({'scope':scope, 'title':TITLES[scope], 'records':records,
-                'subject':'可查内容目录' if resource in run_notes.CATALOGS else run_notes.step({**parameters,'arguments':args}).replace(f' {scope.upper()} 数据',''),
+            title,subject,who=run_notes.source({**parameters,'arguments':args})
+            sources.append({'scope':scope, 'title':title, 'subject':subject, 'records':' · '.join(filter(None,[who,period])),
                 'queried_at':source['queried_at'] if source else queried.isoformat(), 'price_dates':[], 'units':[],
                 'basis':f'{scope.upper()} MCP · {name} · {label}', 'coverage':coverage,
                 'complete':bool(source), 'inherited':original_run!=run})

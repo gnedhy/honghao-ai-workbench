@@ -2,6 +2,11 @@
    尺寸、进出场不变；页面之间 180ms 同级淡入；成功提示走 Toast，错误在内容顶部。 */
 .feedback-dialog{padding:0;border:0;border-radius:var(--radius-lg);width:740px;height:650px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 32px);color:rgb(var(--c-on-surface));background:rgb(var(--c-surface-container-lowest));box-shadow:var(--shadow-overlay);overflow:hidden;}
 .feedback-dialog::backdrop{background:var(--scrim-heavy);}
+/* 回答反馈详情放大到回答和聊天里一样宽（746px），管理员看到的排版和员工当时看到的一致；返回列表时收回 */
+@media(min-width:768px){
+  .feedback-dialog[data-roomy]{width:871px;height:880px;}
+  @media(prefers-reduced-motion:no-preference){.feedback-dialog{transition:width var(--motion-surface) var(--ease-dialog),height var(--motion-surface) var(--ease-dialog);}}
+}
 .feedback-dialog[open]{animation:dialog-in var(--motion-surface) var(--ease-dialog) both;}
 .feedback-dialog[open]::backdrop{animation:fade-in var(--motion-fast) var(--ease-out) both;}
 .feedback-dialog[data-closing=true]{animation:feedback-out var(--motion-exit) var(--ease-out) both;pointer-events:none;}

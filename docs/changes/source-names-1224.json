@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "来源面板每行写清查的是什么、查的是谁：标题只用系统名 CRM、MES，补全业绩、订单、报价、来样反馈、研发出库等查询的名称，范围带上部门或客户；认不出的查询写「业务数据」。查询过程里的说明用同一份名称。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/answer_evidence.py",
+    "api/run_notes.py"
+  ],
+  "consumers": [
+    "src/chat/AnswerEvidence.tsx"
+  ],
+  "permissions": "不改权限。来源仍只对能看到该回答的人和管理员显示，内容取自本次查询的参数。",
+  "data": "不改数据结构和已存记录，名称在读取来源时生成，历史对话打开后同样生效。",
+  "lifecycle": "打开来源面板时读取。",
+  "exits": "认不出的查询写「业务数据」，没有部门或客户时只显示日期。",
+  "compatibility": "来源接口的字段不变，发布时还没刷新的旧页面不受影响。",
+  "recovery": "切回上一版发布目录即可，没有需要回退的数据。",
+  "verification": {
+    "api": [
+      "tests/test_run_notes.py::test_source_rows_name_the_system_the_subject_and_who",
+      "tests/test_answer_evidence.py::test_aggregate_and_mcp_evidence_separates_receipts_from_coverage",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "feedback-menu-and-sources",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

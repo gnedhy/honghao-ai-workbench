@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "电脑上打开回答反馈详情时窗口从 740×650 放大到 871×880，回答和图表的宽度与聊天里一致（746px）；返回列表时收回，屏幕放不下时按边距缩小。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/FeedbackDialog.tsx",
+    "src/components/FeedbackDialog.css"
+  ],
+  "consumers": [
+    "src/components/FeedbackDialog.tsx"
+  ],
+  "permissions": "不涉及权限。",
+  "data": "不涉及数据。",
+  "lifecycle": "只在回答反馈的详情里放大；列表、问题与建议的详情和手机全屏不变。系统开了减少动态效果时直接切换。",
+  "exits": "入口不变。",
+  "compatibility": "无数据库迁移，接口不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
