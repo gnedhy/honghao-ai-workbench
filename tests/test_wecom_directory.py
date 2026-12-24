@@ -20,9 +20,9 @@ class FakeWeCom:
             {"id": 3, "name": "配方组", "parentid": 2, "order": 80},
         ]
         self.users = {
-            "deng": {"userid": "deng", "name": "邓楚羿", "department": [1], "main_department": 1, "status": 1},
-            "xiao@hh": {"userid": "xiao@hh", "name": "肖聪", "department": [3, 2], "main_department": 3, "position": " 配方工程师 ", "is_leader_in_dept": [1, 0], "status": 1},
-            "zhang": {"userid": "zhang", "name": "张晓英", "department": [2], "main_department": 2, "status": 1},
+            "deng": {"userid": "deng", "name": "丁一", "department": [1], "main_department": 1, "status": 1},
+            "xiao@hh": {"userid": "xiao@hh", "name": "萧二", "department": [3, 2], "main_department": 3, "position": " 配方工程师 ", "is_leader_in_dept": [1, 0], "status": 1},
+            "zhang": {"userid": "zhang", "name": "章三", "department": [2], "main_department": 2, "status": 1},
         }
         self.codes = {}
         self.error = None
@@ -76,7 +76,7 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
     settings = Settings.from_data_dir(tmp_path / "wecom")
     with authenticated_client(settings) as client:
         store = IdentityStore(settings.database_url)
-        legacy = store.create_user(username="xiaocong", display_name="肖聪", department="旧研发部", password="Legacy-Password-2026", scope_levels={"knowledge": 3})
+        legacy = store.create_user(username="xiaocong", display_name="萧二", department="旧研发部", password="Legacy-Password-2026", scope_levels={"knowledge": 3})
         status = client.get("/api/admin/directory").json()
         assert status["configured"] and status["managed"]
         # 交给通讯录后，部门和归属不能手工改。
@@ -119,7 +119,7 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
             done = wecom_login(member, fake, "zhang", "https://evil.example/x")
             assert done.status_code == 303 and done.headers["location"] == "/"
             created = member.get("/api/me").json()
-            assert (created["display_name"], created["department"]) == ("张晓英", "研发部")
+            assert (created["display_name"], created["department"]) == ("章三", "研发部")
             assert store.get_user(created["id"])["source"] == "wecom"
             assert created["scope_levels"] == {"airesults": 2} and not created["ai_enabled"] and not created["is_system_admin"]
             assert member.get("/api/users").status_code == 403
@@ -196,20 +196,20 @@ def test_first_entry_waits_for_binding_when_same_name_account_exists(tmp_path, f
     settings = Settings.from_data_dir(tmp_path / "wecom")
     with authenticated_client(settings) as client:
         store = IdentityStore(settings.database_url)
-        old = store.create_user(username="xc", display_name="肖聪", department=None, password="Keep-Password-2026", scope_levels={"airesults": 3})
+        old = store.create_user(username="xc", display_name="萧二", department=None, password="Keep-Password-2026", scope_levels={"airesults": 3})
         client.post("/api/admin/directory/sync", json={})
         # 原账号还没绑定：不再另开一个空账号，提示找管理员绑定；管理员提前开通也同样拦下。
         with TestClient(create_app(settings)) as member:
             denied = wecom_login(member, fake, "xiao@hh")
             assert denied.status_code == 303 and denied.headers["location"].endswith("login_error=wecom_needs_binding")
         assert client.post("/api/admin/directory/members/xiao@hh/account", json={}).status_code == 409
-        assert [user["display_name"] for user in store.list_users()].count("肖聪") == 1
+        assert [user["display_name"] for user in store.list_users()].count("萧二") == 1
         assert client.put(f"/api/users/{old['id']}/wecom", json={"userid": "xiao@hh"}).status_code == 200
         with TestClient(create_app(settings)) as member:
             assert wecom_login(member, fake, "xiao@hh").status_code == 303
             assert member.get("/api/me").json()["id"] == old["id"]
         # 同名账号已停用时不拦：本人作为新成员进入，开通新账号。
-        stale = store.create_user(username="zxy", display_name="张晓英", department=None, password="Stale-Password-2026")
+        stale = store.create_user(username="zxy", display_name="章三", department=None, password="Stale-Password-2026")
         store.update_user(stale["id"], is_active=False)
         with TestClient(create_app(settings)) as member:
             assert wecom_login(member, fake, "zhang").status_code == 303
@@ -279,17 +279,17 @@ def test_unconfigured_keeps_manual_directory_and_retain_only(tmp_path, monkeypat
         assert client.post("/api/admin/directory/sync", json={}).status_code == 409
         assert not client.get("/api/admin/directory").json()["managed"]
         department = client.post("/api/departments", json={"name": "采购部"}).json()
-        keep = store.create_user(username="xc", display_name="肖聪", department=None, password="Keep-Password-2026", primary_department_id=department["id"])
+        keep = store.create_user(username="xc", display_name="萧二", department=None, password="Keep-Password-2026", primary_department_id=department["id"])
         drop = store.create_user(username="other", display_name="其他人", department="销售部", password="Drop-Password-2026", scope_levels={"airesults": 3})
         directory = wecom.DirectoryStore(settings.database_url, None, store)
         with pytest.raises(ValueError):
-            directory.retain_only(["肖聪"], apply=True)  # 没有保留管理员
+            directory.retain_only(["萧二"], apply=True)  # 没有保留管理员
         with pytest.raises(ValueError):
             directory.retain_only(["测试管理员", "不存在"], apply=True)
-        preview = directory.retain_only(["test-admin", "肖聪"], apply=False)
-        assert preview == {"applied": False, "kept": ["测试管理员", "肖聪"], "disabled": ["其他人"], "already_disabled": 0, "departments_removed": 2}
+        preview = directory.retain_only(["test-admin", "萧二"], apply=False)
+        assert preview == {"applied": False, "kept": ["测试管理员", "萧二"], "disabled": ["其他人"], "already_disabled": 0, "departments_removed": 2}
         assert store.get_user(drop["id"])["is_active"] and len(client.get("/api/departments").json()) == 2
-        assert directory.retain_only(["test-admin", "肖聪"], apply=True)["applied"]
+        assert directory.retain_only(["test-admin", "萧二"], apply=True)["applied"]
         dropped = store.get_user(drop["id"])
         assert not dropped["is_active"] and dropped["scope_levels"] == {"airesults": 3}  # 数据和授权保留，可再启用
         assert store.get_user(keep["id"])["is_active"] and store.get_user(keep["id"])["department"] is None
