@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "kind": "presentation",
-  "summary": "常规设置新增「外观」：浅色、深色、跟随系统，默认浅色，只在当前设备生效；深色改为中性深灰；修好深色下的遮罩、登录页文字、分段选中和提示气泡，清掉没用的旧样式。「功能开关」改名「功能模块」，设置窗口的标题字重和开关改轻。",
+  "summary": "常规设置新增「外观」：浅色、深色、跟随系统，默认浅色，只在当前设备生效；深色改为中性深灰；修好深色下的遮罩、登录页文字、分段选中和提示气泡，清掉没用的旧样式。「功能开关」改名「功能模块」，设置窗口的标题字重和开关改轻。系统版本升到 1.1.0。",
   "modules": [
     "chat",
     "airesults"
   ],
   "files": [
+    "api/main.py",
     "src/chat/ImagePreview.css",
     "src/chat/ReplyVisual.css",
     "src/chat/WorkInspector.css",
@@ -39,6 +40,7 @@
   "recovery": "回退前端静态资源即可。",
   "verification": {
     "api": [
+      "tests/test_health.py::test_health_reports_database_schema_after_repeated_startup",
       "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
       "tests/test_airesults_ui.py::test_browser_airesults_submission"
     ],
