@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, CircleAlert, Eye, EyeOff, MessageCircle, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { fetchWecomLogin } from "../api";
 import "../components/DirectoryControls.css";
@@ -61,7 +61,10 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
       <section className="login-card" aria-label="登录 AI小组">
         <div className="login-brand"><BrandMark /><h1>登录 AI小组</h1>{environment === "test" && <span className="environment-badge">测试</span>}</div>
         {notice && <p className="login-help" role="status">{notice}</p>}
-        {wecomError ? <p className="login-wecom" role="alert">{wecomError}</p> : wecomEnabled && !inWecom && <p className="login-wecom">员工请从企业微信工作台打开 AI小组，无需密码。下面的账号登录供管理员使用。</p>}
+        {wecomError ? <div className="login-wecom" role="alert"><CircleAlert size={18} strokeWidth={1.75} /><p>{wecomError}</p></div> : wecomEnabled && !inWecom && <>
+          <div className="login-wecom"><MessageCircle size={18} strokeWidth={1.75} /><strong>员工从企业微信打开</strong><small className="personal-profile__role">无需密码</small></div>
+          <p className="login-divider">管理员账号登录</p>
+        </>}
         <form onSubmit={submit}>
           <label><span>用户名</span><input name="username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} disabled={environment === null} autoFocus /></label>
           <div className="login-password">
@@ -76,7 +79,7 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
           {environment === null ? <p className="login-error" role="alert">请检查服务启动状态后刷新页面。</p> : error && <p className="login-error" role="alert">用户名或密码不正确，或账号已停用。</p>}
           <button className="primary-button" type="submit" disabled={environment === null || !username.trim() || !password || submitting}><span>{environment === null ? "服务未就绪" : submitting ? "正在登录" : "登录"}</span><ArrowRight size={16} strokeWidth={1.75} /></button>
         </form>
-        <p className="login-help">账号由管理员分配</p>
+        <p className="login-help"><UserRound size={14} strokeWidth={1.75} />账号由管理员分配</p>
       </section>
     </main>
   );

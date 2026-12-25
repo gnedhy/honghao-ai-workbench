@@ -28,7 +28,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
   onLogout: () => Promise<void>;
 }) {
   const exit = useExitTransition(onClose);
-  // 企业微信里退出后会自动登录回来，不提供退出入口（判断同 LoginScreen）
+  // 企业微信里退出后会自动登录回来，退出按钮置灰并写明登录方式（判断同 LoginScreen）
   const inWecom = /wxwork/i.test(navigator.userAgent);
   const dialog = useRef<HTMLDialogElement>(null);
   useFadingScrollbars(dialog);
@@ -119,7 +119,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     {discardOpen && <DiscardChangesDialog description="关闭后，未保存的密码输入将不会保留。" confirmLabel="放弃并关闭" onCancel={() => setDiscardOpen(false)} onDiscard={() => { setDiscardOpen(false); exit.close(); }} />}
     <div className="personal-profile__body">
       {loadError ? <div role="alert"><p>{loadError}</p><button className="secondary-button" onClick={() => setReload((value) => value + 1)}>重新读取</button></div> : !profile ? <WorkbenchLoading local title="正在读取我的账号…"/> : <>
-        <div className="personal-profile__identity"><button type="button" className="personal-profile__avatar-edit" aria-label="更换头像" aria-haspopup="dialog" onClick={() => setAvatarOpen(true)}><UserAvatar user={profile} className="avatar" /><span className="personal-profile__avatar-pen" aria-hidden="true"><Pencil size={12} /></span></button><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div></div>
+        <div className="personal-profile__identity"><button type="button" className="personal-profile__avatar-edit" aria-label="更换头像" aria-haspopup="dialog" onClick={() => setAvatarOpen(true)}><UserAvatar user={profile} className="avatar" /><span className="personal-profile__avatar-pen" aria-hidden="true"><Pencil size={12} /></span></button><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}{inWecom && <span className="personal-profile__role" id="login-method">企业微信登录</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div></div>
         {avatarOpen && <AvatarDialog name={profile.display_name} current={profile.avatar_id} onClose={() => setAvatarOpen(false)} onPick={async id => { const user = await updateMyAvatar(id); setProfile(current => current && { ...current, ...user }); onUserChanged(user); }} />}
         <div className="personal-profile__scroll" tabIndex={0} role="region" aria-label={showUsage?"AI使用情况、功能权限与密码设置":"功能权限与密码设置"}>
         {showUsage&&<section className="personal-profile__usage" aria-labelledby="my-ai-usage-title" aria-busy={usageLoading}>
@@ -139,7 +139,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
         </section>
         <section className="personal-profile__security" aria-label="账号安全">
           <div className="personal-profile__security-row"><button className="personal-profile__password-toggle" type="button" aria-expanded={expanded} aria-controls="profile-password-form" disabled={submitting} onClick={(event) => { setInstant(event.detail === 0); setExpanded(!expanded); }}><span><KeyRound size={16} />修改密码</span><ChevronRight size={16} /></button>
-            {!inWecom && <button className="secondary-button is-danger" type="button" disabled={submitting} onClick={() => void onLogout()}><LogOut size={16} aria-hidden="true" />退出登录</button>}</div>
+            <button className="secondary-button is-danger" type="button" data-tooltip={inWecom ? "当前是企业微信登录，无需退出" : undefined} aria-describedby={inWecom ? "login-method" : undefined} disabled={submitting || inWecom} onClick={() => void onLogout()}><LogOut size={16} aria-hidden="true" />退出登录</button></div>
           <div className="personal-profile__collapse" data-open={expanded} data-instant={instant} aria-hidden={!expanded} inert={!expanded}><div>
             <form id="profile-password-form" className="personal-profile__password-form" onSubmit={submit} aria-busy={submitting}>
               <label>当前密码<PasswordInput label="当前密码" autoComplete="current-password" required maxLength={1000} disabled={submitting} value={passwords.current_password} onChange={(event) => setPasswords({ ...passwords, current_password: event.target.value })} /></label>
