@@ -20,7 +20,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from api import airesults_check, airesults_final, airesults_review
+from api import airesults_check, airesults_final, airesults_news, airesults_review
 from api.authorization import AuthorizationStore
 from api.identity import wecom_avatar
 from api.postgres import transaction
@@ -49,15 +49,15 @@ NOTICE_KINDS = ("open", "nudge", "remind", "publish")
 NOTICE_DEFAULTS = {
     "open": ("AI成果共享 · {期次}开始征集", "{截止时间} 截止，点开直接进入申报表。"),
     "nudge": ("AI成果共享 · {期次}提报提醒", "距离截止还有 {剩余天数} 天（{截止时间}）。把你用 AI 做成的工具、方法和成果提报上来，点开直接进入申报表。"),
-    "remind": ("AI成果共享 · {期次}即将截止", "将于 {截止时间} 截止。你还有没提交的草稿或附件不全的提报，请在截止前补充并提交。"),
+    "remind": ("AI成果共享 · {期次}即将截止", "将于 {截止时间} 截止。你还有没提交的草稿，或成果文件、佐证材料、说明没补齐的提报，请在截止前补充并提交。"),
     "publish": ("AI成果共享 · {期次}评审结果已发布", "可以到 AI小组 的「AI成果共享」查看。"),
 }
 NOTICE_BUTTONS = {"open": "去提报", "nudge": "去提报", "remind": "去补充", "publish": "查看", "final": "查看结果", "confirmed": "去查看"}  # final 是锁定时发给审核人的，内容见 airesults_review.py；confirmed 是终审确定后发给管理员的
 # 这三条的发送范围可以设：全员（默认），或指定部门和成员；截止前补充提醒发给要补充的提报人，范围固定。
 SCOPED_NOTICES = ("open", "nudge", "publish")
 EVERYONE = {"everyone": True, "department_ids": [], "userids": []}
-# 待跟进的原因，按这个顺序列出。
-FOLLOWUP_REASONS = ("草稿未提交", "附件少于 2 个", "仅本人使用", "缺佐证截图", "说明不足 50 字")
+# 待跟进只看这四样，按这个顺序列出；值是催报里的说法。待跟进、「刚补好」、催报和截止前提醒都用 _lacking 这一套判定。
+FOLLOWUPS = {"草稿": "草稿未提交", "附件": "没传成果文件", "佐证": "没传佐证材料", "说明": "说明不满 50 字"}
 Stage = Literal["upcoming", "collecting", "closed", "reviewing", "published"]
 
 # 终审够不够人确定，按 (airesults_periods p JOIN airesults_final_reviews f) GROUP BY p.id 算。
@@ -186,12 +186,11 @@ def _notice_due(period: dict[str, Any], kind: str, now: datetime) -> bool:
     return kind == "open" or now >= datetime.combine(day, time(9), LOCAL)
 
 
-def _followup_reasons(submission: dict[str, Any]) -> list[str]:
-    attachments = [a for a in submission["attachments"] if a["role"] != "deck"]
-    checks = (submission["status"] == "draft", len(attachments) < 2, submission["reuse_scope"] == "self",
-              not any(a["image"] and a["role"] == "proof" for a in attachments),
-              min(len(submission["problem"]), len(submission["usage"])) < 50)
-    return [reason for reason, hit in zip(FOLLOWUP_REASONS, checks) if hit]
+def _lacking(submission: dict[str, Any]) -> list[str]:
+    """这项提报现在还缺哪几样，见 FOLLOWUPS。"""
+    roles = {attachment["role"] for attachment in submission["attachments"]}
+    checks = (submission["status"] == "draft", "file" not in roles, "proof" not in roles, min(len(submission["problem"]), len(submission["usage"])) < 50)
+    return [label for label, hit in zip(FOLLOWUPS, checks) if hit]
 
 
 def _missing(submission: dict[str, Any], roles: dict[str, int]) -> list[str]:
@@ -543,6 +542,7 @@ class AiResultsStore:
         values = self._fields(body)
         with transaction(self.url, write=True) as db:
             submission, _ = self._owned(db, user, submission_id)
+            airesults_news.recall(db, submission)
             if values:
                 assignments = ",".join(f"{column}=%s" for column in values)
                 db.execute(f"UPDATE airesults_submissions SET {assignments},updated_at=%s WHERE id=%s", (*values.values(), _text(_now()), submission_id))
@@ -551,7 +551,7 @@ class AiResultsStore:
             emptied = [label for label in updated["missing"] if label not in submission["missing"]]
             if submission["status"] == "submitted" and emptied:
                 raise ValueError("已提交的提报不能留空：" + "、".join(emptied))
-            return updated
+            return airesults_news.settle(db, updated)
 
     def submit(self, user: dict[str, Any], submission_id: str) -> dict[str, Any]:
         self.require(user)
@@ -570,7 +570,7 @@ class AiResultsStore:
                 db.execute("UPDATE airesults_submissions SET status='submitted',code=%s,submitted_at=%s,updated_at=%s,owner_name=%s,owner_department=%s,"
                            "owner_department_path=%s,owner_wecom_userid=%s WHERE id=%s", (code, now, now, name, department, path, wecom_userid, submission_id))
                 self._audit(db, "airesults.submission.submitted", user, "submission", submission_id)
-            return self._submission(db, submission_id)
+            return airesults_news.settle(db, self._submission(db, submission_id))
 
     def withdraw(self, user: dict[str, Any], submission_id: str) -> dict[str, Any]:
         """撤回后变回草稿，编号保留，再次提交沿用。"""
@@ -580,7 +580,7 @@ class AiResultsStore:
             if submission["status"] == "submitted":
                 db.execute("UPDATE airesults_submissions SET status='draft',submitted_at=NULL,updated_at=%s WHERE id=%s", (_text(_now()), submission_id))
                 self._audit(db, "airesults.submission.withdrawn", user, "submission", submission_id)
-            return self._submission(db, submission_id)
+            return airesults_news.settle(db, self._submission(db, submission_id))
 
     def delete_submission(self, user: dict[str, Any], submission_id: str) -> None:
         self.require(user)
@@ -660,7 +660,7 @@ class AiResultsStore:
             db.execute("INSERT INTO airesults_attachments (id,submission_id,role,filename,content_type,size,sha256,uploaded_by,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                        (attachment_id, submission_id, role, name, content_type, len(raw), hashlib.sha256(raw).hexdigest(), user["id"], now))
             db.execute("UPDATE airesults_submissions SET updated_at=%s WHERE id=%s", (now, submission_id))
-            return next(a for a in self._attachments(db, [submission_id])[submission_id] if a["id"] == attachment_id)
+            return next(a for a in airesults_news.settle(db, self._submission(db, submission_id))["attachments"] if a["id"] == attachment_id)
 
     def remove_attachment(self, user: dict[str, Any], submission_id: str, attachment_id: str) -> dict[str, Any]:
         self.require(user)
@@ -673,7 +673,7 @@ class AiResultsStore:
                 raise Closed(f"已提交的提报至少保留一个{ROLES[target['role']]}，可以先上传新的再删")
             db.execute("DELETE FROM airesults_attachments WHERE id=%s", (attachment_id,))
             db.execute("UPDATE airesults_submissions SET updated_at=%s WHERE id=%s", (_text(_now()), submission_id))
-            updated = self._submission(db, submission_id)
+            updated = airesults_news.settle(db, self._submission(db, submission_id))
         (self.root / submission_id / attachment_id).unlink(missing_ok=True)
         for pdf in (False, True):
             self.preview_store(attachment_id, pdf=pdf).unlink(missing_ok=True)
@@ -779,9 +779,7 @@ class AiResultsStore:
         """一条期次通知发给谁、卡片写什么；{} 是全员，None 是没有要发的人。"""
         if kind in SCOPED_NOTICES:
             return self._scope_target(db, period["notices"][kind]["scope"]), self._card(period, kind)
-        condition = "(s.status='draft' OR (SELECT count(*) FROM airesults_attachments a WHERE a.submission_id=s.id AND a.role<>'deck') < 2)"
-        userids = [row[0] for row in db.execute("SELECT DISTINCT s.owner_wecom_userid FROM airesults_submissions s WHERE s.period_id=%s "
-                                                f"AND s.owner_wecom_userid IS NOT NULL AND {condition} ORDER BY 1", (period["id"],))]
+        userids = sorted({owner["owner_wecom_userid"] for owner in self._followups(db, period) if owner["owner_wecom_userid"]})
         return ({"userids": userids} if userids else None), self._card(period, kind)
 
     @staticmethod
@@ -928,19 +926,21 @@ class AiResultsStore:
     def _followups(self, db, period: dict[str, Any]) -> list[dict[str, Any]]:
         """按提报人合并本期还要补充的提报。"""
         userids = dict(db.execute("SELECT id,owner_wecom_userid FROM airesults_submissions WHERE period_id=%s", (period["id"],)))
+        lacked = dict(db.execute("SELECT id,lacked FROM airesults_submissions WHERE period_id=%s", (period["id"],)))
         reminded = dict(db.execute("SELECT owner_user_id,reminded_at FROM airesults_reminders WHERE period_id=%s", (period["id"],)))
         owners: dict[str, dict[str, Any]] = {}
         for submission in self._submissions(db, "s.period_id=%s", (period["id"],), order="s._order"):
-            reasons = _followup_reasons(submission)
-            if reasons:
+            lacking = _lacking(submission)
+            if lacking:
                 owner = owners.setdefault(submission["owner_user_id"] or "name:" + submission["owner_name"], {
                     "owner_user_id": submission["owner_user_id"], "owner_name": submission["owner_name"], "department": submission["owner_department"],
                     "owner_wecom_userid": None, "reminded_at": reminded.get(submission["owner_user_id"]), "message": "", "items": []})
                 owner["owner_wecom_userid"] = owner["owner_wecom_userid"] or userids[submission["id"]]
                 owner["items"].append({"id": submission["id"], "code": submission["code"], "name": submission["name"],
-                                       "status": submission["status"], "reasons": reasons})
+                                       "status": submission["status"], "lacking": lacking,
+                                       "filled": [label for label in FOLLOWUPS if label in lacked[submission["id"]] and label not in lacking]})
         for owner in owners.values():
-            lines = "\n".join(f"《{item['name'] or '未命名'}》：{'、'.join(item['reasons'])}" for item in owner["items"])
+            lines = "\n".join(f"《{item['name'] or '未命名'}》：{'、'.join(FOLLOWUPS[label] for label in item['lacking'])}" for item in owner["items"])
             owner["message"] = (f"{owner['owner_name']}你好，「AI成果共享」{period['label']}将于 {_deadline(period)} 截止，你的提报还要补充：\n{lines}\n"
                                 "请在截止前补充并提交。")
         return list(owners.values())
@@ -950,7 +950,7 @@ class AiResultsStore:
         with transaction(self.url) as db:
             period = self._period(db, period_id)
             owners = self._followups(db, period)
-        return {"period": period, "can_remind": self.wecom is not None and period["stage"] == "collecting", "reasons": FOLLOWUP_REASONS,
+        return {"period": period, "can_remind": self.wecom is not None and period["stage"] == "collecting", "reasons": FOLLOWUPS,
                 "total": sum(len(owner["items"]) for owner in owners), "owners": owners}
 
     def remind_followups(self, user: dict[str, Any], period_id: str, items: list[dict[str, Any]]) -> dict[str, Any]:
@@ -963,6 +963,7 @@ class AiResultsStore:
             if period["stage"] != "collecting":
                 raise Closed("本期不在征集中，不能再发提醒")
             owners = {owner["owner_user_id"]: owner for owner in self._followups(db, period) if owner["owner_user_id"]}
+            lacking = [submission for submission in self._submissions(db, "s.period_id=%s", (period_id,)) if _lacking(submission)]
         sent: list[str] = []
         skipped: list[dict[str, Any]] = []
         for owner_id, message in {item["owner_user_id"]: item.get("message", "") for item in items}.items():
@@ -989,6 +990,12 @@ class AiResultsStore:
                     db.execute("INSERT INTO airesults_reminders (period_id,owner_user_id,reminded_at,reminded_by) VALUES (%s,%s,%s,%s) "
                                "ON CONFLICT (period_id,owner_user_id) DO UPDATE SET reminded_at=EXCLUDED.reminded_at,reminded_by=EXCLUDED.reminded_by",
                                (period_id, owner_id, _text(_now()), user["id"]))
+                # 记下催的时候缺什么；发送这一会儿工夫已经补上或删掉的，按现在的算。
+                now = {submission["id"]: submission for submission in self._submissions(db, "s.period_id=%s", (period_id,))}
+                for submission in lacking:
+                    if submission["owner_user_id"] in sent and submission["id"] in now:
+                        airesults_news.chase(db, submission)
+                        airesults_news.settle(db, now[submission["id"]])
                 self._audit(db, "airesults.followup.reminded", user, "period", period_id)
         return {**self.followups(user, period_id), "sent": sent, "skipped": skipped}
 
@@ -1680,5 +1687,6 @@ def create_airesults_router(store: AiResultsStore, settings, desk: airesults_rev
     airesults_review.add_review_routes(router, desk, actor, run)
     airesults_check.add_check_routes(router, desk, actor, run)
     airesults_final.add_final_routes(router, store, actor, run)
+    airesults_news.add_news_routes(router, store, actor, run)
 
     return router

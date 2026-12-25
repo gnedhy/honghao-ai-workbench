@@ -7,6 +7,9 @@ import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {EmptyState,PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import {DiscardChangesDialog} from '../components/Interaction';
 import {toast} from '../components/Toaster';
+import {NewsBadge} from '../components/NewsBadge';
+import {NewsHead,NewsLine,NewsTag} from '../components/NewsGroup';
+import {loadNews,markSeen,useAsked,useNews,useShown,type NewsReply} from '../workbenchNews';
 import './airesults.css';
 import './airesultsReview.css';
 import {airGet,airSend,loadAir,shortTime,useAir,TIER_NAMES} from './airesultsData';
@@ -25,13 +28,16 @@ function useDesk(periodId:string){
  const [desk,setDesk]=useState<Desk|null>(null);const [error,setError]=useState('');
  const last=useRef(0),saving=useRef(0);
  const load=useCallback(async()=>{const mine=++last.current;
-  try{const data=await airGet<Desk>(`/periods/${periodId}/reviews`);if(mine===last.current){setDesk(data);setError('');}}
+  try{const data=await airGet<Desk>(`/periods/${periodId}/reviews`);if(mine===last.current){setDesk(data);setError('');}void loadNews();}
   catch(e){if(mine===last.current)setError(errText(e));}},[periodId]);
  useEffect(()=>{void load();},[load]);
  const busy=desk?.items.some(row=>row.review?.ai_status==='queued'||row.review?.ai_status==='running'||row.review?.check_state==='queued'||row.review?.check_state==='running');
  // 问出去还没回复的，隔一会儿看一次；正在保存时不刷新，免得盖掉刚改的
  const waiting=desk?.items.some(row=>row.review?.checks.some(check=>check.recipients.some(to=>to.ok&&!to.replied)))&&!desk.period.locked_at,every=busy?4000:waiting?20000:0;
  useEffect(()=>{if(!every)return;const timer=window.setInterval(()=>{if(!saving.current&&!document.hidden)void load();},every);return()=>window.clearInterval(timer);},[every,load]);
+ // 提醒里来了更新的一条，页面上的内容也跟着换新
+ const news=useNews(),newest=news?.period===periodId?[...news.replies,...news.finals].reduce((at,row)=>row.at>at?row.at:at,''):'',known=useRef(newest);
+ useEffect(()=>{if(newest>known.current){known.current=newest;if(!saving.current)void load();}},[newest,load]);
  const send:Send=async(method,path,body,local)=>{const mine=++last.current;saving.current++;
   if(local)setDesk(d=>d&&{...d,items:d.items.map(local)});
   try{const data=await airSend<Desk>(method,path,body);if(mine===last.current)setDesk(data);return true;}
@@ -63,17 +69,23 @@ function FirstPass({desk,ready,onStart}:{desk:Desk;ready:Ready[];onStart:(submis
 
 /* ---------- 审核列表 ---------- */
 const FILTERS=['未完成','已完成','全部'] as const;
-function ReviewList({rows:all,onOpen}:{rows:Ready[];onOpen:(id:string)=>void}){
- const [filter,setFilter]=useState<typeof FILTERS[number]>(()=>all.some(row=>!row.review.reviewed_at)?'未完成':'全部');const [query,setQuery]=useState('');
+function ReviewList({rows:all,fresh,onOpen}:{rows:Ready[];/** 没看过的回复，按提报编号。 */fresh:Map<string,NewsReply>;onOpen:(id:string)=>void}){
+ // 审完的成果又来了回复时看全部，免得被筛掉；自己选过的筛选一直用，直到又来了这样的新回复
+ const hidden=all.reduce((at,row)=>{const reply=row.review.reviewed_at?fresh.get(row.id):undefined;return reply&&reply.at>at?reply.at:at;},'');
+ const [picked,setPicked]=useState<{value:typeof FILTERS[number];at:string}|null>(null),filter=picked&&picked.at>=hidden?picked.value:!hidden&&all.some(row=>!row.review.reviewed_at)?'未完成':'全部';
+ const [query,setQuery]=useState('');
  const rows=all.filter(row=>(filter==='全部'||(filter==='已完成')===Boolean(row.review.reviewed_at))&&(!query||(row.name+row.owner_name+row.owner_department).includes(query.trim()))).sort(byMine);
- return <><div className="air-toolbar"><label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索成果或提报人" aria-label="搜索成果"/></label>
-   <SegmentedControl value={filter} options={FILTERS} onChange={setFilter} label="审核状态"/><span className="air-toolbar__spacer"/><span className="air-muted">按分数从高到低</span></div>
-  <div className="rv-list">{rows.map(row=><button key={row.id} type="button" className="rv-row" onClick={()=>onOpen(row.id)}>
+ const newer=rows.filter(row=>fresh.has(row.id)),rest=newer.length?rows.filter(row=>!fresh.has(row.id)):rows;
+ useShown('replies',newer.length>0);
+ const line=(row:Ready)=>{const reply=fresh.get(row.id);return <button key={row.id} type="button" className="rv-row" onClick={()=>onOpen(row.id)}>
     <span className="rv-row__score"><b className="num">{row.review.total}</b><small>{row.review.reviewed_at?'已审':'AI'}</small></span>
-    <span className="rv-row__main"><strong>{row.name}</strong><small>{[row.owner_department,row.owner_name].filter(Boolean).join(' · ')}</small></span>
+    <span className="rv-row__main"><strong>{row.name}</strong><small>{[row.owner_department,row.owner_name].filter(Boolean).join(' · ')}</small>{reply&&<NewsLine who={reply.who} text={reply.text} time={shortTime(reply.at)}/>}</span>
     <span className="rv-row__sig"><Marks ai={row.review.ai}/></span>
-    <span className="rv-row__tier">{row.review.ai.tier>0&&<span className={tierOf(row.review.ai.tier)}>建议{TIER_NAMES[row.review.ai.tier]}</span>}{!row.review.reviewed_at&&row.review.verify==='todo'&&row.review.checks.length>0?<span className={'air-status'+(row.review.replies.length?' air-status--ok':'')}>{row.review.replies.length?<>已回复 <span className="num">{row.review.replies.length}</span> 人</>:'等同事回复'}</span>:<Evidence review={row.review}/>}</span>
-    <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>)}
+    <span className="rv-row__tier">{row.review.ai.tier>0&&<span className={tierOf(row.review.ai.tier)}>建议{TIER_NAMES[row.review.ai.tier]}</span>}{reply?<NewsTag count={reply.count}/>:!row.review.reviewed_at&&row.review.verify==='todo'&&row.review.checks.length>0?<span className={'air-status'+(row.review.replies.length?' air-status--ok':'')}>{row.review.replies.length?<>已回复 <span className="num">{row.review.replies.length}</span> 人</>:'等同事回复'}</span>:<Evidence review={row.review}/>}</span>
+    <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>;};
+ return <><div className="air-toolbar"><label className="air-search"><Search size={16} strokeWidth={1.75} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索成果或提报人" aria-label="搜索成果"/></label>
+   <SegmentedControl value={filter} options={FILTERS} onChange={value=>setPicked({value,at:hidden})} label="审核状态"/>{!newer.length&&<><span className="air-toolbar__spacer"/><span className="air-muted">按分数从高到低</span></>}</div>
+  <div className="rv-list">{newer.length>0&&<><NewsHead title="有新回复" count={newer.length}/>{newer.map(line)}{rest.length>0&&<NewsHead title={<>其余 <span className="num">{rest.length}</span> 项</>}>按分数从高到低</NewsHead>}</>}{rest.map(line)}
    {!rows.length&&<EmptyState icon={ClipboardCheck} title={query?'没有符合条件的成果':'这一栏没有成果'} compact/>}</div></>;
 }
 
@@ -104,6 +116,8 @@ export function ReviewPage(){
  const period=[...periods].filter(p=>p.stage==='closed'||p.stage==='reviewing').sort((a,b)=>a.id.localeCompare(b.id))[0];
  // 已发布的期次留着评审记录，可以切过去看
  const [past,setPast]=useState<string[]|null>(null);const [pick,setPick]=useState('');
+ // 在看往期时点了侧栏的角标：回到当期
+ const asked=useAsked(),[heard,setHeard]=useState(asked);if(asked!==heard){setHeard(asked);setPick('');}
  const published=periods.filter(p=>p.stage==='published').map(p=>p.id).join();
  // 刚公布的这期也要马上能看到记录
  useEffect(()=>{setPast(null);void airGet<string[]>('/reviews').then(setPast,()=>setPast([]));},[published]);
@@ -117,9 +131,14 @@ export function ReviewPage(){
 function PeriodReview({periodId,level,periods,onPeriod}:{periodId:string;level:number;periods:{value:string;label:string}[];onPeriod:(id:string)=>void}){
  const {desk,error,load,send,accept}=useDesk(periodId);
  const [tab,setTab]=useState<Tab|''>('');const [record,setRecord]=useState<string|null>(null);const [line,setLine]=useState<string[]>([]);const [chosen,setChosen]=useState<string[]>([]);const [open,setOpen]=useState<string|null>(null);const [story,setStory]=useState<string|null>(null);
- const [asking,setAsking]=useState(false);const [settings,setSettings]=useState(false);const [busy,setBusy]=useState(false);
+ const [staying,setStaying]=useState(0);const [asking,setAsking]=useState(false);const [settings,setSettings]=useState(false);const [busy,setBusy]=useState(false);
  const [again,setAgain]=useState<{row:Ready;done:(ok:boolean)=>void}|null>(null);
- const page=useRef<HTMLDivElement>(null),first=useRef<Tab|''>('');
+ const page=useRef<HTMLDivElement>(null),first=useRef<Tab|''>('');const asked=useAsked(),[heard,setHeard]=useState(asked);
+ // 打开一项就算看过它的回复；停在那一项时又有人回，也算看过
+ const news=useNews(),mineNews=news?.period===periodId?news:null,reading=mineNews?.replies.find(reply=>reply.id===open)?.at;
+ useEffect(()=>{if(open&&reading)void markSeen('reply',{[open]:reading});},[open,reading]);
+ // 「送审」标签上的数字在这一页的各个标签下都看得到
+ useShown('finals',Boolean(desk&&mineNews?.finals.length&&!open&&!record));
  if(!desk)return error?<PageState error onRetry={()=>void load()}>成果评审读取失败：{error}</PageState>:<WorkbenchLoading title="正在加载成果评审" local/>;
  const ready=desk.items.filter(isReady),locked=Boolean(desk.period.locked_at),started=desk.items.some(row=>row.review);
  // 逐项翻看的顺序按 AI 的分数排，改分时不跳动
@@ -131,9 +150,15 @@ function PeriodReview({periodId,level,periods,onPeriod}:{periodId:string;level:n
  const at=!ready.length||ready.length<desk.items.length?0:locked?(desk.period.final_waiting?4:5):ready.some(x=>!allDone(x))?1:ready.some(x=>!x.review.final)?2:3;
  // 打开时落在正在做的阶段，之后不自动跳；前面做完的阶段随时能切回去看
  const tabs:Tab[]=published?(desk.final_to.length?['评审记录','送审']:['评审记录']):mine?['初审','比稿','定奖','送审']:reviewed?['比稿','定奖','送审']:['评审记录','比稿','定奖','送审'],step=(['','','比稿','定奖','送审','送审'] as const)[at],now=!published&&step&&tabs.includes(step)&&!blocked[step]?step:tabs[0];
- if(!first.current)first.current=now;
- const want=tab||first.current,at0=tabs.includes(want)&&!blocked[want]?want:now;
+ // 有没看过的回复时先落在审核列表；提醒还没读到之前不定下来
+ const inbox:Tab|''=mine&&mineNews?.replies.length&&tabs.includes('初审')?'初审':mineNews?.finals.length&&tabs.includes('送审')?'送审':'',landing=inbox||now;
+ if(!first.current&&news)first.current=landing;
+ // 停在这一页又点了侧栏的角标：切到新消息所在的标签
+ if(asked!==heard){setHeard(asked);if(inbox)setTab(inbox);}
+ const want=tab||first.current||landing,at0=tabs.includes(want)&&!blocked[want]?want:now;
  const row=mine?order.find(x=>x.id===open):undefined,looking=order.find(x=>x.id===record),writing=order.find(x=>x.id===story);
+ // 送审页停留期间，看过的确定先留着，离开才收走
+ const sure=Math.max(at0==='送审'?staying:0,mineNews?.finals.length??0);
  const winners=ready.filter(x=>isWin(x.review.outcome)).sort(byAward);
  const start=async(submission?:string)=>{setBusy(true);const done=await send('POST',`/periods/${periodId}/reviews`,{submission_id:submission??null,reviewers:submission||started||!chosen.length?null:chosen});setBusy(false);setAsking(false);if(done&&desk.period.stage==='closed')void loadAir();};
  const lock=async(value:boolean,to?:string[],rule?:Rule)=>{let next:Desk;
@@ -150,14 +175,14 @@ function PeriodReview({periodId,level,periods,onPeriod}:{periodId:string;level:n
   :row?<ReviewItem key={'item'+row.id} row={row} rows={order} me={desk.me} locked={locked} send={send} onDesk={accept} onOpen={setOpen} onStory={()=>setStory(row.id)} onRecord={desk.reviewers.length>1?()=>setRecord(row.id):undefined}/>:<div className="air-page" ref={page}>
    <div className="air-toolbar">{periods.length>1?<span className="air-select-wrap rv-periods"><WorkbenchOptionMenu matchAnchorWidth className="air-select" label="期次" value={periodId} display={desk.period.label} options={periods} onSelect={onPeriod}/></span>:<strong className="rv-period">{desk.period.label}</strong>}<span className={'air-status '+(published?'air-status--ok':desk.period.stage==='closed'?'air-status--warn':'air-status--review')}>{published?'已发布':desk.period.stage==='closed'?'已截止，等待评审':locked?(desk.period.final_waiting?'评审中 · 已送审':desk.final_to.length?'评审中 · 终审已确定':'评审中 · 已锁定'):'评审中'}</span><span className="air-toolbar__spacer"/>
     {ready.length>0&&tabs.length>1&&<SegmentedControl value={at0} options={tabs} onChange={value=>{const why=blocked[value];if(why)toast(why+'，完成后才能进入'+value,{tone:'info'});else setTab(value);}} label="评审内容"
-     renderOption={option=>blocked[option]?<span className="rv-gate" title={blocked[option]}><Lock size={14} strokeWidth={1.75} aria-hidden="true"/>{option}</span>:option}/>}</div>
+     renderOption={option=>blocked[option]?<span className="rv-gate" title={blocked[option]}><Lock size={14} strokeWidth={1.75} aria-hidden="true"/>{option}</span>:option==='送审'&&sure?<span className="rv-tabnews">送审<NewsBadge count={sure} ring label={`${sure} 位审核人新确定`}/></span>:option}/>}</div>
    {!desk.items.length?<EmptyState icon={ClipboardCheck} title="本期没有提报"/>:<>
    {!published&&<Steps at={at} desk={desk} ready={ready}/>}
    {!published&&started&&(at0==='比稿'?<Picking ready={ready} total={desk.items.length}/>:at0!=='定奖'&&at0!=='送审'&&desk.reviewers.length>0&&<Reviewers desk={desk} send={send}/>)}
    {!started?<section className="air-pcard rv-start"><span className="workbench-ai-orb" aria-hidden="true"/><div><h2>先让 AI 初审一遍</h2><p>{desk.ready?'AI 会看每项的说明、截图和能打开的附件，给出分数、依据和要核实的事。它不定奖，也不会通知提报人。':'还没有放入评分规则，放入后才能开始。'}</p></div>
      <button type="button" className="primary-button" disabled={!desk.ready||busy} onClick={begin}>开始初审</button></section>
     :<FirstPass desk={desk} ready={ready} onStart={submission=>void start(submission)}/>}
-   {ready.length>0&&(at0==='初审'?<ReviewList rows={ready} onOpen={setOpen}/>:at0==='评审记录'||at0==='比稿'?<RecordList rows={ready} onPick={pick} onOpen={(id,ids)=>{setLine(ids);setRecord(id);}}/>:at0==='送审'?<Sent desk={desk} all={ready} admin={level>=4} onUnlock={()=>lock(false)} onPublish={()=>setSettings(true)} onOpen={setRecord} onStory={setStory}/>:<Award desk={desk} all={ready} admin={level>=4} send={send} onLock={lock} onOpen={setRecord} onStory={setStory}/>)}</>}
+   {ready.length>0&&(at0==='初审'?<ReviewList key={asked} rows={ready} fresh={new Map(mineNews?.replies.map(reply=>[reply.id,reply]))} onOpen={setOpen}/>:at0==='评审记录'||at0==='比稿'?<RecordList rows={ready} onPick={pick} onOpen={(id,ids)=>{setLine(ids);setRecord(id);}}/>:at0==='送审'?<Sent desk={desk} onSeen={setStaying} all={ready} admin={level>=4} onUnlock={()=>lock(false)} onPublish={()=>setSettings(true)} onOpen={setRecord} onStory={setStory}/>:<Award desk={desk} all={ready} admin={level>=4} send={send} onLock={lock} onOpen={setRecord} onStory={setStory}/>)}</>}
   </div>}
   {asking&&<DiscardChangesDialog intent="primary" title="开始初审？" description={`AI 会逐项看完本期 ${desk.items.length} 项提报，完成一项就可以审核一项。`} cancelLabel="取消" confirmLabel={busy?'正在开始…':'开始初审'} disabled={busy} confirmDisabled={desk.candidates.length>0&&!chosen.length} onCancel={()=>setAsking(false)} onDiscard={()=>void start()}>
    {desk.candidates.length>0&&<><p className="rv-ask2">本期由谁评审？每人各审一份，之后还能调整。</p><PeoplePicker list={desk.candidates} value={chosen} onChange={setChosen}/></>}</DiscardChangesDialog>}

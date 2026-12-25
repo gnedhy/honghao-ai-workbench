@@ -2137,7 +2137,6 @@ main.app-main:not(.conversation-screen) { scrollbar-gutter: stable; }
 .air-followp__preview svg { flex: none; margin-top: var(--space-0_5); }
 .air-followp__preview:hover { border-color: rgb(var(--c-outline)); }
 .air-followp__msg { width: 100%; padding: var(--space-2_5) var(--space-3); border: 1px solid rgb(var(--c-primary)); border-radius: var(--radius-default); font: var(--type-body-sm); resize: vertical; box-sizing: border-box; }
-.air-followp.is-sent .air-follow { opacity: .7; }
 .air-trend__end text { font: var(--type-label-sm); fill: rgb(var(--c-on-surface-variant)); paint-order: stroke; stroke: rgb(var(--c-surface-container-lowest)); stroke-width: 4px; stroke-linejoin: round; }
 .air-trend__end text .num { font: var(--type-mono-sm); font-weight: 600; fill: rgb(var(--c-on-surface)); }
 
@@ -2417,3 +2416,44 @@ main.app-main:not(.conversation-screen) { scrollbar-gutter: stable; }
 @keyframes air-modal-out { to { opacity: 0; transform: translateY(4px) scale(.98); } }
 @keyframes air-fold-in { from { opacity: 0; transform: translateY(calc(var(--space-1) * -1)); } }
 @keyframes air-fold-out { to { opacity: 0; transform: translateY(calc(var(--space-1) * -1)); } }
+
+/* 首页「成果评审」有新回复时 */
+.air-launch__tiles--4 > .air-tile--news { position: relative; align-items: stretch; cursor: default; }
+.air-tile--news > .news-badge { position: absolute; top: calc(-1 * var(--space-2_5)); right: calc(-1 * var(--space-2_5)); }
+.air-newest { display: grid; gap: var(--space-1_5); margin: var(--space-1) 0 var(--space-3); padding: 0; list-style: none; }
+.air-newest li { display: flex; align-items: center; gap: var(--space-1_5); min-width: 0; font: var(--type-body-sm); color: rgb(var(--c-on-surface)); }
+.air-newest svg { flex: none; color: rgb(var(--c-on-surface-variant)); }
+.air-newest span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.air-newest time { flex: none; font: var(--type-label-sm); font-weight: 400; font-variant-numeric: tabular-nums; color: rgb(var(--c-outline)); }
+.air-tile__acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: auto; }
+.air-tile__acts > button { justify-content: center; min-width: 0; height: var(--control-md); padding-inline: var(--space-2); white-space: nowrap; }
+
+/* 待跟进分组：标题条通到卡片两边，行距和审核列表一致 */
+.air-panel > .air-follows.is-grouped { margin-inline: calc(-1 * var(--space-4)); }
+.air-page .air-follows.is-grouped.air-pcard, .air-followdrawer .air-follows.is-grouped.air-pcard { padding: 0; overflow: hidden; }
+.is-grouped .air-follow button { padding: var(--space-3) var(--space-4); border-radius: 0; }
+.is-grouped .air-follow button:has(> svg) { padding-right: var(--space-4); }
+.is-grouped > :first-child > .news-head:first-child { border-top: 1px solid rgb(var(--c-outline-variant) / .7); }
+.air-pcard.is-grouped > :first-child > .news-head:first-child { border-top: 0; }
+.air-followdrawer__rest { margin: var(--space-1) 0 0; font: var(--type-label-lg); }
+.air-tile__acts .num { font: inherit; font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) { .is-grouped .air-follow button:has(> svg) { padding-right: var(--space-8); } .is-grouped .air-follow button > svg { right: var(--space-3); } }
+/* 补了什么在电脑上写全，放不下就换行；手机上一行，放不下省略 */
+@media (min-width: 768px) { .air-follow .news-line > span { overflow: visible; white-space: normal; } }
+/* 四样材料标签：在右边和箭头同一行，名字太长就省略；手机放不下时整组换到下一行 */
+.air-follow__lacks { flex: none; flex-wrap: nowrap; max-width: 100%; }
+.air-follow__lacks .is-filled { gap: var(--space-1); }
+.air-follow__lacks .is-filled::before { content: none; }
+.air-follow__plus::before { content: none; }
+.air-follow li:has(.air-follow__lacks) small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) {
+  .air-follow li:has(.air-follow__lacks) button { flex-wrap: wrap; position: relative; padding-right: var(--space-6); }
+  .air-follow li:has(.air-follow__lacks) button > svg { position: absolute; right: var(--space-1); top: 50%; transform: translateY(-50%); }
+  .air-follow li:has(.air-follow__lacks) .air-follow__main { flex: 1 1 8em; }
+  .air-follow .air-follow__lacks { flex: none; flex-wrap: wrap; }
+}
+/* 手机上名字先占满一行，「已提醒」和按钮放到下一行 */
+@media (max-width: 767px) {
+  .air-followp.is-sent .air-followp__head { flex-wrap: wrap; }
+  .air-followp.is-sent .air-followp__who { flex: 1 0 calc(100% - var(--space-8) - var(--space-2_5)); }
+}

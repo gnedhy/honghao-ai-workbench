@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "工作台「有新回复」提醒：统一角标；核实回复、审核人确定、催过后补齐和意见反馈有新消息时，在侧栏、首页卡片和列表里提醒，看过只清自己的。待跟进改为草稿、附件、佐证、说明四样，催报、刚补好和截止前提醒共用一套判定。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/airesults.py",
+    "api/airesults_news.py",
+    "api/migrations/postgresql/0069_airesults_news.sql",
+    "scripts/migrate_sqlite_to_postgres.py",
+    "src/App.tsx",
+    "src/workbenchNews.ts",
+    "src/components/newsText.ts",
+    "src/components/NewsBadge.tsx",
+    "src/components/NewsBadge.css",
+    "src/components/NewsGroup.tsx",
+    "src/components/NewsGroup.css",
+    "src/components/Sidebar.tsx",
+    "src/components/TopBar.tsx",
+    "src/components/FeedbackDialog.tsx",
+    "src/components/FeedbackDialog.css",
+    "src/screens/AutomationScreen.tsx",
+    "src/screens/KnowledgeScreen.tsx",
+    "src/styles.css",
+    "src/tasks/taskFilters.ts",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsAward.tsx",
+    "src/workbenches/airesultsManage.tsx",
+    "src/workbenches/airesultsOverview.tsx",
+    "src/workbenches/airesultsReview.css",
+    "src/workbenches/airesultsReview.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/screens/WorkbenchScreen.tsx",
+    "src/components/Sidebar.tsx"
+  ],
+  "permissions": "沿用现有级别：提醒接口要评审人，核实回复只给本期评审人，审核人确定只给管理员，没权限返回 403。",
+  "data": "迁移 0069 加 airesults_seen、airesults_chased 两张表和 airesults_periods.news_from、airesults_submissions.lacked 两列，不改旧数据；意见反馈沿用 feedback_reads。",
+  "lifecycle": "每 30 秒和回到页面时更新。打开那一条算看过，送审和「刚补好」看到那一页算看过，停留期间先留着。",
+  "exits": "读不到时保留原来的数字；没有权限时清空。",
+  "compatibility": "上线前的回复一律不算新的；任务面板的计数和消除口径不变。意见反馈窗口改为打开时才加载。",
+  "recovery": "切回上一版发布目录即可，多出的表和列旧版会忽略。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_news.py::test_replies_and_confirmations_clear_per_reader",
+      "tests/test_airesults_news.py::test_reminded_submissions_report_what_was_filled",
+      "tests/test_airesults_news.py::test_followups_show_what_was_missing_and_what_is_filled",
+      "tests/test_airesults.py::test_notifications_followups_and_coverage",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/taskReminder.test.ts",
+        "id": "counts own tasks that need handling and skips stopped, running and other people"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "manage-page-only-in-reviewer-sidebar",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

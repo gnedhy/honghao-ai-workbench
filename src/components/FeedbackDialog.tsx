@@ -10,6 +10,7 @@ import type { CurrentUser } from "../types";
 import { DiscardChangesDialog, useExitTransition, useUnloadGuard } from "./Interaction";
 import {WorkbenchOptionMenu} from "./WorkbenchMenus";
 import {SegmentedControl} from "./SegmentedControl";
+import {NewsHead,NewsLine} from "./NewsGroup";
 
 import {fetchJson,workspaceJson} from "../api";
 // 用到才下载；下载不到时收起，按钮可以再点
@@ -40,6 +41,12 @@ function Facts({ items }: { items: [string, ReactNode][] }) {
 const firstLine = (text: string) => text.split("\n")[0];
 import {emptyFeedbackDraft,type FeedbackDraft} from "../appFeedback";
 const date = (value: string) => new Date(value).toLocaleString("zh-CN", { hour12: false });
+/** 列表里的时间写短：12-25，结果那行 12-25 13:49；不是今年的带上年份。 */
+const two = (value: number) => String(value).padStart(2, "0");
+const shortDate = (value: string, clock = false) => {
+  const at = new Date(value);
+  return `${at.getFullYear() === new Date().getFullYear() ? "" : at.getFullYear() + "-"}${two(at.getMonth() + 1)}-${two(at.getDate())}${clock ? ` ${two(at.getHours())}:${two(at.getMinutes())}` : ""}`;
+};
 function request<T>(path = "", method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   return fetchJson<T>("/api/feedback"+path, {signal,...(body===undefined?{method}:workspaceJson(method,body))});
 }
@@ -193,6 +200,14 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
     } finally { busyRef.current = false; if (alive()) setBusy(false); }
   }
   const rows = records.filter(row => (admin || row.owner_id === currentUser.id) && (answerTab || !onlyMine || row.owner_id === currentUser.id) && (filter === "全部" || (answerTab?row.kind:row.status) === filter));
+  // 没看过的放前面：自己提的有了处理结果；管理员还有别人新提的
+  const unseen=answerTab?[]:rows.filter(row=>row.unread),results=unseen.filter(row=>row.owner_id===currentUser.id),incoming=unseen.filter(row=>row.owner_id!==currentUser.id),rest=rows.filter(row=>!unseen.includes(row));
+  const item=(row:Feedback)=><button className="feedback-item" data-unread={row.unread || undefined} key={row.id} onClick={() => void open(row)}>
+    {kindIcon(row.kind)}
+    <span className="feedback-item-copy"><strong>{firstLine(row.text) || row.kind}</strong><small>{answerTab ? "" : row.kind + " · "}{admin ? `${row.owner_id === currentUser.id ? "我提交的" : row.owner_name} · ` : ""}{shortDate(row.created_at)}</small>
+      {results.includes(row)&&row.result&&<NewsLine text={firstLine(row.result)} time={shortDate(row.result_at??row.created_at,true)}/>}</span>
+    <span className="feedback-item-right"><Badge>{answerTab ? row.kind : row.status}</Badge>{results.includes(row)&&row.result&&<time aria-hidden="true">{shortDate(row.result_at??row.created_at,true)}</time>}<ChevronRight className="feedback-item-chevron" size={16} strokeWidth={1.75} aria-hidden="true"/></span>
+  </button>;
   const tabsVisible=chatEnabled&&admin&&view==="list";
   const categories=["问题与建议","回答反馈"] as const;
   const category=categories[answerTab?1:0];
@@ -222,11 +237,10 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
           {loading&&<WorkbenchLoading local compact={rows.length>0} skeleton={rows.length?undefined:"list"} title="正在读取反馈…"/>}
           {!loading && !error && !rows.length && <EmptyState icon={MessageSquareMore} className="feedback-empty" title={filter !== "全部" || onlyMine ? "没有匹配的反馈" : answerTab ? "还没有回答反馈" : "暂无反馈"}>{(filter !== "全部" || onlyMine) ? <button type="button" className="secondary-button" onClick={() => { setFilter("全部"); setOnlyMine(false); setOffset(0); }}>清除筛选</button> : answerTab ? "用户评价对话里的回复后会出现在这里。" : undefined}</EmptyState>}
           {tabsVisible&&rows.length>0&&<p className="feedback-count-line">共 <span className="num">{rows.length}</span> 条</p>}
-          {rows.length>0&&<div className="feedback-list">{rows.map(row => <button className="feedback-item" data-unread={row.unread || undefined} key={row.id} onClick={() => void open(row)}>
-            {kindIcon(row.kind)}
-            <span className="feedback-item-copy"><strong>{firstLine(row.text) || row.kind}</strong><small>{answerTab ? "" : row.kind + " · "}{admin ? `${row.owner_id === currentUser.id ? "我提交的" : row.owner_name} · ` : ""}{date(row.created_at)}</small></span>
-            <span className="feedback-item-right">{row.unread && <span className="feedback-dot" aria-label="未读" />}<Badge>{answerTab ? row.kind : row.status}</Badge><ChevronRight className="feedback-item-chevron" size={16} strokeWidth={1.75} aria-hidden="true"/></span>
-          </button>)}</div>}
+          {rows.length>0&&<div className="feedback-list" data-grouped={unseen.length>0||undefined}>
+            {results.length>0&&<><NewsHead title="有新结果" count={results.length} label={`${results.length} 条新结果`}/>{results.map(item)}</>}
+            {incoming.length>0&&<><NewsHead title="新反馈" count={incoming.length} label={`${incoming.length} 条新反馈`}/>{incoming.map(item)}</>}
+            {unseen.length>0&&rest.length>0&&<NewsHead title={<>其余 <span className="num">{rest.length}</span> 条</>}/>}{rest.map(item)}</div>}
           {paged&&<nav className="feedback-pager" aria-label="翻页"><button className="secondary-button" disabled={loading||!offset} onClick={()=>setOffset(n=>n-50)}>上一页</button><button className="secondary-button" disabled={loading||records.length<50} onClick={()=>setOffset(n=>n+50)}>下一页</button></nav>}
         </>}
         {view === "new" && <form id="feedback-compose" onSubmit={e => { e.preventDefault(); void save(); }}>

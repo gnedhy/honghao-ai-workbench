@@ -161,9 +161,11 @@ AboutSystem按需读取Changelog，保留完整日期／正文、固定列表外
 
 2026-12-15 侧栏调整：去掉「使用说明」入口及 HelpDialog／helpContent（表单里的 HelpHint 保留）；意见反馈移到侧栏底部账号旁。顶部搜索 `.sidebar-search` 平时只有图标，悬停或键盘聚焦时展开成「图标＋搜索」；点击时用 View Transition 原地放大成 GlobalSearchDialog，打开期间按钮隐藏；关闭时先缩回成展开的按钮，停 120ms 后再收成图标；不支持、减少动态效果或手机侧栏时直接切换。
 
-2026-12-15 意见反馈窗口：列表行为「类型图标＋标题/提交人·时间＋状态胶囊（`ui-status-badge` 语义色）＋未读墨点」，只有一页时不显示翻页；「新建反馈」常驻标题栏，回答反馈分类下置灰。分类与类型、处理状态都用 `SegmentedControl`，不再用原生 select。详情以 `feedback-card` 分块：标题取反馈第一行，键值信息用 `feedback-facts`；管理员处理区固定在窗口底部。复测回答与原回答一样走 `MessageBody`。提交、保存、关联成功走 `toast`，错误在内容顶部。
+2026-12-15 意见反馈窗口：列表行为「类型图标＋标题/提交人·时间＋状态胶囊（`ui-status-badge` 语义色）」，没看过的单独成组（见「有新回复」提醒），只有一页时不显示翻页；「新建反馈」常驻标题栏，回答反馈分类下置灰。分类与类型、处理状态都用 `SegmentedControl`，不再用原生 select。详情以 `feedback-card` 分块：标题取反馈第一行，键值信息用 `feedback-facts`；管理员处理区固定在窗口底部。复测回答与原回答一样走 `MessageBody`。提交、保存、关联成功走 `toast`，错误在内容顶部。
 
-2026-12-23 任务面板提醒：侧栏「任务面板」右侧的数字由 `src/tasks/taskFilters.ts` 的 `taskReminder` 计算，只算本人待补充信息、计划待确认、失败、受阻和待验收的任务，自己停止的不算；处理完才减少。颜色与看板列标题圆点一致（warning，有失败或受阻时 error），悬停显示明细；手机在「打开导航」按钮上显示同色圆点。有任务在后台运行时 `useChatWorkspace` 每 5 秒静默更新任务。
+2026-12-23 任务面板提醒：侧栏「任务面板」右侧的数字由 `src/tasks/taskFilters.ts` 的 `taskReminder` 计算，只算本人待补充信息、计划待确认、失败、受阻和待验收的任务，自己停止的不算；处理完才减少。用统一的 `NewsBadge.tsx` 角标，悬停显示明细；手机在「打开导航」按钮上显示小点。有任务在后台运行时 `useChatWorkspace` 每 5 秒静默更新任务。
+
+2026-12-25「有新回复」提醒：全系统一套角标，新工作台沿用。`src/components/NewsBadge.tsx` 的 `NewsBadge` 一直显示数字（20px，`size="lg"` 24px，`ring` 加 2px 外圈）；`NewsDot` 用在侧栏，平时 6px 点，在名字后 8px 处垂直居中，所在按钮悬停或键盘聚焦约 100ms 后放大成数字，`corner` 压在图标右上角，没有悬停的设备直接显示数字，减少动态效果时直接切换；读屏说明写在按钮的 `aria-description`。列表分组用 `NewsGroup.tsx`：`NewsHead` 标题条、`NewsLine` 行里多出的一行、`NewsTag`「N 人新回复」。数据只从 `src/workbenchNews.ts` 取（每 30 秒和回到页面时更新），新工作台在 `pageNewsOf` 加一行即可接到侧栏；`markSeen` 只清自己的，`useStay` 让看过的在停留期间先留着。使用处：侧栏、手机菜单、成果评审、提报管理的待跟进、意见反馈。页面已经显示某类数字时用 `workbenchNews.ts` 的 `useShown` 登记，侧栏就不重复出点。
 
 2026-12-16 会话内验收：工作模式下，本人「待验收」任务的最新一次运行回复（计划写好还没执行时不显示），在操作行「新建工作」位置显示「验收此结果」（同 `reply-new-work` 样式），调用与任务面板相同的 `acceptTask`；验收后显示成功色「已验收」，失败时重读任务并以 toast 提示。「查看来源」胶囊改为 AnswerEvidence 默认样式，计数胶囊用 `surface-container-high`。
 

@@ -401,10 +401,11 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert followups["can_remind"] and followups["total"] == 3
         owners = {owner["owner_name"]: owner for owner in followups["owners"]}
         assert set(owners) == {"萧二", "章三", "凌四"}
-        assert owners["萧二"]["items"] == [{"id": draft["id"], "code": None, "name": "配方检索", "status": "draft", "reasons": list(airesults.FOLLOWUP_REASONS)}]
-        assert owners["章三"]["items"][0]["reasons"] == ["说明不足 50 字"] and owners["章三"]["owner_wecom_userid"] == "zhang"
+        assert owners["萧二"]["items"] == [{"id": draft["id"], "code": None, "name": "配方检索", "status": "draft", "lacking": ["草稿", "附件", "佐证", "说明"], "filled": []}]
+        assert followups["reasons"] == airesults.FOLLOWUPS and "《配方检索》：草稿未提交、没传成果文件、没传佐证材料、说明不满 50 字" in owners["萧二"]["message"]
+        assert owners["章三"]["items"][0]["lacking"] == ["说明"] and owners["章三"]["owner_wecom_userid"] == "zhang"
         assert (owners["萧二"]["department"], owners["萧二"]["reminded_at"], owners["凌四"]["owner_wecom_userid"]) == ("配方组", None, None)
-        assert "《研发领料单生成》：说明不足 50 字" in owners["章三"]["message"] and "12 月 20 日 23:59" in owners["章三"]["message"]
+        assert "《研发领料单生成》：说明不满 50 字" in owners["章三"]["message"] and "12 月 20 日 23:59" in owners["章三"]["message"]
 
         # 催报：企业微信出错时不记已提醒；没绑定成员、没有待跟进的跳过并说明。
         remind = f"{BASE}/periods/2026-12/followups/remind"
@@ -514,7 +515,7 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert li.get(f"{BASE}/attachments/{shot['id']}/preview").headers["content-type"] == "image/png"
         assert zhang.get(f"{BASE}/attachments/{manual['id']}/preview").status_code == 404
 
-        # 截止前提醒：截止前 3 天 9:00 发给有草稿或附件不全的人；发送失败下次再试。
+        # 截止前提醒：截止前 3 天 9:00 发给待跟进里的人，只差说明的也发；发送失败下次再试。
         clock["now"] = datetime(2026, 12, 17, 0, 59, tzinfo=UTC)
         store.send_due_notifications()
         assert len(fake.sent) == sent_count
@@ -524,7 +525,8 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert len(fake.sent) == sent_count and admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["remind"] is None
         fake.error = None
         store.send_due_notifications(), store.send_due_notifications()
-        assert len(fake.sent) == sent_count + 1 and fake.sent[-1][0] == "xiao@hh" and "12 月 20 日 23:59 截止" in fake.sent[-1][1]
+        assert len(fake.sent) == sent_count + 1 and fake.sent[-1] == ("xiao@hh|zhang", "将于 12 月 20 日 23:59 截止。你还有没提交的草稿，或成果文件、佐证材料、说明没补齐的提报，请在截止前补充并提交。")
+        assert {owner["owner_wecom_userid"] for owner in admin.get(f"{BASE}/periods/2026-12/followups").json()["owners"]} == {"xiao@hh", "zhang", None}
 
         # 结果发布通知默认发给全员，也可以只发给指定的人。
         clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
