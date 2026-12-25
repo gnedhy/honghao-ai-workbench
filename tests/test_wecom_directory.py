@@ -21,7 +21,7 @@ class FakeWeCom:
         ]
         self.users = {
             "deng": {"userid": "deng", "name": "丁一", "department": [1], "main_department": 1, "status": 1},
-            "xiao@hh": {"userid": "xiao@hh", "name": "萧二", "department": [3, 2], "main_department": 3, "position": " 配方工程师 ", "is_leader_in_dept": [1, 0], "status": 1},
+            "xiao@hh": {"userid": "xiao@hh", "name": "萧二", "department": [3, 2], "main_department": 3, "position": " 配方工程师 ", "is_leader_in_dept": [1, 0], "direct_leader": ["deng"], "status": 1},
             "zhang": {"userid": "zhang", "name": "章三", "department": [2], "main_department": 2, "status": 1},
         }
         self.codes = {}
@@ -93,6 +93,7 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
         assert {m["userid"]: m["job_title"] for m in status["members"]} == {"xiao@hh": "配方工程师", "deng": None, "zhang": None}
         with transaction(settings.database_url) as db:
             assert dict(db.execute("SELECT userid,leader_department_ids FROM wecom_members").fetchall()) == {"xiao@hh": [3], "deng": [], "zhang": []}
+            assert dict(db.execute("SELECT userid,direct_leader_userids FROM wecom_members").fetchall()) == {"xiao@hh": ["deng"], "deng": [], "zhang": []}
         assert status["suggestions"] == {legacy["id"]: ["xiao@hh"]}
         departments = client.get("/api/departments").json()
         assert [d["name"] for d in departments] == ["宏昊化工", "研发部", "配方组"]  # 旧的手工部门被替换

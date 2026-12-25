@@ -336,7 +336,7 @@ def test_file_backup_restores_versions_workcopies_and_cost_ledger(controlled,tmp
 def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(second_pg,tmp_path,monkeypatch):
     from api import postgres
     files=postgres._migration_files();url=second_pg['migration_url'];canonical=postgres.MIGRATIONS
-    assert len(files) == 69
+    assert len(files) == 72
     # Protect the names, order and bytes recorded in the deployed 22-entry ledger.
     import hashlib
     history_bytes = ''.join(f'{v}:{name}:{digest}\n' for v, name, digest, _ in files[:22]).encode()
@@ -354,7 +354,10 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
         '0057_wecom_directory.sql', '0058_wecom_avatars.sql', '0059_airesults.sql', '0060_airesults_business_queries.sql',
         '0061_preset_avatars.sql', '0062_drop_wecom_avatars.sql', '0063_member_job_titles.sql', '0064_member_leaders.sql',
         '0065_airesults_notice_settings.sql', '0066_project_icons.sql', '0067_airesults_reviews.sql',
-        '0068_airesults_checks.sql', '0069_work_management.sql',
+        '0068_airesults_checks.sql', '0069_airesults_news.sql', '0070_work_management.sql',
+        '0071_work_management_stages.sql', '0072_work_management_projects.sql',
+        '0073_work_management_reports.sql', '0074_work_management_report_schedule.sql',
+        '0075_work_management_reviewer.sql', '0076_work_management_access.sql', '0077_work_management_tiers.sql',
     ]
     formal = tmp_path / 'formal-twenty-two'
     formal.mkdir()

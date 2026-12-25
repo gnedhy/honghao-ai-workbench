@@ -1,10 +1,11 @@
 import { CircleHelp } from "lucide-react";
 import { useId, useRef } from "react";
+import { WORK_ROLE_LABELS } from "../types";
 
-/** 带级别的功能：每个角色能做哪些事，按后端实际校验整理。min 是能做这件事的最低级别（2/3/4），5 表示三个角色都不能。 */
-export type RoleMatrix = { title: string; roles: [string, string, string]; rows: [string, number][]; note?: string };
+/** 带级别的功能：每个角色能做哪些事，按后端实际校验整理。第二项是能做这件事的最低级别（2/3/4），5 表示都不能；不是越高越多的，按角色顺序写 1（可以）和 0。 */
+export type RoleMatrix = { title: string; roles: string[]; rows: [string, number | string][]; note?: string };
 
-export const ROLE_MATRICES: Record<"knowledge" | "airesults", RoleMatrix> = {
+export const ROLE_MATRICES: Record<"knowledge" | "airesults" | "workmanagement", RoleMatrix> = {
   knowledge: {
     title: "资料库 · 知识",
     roles: ["查看", "编辑", "管理"],
@@ -16,6 +17,12 @@ export const ROLE_MATRICES: Record<"knowledge" | "airesults", RoleMatrix> = {
     roles: ["提报", "评审", "管理"],
     rows: [["看已发布的获奖案例", 2], ["提报、修改、撤回自己的成果", 2], ["看全部提报、得分和评语", 3], ["导出 Excel、打包附件", 3], ["催报提醒、看部门覆盖", 3], ["开始评审、标记推荐", 3], ["发布评审结果", 4], ["管理期次、安排共享会", 4]],
     note: "提报、修改和撤回只在征集期内开放。",
+  },
+  workmanagement: {
+    title: "团队工作",
+    roles: Object.values(WORK_ROLE_LABELS),
+    rows: [["看自己的任务", 2], ["看下属的任务", 3], ["看全公司的任务", 4], ["新建和编辑任务", 2], ["编辑下属的任务", 3], ["指派负责人", 3], ["提交验收", 2], ["通过、退回", 3], ["看每周总结", 2], ["编辑每周总结", "010"]],
+    note: "自己的任务，指自己负责或新建的，由上一级验收。高层编辑别人的任务要写原因。系统管理员也按这里选的权限算。",
   },
 };
 
@@ -49,8 +56,8 @@ export function AccessRoleHelp({ matrix, current }: { matrix: RoleMatrix; curren
       </header>
       <table>
         <thead><tr><th scope="col">能做的事</th>{matrix.roles.map((role, index) => <th key={role} scope="col" data-current={index + 2 === level || undefined}>{role}</th>)}</tr></thead>
-        <tbody>{matrix.rows.map(([label, min]) => <tr key={label}><th scope="row">{label}</th>{matrix.roles.map((role, index) => {
-          const ok = index + 2 >= min;
+        <tbody>{matrix.rows.map(([label, rule]) => <tr key={label}><th scope="row">{label}</th>{matrix.roles.map((role, index) => {
+          const ok = typeof rule === "string" ? rule[index] === "1" : index + 2 >= rule;
           return <td key={role} data-current={index + 2 === level || undefined}><span className="access-role-help__light" data-ok={ok} role="img" aria-label={ok ? "可以" : "不可以"} /></td>;
         })}</tr>)}</tbody>
       </table>

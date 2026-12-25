@@ -30,6 +30,7 @@ void loadAir();
 const go = new URLSearchParams(window.location.search).get("go");
 void (go === "ai-results-submit" ? submitChunk() : go === "ai-results-cases" ? casesChunk() : overviewChunk());
 import "./airesults.css";
+import "./workbenchNav.css";
 
 type Props = {
   accessLevel: number;

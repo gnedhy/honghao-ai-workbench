@@ -1,4 +1,4 @@
-import {ModuleAccess} from '../moduleAccess';
+import {ModuleAccess,workbenchAllowed} from '../moduleAccess';
 import { UserAvatar } from "./UserAvatar";
 import { AvatarDialog } from "./AvatarPicker";
 import {WorkbenchLoading} from './WorkbenchLayout';
@@ -6,7 +6,7 @@ import { Check, ChevronRight, CircleCheck, Pencil, Eye, EyeOff, KeyRound, Loader
 import { useContext, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { changeMyPassword, fetchPersonalProfile, fetchAIUsage, updateMyAvatar } from "../api";
 import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useUnloadGuard } from "./Interaction";
-import type { AIUsage, CurrentUser, ModuleId, PersonalProfile } from "../types";
+import { WORK_ROLE_LABELS, type AccessLevel, type AIUsage, type CurrentUser, type ModuleId, type PersonalProfile } from "../types";
 import {AIUsageView} from './AIUsageView';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
 
@@ -129,11 +129,11 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
         <section className="personal-profile__access" aria-labelledby="my-access-title"><h2 id="my-access-title">功能权限</h2>
           {(() => {
             const running = (id: ModuleId) => profile.running_modules?.includes(id);
-            const level = (scope: "knowledge" | "airesults") => profile.is_system_admin ? 4 : profile.scope_levels[scope] ?? 0;
-            const rows = ([["chat", "聊天", access.chat], ["tasks", "工作与任务", access.tasks], ["library", "资料库 · 文件", access.library], ["knowledge", "资料库 · 知识", access.knowledge, KNOWLEDGE_LEVELS[level("knowledge")]], ["plugins", "插件", access.plugins], ["skills", "技能", access.skills], ["mcp", "MCP", access.mcp], ["workbench", "AI成果共享", access.workbench, AIRESULTS_ROLES[level("airesults")]]] as [ModuleId, string, boolean, string?][]).filter(([id]) => running(id));
+            const level = (scope: "knowledge" | "airesults" | "workmanagement") => profile.is_system_admin ? 4 : profile.scope_levels[scope] ?? 0;
+            const rows = ([["chat", "聊天", access.chat], ["tasks", "工作与任务", access.tasks], ["library", "资料库 · 文件", access.library], ["knowledge", "资料库 · 知识", access.knowledge, KNOWLEDGE_LEVELS[level("knowledge")]], ["plugins", "插件", access.plugins], ["skills", "技能", access.skills], ["mcp", "MCP", access.mcp], ["workbench", "AI成果共享", access.workbench && workbenchAllowed(profile, "airesults"), AIRESULTS_ROLES[level("airesults")]], ...(workbenchAllowed(profile, "workmanagement") ? [["workbench", "团队工作", access.workbench, WORK_ROLE_LABELS[(profile.scope_levels.workmanagement ?? 2) as AccessLevel]]] : [])] as [ModuleId, string, boolean, string?][]).filter(([id]) => running(id));
             return <>
               {profile.is_system_admin && <p className="personal-profile__hint">系统管理员，可管理账号、权限和系统设置。</p>}
-              <ul className="personal-access-list">{rows.map(([id, name, on, role]) => <li key={id} data-on={on}><span className="personal-access-name">{name}</span>{on && role && <span className="personal-access-role">{role}</span>}<span className="personal-access-state">{on ? <CircleCheck size={16} strokeWidth={1.75} role="img" aria-label="已开通" /> : "未开通"}</span></li>)}</ul>
+              <ul className="personal-access-list">{rows.map(([id, name, on, role]) => <li key={name} data-on={on}><span className="personal-access-name">{name}</span>{on && role && <span className="personal-access-role">{role}</span>}<span className="personal-access-state">{on ? <CircleCheck size={16} strokeWidth={1.75} role="img" aria-label="已开通" /> : "未开通"}</span></li>)}</ul>
               {!rows.some(([, , on]) => on) && <p className="personal-profile__hint">如需使用，请联系管理员开通。</p>}
             </>;
           })()}

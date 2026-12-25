@@ -34,6 +34,8 @@ def wecom_avatar(wecom_userid: str) -> int:
 SCOPE_ACCESS_LEVELS = (2, 3, 4)
 AI_SCOPES = ("tasks", "library", "plugins", "skills", "mcp", "crm", "mes")
 SCOPE_IDS = ("airesults", "workmanagement", "knowledge", *AI_SCOPES)
+# 团队工作的层级，系统管理员也要选；含义见 api/work_management_access.py。
+ADMIN_SCOPES = ("workmanagement", *AI_SCOPES)
 
 SYSTEM_ROLES: tuple[tuple[str, str], ...] = (
     (SYSTEM_ADMIN_ROLE_ID, "系统管理员"),
@@ -79,7 +81,7 @@ class IdentityStore:
         normalized_scopes = _validate_scope_levels(scope_levels or {})
         customized = is_system_admin and (ai_enabled is not None or scope_levels is not None)
         if is_system_admin:
-            normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in AI_SCOPES}
+            normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in ADMIN_SCOPES}
         salt = os.urandom(16)
         password_hash = _hash_password(password, salt)
         user_id = str(uuid4())
@@ -355,11 +357,12 @@ class IdentityStore:
                 # Persist the complete effective policy on the first personal edit.
                 if not existing[2]:
                     if normalized_scopes is None:
-                        normalized_scopes = dict.fromkeys(AI_SCOPES, 2)
+                        work = connection.execute("SELECT access_level FROM identity_user_scopes WHERE user_id=%s AND scope_id='workmanagement'", (user_id,)).fetchone()
+                        normalized_scopes = {**dict.fromkeys(AI_SCOPES, 2), **({"workmanagement": work[0]} if work else {})}
                     if ai_enabled is None:
                         ai_enabled = True
                 if normalized_scopes is not None:
-                    normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in AI_SCOPES}
+                    normalized_scopes = {k: v for k, v in normalized_scopes.items() if k in ADMIN_SCOPES}
                 connection.execute("UPDATE identity_users SET admin_ai_customized=true WHERE id=%s", (user_id,))
             elif role_changed:
                 connection.execute("UPDATE identity_users SET admin_ai_customized=false WHERE id=%s", (user_id,))

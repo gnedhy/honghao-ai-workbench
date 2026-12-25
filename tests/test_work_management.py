@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import create_app
+from api.postgres import transaction
 from api.settings import Settings
 from api.workbenches import default_workbench_modes
 from tests.helpers import authenticated_client
@@ -17,7 +18,7 @@ def settings(tmp_path, mode="active"):
 def task(**overrides):
     payload = {"id": "wm-1", "title": "提交周报", "stage": "待执行", "start": "2026-12-21", "due": "2026-12-25",
                "priority": "重要且紧急", "tags": ["仓储改造", "仓储改造"], "note": "周五例会前提交。",
-               "owner": "", "subs": [], "board_order": 0, "unscheduled_order": None}
+               "subs": [], "board_order": 0, "unscheduled_order": None}
     payload.update(overrides)
     return payload
 
@@ -31,6 +32,45 @@ def member(admin, config, username, level, name=None):
     return client
 
 
+# 虚构的部门：公司 > 示例中心 > 市场部 > 一组、二组；公司 > 总经办；公司 > 另一中心 > 售后部。
+DEPARTMENTS = {"公司": None, "示例中心": "公司", "市场部": "示例中心", "一组": "市场部", "二组": "市场部", "总经办": "公司", "另一中心": "公司", "售后部": "另一中心"}
+
+
+def departments(config):
+    with transaction(config.database_url, write=True) as db:
+        for index, (name, parent) in enumerate(DEPARTMENTS.items(), start=1):
+            db.execute("INSERT INTO organization_departments (id,name,parent_id,wecom_id) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING", (name, name, parent, index))
+
+
+def user_id(client):
+    return client.get("/api/me").json()["id"]
+
+
+def place(config, client, department):
+    """设主部门；再调一次就是调岗。"""
+    me = user_id(client)
+    departments(config)
+    with transaction(config.database_url, write=True) as db:
+        db.execute("DELETE FROM organization_memberships WHERE user_id=%s", (me,))
+        db.execute("INSERT INTO organization_memberships (user_id,department_id,is_primary) VALUES (%s,%s,1)", (me, department))
+
+
+def lead(config, client, *names):
+    with transaction(config.database_url, write=True) as db:
+        me = user_id(client)
+        db.execute("DELETE FROM work_management_duties WHERE user_id=%s", (me,))
+        db.cursor().executemany("INSERT INTO work_management_duties (user_id,department_id) VALUES (%s,%s)", [(me, name) for name in names])
+
+
+def staff(admin, config, username, level, department, *leads):
+    client = member(admin, config, username, level)
+    if department:
+        place(config, client, department)
+    if leads:
+        lead(config, client, *leads)
+    return client
+
+
 def save(client, tasks, known=()):
     return client.put(f"{BASE}/state", json={"tasks": tasks, "known": list(known)})
 
@@ -41,39 +81,32 @@ def test_stays_closed_when_off(tmp_path):
         assert admin.put(f"{BASE}/state", json={"tasks": [], "known": []}).status_code == 404
 
 
-def test_permission_boundaries(tmp_path):
-    with authenticated_client(settings(tmp_path)) as admin:
-        editor = member(admin, settings(tmp_path), "editor", 3)
-        viewer = member(admin, settings(tmp_path), "viewer", 2)
-        outsider = member(admin, settings(tmp_path), "nobody", 0)
-        assert outsider.get(f"{BASE}/state").status_code == 403
-        assert viewer.get(f"{BASE}/state").json()["can_edit"] is False
-        assert editor.get(f"{BASE}/state").json()["can_edit"] is True
-        # 查看级能读不能写；写入在中间件与 store 两层都被拒绝。
-        assert viewer.put(f"{BASE}/state", json={"tasks": [task()], "known": []}).status_code == 403
-        saved = save(editor, [task()])
-        assert saved.status_code == 200, saved.text
-        assert saved.json()["can_edit"] is True
-        assert viewer.get(f"{BASE}/state").json()["tasks"][0]["title"] == "提交周报"
-        assert viewer.put(f"{BASE}/state", json={"tasks": [], "known": [{"id": "wm-1", "revision": 1}]}).status_code == 403
+def test_switched_off_accounts_stay_out(tmp_path):
+    config = settings(tmp_path)
+    with authenticated_client(config) as admin:
+        outsider, paused = member(admin, config, "nobody", 0), member(admin, config, "paused", 4)
+        assert admin.patch(f"/api/users/{user_id(paused)}", json={"disabled_workbenches": ["workmanagement"]}).status_code == 200
+        assert paused.post("/api/login", json={"username": "paused", "password": "123456"}).status_code == 200  # 改权限会退出登录
+        for client in (outsider, paused):
+            assert client.get(f"{BASE}/state").status_code == save(client, [task()]).status_code == 403
+        # 三层之外的级别不收。
+        for scopes in ({"workmanagement": 5}, {"workmanagement": 1}, {"knowledge": 5}, {"airesults": 6}):
+            assert admin.post("/api/users", json={"username": "bad", "display_name": "bad", "scope_levels": scopes}).status_code == 422
 
 
 def test_save_roundtrip_and_validation(tmp_path):
     with authenticated_client(settings(tmp_path)) as admin:
-        editor = member(admin, settings(tmp_path), "editor", 3, "李编辑")
-        saved = save(editor, [task(owner="李编辑", subs=[{"title": "写初稿", "done": False, "due": "2026-12-23"},
+        editor = member(admin, settings(tmp_path), "editor", 2, "李编辑")
+        saved = save(editor, [task(subs=[{"title": "写初稿", "done": False, "due": "2026-12-23"},
                                                         {"title": "核对数据", "done": True, "due": ""}])])
         assert saved.status_code == 200, saved.text
         stored = saved.json()["tasks"][0]
-        # 标签去重；负责人显示名匹配到账号时关联稳定用户 ID。
+        # 标签去重；没选负责人就是自己。
         assert stored["tags"] == ["仓储改造"]
-        assert stored["owner_name"] == "李编辑" and stored["owner_user_id"]
+        assert stored["owner_name"] == "李编辑" and stored["owner_user_id"] == user_id(editor)
         assert [sub["title"] for sub in stored["subs"]] == ["写初稿", "核对数据"]
         assert stored["subs"][0]["due"] == "2026-12-23" and stored["subs"][1]["due"] is None
         assert stored["revision"] == 1
-        # 负责人名字对不上账号时保留显示名，不关联用户。
-        renamed = save(editor, [task(owner="不存在的名字")], known=[{"id": "wm-1", "revision": stored["revision"]}])
-        assert renamed.json()["tasks"][0]["owner_user_id"] is None
         # 校验：日期格式、开始晚于截止、子任务晚于主任务、空名称、未知状态与优先级。
         assert save(editor, [task(start="2026/12/21")]).status_code == 422
         assert save(editor, [task(start="2026-12-26", due="2026-12-25")]).status_code == 422
@@ -86,8 +119,8 @@ def test_save_roundtrip_and_validation(tmp_path):
 def test_revision_conflict_rejects_whole_batch(tmp_path):
     config = settings(tmp_path)
     with authenticated_client(config) as admin:
-        alice = member(admin, config, "alice", 3)
-        bob = member(admin, config, "bob", 3)
+        alice = staff(admin, config, "alice", 3, "市场部", "市场部")
+        bob = staff(admin, config, "bob", 3, "市场部", "市场部")
         assert save(alice, [task()]).status_code == 200
         assert save(alice, [task(title="第二次")], known=[{"id": "wm-1", "revision": 1}]).status_code == 200
         revision = alice.get(f"{BASE}/state").json()["tasks"][0]["revision"]
@@ -105,8 +138,8 @@ def test_revision_conflict_rejects_whole_batch(tmp_path):
 def test_known_delete_semantics(tmp_path):
     config = settings(tmp_path)
     with authenticated_client(config) as admin:
-        alice = member(admin, config, "alice", 3)
-        bob = member(admin, config, "bob", 3)
+        alice = staff(admin, config, "alice", 3, "市场部", "市场部")
+        bob = staff(admin, config, "bob", 3, "市场部", "市场部")
         assert save(alice, [task(), task(id="wm-2", title="旧任务")]).status_code == 200
         # bob 创建了 alice 还没看到的新任务。
         assert save(bob, [task(id="wm-3", title="bob 的新任务"), task(id="wm-1"), task(id="wm-2")],
@@ -123,6 +156,23 @@ def test_known_delete_semantics(tmp_path):
         assert reply.json()["tasks"][0]["title"] == "改名"
 
 
+def test_stages_and_follow_up_reason(tmp_path):
+    config = settings(tmp_path)
+    with authenticated_client(config) as admin:
+        editor = staff(admin, config, "editor", 2, "市场部")
+        stages = ["待执行", "处理中", "待跟进", "待验收"]
+        saved = save(editor, [task(id=stage, stage=stage, follow_up=" 等物业回复 ", board_order=index)
+                              for index, stage in enumerate(stages)])
+        assert saved.status_code == 200, saved.text
+        # 原因只在待跟进阶段保留。
+        assert [(item["stage"], item["follow_up"]) for item in saved.json()["tasks"]] == [
+            (stage, "等物业回复" if stage == "待跟进" else "") for stage in stages]
+        # 移出待跟进后清除原因；停用的旧名称不再接受。
+        moved = save(editor, [task(id="待跟进", stage="处理中", follow_up="等物业回复")], known=[{"id": "待跟进", "revision": 1}])
+        assert next(item for item in moved.json()["tasks"] if item["id"] == "待跟进")["follow_up"] == ""
+        assert save(editor, [task(id="new", stage="进行中")]).status_code == 422
+
+
 def test_unscheduled_order_and_empty_clear(tmp_path):
     config = settings(tmp_path)
     with authenticated_client(config) as admin:
@@ -135,3 +185,375 @@ def test_unscheduled_order_and_empty_clear(tmp_path):
         cleared = save(editor, [], known=[{"id": "a", "revision": 1}, {"id": "b", "revision": 1}])
         assert cleared.json()["tasks"] == []
         assert editor.get(f"{BASE}/state").json()["tasks"] == []
+
+
+def test_completion_time_is_kept_by_the_server(tmp_path):
+    config = settings(tmp_path)
+    with authenticated_client(config) as admin:
+        editor, boss = staff(admin, config, "editor", 2, "市场部"), staff(admin, config, "boss", 4, "市场部", "市场部")
+
+        def move(client, stage, revision, **extra):
+            saved = save(client, [task(stage=stage, **extra)], [{"id": "wm-1", "revision": revision}])
+            assert saved.status_code == 200, saved.text
+            return saved.json()["tasks"][0]["completed_at"]
+
+        assert save(editor, [task()]).json()["tasks"][0]["completed_at"] is None
+        # 前端传来的完成时间不采用。
+        done = move(boss, "已完成", 1, completed_at="2020-01-01T00:00:00+00:00")
+        assert done and not done.startswith("2020")
+        # 已完成的任务再保存，时间不变；退回即清空；再次完成记新的时间。
+        assert move(editor, "已完成", 2, title="改个名字") == done
+        assert move(editor, "处理中", 3) is None
+        assert move(boss, "已完成", 4) > done
+
+
+def test_tasks_keep_their_project(tmp_path):
+    config = settings(tmp_path)
+    with authenticated_client(config) as admin:
+        editor = member(admin, config, "editor", 3)
+        assert save(editor, [task(project_id="missing")]).status_code == 422
+        with transaction(config.database_url, write=True) as db:
+            db.execute("INSERT INTO work_management_projects (id,name,start_date,end_date,created_at,updated_at,owner_user_id) "
+                       "VALUES ('p-1','仓储改造','2026-12-01','2026-12-31','2026-12-01T00:00:00+00:00','2026-12-01T00:00:00+00:00',%s)", (user_id(editor),))
+        saved = save(editor, [task(project_id="p-1")])
+        assert saved.status_code == 200, saved.text
+        assert [(item["id"], item["ended"]) for item in saved.json()["projects"]] == [("p-1", False)]
+        # 不带所属项目的旧页面保存时不清掉项目；明确传空才移出。
+        assert save(editor, [task(title="改名")], [{"id": "wm-1", "revision": 1}]).json()["tasks"][0]["project_id"] == "p-1"
+        assert save(editor, [task(project_id=None)], [{"id": "wm-1", "revision": 2}]).json()["tasks"][0]["project_id"] is None
+
+
+def test_projects_are_created_edited_and_ended(tmp_path):
+    config = settings(tmp_path)
+    with authenticated_client(config) as admin:
+        editor, viewer = member(admin, config, "editor", 3, "编辑示例"), member(admin, config, "viewer", 2)
+        body = {"name": " 仓储改造 ", "start": "2026-12-07", "end": "2026-12-31"}
+        assert editor.post(f"{BASE}/projects", json={**body, "end": "2026-12-06"}).status_code == 422
+        assert editor.post(f"{BASE}/projects", json={**body, "name": " "}).status_code == 422
+        assert editor.post(f"{BASE}/projects", json={**body, "end": ""}).status_code == 422
+        created = editor.post(f"{BASE}/projects", json=body)
+        assert created.status_code == 201, created.text
+        project = created.json()["projects"][0]
+        assert (project["name"], project["owner_name"], project["ended"], project["revision"]) == ("仓储改造", "编辑示例", False, 1)
+        assert project["owner_user_id"]
+        assert save(editor, [task(project_id=project["id"])]).status_code == 200
+        url = f"{BASE}/projects/{project['id']}"
+        assert viewer.put(url, json={**body, "revision": 1}).status_code == 403
+        ended = editor.put(url, json={**body, "end": "2027-01-08", "ended": True, "revision": 1})
+        assert ended.status_code == 200, ended.text
+        assert (ended.json()["projects"][0]["end"], ended.json()["projects"][0]["ended"]) == ("2027-01-08", True)
+        # 结束项目不动任务；拿旧版本号再存会被拒绝。
+        assert ended.json()["tasks"][0]["project_id"] == project["id"]
+        assert editor.put(url, json={**body, "revision": 1}).status_code == 409
+        assert editor.put(url, json={**body, "ended": False, "revision": 2}).json()["projects"][0]["ended"] is False
+
+
+@pytest.fixture
+def company(tmp_path):
+    """每一层都有人：一线在一组和市场部，中层管一组、市场部、示例中心，chief 看全公司，stranger 只看另一中心。"""
+    config = settings(tmp_path)
+    with authenticated_client(config) as admin:
+        people = {
+            "worker": staff(admin, config, "worker", 2, "一组"), "peer": staff(admin, config, "peer", 2, "一组"),
+            "assistant": staff(admin, config, "assistant", 2, "市场部"),
+            "group": staff(admin, config, "group", 3, "一组", "一组"), "leader": staff(admin, config, "leader", 3, "市场部", "市场部"),
+            "center": staff(admin, config, "center", 3, "示例中心", "示例中心"), "chief": staff(admin, config, "chief", 4, "公司"),
+            "other": staff(admin, config, "other", 3, "售后部", "售后部"), "stranger": staff(admin, config, "stranger", 4, "公司", "另一中心"),
+        }
+        yield config, admin, people
+
+
+def view(client, key="wm-1"):
+    return next((item for item in client.get(f"{BASE}/state").json()["tasks"] if item["id"] == key), None)
+
+
+def change(client, reader, key="wm-1", **over):
+    """在最新内容上改几项再存；reader 用来取最新版本。"""
+    now = view(reader, key)
+    body = {name: now[name] for name in ("id", "title", "stage", "start", "due", "priority", "tags", "note", "subs", "board_order", "unscheduled_order", "follow_up", "project_id")}
+    return save(client, [{**body, **over}], [{"id": key, "revision": now["revision"]}])
+
+
+def test_each_level_sees_its_own_range(company):
+    _, _, people = company
+    for name, client in people.items():
+        assert save(client, [task(id=name)]).status_code == 200, name
+    seen = {name: {item["id"] for item in client.get(f"{BASE}/state").json()["tasks"]} for name, client in people.items()}
+    unit = {"worker", "peer", "group"}
+    assert seen == {"worker": {"worker"}, "peer": {"peer"}, "assistant": {"assistant"}, "group": unit, "leader": unit | {"assistant", "leader"},
+                    "center": unit | {"assistant", "leader", "center"}, "chief": set(people), "other": {"other"}, "stranger": {"other", "stranger"}}
+    # 看不到的任务，拿到编号也改不了、删不了，冲突提示里也不带出来。
+    assert save(people["peer"], [task(id="worker", title="改")], [{"id": "worker", "revision": 1}]).status_code == 403
+    assert save(people["peer"], [], [{"id": "worker", "revision": 1}]).status_code == 403
+    clash = save(people["peer"], [], [{"id": "worker", "revision": 9}])
+    assert clash.status_code == 409 and "worker" not in str([item["title"] for item in clash.json().get("tasks", [])])
+    # 中层直接改管得到的；一线只改自己的。排列顺序不替别人存。
+    assert change(people["leader"], people["chief"], "worker", note="补充").status_code == 200
+    assert change(people["assistant"], people["chief"], "worker", note="补充").status_code == 403
+    assert change(people["chief"], people["chief"], "worker", board_order=5).status_code == 200
+    assert view(people["worker"], "worker")["board_order"] == 0
+
+
+def test_top_level_writes_a_reason_to_change_others_tasks(company):
+    _, _, people = company
+    chief, worker = people["chief"], people["worker"]
+    assert save(worker, [task()]).status_code == 200 and save(chief, [task(id="own")]).status_code == 200
+    for over in ({"note": "改"}, {"stage": "处理中"}, {"note": "改", "edit_reason": "  "}):
+        refused = change(chief, chief, **over)
+        assert refused.status_code == 422 and "修改原因" in refused.json()["detail"]
+    assert change(chief, chief, due="2026-12-24", stage="处理中", edit_reason="客户提前交货").status_code == 200
+    seen = view(worker)
+    assert (seen["due"], seen["stage"], seen["edited"]["by"], seen["edited"]["changes"], seen["edited"]["reason"]) == ("2026-12-24", "处理中", "chief", ["状态", "截止日期"], "客户提前交货")
+    # 只能改，不能删；自己的任务、中层改下属的、指派都不用写。
+    assert view(chief)["needs_reason"] and not view(chief)["can_delete"]
+    assert save(chief, [], [{"id": "wm-1", "revision": view(chief)["revision"]}]).status_code == 403
+    assert not view(chief, "own")["needs_reason"] and change(chief, chief, "own", note="改").status_code == 200
+    assert change(people["group"], chief, note="组长改").status_code == 200
+    assert change(chief, chief, owner_id=user_id(people["peer"])).status_code == 200
+    # 只看选定范围的高层，范围外的看不到也改不了。
+    assert change(people["stranger"], chief, note="改", edit_reason="越权").status_code == 403
+
+
+def test_team_leaders_in_one_department_manage_their_own_people(company):
+    config, admin, people = company
+    ids = {name: user_id(client) for name, client in people.items()}
+    lead(config, people["group"])
+    second = staff(admin, config, "second", 3, "一组")
+    third = staff(admin, config, "third", 2, "一组")
+    url = f"{BASE}/access/"
+    choose = lambda client, *members: admin.put(url + user_id(client), json={"departments": [], "members": list(members)})
+    # 只能选同部门、开通了的人，不能选自己。
+    for wrong in (ids["assistant"], ids["group"], "missing"):
+        assert choose(people["group"], wrong).status_code == 422
+    assert choose(people["group"], ids["worker"]).json()["people"][ids["group"]]["members"] == [ids["worker"]]
+    assert choose(second, ids["peer"]).status_code == 200
+    everyone = {"worker": people["worker"], "peer": people["peer"], "third": third, "group": people["group"], "second": second}
+    for name, client in everyone.items():
+        assert save(client, [task(id=name)]).status_code == 200
+    visible = lambda client: {item["id"] for item in client.get(f"{BASE}/state").json()["tasks"]}
+    assert visible(people["group"]) == {"worker", "group"} and visible(second) == {"peer", "second"}
+    # 组员先由组长验收，组长自己和没人带的由部门负责人验收。
+    assert {name: view(client, name)["reviewers"] for name, client in everyone.items()} == {
+        "worker": ["group"], "peer": ["second"], "third": ["leader"], "group": ["leader"], "second": ["leader"]}
+    assert change(people["group"], people["worker"], "worker", owner_id=ids["peer"]).status_code == 403
+    assert change(people["group"], people["group"], "group", owner_id=ids["worker"]).status_code == 200
+    # 组员调走就不归他带了，旧任务留在原部门。
+    place(config, people["worker"], "二组")
+    assert visible(people["group"]) == set() | {"group"}
+
+
+def test_every_task_is_reviewed_one_level_up(company):
+    _, _, people = company
+    expected = {"worker": ["group"], "assistant": ["leader"], "group": ["leader"], "leader": ["center"], "center": ["chief"]}
+    for owner, reviewers in expected.items():
+        client = people[owner]
+        assert save(client, [task(id=owner)]).status_code == 200
+        assert view(client, owner)["reviewers"] == reviewers
+        # 自己不能跳过，提交后自己不能改状态、不能删，内容还能改。
+        assert change(client, client, owner, stage="已完成").status_code == 403
+        assert change(client, client, owner, stage="待验收").status_code == 200
+        assert change(client, client, owner, stage="处理中").status_code == 403
+        assert save(client, [], [{"id": owner, "revision": view(client, owner)["revision"]}]).status_code == 403
+        assert change(client, client, owner, note="补充").status_code == 200
+        for name, person in people.items():
+            if name not in reviewers:
+                assert change(person, client, owner, stage="已完成").status_code == 403, (owner, name)
+                assert not (view(person, owner) or {}).get("can_review")
+        # 退回、再提交、通过。
+        boss = people[reviewers[0]]
+        assert view(boss, owner)["can_review"]
+        assert change(boss, client, owner, stage="处理中").status_code == 200
+        assert change(client, client, owner, stage="待验收").status_code == 200
+        assert change(boss, client, owner, stage="已完成").status_code == 200
+        # 只验收一次；重新打开后要再来一次。
+        assert view(client, owner)["stage"] == "已完成"
+        assert change(client, client, owner, stage="处理中").status_code == 200
+        assert change(client, client, owner, stage="已完成").status_code == 403
+
+
+def test_missing_levels_go_further_up(company):
+    config, admin, people = company
+    ids = {name: user_id(client) for name, client in people.items()}
+    reviewers = lambda name: view(people[name], name)["reviewers"]
+    for name in ("worker", "leader", "center"):
+        save(people[name], [task(id=name)])
+
+    def level(name, value):
+        assert admin.patch(f"/api/users/{ids[name]}", json={"scope_levels": {"workmanagement": value}}).status_code == 200
+        assert people[name].post("/api/login", json={"username": name, "password": "123456"}).status_code == 200  # 改权限会退出登录
+
+    # 小组没人管，找部门的；部门也没有，找中心的；都没有，到高层。
+    for gone, found in (("group", "leader"), ("leader", "center"), ("center", "chief")):
+        level(gone, 2)
+        assert reviewers("worker") == [found]
+    # 范围内没有高层时谁也验收不了，任务不丢。
+    level("chief", 2)
+    assert reviewers("worker") == []
+    assert change(people["worker"], people["worker"], "worker", stage="待验收").status_code == 200
+    assert change(people["worker"], people["worker"], "worker", stage="已完成").status_code == 403
+    # 同一级有几位，任何一位都行。
+    level("group", 3), level("leader", 3)
+    lead(config, people["leader"], "一组")
+    assert reviewers("worker") == ["group", "leader"]
+    # 总经办上面没有中层：直接到高层，范围内有几位都算。
+    office = staff(admin, config, "office", 3, "总经办", "总经办")
+    save(office, [task(id="office")])
+    level("chief", 4)
+    assert view(office, "office")["reviewers"] == ["chief"]
+    lead(config, people["stranger"], "公司")
+    assert view(office, "office")["reviewers"] == ["chief", "stranger"]
+    # 高层自己的任务由另一位验收。
+    save(people["chief"], [task(id="chief")])
+    assert reviewers("chief") == ["stranger"]
+
+
+def test_only_superiors_assign(company):
+    config, _, people = company
+    ids = {name: user_id(client) for name, client in people.items()}
+    # 一线新建只能归自己。
+    for name in ("worker", "assistant"):
+        assert save(people[name], [task(id="x", owner_id=ids["peer"])]).status_code == 403
+    assert save(people["worker"], [task(owner_id=ids["worker"])]).status_code == 200
+    assert change(people["worker"], people["worker"], owner_id=ids["peer"]).status_code == 403
+    assert save(people["leader"], [task(id="lead")]).status_code == 200
+    assert change(people["assistant"], people["leader"], "lead", owner_id=ids["assistant"]).status_code == 403
+    # 只能指派给自己管的人；看全公司的高层可以给任何人。
+    assert change(people["group"], people["worker"], owner_id=ids["assistant"]).status_code == 403
+    assert change(people["leader"], people["worker"], owner_id=ids["other"]).status_code == 403
+    assert change(people["leader"], people["worker"], owner_id="missing").status_code == 422
+    assert change(people["group"], people["worker"], owner_id=ids["peer"]).status_code == 200
+    moved = view(people["peer"])
+    assert (moved["owner_name"], moved["assigned"]["from"], moved["assigned"]["by"]) == ("peer", "worker", "group")
+    assert {item["name"] for item in people["group"].get(f"{BASE}/state").json()["people"]} == {"worker", "peer", "group"}
+    assert [item["name"] for item in people["worker"].get(f"{BASE}/state").json()["people"]] == ["worker"]
+    # 换到别的部门，任务跟着新负责人走。
+    assert change(people["chief"], people["peer"], owner_id=ids["other"]).status_code == 200
+    assert view(people["other"])["department"] == "售后部" and view(people["leader"]) is None
+    # 提交验收后不能指派，退回后可以；指派和提交验收不能一次做。
+    assert change(people["other"], people["other"], stage="待验收").status_code == 200
+    assert change(people["chief"], people["other"], owner_id=ids["peer"]).status_code == 403
+    assert change(people["stranger"], people["other"], stage="处理中").status_code == 200
+    assert change(people["chief"], people["other"], owner_id=ids["peer"], stage="待验收").status_code == 403
+    assert change(people["chief"], people["other"], owner_id=ids["peer"]).status_code == 200
+    # 高层能新建并直接指派。
+    assert save(people["chief"], [task(id="new", owner_id=ids["worker"])]).status_code == 200
+    assert view(people["worker"], "new")["reviewers"] == ["group"]
+    with transaction(config.database_url) as db:
+        assert [row[0] for row in db.execute("SELECT to_name FROM work_management_assignments ORDER BY _order")] == ["peer", "other", "peer", "worker"]
+
+
+def test_transfers_keep_old_tasks_in_the_old_department(company):
+    config, _, people = company
+    worker = people["worker"]
+    assert save(worker, [task(id="old")]).status_code == 200
+    place(config, worker, "售后部")
+    assert save(worker, [task(id="new")]).status_code == 200
+    # 本人两边都看得到，能做完旧的；旧部门看旧的，新部门看新的。
+    assert view(worker, "old")["department"] == "一组" and view(worker, "new")["department"] == "售后部"
+    assert view(people["group"], "old") and view(people["group"], "new") is None
+    assert view(people["other"], "new") and view(people["other"], "old") is None
+    assert change(worker, worker, "old", stage="待验收").status_code == 200
+    assert view(worker, "old")["reviewers"] == ["group"] and view(worker, "new")["reviewers"] == ["other"]
+    assert change(people["group"], worker, "old", stage="已完成").status_code == 200
+
+
+def test_tasks_of_people_who_left_wait_for_a_new_owner(company):
+    config, admin, people = company
+    gone = user_id(people["worker"])
+    assert save(people["worker"], [task()]).status_code == 200
+    assert admin.patch(f"/api/users/{gone}", json={"is_active": False}).status_code == 200
+    # 任务留在部门；只提醒最近的上一级，提交验收前要先指派。
+    flags = {name: (view(people[name]) or {}).get("needs_owner") for name in ("peer", "assistant", "group", "leader", "center", "chief")}
+    assert flags == {"peer": None, "assistant": None, "group": True, "leader": False, "center": False, "chief": False}
+    assert view(people["group"])["owner_left"] and view(people["group"])["department"] == "一组"
+    assert "重新指派" in change(people["group"], people["group"], stage="待验收").json()["detail"]
+    assert change(people["group"], people["group"], owner_id=user_id(people["peer"])).status_code == 200
+    assert change(people["peer"], people["peer"], stage="待验收").status_code == 200
+
+
+def test_directory_fills_in_who_manages_what(company):
+    config, admin, people = company
+    with transaction(config.database_url, write=True) as db:
+        db.execute("DELETE FROM work_management_duties")
+        for name, leads, superior in (("group", [4], "leader"), ("leader", [3], "center"), ("center", [2], "chief"), ("chief", [], None)):
+            db.execute("INSERT INTO wecom_members (userid,name,leader_department_ids,direct_leader_userids,job_title) VALUES (%s,%s,%s,%s,'')", (name, name, leads, [superior] if superior else []))
+            db.execute("UPDATE identity_users SET wecom_userid=%s WHERE id=%s", (name, user_id(people[name])))
+    for name, reviewers in (("worker", ["group"]), ("group", ["leader"]), ("leader", ["center"]), ("center", ["chief"])):
+        save(people[name], [task(id=name)])
+        assert view(people[name], name)["reviewers"] == reviewers
+    # 设置页看得到识别结果；自己选过的优先，清空就回到通讯录。
+    url = f"{BASE}/access"
+    assert people["center"].get(url).status_code == 403
+    shown = admin.get(url).json()["people"]
+    assert (shown[user_id(people["leader"])]["leads"], shown[user_id(people["center"])]["suggested"], shown[user_id(people["chief"])]["range"]) == (["市场部"], 3, [])
+    chief = user_id(people["chief"])
+    assert people["chief"].put(f"{url}/{chief}", json={"departments": ["公司"]}).status_code == 403
+    assert admin.put(f"{url}/{chief}", json={"departments": ["missing"]}).status_code == 422
+    assert admin.put(f"{url}/{user_id(people['stranger'])}", json={"departments": ["另一中心"]}).status_code == 200
+    assert admin.put(f"{url}/{chief}", json={"departments": ["另一中心"]}).json()["people"][chief]["chosen"] == ["另一中心"]
+    assert view(people["center"], "center")["reviewers"] == []
+    # 几位高层都看得到时，只给登记的直属上级。
+    assert admin.put(f"{url}/{user_id(people['stranger'])}", json={"departments": ["公司"]}).status_code == 200
+    assert admin.put(f"{url}/{chief}", json={"departments": []}).status_code == 200
+    assert view(people["center"], "center")["reviewers"] == ["chief"]
+    # 通讯录同步会清空重建部门表，任务归属和选过的部门都要留下。
+    admin.put(f"{url}/{chief}", json={"departments": ["示例中心"]})
+    with transaction(config.database_url, write=True) as db:
+        db.execute("DELETE FROM organization_memberships")
+        db.execute("DELETE FROM organization_departments")
+    departments(config)
+    assert view(people["worker"], "worker")["department"] == "一组"
+    assert view(people["center"], "center")["reviewers"] == ["chief"]
+
+
+def test_defaults_come_from_titles_and_the_directory(tmp_path):
+    """打开团队工作时，层级、管哪些部门和组员、看哪些范围先按通讯录带出来。"""
+    config = settings(tmp_path)
+    number = {name: index for index, name in enumerate(DEPARTMENTS, start=1)}
+    roster = {  # 姓名: 职位, 主部门, 负责的部门, 直属上级
+        "boss": ("总经理", "总经办", ["总经办"], None), "subsidiary": ("总经理", "另一中心", ["另一中心"], None), "vice": ("副总经理", "示例中心", ["示例中心"], None),
+        "aide": ("总经理助理", "总经办", [], None), "vice-aide": ("副总经理助理", "总经办", [], None), "engineer-aide": ("总工程师助理", "总经办", [], None),
+        "engineer": ("总工程师", "示例中心", [], None), "cleaner": ("保洁组长", "公司", [], None), "clerk": ("", "公司", [], None),
+        "manager": ("副经理", "市场部", [], None), "supervisor": ("主管", "市场部", [], None), "seller": ("业务员", "市场部", [], None),
+        "captain": ("组长", "一组", [], None), "deputy": ("包装副组长", "一组", [], None), "one": ("操作工", "一组", [], None),
+        "head": ("主管", "二组", ["二组"], None), "sole": ("组长", "二组", [], None), "two": ("操作工", "二组", [], None),
+        "left": ("组长", "售后部", [], None), "right": ("组长", "售后部", [], None), "three": ("操作工", "售后部", [], "left"), "four": ("操作工", "售后部", [], None),
+    }
+    with authenticated_client(config) as admin:
+        departments(config)
+        ids = {}
+        for name in roster:
+            ids[name] = admin.post("/api/users", json={"username": name, "display_name": name, "scope_levels": {"workmanagement": 2}}).json()["id"]
+        with transaction(config.database_url, write=True) as db:
+            for name, (title, home, leads, superior) in roster.items():
+                db.execute("INSERT INTO wecom_members (userid,name,department_ids,main_department_id,leader_department_ids,direct_leader_userids,job_title) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                           (name, name, [number[home]], number[home], [number[item] for item in leads], [superior] if superior else [], title))
+                db.execute("UPDATE identity_users SET wecom_userid=%s WHERE id=%s", (name, ids[name]))
+                db.execute("INSERT INTO organization_memberships (user_id,department_id,is_primary) VALUES (%s,%s,1)", (ids[name], home))
+        found = admin.get(f"{BASE}/access").json()["people"]
+    of = lambda key: {name: found[ids[name]][key] for name in roster if found[ids[name]][key]}
+    tiers = {tier: {name for name in roster if found[ids[name]]["suggested"] == tier} for tier in (2, 3, 4)}
+    assert tiers[4] == {"boss", "subsidiary", "vice", "aide"}
+    assert tiers[2] == {"engineer-aide", "cleaner", "clerk", "seller", "one", "two", "three", "four"}
+    # 没设负责人的部门，由职位最高的一位带；两位一样高就不猜。
+    assert of("leads") == {"boss": ["总经办"], "subsidiary": ["另一中心"], "vice": ["示例中心"], "manager": ["市场部"], "captain": ["一组"], "head": ["二组"]}
+    # 另设了负责人的，唯一的组长带其余的人；有两位组长时看直属上级。
+    names = {value: key for key, value in ids.items()}
+    teams = {name: sorted(names[item] for item in people) for name, people in of("followers").items()}
+    assert teams == {"captain": ["deputy", "one"], "sole": ["two"], "left": ["three"]}
+    # 单独管一家公司的总经理只看那一家，其余高层看全公司。
+    assert of("range") == {"subsidiary": ["另一中心"]}
+
+
+def test_admins_count_by_their_chosen_level(company):
+    config, admin, people = company
+    assert save(people["worker"], [task(stage="待验收")]).status_code == 200
+    # 没选层级按一线算，没有自动的查看和验收权。
+    assert admin.get(f"{BASE}/state").json()["level"] == 2 and view(admin) is None
+    me = user_id(admin)
+    assert change(admin, people["worker"], stage="已完成").status_code == 403
+    assert admin.patch(f"/api/users/{me}", json={"scope_levels": {"workmanagement": 3}}).status_code == 200
+    lead(config, admin, "一组")
+    assert view(admin)["can_review"]
+    assert change(admin, people["worker"], stage="已完成").status_code == 200
+    assert admin.get("/api/me").json()["scope_levels"]["workmanagement"] == 3

@@ -4,7 +4,7 @@ import {CircleCheck,CircleX,Info,TriangleAlert} from 'lucide-react';
 import {z} from 'zod/v4';
 import {openuiChatLibrary} from '@openuidev/react-ui/genui-lib';
 import {ThemeProvider} from '@openuidev/react-ui/ThemeProvider';
-import '@openuidev/react-ui/index.css';
+import './openuiStyles.css';
 import {actionMessage,cleanProps,safeLink,type Theme} from './visualBlocks';
 import {array,BarCell,barMax,Bridge,color as tone,Compare,describe,format,keysOf,Legend,Lines,Metrics,number,Plan,planState,Rank,readBridge,readMetric,readPlan,readRank,records,Status,text,Trend,type Row} from './visualParts';
 import {Causes,Control,Funnel,Gantt,Heat,Moments,readCauses,readControl,readDays,readFunnel,readGantt,readHeat,readMoments,readShift,readStep,Shift,Tags} from './visualPlots';

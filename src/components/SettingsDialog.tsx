@@ -18,7 +18,8 @@ import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransi
 import { useSheetMode } from "./sheet";
 import { ArrowLeft, Puzzle, Archive, Check, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, KeyRound, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, TriangleAlert, X,  } from "lucide-react";
 import { Fragment, type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
-import {
+import { WorkDutyRow, WorkLevelMenu, workRange } from "./WorkAccessRow";
+import { fetchWorkDuties, saveWorkDuties, type WorkDuties,
   createAIConfigReader,
   createUser,
   fetchAdminModuleSettings,
@@ -39,6 +40,7 @@ import {
   updateUserProfile,
   type ServiceConnection,
 } from "../api";
+import { WORK_ROLE_LABELS, type WorkDutyChoice } from "../types";
 import type {
   AccessLevel,
   AccessScope,
@@ -206,6 +208,12 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   }, [isAdmin, loadState, tab]);
 
   const selectedUser = users.find((user) => user.id === selectedUserId) ?? null;
+  // 团队工作管哪些部门，和级别一起保存；工作台没启用时读不到，这一行就不显示。
+  const [workDuties, setWorkDuties] = useState<WorkDuties | null>(null);
+  const [dutyDraft, setDutyDraft] = useState<WorkDutyChoice>({ departments: [], members: [] });
+  const savedDuty = JSON.stringify({ departments: workDuties?.people[selectedUserId]?.chosen ?? [], members: workDuties?.people[selectedUserId]?.members ?? [] });
+  useEffect(() => { if (isAdmin) void fetchWorkDuties().then(setWorkDuties).catch(() => setWorkDuties(null)); }, [isAdmin, users]);
+  useEffect(() => setDutyDraft(JSON.parse(savedDuty)), [selectedUserId, savedDuty]);
   const selectedScopeLevels = JSON.stringify(selectedUser?.scope_levels ?? {});
   const selectedPaused = JSON.stringify(selectedUser?.disabled_workbenches ?? []);
 
@@ -267,9 +275,10 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const filterBar = <div className="directory-filter"><SegmentedControl label="账号筛选" value={activeFilter} options={userFilters} disabled={saving} renderOption={option => <>{option} <span className="directory-num">{filterCount(option)}</span></>} onChange={changeFilter} /></div>;
   const scopesChanged = selectedUser && [...Object.keys(userScopeDraft),...Object.keys(selectedUser.scope_levels)].some(id => userScopeDraft[id as AccessScope] !== selectedUser.scope_levels[id as AccessScope]);
   const pausesChanged = selectedPaused !== JSON.stringify(paused);
+  const dutyChanged = savedDuty !== JSON.stringify(dutyDraft);
   const accessDirty = Boolean(selectedUser) && (userAdminDraft !== selectedUser!.is_system_admin
     || userAiDraft !== Boolean(selectedUser!.ai_enabled)
-    || pausesChanged || !!scopesChanged);
+    || pausesChanged || !!scopesChanged || dutyChanged);
   const newUserDirty = newUserOpen && Boolean(newUser.username || newUser.display_name || newUser.primary_department_id || newUser.additional_department_ids.length || newUser.password !== '123456' || newUser.is_system_admin || newUser.ai_enabled || Object.keys(newUser.scope_levels).length);
   const dirty = profileDirty || accessDirty || newUserDirty;
   const closeProfile = () => { setProfileOpen(false); setProfileDirty(false); setProfileRevision(value => value + 1); };
@@ -278,6 +287,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
     setUserAiDraft(selectedUser?.ai_enabled ?? false);
     setPaused(selectedUser?.disabled_workbenches ?? []);
     setUserScopeDraft(selectedUser?.scope_levels ?? {});
+    setDutyDraft(JSON.parse(savedDuty));
     closeProfile();
     setNewUser(emptyUser());
     setDepartmentEdit(null);
@@ -318,6 +328,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
     busy.current = true; setSaving(true);
     try {
       const roleChanged = userAdminDraft !== selectedUser.is_system_admin;
+      if (dutyChanged) setWorkDuties(await saveWorkDuties(selectedUser.id, dutyDraft));
       const updated = await updateUser(selectedUser.id, {
         is_system_admin: roleChanged ? userAdminDraft : undefined,
         ai_enabled: roleChanged || userAiDraft !== selectedUser.ai_enabled ? userAiDraft : undefined,
@@ -422,7 +433,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                   {profileOpen && <UserProfileEditor managed={managed} departments={departments} key={selectedUser.id + ":" + profileRevision} user={selectedUser} disabled={saving} onDirty={setProfileDirty} onSaving={value => { busy.current = value; setSaving(value); }} onCancel={closeProfile} onSaved={updated => { setUsers(current => current.map(user => user.id === updated.id ? updated : user)); if (updated.id === currentUser.id) onUserChanged(updated); closeProfile(); showNotice("资料已保存"); }} />}
                   {!profileOpen && <>{directory && managed && <WecomBinding key={selectedUser.id + ":wecom"} user={selectedUser} status={directory} bind={userid => bindWecomMember(selectedUser.id, userid)} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onChanged={wecomChanged} />}<h3 className="settings-section-label settings-permissions-title" id="account-access-title">访问权限 <AccessPolicyHelp /></h3>
                   <fieldset aria-labelledby="account-access-title" className="admin-edit-fields admin-access-section" disabled={saving}>
-                    <AccountAccessEditor key={selectedUser.id} id="user-access" paused={paused} onPause={setPaused} runtime={accessRuntime} dirty={accessDirty} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id}>
+                    <AccountAccessEditor key={selectedUser.id} id="user-access" paused={paused} onPause={setPaused} runtime={accessRuntime} dirty={accessDirty} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id} userId={selectedUser.id} duties={workDuties} duty={dutyDraft} onDuty={setDutyDraft}>
                     {accessDirty && <div className="admin-form-actions account-access-actions"><span className="admin-dirty">授权有未保存修改</span><button className="secondary-button" type="button" onClick={resetDrafts}>取消</button><button className="primary-button" type="button" onClick={saveUserAccess}>保存授权</button></div>}
                     </AccountAccessEditor>
                   </fieldset>
@@ -584,7 +595,8 @@ function UserProfileEditor({ departments, user, onSaved, onDirty, onSaving, onCa
 
 type AccessRuntime = Pick<SettingsDialogProps, "moduleStatuses" | "moduleRegistryState" | "workbenchStatuses" | "workbenchRegistryState">;
 
-function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmin, aiEnabled, onAiChange, scopeLevels, onAdminChange, onScopeLevelChange, disabledAdmin = false, children }: {
+function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmin, aiEnabled, onAiChange, scopeLevels, onAdminChange, onScopeLevelChange, disabledAdmin = false, children, userId, duties = null, duty = { departments: [], members: [] }, onDuty = () => {} }: {
+  userId?: string; duties?: WorkDuties | null; duty?: WorkDutyChoice; onDuty?: (choice: WorkDutyChoice) => void;
   paused: WorkbenchId[]; onPause: (ids: WorkbenchId[]) => void;
   id: string; runtime: AccessRuntime; dirty: boolean; isSystemAdmin: boolean; aiEnabled: boolean; onAiChange: (value: boolean) => void; scopeLevels: Partial<Record<AccessScope, AccessLevel>>;
   onAdminChange: (value: boolean) => void; onScopeLevelChange: (scopeId: AccessScope, level: AccessLevel | null) => void; disabledAdmin?: boolean; children?: ReactNode;
@@ -604,7 +616,18 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     const running = runtime.moduleStatuses.find(item=>item.id==="workbench")?.mode === "active"
       ? runtime.workbenchStatuses.find(item => item.id === id)?.mode : "off";
     if (runtime.moduleRegistryState === "ready" && runtime.workbenchRegistryState === "ready" && running !== "active" && running !== "prototype") return null;
-    return <div className="permission-toggle-row" key={id}><span>{label}{id === "airesults" && <AccessRoleHelp matrix={ROLE_MATRICES.airesults} current={isSystemAdmin ? "管理" : checked && scopeLevels[id] ? AIRESULTS_ROLE_LABELS[scopeLevels[id]!] : undefined} />}<small>{running === "active" ? "" : running === "prototype" ? "工作台原型" : "工作台未启用"}</small></span>
+    const state = running === "active" ? "" : running === "prototype" ? "工作台原型" : "工作台未启用";
+    if (id === "workmanagement") {
+      const work = { level: scopeLevels.workmanagement ?? 2, duties, userId, choice: duty } as const;
+      return <Fragment key={id}><div className="permission-toggle-row"><span>{label}<AccessRoleHelp matrix={ROLE_MATRICES.workmanagement} current={checked ? WORK_ROLE_LABELS[work.level] : undefined} /><small>{checked ? workRange(work) : state}</small></span>
+        <div className="account-workbench-controls">{checked && <WorkLevelMenu level={work.level} onSelect={level => { onScopeLevelChange(id, level); if (level !== work.level) onDuty({ departments: [], members: [] }); }} />}
+          <Switch aria-label={label+"使用权"} aria-checked={checked} onClick={() => {
+            // 第一次打开时，按通讯录的职位和负责人先带出层级。
+            if (!checked && !scopeLevels[id]) onScopeLevelChange(id, (userId && duties?.people[userId]?.suggested) || 2);
+            onPause(checked ? [...paused,id].sort() : paused.filter(key=>key!==id));
+          }}/></div></div>{checked && <WorkDutyRow {...work} onChange={onDuty} />}</Fragment>;
+    }
+    return <div className="permission-toggle-row" key={id}><span>{label}{id === "airesults" && <AccessRoleHelp matrix={ROLE_MATRICES.airesults} current={isSystemAdmin ? "管理" : checked && scopeLevels[id] ? AIRESULTS_ROLE_LABELS[scopeLevels[id]!] : undefined} />}<small>{state}</small></span>
       <div className="account-workbench-controls">{checked && !isSystemAdmin && levelMenu(id)}
         <Switch aria-label={label+"使用权"} aria-checked={checked} onClick={()=>{
           if (!checked && !isSystemAdmin && !scopeLevels[id]) onScopeLevelChange(id,2);

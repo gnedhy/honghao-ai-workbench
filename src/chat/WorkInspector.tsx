@@ -18,7 +18,7 @@ export type WorkInspectorControls={
   tab:Tab;target:HTMLElement|null;select:(tab:Tab)=>void;scopes:Scope[];
   onTask:(task:TaskItem)=>void;onCreate:()=>void;
 };
-const sourceNames:Record<Scope,string>={crm:'CRM',mes:'MES',airesults:'AI成果共享',workmanagement:'工作管理'};
+const sourceNames:Record<Scope,string>={crm:'CRM',mes:'MES',airesults:'AI成果共享',workmanagement:'团队工作'};
 function Card({title,icon,meta,children}:{title:string;icon?:ReactNode;meta?:ReactNode;children?:ReactNode}){
   return <section className="inspector-card">
     <header className="inspector-card__head">{icon}<h2>{title}</h2>{meta!=null&&meta!==false&&<span className="inspector-card__meta">{meta}</span>}</header>

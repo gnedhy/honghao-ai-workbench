@@ -1,0 +1,30 @@
+/* 工作台首页「团队工作」面板。外壳和格子的样式在 airesults.css，这里只写里面的内容。 */
+.air-launch__tiles--4 > .wmh-trend { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; min-height: 208px; padding: 0; overflow: hidden; background: rgb(var(--c-surface)); text-align: left; color: inherit; cursor: pointer; }
+.wmh-curve { position: absolute; inset: 0 0 var(--space-8); z-index: -1; }
+.wmh-lead { display: grid; justify-items: start; gap: var(--space-1); padding: var(--space-3_5) var(--space-4); }
+.wmh-lead > strong { margin-top: var(--space-1); }
+.wmh-lead > small { font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.wmh-dates { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; height: var(--space-8); padding: 0 var(--space-3); font: var(--type-mono-sm); color: rgb(var(--c-on-surface-variant)); }
+.wmh-dates b { position: absolute; transform: translateX(-50%); padding: 1px var(--space-1_5); border-radius: var(--radius-sm); background: rgb(var(--c-inverse-surface)); font: var(--type-label-sm); color: rgb(var(--c-inverse-on-surface)); }
+.wmh-todo { position: relative; }
+.wmh-cover { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.wmh-todo > :not(.wmh-cover) { position: relative; pointer-events: none; }
+.wmh-todo > .air-doc { pointer-events: auto; border: 0; text-align: left; color: inherit; cursor: pointer; }
+.wmh-todo > .air-doc:hover { background: rgb(var(--c-surface-container)); }
+.wmh-todo .air-doc strong { display: block; }
+.wmh-todo .air-doc small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wmh-todo .air-doc b { font-weight: 500; color: rgb(var(--c-error)); }
+.wmh-todo .air-doc__icon.is-overdue { color: rgb(var(--c-error)); }
+.wmh-none { display: grid; align-items: center; min-height: 48px; font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.wmh-week { text-align: left; color: inherit; cursor: pointer; }
+.wmh-blocks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; margin: var(--space-1) 0 var(--space-1_5); }
+.wmh-blocks > span { display: grid; justify-items: center; gap: var(--space-0_5); }
+.wmh-blocks > span > span { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; width: min(30px, 80%); height: calc(9px * 4 + 2px * 3); }
+.wmh-blocks i { flex: none; border-radius: calc(var(--radius-sm) / 2); background: rgb(var(--c-surface-container-highest)); }
+.wmh-blocks i.is-none { height: 3px; }
+.wmh-blocks .is-first i { background: rgb(var(--c-chart-2)); }
+.wmh-blocks small { font: var(--type-caption); color: rgb(var(--c-on-surface-variant)); }
+.wmh-blocks .is-first small { font-weight: 700; color: rgb(var(--c-on-surface)); }
+.wmh-failed { display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 208px; font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.wb-card .is-loading { min-height: 208px; background: rgb(var(--c-surface-container-low)); box-shadow: none; }
+@container (max-width: 420px) { .wmh-curve .wmt-pill { display: none; } }

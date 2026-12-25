@@ -7,7 +7,9 @@ from threading import Thread
 from time import monotonic, sleep
 
 import uvicorn
+from api.postgres import transaction
 from api.settings import Settings
+from api.airesults_review import ReviewFailed
 from api.workbenches import default_workbench_modes
 from tests.helpers import TEST_ADMIN_PASSWORD, authenticated_client
 
@@ -30,11 +32,10 @@ DEMO_TASKS = [
 ]
 
 
-def seed_demo_tasks(client) -> None:
-    me = client.get("/api/me").json()
+def seed_demo_tasks(client, owner) -> None:
     tasks = [
         {"id": f"wm-demo-{index}", "title": title, "stage": "待执行", "start": start, "due": due,
-         "priority": priority, "tags": [tag], "note": "", "owner": me["display_name"], "subs": [],
+         "priority": priority, "tags": [tag], "note": "", "owner_id": owner, "subs": [],
          "board_order": index - 1, "unscheduled_order": None}
         for index, (title, due, start, priority, tag) in enumerate(DEMO_TASKS, start=1)
     ]
@@ -42,11 +43,46 @@ def seed_demo_tasks(client) -> None:
     assert saved.status_code == 200, saved.text
 
 
-def test_browser_work_management(tmp_path):
+class FakeModel:
+    """每周总结用的假模型：一件任务写一句；要改的句子前面加「改过：」。"""
+
+    def check(self, actor):
+        return {}
+
+    def ask(self, actor, instructions, content, name, schema):
+        sleep(.4)  # 留出时间让页面显示「正在写周报」
+        parts = [part["text"] for part in content]
+        if "模拟断开" in parts[-1]:
+            raise ReviewFailed("没有连上模型或等待超时，请重试")
+        for part in parts:
+            if part.startswith("【要改的句子，JSON】"):
+                return {"sentences": [{**item, "text": "改过：" + item["text"].removeprefix("改过："), "from": [item["from"]]}
+                                      for item in json.loads(part.split("\n", 1)[1])]}
+        wording = {"done": ("progress", "已完成。"), "doing": ("progress", "还在进行。"), "late": ("issues", "到期，还没有交。"), "next": ("plan", "下周到期。")}
+        return {"sentences": [{"section": wording[item["group"]][0], "label": item["project"] or "其他", "text": item["title"] + wording[item["group"]][1],
+                               "tasks": [item["code"]], "from": []} for item in json.loads(parts[1].split("\n", 1)[1])]}
+
+
+def test_browser_work_management(tmp_path, monkeypatch):
+    monkeypatch.setattr("api.main.ModelClient", lambda runtime: FakeModel())
     settings = Settings.from_data_dir(tmp_path / "data")
     settings.workbench_modes.update(workmanagement="active")
     with authenticated_client(settings) as client, socket.socket() as listener:
-        seed_demo_tasks(client)
+        # 管理员在主流程里是示例部的中层，任务由成员负责；另有一位一线、一位高层。
+        people = {}
+        for username, name, level in (("wm-member", "成员示例", 2), ("wm-editor", "编辑示例", 2), ("wm-viewer", "高层示例", 4)):
+            created = client.post("/api/users", json={"username": username, "display_name": name, "scope_levels": {"workmanagement": level}})
+            assert created.status_code == 201, created.text
+            people[name] = created.json()["id"]
+        me = client.get("/api/me").json()["id"]
+        assert client.patch(f"/api/users/{me}", json={"scope_levels": {"workmanagement": 3}}).status_code == 200
+        with transaction(settings.database_url, write=True) as db:
+            db.execute("INSERT INTO organization_departments (id,name) VALUES ('示例部','示例部')")
+            for person in (me, people["成员示例"], people["编辑示例"]):
+                db.execute("INSERT INTO organization_memberships (user_id,department_id,is_primary) VALUES (%s,'示例部',1)", (person,))
+            db.execute("INSERT INTO work_management_duties (user_id,department_id) VALUES (%s,'示例部')", (me,))
+        assert client.post("/api/login", json={"username": "test-admin", "password": TEST_ADMIN_PASSWORD}).status_code == 200  # 改权限会退出登录
+        seed_demo_tasks(client, people["成员示例"])
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         server = uvicorn.Server(uvicorn.Config(client.app, lifespan="off", log_level="critical", access_log=False))
@@ -60,11 +96,16 @@ def test_browser_work_management(tmp_path):
             result = subprocess.run(
                 ["node", "scripts/check-work-management.mjs"],
                 env={**os.environ, "WM_TEST_API": f"http://127.0.0.1:{listener.getsockname()[1]}",
-                     "WM_TEST_PASSWORD": TEST_ADMIN_PASSWORD},
+                     "WM_TEST_PASSWORD": TEST_ADMIN_PASSWORD, "WM_TEST_VIEWER_PASSWORD": "123456"},
                 capture_output=True, text=True, encoding="utf-8", timeout=240,
             )
             assert result.returncode == 0, result.stderr
-            assert json.loads(result.stdout) == [{"name": "work-management-board-calendar-local-edit", "status": "passed"}]
+            assert json.loads(result.stdout) == [
+                {"name": "work-management-home-and-overview", "status": "passed"},
+                {"name": "work-management-projects", "status": "passed"},
+                {"name": "work-management-weekly", "status": "passed"},
+                {"name": "work-management-board-calendar-local-edit", "status": "passed"},
+                {"name": "work-management-levels", "status": "passed"}]
         finally:
             server.should_exit = True
             thread.join(timeout=10)

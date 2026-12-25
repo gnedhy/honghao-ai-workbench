@@ -245,7 +245,7 @@ try {
     for (const name of ['总经办工作台', '采购工作台', '研发工作台', '销售工作台']) assert.equal(await group.getByText(name, { exact: true }).count(), 0, name);
     assert.equal(await group.locator('.module-setting-row').count(), 2);
     assert.equal(await group.locator('.module-setting-row').filter({ hasText: 'AI成果共享' }).count(), 1);
-    assert.equal(await group.locator('.module-setting-row').filter({ hasText: '工作管理' }).count(), 1);
+    assert.equal(await group.locator('.module-setting-row').filter({ hasText: '团队工作' }).count(), 1);
   });
 
   writeFileSync('.scratch/airesults-ui/browser-results.json', JSON.stringify(evidence, null, 2));

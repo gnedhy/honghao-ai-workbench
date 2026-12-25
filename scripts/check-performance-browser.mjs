@@ -31,10 +31,10 @@ async function mount(){
 }
 void mount();`);
 
-// 工作管理：候选工作台数据存浏览器 localStorage，看板一次渲染全部任务，搜索在页面内完成。
-const wmStages = ['待执行','进行中','待验收','已完成'];
+// 团队工作：候选工作台数据存浏览器 localStorage，看板一次渲染全部任务，搜索在页面内完成。
+const wmStages = ['待执行','处理中','待跟进','待验收','已完成'];
 const wmTasks = Array.from({ length: policy.fixture.workmanagementTasks }, (_, i) => ({
-  id: 'wm-' + i, title: '合成工作 W' + String(i).padStart(5, '0'), stage: wmStages[i % 4], owner: '合成负责人' + (i % 20),
+  id: 'wm-' + i, title: '合成工作 W' + String(i).padStart(5, '0'), stage: wmStages[i % wmStages.length], owner: '合成负责人' + (i % 20),
   due: '', priority: '中', tags: '合成', note: '', subs: [],
 }));
 

@@ -1,0 +1,35 @@
+/* 团队进展曲线，概览和首页面板共用。 */
+.wmt { position: relative; height: 100%; min-width: 0; overflow: hidden; border-radius: var(--radius-default); touch-action: pan-y; }
+.wmt:focus-visible { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: 2px; }
+.wmt.is-backdrop { border-radius: 0; }
+.wmt svg { position: absolute; inset: 0; }
+.wmt text { fill: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-variant-numeric: tabular-nums; }
+.wmt text.wmt-faint { fill: rgb(var(--c-on-surface-faint)); font: var(--type-caption); }
+.wmt-weekend { fill: rgb(var(--c-surface)); }
+.wmt-grid { stroke: rgb(var(--c-outline-variant) / .6); }
+.wmt-now { stroke: rgb(var(--c-outline) / .5); }
+.wmt-cursor { stroke: rgb(var(--c-outline)); }
+.wmt-today rect { fill: rgb(var(--c-inverse-surface)); }
+.wmt-today text { fill: rgb(var(--c-inverse-on-surface)); }
+.wmt :is(.wmt-actual, .wmt-plan, .wmt-rest) { fill: none; stroke-linecap: round; }
+.wmt-actual { stroke: rgb(var(--c-chart-1)); stroke-width: 3; }
+.wmt-plan { stroke: rgb(var(--c-chart-2)); stroke-width: 2; }
+.wmt-rest { stroke: rgb(var(--c-outline) / .7); stroke-width: 2.5; stroke-dasharray: 0 7; }
+.wmt-fade stop { stop-color: rgb(var(--c-chart-1)); stop-opacity: .28; }
+.wmt-fade stop + stop { stop-opacity: 0; }
+.wmt-late rect { fill: rgb(var(--c-warning-container)); }
+.wmt-late rect + rect { fill: rgb(var(--c-warning) / .45); }
+.wmt-dot { fill: rgb(var(--c-surface-container-lowest)); stroke: rgb(var(--c-chart-1)); stroke-width: 2; }
+.wmt-dot.is-today { stroke-width: 3; }
+.is-backdrop .wmt-dot { fill: rgb(var(--c-chart-1)); stroke: rgb(var(--c-surface-container-lowest)); }
+.wmt-halo { fill: rgb(var(--c-chart-1) / .25); }
+.wmt-due { fill: rgb(var(--c-chart-2)); stroke: rgb(var(--c-surface-container-lowest)); stroke-width: 2; }
+.wmt-pill rect { fill: rgb(var(--c-warning-container)); }
+.wmt-pill text { fill: rgb(var(--c-on-warning-container)); }
+.wmt-tip { position: absolute; top: var(--space-2); display: grid; gap: var(--space-0_5); padding: var(--space-2) var(--space-3); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); pointer-events: none; }
+.wmt-tip :is(strong, b) { color: rgb(var(--c-on-surface)); font-variant-numeric: tabular-nums; }
+.wmt-tip .is-short { color: rgb(var(--c-on-warning-container)); }
+@media (prefers-reduced-motion: no-preference) {
+  .wmt-lines { animation: wmt-draw var(--motion-spring) var(--ease-out); }
+}
+@keyframes wmt-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }

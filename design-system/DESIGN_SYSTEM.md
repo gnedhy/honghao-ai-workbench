@@ -50,7 +50,7 @@
 用法规则：
 
 1. **卡里不套卡**：卡片里不放带边框的白卡片，改用内凹分区。
-2. **琥珀只给「去做」**：主按钮（`primary` 底 + `on-primary` 字，hover `primary-container`）、提醒卡、进度。白底上的品牌色文字用 `on-primary-tint`，绝不用 `primary`（白底上约 1.5:1）。导航选中、控件状态都不用琥珀。
+2. **琥珀只给「去做」**：主按钮（`primary` 底 + `on-primary` 字，hover `primary-container`）、提醒卡、进度。白底上的品牌色文字用 `on-primary-tint`，绝不用 `primary`（白底上约 1.5:1）。导航选中、控件状态都不用琥珀。例外：拖动卡片对准能放的位置时，落点和手里的卡片用 `primary` 边框、`primary-tint` 底、`on-primary-tint` 字，松手即消失。
 3. **提醒卡**：每屏最多一张，`primary-tint` 底 + `primary` 45% 描边，只用于需要人限期处理的状态（提报中、即将截止、待验收）；状态结束后回到普通卡片。同一张卡里的其他小格用内凹灰。
 4. **控件的值和状态一律墨色**：开关开启、复选框、单选、滑轨已填部分。
 5. **状态色五个角色**：实色（`success`，点和图标）、深字（`on-success-container`）、浅底（`success-container`）、浅边（`success-border`）、实底上的字（`on-success`，只配危险按钮等实底）。状态色必须配图标或文字，不做装饰，不铺满卡片。`warning` 偏橙，表示「小心」，与琥珀的「去做」分开。中性说明（提示、帮助、链接）用 `info`。

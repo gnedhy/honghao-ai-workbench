@@ -1,4 +1,4 @@
-export type Section = "workmanagement" | "chat" | "knowledge" | "automation" | "workbench" | "tasks";
+export type Section = "chat" | "knowledge" | "automation" | "workbench" | "tasks";
 
 /** 联网回答引用的公开网页。 */
 export type WebReference={url:string;title:string;site?:string;date?:string};
@@ -103,8 +103,18 @@ export type AuditEvent = {
 };
 
 export type WorkbenchId = "airesults" | "workmanagement";
-export type WorkManagementPage = "board" | "calendar";
-export const WORK_MANAGEMENT_PAGE_LABELS: Record<WorkManagementPage,string> = {board:"看板",calendar:"日历"};
+/** 团队工作的三层，系统管理员也按这个算。 */
+export const WORK_ROLE_LABELS: Record<AccessLevel,string> = {2:"一线",3:"中层",4:"高层"};
+/** 用户管理里的团队工作设置：chosen 是手动选的部门，leads、expected 是按通讯录识别的。 */
+/** chosen、members 是管理员选过的；leads、range、followers 是按通讯录识别的：中层管的部门、高层只看的部门、直属下级。 */
+export type WorkDuty = {name: string; enabled: boolean; department: string | null; chosen: string[]; members: string[]; leads: string[]; range: string[]; followers: string[]; suggested: AccessLevel};
+export type WorkDutyChoice = {departments: string[]; members: string[]};
+export type WorkDuties = {departments: {id: string; name: string; parent_id: string | null}[]; people: Record<string, WorkDuty>};
+export type WorkManagementPage = "overview" | "arrange" | "projects" | "weekly";
+export const WORK_MANAGEMENT_PAGE_LABELS: Record<WorkManagementPage,string> = {overview:"概览",arrange:"工作安排",projects:"项目进度",weekly:"每周总结"};
+/** 每个工作台当前停在哪一页；新工作台在这里加一行。 */
+export type WorkbenchPages = {airesults:AiresultsPage; workmanagement:WorkManagementPage};
+export type WorkbenchPageChange = <Id extends WorkbenchId>(id:Id,page:WorkbenchPages[Id])=>void;
 
 export type WorkbenchMode = "prototype" | "active" | "off";
 

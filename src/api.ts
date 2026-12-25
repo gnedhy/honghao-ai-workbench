@@ -1,3 +1,4 @@
+import type {WorkDuties} from "./types";
 import type { AIAdminUsage, AccessLevel, AccessScope, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditEvent, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 
 export type ServiceHealth = {
@@ -343,9 +344,32 @@ export const fetchPersonalMemories = (signal?:AbortSignal,actor?:string) => fetc
 export const removePersonalMemory = (id:string,actor?:string) => fetchJson<void>(`/api/personalization/memories/${encodeURIComponent(id)}`,{method:'DELETE',headers:workspaceHeaders(actor)});
 export const clearPersonalMemories = (actor?:string) => fetchJson<void>('/api/personalization/memories',{method:'DELETE',headers:workspaceHeaders(actor)});
 
-// 工作管理（总经办日常工作）：看板与日历任务的整批读写；写入携带版本号，冲突时返回 409。
+// 团队工作（总经办日常任务）：看板与日历任务的整批读写；写入携带版本号，冲突时返回 409。
 export type WorkManagementApiSub = {id: string; title: string; done: boolean; due: string | null};
-export type WorkManagementApiTask = {id: string; title: string; stage: string; start: string | null; due: string | null; priority: string; tags: string[]; note: string; owner_user_id: string | null; owner_name: string; board_order: number; unscheduled_order: number | null; revision: number; subs: WorkManagementApiSub[]};
-export type WorkManagementState = {tasks: WorkManagementApiTask[]; can_edit: boolean};
+export type WorkManagementApiTask = {id: string; title: string; stage: string; start: string | null; due: string | null; priority: string; tags: string[]; note: string; follow_up: string; owner_user_id: string | null; owner_name: string; board_order: number; unscheduled_order: number | null; revision: number; project_id: string | null; completed_at: string | null; subs: WorkManagementApiSub[]; department_id: string | null; department: string; can_edit: boolean; can_delete: boolean; needs_reason: boolean; edited: {by: string; changes: string[]; reason: string; at: string} | null; can_assign: boolean; can_review: boolean; reviewers: string[]; owner_left: boolean; needs_owner: boolean; assigned: {from: string; by: string; at: string} | null};
+export type WorkManagementApiProject = {id: string; name: string; owner_user_id: string | null; owner_name: string; owner_avatar_id: number | null; start: string; end: string; ended: boolean; revision: number; can_edit: boolean};
+export type WorkPerson = {id: string; name: string; department: string};
+/** people：能选作负责人的人，一线只有自己。 */
+export type WorkManagementState = {tasks: WorkManagementApiTask[]; projects: WorkManagementApiProject[]; level: number; people: WorkPerson[]};
+export type {WorkDuties} from "./types";
+export const fetchWorkDuties = () => fetchJson<WorkDuties>("/api/workbenches/workmanagement/access");
+export const saveWorkDuties = (userId: string, choice: import("./types").WorkDutyChoice) => fetchJson<WorkDuties>("/api/workbenches/workmanagement/access/" + encodeURIComponent(userId), {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(choice)});
 export const fetchWorkManagementState = (signal?: AbortSignal) => fetchJson<WorkManagementState>("/api/workbenches/workmanagement/state", {signal});
+/** 新建（没有 id）或修改项目，返回最新的任务和项目。 */
+export const saveWorkManagementProject = ({id, name, ownerUserId, start, end, ended, revision}: {id?: string; name: string; ownerUserId?: string; start: string; end: string; ended: boolean; revision?: number}) => fetchJson<WorkManagementState>("/api/workbenches/workmanagement/projects" + (id ? "/" + encodeURIComponent(id) : ""), {method: id ? "PUT" : "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name, owner_id: ownerUserId ?? null, start, end, ended, revision})});
 export const saveWorkManagementState = (tasks: unknown[], known: {id: string; revision: number}[]) => fetchJson<WorkManagementState>("/api/workbenches/workmanagement/state", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tasks, known})});
+/** 每周总结：week 是那一周的周一。写稿在后台跑，job 有值时表示正在写或没写成。 */
+export type WorkManagementBasis = {id: string; title: string; stage: string; due: string | null; completed_at: string | null; follow_up: string; gone: boolean};
+export type WorkManagementSentence = {id: string; section: "progress" | "issues" | "plan"; label: string; text: string; reason: string; source: "ai" | "ai_edited" | "human"; tasks: string[]; basis: WorkManagementBasis[]; missing: boolean; undoable: boolean};
+export type WorkManagementReport = {week: string; status: "draft" | "final"; generated_at: string | null; finalized_at: string | null; finalized_name: string; revision: number; changed: number; job: {kind: "write" | "revise" | "sentence"; sentence: string | null; state: "running" | "failed"; error: string; started_at: string} | null; sentences: WorkManagementSentence[]};
+/** parts：下属小组现在的内容，只读；units：能看的部门和小组；source：跟着哪个上级部门的定时。 */
+export type WorkManagementReportState = {report: WorkManagementReport | null; written: string[]; material: boolean; can_edit: boolean; department: string; below: string[]; mine: boolean; complete: boolean; units: {id: string; name: string; depth: number}[]; parts: {id: string; name: string; report: WorkManagementReport | null}[]; schedule: WorkManagementSchedule};
+export type WorkManagementSchedule = {enabled: boolean; weekday: number; time: string; next_at: string | null; source: string};
+const reportUrl = (week: string, unit: string, path = "") => "/api/workbenches/workmanagement/reports/" + week + path + (unit ? "?department=" + encodeURIComponent(unit) : "");
+const reportCall = (url: string, body: unknown, method = "POST") => fetchJson<WorkManagementReportState>(url, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+export const fetchWorkManagementReport = (week: string, unit: string) => fetchJson<WorkManagementReportState>(reportUrl(week, unit));
+export const saveWorkManagementSchedule = (unit: string, body: {enabled: boolean; weekday: number; time: string}) => fetchJson<WorkManagementSchedule>(reportUrl("schedule", unit), {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+export const writeWorkManagementReport = (week: string, unit: string, body: {revision: number; ask: string; sentence: string | null; replace: boolean}) => reportCall(reportUrl(week, unit, "/write"), body);
+export const stopWorkManagementReport = (week: string, unit: string) => reportCall(reportUrl(week, unit, "/stop"), {});
+export const finalizeWorkManagementReport = (week: string, unit: string, body: {revision: number; final: boolean}) => reportCall(reportUrl(week, unit, "/final"), body);
+export const editWorkManagementSentence = (week: string, unit: string, id: string, body: {revision: number; text?: string; reason?: string; deleted?: boolean; undo?: boolean}) => reportCall(reportUrl(week, unit, "/sentences/" + encodeURIComponent(id)), body, "PUT");

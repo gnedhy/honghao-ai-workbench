@@ -1,12 +1,12 @@
 import { EmptyState, WorkbenchLoading } from "../components/WorkbenchLayout";
 import { ArrowLeft, CheckCircle2, ChevronRight, Database, FlaskConical, ShieldCheck,  } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { TopBar, type ScreenChromeProps } from "../components/TopBar";
 import { WorkbenchModuleSlot } from "../workbenches/WorkbenchModuleSlot";
-import { AIRESULTS_PAGE_LABELS, type AiresultsPage, type CurrentUser, type WorkbenchId, type WorkbenchStatus } from "../types";
+import { type CurrentUser, type WorkbenchId, type WorkbenchPageChange, type WorkbenchPages, type WorkbenchStatus } from "../types";
 
 
-import {workbenches,workbenchLabels,type WorkbenchDefinition} from "../workbenchRegistry";
+import {workbenches,workbenchLabels,workbenchPageLabel,type WorkbenchDefinition} from "../workbenchRegistry";
 
 type WorkbenchScreenProps = ScreenChromeProps & {
   currentUser: CurrentUser;
@@ -16,17 +16,17 @@ type WorkbenchScreenProps = ScreenChromeProps & {
   onSelectedIdChange: (id: WorkbenchId) => void;
   openedWorkbenchId: WorkbenchId | null;
   onOpenedWorkbenchIdChange: (id: WorkbenchId | null) => void;
-  airesultsPage: AiresultsPage;
-  onAiresultsPageChange: (page: AiresultsPage) => void;
+  workbenchPages: WorkbenchPages;
+  onWorkbenchPageChange: WorkbenchPageChange;
   airesultsLanding?: boolean;
   onEnterWorkbench: (id: WorkbenchId | null) => void;
 };
 
-export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, airesultsPage, onAiresultsPageChange, airesultsLanding, onEnterWorkbench, ...chrome }: WorkbenchScreenProps) {
+export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, workbenchPages, onWorkbenchPageChange, airesultsLanding, onEnterWorkbench, ...chrome }: WorkbenchScreenProps) {
+  const [actionSlot, setActionSlot] = useState<HTMLSpanElement | null>(null);
   const modes = new Map(statuses.map((status) => [status.id, status.mode]));
   const visibleWorkbenches = dataState === "ready"
     ? workbenches.filter((item) => {
-        if (item.id === "workmanagement") return false;
         const mode = modes.get(item.id);
         return mode === "prototype" || mode === "active";
       })
@@ -37,33 +37,33 @@ export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, 
     if (selected && selected.id !== selectedId) onSelectedIdChange(selected.id);
   }, [onSelectedIdChange, selected, selectedId]);
 
+  const active = visibleWorkbenches.filter(item => modes.get(item.id) === "active");
   const subtitle = dataState === "loading"
     ? "正在读取模块状态"
     : dataState === "error"
       ? "模块状态暂不可用"
-      : `${modes.get("airesults") === "active" ? visibleWorkbenches.filter(item => modes.get(item.id) === "active").length : visibleWorkbenches.length} 个工作台`;
+      : `${(active.length || visibleWorkbenches.length)} 个工作台`;
 
   const opened=openedWorkbenchId===selected?.id && dataState==="ready" && modes.get(selected.id)==="active"?openedWorkbenchId:null;
-  // AI成果共享启用后，工作台首页改为每个工作台一张卡片（docs/business/AI成果共享.md「工作台首页卡片」），AI成果共享排最前。
-  const cardHome = !opened && modes.get("airesults") === "active" && visibleWorkbenches.some(item => item.id === "airesults");
-  // 卡片首页只放已启用的工作台；功能原型不再出现。
-  const cards = cardHome ? visibleWorkbenches.filter(item => modes.get(item.id) === "active").sort((a, b) => Number(b.id === "airesults") - Number(a.id === "airesults")) : [];
+  // 有已启用的工作台时，首页每个工作台一张卡片，按 workbenchRegistry 的顺序排（docs/business/AI成果共享.md「工作台首页卡片」）；功能原型不出现。
+  const cardHome = !opened && active.length > 0;
   const slot = (item: WorkbenchDefinition, view: "preview" | "full", onEnter: () => void) => <WorkbenchModuleSlot
     workbenchId={item.id}
     title={item.title}
     currentUser={currentUser}
     view={view}
-    airesultsPage={airesultsPage}
-    onAiresultsPageChange={onAiresultsPageChange}
+    workbenchPages={workbenchPages}
+    onWorkbenchPageChange={onWorkbenchPageChange}
     airesultsLanding={airesultsLanding}
+    actionSlot={view === "full" ? actionSlot : null}
     onEnter={onEnter}
   />;
 
   return (
     <main className="app-main">
-      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" aria-label="返回工作台首页" data-tooltip="返回工作台首页" onClick={() => { /* 工作台内还有下一级（如申报表）时由它先处理返回 */ if (window.dispatchEvent(new Event("workbench-back", { cancelable: true }))) onOpenedWorkbenchIdChange(null); }}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={opened === "airesults" ? AIRESULTS_PAGE_LABELS[airesultsPage] : subtitle} tabs={null} contextEnabled={false} />
+      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" aria-label="返回工作台首页" data-tooltip="返回工作台首页" onClick={() => { /* 工作台内还有下一级（如申报表）时由它先处理返回 */ if (window.dispatchEvent(new Event("workbench-back", { cancelable: true }))) onOpenedWorkbenchIdChange(null); }}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={opened ? workbenchPageLabel(opened, workbenchPages) : subtitle} tabs={null} action={opened ? <span ref={setActionSlot} className="workbench-actions" /> : undefined} contextEnabled={false} />
       {cardHome ? <section className="workspace-layout workspace-layout--workbench is-card-home"><div className="workbench-cards">
-        {cards.map(item => <div className="workbench-cards__item" key={item.id}>{slot(item, "preview", () => onEnterWorkbench(item.id))}</div>)}
+        {active.map(item => <div className="workbench-cards__item" key={item.id}>{slot(item, "preview", () => onEnterWorkbench(item.id))}</div>)}
       </div></section> : <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
         {!opened && <aside className="workspace-list-panel workbench-index">
           <div className="workbench-list" role="list" aria-label="工作台">
