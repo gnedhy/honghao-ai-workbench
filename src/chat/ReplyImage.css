@@ -1,5 +1,5 @@
 /* 图表回复转成的图片。排版用的卡片放在屏幕外，宽度固定，手机和电脑生成的一样 */
-.reply-image-card { position: fixed; top: 0; left: -99999px; box-sizing: border-box; width: 680px; padding: var(--space-7) var(--space-7) var(--space-5); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); font: var(--type-body-md); pointer-events: none; }
+.reply-image-card { position: fixed; top: 0; left: -99999px; box-sizing: border-box; width: 680px; color-scheme: light; padding: var(--space-7) var(--space-7) var(--space-5); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); font: var(--type-body-md); pointer-events: none; }
 /* Safari 转图时会把阴影画成灰块，只留描边 */
 .reply-image-card :is(*, ::before, ::after) { box-shadow: none !important; animation: none !important; transition: none !important; }
 .reply-image-card .rv-metrics > div + div { border-left: 1px solid rgb(var(--c-outline-variant)); }

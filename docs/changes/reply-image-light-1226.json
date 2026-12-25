@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "「生成图片」和「处理反馈」里的回复图片一律用浅色，不跟界面的深浅走；界面本身不变。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/ReplyImage.css",
+    "src/chat/ReplyImage.tsx",
+    "src/chat/ReplyVisual.css",
+    "src/chat/ReplyVisual.tsx",
+    "src/chat/replyFiles.ts"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx",
+    "src/chat/AnswerCheck.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不改数据和接口，图片仍在浏览器里生成，不上传。",
+  "lifecycle": "排版前在屏幕外的卡片上换回浅色的颜色值，关掉弹窗即释放。",
+  "exits": "不变，生成失败仍可重试。",
+  "compatibility": "浅色界面下生成的图片不变。",
+  "recovery": "回退前端静态资源即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "reply-image-from-chat",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

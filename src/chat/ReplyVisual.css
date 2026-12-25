@@ -22,13 +22,13 @@
 .reply-visual[data-theme=forest] { --rv-lead: 22 140 112; --rv-third: 59 111 224; /* ds-allow: 图表分类色，生产 */ }
 .reply-visual[data-theme=coral] { --rv-lead: 221 98 62; --rv-accent: 59 111 224; /* ds-allow: 图表分类色，活动 */ }
 .reply-visual[data-theme=violet] { --rv-lead: 117 88 224; /* ds-allow: 图表分类色，学习 */ }
-.dark .reply-visual { --rv-lead: 127 161 235; /* ds-allow: 图表分类色，深色 */ }
-.dark .reply-visual[data-theme=forest] { --rv-lead: 76 190 160; /* ds-allow: 图表分类色，深色 */ }
-.dark .reply-visual[data-theme=coral] { --rv-lead: 236 140 112; --rv-accent: 127 161 235; /* ds-allow: 图表分类色，深色 */ }
-.dark .reply-visual[data-theme=violet] { --rv-lead: 164 146 240; /* ds-allow: 图表分类色，深色 */ }
-.dark .reply-visual :is(.rv-lines,.rv-control,.rv-spark) { --rv-series-1: rgb(255 255 255); --rv-fill: rgb(240 165 0); --rv-fill-top: .4; --rv-fill-end: .03; } /* ds-allow: 深色折线与填充，定稿数值 */
-.dark .rv-control { --rv-color: var(--rv-series-1); }
-.dark .rv-spark polygon { fill: var(--rv-fill); opacity: .25; }
+.reply-visual[data-dark] { --rv-lead: 127 161 235; /* ds-allow: 图表分类色，深色 */ }
+.reply-visual[data-dark][data-theme=forest] { --rv-lead: 76 190 160; /* ds-allow: 图表分类色，深色 */ }
+.reply-visual[data-dark][data-theme=coral] { --rv-lead: 236 140 112; --rv-accent: 127 161 235; /* ds-allow: 图表分类色，深色 */ }
+.reply-visual[data-dark][data-theme=violet] { --rv-lead: 164 146 240; /* ds-allow: 图表分类色，深色 */ }
+.reply-visual[data-dark] :is(.rv-lines,.rv-control,.rv-spark) { --rv-series-1: rgb(255 255 255); --rv-fill: rgb(240 165 0); --rv-fill-top: .4; --rv-fill-end: .03; } /* ds-allow: 深色折线与填充，定稿数值 */
+.reply-visual[data-dark] .rv-control { --rv-color: var(--rv-series-1); }
+.reply-visual[data-dark] .rv-spark polygon { fill: var(--rv-fill); opacity: .25; }
 .reply-visual :is(h1,h2,h3,h4,h5,h6,p,ul,ol,dl,dd) { margin: 0; }
 .reply-visual :is(.openui-text-content,.openui-markdown-renderer) :is(p,ul,ol,pre,table) + * { margin-top: var(--space-3); }
 .reply-visual > p { margin-top: var(--space-2); }
