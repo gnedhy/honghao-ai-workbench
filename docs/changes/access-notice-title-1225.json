@@ -3,8 +3,7 @@
   "kind": "business",
   "summary": "「确认权限」弹窗里让 AI 改通知时以标题为准改正文，不写要求也能改，要求写明改标题才改标题；输入框加高并留出空隙，改好后不再显示提示。用户管理的连接器权限去掉卡片，按 MCP、CLI 分类标题一行一个服务。",
   "modules": [
-    "chat",
-    "mcp"
+    "chat"
   ],
   "files": [
     "api/access_notice.py",
