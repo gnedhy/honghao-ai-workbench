@@ -45,8 +45,10 @@ const FUNCTION_DEPTS=['总经办','财务部','人事行政部','采购部','IT�
 const UNGROUPED=['其他','宏昊生物'];
 const pathParts=(path:string)=>path.split(' / ').map(part=>part.trim()).filter(Boolean);
 export const centerOf=(path:string,dept:string)=>{const parts=pathParts(path),top=parts[1]||parts[0]||dept||'未填部门';return FUNCTION_DEPTS.includes(top)?'职能中心':top;};
-/** 中心下的部门：职能中心按职能部门本身算，其余中心取路径第三段。 */
+/** 折线下的渐变，只在深色下用，见 airesults.css */
+const TrendFade=()=><defs><linearGradient id="air-trend-fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopOpacity=".4"/><stop offset="1" stopOpacity=".03"/></linearGradient></defs>;
 const unitOf=(path:string,dept:string)=>{const parts=pathParts(path);return (FUNCTION_DEPTS.includes(parts[1])?parts[1]:parts[2])||dept||'未填部门';};
+/** 中心下的部门：职能中心按职能部门本身算，其余中心取路径第三段。 */
 /** 部门 → 中心，取自榜单和案例库里出现过的部门。 */
 export const CENTER_OF=():Record<string,string>=>{const m:Record<string,string>={};const air=getAir();
  air.overview.leaderboard.forEach(r=>{if(r.department)m[r.department]=centerOf(r.department_path,r.department);});
@@ -142,7 +144,7 @@ export function TrendChart({cur,curLabel,prev,prevLabel,days}:{cur:number[];curL
    {ticks.map(i=><text key={i} x={x(i)} y={H-6} textAnchor="middle" className="air-trend__tick">第{i+1}天</text>)}
    {/* 同期对比：上期是一条浅灰虚线，和本期一起画出；今天这一天在上期线上放一个空心点，气泡里直接写比同期多/少几项 */}
    {prev&&<g className="air-trend__draw"><path d={path(prev)} className="air-trend__line air-trend__line--prev"/></g>}
-   {has&&<g className="air-trend__draw">
+   {has&&<g className="air-trend__draw"><TrendFade/>
    <path d={`${path(cur)}L${x(today)},${y(0)}L${x(0)},${y(0)}Z`} className="air-trend__area"/>
    <path d={path(cur)} className="air-trend__line"/>
    </g>}
@@ -193,7 +195,7 @@ export function AccumChart({series,base=0,marks=[]}:{series:AccumSeries[];base?:
     <text x={L+(start[i]+size[i]/2)*(W-L-R)/slots} y={H-6} textAnchor="middle" className="air-trend__tick">{s.label}{s.first!=null&&w>=480&&`（${dateOf(s.first)}日-${dateOf(s.first+size[i]-1)}日）`}</text>
    </g>)}
 
-   <g className="air-trend__draw">
+   <g className="air-trend__draw"><TrendFade/>
    <path d={`${line}L${lx},${y(0)}L${fx},${y(0)}Z`} className="air-trend__area"/>
    <path d={line} className="air-trend__line"/>
    </g>

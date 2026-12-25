@@ -1,7 +1,7 @@
 {
   "name": "enterprise-ai-workbench-prototype",
   "private": true,
-  "version": "1.0.9",
+  "version": "1.1.0",
   "type": "module",
   "engines": {
     "node": ">=24.16.0 <25"

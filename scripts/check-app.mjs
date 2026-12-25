@@ -147,7 +147,7 @@ try{
    const pending=async id=>(await get('/api/admin/module-settings')).modules.find(module=>module.id===id).pending_mode;
    await page.locator('.profile-trigger').click();
    await page.getByRole('menuitem',{name:/系统设置/}).click();
-   await page.getByRole('button',{name:'功能开关',exact:true}).click();
+   await page.getByRole('button',{name:'功能模块',exact:true}).click();
    const tasks=page.getByRole('switch',{name:'任务面板启用',exact:true});await tasks.waitFor();
    assert.equal(await tasks.getAttribute('aria-checked'),'true');
    await tasks.click();const closing=page.getByRole('alertdialog',{name:'关闭「任务面板」？',exact:true});
@@ -163,11 +163,25 @@ try{
    await skills.click();await page.getByText('2 项设置待重启生效',{exact:true}).waitFor();
    await plugins.click();await page.getByText('1 项设置待重启生效',{exact:true}).waitFor();
    assert.equal(await page.getByRole('alertdialog').count(),0);assert.deepEqual([await pending('plugins'),await pending('skills')],['off','active']);
-   await page.getByRole('tab',{name:'工作台 1',exact:true}).click();
+   await page.getByRole('tab',{name:'工作台',exact:true}).click();
    await page.getByRole('switch',{name:'AI成果共享启用',exact:true}).waitFor();
    await page.getByRole('switch',{name:'工作台总开关',exact:true}).click();
    const all=page.getByRole('alertdialog',{name:'关闭「工作台总开关」？',exact:true});assert.match(await all.textContent(),/AI成果共享会一起停用/);
    await all.getByRole('button',{name:'取消',exact:true}).click();assert.equal(await pending('workbench'),'active');
+ });
+ await scenario('settings-color-mode-stays-on-this-device-and-follows-system','',async({page})=>{
+   const dark=()=>page.evaluate(()=>document.documentElement.classList.contains('dark'));
+   const open=async()=>{await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();};
+   const pick=name=>page.getByRole('group',{name:'外观',exact:true}).getByRole('button',{name,exact:true});
+   // 没选过时一直是浅色，不受系统深浅影响
+   await page.emulateMedia({colorScheme:'dark'});await open();
+   assert.equal(await pick('浅色').getAttribute('aria-pressed'),'true');assert.equal(await dark(),false);
+   await pick('深色').click();assert.equal(await dark(),true);
+   await page.reload();await page.locator('.profile-trigger').waitFor();assert.equal(await dark(),true);
+   await open();assert.equal(await pick('深色').getAttribute('aria-pressed'),'true');
+   await pick('跟随系统').click();assert.equal(await dark(),true);
+   await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
+   await pick('浅色').click();await page.emulateMedia({colorScheme:'dark'});assert.equal(await dark(),false);
  });
  await scenario('settings-changelog-expands-and-escape-steps-back','',async({page})=>{
    await page.locator('.profile-trigger').click();

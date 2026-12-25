@@ -1,6 +1,4 @@
 
-.skill-section { margin-top: var(--space-5); }
-.skill-section h2 { margin-top: 0; }
 .workspace-layout--skills, .workspace-layout--workflows { grid-template-columns: minmax(310px, 360px) minmax(0, 1fr); }
 
 .skill-list-item, .workflow-list-item { min-height: 76px; align-items: flex-start; }

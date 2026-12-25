@@ -37,7 +37,6 @@
 .inspector-project > .project-mark { width: var(--control-lg); height: var(--control-lg); border-radius: var(--radius-md); }
 .inspector-project > div { display: grid; gap: var(--space-0_5); min-width: 0; }
 .inspector-project h2 { overflow-wrap: anywhere; }
-.inspector-project p { font: var(--type-label-sm); }
 .work-inspector .personalization-project { margin: 0; border: 0; padding: 0; }
 .work-inspector .personalization-entry { width: 100%; }
 .inspector-task .task-status { flex: none; }

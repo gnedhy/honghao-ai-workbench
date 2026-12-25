@@ -925,7 +925,7 @@ try{
     await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();
     // 手机上进入分类后窗口标题换成分类名，按元素找同一个窗口
     await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');await settings.getByRole('button',{name:'常规设置',exact:true}).click();
-    for(const name of ['AI 配置','功能开关','个性化'])assert.equal(await settings.getByRole('button',{name,exact:true}).count(),0);
+    for(const name of ['AI 配置','功能模块','个性化'])assert.equal(await settings.getByRole('button',{name,exact:true}).count(),0);
     await settings.getByText('还没有记忆',{exact:true}).waitFor();await settings.getByText('正在用系统默认的指令',{exact:true}).waitFor();
     const memory=settings.getByRole('switch',{name:'启用个人记忆',exact:true});await memory.waitFor();assert.equal(await memory.getAttribute('aria-checked'),'true');
     await memory.click();await page.waitForFunction(async()=>!(await(await fetch('/api/personalization')).json()).memory_enabled);await memory.click();await page.waitForFunction(async()=>(await(await fetch('/api/personalization')).json()).memory_enabled);
