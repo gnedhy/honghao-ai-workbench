@@ -20,7 +20,7 @@ type KnowledgeScreenProps = ScreenChromeProps & {
 type KnowledgeContent=typeof import('./knowledgeContent.json');
 
 
-export function KnowledgeScreen({ contextOpen, onOpenNavigation, onToggleContext, moduleMode, environment, taskReminder, scopeTab, onScopeTabChange, selectedTitle, onSelectedTitleChange }: KnowledgeScreenProps) {
+export function KnowledgeScreen({ contextOpen, onOpenNavigation, onToggleContext, moduleMode, environment, navNews, scopeTab, onScopeTabChange, selectedTitle, onSelectedTitleChange }: KnowledgeScreenProps) {
   const nav = useLibraryNav();
   const [localQuery, setLocalQuery] = useState("");
   const query = nav ? nav.query : localQuery;
@@ -34,7 +34,7 @@ export function KnowledgeScreen({ contextOpen, onOpenNavigation, onToggleContext
 
   return (
     <main className="app-main">
-      <TopBar taskReminder={taskReminder} title="资料库" titleBadge={<span className="header-count">{knowledgeItems.filter((item) => item.scope === scope).length} 条知识</span>} tabs={<LibraryTabs/>} action={<button className="primary-button header-action" type="button"><Plus size={16} /><span>新建知识</span></button>} contextOpen={contextOpen} onOpenNavigation={onOpenNavigation} onToggleContext={onToggleContext} moduleMode={moduleMode} environment={environment} />
+      <TopBar navNews={navNews} title="资料库" titleBadge={<span className="header-count">{knowledgeItems.filter((item) => item.scope === scope).length} 条知识</span>} tabs={<LibraryTabs/>} action={<button className="primary-button header-action" type="button"><Plus size={16} /><span>新建知识</span></button>} contextOpen={contextOpen} onOpenNavigation={onOpenNavigation} onToggleContext={onToggleContext} moduleMode={moduleMode} environment={environment} />
       <section className="workspace-layout workspace-layout--knowledge">
         <aside className="workspace-list-panel knowledge-index">
           <div className="workspace-panel-title knowledge-index__title"><div><h1>知识目录</h1><p>{scope === "个人知识" ? "只对你可见的沉淀" : "经审查发布的企业知识"}</p></div><div className="knowledge-scope"><SegmentedControl value={scopeTab} options={["个人", "公共"] as const} onChange={(value) => { onScopeTabChange(value); setQuery(""); onSelectedTitleChange(knowledgeItems.find((item) => item.scope === scopeByTab[value])?.title ?? ""); }} label="知识范围" /></div></div>

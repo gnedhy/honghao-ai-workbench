@@ -8,6 +8,8 @@ import {SegmentedControl} from '../components/SegmentedControl';
 import {UserAvatar} from '../components/UserAvatar';
 import {Switch} from '../components/Switch';
 import {toast} from '../components/Toaster';
+import {NewsTag} from '../components/NewsGroup';
+import {markSeen,useNews,useStay} from '../workbenchNews';
 import {airSend,shortTime,TIER_NAMES,type AirPeriod} from './airesultsData';
 import {kindOf} from './airesultsCommon';
 import {Dock,errText,type Quick} from './airesultsStoryCover';
@@ -73,11 +75,15 @@ function Says({desk,all,onOpen}:{desk:Desk;all:Ready[];onOpen:(id:string)=>void}
 }
 
 /** 锁定以后：按送审时选的规则看终审确定了没有、写了什么点评；够了从这里去公布，要改就解锁回到定奖。 */
-export function Sent({desk,all,admin,onUnlock,onPublish,onOpen,onStory}:{desk:Desk;all:Ready[];admin:boolean;onUnlock:()=>Promise<string>;onPublish:()=>void;onOpen:(id:string)=>void;onStory:(id:string)=>void}){
+export function Sent({desk,onSeen,all,admin,onUnlock,onPublish,onOpen,onStory}:{desk:Desk;onSeen:(count:number)=>void;all:Ready[];admin:boolean;onUnlock:()=>Promise<string>;onPublish:()=>void;onOpen:(id:string)=>void;onStory:(id:string)=>void}){
  const [ask,setAsk]=useState(false);const [busy,setBusy]=useState(false);const people=desk.final_to,sure=people.filter(person=>person.at),left=people.filter(person=>!person.at);
  const published=desk.period.stage==='published',waiting=Boolean(desk.period.final_waiting),names=(list:typeof people)=>list.map(person=>person.name).join('、'),said=saidBy(desk),winners=all.filter(row=>isWin(row.review.outcome));
+ // 看到这一页就算看过；停留期间先留着，标签上的数字跟着这里
+ const news=useNews(),period=desk.period.id,unseen=news?.period===period?news.finals:[],kept=useStay(unseen,row=>row.userid).length,newest=unseen[0]?.at??'';
+ useEffect(()=>{if(newest)void markSeen('final',{[period]:newest});},[newest,period]);
+ useEffect(()=>{onSeen(kept);return()=>onSeen(0);},[kept,onSeen]);
  return <><section className="air-pcard rv-end"><header className={waiting?'':'is-ok'}>{waiting?<Clock size={20} strokeWidth={1.75} aria-hidden="true"/>:<CircleCheck size={20} strokeWidth={1.75} aria-hidden="true"/>}
-    <div><h3>{published?'结果已公布':!people.length?'结果已锁定，可以公布':waiting?(sure.length?`还等${names(left)}确定`:'等待终审确定'):'终审已确定，可以公布'}</h3>
+    <div><h3>{published?'结果已公布':!people.length?'结果已锁定，可以公布':waiting?(sure.length?`还等${names(left)}确定`:'等待终审确定'):'终审已确定，可以公布'}{kept>0&&<NewsTag count={kept}/>}</h3>
      <p>{people.length>0&&<span className="rv-sig" title={RULES[desk.final_rule][1]}>当前规则：{RULES[desk.final_rule][0]}</span>}<span>{published?<>{shortTime(desk.period.published_at)} 公布</>:people.length?<>{desk.locked_by} · {shortTime(desk.final_sent_at)} 送审</>:<>{desk.locked_by} · {shortTime(desk.period.locked_at)} 锁定，没有送审</>}</span></p></div>
     {admin&&!published&&<div className="rv-end__act"><button type="button" className="secondary-button" onClick={()=>setAsk(true)}><LockOpen size={16} strokeWidth={1.75} aria-hidden="true"/>解锁修改</button>{!waiting&&<button type="button" className="primary-button" onClick={onPublish}>去公布</button>}</div>}</header>
    {people.length>0&&<div className={'rv-end__body'+(sure.length?'':' is-wait')}><div><h4>审核人<small>{sure.length}/{people.length} 已确定</small></h4>

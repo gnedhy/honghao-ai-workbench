@@ -653,3 +653,14 @@ html[data-input-modality=keyboard] .rv-slide:has(input:focus-visible) .rv-slide_
 @container (max-width: 380px) { .rv-item .rv-foot { gap: var(--space-1); padding-inline: var(--space-2); } }
 .rv-order { display: inline-flex; align-items: center; gap: var(--space-1); }
 .rv-sort { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* 送审标签上的角标压在右上角，不挤标签 */
+.rv-tabnews > .news-badge { --news-ring: rgb(var(--c-background)); position: absolute; z-index: 1; top: -9px; right: -8px; } /* ds-allow: 角标压在标签外侧，位置是定稿数值 */
+.rv-end h3:has(> .news-tag) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+/* 手机上回复那一行占满整行，标签留在名称右边 */
+@container (max-width: 560px) {
+  .rv-row:has(.news-line) > .rv-row__main { grid-area: 1 / 2 / auto / 4; }
+  .rv-row:has(.news-line) > .rv-row__tier { grid-area: 1 / 3; align-self: start; }
+  .rv-row:has(.news-line) > .rv-row__main > :is(strong, small) { padding-right: 104px; }
+  .rv-row:has(.news-line) > .rv-row__score { grid-area: 1 / 1; }
+  .rv-row:has(.news-line) > svg { grid-area: 1 / 4; }
+}

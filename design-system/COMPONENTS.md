@@ -59,6 +59,7 @@
   - 中性说明（提示、帮助） → `info`；AI 生成 / AI 在工作 → `ai`
   - 提示条（整条横幅）用浅底 + 浅边：`*-container` 底、`*-border` 边、`on-*-container` 字，前置 16px 状态图标。
   - 本项目任务有 9 种状态：迁移时先列出「状态 → 类别」对照表交用户确认，再改；状态文案与含义不变。
+- **新消息角标**：红色只表示有新消息。`news` 底、`on-news` 字，数字 600；20px 高，一位数正圆，两位数起为胶囊（左右 6px），超过 99 显示 99+；首页卡片用 24px。压在卡片或标签边上时外圈 2px 底色。侧栏平时是 6px 点，在名字后 8px 处垂直居中，悬停或键盘聚焦时放大成数字。行内标签「N 人新回复」用 `news-container` 底、`on-news-container` 字、`news` 圆点。出错仍用 `error`，两者不混用。
 - **带图标**：前置 `icon-xs`（14px）图标代替状态点，如「3 个附件」。
 - **numeric**：`surface-container` 底、`on-surface-variant` 字、`tabular-nums`，带量词（「4 个任务」「2 项」）。
 - **dot**：8px `error` 红点，叠在图标按钮右上角，必须配 `role="status"` 与 `aria-label`。

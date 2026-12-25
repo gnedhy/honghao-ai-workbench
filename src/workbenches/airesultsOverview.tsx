@@ -1,12 +1,14 @@
 // 由设计预览 previews/ai-results/main.tsx 迁入；数据来自 airesultsData 的 useAir()。
 import {Fragment,useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {Pause,Play,Presentation,ClipboardCheck,Megaphone,ArrowRight,CalendarDays,ChevronLeft,Clock,ChevronRight,ClipboardList,FileText,FileUp,Inbox,Library,PenLine,Settings,Trophy,Upload,Users,ChevronDown} from 'lucide-react';
+import {Pause,Play,Presentation,ClipboardCheck,Megaphone,ArrowRight,CalendarDays,ChevronLeft,Clock,ChevronRight,ClipboardList,MessageSquareReply,FileText,FileUp,Inbox,Library,PenLine,Settings,Trophy,Upload,Users,ChevronDown} from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {UserAvatar} from '../components/UserAvatar';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {EmptyState} from '../components/WorkbenchLayout';
+import {NewsBadge} from '../components/NewsBadge';
+import {useNews,useShown} from '../workbenchNews';
 import './airesults.css';
 import {Case,Page,Role,Stage,STAGE_META,casesOf,Tier,mainForm} from './airesultsCommon';
 import {ICON_BY_NAME} from './airesultsPlaybook';
@@ -601,6 +603,9 @@ export function WorkbenchHome({role,stage,onGo}:{role:Role;stage:Stage;onGo:(p:P
  const open=isOpen(period);
  const meta=STAGE_META[stage];
  const reviewer=role!=='员工';
+ // 没看过的回复和新确定的审核人；数字和侧栏「成果评审」一致，下面列最近两条
+ const news=useNews(),fresh=reviewer&&news?[...news.replies.map(row=>({key:row.id,name:row.name,at:row.at})),...news.finals.map(row=>({key:row.userid,name:row.name+'确定了名单',at:row.at}))].sort((a,b)=>b.at.localeCompare(a.at)):[];
+ useShown('replies',fresh.length>0);useShown('finals',fresh.length>0);
  // 案例库：只算已公布期次的成果。三段互不重叠：获奖、未获奖但被推荐、其余入库
  const lib=ov.library, recOnly=air.cases.filter(c=>c.rec&&!c.tier).length;
  const segs:[string,number][]=[['获奖',lib.awarded],['推荐',recOnly],['入库',Math.max(0,lib.total-lib.awarded-recOnly)]];
@@ -646,7 +651,13 @@ export function WorkbenchHome({role,stage,onGo}:{role:Role;stage:Stage;onGo:(p:P
      <span className="air-segbar__legend">{segs.map(([l,v],i)=><span key={l}><i className={`is-${i+1}`}/>{l} <b className="num">{v}</b></span>)}</span>
      <span className="air-tile__foot">{lib.latest_period?<>最新 {latestPeriod?.label??`${Number(lib.latest_period.slice(5))} 月期`} · 新增 <span className="num">{lib.latest_added}</span> 项</>:'结果公布后入库'}<ChevronRight size={14} strokeWidth={1.75}/></span>
     </button>
-    {reviewer?<button type="button" className="air-tile air-tile--glass" onClick={()=>onGo(stage==='评审中'&&period?'review':'manage')}>
+    {fresh.length>0?<div className="air-tile air-tile--glass air-tile--news">
+     <NewsBadge count={fresh.length} size="lg" ring/>
+     <span className="air-tile__label"><ClipboardCheck size={14} strokeWidth={1.75}/>成果评审</span>
+     <strong>有新回复</strong>
+     <ul className="air-newest">{fresh.slice(0,2).map(row=><li key={row.key}><MessageSquareReply size={14} strokeWidth={1.75} aria-hidden="true"/><span title={row.name}>{row.name}</span><time>{shortTime(row.at)}</time></li>)}</ul>
+     <div className="air-tile__acts"><button type="button" className="primary-button" onClick={()=>onGo('review')}>查看回复</button><button type="button" className="secondary-button" onClick={()=>onGo('review')}>评审 <span className="num">{news!.total}</span> 项</button></div>
+    </div>:reviewer?<button type="button" className="air-tile air-tile--glass" onClick={()=>onGo(stage==='评审中'&&period?'review':'manage')}>
      <span className="air-tile__label">{stage==='评审中'&&period?<><ClipboardCheck size={14} strokeWidth={1.75}/>成果评审</>:<><ClipboardList size={14} strokeWidth={1.75}/>提报管理</>}</span>
      <strong><span className="num air-tile__big">{n}</span> {stage==='评审中'&&period?'项待评审':'项已提交'}</strong>
      <div className="air-doc"><span className="air-doc__icon"><FileText size={16} strokeWidth={1.75}/></span>{newest?<span><strong>{newest.name}</strong><small>最新 · {newest.department||newest.owner_name} · <span className="num">{shortTime(newest.submitted_at,false)}</span></small></span>

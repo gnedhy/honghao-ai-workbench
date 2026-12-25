@@ -18,6 +18,10 @@
   --c-on-error: 255 255 255; /* #FFFFFF */
   --c-error-container: 254 242 242; /* #FEF2F2 */
   --c-on-error-container: 153 27 27; /* #991B1B */
+  --c-news: 219 69 69; /* #DB4545 */
+  --c-on-news: 255 255 255; /* #FFFFFF */
+  --c-news-container: 252 239 239; /* #FCEFEF */
+  --c-on-news-container: 163 45 45; /* #A32D2D */
   --c-error-border: 254 202 202; /* #FECACA */
   --c-warning: 180 83 9; /* #B45309 */
   --c-on-warning: 255 255 255; /* #FFFFFF */
@@ -175,6 +179,8 @@
   --c-on-error: 69 10 10; /* #450A0A */
   --c-error-container: 58 20 22; /* #3A1416 */
   --c-on-error-container: 254 202 202; /* #FECACA */
+  --c-news-container: 58 29 29; /* #3A1D1D */
+  --c-on-news-container: 245 181 181; /* #F5B5B5 */
   --c-error-border: 127 29 29; /* #7F1D1D */
   --c-warning: 251 146 60; /* #FB923C */
   --c-on-warning: 67 20 7; /* #431407 */
