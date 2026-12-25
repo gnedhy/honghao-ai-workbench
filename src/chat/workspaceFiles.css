@@ -174,7 +174,7 @@ dialog:is(.workspace-file-dialog,.file-reader,.draft-editor)[class][open]:not([d
 .execution-questions[data-several] footer {flex-wrap:wrap;}
 .execution-questions[data-several] .execution-questions__remember {flex:1 1 200px;padding:0;}
 .execution-questions p {margin:var(--space-2);font:var(--type-label-sm);}
-.execution-question-reminder {align-self:flex-start;margin-top:var(--space-2);padding:var(--space-1) var(--space-2_5);border:0;border-radius:var(--radius-full);background:rgb(var(--c-primary-tint));color:rgb(var(--c-on-primary-tint));font:inherit;font:var(--type-label-sm);}
+.execution-question-reminder {align-self:flex-start;margin-top:var(--space-2);padding:var(--space-1) var(--space-2_5);border:0;border-radius:var(--radius-full);background:rgb(var(--c-primary-tint));color:rgb(var(--c-on-primary-tint));font:var(--type-label-sm);}
 @media(max-width:560px),(pointer:coarse) {
 .execution-questions__close,.execution-questions__send,.execution-questions footer input[type=text] {min-height:var(--control-md);}
 .execution-questions__close {min-width:var(--control-md);}}

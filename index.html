@@ -3,9 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#eef3f7" />
+    <meta name="theme-color" content="#eef3f7" data-dark="#19191c" />
     <link rel="icon" type="image/svg+xml" href="/design-system/assets/ai-xiaozu-mark.svg?no-inline" />
     <title>AI小组</title>
+    <!-- 外观（浅色／深色）要在画面出来前切好；规则与 src/colorMode.ts 一致，只认这台设备上的选择，默认浅色 -->
+    <script>
+      try {
+        var mode = localStorage.getItem("honghao-color-mode");
+        if (mode === "dark" || mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("dark");
+      } catch (error) { /* 读不到时用浅色 */ }
+    </script>
     <!-- 样式和脚本下载完之前先显示这一段，所以写在页面里，不引用样式文件。颜色与 tokens.css 一致 -->
     <style>
       body { margin: 0; }
@@ -14,6 +21,10 @@
       .boot p { margin: 0; }
       .boot button { min-height: 44px; margin-top: 16px; padding: 0 20px; border: 1px solid #cfd0d6; border-radius: 8px; background: #fff; color: #09090b; font: inherit; font-weight: 500; cursor: pointer; }
       .boot [hidden] { display: none; }
+      .dark { color-scheme: dark; }
+      .dark .boot { background: #0b0b0c; color: #adadb6; }
+      .dark .boot > span { border-color: #4a4a52; border-top-color: #f4f4f5; }
+      .dark .boot button { border-color: #4c4c55; background: #2f2f34; color: #f4f4f5; }
       .boot[data-failed] > span { display: none; }
       @keyframes boot-spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { .boot > span { animation: none; } }

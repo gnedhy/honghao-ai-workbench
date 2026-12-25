@@ -24,7 +24,7 @@ const CLOSING: Partial<Record<SettingId, string>> = {
   workbench: `服务重启后，所有人都用不了。${workbenchSettings.map(item => item.label).join("、")}会一起停用，各工作台的开关保留。${KEPT}`,
 };
 
-/** 功能开关：只有系统管理员能看到。保存后写入待生效设置，服务重启才真正开关。 */
+/** 功能模块：只有系统管理员能看到。保存后写入待生效设置，服务重启才真正开关。 */
 export default function FeatureSettings({ settings, onModeChange, onNotice }: {
   settings: AdminModuleSettings;
   onModeChange: (id: SettingId, mode: ModuleMode, confirmed?: boolean) => Promise<void>;
@@ -111,7 +111,7 @@ export default function FeatureSettings({ settings, onModeChange, onNotice }: {
   const child = (id: SettingId, art: ReactNode) => <div className="feature-child" data-off={dim(id)} key={id}>{art}
     <div className="feature-card__bar"><div><strong>{LABELS[id]}</strong>{status(id) && <p className="feature-status">{status(id)}</p>}</div>{toggleOf(id)}</div></div>;
 
-  const pages = [{ id: "modules", label: "功能" }, { id: "workbenches", label: `工作台 ${workbenchSettings.length}` }] as const;
+  const pages = [{ id: "modules", label: "功能" }, { id: "workbenches", label: "工作台" }] as const;
   const moveTab = (event: KeyboardEvent) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -120,11 +120,11 @@ export default function FeatureSettings({ settings, onModeChange, onNotice }: {
     tabs.current?.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
   };
 
-  return <section className="settings-page feature-settings" aria-label="功能开关">
-    <h2>功能开关</h2>
+  return <section className="settings-page feature-settings" aria-label="功能模块">
+    <h2>功能模块</h2>
     <p className="feature-settings__note">影响所有人，服务重启后生效。{waiting > 0 && <span role="status">{waiting} 项设置待重启生效</span>}</p>
     <div className="feature-tabs">
-      <div role="tablist" aria-label="功能开关分类" ref={tabs} onKeyDown={moveTab}>{pages.map(page => <button key={page.id} type="button" role="tab" id={`${panel}-${page.id}`} aria-selected={tab === page.id} aria-controls={panel} tabIndex={tab === page.id ? 0 : -1} onClick={() => setTab(page.id)}>{page.label}</button>)}</div>
+      <div role="tablist" aria-label="功能模块分类" ref={tabs} onKeyDown={moveTab}>{pages.map(page => <button key={page.id} type="button" role="tab" id={`${panel}-${page.id}`} aria-selected={tab === page.id} aria-controls={panel} tabIndex={tab === page.id ? 0 : -1} onClick={() => setTab(page.id)}>{page.label}</button>)}</div>
       {tab === "workbenches" && settingOf("workbench") && <div className="feature-tabs__master"><span className="feature-status">{status("workbench")}</span><strong>工作台总开关</strong>{toggleOf("workbench")}</div>}
     </div>
     <div className="settings-page__scroll fading-scrollbar" role="tabpanel" id={panel} aria-labelledby={`${panel}-${tab}`} tabIndex={0}>

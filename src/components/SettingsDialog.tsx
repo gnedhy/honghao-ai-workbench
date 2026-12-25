@@ -1,3 +1,4 @@
+import { setColorMode, useColorMode, type ColorMode } from "../colorMode";
 import {useStaticJson} from '../useStaticJson';
 import { BrandIcon } from "./ModelBrand";
 import { BrandMark } from "./BrandMark";
@@ -367,7 +368,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
       ...(conversationManagement ? [{ id: "conversations" as const, label: "已归档会话", icon: Archive }] : []),
     ] },
     ...(isAdmin ? [{ label: "管理", items: [
-      { id: "features" as const, label: "功能开关", icon: ToggleRight },
+      { id: "features" as const, label: "功能模块", icon: ToggleRight },
       { id: "ai-config" as const, label: "AI 配置", icon: Server },
       { id: "accounts" as const, label: "用户管理", icon: CircleUserRound },
       { id: "audit" as const, label: "审计日志", icon: ClipboardList },
@@ -408,7 +409,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}
             {tab === "general" && <section className="settings-general">
               <h2>常规设置</h2>
-              <div className="settings-card"><FontSizeSetting value={uiFontSize} onChange={onUiFontSizeChange} /></div>
+              <div className="settings-card"><AppearanceSetting /><FontSizeSetting value={uiFontSize} onChange={onUiFontSizeChange} /></div>
               <div className="settings-card">{moduleRegistryState === "loading" && currentUser.ai_enabled ? <WorkbenchLoading local title="正在读取个性化设置…"/>
                 : personalizationNotice ? <div className="settings-row"><div><strong>个人记忆和个人指令</strong><p>{personalizationNotice}</p></div></div>
                 : <PersonalizationSettingsPanel key={currentUser.id} ownerId={currentUser.id} onBusy={personalBusy}/>}</div>
@@ -417,7 +418,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
             {tab === 'conversations' && (conversationManagement?<Suspense fallback={<WorkbenchLoading local title="正在读取会话…"/>}><ConversationManagement {...conversationManagement} ownerId={currentUser.id} onBusy={personalBusy}/></Suspense>:<PageState>会话模块当前不可用。</PageState>)}
             {(tab === "features" || tab === "accounts" || tab === "audit") && loadState === "loading" && <WorkbenchLoading local title="正在读取管理数据…" />}
             {(tab === "features" || tab === "accounts" || tab === "audit") && loadState === "error" && <PageState error className="settings-state is-error">管理数据暂时无法读取，请稍后重试。</PageState>}
-            {tab === "features" && loadState === "ready" && adminModuleSettings && <Suspense fallback={<WorkbenchLoading local title="正在读取功能开关…"/>}><FeatureSettings settings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice}/></Suspense>}
+            {tab === "features" && loadState === "ready" && adminModuleSettings && <Suspense fallback={<WorkbenchLoading local title="正在读取功能模块…"/>}><FeatureSettings settings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice}/></Suspense>}
             {tab === "accounts" && loadState === "ready" && <section className="admin-settings-section">
               {directory?.configured && !newUserOpen ? <DirectoryBar status={directory} sync={syncDirectory} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onNotice={showNotice} onSynced={async () => { try { await refreshOrganization(); } catch { showNotice("通讯录已同步，列表刷新失败，请重新打开设置"); } }} /> : <><div className="admin-section-heading"><div><h2>用户管理</h2><p>{managed ? "人员和部门来自企业微信通讯录，在这里管理账号的访问与操作权限。" : "在一个入口管理账号资料、工作台访问与操作权限。"}</p></div><button className="secondary-button" type="button" disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setNewUserOpen(true); })}><Plus size={14} />{managed ? "新建本地账号" : "新建账号"}</button></div>
               {directory && !newUserOpen && <DirectoryBar status={directory} sync={syncDirectory} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onNotice={showNotice} onSynced={async () => { try { await refreshOrganization(); } catch { showNotice("通讯录已同步，列表刷新失败，请重新打开设置"); } }} />}</>}
@@ -728,6 +729,31 @@ function FontSizeSetting({ value, onChange }: { value: UiFontSize; onChange: (si
     <div className="ui-font-control"><span aria-hidden="true">A</span>
       <span className="ui-font-slider" style={{ "--ui-font-step": (value - 1) / 4 } as CSSProperties}><input className="ui-font-range" type="range" min="1" max="5" step="1" value={value} aria-labelledby="ui-font-size-title" aria-valuetext={selected.label} onChange={event => onChange(Number(event.currentTarget.value) as UiFontSize)}/></span>
       <span aria-hidden="true">A</span></div>
+  </div>;
+}
+
+const COLOR_MODES: { id: ColorMode; label: string }[] = [{ id: "light", label: "浅色" }, { id: "dark", label: "深色" }, { id: "system", label: "跟随系统" }];
+
+/** 小画面画的是工作台缩略，不随当前外观变，所以颜色写死。依次为底、侧栏、深条、浅条、线 */
+const LOOKS = {
+  light: ["var(--look-base, #F4F4F5)", "var(--look-side, #E7E7EA)", "#C6C6CC", "#DADADE", "#DEDEE2"], // ds-allow: 外观预览的固定颜色
+  dark: ["#19191C", "#141416", "#66666F", "#38383E", "#34343A"], // ds-allow: 外观预览的固定颜色
+};
+const BRAND = "rgb(var(--c-primary))";
+
+function LookPicture({ look: [base, side, strong, soft, line] }: { look: string[] }) {
+  return <><rect width="224" height="112" fill={base}/><rect width="54" height="112" fill={side}/><rect x="53" width="1" height="112" fill={line}/><rect x="10" y="12" width="11" height="11" rx="3" fill={BRAND}/>
+    {[32, 24, 29, 20].map((width, index) => <rect key={index} x="10" y={34 + index * 12} width={width} height="4" rx="2" fill={index ? soft : strong}/>)}
+    <rect x="158.5" y="14.5" width="51" height="12" rx="4.5" fill={side} stroke={line}/><rect x="68" y="42" width="98" height="4" rx="2" fill={strong}/><rect x="68" y="53" width="78" height="4" rx="2" fill={soft}/>
+    <rect x="68.5" y="80.5" width="141" height="17" rx="5.5" fill="none" stroke={soft}/><rect x="76" y="87.5" width="38" height="3" rx="1.5" fill={soft}/><rect x="195" y="84" width="10" height="10" rx="3" fill={strong}/></>;
+}
+
+function AppearanceSetting() {
+  const mode = useColorMode();
+  const light = <LookPicture look={LOOKS.light}/>, dark = <LookPicture look={LOOKS.dark}/>;
+  return <div className="ui-look"><strong id="ui-look-title">外观</strong>
+    <div role="group" aria-labelledby="ui-look-title">{COLOR_MODES.map(({ id, label }) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => setColorMode(id)}>
+      <svg viewBox="0 0 224 112" aria-hidden="true">{id !== "dark" && light}{id === "dark" ? dark : id === "system" && <g style={{ clipPath: "inset(0 0 0 50%)" }}>{dark}</g>}</svg>{label}</button>)}</div>
   </div>;
 }
 

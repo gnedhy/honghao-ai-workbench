@@ -244,7 +244,7 @@ textarea.rv-field { display: block; resize: none; field-sizing: content; }
 .rv-icons section button:hover { background: rgb(var(--c-surface-container)); }
 .rv-icons__auto { justify-self: start; height: var(--control-sm); padding: 0 var(--space-2_5); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); font: var(--type-label-md); cursor: pointer; }
 .rv-icons button[aria-pressed=true] { border-color: rgb(var(--c-primary)); background: rgb(var(--c-primary-tint)); }
-.rv-more { display: inline-flex; align-items: center; justify-self: start; gap: var(--space-1); height: var(--control-sm); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-default); background: none; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-md); cursor: pointer; }
+.rv-more { justify-self: start; height: var(--control-sm); border-radius: var(--radius-default); font: var(--type-label-md); }
 .rv-more:hover { background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface)); }
 /* 流程步骤：编辑时全部摊开，不翻页 */
 .rv-pipe > div { position: relative; display: grid; align-content: start; justify-items: center; gap: var(--space-0_5); padding: var(--space-3) var(--space-1) var(--space-2_5); border: 1px solid rgb(var(--c-outline-variant) / .8); background: rgb(var(--c-surface-container-low) / .6); text-align: center; }
@@ -303,7 +303,7 @@ textarea.rv-field { display: block; resize: none; field-sizing: content; }
 /* 获奖封面、分享卡弹窗：按概览页上的真实比例显示 */
 .rv-cover { box-sizing: border-box; width: min(686px, calc(100vw - var(--space-6))); max-height: calc(100dvh - var(--space-6)); margin: auto; padding: var(--space-5); border: 0; border-radius: var(--radius-lg); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); color: rgb(var(--c-on-surface)); overflow: auto; }
 .rv-cover[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-.rv-cover::backdrop { background: rgb(var(--c-on-surface) / .4); }
+.rv-cover::backdrop { background: var(--scrim-photo, rgb(var(--c-on-surface) / .4)); }
 .rv-cover > header { display: flex; align-items: flex-start; justify-content: space-between; }
 .rv-cover h2 { margin: 0; font: var(--type-title-lg); }
 .rv-cover header small, .rv-cover__hint { margin: 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }

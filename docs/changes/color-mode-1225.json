@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "常规设置新增「外观」：浅色、深色、跟随系统，默认浅色，只在当前设备生效；深色改为中性深灰；修好深色下的遮罩、登录页文字、分段选中和提示气泡，清掉没用的旧样式。「功能开关」改名「功能模块」，设置窗口的标题字重和开关改轻。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "src/chat/ImagePreview.css",
+    "src/chat/ReplyVisual.css",
+    "src/chat/WorkInspector.css",
+    "src/chat/visualParts.tsx",
+    "src/chat/workspaceFiles.css",
+    "src/colorMode.ts",
+    "src/components/DrawerPanel.css",
+    "src/components/FeatureSettings.css",
+    "src/components/FeatureSettings.tsx",
+    "src/components/FeedbackDialog.css",
+    "src/components/SettingsDialog.tsx",
+    "src/components/WorkbenchSurface.module.css",
+    "src/main.tsx",
+    "src/personalization/Personalization.css",
+    "src/screens/AutomationScreen.css",
+    "src/styles.css",
+    "src/workbenches/airesults.css",
+    "src/workbenches/airesultsOverview.tsx",
+    "src/workbenches/airesultsReview.css"
+  ],
+  "consumers": [
+    "src/main.tsx",
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不变，所有账号都能选。",
+  "data": "不改数据。选择存在浏览器本地（honghao-color-mode），不上传。",
+  "lifecycle": "打开页面时先切好颜色再显示；同一浏览器的其他页面一起变；选跟随系统时随系统深浅变化。",
+  "exits": "不新增入口或出口，关闭设置行为不变。",
+  "compatibility": "没选过的人仍是浅色。读不到本地存储时用浅色。",
+  "recovery": "回退前端静态资源即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-color-mode-stays-on-this-device-and-follows-system",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
