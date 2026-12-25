@@ -25,37 +25,24 @@ export function noticeFor(items: AccessItem[], marks: Record<string, AccessMark>
   };
 }
 
-const EXAMPLE = { long: "语气亲切一点，写短一些", short: "语气亲切一点" };
-
-/** 「AI 修改」点开后原位变成的输入框：灰色示例占位，电脑上空着时 Tab／→ 直接填入，手机上最右侧「用这句」。 */
-function AiAsk({ busy, onSend, onStop, onClose }: { busy: boolean; onSend: (ask: string) => Promise<boolean>; onStop: () => void; onClose: () => void }) {
+/** 「AI 修改」点开后原位变成的输入框：空着直接发就是按标题改正文，写了要求就按要求改。 */
+function AiAsk({ busy, disabled, onSend, onStop, onClose }: { busy: boolean; disabled: boolean; onSend: (ask: string) => Promise<boolean>; onStop: () => void; onClose: () => void }) {
   const phone = useSheetMode();
   const [text, setText] = useState("");
-  const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!phone) input.current?.focus(); }, [phone]);
-  const example = phone ? EXAMPLE.short : EXAMPLE.long;
-  const send = async () => { const ask = text.trim(); if (ask && !busy && await onSend(ask)) setText(""); };
-  // 手机上框空着、没在输入时显示「用这句」，点进去自己写时换回发送按钮
-  const suggest = phone && !busy && !text && !focused;
+  const send = async () => { if (!busy && !disabled && await onSend(text.trim())) setText(""); };
   return <div className="access-ai-ask" data-busy={busy || undefined}>
     <span className={"workbench-ai-orb" + (busy ? " is-busy" : "")} aria-hidden="true" />
-    <input ref={input} aria-label="让 AI 怎么改通知" placeholder={busy ? "正在改…" : "例如：" + example} value={text} readOnly={busy} maxLength={500}
-      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    <input ref={input} aria-label="让 AI 怎么改通知" placeholder={busy ? "正在改…" : "按标题改正文，也可以写要求"} value={text} readOnly={busy} maxLength={500}
       onChange={event => setText(event.target.value)}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
-        if (!phone && !text && (event.key === "Tab" && !event.shiftKey || event.key === "ArrowRight")) { event.preventDefault(); setText(example); return; }
         if (event.key === "Enter") { event.preventDefault(); void send(); }
         if (event.key === "Escape" && !text && !busy) { event.preventDefault(); event.stopPropagation(); onClose(); }
       }} />
-    <span className="access-ai-ask__end">
-      {phone && <button type="button" className="secondary-button access-ai-ask__use" data-shown={suggest || undefined} tabIndex={suggest ? 0 : -1} aria-hidden={!suggest} onClick={() => setText(example)}>用这句</button>}
-      <span className="access-ai-ask__send" data-shown={!suggest || undefined}>
-        {busy ? <button type="button" className="round-action primary-button composer__submit" aria-label="停止修改" onClick={onStop}><Square size={16} strokeWidth={1.75} fill="currentColor" aria-hidden="true" /></button>
-          : <button type="button" className="round-action primary-button composer__submit" aria-label="让 AI 修改" tabIndex={suggest ? -1 : 0} disabled={!text.trim()} onClick={() => void send()}><ArrowUp size={18} strokeWidth={2} aria-hidden="true" /></button>}
-      </span>
-    </span>
+    {busy ? <button type="button" className="round-action primary-button composer__submit" aria-label="停止修改" onClick={onStop}><Square size={16} strokeWidth={1.75} fill="currentColor" aria-hidden="true" /></button>
+      : <button type="button" className="round-action primary-button composer__submit" aria-label="让 AI 修改" disabled={disabled} onClick={() => void send()}><ArrowUp size={18} strokeWidth={2} aria-hidden="true" /></button>}
   </div>;
 }
 
@@ -71,7 +58,7 @@ export function AccessConfirmDialog({ user, department, items, marks, selfBound,
   selfBound: boolean;
   /** 只发给当前管理员自己。 */
   onTest: (notice: AccessNoticeText) => Promise<void>;
-  /** 按要求改写，只返回改完的样子。 */
+  /** 以标题为准改写，要求可以为空；只返回改完的样子。 */
   onRevise: (notice: AccessNoticeText, ask: string, signal: AbortSignal) => Promise<AccessNoticeText>;
   onCancel: () => void;
   /** 返回 true 时关闭弹窗；失败时留在弹窗里。 */
@@ -86,7 +73,7 @@ export function AccessConfirmDialog({ user, department, items, marks, selfBound,
   const [draft, setDraft] = useState<AccessNoticeText | null>(null);
   const [asking, setAsking] = useState(false);
   const [thinking, setThinking] = useState(false);
-  const [aiNote, setAiNote] = useState("");
+  const [aiError, setAiError] = useState("");
   const [testing, setTesting] = useState(false);
   const stopper = useRef<AbortController | null>(null);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -117,17 +104,17 @@ export function AccessConfirmDialog({ user, department, items, marks, selfBound,
   useEffect(() => { if (editing) titleInput.current?.focus({ preventScroll: true }); }, [editing]);
 
   const close = () => { if (!saving) { stopper.current?.abort(); exit.close(); } };
-  const stopEditing = () => { stopper.current?.abort(); setDraft(null); setAsking(false); setAiNote(""); };
+  const stopEditing = () => { stopper.current?.abort(); setDraft(null); setAsking(false); setAiError(""); };
   const revise = async (ask: string) => {
     if (!draft) return false;
     const stop = new AbortController(); stopper.current = stop;
-    setThinking(true); setAiNote("");
+    setThinking(true); setAiError("");
     try {
       const next = await onRevise(draft, ask, stop.signal);
-      setDraft(next); setAiNote("AI 已改好，可以接着说怎么改");
+      setDraft(next);
       return true;
     } catch (error) {
-      if (!stop.signal.aborted) setAiNote(error instanceof Error ? error.message : "AI 修改失败，请重试");
+      if (!stop.signal.aborted) setAiError(error instanceof Error ? error.message : "AI 修改失败，请重试");
       return false;
     } finally { setThinking(false); }
   };
@@ -173,9 +160,9 @@ export function AccessConfirmDialog({ user, department, items, marks, selfBound,
               <input ref={titleInput} aria-label="通知标题" value={draft.title} maxLength={128} readOnly={thinking} onChange={event => setDraft({ ...draft, title: event.target.value })} />
               <textarea aria-label="通知正文" rows={5} value={draft.text} maxLength={512} readOnly={thinking} onChange={event => setDraft({ ...draft, text: event.target.value })} />
               <div className="access-notice__ai">{asking
-                ? <AiAsk busy={thinking} onSend={revise} onStop={() => stopper.current?.abort()} onClose={() => { setAsking(false); setAiNote(""); }} />
+                ? <AiAsk busy={thinking} disabled={!draft.title.trim() || !draft.text.trim()} onSend={revise} onStop={() => stopper.current?.abort()} onClose={() => { setAsking(false); setAiError(""); }} />
                 : <button type="button" className="secondary-button access-notice__ai-open" onClick={() => setAsking(true)}><span className="workbench-ai-orb access-notice__orb" aria-hidden="true" />AI 修改</button>}
-                {aiNote && <small className="access-notice__note" role="status">{aiNote}</small>}
+                {aiError && <small className="access-notice__note" role="status">{aiError}</small>}
               </div>
             </div> : <div className="access-notice__preview"><strong>{notice.title}</strong><p>{notice.text}</p></div>}
           </section>

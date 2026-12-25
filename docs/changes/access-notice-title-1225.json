@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "「确认权限」弹窗里让 AI 改通知时以标题为准改正文，不写要求也能改，要求写明改标题才改标题；输入框加高并留出空隙，改好后不再显示提示。用户管理的连接器权限去掉卡片，按 MCP、CLI 分类标题一行一个服务。",
+  "modules": [
+    "chat",
+    "mcp"
+  ],
+  "files": [
+    "api/access_notice.py",
+    "src/components/AccessConfirmDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "api/main.py"
+  ],
+  "permissions": "不变。改写接口仍只限系统管理员；连接器总开关和 CRM、MES 的授权规则、权限标识都不变。",
+  "data": "不变。改写仍只把标题、正文和要求发给已配置的模型服务，不保存。",
+  "lifecycle": "点发送后可以停止；改完清空输入框，结果只进编辑框，点「保存内容」才采用。",
+  "exits": "模型出错时在输入框下面显示原因，原来的标题和正文不变。",
+  "compatibility": "接口字段不变，要求允许为空；旧页面仍可照常写要求。",
+  "recovery": "回退到上一版即可，没有数据迁移。",
+  "verification": {
+    "api": [
+      "tests/test_access_notice.py::test_revise_returns_the_new_text_without_sending",
+      "tests/test_access_notice.py::test_revise_keeps_the_title_unless_asked_to_change_it",
+      "tests/test_access_notice.py::test_access_notice_endpoints",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "access-confirm-previews-changes-and-notice-before-saving",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
