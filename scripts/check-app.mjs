@@ -170,7 +170,13 @@ try{
    await dialog.getByRole('button',{name:'编辑',exact:true}).click();
    const keep=dialog.getByRole('button',{name:'保存内容',exact:true});
    assert.equal(await confirm.isDisabled(),true);assert.equal(await keep.isDisabled(),true);
-   await dialog.getByRole('textbox',{name:'通知标题',exact:true}).fill('W8 改过的标题');await keep.click();
+   await dialog.getByRole('textbox',{name:'通知标题',exact:true}).fill('W8 改过的标题');
+   // 不写要求也能让 AI 改：只发标题和正文，改完不显示提示。
+   const asks=[];await page.route('**/access-notice/revise',async route=>{const body=route.request().postDataJSON();asks.push(body);await route.fulfill({json:{title:body.title,text:'W8 按标题改好的正文'}});});
+   await dialog.getByRole('button',{name:'AI 修改',exact:true}).click();await dialog.getByRole('button',{name:'让 AI 修改',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('.access-notice__edit textarea')?.value==='W8 按标题改好的正文');
+   assert.equal(asks.length,1);assert.equal(asks[0].title,'W8 改过的标题');assert.equal(asks[0].ask,'');
+   assert.equal(await dialog.locator('.access-notice__note').count(),0);await keep.click();
    await dialog.getByText('W8 改过的标题',{exact:true}).waitFor();
    assert.equal(patches(),0);assert.deepEqual(notices,[]);
    await confirm.click();await dialog.waitFor({state:'detached'});

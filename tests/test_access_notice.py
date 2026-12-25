@@ -67,17 +67,24 @@ def test_unbound_unconfigured_undelivered_and_empty_are_refused():
 
 
 def test_revise_returns_the_new_text_without_sending():
-    client, model = FakeClient(), FakeModel({"title": " 权限更新啦 ", "text": "新增：聊天\n有问题找我"})
-    result = AccessNotice(client, model).revise(ADMIN, "你的工作台权限有更新", "新增：聊天", "语气亲切一点")
+    client, model = FakeClient(), FakeModel({"change_title": True, "title": " 权限更新啦 ", "text": "新增：聊天\n有问题找我"})
+    result = AccessNotice(client, model).revise(ADMIN, "你的工作台权限有更新", "新增：聊天", "标题也改，语气亲切一点")
     assert result == {"title": "权限更新啦", "text": "新增：聊天\n有问题找我"}
     assert model.asked[0]["actor"] == "admin" and "语气亲切一点" in model.asked[0]["text"] and "新增：聊天" in model.asked[0]["text"]
     assert client.sent == []
-    with pytest.raises(ValueError):
-        AccessNotice(client, model).revise(ADMIN, "标题", "正文", "  ")
     with pytest.raises(NoticeUnavailable, match="太忙"):
         AccessNotice(client, FakeModel(error=ReviewFailed("模型现在太忙，稍后重试"))).revise(ADMIN, "标题", "正文", "短一点")
     with pytest.raises(NoticeUnavailable, match="没有写完"):
-        AccessNotice(client, FakeModel({"title": "", "text": "x"})).revise(ADMIN, "标题", "正文", "短一点")
+        AccessNotice(client, FakeModel({"change_title": False, "title": "标题", "text": ""})).revise(ADMIN, "标题", "正文", "短一点")
+
+
+def test_revise_keeps_the_title_unless_asked_to_change_it():
+    # 没写要求时，模型就算要改标题也不采用
+    model = FakeModel({"change_title": True, "title": "模型改的标题", "text": "新正文"})
+    assert AccessNotice(None, model).revise(ADMIN, "欢迎使用 AI小组", "新增：聊天", "  ") == {"title": "欢迎使用 AI小组", "text": "新正文"}
+    assert "欢迎使用 AI小组" in model.asked[0]["text"]
+    model = FakeModel({"change_title": False, "title": "模型改的标题", "text": "新正文"})
+    assert AccessNotice(None, model).revise(ADMIN, "欢迎使用 AI小组", "新增：聊天", "短一点")["title"] == "欢迎使用 AI小组"
 
 
 class MessagingWeCom(FakeWeCom):
@@ -99,7 +106,7 @@ def test_access_notice_endpoints(tmp_path, monkeypatch):
     for name, value in {"HONGHAO_WECOM_CORP_ID": "corp", "HONGHAO_WECOM_AGENT_ID": "1000002",
                         "HONGHAO_WECOM_SECRET": "app-secret", "HONGHAO_PUBLIC_URL": "http://testserver"}.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(ModelClient, "ask", lambda self, actor, instructions, content, name, schema: {"title": "改好的标题", "text": "改好的正文"})
+    monkeypatch.setattr(ModelClient, "ask", lambda self, actor, instructions, content, name, schema: {"change_title": True, "title": "改好的标题", "text": "改好的正文"})
     settings = Settings.from_data_dir(tmp_path / "notice")
     with authenticated_client(settings) as client:
         store = IdentityStore(settings.database_url)
@@ -126,8 +133,11 @@ def test_access_notice_endpoints(tmp_path, monkeypatch):
         assert client.post("/api/users/00000000-0000-0000-0000-000000000000/access-notice", json=body).status_code == 404
         assert any(event["action"] == "user.access_notice.sent" for event in client.get("/api/admin/audit-events").json())
 
-        revised = client.post("/api/admin/access-notice/revise", json={**body, "ask": "语气亲切一点"})
+        revised = client.post("/api/admin/access-notice/revise", json={**body, "ask": "标题也改一下"})
         assert revised.status_code == 200 and revised.json() == {"title": "改好的标题", "text": "改好的正文"}
+        # 不写要求也能改，标题不动
+        revised = client.post("/api/admin/access-notice/revise", json={**body, "ask": ""})
+        assert revised.status_code == 200 and revised.json() == {"title": body["title"], "text": "改好的正文"}
         assert len(fake.messages) == 2
         # 发通知不改任何权限
         assert store.get_user(staff["id"])["scope_levels"] == before

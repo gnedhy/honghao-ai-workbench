@@ -667,14 +667,14 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
       {libraryChangeable.length > 0 && <Switch aria-label="资料库使用权" aria-checked={libraryAllOn} onClick={() => { branchProps("library").onOpen(!libraryAllOn); libraryChangeable.forEach(scope => libraryAllOn ? onScopeLevelChange(scope, null) : !scopeLevels[scope] && onScopeLevelChange(scope, 2)); }}/>}</div>}>
       {fileRow}{knowledgeRow}
     </PluginBranch>;
-  // 连接器按类归成卡片：MCP 一张（一行两个服务），CLI 一张；总开关一开全开、一关全关，只开一部分时写开了几项
+  // 连接器按 MCP、CLI 分类，小标题下一行一个服务，没有服务时写在标题右侧；总开关一开全开、一关全关，只开一部分时写开了几项
   const mcpRows = mcpScopes.filter(scope => aiRow(scope));
-  const connectorCards = <div className="connector-cards">
-    <section className="connector-card" aria-label="MCP"><h4>MCP</h4>{mcpRows.length ? <div className="connector-card__grid">{mcpRows.map(scope => aiRow(scope))}</div> : <p className="connector-card__empty">还没有可用的服务</p>}</section>
-    <section className="connector-card" aria-label="CLI"><h4>CLI</h4><p className="connector-card__empty">还没有接入</p></section>
-  </div>;
+  const connectorGroups = <>
+    <div className="access-connector-group" role="group" aria-label="MCP"><h4>MCP{!mcpRows.length && <small>还没有可用的服务</small>}</h4>{mcpRows.map(scope => aiRow(scope))}</div>
+    <div className="access-connector-group" role="group" aria-label="CLI"><h4>CLI<small>还没有接入</small></h4></div>
+  </>;
   const moduleRows = [aiRow('chat'), aiRow('tasks'), libraryRow, aiRow('plugins', <>
-          {aiRow('skills')}{aiRow('mcp', connectorCards, undefined, partOf([...mcpRows]))}
+          {aiRow('skills')}{aiRow('mcp', connectorGroups, undefined, partOf([...mcpRows]))}
         </>, undefined, partOf([...pluginChildren]))].filter(Boolean);
   return <fieldset className="scope-access-editor" data-admin={isSystemAdmin}>
       <legend className="scope-access-help">访问权限</legend>
