@@ -36,16 +36,19 @@ def test_accounts_without_rules_share_the_default(workspace):
     assert (layered['instructions'],layered['personal_instructions'])==('项目规则',DEFAULT_INSTRUCTIONS)
     own=store.update(actor,store.get(actor)['revision'],{'instructions':'个人规则'})
     assert store.snapshot(actor_id=actor,mode='chat')['instructions']=='个人规则'
-    assert store.update(actor,own['revision'],{'instructions':' '})['instructions']==DEFAULT_INSTRUCTIONS
+    # 清空后回到系统默认，并告诉设置页现在用的是默认的一份
+    assert not own['instructions_default']
+    reset=store.update(actor,own['revision'],{'instructions':' '})
+    assert reset['instructions']==DEFAULT_INSTRUCTIONS and reset['instructions_default']
 
 
 def test_rule_api(workspace):
     settings,client,users=workspace
     login(client,'alice');actor=users[0]['id'];store=PersonalizationStore(settings.database_url,settings.data_dir)
     original=client.get('/api/personalization').json()
-    assert original['memory_enabled'] and original['memory_count']==0
+    assert original['memory_enabled'] and original['memory_count']==0 and original['instructions_default']
     saved=client.patch('/api/personalization',json={'revision':original['revision'],'instructions':'个人规则'}).json()
-    assert saved['instructions']=='个人规则'
+    assert saved['instructions']=='个人规则' and not saved['instructions_default']
     assert client.patch('/api/personalization',json={'revision':original['revision'],'instructions':'stale'}).status_code==409
     assert client.patch('/api/personalization',json={'revision':saved['revision'],'memory_enabled':None}).status_code==422
     project=client.post('/api/projects',json={'title':'专用项目'}).json();path=f"/api/projects/{project['id']}/instructions"

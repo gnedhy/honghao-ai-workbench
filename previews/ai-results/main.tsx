@@ -743,8 +743,16 @@ const submissions=[
 const NOV_ROWS=[...cases].sort((a,b)=>a.id-b.id).map(c=>({id:`2026-11-${String(c.id).padStart(3,'0')}`,c,name:c.name,dept:c.dept.replace('宏昊生产部','生产部'),owner:c.owner,form:mainForm(c).key,files:c.pics.length,tier:c.award.startsWith('拟')?c.award.slice(1):''}));
 
 /* ---------- 本期提报分析（征集中） ---------- */
-// 设计示例：其余待跟进原因（正式版由提报内容自动判断）
-const FOLLOW_EXTRA:Record<string,string[]>={'2026-12-001':['缺佐证截图'],'2026-12-002':['仅本人使用'],'2026-12-003':['说明不足 50 字'],'2026-12-005':['仅本人使用']};
+// 设计示例：缺过的几样，true 是已经补上（正式版由提报内容自动判断）
+const FOLLOW_EXTRA:Record<string,Record<string,boolean>>={'2026-12-001':{佐证:false},'2026-12-002':{说明:false,附件:true},'2026-12-003':{附件:false,佐证:false,说明:false},'2026-12-005':{说明:false}};
+const LACK_TEXTS:Record<string,string>={草稿:'草稿未提交',附件:'没传成果文件',佐证:'没传佐证材料',说明:'说明不满 50 字'};
+type Lack=[label:string,ok:boolean];
+const lackText=(list:Lack[])=>list.filter(([,ok])=>!ok).map(([label])=>LACK_TEXTS[label]).join('、');
+function Lacks({list}:{list:Lack[]}){
+ const all=[...list].sort((a,b)=>Number(a[1])-Number(b[1])),more=all.slice(3);
+ return <span className="air-follow__why air-follow__lacks">{all.slice(0,3).map(([label,ok])=><span key={label} className={'air-status'+(ok?' air-status--ok is-filled':'')}>{ok&&<Check size={14} strokeWidth={1.75} aria-hidden="true"/>}{label}</span>)}
+  {more.length>0&&<span className="air-status air-follow__plus" title={(more[0][1]?'已补上：':'还差：')+more.map(([label,ok])=>ok?label:LACK_TEXTS[label]).join('、')}>+{more.length}</span>}</span>;
+}
 function CurrentAnalysis({onFocus}:{onFocus:(id:string)=>void}){
  const ALL_DEPTS=Object.keys(CENTER_OF),CENTERS=[...new Set(Object.values(CENTER_OF))];
  const sub=submissions.filter(r=>r[7]==='已提交');
@@ -754,7 +762,7 @@ function CurrentAnalysis({onFocus}:{onFocus:(id:string)=>void}){
  const rank=(d:string)=>byDept.get(d)?.n?0:byDept.get(d)?.draft?1:2;
  const byForm=LIB_FORMS.map(f=>({f,n:sub.filter(r=>r[4]===f.key).length})).sort((a,b)=>b.n-a.n);
  const [allFollow,setAllFollow]=useState(false);
- const follow=submissions.map(r=>[r,[...(r[7]==='草稿'?['草稿未提交']:[]),...(+r[5]<2?[`附件只有 ${r[5]} 个`]:[]),...(FOLLOW_EXTRA[r[0]]??[])]] as [typeof r,string[]]).filter(([,w])=>w.length);
+ const follow=submissions.map(r=>[r,Object.entries({...(r[7]==='草稿'?{草稿:false,附件:false}:{}),...FOLLOW_EXTRA[r[0]]})] as [typeof r,Lack[]]).filter(([,w])=>w.some(([,ok])=>!ok));
  return <>
   <header className="air-sec air-sec--gap"><h2>本期提报分析</h2><span>2026 年 12 月期 · 第 <span className="num">{DEC_CUM.length}</span> 天 · 已提交 <span className="num">{sub.length}</span> 项</span></header>
   <div className="air-dash__row air-dash__row--2 air-mgr">
@@ -781,7 +789,7 @@ function CurrentAnalysis({onFocus}:{onFocus:(id:string)=>void}){
    <Panel title="待跟进" meta={<span><span className="num">{follow.length}</span> 条</span>}>
     {follow.length===0?<p className="air-muted">本期提报材料齐全。</p>:<><ul className="air-follow">{follow.slice(0,3).map(([r,why],i)=><li key={i}><button type="button" onClick={()=>onFocus(r[0])}>
      <span className="air-follow__main"><strong>{r[1]}</strong><small>{r[2]} · {r[3]} · <span className="num">{r[0]}</span></small></span>
-     <span className="air-follow__why">{why.map(x=><span key={x} className={'air-status'+(x.startsWith('草稿')?'':' air-status--warn')}>{x}</span>)}</span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
+     <Lacks list={why}/><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
     </button></li>)}</ul>
      {follow.length>3&&<button type="button" className="air-mine-card__more air-follow__more" aria-haspopup="dialog" onClick={()=>setAllFollow(true)}>查看全部 <span className="num">{follow.length}</span> 条<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>}</>}
    </Panel>
@@ -791,10 +799,10 @@ function CurrentAnalysis({onFocus}:{onFocus:(id:string)=>void}){
 }
 
 // 待跟进侧栏：按提报人分组，每人一条企业微信提醒（预填，可改）；设计预览里发送只改状态
-type FollowItem=[typeof submissions[number],string[]];
+type FollowItem=[typeof submissions[number],Lack[]];
 function FollowDrawer({follow,onClose,onFocus}:{follow:FollowItem[];onClose:()=>void;onFocus:(id:string)=>void}){
  const people=[...new Map(follow.map(([r])=>[r[3],r[2]])).entries()].map(([owner,dept])=>({owner,dept,items:follow.filter(([r])=>r[3]===owner)}));
- const draftOf=(p:typeof people[number])=>`${p.owner}你好，AI成果共享 12 月期提报 12 月 20 日 23:59 截止。你的提报还需要补充：${p.items.map(([r,w])=>`「${r[1]}」${w.join('、')}`).join('；')}。补充后在「我的提报」里保存即可，谢谢！`;
+ const draftOf=(p:typeof people[number])=>`${p.owner}你好，AI成果共享 12 月期提报 12 月 20 日 23:59 截止。你的提报还需要补充：${p.items.map(([r,w])=>`「${r[1]}」${lackText(w)}`).join('；')}。补充后在「我的提报」里保存即可，谢谢！`;
  const [msgs,setMsgs]=useState<Record<string,string>>(()=>Object.fromEntries(people.map(p=>[p.owner,draftOf(p)])));
  const [sent,setSent]=useState<Record<string,string>>({});
  const [editing,setEditing]=useState<string|null>(null);
@@ -810,7 +818,7 @@ function FollowDrawer({follow,onClose,onFocus}:{follow:FollowItem[];onClose:()=>
      :<button type="button" className="secondary-button air-small" onClick={()=>send([p.owner])}><Send size={14} strokeWidth={1.75}/>发企业微信</button>}</header>
     <ul className="air-follow">{p.items.map(([r,why])=><li key={r[0]}><button type="button" onClick={()=>onFocus(r[0])}>
      <span className="air-follow__main"><strong>{r[1]}</strong><small><span className="num">{r[0]}</span></small></span>
-     <span className="air-follow__why">{why.map(x=><span key={x} className={'air-status'+(x.startsWith('草稿')?'':' air-status--warn')}>{x}</span>)}</span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
+     <Lacks list={why}/><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
     </button></li>)}</ul>
     {!done&&(editing===p.owner
      ?<textarea className="air-followp__msg" rows={4} value={msgs[p.owner]} onChange={e=>setMsgs(v=>({...v,[p.owner]:e.target.value}))} onBlur={()=>setEditing(null)} autoFocus aria-label={`给${p.owner}的提醒内容`}/>
@@ -907,7 +915,7 @@ function QrDialog({onClose}:{onClose:()=>void}){
   <div className="air-qr"><svg viewBox="-2 -2 33 33" role="img" aria-label="二维码示意">{cells.map((on,i)=>on&&<rect key={i} x={i%29} y={Math.floor(i/29)} width="1" height="1"/>)}</svg></div>
   <p className="air-qr__caption"><strong>AI 成果提报</strong>用企业微信扫码 · 长期有效</p>
   <p className="air-muted">二维码固定指向「当前期次」。征集中直接进入提报，截止后显示「本期提报已结束」和下期开放时间。</p>
-  <div className="air-copy"><span className="num">https://ai.gdhonghao.com/…?go=ai-results-submit</span><button type="button" className="secondary-button air-small">复制链接</button></div>
+  <div className="air-copy"><span className="num">https://ai.example.com/…?go=ai-results-submit</span><button type="button" className="secondary-button air-small">复制链接</button></div>
   <FormFooter status={<span className="air-muted">也可导出带期次号的海报</span>}><button type="button" className="secondary-button">下载 PNG</button><button type="button" className="primary-button"><Download size={16} strokeWidth={1.75}/>下载海报</button></FormFooter>
  </div></div>;
 }

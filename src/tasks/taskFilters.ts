@@ -14,7 +14,7 @@ export function matchesTaskFilters(task:TaskItem,statuses:TaskStatus[]):boolean 
   return true;
 }
 
-/** 侧栏「任务面板」的提醒：本人还要处理的任务。自己停止的不算，否则数字会一直挂着；颜色与看板列的圆点同一规则。 */
+/** 侧栏「任务面板」的提醒：本人还要处理的任务。自己停止的不算，否则数字会一直挂着；处理完才减少。 */
 export function taskReminder(tasks:TaskItem[],ownerId:string) {
   const mine=tasks.filter(task=>task.owner_id===ownerId);
   const review=mine.filter(task=>task.status==='review'&&!task.plan_ready).length;
@@ -22,9 +22,8 @@ export function taskReminder(tasks:TaskItem[],ownerId:string) {
   const count=attention+review;
   if(!count)return null;
   return {
-    count:count>99?'99+':String(count),
-    tone:mine.some(task=>['failed','blocked'].includes(task.status))?'error':'warning',
+    count,
     detail:[attention&&`待跟进 ${attention}`,review&&`待验收 ${review}`].filter(Boolean).join(' · '),
   };
 }
-export type TaskReminder=ReturnType<typeof taskReminder>;
+export type TaskReminder={count:number;detail:string}|null;

@@ -1,5 +1,5 @@
 dialog.reply-image-preview[open]{inset:0;margin:auto;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;display:flex;flex-direction:column;background:transparent;opacity:1;transition:opacity var(--motion-enter) var(--ease-out)}
-.reply-image-preview::backdrop{background:rgb(var(--c-on-surface) / .32);backdrop-filter:blur(10px);opacity:1;transition:opacity var(--motion-enter) var(--ease-out)}
+.reply-image-preview::backdrop{background:var(--scrim-photo,rgb(var(--c-on-surface) / .32));backdrop-filter:blur(10px);opacity:1;transition:opacity var(--motion-enter) var(--ease-out)}
 .reply-image-preview img{transform:scale(1);transition:transform var(--motion-enter) var(--ease-out)}
 dialog.reply-image-preview[open][data-closing=true],.reply-image-preview[data-closing=true]::backdrop{opacity:0;transition-duration:var(--motion-exit)}
 .reply-image-preview[data-closing=true] img{transform:scale(.97);transition-duration:var(--motion-exit)}

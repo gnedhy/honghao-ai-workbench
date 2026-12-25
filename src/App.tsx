@@ -14,7 +14,10 @@ import { fetchCurrentUser, fetchLockedModules, fetchModules, fetchServiceHealth,
 import { ContextSidebar } from "./components/ContextSidebar";
 import { SettingsDialog, type UiFontSize } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
-import {FeedbackDialog} from "./components/FeedbackDialog";
+import {retry} from "./chat/retry";
+import {toast} from "./components/Toaster";
+import {newsText} from "./components/newsText";
+import {askNews,pageNewsOf,useNews,useShownNews,useNewsPolling} from "./workbenchNews";
 import { ProfileDialog } from "./components/ProfileDialog";
 import { knowledgeItems } from "./data";
 import {searchRecords,type SearchRecord} from './chat/searchRecords';
@@ -87,6 +90,9 @@ const airesultsEntry = Boolean(airesultsTarget);
 const finalPeriod = airesultsGo === "ai-results-final" ? airesultsQuery.get("period") ?? "" : null;
 // 核实卡片（?go=ai-results-check&id=…）：收到的同事只看这一页，填完就走。
 const checkId = airesultsGo === "ai-results-check" ? airesultsQuery.get("id") ?? "" : null;
+// 点开意见反馈才下载，给首屏让出体积；下载不到时收起，可以再点
+const FeedbackDialog = lazy(() => retry(() => import("./components/FeedbackDialog")).then(module => ({default: module.FeedbackDialog}), () => ({default: FeedbackMissing as unknown as typeof import("./components/FeedbackDialog")["FeedbackDialog"]})));
+function FeedbackMissing({onClose}: {onClose: () => void}) { useEffect(() => { toast("意见反馈没有打开，请刷新页面后重试。", {tone: "error"}); onClose(); }, [onClose]); return null; }
 const ReplyEntry = lazy(() => import("./workbenches/airesultsReply"));
 const FinalEntry = lazy(() => import("./workbenches/airesultsFinal"));
 
@@ -219,6 +225,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       setOpenedWorkbenchId(active[0].id);
     }
   }, [moduleRegistryState, workbenchRegistryState, visibleWorkbenchStatuses, enabledModules.chat, enabledModules.workbench, selectedSection]);
+  useNewsPolling(enabledModules.workbench&&visibleWorkbenchStatuses.some(item=>item.id==='airesults'&&item.mode==='active')&&(currentUser.is_system_admin||(currentUser.scope_levels.airesults??0)>=3)?currentUser.id:null);
   const workbenchViewState = workbenchRegistryState === "error" && visibleWorkbenchStatuses.length ? "ready" : workbenchRegistryState;
   const {feedbackOpen,feedbackDraft,feedbackUnread,openFeedback,closeFeedback,setFeedbackDraft,refreshUnread}=useAppFeedback(currentUser.id);
 
@@ -393,8 +400,11 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
 
   const runtimeEnvironment = serviceConnection.state === "online" ? serviceConnection.health.environment : null;
   const reminder=enabledModules.tasks&&workspace.tasksAvailable?taskReminder(tasks,currentUser.id):null;
+  // 右侧页面正显示着的数字，侧栏不再重复提醒；页面被助手盖住时照常提醒
+  const shownNews=useShownNews(),pageNews=pageNewsOf(useNews(),section==='workbench'&&assistant!=='session'&&assistant!=='full'?shownNews:''),feedbackNews=feedbackOpen&&feedbackUnread?0:feedbackUnread;
+  const newsCount=Object.values(pageNews).flatMap(pages=>Object.values(pages??{})).reduce((total,count)=>total+count,0);
   const screenChrome = {
-    taskReminder: reminder,
+    navNews: [reminder&&`任务面板 ${reminder.detail}`,newsText(newsCount),feedbackNews&&`意见反馈 ${feedbackNews} 条未读`].filter(Boolean).join('，')||undefined,
     contextOpen,
     onOpenNavigation: openNavigation,
     onToggleContext: toggleContext,
@@ -454,6 +464,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     <ModuleAccess.Provider value={enabledModules}><LibraryNav.Provider value={libraryNav}><div className={contextLayoutOpen && !skillsOpen && !fileLibraryOpen ? "app-shell has-context" : "app-shell"}>
       <div style={{display:"contents"}} inert={assistant==='modal'}><Sidebar
         taskReminder={reminder}
+        pageNews={pageNews}
         currentUser={currentUser}
         activeSection={section}
         skillsOpen={skillsOpen} onSkillsOpen={async()=>{if(section!=='chat'&&!await confirmWorkbenchLeave())return;showSection('chat');setSkillsOpen(true);}}
@@ -471,7 +482,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         environment={runtimeEnvironment}
         openedWorkbenchId={section==='workbench'?activeWorkbenchId:null}
         workbenchPages={workbenchPages}
-        onWorkbenchPageChange={changeWorkbenchPage(setWorkbenchPage)}
+        onWorkbenchPageChange={(id,page)=>{if(id==='airesults'&&page===workbenchPages.airesults)askNews();else changeWorkbenchPage(setWorkbenchPage)(id,page);}}
         workbenchStatuses={visibleWorkbenchStatuses}
         onWorkbenchSwitch={enterWorkbench}
         onSectionChange={afterLeave(showSection)}
@@ -483,7 +494,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onProjectNewConversation={afterLeave(newConversation)}
         onDataRetry={()=>void workspace.reload().catch(()=>{})}
         onSearchOpen={() => setSearchOpen(true)}
-        feedbackUnread={feedbackUnread}
+        feedbackUnread={feedbackNews}
         onFeedbackOpen={() => { setProfileOpen(false); setMobileOpen(false); openFeedback(); }}
         profileOpen={profileOpen}
         onProfileChange={setProfileOpen}
@@ -492,7 +503,6 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onOpenSettings={() => { setProfileOpen(false); setMobileOpen(false); setSettingsOpen('general'); }}
         onOpenArchived={() => { setProfileOpen(false); setMobileOpen(false); setSettingsOpen('conversations'); }}
         onOpenProfile={() => { setProfileOpen(false); setMobileOpen(false); setPersonalProfileOpen(true); }}
-        onLogout={afterLeave(onLogout)}
       /></div>
       <div style={{display:"contents"}} inert={mobileOpen}>
       {(moduleRegistryState === "loading" || moduleRegistryState === "error" && !moduleStatuses.length) && <main className="app-main">{moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取模块状态"/> : <PageState error className="workspace-detail-empty"><strong>模块状态不可用</strong><p>请重新加载页面后重试。</p><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></PageState>}</main>}
@@ -595,8 +605,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         }}
       />
       {settingsOpen && <SettingsDialog initialTab={settingsOpen} conversationManagement={enabledModules.chat&&!workspace.denied?{conversations,projects,state:workbenchDataState,onUpdate:changeConversation,onDelete:removeConversation,onRetry:workspace.reload,onAccessLost:workspace.handleLost}:undefined} currentUser={currentUser} onUserChanged={onUserChanged} serviceConnection={serviceConnection} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} uiFontSize={uiFontSize} onUiFontSizeChange={setUiFontSize} onClose={() => setSettingsOpen(null)} onOpenProfile={() => { setSettingsOpen(null); setPersonalProfileOpen(true); }} />}
-      {feedbackOpen && <FeedbackDialog key={feedbackAccess.revision} chatEnabled={enabledModules.chat} draft={feedbackDraft} onDraftChange={setFeedbackDraft} currentUser={currentUser} context={activeWorkbenchId ? assistantContext : sectionNavigation.find(item=>item.id===section)?.label??"工作台"} version={serviceConnection.state === "online" ? serviceConnection.health.api_version : "未知"} onClose={closeFeedback} onUnreadChanged={refreshUnread} />}
-      {personalProfileOpen && <ProfileDialog onClose={() => setPersonalProfileOpen(false)} onUserChanged={onUserChanged} onPasswordChanged={onPasswordChanged} beforePasswordChange={confirmWorkbenchLeave} />}
+      {feedbackOpen && <Suspense fallback={null}><FeedbackDialog key={feedbackAccess.revision} chatEnabled={enabledModules.chat} draft={feedbackDraft} onDraftChange={setFeedbackDraft} currentUser={currentUser} context={activeWorkbenchId ? assistantContext : sectionNavigation.find(item=>item.id===section)?.label??"工作台"} version={serviceConnection.state === "online" ? serviceConnection.health.api_version : "未知"} onClose={closeFeedback} onUnreadChanged={refreshUnread} /></Suspense>}
+      {personalProfileOpen && <ProfileDialog onClose={() => setPersonalProfileOpen(false)} onUserChanged={onUserChanged} onPasswordChanged={onPasswordChanged} beforePasswordChange={confirmWorkbenchLeave} onLogout={afterLeave(onLogout)} />}
     </div></LibraryNav.Provider></ModuleAccess.Provider>
   );
 }

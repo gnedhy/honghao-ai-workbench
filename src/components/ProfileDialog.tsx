@@ -2,18 +2,16 @@ import {ModuleAccess,workbenchAllowed} from '../moduleAccess';
 import { UserAvatar } from "./UserAvatar";
 import { AvatarDialog } from "./AvatarPicker";
 import {WorkbenchLoading} from './WorkbenchLayout';
-import { Check, ChevronRight, CircleCheck, Pencil, Eye, EyeOff, KeyRound, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronRight, Pencil, Eye, EyeOff, KeyRound, LoaderCircle, LogOut, X } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { changeMyPassword, fetchPersonalProfile, fetchAIUsage, updateMyAvatar } from "../api";
 import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useUnloadGuard } from "./Interaction";
-import { WORK_ROLE_LABELS, type AccessLevel, type AIUsage, type CurrentUser, type ModuleId, type PersonalProfile } from "../types";
+import type { AIUsage, CurrentUser, PersonalProfile } from "../types";
+import { AccessList, accessItems } from "./AccessList";
 import {AIUsageView} from './AIUsageView';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
 
-// 资料页列出系统里在运行的全部功能，逐项标明本人是否开通（开通判断和侧边栏同一套）。
-// AI成果共享的级别是业务角色：2 能进去查看和提报，3 评审，4 管理。
-const KNOWLEDGE_LEVELS: Record<number, string> = { 2: "查看", 3: "编辑", 4: "管理" };
-const AIRESULTS_ROLES: Record<number, string> = { 2: "提报", 3: "评审", 4: "管理" };
+// 资料页列出系统里在运行的全部功能，逐项标明本人是否开通（开通判断和侧边栏同一套），列表见 AccessList。
 
 function PasswordInput({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
   const [visible, setVisible] = useState(false);
@@ -22,13 +20,16 @@ function PasswordInput({ label, ...props }: InputHTMLAttributes<HTMLInputElement
   return <span className="personal-password-input"><input {...props} type={visible && hasValue ? "text" : "password"} /><button type="button" className="personal-password-eye" data-visible={hasValue} aria-hidden={!hasValue} tabIndex={hasValue ? 0 : -1} aria-label={`${visible ? "隐藏" : "显示"}${label}`} aria-pressed={visible} disabled={props.disabled || !hasValue} onClick={() => setVisible(value => !value)}>{visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}</button></span>;
 }
 
-export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, beforePasswordChange }: {
+export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, beforePasswordChange, onLogout }: {
   onClose: () => void;
   onUserChanged: (user: CurrentUser) => void;
   onPasswordChanged: (message: string) => void;
   beforePasswordChange: () => Promise<boolean>;
+  onLogout: () => Promise<void>;
 }) {
   const exit = useExitTransition(onClose);
+  // 企业微信里退出后会自动登录回来，退出按钮置灰并写明登录方式（判断同 LoginScreen）
+  const inWecom = /wxwork/i.test(navigator.userAgent);
   const dialog = useRef<HTMLDialogElement>(null);
   useFadingScrollbars(dialog);
   const busy = useRef(false);
@@ -118,7 +119,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     {discardOpen && <DiscardChangesDialog description="关闭后，未保存的密码输入将不会保留。" confirmLabel="放弃并关闭" onCancel={() => setDiscardOpen(false)} onDiscard={() => { setDiscardOpen(false); exit.close(); }} />}
     <div className="personal-profile__body">
       {loadError ? <div role="alert"><p>{loadError}</p><button className="secondary-button" onClick={() => setReload((value) => value + 1)}>重新读取</button></div> : !profile ? <WorkbenchLoading local title="正在读取我的账号…"/> : <>
-        <div className="personal-profile__identity"><button type="button" className="personal-profile__avatar-edit" aria-label="更换头像" aria-haspopup="dialog" onClick={() => setAvatarOpen(true)}><UserAvatar user={profile} className="avatar" /><span className="personal-profile__avatar-pen" aria-hidden="true"><Pencil size={12} /></span></button><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div></div>
+        <div className="personal-profile__identity"><button type="button" className="personal-profile__avatar-edit" aria-label="更换头像" aria-haspopup="dialog" onClick={() => setAvatarOpen(true)}><UserAvatar user={profile} className="avatar" /><span className="personal-profile__avatar-pen" aria-hidden="true"><Pencil size={12} /></span></button><div><div className="personal-profile__name"><strong>{profile.display_name}</strong>{profile.is_system_admin && <span className="personal-profile__role">管理员</span>}{inWecom && <span className="personal-profile__role" id="login-method">企业微信登录</span>}</div><p><span aria-label={`登录账号：${profile.username}`}>{profile.username}</span><span aria-hidden="true"> · </span><span aria-label={`部门：${profile.department || "未分配"}`}>{profile.department || "未分配"}</span></p></div></div>
         {avatarOpen && <AvatarDialog name={profile.display_name} current={profile.avatar_id} onClose={() => setAvatarOpen(false)} onPick={async id => { const user = await updateMyAvatar(id); setProfile(current => current && { ...current, ...user }); onUserChanged(user); }} />}
         <div className="personal-profile__scroll" tabIndex={0} role="region" aria-label={showUsage?"AI使用情况、功能权限与密码设置":"功能权限与密码设置"}>
         {showUsage&&<section className="personal-profile__usage" aria-labelledby="my-ai-usage-title" aria-busy={usageLoading}>
@@ -128,18 +129,18 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
         </section>}
         <section className="personal-profile__access" aria-labelledby="my-access-title"><h2 id="my-access-title">功能权限</h2>
           {(() => {
-            const running = (id: ModuleId) => profile.running_modules?.includes(id);
-            const level = (scope: "knowledge" | "airesults" | "workmanagement") => profile.is_system_admin ? 4 : profile.scope_levels[scope] ?? 0;
-            const rows = ([["chat", "聊天", access.chat], ["tasks", "工作与任务", access.tasks], ["library", "资料库 · 文件", access.library], ["knowledge", "资料库 · 知识", access.knowledge, KNOWLEDGE_LEVELS[level("knowledge")]], ["plugins", "插件", access.plugins], ["skills", "技能", access.skills], ["mcp", "MCP", access.mcp], ["workbench", "AI成果共享", access.workbench && workbenchAllowed(profile, "airesults"), AIRESULTS_ROLES[level("airesults")]], ...(workbenchAllowed(profile, "workmanagement") ? [["workbench", "团队工作", access.workbench, WORK_ROLE_LABELS[(profile.scope_levels.workmanagement ?? 2) as AccessLevel]]] : [])] as [ModuleId, string, boolean, string?][]).filter(([id]) => running(id));
+            const rows = accessItems(access, id => !!profile.running_modules?.includes(id), profile.scope_levels, profile.is_system_admin,
+              { airesults: workbenchAllowed(profile, "airesults"), ...(workbenchAllowed(profile, "workmanagement") && { workmanagement: true }) });
             return <>
               {profile.is_system_admin && <p className="personal-profile__hint">系统管理员，可管理账号、权限和系统设置。</p>}
-              <ul className="personal-access-list">{rows.map(([id, name, on, role]) => <li key={name} data-on={on}><span className="personal-access-name">{name}</span>{on && role && <span className="personal-access-role">{role}</span>}<span className="personal-access-state">{on ? <CircleCheck size={16} strokeWidth={1.75} role="img" aria-label="已开通" /> : "未开通"}</span></li>)}</ul>
-              {!rows.some(([, , on]) => on) && <p className="personal-profile__hint">如需使用，请联系管理员开通。</p>}
+              <AccessList items={rows} />
+              {!rows.some(row => row.on) && <p className="personal-profile__hint">如需使用，请联系管理员开通。</p>}
             </>;
           })()}
         </section>
         <section className="personal-profile__security" aria-label="账号安全">
-          <button className="personal-profile__password-toggle" type="button" aria-expanded={expanded} aria-controls="profile-password-form" disabled={submitting} onClick={(event) => { setInstant(event.detail === 0); setExpanded(!expanded); }}><span><KeyRound size={16} />修改密码</span><ChevronRight size={16} /></button>
+          <div className="personal-profile__security-row"><button className="personal-profile__password-toggle" type="button" aria-expanded={expanded} aria-controls="profile-password-form" disabled={submitting} onClick={(event) => { setInstant(event.detail === 0); setExpanded(!expanded); }}><span><KeyRound size={16} />修改密码</span><ChevronRight size={16} /></button>
+            <button className="secondary-button is-danger" type="button" data-tooltip={inWecom ? "当前是企业微信登录，无需退出" : undefined} aria-describedby={inWecom ? "login-method" : undefined} disabled={submitting || inWecom} onClick={() => void onLogout()}><LogOut size={16} aria-hidden="true" />退出登录</button></div>
           <div className="personal-profile__collapse" data-open={expanded} data-instant={instant} aria-hidden={!expanded} inert={!expanded}><div>
             <form id="profile-password-form" className="personal-profile__password-form" onSubmit={submit} aria-busy={submitting}>
               <label>当前密码<PasswordInput label="当前密码" autoComplete="current-password" required maxLength={1000} disabled={submitting} value={passwords.current_password} onChange={(event) => setPasswords({ ...passwords, current_password: event.target.value })} /></label>

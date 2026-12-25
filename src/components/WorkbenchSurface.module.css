@@ -145,10 +145,6 @@ html:not([data-input-modality="pointer"]) .columnMenu > div, html:not([data-inpu
 .paginationBar { display: flex; min-height: 48px; flex: none; align-items: center; gap: var(--space-4); padding: var(--space-1_5) var(--space-2_5); border: 1px solid rgb(var(--c-outline-variant)); border-top: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); color: rgb(var(--c-on-surface-variant)); background: rgb(var(--c-surface-container-lowest)); font: var(--type-label-sm); }
 .paginationBar > span { margin-right: auto; white-space: nowrap; }
 .paginationBar:not(.ledgerTableWrap + .paginationBar) { border: 0; border-top: 1px solid rgb(var(--c-outline-variant)); border-radius: 0; background: transparent; }
-.statusPill { composes: ui-status-badge from global; }
-.statusOk { composes: ui-badge-success from global; }
-.statusPending { composes: ui-badge-warning from global; }
-.statusMissing { composes: ui-badge-error from global; }
 .columnMenu > summary[aria-disabled="true"] { cursor: default; }
 dialog.drawer::backdrop { background: var(--scrim-light); opacity: 1; transition: opacity var(--motion-drawer) var(--ease-out); }
 .drawer { position: absolute; top: 0; right: 0; display: flex; width: min(520px, calc(100vw - 292px)); height: 100%; flex-direction: column; overflow: hidden; border-left: 1px solid rgb(var(--c-outline-variant)); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); }

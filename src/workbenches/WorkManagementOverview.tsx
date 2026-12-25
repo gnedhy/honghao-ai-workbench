@@ -8,7 +8,6 @@ import {shortDate,teamProgress,weekdayOf,type Project,type ProjectRing} from './
 import {OwnerAvatar,ownedByMe,StageMark,type Work} from './workManagementShared';
 import {TODO_ICONS,TodoNote} from './workManagementTodo';
 import {LatePattern,TeamTrendChart} from './WorkManagementTrend';
-import './workManagementOverview.css';
 
 type Props={rows:Work[];projects:Project[];currentName:string;currentUser?:CurrentUser;loaded:boolean;error:string;onRetry:()=>void;
  onOpenTask:(task:Work)=>void;onCreate:()=>void;onArrange:()=>void;onCalendar:(date:string)=>void;onProjects:(projectId?:string)=>void};

@@ -7,7 +7,7 @@ from PIL import Image
 
 from api import airesults_review as review
 from api import postgres, wecom
-from api.airesults_check import CheckDesk, whom
+from api.airesults_check import OWN_ASKS, OWN_OTHER_ASK, WHO, CheckDesk, whom
 from tests.helpers import authenticated_client
 from tests.test_airesults import BASE, FakeMessages, clock, member, settings  # noqa: F401
 from tests.test_airesults_review import answer, model, rules, submit  # noqa: F401
@@ -55,14 +55,20 @@ def test_check_is_written_tested_and_sent(settings, clock, model, monkeypatch):
 
         # AI 写的存下来，另一位评审人打开也是这一版；写不出来时说明原因。
         monkeypatch.setattr(model, "ask", lambda actor, instructions, content, name, schema: model.calls.append((name, content[0]["text"])) or {"text": "想了解一下，这个你们用过吗？谢谢。"})
-        assert judge.post(f"{path}/draft", json={}).json() == {"text": "想了解一下，这个你们用过吗？谢谢。"}
-        assert model.calls[-1][0] == "check" and "向章三及财务部核实" in model.calls[-1][1] and "【上一版】" not in model.calls[-1][1]
-        judge.post(f"{path}/draft", json={"last": "用过吗"})
-        assert "【上一版】\n用过吗" in model.calls[-1][1] and second.get(path).json()["text"].startswith("想了解一下")
+        assert judge.post(f"{path}/draft", json={}).json() == {"text": "想了解一下，这个你们用过吗？谢谢。", "none": False}
+        assert model.calls[-1][0] == "check" and "向章三及财务部核实" in model.calls[-1][1] and "【已经出过的】" not in model.calls[-1][1]
+        judge.post(f"{path}/draft", json={"past": ["多久用一次？", " 用在哪？ "]})
+        assert "【已经出过的】\n1. 多久用一次？\n2. 用在哪？" in model.calls[-1][1] and second.get(path).json()["text"].startswith("想了解一下")
 
         # 固定的第一句 AI 又写了一遍，去掉，免得连问两次。
         monkeypatch.setattr(model, "ask", lambda *args: {"text": "你平时用过吗？大概多久用一次？"})
-        assert judge.post(f"{path}/draft", json={}).json() == {"text": "大概多久用一次？"}
+        assert judge.post(f"{path}/draft", json={}).json() == {"text": "大概多久用一次？", "none": False}
+
+        # 又写回出过的就重写一次，还一样就说明；没有别的可问时如实返回，存着的那版不动。
+        assert judge.post(f"{path}/draft", json={"past": ["大概多久用一次？"]}).status_code == 409
+        monkeypatch.setattr(model, "ask", lambda *args: {"text": "", "none": True})
+        assert judge.post(f"{path}/draft", json={"past": ["大概多久用一次？"]}).json() == {"text": "", "none": True}
+        assert judge.get(path).json()["text"] == "大概多久用一次？"
 
         def refuse(*args):
             raise review.ReviewFailed("模型现在太忙，稍后重试")
@@ -123,6 +129,7 @@ def test_replies_are_judged_and_preselected(settings, clock, model, monkeypatch)
         assert li.get(asked).status_code == 403
         judge.post(f"{path}/test", json={"text": "试一下", "userids": ["li"]})
         page = li.get(asked).json()
+        assert page["sent_name"] == "评审甲" and page["sent_at"]
         assert page["test"] and page["detail"] == "试一下" and li.post(asked, json={"answer": "using"}).json()["mine"]["answer"] == "using"
         assert review_of()["replies"] == [] and li.get(asked).json()["mine"] is None
 
@@ -206,7 +213,7 @@ def test_submitter_is_asked_who_uses_it(settings, clock, model, monkeypatch):
 
         judge.post(path, json={"text": info["own_text"], "userids": ["zhang"]})
         page = staff.get(asked).json()
-        assert (page["own"], page["form"], page["ask"], page["detail"]) == (True, "own", "平时哪几位同事在用？", "")
+        assert (page["own"], page["form"], page["ask"], page["detail"]) == (True, "own", "平时哪几位同事在用？", "") and page["who"]
         assert "用过吗" not in fake.cards[-1]["description"] and staff.post(asked, json={"answer": "using"}).status_code == 422
         staff.post(asked, json={"note": "黎五每天在用"})
         assert "章三（提报人本人）说：黎五每天在用" in prompts[-1][2]
@@ -220,6 +227,55 @@ def test_submitter_is_asked_who_uses_it(settings, clock, model, monkeypatch):
         assert [target for target, _ in fake.sent[-2:]] == ["li", "zhang"]
         assert fake.cards[-2]["description"].endswith("你平时用过吗？多久用一次？") and "部门里有同事在用，方便说说是哪几位吗" in fake.cards[-1]["description"]
         assert staff.get(asked).json()["ask"].startswith("你提报时写了部门里有同事在用")
+
+
+def test_submitter_is_asked_other_things_when_users_are_named(settings, clock, model, monkeypatch):
+    assert all(WHO.search(text) for text in (*OWN_ASKS.values(), "除了这两位还有谁在用吗？", "现在是哪些同事在用？"))
+    assert not any(WHO.search(text) for text in (OWN_OTHER_ASK, "数据平时是哪位同事在维护？", "谁负责更新，多久用一次？"))
+    fake = FakeMessages()
+    monkeypatch.setattr(wecom, "TRANSPORT", httpx.MockTransport(fake))
+    monkeypatch.setattr(CheckDesk, "kick", CheckDesk.drain)
+    for name, value in {"HONGHAO_WECOM_CORP_ID": "corp", "HONGHAO_WECOM_AGENT_ID": "1000002", "HONGHAO_WECOM_SECRET": "app-secret", "HONGHAO_PUBLIC_URL": "http://testserver"}.items():
+        monkeypatch.setenv(name, value)
+    model.answers = {"来料登记": answer(verify="黎五在用，核实登记的数据谁在维护。")}
+    with authenticated_client(settings) as admin:
+        assert admin.post("/api/admin/directory/sync", json={}).status_code == 200
+        staff, judge = member(admin, settings, "zhang", 2, "章三"), member(admin, settings, "judge", 3, "评审甲")
+        with postgres.transaction(settings.database_url, write=True) as db:
+            db.execute("UPDATE identity_users SET wecom_userid='zhang' WHERE username='zhang'")
+        admin.post(f"{BASE}/periods")
+        one = submit(staff, "来料登记")
+        rules(settings)
+        clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
+        admin.post(f"{BASE}/periods/2026-12/reviews", json={})
+        path, asked = f"{BASE}/reviews/{one}/check", f"{BASE}/checks/{one}"
+        with postgres.transaction(settings.database_url, write=True) as db:
+            db.execute("UPDATE airesults_reviews SET check_own_text='目前有哪几位同事在用？'")
+        info = judge.get(path).json()
+        assert (info["own_ask"], info["own_text"]) == (OWN_OTHER_ASK, "")  # 以前存的那句不再用
+
+        # 模型还是问谁在用时，重写一次；仍然不对就不给出来。
+        said, prompts = ["除了黎五还有谁在用？", "数据平时是谁在维护？"], []
+        monkeypatch.setattr(model, "ask", lambda actor, instructions, content, name, schema: prompts.append(content[0]["text"]) or {"text": said.pop(0)})
+        assert judge.post(f"{path}/draft", json={"own": True}).json()["text"] == "数据平时是谁在维护？"
+        assert "【已经点名的同事】黎五" in prompts[0] and "刚才写的「除了黎五还有谁在用？」" in prompts[1]
+        said = ["平时哪几位在用？"] * 2
+        assert judge.post(f"{path}/draft", json={"own": True}).status_code == 409
+
+        # 和同事一起问时，提报人收到的固定一句也不问谁在用；回答框的提示和给 AI 看的问题跟着这一句走。
+        monkeypatch.setattr(model, "ask", lambda actor, instructions, content, name, schema: prompts.append(content[0]["text"]) or {"verify": "todo", "note": "章三说自己在维护"})
+        judge.post(path, json={"text": "多久用一次？", "userids": ["zhang", "li"]})
+        assert fake.cards[-1]["description"].endswith(OWN_OTHER_ASK) and "用过吗？多久用一次？" in fake.cards[-2]["description"]
+        page = staff.get(asked).json()
+        assert (page["form"], page["ask"], page["who"]) == ("own", OWN_OTHER_ASK, False)
+        staff.post(asked, json={"note": "数据我在维护"})
+        assert f"- 问提报人本人：{OWN_OTHER_ASK}" in prompts[-1]
+
+        # 这次改动以前发出的没有记下那一句，当时问的都是谁在用，页面照旧。
+        with postgres.transaction(settings.database_url, write=True) as db:
+            db.execute("UPDATE airesults_review_checks SET recipients=(SELECT jsonb_agg(x - 'ask') FROM jsonb_array_elements(recipients) x)")
+        page = staff.get(asked).json()
+        assert page["ask"] == OWN_ASKS["department"] and page["who"]
 
 
 def _png(color):

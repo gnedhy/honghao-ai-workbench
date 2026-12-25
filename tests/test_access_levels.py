@@ -297,6 +297,6 @@ def test_workbench_switches_pause_only_the_target_and_restore_its_level(tmp_path
             assert client.get(bench).status_code == 200
             assert client.get("/api/me").json()["scope_levels"] == target["scope_levels"]
         assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":["airesults"]}).status_code == 200
-        assert admin.get("/api/workbenches").json() == [{"id": "workmanagement", "mode": "prototype"}]
+        assert admin.get("/api/workbenches").json() == [{"id": "workmanagement", "mode": "off"}]
         assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":[]}).status_code == 200
         assert admin.get("/api/admin/module-settings").json() == base

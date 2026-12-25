@@ -16,7 +16,12 @@ import {arrival,fromApi,mayDrag,mayEdit,mayMove,OwnerAvatar,ownedByMe,priorities
 import {addDays,beijingDay,mondayOf,shortDate,type Project} from './workManagementProgress';
 import {PersonMenu} from './WorkManagementPeople';
 import './workbenchNav.css';
+// 各页的样式放在一起下载，比每页一个小文件总体积小。
 import './workManagement.css';
+import './workManagementTrend.css';
+import './workManagementOverview.css';
+import './workManagementProjects.css';
+import './workManagementWeekly.css';
 
 function stageClass(s:Stage) {return ({'待执行':'wm-neutral','处理中':'wm-neutral','待跟进':'wm-warning','待验收':'wm-warning','已完成':'wm-success'})[s];}
 type Insertion = {anchorId:string|null; placement:'before'|'after'};

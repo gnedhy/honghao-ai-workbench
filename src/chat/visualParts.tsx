@@ -126,7 +126,7 @@ export function Lines({data}:{data:Row[]}) {
         const runs:number[][]=[];data.forEach((row,position)=>{if(number(row[key])===null)return;const run=runs[runs.length-1];if(run&&run[run.length-1]===position-1)run.push(position);else runs.push([position]);});
         const path=(run:number[])=>run.map(position=>`${x(position)},${y(number(data[position][key])!)}`).join(' ');
         return <g key={key} style={color(index)}>
-          {index===0&&!zoomed&&low>=0&&<><defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--rv-color)" stopOpacity=".2"/><stop offset="1" stopColor="var(--rv-color)" stopOpacity="0"/></linearGradient></defs>{runs.map((run,part)=><polygon key={part} points={`${x(run[0])},${y(floor)} ${path(run)} ${x(run[run.length-1])},${y(floor)}`} fill={`url(#${id})`}/>)}</>}
+          {index===0&&low>=0&&<><defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" style={{stopColor:'var(--rv-fill,var(--rv-color))',stopOpacity:`var(--rv-fill-top,${zoomed?0:.2})`}}/><stop offset="1" style={{stopColor:'var(--rv-fill,var(--rv-color))',stopOpacity:'var(--rv-fill-end,0)'}}/></linearGradient></defs>{runs.map((run,part)=><polygon key={part} points={`${x(run[0])},${y(floor)} ${path(run)} ${x(run[run.length-1])},${y(floor)}`} fill={`url(#${id})`}/>)}</>}
           {runs.map((run,part)=>run.length>1?<polyline key={part} points={path(run)}/>:<circle key={part} cx={x(run[0])} cy={y(number(data[run[0]][key])!)} r="3"/>)}
           {value!==null&&<circle cx={x(last)} cy={y(value)} r="5"/>}
           {active!==null&&active!==last&&number(data[active][key])!==null&&<circle cx={x(active)} cy={y(number(data[active][key])!)} r="5"/>}

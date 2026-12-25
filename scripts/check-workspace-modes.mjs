@@ -26,7 +26,7 @@ try{
    assert.equal(await detail.getByRole('switch').count(),0);
    await detail.getByRole('button',{name:'关闭详情',exact:true}).click();
    // 有 MCP 权限的员工：只列出授权的服务，详情和管理员一样，重新测试只测这一个服务。
-   await page.getByRole('tab',{name:'MCP',exact:true}).click();
+   await page.getByRole('tab',{name:'连接器',exact:true}).click();
    const service=page.locator('.plugin-connections .skills-row');await service.first().waitFor();
    assert.deepEqual(await service.locator('strong').allTextContents(),['CRM']);
    await service.click();

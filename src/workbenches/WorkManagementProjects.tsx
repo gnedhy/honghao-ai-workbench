@@ -15,7 +15,6 @@ import type {CurrentUser} from '../types';
 import {addDays,beijingDay,daysBetween,isUrgent,mondayOf,projectSummary,shortDate,timeBar,type Project} from './workManagementProgress';
 import {OwnerAvatar,ownedByMe,StageMark,type Work} from './workManagementShared';
 import {PersonMenu} from './WorkManagementPeople';
-import './workManagementProjects.css';
 
 const STATUSES=['进行中','有到期没完成的','已结束'] as const;
 type Range={from:string;weeks:number;today:string;width:number};

@@ -1,0 +1,33 @@
+/* 「有新回复」角标。数字上移 .75px：中文字体下数字偏低，放大看才居中。 */
+.news-badge, .news-dot > i { box-sizing: border-box; display: grid; place-items: center; min-width: var(--space-5); height: var(--space-5); border-radius: var(--radius-full); background: rgb(var(--c-news)); color: rgb(var(--c-on-news)); font: var(--type-caption); font-weight: 600; font-style: normal; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.news-badge { display: inline-grid; flex: none; padding: 0 var(--space-1_5); }
+.news-badge > b, .news-dot b { font-weight: inherit; transform: translateY(-.75px); }
+.news-badge[data-size=lg] { min-width: var(--space-6); height: var(--space-6); font: var(--type-label-lg); line-height: 1; }
+.news-badge[data-ring] { box-shadow: 0 0 0 2px var(--news-ring, rgb(var(--c-surface-container-lowest))); } /* ds-allow: 角标外圈，留一圈底色，不是投影 */
+
+/* 侧栏：不占位，和名字垂直居中，离名字 8px。圆按展开后的大小排版，平时缩成 6px；放大时左缘不动。 */
+.news-dot { position: relative; flex: none; width: 0; height: 0; margin-left: calc(-1 * var(--space-2_5)); }
+.news-dot > i { position: absolute; top: calc(-1 * var(--space-2_5)); left: var(--space-2); width: var(--space-5); overflow: hidden; transform: scale(.3); transform-origin: 0 50%;
+  transition: transform 100ms var(--ease-out) 50ms, width 100ms var(--ease-out) 50ms, box-shadow 100ms var(--ease-out) 50ms; }
+.news-dot b { opacity: 0; transition: opacity 50ms linear; }
+/* 压在角上：展开 18px，两位数往左伸 */
+.news-dot[data-corner] { position: absolute; top: 0; right: 0; margin: 0; }
+.news-dot[data-corner] > i { top: -2px; right: -2px; left: auto; width: 18px; min-width: 18px; height: 18px; overflow: visible; box-shadow: 0 0 0 6px rgb(var(--c-surface)); transform: scale(.3333); transform-origin: calc(100% - 9px) 50%; } /* ds-allow: 角标外圈，留一圈底色，不是投影 */
+
+:is(button, summary):is(:hover, :focus-visible) .news-dot > i { transform: none; transition: transform 200ms var(--ease-spring-tactile) 100ms, width 120ms var(--ease-out) 180ms, box-shadow 200ms var(--ease-out) 100ms; }
+:is(button, summary):is(:hover, :focus-visible) .news-dot[data-corner] > i { box-shadow: 0 0 0 2px rgb(var(--c-surface)); } /* ds-allow: 角标外圈，留一圈底色，不是投影 */
+:is(button, summary):is(:hover, :focus-visible) .news-dot[data-wide] > i { width: calc(var(--n) * 1ch + 12px); }
+:is(button, summary):is(:hover, :focus-visible) .news-dot b { opacity: 1; transition: opacity 120ms linear 140ms; }
+:is(button, summary):is(:hover, :focus-visible) .news-dot[data-wide] b { transition-delay: 180ms; }
+
+/* 没有悬停的设备直接显示数字 */
+@media (hover: none), (pointer: coarse) {
+  .news-dot > i, .news-dot[data-corner] > i { transform: none; }
+  .news-dot[data-corner] > i { box-shadow: 0 0 0 2px rgb(var(--c-surface)); } /* ds-allow: 角标外圈，留一圈底色，不是投影 */
+  .news-dot[data-wide] > i { width: calc(var(--n) * 1ch + 12px); }
+  .news-dot b { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .news-dot > i, .news-dot b, :is(button, summary):is(:hover, :focus-visible) .news-dot :is(i, b) { transition: none; } }
+
+/* 手机顶栏菜单按钮 */
+.news-mark { position: absolute; top: var(--space-1); right: var(--space-1); width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: rgb(var(--c-news)); }

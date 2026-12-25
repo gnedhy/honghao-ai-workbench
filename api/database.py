@@ -11,6 +11,9 @@ SCHEMA_VERSION = 18
 TASK_STATUSES = ('created', 'queued', 'running', 'waiting', 'review', 'completed', 'stopped', 'failed', 'blocked')
 RUN_STATUSES = ('queued', 'running', 'waiting', 'completed', 'stopped', 'failed', 'blocked')
 CONVERSATION_MODE_SQL = "CASE WHEN EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id=c.id AND m.role='user' AND m.mode='work') THEN 'work' ELSE 'chat' END"
+# 最后一条消息的时间，没有消息时为空。列表里用一次分组算出全部会话，不逐个会话查。
+CONVERSATION_LAST_MESSAGE_SQL = '(SELECT max(m.created_at) FROM conversation_messages m WHERE m.conversation_id=c.id)'
+CONVERSATIONS_LAST_MESSAGE_JOIN = 'LEFT JOIN (SELECT m.conversation_id,max(m.created_at) AS last_message_at FROM conversation_messages m GROUP BY m.conversation_id) last ON last.conversation_id=c.id'
 CONVERSATION_RUNNING_SQL = "EXISTS (SELECT 1 FROM task_runs r WHERE r.conversation_id=c.id AND r.status IN ('queued','running'))"
 CONVERSATION_NEEDS_INPUT_SQL = "EXISTS (SELECT 1 FROM task_runs r WHERE r.conversation_id=c.id AND r.status='waiting' AND r.waiting_reason='user_input' AND r.stop_requested=0)"
 TASK_TITLE_SQL = "(SELECT COALESCE(e.payload->>'task_title',e.payload->'conversation'->>'title') FROM ai_run_events e JOIN task_runs r ON r.id=e.run_id WHERE r.task_id=t.id AND NOT e.payload ? 'title_requested' AND (e.payload ? 'task_title' OR (e.payload ? 'conversation' AND t.message_id=(SELECT id FROM conversation_messages WHERE conversation_id=t.conversation_id AND role='user' ORDER BY _order LIMIT 1))) ORDER BY r._order,e.seq LIMIT 1)"
@@ -110,7 +113,7 @@ def _task(db, row):
 
 def _conversation(db, row):
     if row is not None:
-        row = {**row, **_one(db, f'SELECT {CONVERSATION_MODE_SQL} AS mode,{CONVERSATION_NEEDS_INPUT_SQL} AS needs_input,{CONVERSATION_RUNNING_SQL} AS is_running FROM conversations c WHERE c.id=%s', (row['id'],))}
+        row = {**row, **_one(db, f'SELECT {CONVERSATION_MODE_SQL} AS mode,{CONVERSATION_NEEDS_INPUT_SQL} AS needs_input,{CONVERSATION_RUNNING_SQL} AS is_running,{CONVERSATION_LAST_MESSAGE_SQL} AS last_message_at FROM conversations c WHERE c.id=%s', (row['id'],))}
     return row
 
 
@@ -224,7 +227,7 @@ class Database:
             admin = _actor(db, actor_id)
             if project_id is not None:
                 _resource(db, 'projects', project_id, actor_id)
-            rows=_rows(db, f"SELECT c.*,{CONVERSATION_MODE_SQL} AS mode,{CONVERSATION_NEEDS_INPUT_SQL} AS needs_input,{CONVERSATION_RUNNING_SQL} AS is_running FROM conversations c WHERE (c.owner_id=%s OR (%s AND c.owner_id IS NULL)) AND (%s::text IS NULL OR c.project_id=%s) ORDER BY c._order", (actor_id, admin, project_id, project_id))
+            rows=_rows(db, f"SELECT c.*,{CONVERSATION_MODE_SQL} AS mode,{CONVERSATION_NEEDS_INPUT_SQL} AS needs_input,{CONVERSATION_RUNNING_SQL} AS is_running,last.last_message_at FROM conversations c {CONVERSATIONS_LAST_MESSAGE_JOIN} WHERE (c.owner_id=%s OR (%s AND c.owner_id IS NULL)) AND (%s::text IS NULL OR c.project_id=%s) ORDER BY c._order", (actor_id, admin, project_id, project_id))
             from api.business_sources import visible_conversations
             visible=visible_conversations(db,actor_id,[r['id'] for r in rows])
             return [r for r in rows if r['id'] in visible]

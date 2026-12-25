@@ -23,6 +23,9 @@
   "api/work_management_access.py",
   "api/wecom.py",
   "src/components/WorkAccessRow.tsx",
+  "src/components/AccessList.tsx",
+  "src/components/AccessConfirmDialog.tsx",
+  "src/components/FeatureSettings.tsx",
   "src/components/AccessRoleHelp.tsx",
   "src/components/ProfileDialog.tsx",
   "src/moduleAccess.ts",
@@ -72,7 +75,7 @@
  "data": "任务与子任务落 PostgreSQL（迁移 0070 至 0077，含回滚说明），负责人引用 identity_users(id)，看板与未安排列表各自保存排序，任务带版本号；写入整批单事务，携带读取时的版本号，冲突整批拒绝。独立预览仍保存在浏览器 localStorage，演示记录不导入业务库。 团队项目单独一张表，一个任务最多属于一个项目；完成时间由服务端在进入「已完成」时写入、移出时清空，旧任务留空。任务记录所属部门，每次指派都有记录。周报单独一张表，每个部门每周一份，保存句子、每句用到的任务及当时的样子、草稿或定稿状态和版本号。",
  "lifecycle": "打开任务详情编辑副本，保存写服务端；看板拖到其他列时对准的列和手里的卡片变黄，松手立即保存并放到最上面；列内拖动调整顺序；保存失败恢复原位置，支持撤销。日历与未定日期列表可双向拖动排期及取消截止日期，已排期任务改期时同步平移开始日期和子任务日期。项目标签筛选后，按匹配记录的项目日期范围浮起相关日期块。日期格固定高度，只展示当前月份需要的周数，每天最多显示两项，点击日期或更多查看当天全部事项。项目标签可搜索，筛选弹层提供我的任务、本周到期和逾期快捷条件。详情内支持子任务拖动及按钮排序。保存失败时保留界面并提示；他人先更新过任务时整批拒绝并刷新服务端状态后提示重试。 首页面板和概览的数字由 workManagementProgress.ts 同一组函数算出；换页时后台刷新，旧内容先留着。周报在后台写，页面定时读取；AI 返回的任务编号、完成说法和原因由服务端检查，不合格重写一次，仍不合格算失败并保留原内容。",
  "exits": "未保存详情关闭前由共享组件确认，确认放弃只丢弃本次编辑。已保存记录保存在服务端；关闭入口不删除服务端数据。",
- "compatibility": "AI成果共享页面不变，工作台侧栏样式移到共用文件；团队工作默认 prototype，管理员启用后可使用。迁移 0070 只建新表并扩展 disabled_workbenches 约束，不改既有业务表数据；独立预览兼容原本地记录，未手动排序的任务按原优先级及截止日期排序。",
+ "compatibility": "AI成果共享页面不变，工作台侧栏样式移到共用文件；团队工作默认关闭，管理员启用后可使用。迁移 0070 只建新表并扩展 disabled_workbenches 约束，不改既有业务表数据；独立预览兼容原本地记录，未手动排序的任务按原优先级及截止日期排序。",
  "recovery": "关闭团队工作入口即可停用；回退代码不修改服务端数据。迁移回滚为依次删除 work_management_reports、项目字段和 work_management_projects、work_management_subtasks、work_management_tasks，并还原 disabled_workbenches 约束，见迁移文件头说明。",
  "verification": {
   "api": [

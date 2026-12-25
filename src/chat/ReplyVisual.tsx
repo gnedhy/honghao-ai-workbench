@@ -1,4 +1,4 @@
-import {isValidElement,cloneElement,memo,useState,useSyncExternalStore,type CSSProperties,type ReactElement,type ReactNode} from 'react';
+import {isValidElement,cloneElement,memo,useContext,useState,useSyncExternalStore,type CSSProperties,type ReactElement,type ReactNode} from 'react';
 import {createLibrary,createParser,defineComponent,Renderer,type ActionEvent} from '@openuidev/react-lang';
 import {CircleCheck,CircleX,Info,TriangleAlert} from 'lucide-react';
 import {z} from 'zod/v4';
@@ -8,6 +8,7 @@ import './openuiStyles.css';
 import {actionMessage,cleanProps,safeLink,type Theme} from './visualBlocks';
 import {array,BarCell,barMax,Bridge,color as tone,Compare,describe,format,keysOf,Legend,Lines,Metrics,number,Plan,planState,Rank,readBridge,readMetric,readPlan,readRank,records,Status,text,Trend,type Row} from './visualParts';
 import {Causes,Control,Funnel,Gantt,Heat,Moments,readCauses,readControl,readDays,readFunnel,readGantt,readHeat,readMoments,readShift,readStep,Shift,Tags} from './visualPlots';
+import {InPicture} from './replyFiles';
 import './ReplyVisual.css';
 
 type Props=Record<string,unknown>;
@@ -212,14 +213,14 @@ const root=document.documentElement;
 const watchDark=(changed:()=>void)=>{const observer=new MutationObserver(changed);observer.observe(root,{attributeFilter:['class']});return ()=>observer.disconnect();};
 
 export default memo(function ReplyVisual({theme,source,live=false,onFollowUp}:{theme:Theme;source:string;live?:boolean;onFollowUp?:(value:string)=>void}) {
-  const dark=useSyncExternalStore(watchDark,()=>root.classList.contains('dark'));
+  const picture=useContext(InPicture),dark=useSyncExternalStore(watchDark,()=>root.classList.contains('dark'))&&!picture;
   const [broken,setBroken]=useState(false);
   const act=({type,params,humanFriendlyMessage,formName,formState}:ActionEvent)=>{
     if(type==='open_url'){const link=safeLink(params.url);if(link)window.open(link,'_blank','noopener,noreferrer');return;}
     const message=actionMessage(humanFriendlyMessage,formName,formState);
     if(message)onFollowUp?.(message);
   };
-  return <ThemeProvider mode={dark?'dark':'light'} lightTheme={look} cssSelector=".reply-visual"><div className="reply-visual" data-theme={theme} data-live={live||undefined} data-locked={!onFollowUp||undefined}>
+  return <ThemeProvider mode={dark?'dark':'light'} lightTheme={look} cssSelector={picture?'.reply-image-card .reply-visual':'.reply-visual'}><div className="reply-visual" data-theme={theme} data-dark={dark||undefined} data-live={live||undefined} data-locked={!onFollowUp||undefined}>
     <Renderer library={library} response={fixNames(source)} isStreaming={live} onAction={act} onParseResult={result=>setBroken(!result?.root)}/>
     {broken&&!live&&strings(source).map((line,index)=><p key={index}>{line}</p>)}
   </div></ThemeProvider>;

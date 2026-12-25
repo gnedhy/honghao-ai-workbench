@@ -114,7 +114,8 @@ button.wmr-task:hover { background: rgb(var(--c-surface-container)); }
 .wmr.is-narrow .wmr-tools > button { min-height: var(--control-md); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); }
 @media (max-width: 767px) {
   .wmr-report { min-height: 0; }
-  .wmr-report > header { gap: 0; padding-inline: var(--space-1) var(--space-3); }
+  .wmr-report > header { flex-wrap: wrap; gap: 0; height: auto; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1); }
+  .wmr-report .wmr-unit { flex: none; width: auto; margin-left: auto; white-space: nowrap; }
   .wmr-report > header > strong { min-width: 100px; }
   .wmr-timer-text:not([aria-label="定时"]) > svg { display: none; }
   .wmr-head-end { gap: var(--space-1); }

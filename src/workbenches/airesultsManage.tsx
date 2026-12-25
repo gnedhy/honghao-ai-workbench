@@ -11,6 +11,8 @@ import {EmptyState,FormFooter,WorkbenchLoading} from '../components/WorkbenchLay
 import {Switch} from '../components/Switch';
 import {DiscardChangesDialog} from '../components/Interaction';
 import {toast} from '../components/Toaster';
+import {NewsHead,NewsLine} from '../components/NewsGroup';
+import {markSeen,useNews,useStay,type NewsFilled} from '../workbenchNews';
 import './airesults.css';
 import {airGet,airWrite,createPeriod,exportUrl,loadAir,publishPeriod,setShare,shortTime,startReview,updatePeriod,uploadAttachment,useAir,TIER_NAMES,
  type AirPeriod,type AirStage,type AirSubmission} from './airesultsData';
@@ -37,9 +39,9 @@ const stageName=(stage:AirStage):PStage=>P_STAGES[STAGE_IDS.indexOf(stage)];
 
 /* ---------- 接口形状（本页专用） ---------- */
 type ManageRow=AirSubmission;
-type FollowEntry={id:string;code:string|null;name:string;status:'draft'|'submitted';reasons:string[]};
+type FollowEntry={id:string;code:string|null;name:string;status:'draft'|'submitted';/** 还缺的和缺过、已经补上的：草稿、附件、佐证、说明。 */lacking:string[];filled:string[]};
 export type FollowOwner={owner_user_id:string|null;owner_name:string;department:string;owner_wecom_userid:string|null;reminded_at:string|null;message:string;items:FollowEntry[]};
-export type Followups={can_remind:boolean;reasons:string[];total:number;owners:FollowOwner[]};
+export type Followups={can_remind:boolean;/** 四样各自的说法。 */reasons:Record<string,string>;total:number;owners:FollowOwner[]};
 type RemindResult=Followups&{sent:string[];skipped:{owner_user_id:string;owner_name:string;reason:string}[]};
 type CoverDept={id:string;name:string;submitted:number;draft:number;status:'submitted'|'draft'|'none'};
 type Coverage={totals:{departments:number;submitted:number;draft:number;none:number};centers:{id:string;name:string;total:number;submitted:number;departments:CoverDept[]}[];
@@ -57,6 +59,29 @@ function Bars({rows,total,fill,rate}:{rows:{key:string;label:string;icon?:Lucide
   <span className="air-formscore__rate">{r.rate??(rate===false?null:<>占 <span className="num">{total?Math.round(r.n/total*100):0}%</span></>)}</span></div>;})}</div>;
 }
 
+/* ---------- 待跟进：刚补好的先列，还差的在后面；面板和抽屉共用 ---------- */
+/** 催过以后补齐了的。看到了才算看过，停留期间先留着；又改回缺的不算。 */
+function useFilled(period:string,lacking:FollowItem[]){
+ const news=useNews(),fresh=news?.filled_period===period?news.filled:[],newest=fresh[0]?.at??'',known=useRef(newest);
+ useEffect(()=>{if(newest>known.current){known.current=newest;void loadAir();}},[newest]);
+ return useStay(fresh,row=>row.id).filter(row=>fresh.includes(row)||!lacking.some(({item})=>item.id===row.id));
+}
+function Filled({rows,count,onFocus}:{rows:NewsFilled[];count:number;onFocus:(id:string)=>void}){
+ const box=useRef<HTMLDivElement>(null),news=useNews(),unseen=JSON.stringify(Object.fromEntries(rows.filter(row=>news?.filled.some(x=>x.id===row.id&&x.at===row.at)).map(row=>[row.id,row.at])));
+ useEffect(()=>{if(unseen==='{}'||!box.current)return;
+  const watch=new IntersectionObserver(([entry])=>{if(entry.isIntersecting&&!document.hidden){watch.disconnect();void markSeen('done',JSON.parse(unseen));}},{threshold:.5});watch.observe(box.current);return()=>watch.disconnect();},[unseen]);
+ return <div ref={box}><NewsHead title="刚补好" count={count} label={`${count} 项刚补好`}/><ul className="air-follow">{rows.map(row=><li key={row.id}><button type="button" title="定位到提报" onClick={()=>onFocus(row.id)}>
+   <span className="air-follow__main"><strong>{row.name||'未命名'}</strong><small>{[row.department,row.owner].filter(Boolean).join(' · ')}</small><NewsLine text={row.text} time={shortTime(row.at)}/></span>
+   <span className="air-follow__why"><span className="air-status air-status--ok">已补齐</span></span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button></li>)}</ul></div>;
+}
+/** 缺过的才列：没补的在前，灰底灰点；补上的绿底绿勾。最多三个，多的收成「+1」。 */
+function Lacks({item,texts,reminded}:{item:FollowEntry;texts:Followups['reasons'];reminded?:boolean}){
+ const all=[...item.lacking.map(label=>({label,ok:false})),...item.filled.map(label=>({label,ok:true}))],more=all.slice(3);
+ const rest=more.length?(more[0].ok?'已补上：':'还差：')+more.map(x=>x.ok?x.label:texts[x.label]).join('、'):'';
+ return <span className="air-follow__why air-follow__lacks">{all.slice(0,3).map(({label,ok})=><span key={label} className={'air-status'+(ok?' air-status--ok is-filled':'')}>{ok&&<Check size={14} strokeWidth={1.75} aria-hidden="true"/>}{label}<span className="sr-only">{ok?'已补上':'还没补'}</span></span>)}
+  {rest&&<span className="air-status air-follow__plus" data-tooltip={rest}><span aria-hidden="true">+{more.length}</span><span className="sr-only">{rest}</span></span>}{reminded&&<span className="air-status air-status--ok">已提醒</span>}</span>;
+}
+
 /* ---------- 本期提报分析（未发布的期次） ---------- */
 export function CurrentAnalysis({period,items,onFocus}:{period:AirPeriod;items:ManageRow[];onFocus:(id:string)=>void}){
  const air=useAir();
@@ -71,6 +96,7 @@ export function CurrentAnalysis({period,items,onFocus}:{period:AirPeriod;items:M
  const span=Math.round((Date.parse(toLocal(period.closes_at).slice(0,10))-Date.parse(toLocal(period.opens_at).slice(0,10)))/86400000)+1;
  const c=cover.data, f=follow.data;
  const flat:FollowItem[]=(f?.owners??[]).flatMap(owner=>owner.items.map(item=>({owner,item})));
+ const filled=useFilled(period.id,flat);
  // 中心多的时候默认收起，只看覆盖数
  const shut=closed??new Set(c&&c.centers.length>6?c.centers.map(x=>x.id):[]);
  const toggle=(id:string)=>{const n=new Set(shut);n.has(id)?n.delete(id):n.add(id);setClosed(n);};
@@ -106,21 +132,24 @@ export function CurrentAnalysis({period,items,onFocus}:{period:AirPeriod;items:M
     {cover.error?<Notice>{cover.error}</Notice>:!c?<p className="air-muted">正在读取…</p>:<Bars rows={kinds} total={kindTotal} fill/>}
    </Panel>
    <Panel title="待跟进" meta={<span><span className="num">{f?.total??0}</span> 条</span>}>
-    {follow.error?<Notice>{follow.error}</Notice>:!f?<p className="air-muted">正在读取…</p>:flat.length===0?<p className="air-muted">本期提报材料齐全。</p>:<><ul className="air-follow">{flat.slice(0,3).map(({owner,item})=><li key={item.id}><button type="button" onClick={()=>onFocus(item.id)}>
+    {follow.error?<Notice>{follow.error}</Notice>:!f?<p className="air-muted">正在读取…</p>:!flat.length&&!filled.length?<p className="air-muted">本期提报材料齐全。</p>:<><div className={filled.length?'air-follows is-grouped':'air-follows'}>
+    {filled.length>0&&<Filled rows={filled.slice(0,3)} count={filled.length} onFocus={onFocus}/>}
+    {filled.length>0&&flat.length>0&&<NewsHead title={<>还差 <span className="num">{flat.length}</span> 条</>}/>}
+    <ul className="air-follow">{flat.slice(0,3).map(({owner,item})=><li key={item.id}><button type="button" onClick={()=>onFocus(item.id)}>
      <span className="air-follow__main"><strong>{item.name||'未命名'}</strong><small>{owner.department} · {owner.owner_name}{item.code&&<> · <span className="num">{item.code}</span></>}</small></span>
-     <span className="air-follow__why">{item.reasons.map(x=><span key={x} className={'air-status'+(x===f.reasons[0]?'':' air-status--warn')}>{x}</span>)}</span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
-    </button></li>)}</ul>
-     <button type="button" className="air-mine-card__more air-follow__more" aria-haspopup="dialog" onClick={()=>setDrawer(true)}>{flat.length>3?<>查看全部 <span className="num">{flat.length}</span> 条</>:'按提报人提醒'}<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button></>}
+     <Lacks item={item} texts={f.reasons} reminded={Boolean(owner.reminded_at)}/><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
+    </button></li>)}</ul></div>
+     <button type="button" className="air-mine-card__more air-follow__more" aria-haspopup="dialog" onClick={()=>setDrawer(true)}>{flat.length>3||filled.length>3||!flat.length?<>查看全部 <span className="num">{flat.length+filled.length}</span> 条</>:'按提报人提醒'}<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button></>}
    </Panel>
   </div>
-  {drawer&&f&&<FollowDrawer period={period} data={f} onData={follow.set} onClose={()=>setDrawer(false)} onFocus={id=>{setDrawer(false);onFocus(id);}}/>}
+  {drawer&&f&&<FollowDrawer period={period} data={f} filled={filled} onData={follow.set} onClose={()=>setDrawer(false)} onFocus={id=>{setDrawer(false);onFocus(id);}}/>}
  </>;
 }
 const CENTER_BUTTON:CSSProperties={border:0,background:'none',color:'inherit',padding:0,cursor:'pointer',textAlign:'left',width:'100%'};
 const CENTER_LABEL:CSSProperties={display:'inline-flex',alignItems:'center',gap:'var(--space-1)',minWidth:0};
 
 // 待跟进侧栏：按提报人分组，每人一条企业微信提醒（预填，可改），可单发或全部发
-export function FollowDrawer({period,data,onData,onClose,onFocus}:{period:AirPeriod;data:Followups;onData:(d:Followups)=>void;onClose:()=>void;onFocus:(id:string)=>void}){
+export function FollowDrawer({period,data,filled,onData,onClose,onFocus}:{period:AirPeriod;data:Followups;filled:NewsFilled[];onData:(d:Followups)=>void;onClose:()=>void;onFocus:(id:string)=>void}){
  const people=data.owners;
  const [msgs,setMsgs]=useState<Record<string,string>>({});
  const [editing,setEditing]=useState<string|null>(null);
@@ -145,7 +174,8 @@ export function FollowDrawer({period,data,onData,onClose,onFocus}:{period:AirPer
   <div className="air-followdrawer__body">
    {!data.can_remind&&<Notice>{period.stage==='collecting'?'企业微信还没有配置，暂时不能发提醒。':'本期不在征集中，不能再发提醒。'}</Notice>}
    {error&&<Notice>{error}</Notice>}
-   <div className="air-followdrawer__bar"><span className="air-muted">按提报人合并，通过企业微信给本人发一条提醒</span>
+   {filled.length>0&&<><div className="air-pcard air-follows is-grouped"><Filled rows={filled} count={filled.length} onFocus={onFocus}/></div>{people.length>0&&<h3 className="air-followdrawer__rest">还差 <span className="num">{data.total}</span> 条</h3>}</>}
+   <div className="air-followdrawer__bar" hidden={!people.length}><span className="air-muted">按提报人合并，通过企业微信给本人发一条提醒</span>
     <button type="button" className="primary-button" disabled={!data.can_remind||!left.length||busy.length>0} onClick={()=>void send(left)}><Send size={16} strokeWidth={1.75}/>{busy.length>1?'正在发送…':left.length?<>全部提醒 <span className="num">{left.length}</span> 人</>:people.some(p=>!p.reminded_at)?'没有可提醒的人':'已全部提醒'}</button></div>
    {people.map(p=>{const key=ownerKey(p),todo=pending(p),why=blocked(p),sending=busy.includes(key),text=msgs[key]??p.message;return <section key={key} className={'air-pcard air-followp'+(todo?'':' is-sent')}>
     <header className="air-followp__head"><span className="avatar" aria-hidden="true">{p.owner_name[0]}</span><span className="air-followp__who"><strong>{p.owner_name}</strong><small>{p.department} · <span className="num">{p.items.length}</span> 项待补充</small></span>
@@ -155,7 +185,7 @@ export function FollowDrawer({period,data,onData,onClose,onFocus}:{period:AirPer
     {(why||failed[key])&&<p className="air-field__hint"><span className="air-status air-status--warn">{failed[key]?'没有发出':'发不了'}</span> {failed[key]||why}</p>}
     <ul className="air-follow">{p.items.map(item=><li key={item.id}><button type="button" title="定位到提报" onClick={()=>onFocus(item.id)}>
      <span className="air-follow__main"><strong>{item.name||'未命名'}</strong><small>{item.code?<span className="num">{item.code}</span>:'草稿'} · 定位到提报</small></span>
-     <span className="air-follow__why">{item.reasons.map(x=><span key={x} className={'air-status'+(x===data.reasons[0]?'':' air-status--warn')}>{x}</span>)}</span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
+     <Lacks item={item} texts={data.reasons}/><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/>
     </button></li>)}</ul>
     {todo&&!why&&(editing===key
      ?<textarea className="air-followp__msg" rows={5} maxLength={512} value={text} onChange={e=>setMsgs(v=>({...v,[key]:e.target.value}))} onBlur={()=>setEditing(null)} autoFocus aria-label={`给${p.owner_name}的提醒内容`}/>
@@ -678,7 +708,7 @@ function PeriodEditor({period:p,periods,level,dirty,onPick,onClose,onCancel,bar,
  const notices:{key:NoticeKind;desc:ReactNode;toggle:boolean}[]=[
   {key:'open',desc:'发给全员',toggle:!p.notify_sent?.open&&cur<2},
   {key:'nudge',desc:'发给全员',toggle:false},
-  {key:'remind',desc:'发给有草稿或附件不全的人',toggle:!p.notify_sent?.remind&&cur<2},
+  {key:'remind',desc:'发给有草稿或材料没补齐的人',toggle:!p.notify_sent?.remind&&cur<2},
   {key:'publish',desc:'',toggle:!p.notify_sent?.publish&&!published}];
  const noticeRO=published||!admin;
  return <form className="air-form air-form--drawer" onSubmit={e=>{e.preventDefault();void save();}}>

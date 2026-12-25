@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import "./colorMode";
 import { fetchCurrentUser, fetchServiceHealth, login, logout } from "./api";
 import { LoginScreen } from "./screens/LoginScreen";
 import { BootScreen, finishBoot } from "./components/BootScreen";

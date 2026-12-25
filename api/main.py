@@ -64,9 +64,10 @@ from api.airesults import AiResultsStore, create_airesults_router
 from api.airesults_review import ModelClient, ReviewDesk
 from api.work_management import WorkManagementStore, create_work_management_router
 from api.work_management_reports import ReportStore, create_reports_router
+from api.access_notice import ASK_LIMIT, TEXT_LIMIT, TITLE_LIMIT, AccessNotice, NoticeUnavailable
 
 
-API_VERSION = "1.0.8"
+API_VERSION = "1.1.0"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
 
@@ -229,6 +230,16 @@ class UserUpdate(BaseModel):
     scope_levels: dict[AccessScope, AccessLevel] | None = None
 
 
+class AccessNoticeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: Annotated[str, StringConstraints(max_length=TITLE_LIMIT * 2)]
+    text: Annotated[str, StringConstraints(max_length=TEXT_LIMIT * 2)]
+
+
+class AccessNoticeRevise(AccessNoticeBody):
+    ask: Annotated[str, StringConstraints(max_length=ASK_LIMIT)]
+
+
 class ProfileResponse(CurrentUserResponse):
     # 系统里没关掉的模块，不按本人权限过滤：资料页据此逐项标明「已开通／未开通」。
     running_modules: list[ModuleId] = Field(default_factory=list)
@@ -320,6 +331,7 @@ class ConversationResponse(BaseModel):
     revision: int
     project_id: str | None
     mode: Literal["chat", "work"] | None = None
+    last_message_at: str | None = None
 
 
 class ConversationProjectUpdate(BaseModel):
@@ -519,6 +531,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     model_client = ModelClient(ai_runtime)
     review_desk = ReviewDesk(airesults, model_client)
     work_reports = ReportStore(work_management, model_client, identities.get_user)
+    access_notice = AccessNotice(directory.client, model_client)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -1060,6 +1073,37 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 target_id=user_id,
             )
             return UserResponse(**user)
+
+    # 保存授权时可选发给这个人的企业微信通知；只发通知、改写内容，不改权限。
+    def notice_call(fn, *args):
+        try:
+            return fn(*args)
+        except NoticeUnavailable as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @app.post("/api/users/{user_id}/access-notice", status_code=204)
+    def send_access_notice(user_id: str, body: AccessNoticeBody, request: Request) -> Response:
+        actor = require_system_admin(request)
+        target = identities.get_user(user_id)
+        if target is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        notice_call(access_notice.send, target, body.title, body.text)
+        with transaction(runtime_settings.database_url, write=True):
+            authorization.audit("user.access_notice.sent", actor_user_id=actor["id"], target_type="account", target_id=user_id)
+        return Response(status_code=204)
+
+    @app.post("/api/admin/access-notice/test", status_code=204)
+    def test_access_notice(body: AccessNoticeBody, request: Request) -> Response:
+        actor = require_system_admin(request)
+        notice_call(access_notice.test, actor, body.title, body.text)
+        return Response(status_code=204)
+
+    @app.post("/api/admin/access-notice/revise")
+    def revise_access_notice(body: AccessNoticeRevise, request: Request) -> dict[str, str]:
+        actor = require_system_admin(request)
+        return notice_call(access_notice.revise, actor, body.title, body.text, body.ask)
 
     @app.get("/api/admin/audit-events", response_model=list[AuditEventResponse])
     def list_audit_events(request: Request) -> list[AuditEventResponse]:

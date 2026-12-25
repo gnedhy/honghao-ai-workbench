@@ -15,7 +15,7 @@ from tests.helpers import TEST_ADMIN_PASSWORD, authenticated_client
 
 
 def test_work_management_default_mode():
-    assert default_workbench_modes()["workmanagement"] == "prototype"
+    assert default_workbench_modes()["workmanagement"] == "off"
 
 
 # 浏览器脚本按示例数据的标签与日期断言；独立预览靠本地示例，服务端模式先经接口写入同源数据。

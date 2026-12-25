@@ -23,6 +23,9 @@
 | Spinner | `LoaderCircle` + `.run-activity__spinner` / `.composer__busy` / `WorkbenchSurface` 的 `.loadingSpinner`，转速 `--spin-duration` |
 | Skeleton | `WorkbenchLoading` 的 `skeleton="list" \| "text"`；`.ui-skeleton`、`.ui-shimmer-text` |
 | Checkbox / Radio | 原生 `input`，`src/styles.css` 末尾统一自绘 |
+| 改动标记（AccessMark） | `src/components/AccessList.tsx`：`.access-mark`；列表本身「我的账号」和「确认权限」共用 |
+| 弹窗内展开编辑 | `src/components/AccessConfirmDialog.tsx`：`.access-notice` |
+| AI 修改输入框（AiAsk） | `src/components/AccessConfirmDialog.tsx`：`.access-ai-ask` |
 | Collapse | `.ui-collapse`（`data-open` + `inert`）、`<details class="ui-fold">` |
 
 ## Button
@@ -56,6 +59,7 @@
   - 中性说明（提示、帮助） → `info`；AI 生成 / AI 在工作 → `ai`
   - 提示条（整条横幅）用浅底 + 浅边：`*-container` 底、`*-border` 边、`on-*-container` 字，前置 16px 状态图标。
   - 本项目任务有 9 种状态：迁移时先列出「状态 → 类别」对照表交用户确认，再改；状态文案与含义不变。
+- **新消息角标**：红色只表示有新消息。`news` 底、`on-news` 字，数字 600；20px 高，一位数正圆，两位数起为胶囊（左右 6px），超过 99 显示 99+；首页卡片用 24px。压在卡片或标签边上时外圈 2px 底色。侧栏平时是 6px 点，在名字后 8px 处垂直居中，悬停或键盘聚焦时放大成数字。行内标签「N 人新回复」用 `news-container` 底、`on-news-container` 字、`news` 圆点。出错仍用 `error`，两者不混用。
 - **带图标**：前置 `icon-xs`（14px）图标代替状态点，如「3 个附件」。
 - **numeric**：`surface-container` 底、`on-surface-variant` 字、`tabular-nums`，带量词（「4 个任务」「2 项」）。
 - **dot**：8px `error` 红点，叠在图标按钮右上角，必须配 `role="status"` 与 `aria-label`。
@@ -185,3 +189,30 @@
 - 选中：`on-surface` 墨色底；勾线 160ms 从左向右画出（延迟 30ms），取消 90ms；单选内点 6px 以 340ms 弹簧弹出。部分选中显示横线。
 - 禁用：`outline-variant` 描边 + `surface-container-low` 底；已选禁用用 `on-surface-disabled`。键盘焦点 2px `on-primary-tint` 外环（决策 11）。
 - 视觉上隐藏、由外层卡片承载状态的输入（色板、图标选择、分段、上传、案例类型）不套用。
+
+## 改动标记（AccessMark）
+
+保存前预览「改了哪些」用，直接标在原有列表的格子里，不另列一份清单。
+
+- 新增：`success-container` 底、`on-success-container` 字的胶囊，前置 14px 加号，写「新增」。
+- 取消：名字加删除线，右侧 `surface-container` 底、`on-surface-variant` 字的胶囊写「取消」。不用红色：取消权限是正常操作，不是错误。
+- 级别变化：写「提报 → 评审」，`caption` 字号、`on-surface-variant`，保留已开通的勾。没变的不加任何标记。
+- 列表标题右侧写「新增 N、调整 N、取消 N」，数字 `mono-sm` + `tabular-nums`。
+- 一行两格，手机也是；440px 以下级别变化换到名字下一行。
+
+## 弹窗内展开编辑
+
+弹窗里有可选的附加内容（如通知）时，在弹窗内直接展开，不再叠一层弹窗。
+
+- 勾选框在底部左侧，默认不勾；不能用时禁用，并在下面用 `caption` 写原因。
+- 弹窗打开时居中；下面不够展开时才往上让，但不高过背后窗口的上边，离屏幕边至少 24px。位置定好后不再动，勾选后只向下变长，上面已有的内容不移动；展开区放在 `surface-container-low` 底、`radius-md` 的内凹块里，高度过渡 200ms，减少动态效果时直接切换。
+- 先显示预览；点「编辑」后标题和正文原地变成输入框，「取消」「保存内容」挨着放在这一块的右上角。有改动才能点「保存内容」；没保存前弹窗的「确定」不能点。
+
+## AI 修改输入框（AiAsk）
+
+放在正在编辑的内容左下方。先是带 16px 虹彩球的「AI 修改」按钮，点开后原位变成一行输入框，前置 20px 虹彩球。
+
+- 输入框高 52px，末端是 32px 圆形发送按钮，上、下、右各留 10px；和上面正文框隔 12px。
+- 占位写空着发送会做什么：「按标题改正文，也可以写要求」。不写要求也能发送；标题或正文为空时不能发送。不放示例，也不用 Tab 填入。
+- 手机输入字号 16px，占位文字用 `body-sm`，380px 以下用 `caption`，保证整句放得下。
+- 修改中发送按钮变为停止。改完清空输入框，不显示提示；出错时在下面用一行 `caption` 写原因。结果只进编辑框，要点「保存内容」才算数。

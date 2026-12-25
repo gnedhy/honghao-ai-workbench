@@ -1,0 +1,48 @@
+/* 设置里的已归档会话（按需加载）：左右两张卡片各自滚动 */
+.archive-toolbar { display: flex; flex: none; min-height: calc(var(--control-md) + var(--space-1)); align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.archive-toolbar > .search-field { width: 300px; margin-right: auto; }
+.archive-count, .archive-notice, .archive-readonly { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.archive-panes { display: flex; flex: 1; min-height: 0; gap: var(--space-4); }
+.archive-list, .archive-detail { border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); }
+.archive-list { display: grid; width: 237px; flex: none; align-content: start; gap: var(--space-0_5); padding: var(--space-2); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto; }
+.archive-row { position: relative; min-width: 0; border-radius: var(--radius-default); }
+.archive-row > button { width: 100%; min-height: calc(var(--control-md) + var(--space-1)); padding: 0 var(--space-2_5); overflow: hidden; border: 0; border-radius: inherit; background: transparent; color: rgb(var(--c-on-surface)); font: var(--type-label-sm); font-weight: 400; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.archive-row:hover > button, .archive-row > [aria-current] { background: rgb(var(--c-surface-container-low)); }
+.archive-row > [aria-current] { font-weight: 600; }
+.archive-row > button:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: -2px; }
+.archive-row__actions { position: absolute; inset: 0 var(--space-1) 0 auto; display: flex; align-items: center; opacity: 0; pointer-events: none; }
+.archive-row__actions > .icon-button { width: var(--control-sm); height: var(--control-sm); }
+.archive-row:focus-within:has(:focus-visible) > .archive-row__actions { opacity: 1; pointer-events: auto; }
+.archive-row:focus-within:has(:focus-visible) > button { padding-right: calc(2 * var(--control-sm) + var(--space-1_5)); }
+@media (hover: hover) {
+  .archive-row:hover > .archive-row__actions { opacity: 1; pointer-events: auto; }
+  .archive-row:has(> .archive-row__actions):hover > button { padding-right: calc(2 * var(--control-sm) + var(--space-1_5)); }
+}
+/* 触屏没有悬停：恢复和删除在内容那一步做 */
+@media (hover: none), (max-width: 767px) { .archive-row > .archive-row__actions { display: none; } }
+
+.archive-detail { display: flex; min-width: 0; flex: 1; flex-direction: column; overflow: hidden; }
+.archive-detail > header { display: flex; min-height: 66px; flex: none; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5); border-bottom: 1px solid rgb(var(--c-outline-variant)); }
+.archive-detail > header > div { display: grid; min-width: 0; flex: 1; gap: var(--space-0_5); }
+.archive-detail h3 { margin: 0; overflow: hidden; outline: none; font: var(--type-label-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.archive-detail > header p { display: flex; min-width: 0; align-items: center; gap: var(--space-2); margin: 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.archive-detail > header p > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.archive-tag { display: inline-flex; min-height: 20px; flex: none; align-items: center; gap: var(--space-1); padding: 0 var(--space-1_5); border-radius: var(--radius-sm); background: rgb(var(--c-surface-container-low)); }
+.archive-messages { flex: 1; min-height: 0; padding: var(--space-4) var(--space-5); overflow: auto; overscroll-behavior: contain; }
+.archive-messages > .chat-turn, .archive-messages > .user-message { margin-top: 0; }
+.archive-messages > .chat-turn + * { margin-top: var(--space-4); }
+.archive-messages > .user-message { max-width: 85%; }
+.archive-messages .chat-turn { font: var(--type-body-sm); line-height: 1.7; }
+.archive-messages .message-body__actions { display: none; }
+.archive-messages:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: -2px; }
+.archive-notice { margin: var(--space-3) 0 0; white-space: normal; }
+
+@media (max-width: 767px) {
+  .archive-toolbar { flex-wrap: wrap; }
+  .archive-toolbar > .search-field { width: 100%; }
+  .archive-count { margin-right: auto; }
+  .archive-list { width: 100%; padding: var(--space-1); }
+  .archive-row > button { min-height: var(--sheet-item-h); padding-inline: var(--space-3); font: var(--type-body-md); }
+  .archive-detail > header { padding-left: var(--space-2); }
+  .archive-messages { padding: var(--space-4); }
+}

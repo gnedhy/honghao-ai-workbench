@@ -362,9 +362,15 @@ try {
     await settings.locator('.work-duty-row').filter({hasText:'管哪些部门'}).waitFor();
     await settings.locator('.work-duty-row').filter({hasText:'管哪些组员'}).locator('summary').click();await settings.locator('[data-option]:visible').filter({hasText:'成员示例'}).click();await page.keyboard.press('Escape');
     await row.getByText('管 1 位组员 · 手动选择').waitFor();
-    const kept=page.waitForResponse(res=>res.url().endsWith('/api/users/'+editorId)&&res.request().method()==='PATCH');await settings.getByRole('button',{name:/^保存/}).last().click();assert.equal((await kept).status(),200);
+    const kept=page.waitForResponse(res=>res.url().endsWith('/api/users/'+editorId)&&res.request().method()==='PATCH');await settings.getByRole('button',{name:'保存授权',exact:true}).click();
+    // 保存前先列出改了什么；层级没变、只改管哪些人时也要写出来。
+    const confirm=page.getByRole('dialog',{name:/^确认权限/}),workRow=confirm.locator('li').filter({hasText:'团队工作'});await workRow.getByText('一线 → 中层',{exact:true}).waitFor();
+    await confirm.getByRole('button',{name:'确定',exact:true}).click();assert.equal((await kept).status(),200);await confirm.waitFor({state:'detached'});
     const level=await page.evaluate(async()=>(await (await fetch('/api/users')).json()).find(user=>user.display_name==='编辑示例').scope_levels.workmanagement);assert.equal(level,3);
     const chosen=await page.evaluate(async([base,id])=>(await (await fetch(base.replace('/state','/access'))).json()).people[id].members.length,[url,editorId]);assert.equal(chosen,1);
+    await settings.locator('.work-duty-row').filter({hasText:'管哪些组员'}).locator('summary').click();await settings.locator('[data-option]:visible').filter({hasText:'成员示例'}).click();await page.keyboard.press('Escape');
+    await settings.getByRole('button',{name:'保存授权',exact:true}).click();await workRow.getByText('中层，范围有调整',{exact:true}).waitFor();
+    await confirm.getByRole('button',{name:'返回',exact:true}).click();await confirm.waitFor({state:'detached'});
     await guest.close();
   });
   console.log(JSON.stringify(results));

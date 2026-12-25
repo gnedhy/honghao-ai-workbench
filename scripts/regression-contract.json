@@ -348,6 +348,9 @@
         "feedback-unread-singleflight-hidden-focus-and-unmount",
         "feedback-unread-failure-is-unknown-and-focus-recovers",
         "settings-account-toggle-keeps-unsaved-permissions",
+        "settings-feature-close-asks-first-and-keeps-children",
+        "settings-changelog-expands-and-escape-steps-back",
+        "settings-color-mode-stays-on-this-device-and-follows-system",
         "feedback-old-list-failure-does-not-contaminate-compose",
         "feedback-real-conflict-preserves-admin-input",
         "feedback-old-retry-error-does-not-contaminate-compose"

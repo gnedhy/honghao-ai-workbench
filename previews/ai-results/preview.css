@@ -2691,7 +2691,10 @@ main.app-main { scrollbar-gutter: stable; }
 .air-followp__preview svg { flex: none; margin-top: var(--space-0_5); }
 .air-followp__preview:hover { border-color: rgb(var(--c-outline)); }
 .air-followp__msg { width: 100%; padding: var(--space-2_5) var(--space-3); border: 1px solid rgb(var(--c-primary)); border-radius: var(--radius-default); font: var(--type-body-sm); resize: vertical; box-sizing: border-box; }
-.air-followp.is-sent .air-follow { opacity: .7; }
+.air-follow__lacks { flex: none; flex-wrap: nowrap; max-width: 100%; }
+.air-follow__lacks .is-filled::before, .air-follow__plus::before { content: none; }
+.air-follow li:has(.air-follow__lacks) small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) { .air-follow .air-follow__lacks { flex: none; flex-wrap: wrap; } }
 .air-trend__end text { font: var(--type-label-sm); fill: rgb(var(--c-on-surface-variant)); paint-order: stroke; stroke: rgb(var(--c-surface-container-lowest)); stroke-width: 4px; stroke-linejoin: round; }
 .air-trend__end text .num { font: var(--type-mono-sm); font-weight: 600; fill: rgb(var(--c-on-surface)); }
 

@@ -5,7 +5,7 @@
 .wmt svg { position: absolute; inset: 0; }
 .wmt text { fill: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-variant-numeric: tabular-nums; }
 .wmt text.wmt-faint { fill: rgb(var(--c-on-surface-faint)); font: var(--type-caption); }
-.wmt-weekend { fill: rgb(var(--c-surface)); }
+.wmt-weekend { fill: rgb(var(--c-on-surface) / .04); }
 .wmt-grid { stroke: rgb(var(--c-outline-variant) / .6); }
 .wmt-now { stroke: rgb(var(--c-outline) / .5); }
 .wmt-cursor { stroke: rgb(var(--c-outline)); }

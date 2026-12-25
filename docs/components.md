@@ -6,7 +6,7 @@
 
 新增或调整界面前，先查下表，复用现有入口并在隔离示例验证。已有设计与行为直接适配；只有确实无法覆盖的新业务行为或可见效果才需要重新确认。
 
-资料空间、技能、会话管理、任务运行、反馈详情、账号资料及系统设置的 AI 配置、个性化、用户管理和审计首次加载复用 `WorkbenchLayout.tsx` 的 `WorkbenchLoading local`，在所属内容区域居中显示；已有内容的局部刷新保留原布局，通过 `compact` 显示行内旋转提示；按钮、字段值与侧栏小提示保留紧凑文字，错误使用 `PageState` 的错误与重试状态。
+资料空间、技能、已归档会话、任务运行、反馈详情、账号资料及系统设置的 AI 配置、个性化、用户管理和审计首次加载复用 `WorkbenchLayout.tsx` 的 `WorkbenchLoading local`，在所属内容区域居中显示；已有内容的局部刷新保留原布局，通过 `compact` 显示行内旋转提示；按钮、字段值与侧栏小提示保留紧凑文字，错误使用 `PageState` 的错误与重试状态。
 
 ## 组件入口
 
@@ -24,12 +24,15 @@
 | 计划确认 | `src/chat/PlanConfirm.tsx` | 计划写好后替换 composer，样式同执行问答：直接执行，或写调整意见再出一版（留在计划模式）；「继续完善计划」收起回到输入框，入口留在输入框上方。计划写好时正在打字则默认收起。目标暂停后的「继续目标」也在输入框上方同一位置。 |
 | 执行问答 | `src/chat/ExecutionQuestion.tsx` | ConversationScreen在待回答时替换composer；工作、目标、计划共用。只有一问时点选项即提交；多问时排成一张表单，每问默认选中第一项，可改填文字，一次提交，选择和问题记入过程；跳过传空数组；收起保留草稿，调用方负责重开提醒。选中样式与聊天回复表单、成果评审选定评审稿一致（主色描边、浅黄底）；回答在过程里排成「问的什么｜答案」两列。目标模式的回答并入目标正文，状态显示在输入框的「目标」标签，不在对话里另起一行。权限、幂等与状态由执行接口负责。 |
 | 文件附件与成果 | `src/chat/WorkspaceFiles.tsx` | 用户消息附带的文件位于该消息气泡上方并靠右对齐，与模型交付物区分；生成成果按 run_id 关联到助手最终回复，在正文之后、复制操作之前展示；流式最终输出同序，无正文的结束运行保留成果入口。Composer的fileControl／fileChips槽；加号复用WorkbenchOptionMenu，单项上传菜单进入居中确认弹窗，支持文件／目录拖入及选择；侧栏资料空间复用FileVersions查看、选用及下载。批次／重试／版本与权限在业务Hook维护。 加号菜单12px外框（2026-12-08 随设计系统由14px调整）／8px选项，进退场随菜单统一（220ms 弹出、120ms 收起，见「动效」），避免与上传窗口交叠；上传说明区始终预留两行，异步首读不重新居中；上传窗口CSS复用现有短动效与Drawer关闭生命周期（退出计时统一兼容CSS秒／毫秒）；手机仅淡入、键盘及减少动态效果有保护，拖入覆盖层和首次选用状态轻过渡，不为移除增加等待。 |
-| 插件与技能详情 | `src/chat/Skills.tsx` | 插件包含技能与 MCP 页签，默认显示技能。已获技能权限的员工在工作中可使用四个默认启用的内置技能。创建技能会选中 Skill Creator 并进入工作模式。工作输入框和大编辑器复用 `src/components/SkillTextField.tsx`，在光标位置插入带图标的技能引用，发送时携带对应的技能 ID。员工上传或从成果保存的个人及项目技能首次默认启用，之后可在详情中自行开关，重复保存保留原选择。详情复用 Drawer、Switch 和 MessageBody。MCP 管理员页通过 `/api/admin/mcp-connections` 检测 CRM、MES 并展示实际工具清单。 |
+| 确认权限 | `src/components/AccessConfirmDialog.tsx`、`src/components/AccessList.tsx` | 用户管理保存授权前的预览弹窗：按「我的账号」的功能权限列表标出新增、调整、取消，可选发企业微信通知（编辑、试发给自己、AI 修改）。`AccessList`／`accessItems`／`accessMarks` 与「我的账号」共用；保存授权和发送由 `SettingsDialog` 负责，发送失败不影响已保存的授权 |
+| 插件与技能详情 | `src/chat/Skills.tsx` | 插件包含技能与连接器页签，默认显示技能。已获技能权限的员工在工作中可使用四个默认启用的内置技能。创建技能会选中 Skill Creator 并进入工作模式。工作输入框和大编辑器复用 `src/components/SkillTextField.tsx`，在光标位置插入带图标的技能引用，发送时携带对应的技能 ID。员工上传或从成果保存的个人及项目技能首次默认启用，之后可在详情中自行开关，重复保存保留原选择。详情复用 Drawer、Switch 和 MessageBody。连接器页签（`src/chat/McpConnections.tsx`）分 MCP、CLI 两组，「重新检测」只管 MCP，放在该组标题右边；CLI 还没有接入。管理员通过 `/api/admin/mcp-connections` 检测 CRM、MES 并展示实际工具清单。 |
 | 分段选择 | `SegmentedControl.tsx` | 值、选项、可访问名称及整体 disabled 由业务提供；按选项数量等宽排版，指示底跟随当前项；聊天意图、任务面板、知识库和自动化现有消费者 |
 | 抽屉 | `src/components/Drawer.tsx` | 标题、宽度、正文、关闭前检查；`backLabel` 显示标题左侧返回箭头，可用 `onBack` 注入上层配方导航，未提供时关闭子层。返回与关闭共用 busy／关闭前检查和完整退出动效；下层原生抽屉打开时隐藏上层抽屉及遮罩，退出后恢复，上层保持挂载以保留状态，退出下层后按现有抽屉节奏滑入；`panel` 配合 `dock={false}` 使用覆盖式侧栏，工作管理详情与当天事项列表使用该模式，主内容布局保持稳定。研发详情／编辑、采购版本／本轮记录、销售参数／历史 |
-| 个性化与指令 | `src/personalization/Personalization.tsx` | SettingsDialog 常显页签、ProjectDrawer 项目入口；复用 Drawer、Switch、DiscardChangesDialog 和安全 MessageBody。指令 Markdown 默认阅读、显式编辑；原生记忆只读查看两个汇总文件、单独确认整体清除；用户要求记住的内容逐条列出，可撤销。回复里的「已更新记忆」用 `src/chat/MemoryUpdates.tsx`，固定跟在过程后面。用户消息用 `src/chat/UserMessage.tsx`：浅灰背景，悬停（触屏点一下）才出现发送时间、从这里新开会话、修改和复制；修改只对聊天的最后一条提问开放，发送后替换原回复。共用 settings-dialog 居中外框、内部滚动和固定操作区，外框 clip 防止聚焦卷走标题；版本冲突保留指令草稿。 |
-| 会话管理 | `src/chat/ConversationManagement.tsx` → `SettingsDialog.tsx` | 工作台系统设置内的归档查看／恢复／永久删除；复用设置标题／日志列表、搜索、永久删除确认及安全Markdown预览，复用workspace owner／revision更新和busy出口；Sidebar归档入口指向同页 |
-| 关于系统与更新日志 | `src/components/SettingsDialog.tsx` → `Changelog.tsx` | 关于页挂载后按需加载日志，保留全部日期和正文；固定列表外框、内部滚动，退出忽略迟到结果，加载失败可重新加载页面。桌面与390px消费者验证见H06组合验收。 |
+| 个性化与指令 | `src/personalization/Personalization.tsx` | 常规设置第二张卡（开关、编辑按钮和两行预览，预览文字由 `previewText.ts` 去掉 Markdown 标记）、ProjectDrawer 项目入口；复用 Drawer、Switch、DiscardChangesDialog 和安全 MessageBody。指令 Markdown 默认阅读、显式编辑；原生记忆只读查看两个汇总文件、在个人记忆抽屉底部确认后整体清除；用户要求记住的内容逐条列出，可撤销。回复里的「已更新记忆」用 `src/chat/MemoryUpdates.tsx`，固定跟在过程后面。用户消息用 `src/chat/UserMessage.tsx`：浅灰背景，悬停（触屏点一下）才出现发送时间、从这里新开会话、修改和复制；修改只对聊天的最后一条提问开放，发送后替换原回复。共用 settings-dialog 居中外框、内部滚动和固定操作区，外框 clip 防止聚焦卷走标题；版本冲突保留指令草稿。 |
+| 已归档会话 | `src/chat/ConversationManagement.tsx`、`ConversationManagement.css` → `SettingsDialog.tsx` | 左边标题、右边直接显示内容，默认打开第一条；恢复或删除后自动打开相邻一条，迟到的旧请求不覆盖新内容。恢复、单删、全部删除（可中途停止）和两种删除确认沿用；手机为列表、内容两步。复用安全 Markdown 预览、workspace owner／revision 更新和 busy 出口；Sidebar 归档入口指向同页 |
+| 关于系统与更新日志 | `src/components/SettingsDialog.tsx` → `Changelog.tsx` | 关于页挂载后按需加载日志，保留全部日期和正文；固定列表外框、内部滚动，退出忽略迟到结果，加载失败可重新加载页面。桌面可把日志放大到整个窗口（`data-roomy`），再点或按 Esc 先收回，保留滚动位置，焦点回到放大按钮。桌面与390px消费者验证见H06组合验收。 |
+| 外观设置 | `src/colorMode.ts`、`index.html` → `SettingsDialog.tsx` | 常规设置第一张卡最上面的「外观」：浅色、深色、跟随系统三张小画面卡，默认浅色，只存当前设备；切换 `html.dark`，`index.html` 里有同规则脚本防止打开时闪白，两处一起改。固定黑底的画面（登录页、获奖封面、海报、共享会）和提示气泡在 `.dark` 下单独指定反色 token；弹窗遮罩用 `--scrim-*`，不用文字色调透明。获奖揭晓页固定浅色。 |
+| 功能模块 | `src/components/FeatureSettings.tsx`、`FeatureSettings.css` → `SettingsDialog.tsx` | 仅管理员，按需加载；「功能」「工作台」两个页签，工作台从 `workbenchSettings` 读取，没有画面的用自己的图标。画面是 `aria-hidden` 的静态装饰。关闭前用 DiscardChangesDialog 说明会一起停用哪些；正式环境打开功能仍先进待启用确认 |
 | 任务详情侧栏 | `ContextSidebar.tsx` → `src/tasks/TaskDetails.tsx` | 保留原 320px 侧栏与窄屏规则；任务面板用 React portal 将已有详情放入同一侧栏；运行记录共用 `useTaskRuns`，开始／停止复用执行 Hook，阶段卡片展开进度／结果或进入同任务会话；真实消费者为分组卡片、列表任务与运行记录 |
 | 任务列表与运行记录展示 | `src/tasks/TaskPanelRows.tsx` | 复用任务面板的字号、状态图标、灰色表头及渐隐滚动；窄容器重排字段。请求、选择与详情出口仍在TaskBoardScreen；`previews/components/task-panel.html`以只读样例复用同一展示，不请求API或写入任务 |
 | 折叠与滚动 | `Interaction.tsx` → `SettingsGroup`、`useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
@@ -166,9 +169,11 @@ AboutSystem按需读取Changelog，保留完整日期／正文、固定列表外
 
 2026-12-15 侧栏调整：去掉「使用说明」入口及 HelpDialog／helpContent（表单里的 HelpHint 保留）；意见反馈移到侧栏底部账号旁。顶部搜索 `.sidebar-search` 平时只有图标，悬停或键盘聚焦时展开成「图标＋搜索」；点击时用 View Transition 原地放大成 GlobalSearchDialog，打开期间按钮隐藏；关闭时先缩回成展开的按钮，停 120ms 后再收成图标；不支持、减少动态效果或手机侧栏时直接切换。
 
-2026-12-15 意见反馈窗口：列表行为「类型图标＋标题/提交人·时间＋状态胶囊（`ui-status-badge` 语义色）＋未读墨点」，只有一页时不显示翻页；「新建反馈」常驻标题栏，回答反馈分类下置灰。分类与类型、处理状态都用 `SegmentedControl`，不再用原生 select。详情以 `feedback-card` 分块：标题取反馈第一行，键值信息用 `feedback-facts`；管理员处理区固定在窗口底部。复测回答与原回答一样走 `MessageBody`。提交、保存、关联成功走 `toast`，错误在内容顶部。
+2026-12-15 意见反馈窗口：列表行为「类型图标＋标题/提交人·时间＋状态胶囊（`ui-status-badge` 语义色）」，没看过的单独成组（见「有新回复」提醒），只有一页时不显示翻页；「新建反馈」常驻标题栏，回答反馈分类下置灰。分类与类型、处理状态都用 `SegmentedControl`，不再用原生 select。详情以 `feedback-card` 分块：标题取反馈第一行，键值信息用 `feedback-facts`；管理员处理区固定在窗口底部。复测回答与原回答一样走 `MessageBody`。提交、保存、关联成功走 `toast`，错误在内容顶部。
 
-2026-12-23 任务面板提醒：侧栏「任务面板」右侧的数字由 `src/tasks/taskFilters.ts` 的 `taskReminder` 计算，只算本人待补充信息、计划待确认、失败、受阻和待验收的任务，自己停止的不算；处理完才减少。颜色与看板列标题圆点一致（warning，有失败或受阻时 error），悬停显示明细；手机在「打开导航」按钮上显示同色圆点。有任务在后台运行时 `useChatWorkspace` 每 5 秒静默更新任务。
+2026-12-23 任务面板提醒：侧栏「任务面板」右侧的数字由 `src/tasks/taskFilters.ts` 的 `taskReminder` 计算，只算本人待补充信息、计划待确认、失败、受阻和待验收的任务，自己停止的不算；处理完才减少。用统一的 `NewsBadge.tsx` 角标，悬停显示明细；手机在「打开导航」按钮上显示小点。有任务在后台运行时 `useChatWorkspace` 每 5 秒静默更新任务。
+
+2026-12-25「有新回复」提醒：全系统一套角标，新工作台沿用。`src/components/NewsBadge.tsx` 的 `NewsBadge` 一直显示数字（20px，`size="lg"` 24px，`ring` 加 2px 外圈）；`NewsDot` 用在侧栏，平时 6px 点，在名字后 8px 处垂直居中，所在按钮悬停或键盘聚焦约 100ms 后放大成数字，`corner` 压在图标右上角，没有悬停的设备直接显示数字，减少动态效果时直接切换；读屏说明写在按钮的 `aria-description`。列表分组用 `NewsGroup.tsx`：`NewsHead` 标题条、`NewsLine` 行里多出的一行、`NewsTag`「N 人新回复」。数据只从 `src/workbenchNews.ts` 取（每 30 秒和回到页面时更新），新工作台在 `pageNewsOf` 加一行即可接到侧栏；`markSeen` 只清自己的，`useStay` 让看过的在停留期间先留着。使用处：侧栏、手机菜单、成果评审、提报管理的待跟进、意见反馈。页面已经显示某类数字时用 `workbenchNews.ts` 的 `useShown` 登记，侧栏就不重复出点。
 
 2026-12-16 会话内验收：工作模式下，本人「待验收」任务的最新一次运行回复（计划写好还没执行时不显示），在操作行「新建工作」位置显示「验收此结果」（同 `reply-new-work` 样式），调用与任务面板相同的 `acceptTask`；验收后显示成功色「已验收」，失败时重读任务并以 toast 提示。「查看来源」胶囊改为 AnswerEvidence 默认样式，计数胶囊用 `surface-container-high`。
 

@@ -2,7 +2,6 @@
 // 用原生 SVG 画：图表库的曲线组件压缩后有 90 多 KiB，超出总体积上限。
 import {useEffect,useId,useRef,useState,type KeyboardEvent,type PointerEvent} from 'react';
 import {shortDate,trendTicks,type TeamTrend} from './workManagementProgress';
-import './workManagementTrend.css';
 
 type Dot=[number,number];
 const WEEKDAYS=['周一','周二','周三','周四','周五','周六','周日'];
@@ -60,7 +59,7 @@ export function TeamTrendChart({trend,backdrop=false}:{trend:TeamTrend;backdrop?
    {!backdrop&&<>
     {[5,12].map(from=><g key={from}><rect className="wmt-weekend" x={x(from-.5)} y={area.top} width={x(2)-x(0)} height={area.bottom-area.top}/><text className="wmt-faint" x={x(from+.5)} y={area.top+15} textAnchor="middle">周末</text></g>)}
     {ticks.map(value=><g key={value}><line className="wmt-grid" x1={area.left} x2={area.right} y1={y(value)} y2={y(value)}/><text x={area.left-8} y={y(value)} dy=".35em" textAnchor="end">{value}</text></g>)}
-    {days.filter(item=>item.index!==todayIndex&&(item.index===18||item.index%7===0&&Math.abs(item.index-todayIndex)>1)).map(({index,date})=><text key={index} x={x(index)} y={area.bottom+20} textAnchor={index===0?'start':index===18?'end':'middle'}>{shortDate(date)}</text>)}
+    {days.filter(item=>item.index!==todayIndex&&(item.index===18||item.index%7===0&&Math.abs(x(item.index)-x(todayIndex))>40)).map(({index,date})=><text key={index} x={x(index)} y={area.bottom+20} textAnchor={index===0?'start':index===18?'end':'middle'}>{shortDate(date)}</text>)}
     <g className="wmt-today" transform={'translate('+x(todayIndex)+' '+(area.bottom+5)+')'}><rect x="-20" width="40" height="22" rx="6"/><text y="15" textAnchor="middle">今天</text></g></>}
    <line className="wmt-now" x1={x(todayIndex)} x2={x(todayIndex)} y1={backdrop?Math.min(now[1],due[1]):area.top} y2={area.bottom}/>
    {hasDue&&<path className="wmt-rest" d={curve(days.slice(todayIndex).map((item):Dot=>[x(item.index),y(item.plan)]))}/>}

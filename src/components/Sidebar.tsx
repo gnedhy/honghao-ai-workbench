@@ -1,4 +1,6 @@
 import type {TaskReminder} from '../tasks/taskFilters';
+import {NewsDot} from './NewsBadge';
+import {newsText,type PageNews} from './newsText';
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
 import {sectionNavigation,visibleWorkbenchPages,workbenches} from "../workbenchRegistry";
@@ -54,8 +56,9 @@ type SidebarProps = {
   onOpenSettings: () => void;
   onOpenArchived: () => void;
   taskReminder: TaskReminder;
+  /** 各工作台页面上没看过的新消息数。 */
+  pageNews: PageNews;
   onOpenProfile: () => void;
-  onLogout: () => Promise<void>;
 };
 
 const navItems=sectionNavigation;
@@ -67,6 +70,7 @@ const lockedNav:Record<LockedModule,{label:string;icon:LucideIcon}>={
 
 export function Sidebar({
   taskReminder,
+  pageNews,
   currentUser,
   activeSection,
   fileLibraryOpen,skillsOpen,onSkillsOpen,
@@ -104,7 +108,6 @@ export function Sidebar({
   onOpenSettings,
   onOpenArchived,
   onOpenProfile,
-  onLogout,
 }: SidebarProps) {
   const [collapsedProjects, setCollapsedProjects] = useState<string[]>([]);
   const [fullProjects, setFullProjects] = useState<string[]>([]);
@@ -179,28 +182,32 @@ export function Sidebar({
     onMobileClose();
   };
 
-  const navLink=(label:string,Icon:LucideIcon,active:boolean,select:()=>void,section=false,reminder:TaskReminder=null)=>(
-    <button key={label} type="button" className={(section?'workbench-page-row':'nav-row')+(active?' is-active':'')} aria-current={active?'page':undefined} aria-description={reminder?.detail} onClick={select}>
-      <Icon size={18} strokeWidth={active ? 2 : 1.75} aria-hidden="true"/><span>{label}</span>{reminder&&<span className="nav-reminder" data-tone={reminder.tone} data-tooltip={reminder.detail} aria-hidden="true">{reminder.count}</span>}
+  const navLink=(label:string,Icon:LucideIcon,active:boolean,select:()=>void,reminder:TaskReminder=null)=>(
+    <button key={label} type="button" className={'nav-row'+(active?' is-active':'')} aria-current={active?'page':undefined} aria-description={reminder?.detail} onClick={select}>
+      <Icon size={18} strokeWidth={active ? 2 : 1.75} aria-hidden="true"/><span>{label}</span><NewsDot count={reminder?.count}/>
     </button>
   );
+
+  const sum=(pages?:Record<string,number>)=>Object.values(pages??{}).reduce((total,count)=>total+count,0);
+  const newsTotal=Object.values(pageNews).reduce((total,pages)=>total+sum(pages),0);
 
   // 进入工作台后：「工作台」行右侧是工作台切换，下面挂本工作台的页面；只有当前页面有选中态。页面清单、权限和是否开放都写在 workbenchRegistry。
   const openedNav=activeSection==='workbench'&&!skillsOpen&&!fileLibraryOpen?openedWorkbenchId:null;
   const workbenchNav=(opened:WorkbenchId,label:string,Icon:LucideIcon)=>{
     const switchable=workbenches.filter(item=>workbenchStatuses.some(status=>status.id===item.id&&status.mode==='active'));
     const title=workbenches.find(item=>item.id===opened)!.title;
+    const elsewhere=newsTotal-sum(pageNews[opened]);
     return <>
       <div className="air-wbrow">
         <button type="button" className="nav-row" aria-current="true" onClick={()=>{onWorkbenchSwitch(null);onMobileClose();}}><Icon size={18} strokeWidth={1.75} aria-hidden="true"/><span>{label}</span></button>
         <WorkbenchOptionMenu side="right" label="切换工作台" value={opened} className="ai-project-menu air-wbswitch"
-          display={<><span className="air-wbswitch__name" title={title}>{title}</span><span className="air-wbswitch__caret"><ChevronDown size={14} strokeWidth={1.75} aria-hidden="true"/></span></>}
+          display={<><span className="air-wbswitch__name" title={title}>{title}</span><span className="air-wbswitch__caret"><ChevronDown size={14} strokeWidth={1.75} aria-hidden="true"/></span><NewsDot count={elsewhere} corner/>{elsewhere>0&&<span className="sr-only">其他工作台有{newsText(elsewhere)}</span>}</>}
           header={<div className="air-wbswitch__head">切换工作台</div>}
           options={[...switchable.map(item=>{const ItemIcon=item.icon;return {value:item.id as string,label:item.title,description:item.department,icon:<ItemIcon size={16} strokeWidth={1.75}/>};}),
             {value:'all',label:'全部工作台',icon:<PanelsTopLeft size={16} strokeWidth={1.75}/>}]}
           onSelect={value=>{if(value!==opened){onWorkbenchSwitch(value==='all'?null:value as WorkbenchId);onMobileClose();}}}/>
       </div>
-      <div className="air-subnav-a air-subnav-a--tight" role="group" aria-label={title}>{visibleWorkbenchPages(opened,currentUser).map(({id,label:pageLabel,icon:PageIcon})=>{const active=workbenchPages[opened]===id;return <button key={id} type="button" className={'workbench-page-row'+(active?' is-active':'')} aria-current={active?'page':undefined} onClick={()=>{onWorkbenchPageChange(opened,id as WorkbenchPages[typeof opened]);onMobileClose();}}><PageIcon size={16} strokeWidth={active?2:1.75} aria-hidden="true"/><span>{pageLabel}</span></button>;})}</div>
+      <div className="air-subnav-a air-subnav-a--tight" role="group" aria-label={title}>{visibleWorkbenchPages(opened,currentUser).map(({id,label:pageLabel,icon:PageIcon})=>{const active=workbenchPages[opened]===id;return <button key={id} type="button" className={'workbench-page-row'+(active?' is-active':'')} aria-current={active?'page':undefined} aria-description={newsText(pageNews[opened]?.[id])} onClick={()=>{onWorkbenchPageChange(opened,id as WorkbenchPages[typeof opened]);onMobileClose();}}><PageIcon size={16} strokeWidth={active?2:1.75} aria-hidden="true"/><span>{pageLabel}</span><NewsDot count={pageNews[opened]?.[id]}/></button>;})}</div>
     </>;
   };
 
@@ -271,7 +278,7 @@ export function Sidebar({
           {navItems.map(({id,label,icon})=><Fragment key={id}>
             {id==='knowledge'?(enabledModules.knowledge||enabledModules.library)&&navLink('资料库',icon,fileLibraryOpen||!skillsOpen&&activeSection==='knowledge',onLibraryOpen)
             :id==='workbench'&&openedNav?enabledModules[id]&&workbenchNav(openedNav,label,icon)
-            :enabledModules[id]&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id&&id!=='chat',()=>id==='chat'?onNewConversation():selectSection(id),false,id==='tasks'?taskReminder:null)}
+            :enabledModules[id]&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id&&id!=='chat',()=>id==='chat'?onNewConversation():selectSection(id),id==='tasks'?taskReminder:id==='workbench'&&newsTotal?{count:newsTotal,detail:newsText(newsTotal)!}:null)}
             {id==='chat'&&(enabledModules.skills||enabledModules.mcp)&&onSkillsOpen&&navLink('插件',Puzzle,Boolean(skillsOpen),onSkillsOpen)}
           </Fragment>)}
         </nav>
@@ -339,15 +346,13 @@ export function Sidebar({
             }} onClickCapture={()=>profileTrigger.current?.focus()}>
               <button role="menuitem" type="button" autoFocus onClick={onOpenProfile}><UserRound size={16} /><span>我的账号</span></button>
               <button role="menuitem" type="button" onClick={onOpenSettings}><Settings size={16} /><span>系统设置</span><span className="profile-menu__meta">Ctrl+,</span></button>
-              <div className="profile-menu__divider" />
-              <button className="is-danger" role="menuitem" type="button" onClick={() => void onLogout()}><LogOut size={16} /><span>退出登录</span></button>
             </div>
           )}
           <div className="profile-footer-actions"><button ref={profileTrigger} className="profile-trigger" type="button" aria-haspopup="menu" onClick={()=>onProfileChange(!profileOpen)} aria-expanded={profileOpen}>
             <UserAvatar user={currentUser} className="avatar" />
             <span className="profile-trigger__copy"><strong>{currentUser.display_name}</strong><small>{currentUser.department ?? (currentUser.is_system_admin ? "系统管理员" : "企业用户")}</small></span>
             {profileOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-          </button><button className="icon-button sidebar-feedback" type="button" data-tooltip={feedbackUnread === null ? "意见反馈 · 未读状态暂不可用" : "意见反馈"} aria-label={`意见反馈${feedbackUnread ? `，${feedbackUnread} 条未读` : ""}`} onClick={onFeedbackOpen}><MessageSquareMore size={18} />{feedbackUnread !== null && feedbackUnread > 0 && <span className="feedback-badge" role="status" aria-label={`${feedbackUnread} 条未读`}>{feedbackUnread > 99 ? "99+" : feedbackUnread}</span>}</button></div>
+          </button><button className="icon-button sidebar-feedback" type="button" data-tooltip={feedbackUnread === null ? "意见反馈 · 未读状态暂不可用" : "意见反馈"} aria-label={`意见反馈${feedbackUnread ? `，${feedbackUnread} 条未读` : ""}`} onClick={onFeedbackOpen}><MessageSquareMore size={18} /><NewsDot count={feedbackUnread} corner/></button></div>
         </div>
       </aside>
       {renameLeave.confirmation}

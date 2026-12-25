@@ -29,7 +29,7 @@ const chromeIcons = new Set([
   "play", "plus", "puzzle", "refresh-cw", "rocket", "rotate-ccw",
   "rotate-ccw-clock", "rotate-cw", "search", "server", "settings", "shield-check",
   "sliders-horizontal", "square", "square-pen", "tags", "target", "terminal",
-  "thumbs-down", "thumbs-up", "trash-2", "trending-down", "trending-up", "triangle-alert",
+  "thumbs-down", "thumbs-up", "toggle-right", "trash-2", "trending-down", "trending-up", "triangle-alert",
   "undo-2", "upload", "user-round", "users", "wand-sparkles", "workflow",
   "chevron-first", "x",
 ]);

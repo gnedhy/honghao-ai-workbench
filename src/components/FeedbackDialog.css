@@ -34,7 +34,7 @@
 .feedback-error button{flex:none;padding:0;border:0;color:inherit;background:transparent;font:var(--type-label-sm);text-decoration:underline;cursor:pointer;}
 
 /* 列表 */
-.feedback-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-2);color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);}
+.feedback-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);}
 .feedback-toolbar{margin-bottom:var(--space-3);}
 .feedback-count-line{margin:0 0 var(--space-1);color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);}
 .feedback-toolbar-actions{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;}
@@ -55,11 +55,14 @@
 .feedback-item-icon[data-kind="功能建议"]{color:rgb(var(--c-on-primary-tint));background:rgb(var(--c-primary-tint));}
 .feedback-item-icon[data-kind="有帮助"]{color:rgb(var(--c-on-success-container));background:rgb(var(--c-success-container));}
 .feedback-item-copy{display:grid;flex:1;min-width:0;gap:var(--space-0_5);}
-.feedback-item-copy strong{overflow:hidden;font:var(--type-label-md);font-weight:500;text-overflow:ellipsis;white-space:nowrap;}
-.feedback-item[data-unread] .feedback-item-copy strong{font-weight:650;}
+.feedback-item-copy strong{overflow:hidden;font:var(--type-label-lg);text-overflow:ellipsis;white-space:nowrap;}
 .feedback-item-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .feedback-item-right{display:flex;flex:none;align-items:center;gap:var(--space-2);}
-.feedback-dot{flex:none;width:var(--space-2);height:var(--space-2);border-radius:var(--radius-full);background:rgb(var(--c-on-surface));} /* 未读用墨色圆点，和黄色「处理中」胶囊区分 */
+/* 手机上处理时间放在状态下面，电脑上跟在结果后面 */
+.feedback-item-right>time{display:none;}
+.feedback-list[data-grouped]{margin-inline:0;border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-md);overflow:hidden;}
+.feedback-list[data-grouped] .feedback-item{padding-inline:var(--space-4);border-radius:0;}
+.feedback-list[data-grouped] .feedback-item + .feedback-item::before{right:0;left:0;}
 .feedback-item-chevron{color:rgb(var(--c-outline));transition:transform var(--motion-micro) var(--ease-out),color var(--motion-micro) var(--ease-out);}
 .feedback-item:hover .feedback-item-chevron{color:rgb(var(--c-on-surface-variant));transform:translateX(2px);}
 .feedback-pager{display:flex;justify-content:flex-end;gap:var(--space-2);margin-top:var(--space-4);}
@@ -167,5 +170,8 @@
 @media(max-width:767px){
   .feedback-dialog{width:100%;height:100dvh;max-width:100%;max-height:100dvh;margin:0;border-radius:0;padding:var(--safe-top) var(--safe-right) 0 var(--safe-left);}
   .feedback-actions{padding-bottom:max(var(--space-3),var(--safe-bottom));}
+  .feedback-item-right:has(time){flex-direction:column;align-items:flex-end;gap:var(--space-1);}
+  .feedback-item-right>time{display:block;color:rgb(var(--c-outline));font:var(--type-label-sm);font-weight:400;font-variant-numeric:tabular-nums;}
+  .feedback-item .news-line>time{display:none;}
   .feedback-body[data-view=list]{padding-bottom:max(var(--space-4),var(--safe-bottom));}
 }

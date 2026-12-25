@@ -685,14 +685,14 @@ try{
     await page.getByLabel('最近列表操作',{exact:true}).click();await page.getByRole('button',{name:'已归档会话',exact:true}).click();
     // 手机上设置窗口的标题会换成当前分类名，按元素找同一个窗口
     await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');
-    await settings.getByRole('heading',{name:'会话管理',exact:true}).waitFor();
+    await settings.getByRole('heading',{name:'已归档会话',exact:true}).waitFor();
     assert.equal(await page.getByRole('dialog',{name:'已归档会话',exact:true}).count(),0);
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('no matching synthetic conversation');
     await settings.getByText('没有匹配的会话',{exact:true}).waitFor();
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('H05 renamed');
     await settings.getByRole('button',{name:'查看会话：H05 renamed pinned conversation',exact:true}).click();
-    await settings.getByText('暂无会话内容',{exact:true}).waitFor();
-    await settings.getByRole('button',{name:'返回会话列表',exact:true}).click();
+    // 电脑上左右并排：内容直接显示在右边，没有返回按钮
+    await settings.getByText('暂无会话内容',{exact:true}).waitFor();assert.equal(await settings.getByRole('button',{name:'返回会话列表',exact:true}).count(),0);
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('');
     assert.equal(await settings.getByText('回收站',{exact:true}).count(),0);
     assert.equal(await settings.locator('.segmented-control').count(),0);
@@ -709,7 +709,7 @@ try{
     await settings.getByRole('button',{name:'常规设置',exact:true}).click();
     await settings.getByRole('slider',{name:'界面字号',exact:true}).waitFor();
     await settingsBack();
-    await settings.getByRole('button',{name:'会话管理',exact:true}).click();
+    await settings.getByRole('button',{name:'已归档会话',exact:true}).click();
     await settings.getByText('暂无已归档会话',{exact:true}).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.screenshot({path:output+'/390-settings-archives.png',fullPage:true});await page.setViewportSize({width:1440,height:900});
@@ -765,7 +765,7 @@ try{
     }
     const archivedTitles=async()=>(await get('api/conversations')).filter(row=>row.archived).map(row=>row.title).sort();
     await page.reload();await page.getByLabel('最近列表操作',{exact:true}).click();await page.getByRole('button',{name:'已归档会话',exact:true}).click();
-    await settings.getByText('5 个会话',{exact:true}).waitFor();await page.screenshot({path:output+'/1440-settings-clear-archives.png',animations:'disabled'});
+    await settings.getByText('共 5 个',{exact:true}).waitFor();await page.screenshot({path:output+'/1440-settings-clear-archives.png',animations:'disabled'});
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('alpha');
     await settings.getByRole('button',{name:'删除搜索结果',exact:true}).click();
     const clearing=page.getByRole('alertdialog',{name:'永久删除 2 个会话？',exact:true});
@@ -924,14 +924,15 @@ try{
   await run('h07-personal-project-instructions-and-memory',390,async({page,get,origin})=>{
     await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();
     // 手机上进入分类后窗口标题换成分类名，按元素找同一个窗口
-    await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');await settings.getByRole('button',{name:'个性化',exact:true}).click();
-    assert.equal(await settings.getByRole('button',{name:'AI 配置',exact:true}).count(),0);
+    await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');await settings.getByRole('button',{name:'常规设置',exact:true}).click();
+    for(const name of ['AI 配置','功能模块','个性化'])assert.equal(await settings.getByRole('button',{name,exact:true}).count(),0);
+    await settings.getByText('还没有记忆',{exact:true}).waitFor();await settings.getByText('正在用系统默认的指令',{exact:true}).waitFor();
     const memory=settings.getByRole('switch',{name:'启用个人记忆',exact:true});await memory.waitFor();assert.equal(await memory.getAttribute('aria-checked'),'true');
     await memory.click();await page.waitForFunction(async()=>!(await(await fetch('/api/personalization')).json()).memory_enabled);await memory.click();await page.waitForFunction(async()=>(await(await fetch('/api/personalization')).json()).memory_enabled);
-    await settings.getByRole('button',{name:/^查看记忆/}).click();const memories=page.getByRole('dialog',{name:'个人记忆',exact:true});await memories.getByText('暂无个人记忆',{exact:true}).waitFor();await memories.getByRole('button',{name:'返回',exact:true}).click();
-    await settings.getByRole('button',{name:/^个人指令/}).click();const personal=page.getByRole('dialog',{name:'个人指令',exact:true});await personal.getByRole('button',{name:'编辑个人指令',exact:true}).click();
+    await settings.getByRole('button',{name:'查看全部',exact:true}).click();const memories=page.getByRole('dialog',{name:'个人记忆',exact:true});await memories.getByText('暂无个人记忆',{exact:true}).waitFor();assert.ok(await memories.getByRole('button',{name:'清除全部记忆',exact:true}).isDisabled());await memories.getByRole('button',{name:'返回',exact:true}).click();
+    await settings.getByRole('button',{name:'编辑个人指令',exact:true}).click();const personal=page.getByRole('dialog',{name:'个人指令',exact:true});await personal.getByRole('button',{name:'编辑个人指令',exact:true}).click();
     const draft='# H07 saved rule\n\n- 使用简体中文。';await personal.getByLabel('个人指令内容',{exact:true}).fill(draft);await personal.getByRole('button',{name:'关闭个人指令',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await personal.getByLabel('个人指令内容',{exact:true}).inputValue(),draft);
-    await personal.getByRole('button',{name:'保存',exact:true}).click();await personal.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();assert.equal((await get('api/personalization')).instructions,draft);await personal.getByRole('button',{name:'返回',exact:true}).click();await settings.getByRole('button',{name:'关闭设置',exact:true}).click();
+    await personal.getByRole('button',{name:'保存',exact:true}).click();await personal.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();assert.equal((await get('api/personalization')).instructions,draft);await personal.getByRole('button',{name:'返回',exact:true}).click();await settings.locator('.personalization-preview').getByText('使用简体中文。',{exact:true}).waitFor();await settings.getByRole('button',{name:'关闭设置',exact:true}).click();
     if(!await page.locator('.sidebar.is-mobile-open').count())await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.getByRole('button',{name:'新建项目',exact:true}).click();const project=page.getByRole('dialog',{name:'新建项目',exact:true});await project.getByLabel('项目名称',{exact:true}).fill('H07 rule fixture');
     const instructions=project.getByLabel('项目指令',{exact:true});await instructions.waitFor();assert.equal(await instructions.inputValue(),'');
     assert.ok(await project.evaluate(node=>node.scrollWidth<=node.clientWidth));

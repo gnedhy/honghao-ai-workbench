@@ -12,7 +12,6 @@ import {copyText} from '../copyText';
 import type {CurrentUser} from '../types';
 import {addDays,beijingDay,mondayOf,shortDate,weekdayOf} from './workManagementProgress';
 import {OwnerAvatar,ownedByMe,type Work} from './workManagementShared';
-import './workManagementWeekly.css';
 
 const SECTIONS=[['progress','本周进展'],['issues','遇到的问题'],['plan','下周规划']] as const;
 const weekName=(week:string)=>shortDate(week)+' 至 '+shortDate(addDays(week,4));

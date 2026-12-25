@@ -164,7 +164,7 @@
 .wm-calendar-main { display: grid; gap: var(--space-3); min-width: 0; }
 .wm-calendar { box-sizing: border-box; min-width: 0; overflow-x: auto; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); }
 .wm-calendar.fading-scrollbar { scrollbar-gutter: auto; }
-.wm-weekdays, .wm-week { display: grid; grid-template-columns: repeat(7,minmax(104px,1fr)); }
+.wm-weekdays, .wm-week { display: grid; grid-template-columns: repeat(7,minmax(76px,1fr)); }
 .wm-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
 .wm-legend > span { display: inline-flex; align-items: center; gap: var(--space-1_5); }
 .wm-unscheduled { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: 1px solid rgb(var(--c-outline-variant) / .6); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-low)); }
@@ -173,7 +173,7 @@
 .wm-unscheduled-list { position: relative; display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-2); max-height: min(560px, max(220px, calc(100dvh - 240px))); padding: var(--space-1); margin: calc(-1 * var(--space-1)); overflow-y: auto; overscroll-behavior: contain; }
 .wm-weekdays > strong { padding: var(--space-2) var(--space-3); background: rgb(var(--c-surface-container-low)); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); text-align: left; }
 .wm-week { position: relative; }
-.wm-calendar-month-body { min-width: calc(104px * 7); overflow: clip; }
+.wm-calendar-month-body { min-width: calc(76px * 7); overflow: clip; }
 .wm-week > section { grid-row: 1; position: relative; height: 136px; box-sizing: border-box; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-8) var(--space-1) var(--space-1); border-top: 1px solid rgb(var(--c-outline-variant)); border-right: 1px solid rgb(var(--c-outline-variant)); background: rgb(var(--c-surface-container-lowest)); transition: background-color var(--motion-micro) var(--ease-out), border-color var(--motion-micro) var(--ease-out); }
 .wm-week > section:last-of-type { border-right: 0; }
 .wm-week > section.outside { background: rgb(var(--c-surface)); }
@@ -262,7 +262,7 @@
 .wm-sub-add button { flex: none; }
 .wm-field small { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 .wm-form [role=alert], .wm-delete { color: rgb(var(--c-error)); }
-.wm-form .ui-form-footer { position: sticky; bottom: 0; z-index: 2; padding-block: var(--space-2); background: rgb(var(--c-surface-container-low)); }
+.wm-form .ui-form-footer { position: sticky; bottom: calc(-1 * var(--space-6)); z-index: 2; margin-bottom: calc(-1 * var(--space-6)); padding-block: var(--space-2) var(--space-6); background: rgb(var(--c-surface-container-low)); }
 .wm-form .ui-form-footer__status:empty { display: none; }
 .wm-form .ui-form-footer__actions { flex: 1; flex-wrap: nowrap; }
 
