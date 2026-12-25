@@ -15,7 +15,7 @@ import './airesultsReply.css';
 const MinePreview=lazy(()=>import('./airesultsSubmit').then(module=>({default:module.MinePreview})));
 
 type Answer='using'|'used'|'never';
-type Page={name:string;owner_name:string;/** 提报人写的「解决了什么工作问题」，帮收到的人想起是哪件事。 */about:string;/** 我就是提报人。 */own:boolean;/** 测试消息，填了不记。 */test:boolean;/** own 只有一个问题和回答框；peer 先选用没用过。 */form:'own'|'peer';ask:string;/** 问同事时，回答框上面那句。 */detail:string;sent_name:string;sent_at:string;
+type Page={name:string;owner_name:string;/** 提报人写的「解决了什么工作问题」，帮收到的人想起是哪件事。 */about:string;/** 我就是提报人。 */own:boolean;/** 测试消息，填了不记。 */test:boolean;/** own 只有一个问题和回答框；peer 先选用没用过。 */form:'own'|'peer';ask:string;/** 问同事时，回答框上面那句。 */detail:string;sent_name:string;sent_at:string;/** 问的是哪几位同事在用，回答要写名字。 */who:boolean;
  answers:Record<Answer,string>;closed:boolean;limits:{file_bytes:number;extensions:string[]};mine:{answer:Answer|'';note:string;replied_at:string;files:SentFile[]}|null};
 /** 页面上的一份材料：id 是传好以后才有的，url 是刚选的图片在本机的预览。 */
 type Item={key:string;id?:string;name:string;size:number;image:boolean;merged:boolean;url?:string};
@@ -36,7 +36,8 @@ function Files({list,srcOf,onZoom,onRemove}:{list:Item[];srcOf:(item:Item)=>stri
   {onRemove&&item.id&&!item.merged&&<button type="button" className="icon-button" aria-label={`移除 ${item.name}`} onClick={()=>onRemove(item)}><X size={16} strokeWidth={1.75} aria-hidden="true"/></button>}</li>;})}</ul>;
 }
 
-export default function ReplyEntry({id}:{id:string}){
+/** title 是页面大标题，用到这一页的功能可以传自己的。 */
+export default function ReplyEntry({id,title='信息收集'}:{id:string;title?:string}){
  const [page,setPage]=useState<Page|null>(null);const [stop,setStop]=useState('');const path=`/checks/${encodeURIComponent(id)}`;
  const [answer,setAnswer]=useState<Answer|null>(null);const [note,setNote]=useState('');const [files,setFiles]=useState<Item[]>([]);const [editing,setEditing]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [zoom,setZoom]=useState('');const [over,setOver]=useState(false);const mouse=useMouse(),depth=useRef(0);
  const [mineOpen,setMineOpen]=useState<{m:AirSubmission;state:AirState;published:boolean}|null>(null);const [detail,setDetail]=useState<AskedDetail|null>(null);const opening=useRef(false);
@@ -86,11 +87,11 @@ export default function ReplyEntry({id}:{id:string}){
  const thing=<button type="button" className="rp-thing" aria-haspopup="dialog" aria-label={page.own?`查看你提报的「${page.name}」`:`查看「${page.name}」的提报内容`} onClick={()=>void openThing()}><span><strong>{page.name}</strong>{about&&<span className="rp-about">{about}</span>}</span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>;
  return <main className={`fin rp${filling?' is-filling':''}`} {...drag}><div className="rp-sheet"><div className="rp-body">
   {filling?<>
-   <div className="rp-lead"><header className="rp-from"><BrandMark/><div><strong>{page.sent_name?`${page.sent_name}想请教你`:'想请教你'}</strong><small>AI成果共享{page.sent_at&&<> · <span className="num">{shortTime(page.sent_at)}</span></>}</small></div>{page.test&&<span className="air-status air-status--warn">测试</span>}</header>
+   <div className="rp-lead"><header className="rp-from"><BrandMark/><div><strong>{title}</strong><small>{page.sent_name&&`${page.sent_name}发来 · `}AI成果共享{page.sent_at&&<> · <span className="num">{shortTime(page.sent_at)}</span></>}</small></div>{page.test&&<span className="air-status air-status--warn">测试</span>}</header>
    <p className={`rp-ask${page.ask.length>120?' is-long':''}`}>{page.ask}</p>{thing}</div>
    <div className="rp-form">{peer&&<div className="rp-picks" role="radiogroup" aria-label={page.ask}>{ORDER.map(key=><button key={key} type="button" role="radio" aria-checked={answer===key} disabled={busy} onClick={()=>setAnswer(key)}><i aria-hidden="true"/><span>{page.answers[key]}</span></button>)}</div>}
    {(answer||mouse||!peer)&&<div className="rp-more">
-    <label className="rp-note"><span>{!peer?'你的回答':answer==='never'?'知道谁在用的话，写上名字':page.detail}<small>{peer?'选填':'写上名字和部门；还没有的话，直接说没有就行'}</small></span><textarea className="fin-note" rows={peer?3:4} maxLength={1000} disabled={busy} value={note} onChange={e=>setNote(e.target.value)}/></label>
+    <label className="rp-note"><span>{!peer?'你的回答':answer==='never'?'知道谁在用的话，写上名字':page.detail}<small>{peer?'选填':page.who?'写上名字和部门；还没有的话，直接说没有就行':'按实际情况写几句就行'}</small></span><textarea className="fin-note" rows={peer?3:4} maxLength={1000} disabled={busy} value={note} onChange={e=>setNote(e.target.value)}/></label>
     <div className="rp-note"><span>补充材料<small>选填 · {page.own?'提报时没交过的截图、台账、单据':'截图、台账、单据都可以'}</small></span>
      {files.length>0&&<Files list={files} srcOf={srcOf} onZoom={setZoom} onRemove={busy?undefined:item=>setFiles(now=>now.filter(x=>x.key!==item.key))}/>}
      {mouse?<button type="button" className={`air-drop rp-drop${over?' is-over':''}${files.length?' is-slim':''}`} disabled={busy} onClick={()=>input.current?.click()}><i aria-hidden="true"><FileUp size={18} strokeWidth={1.75}/></i><span>{over?'松开就上传':files.length?'继续拖进来，或点这里选择':'把文件拖到这里，或点这里选择'}</span><small>图片、Office 文件、PDF、压缩包，单个不超过 <span className="num">{Math.floor(limits.file_bytes/1000000)}</span> MB</small></button>
