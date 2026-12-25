@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "「开始核实」重新生成时每次换一个角度，不重复弹窗里出过的几版，没有别的可问时如实提示；原话里已经点名了同事时，不再问提报人谁在用，改问其他还没弄清的事；核实页标题改为「信息收集」，发送人移到标题下面，回答框提示跟着问题走。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/airesults_check.py",
+    "src/workbenches/airesultsCheck.tsx",
+    "src/workbenches/airesultsReply.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/screens/WorkbenchScreen.tsx"
+  ],
+  "permissions": "不变：本期评审人才能生成、试发和发出，核实页只有收件人能打开。",
+  "data": "不加表和字段。和同事一起问提报人时，把那一句记在 airesults_review_checks.recipients 里提报人那一项的 ask；测试发送多记发送人和时间。生成接口的 last 换成 past（出过的几版）。",
+  "lifecycle": "出过的几版跟弹窗草稿一起留在页面里，发出后清空。以前存着、还在问谁在用的提报人问法，原话已经点名时打开弹窗会重新写。",
+  "exits": "模型没写出新的问法时说明原因，原来那句保留，可以自己写。",
+  "compatibility": "以前发出的没有记那一句，提报人打开看到的仍是当时问谁在用的那句。提报人自己说在用不算数、企业微信消息的标题和格式不变。",
+  "recovery": "切回上一版发布目录即可，没有数据迁移；多记的内容旧版会忽略。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_check.py::test_check_is_written_tested_and_sent",
+      "tests/test_airesults_check.py::test_replies_are_judged_and_preselected",
+      "tests/test_airesults_check.py::test_submitter_is_asked_who_uses_it",
+      "tests/test_airesults_check.py::test_submitter_is_asked_other_things_when_users_are_named",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "manage-page-only-in-reviewer-sidebar",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}
