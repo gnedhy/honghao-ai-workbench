@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,writeFileSync} from 'node:fs';
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
 import {chromium} from 'playwright';
@@ -120,7 +120,7 @@ try {
   });
   // 图表回复生成图片：没有剪贴板接口也能得到一张完整的图
   await run('reply-image-from-chat',1440,async({page})=>{
-    const chart='销售额逐月上升。\n\n```visual ocean\nroot = Card([t])\nt = BarChart(["一月", "二月"], [Series("销售额", [12, 18])])\n```';
+    const chart='销售额逐月上升。\n\n```visual ocean\nroot = Card([t, l])\nt = BarChart(["一月", "二月"], [Series("销售额", [12, 18])])\nl = LineChart(["一月", "二月", "三月"], [Series("回款", [9, 14, 12]), Series("开票", [8, 11, 15])])\n```\n\n| 产品 | 数量 |\n| --- | --- |\n| 样例甲 | 12 |';
     await page.route('**/api/conversations/*/messages',async route=>{
       if(route.request().method()!=='GET')return route.continue();
       const response=await route.fetch();const rows=await response.json();
@@ -134,6 +134,15 @@ try {
     const saved=page.waitForEvent('download');await dialog.getByRole('button',{name:'下载图片',exact:true}).click();
     assert.match((await saved).suggestedFilename(),/^AI小组回复.*\.png$/);
     await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+    // 界面是深色时，图片仍和浅色下的一样，界面本身不变
+    const shot=dialog.locator('img');
+    const pixels=()=>shot.evaluate(async image=>{await image.decode();const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;const paint=canvas.getContext('2d');paint.drawImage(image,0,0);return {size:[canvas.width,canvas.height],data:[...paint.getImageData(0,0,canvas.width,canvas.height).data].filter((_,index)=>index%29===0)};});
+    const again=async()=>{await page.getByRole('button',{name:'生成图片',exact:true}).first().click();await dialog.waitFor();const value=await pixels();if(process.env.REPLY_IMAGE_DIR)writeFileSync(`${process.env.REPLY_IMAGE_DIR}/${await page.evaluate(()=>document.documentElement.className||'light')}.png`,Buffer.from((await shot.getAttribute('src')).split(',')[1],'base64'));await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});return value;};
+    const light=await again();await page.evaluate(()=>document.documentElement.classList.add('dark'));const dark=await again();
+    assert.deepEqual(dark.size,light.size);
+    assert.ok(dark.data.filter((value,index)=>Math.abs(value-light.data[index])>24).length<light.data.length/2000);
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.reply-visual')).color),'rgb(244, 244, 245)');
+    await page.evaluate(()=>document.documentElement.classList.remove('dark'));
   });
   // 点赞点踩合成一个菜单，来源各类型用同一行模板
   await run('feedback-menu-and-sources',1440,async({page})=>{

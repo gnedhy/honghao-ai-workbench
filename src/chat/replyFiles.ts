@@ -12,3 +12,5 @@ export function outputPath(href:string):string|null {
   try{path=decodeURIComponent(path);}catch{/* 文件名里有单独的 % 时按原文匹配 */}
   return path.match(/(?:^|\/)outputs\/(.+)$/)?.[1]??null;
 }
+/** 正在排成图片：图片一律用浅色，不跟界面走 */
+export const InPicture=createContext(false);

@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {domToBlob} from 'modern-screenshot';
 import {Download,MouseRight,Pointer,X} from 'lucide-react';
 import {BrandMark} from '../components/BrandMark';
+import {InPicture} from './replyFiles';
 import {useExitTransition} from '../components/Interaction';
 import './ReplyImage.css';
 
@@ -39,7 +40,22 @@ function keepLines(card:HTMLElement){
 }
 const loosen=(node:Node)=>{if(node instanceof HTMLElement&&node.dataset.lines!==undefined&&node.style.width.endsWith('px')){node.style.width=`${parseFloat(node.style.width)+3}px`;node.style.maxWidth='none';node.style.marginRight=`${(parseFloat(node.style.marginRight)||0)-3}px`;}};
 
+/** 图片多半发到浅色的聊天窗口或文档里，界面是深色时也用浅色画：深色改过哪些颜色，就在卡片上换回浅色的值 */
+function lighten(card:HTMLElement){
+  const light=new Map<string,string>(),dark=new Set<string>();
+  for(const sheet of document.styleSheets){
+    let rules:CSSRuleList;
+    try{rules=sheet.cssRules;}catch{continue;/* 浏览器扩展的样式读不到 */}
+    for(const rule of rules){
+      if(!(rule instanceof CSSStyleRule)||!/^:root(\.dark)?$/.test(rule.selectorText))continue;
+      for(const name of rule.style)if(name.startsWith('--')){if(rule.selectorText===':root')light.set(name,rule.style.getPropertyValue(name));else dark.add(name);}
+    }
+  }
+  for(const name of dark)if(light.has(name))card.style.setProperty(name,light.get(name)!);
+}
+
 async function draw(card:HTMLElement,live:()=>boolean){
+  lighten(card);
   // 屏幕外的图片不会自己开始加载
   card.querySelectorAll('img').forEach(image=>{image.loading='eager';});
   await settled(card,live);
@@ -79,7 +95,7 @@ export default function ReplyImage({question,date,children,onClose,title:heading
   return createPortal(<>
     {!image&&!failed&&<div key={turn} ref={card} className="reply-image-card" inert>
       {question&&<p className="reply-image-card__question">{question}</p>}
-      {children}
+      <InPicture value={true}>{children}</InPicture>
       <footer><BrandMark/><strong>AI小组</strong><span>{[shown,'内容由 AI 生成，请核对'].filter(Boolean).join(' · ')}</span></footer>
     </div>}
     <dialog ref={dialog} className="reply-image-dialog" data-closing={closing} aria-labelledby={title} onCancel={event=>{event.preventDefault();event.stopPropagation();close();}} onClick={event=>{if(event.target===dialog.current)close();}}>
