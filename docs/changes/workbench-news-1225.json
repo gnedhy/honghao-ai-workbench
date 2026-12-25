@@ -9,7 +9,6 @@
     "api/airesults.py",
     "api/airesults_news.py",
     "api/migrations/postgresql/0069_airesults_news.sql",
-    "scripts/migrate_sqlite_to_postgres.py",
     "src/App.tsx",
     "src/workbenchNews.ts",
     "src/components/newsText.ts",
