@@ -489,7 +489,6 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onOpenSettings={() => { setProfileOpen(false); setMobileOpen(false); setSettingsOpen('general'); }}
         onOpenArchived={() => { setProfileOpen(false); setMobileOpen(false); setSettingsOpen('conversations'); }}
         onOpenProfile={() => { setProfileOpen(false); setMobileOpen(false); setPersonalProfileOpen(true); }}
-        onLogout={afterLeave(onLogout)}
       /></div>
       <div style={{display:"contents"}} inert={mobileOpen}>
       {(moduleRegistryState === "loading" || moduleRegistryState === "error" && !moduleStatuses.length) && <main className="app-main">{moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取模块状态"/> : <PageState error className="workspace-detail-empty"><strong>模块状态不可用</strong><p>请重新加载页面后重试。</p><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></PageState>}</main>}
@@ -593,7 +592,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       />
       {settingsOpen && <SettingsDialog initialTab={settingsOpen} conversationManagement={enabledModules.chat&&!workspace.denied?{conversations,projects,state:workbenchDataState,onUpdate:changeConversation,onDelete:removeConversation,onRetry:workspace.reload,onAccessLost:workspace.handleLost}:undefined} currentUser={currentUser} onUserChanged={onUserChanged} serviceConnection={serviceConnection} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} uiFontSize={uiFontSize} onUiFontSizeChange={setUiFontSize} onClose={() => setSettingsOpen(null)} onOpenProfile={() => { setSettingsOpen(null); setPersonalProfileOpen(true); }} />}
       {feedbackOpen && <FeedbackDialog key={feedbackAccess.revision} chatEnabled={enabledModules.chat} draft={feedbackDraft} onDraftChange={setFeedbackDraft} currentUser={currentUser} context={activeWorkbenchId ? assistantContext : sectionNavigation.find(item=>item.id===section)?.label??"工作台"} version={serviceConnection.state === "online" ? serviceConnection.health.api_version : "未知"} onClose={closeFeedback} onUnreadChanged={refreshUnread} />}
-      {personalProfileOpen && <ProfileDialog onClose={() => setPersonalProfileOpen(false)} onUserChanged={onUserChanged} onPasswordChanged={onPasswordChanged} beforePasswordChange={confirmWorkbenchLeave} />}
+      {personalProfileOpen && <ProfileDialog onClose={() => setPersonalProfileOpen(false)} onUserChanged={onUserChanged} onPasswordChanged={onPasswordChanged} beforePasswordChange={confirmWorkbenchLeave} onLogout={afterLeave(onLogout)} />}
     </div></LibraryNav.Provider></ModuleAccess.Provider>
   );
 }

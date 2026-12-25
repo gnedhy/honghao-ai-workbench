@@ -2,7 +2,7 @@ import {ModuleAccess} from '../moduleAccess';
 import { UserAvatar } from "./UserAvatar";
 import { AvatarDialog } from "./AvatarPicker";
 import {WorkbenchLoading} from './WorkbenchLayout';
-import { Check, ChevronRight, Pencil, Eye, EyeOff, KeyRound, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronRight, Pencil, Eye, EyeOff, KeyRound, LoaderCircle, LogOut, X } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { changeMyPassword, fetchPersonalProfile, fetchAIUsage, updateMyAvatar } from "../api";
 import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useUnloadGuard } from "./Interaction";
@@ -20,13 +20,16 @@ function PasswordInput({ label, ...props }: InputHTMLAttributes<HTMLInputElement
   return <span className="personal-password-input"><input {...props} type={visible && hasValue ? "text" : "password"} /><button type="button" className="personal-password-eye" data-visible={hasValue} aria-hidden={!hasValue} tabIndex={hasValue ? 0 : -1} aria-label={`${visible ? "隐藏" : "显示"}${label}`} aria-pressed={visible} disabled={props.disabled || !hasValue} onClick={() => setVisible(value => !value)}>{visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}</button></span>;
 }
 
-export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, beforePasswordChange }: {
+export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, beforePasswordChange, onLogout }: {
   onClose: () => void;
   onUserChanged: (user: CurrentUser) => void;
   onPasswordChanged: (message: string) => void;
   beforePasswordChange: () => Promise<boolean>;
+  onLogout: () => Promise<void>;
 }) {
   const exit = useExitTransition(onClose);
+  // 企业微信里退出后会自动登录回来，不提供退出入口（判断同 LoginScreen）
+  const inWecom = /wxwork/i.test(navigator.userAgent);
   const dialog = useRef<HTMLDialogElement>(null);
   useFadingScrollbars(dialog);
   const busy = useRef(false);
@@ -135,7 +138,8 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
           })()}
         </section>
         <section className="personal-profile__security" aria-label="账号安全">
-          <button className="personal-profile__password-toggle" type="button" aria-expanded={expanded} aria-controls="profile-password-form" disabled={submitting} onClick={(event) => { setInstant(event.detail === 0); setExpanded(!expanded); }}><span><KeyRound size={16} />修改密码</span><ChevronRight size={16} /></button>
+          <div className="personal-profile__security-row"><button className="personal-profile__password-toggle" type="button" aria-expanded={expanded} aria-controls="profile-password-form" disabled={submitting} onClick={(event) => { setInstant(event.detail === 0); setExpanded(!expanded); }}><span><KeyRound size={16} />修改密码</span><ChevronRight size={16} /></button>
+            {!inWecom && <button className="secondary-button is-danger" type="button" disabled={submitting} onClick={() => void onLogout()}><LogOut size={16} aria-hidden="true" />退出登录</button>}</div>
           <div className="personal-profile__collapse" data-open={expanded} data-instant={instant} aria-hidden={!expanded} inert={!expanded}><div>
             <form id="profile-password-form" className="personal-profile__password-form" onSubmit={submit} aria-busy={submitting}>
               <label>当前密码<PasswordInput label="当前密码" autoComplete="current-password" required maxLength={1000} disabled={submitting} value={passwords.current_password} onChange={(event) => setPasswords({ ...passwords, current_password: event.target.value })} /></label>

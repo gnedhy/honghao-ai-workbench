@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "「退出登录」从左下角账号菜单移到「我的账号」弹窗，和「修改密码」同一行靠右；账号菜单只留「我的账号」和「系统设置」。企业微信里打开时不显示。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/Sidebar.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/main.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不变，退出仍调用原接口。",
+  "lifecycle": "企业微信按浏览器标识判断，和登录页一致；退出后弹窗随页面一起关闭。",
+  "exits": "退出前的未保存确认沿用原流程；正在提交新密码时不能点退出。",
+  "compatibility": "只换入口位置，退出后的行为不变。",
+  "recovery": "回退到上一版即可，没有数据迁移。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "actual-login-logout-clears-session-draft",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

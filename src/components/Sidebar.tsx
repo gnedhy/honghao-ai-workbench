@@ -55,7 +55,6 @@ type SidebarProps = {
   onOpenArchived: () => void;
   taskReminder: TaskReminder;
   onOpenProfile: () => void;
-  onLogout: () => Promise<void>;
 };
 
 const navItems=sectionNavigation;
@@ -104,7 +103,6 @@ export function Sidebar({
   onOpenSettings,
   onOpenArchived,
   onOpenProfile,
-  onLogout,
 }: SidebarProps) {
   const [collapsedProjects, setCollapsedProjects] = useState<string[]>([]);
   const [fullProjects, setFullProjects] = useState<string[]>([]);
@@ -339,8 +337,6 @@ export function Sidebar({
             }} onClickCapture={()=>profileTrigger.current?.focus()}>
               <button role="menuitem" type="button" autoFocus onClick={onOpenProfile}><UserRound size={16} /><span>我的账号</span></button>
               <button role="menuitem" type="button" onClick={onOpenSettings}><Settings size={16} /><span>系统设置</span><span className="profile-menu__meta">Ctrl+,</span></button>
-              <div className="profile-menu__divider" />
-              <button className="is-danger" role="menuitem" type="button" onClick={() => void onLogout()}><LogOut size={16} /><span>退出登录</span></button>
             </div>
           )}
           <div className="profile-footer-actions"><button ref={profileTrigger} className="profile-trigger" type="button" aria-haspopup="menu" onClick={()=>onProfileChange(!profileOpen)} aria-expanded={profileOpen}>
