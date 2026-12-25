@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "企业微信里「我的账号」也显示「退出登录」，置灰不可点，姓名旁标明「企业微信登录」；登录页的员工提示改成单行卡片，管理员账号登录用分隔标题隔开。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/DirectoryControls.css",
+    "src/components/ProfileDialog.tsx",
+    "src/screens/LoginScreen.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/main.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不变。",
+  "lifecycle": "企业微信按浏览器标识判断，和登录页一致。",
+  "exits": "浏览器里退出流程不变；企业微信里退出按钮不可点，悬停说明原因。",
+  "compatibility": "只改呈现，登录和退出的行为不变。",
+  "recovery": "回退到上一版即可，没有数据迁移。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "actual-login-logout-clears-session-draft",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

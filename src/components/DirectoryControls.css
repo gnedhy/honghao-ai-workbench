@@ -45,7 +45,12 @@
 .directory-choices strong{font:var(--type-label-lg);}
 .directory-choices small{margin:0;overflow-wrap:anywhere;}
 .directory-choices button{flex:none;min-height:var(--control-sm);}
-.login-wecom{margin:0 0 var(--space-4);padding:var(--space-3) var(--space-3_5);border-radius:var(--radius-default);background:rgb(var(--c-surface-container-low));color:rgb(var(--c-on-surface-variant));font:var(--type-body-sm);}
+.login-wecom{display:flex;align-items:center;gap:var(--space-3);margin:0 0 var(--space-5);padding:var(--space-3) var(--space-3_5);border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-md);background:rgb(var(--c-surface-container-lowest));color:rgb(var(--c-on-surface-variant));font:var(--type-body-sm);}
+.login-wecom>svg{flex:none;color:rgb(var(--c-on-primary-tint));}
+.login-wecom p{margin:0;}
+.login-wecom strong{flex:1;color:rgb(var(--c-on-surface));font:var(--type-label-md);}
+.login-divider{display:flex;align-items:center;gap:var(--space-3);margin:0 0 var(--space-4);color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);}
+.login-divider::before,.login-divider::after{content:"";flex:1;height:1px;background:rgb(var(--c-outline-variant));}
 @media(max-width:767px){.directory-bar{align-items:flex-start;gap:var(--space-3);}.directory-binding__card:not(.directory-binding__card--stack){align-items:stretch;flex-direction:column;}.directory-binding__card>button{align-self:flex-start;}}
 .people-directory__tools{display:grid;flex:none;gap:var(--space-2);padding:var(--space-2);border-bottom:1px solid rgb(var(--c-outline-variant));}
 .people-directory__tools .search-field{width:100%;}
