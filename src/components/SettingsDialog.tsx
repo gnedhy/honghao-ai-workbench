@@ -9,7 +9,7 @@ import {accessItems,accessMarks} from './AccessList';
 import {PersonalizationSettingsPanel} from '../personalization/Personalization';
 import {AIConfigSettings} from './AIConfigSettings';
 import type {ChangelogAuthor,ChangelogEntry} from './Changelog';
-import { sectionNavigation, workbenchSettings, workbenchLabels } from "../workbenchRegistry";
+import { workbenchSettings, workbenchLabels } from "../workbenchRegistry";
 import {EmptyState, PageState, WorkbenchLoading} from "./WorkbenchLayout";
 import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMenus";
 import { Switch } from "./Switch";
@@ -18,8 +18,8 @@ import { SegmentedControl } from "./SegmentedControl";
 import { DirectoryBar, JobTitle, MemberPreview, PeopleDirectory, WecomBadge, WecomBinding, type PersonRow } from "./DirectoryControls";
 import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition, useMeasuredContent, useUnloadGuard } from "./Interaction";
 import { useSheetMode } from "./sheet";
-import { ArrowLeft, Puzzle, Archive, Check, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, KeyRound, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, TriangleAlert, X,  } from "lucide-react";
-import { Fragment, type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Archive, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, KeyRound, Maximize, Minimize, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, ToggleRight, TriangleAlert, X } from "lucide-react";
+import { Fragment, Suspense, lazy, type ComponentType, type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
 import {
   createAIConfigReader,
   createUser,
@@ -54,7 +54,6 @@ import type {
   DirectoryStatus,
   ModuleMode,
   ModuleStatus,
-  RuntimeEnvironment,
   ModuleId,
   WorkbenchId,
   WorkbenchStatus,
@@ -62,9 +61,16 @@ import type {
 import surfaceStyles from "./WorkbenchSurface.module.css";
 import { DepartmentEditor, MembershipFields, OrganizationDirectory, departmentPath } from './OrganizationControls';
 import type { DirectoryMember, OrganizationDepartment, DepartmentMembership } from '../types';
-import {ConversationManagement,type ConversationManagementProps} from '../chat/ConversationManagement';
+import type {ConversationManagementProps} from '../chat/ConversationManagement';
+import type {SettingId} from './FeatureSettings';
+import {retry} from '../chat/retry';
 
-type SettingsTab = "general" | "ai-config" | "personalization" | "accounts" | "audit" | "about" | "conversations";
+// 这两页打开时才下载；一直下载不到时在原位说明，不影响其他设置
+const onDemand = <P,>(load: () => Promise<{ default: ComponentType<P> }>) => lazy(() => retry(load).catch(() => ({ default: (() => <PageState error className="settings-state is-error">页面没有加载成功，请刷新后重试。</PageState>) as ComponentType<P> })));
+const FeatureSettings = onDemand(() => import('./FeatureSettings'));
+const ConversationManagement = onDemand(() => import('../chat/ConversationManagement'));
+
+type SettingsTab = "general" | "conversations" | "features" | "ai-config" | "accounts" | "audit" | "about";
 export type UiFontSize = 1 | 2 | 3 | 4 | 5;
 
 function PluginBranch({label, row, children, open: controlled, onOpen}: {label: string; row: (trigger: ReactNode) => ReactNode; children: ReactNode; open?: boolean; onOpen?: (open: boolean) => void}) {
@@ -90,22 +96,6 @@ const UI_FONT_SIZES: { id: UiFontSize; label: string }[] = [
   { id: 5, label: "大" },
 ];
 
-// 顺序与左侧导航一致：新聊天、插件（技能、连接器）、资料库（文件和成果、知识）、工作台、任务面板。
-// 资料库本身不是模块，只是把 library 和 knowledge 两个模块收在一个可展开的分组里。
-// 自动化页面目前在前端固定关闭（见 moduleAccess），这里不提供无效开关。
-const navigationItem=(id:typeof sectionNavigation[number]['id'])=>sectionNavigation.find(item=>item.id===id)!;
-const MODULE_OPTIONS = [
-  navigationItem('chat'),
-  {id:'plugins',label:'插件',description:'统一控制技能和连接器，关闭时保留子项设置。',icon:Puzzle},
-  {id:'skills',label:'技能',description:'技能管理和工作调用',icon:ClipboardList},
-  {id:'mcp',label:'连接器',description:'MCP、CLI 外部服务连接与只读调用',icon:Server},
-  {id:'library',label:'文件和成果',description:'资料库的文件和成果页签：上传、搜索、预览及下载',icon:Archive},
-  {...navigationItem('knowledge'),label:'知识',description:'资料库的知识页签：按级别查看和上传资料'},
-  navigationItem('workbench'),
-  navigationItem('tasks'),
-] as const;
-const WORKBENCH_OPTIONS = workbenchSettings;
-type SettingId = ModuleId | WorkbenchId;
 function isWorkbench(id: SettingId): id is WorkbenchId { return id in workbenchLabels; }
 
 const AIRESULTS_ROLE_LABELS: Record<AccessLevel, string> = { 2: "提报", 3: "评审", 4: "管理" };
@@ -223,13 +213,6 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   }, [selectedUserId, selectedUser?.is_system_admin, selectedUser?.ai_enabled, selectedScopeLevels, selectedPaused]);
 
   const accessRuntime = { moduleStatuses, moduleRegistryState, workbenchRegistryState, workbenchStatuses: adminModuleSettings?.workbenches.map(w=>({id:w.id,mode:w.current_mode})) ?? workbenchStatuses };
-
-  const serviceCopy = serviceConnection.state === "online"
-    ? { label: "已连接", detail: `API ${serviceConnection.health.api_version} · 运行状态正常` }
-    : serviceConnection.state === "checking"
-      ? { label: "连接中", detail: "正在检查本地 API 与数据库。" }
-      : { label: "未连接", detail: "请启动本地 API 后刷新页面。" };
-  const runtimeEnvironment = adminModuleSettings?.environment ?? (serviceConnection.state === "online" ? serviceConnection.health.environment : null);
 
   const showNotice = (message: string) => {
     toast(message, { tone: /失败|有误/.test(message) ? "error" : "success" });
@@ -366,6 +349,12 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
     }
   };
 
+  // 更新日志放大：窗口变大，只留日志。手机本来就是全屏，不提供
+  const [logExpanded, setLogExpanded] = useState(false);
+  const roomy = logExpanded && tab === "about" && !phone;
+  const [disablingUser, setDisablingUser] = useState(false);
+  const personalBusy = (value: boolean) => { busy.current = value; setSaving(value); };
+
   const personalizationNotice = !currentUser.ai_enabled ? "当前账号尚未获得聊天使用权。"
     : moduleRegistryState === "error" ? "暂时无法读取聊天模块状态。"
     : moduleStatuses.some(m => m.id === "chat" && m.mode !== "off") ? "" : "聊天模块未启用，启用后可设置个人指令和记忆。";
@@ -375,10 +364,10 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const navGroups: { label: string; items: NavItem[] }[] = [
     { label: "通用", items: [
       { id: "general", label: "常规设置", icon: PanelsTopLeft, status: fontLabel && `字号 ${fontLabel}` },
-      { id: "personalization", label: "个性化", icon: PenLine },
-      ...(conversationManagement ? [{ id: "conversations" as const, label: "会话管理", icon: Archive }] : []),
+      ...(conversationManagement ? [{ id: "conversations" as const, label: "已归档会话", icon: Archive }] : []),
     ] },
     ...(isAdmin ? [{ label: "管理", items: [
+      { id: "features" as const, label: "功能开关", icon: ToggleRight },
       { id: "ai-config" as const, label: "AI 配置", icon: Server },
       { id: "accounts" as const, label: "用户管理", icon: CircleUserRound },
       { id: "audit" as const, label: "审计日志", icon: ClipboardList },
@@ -388,35 +377,47 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
     ] },
   ];
   const navItems = navGroups.flatMap(group => group.items);
+  const closeButton = <button className="icon-button settings-close" type="button" aria-label="关闭设置" disabled={saving} onClick={() => requestLeave(exit.close)}><X size={18} /></button>;
+  const account = <button className="settings-account" type="button" disabled={saving} onClick={() => requestLeave(onOpenProfile)}>
+    <UserAvatar user={currentUser} className="settings-account__avatar" />
+    <span className="settings-account__text"><strong>{currentUser.display_name}</strong><span>{isAdmin ? "系统管理员" : currentUser.department ?? "个人资料"}</span></span>
+    <ChevronRight className="settings-nav-chevron" size={16} aria-hidden="true" />
+  </button>;
 
   return (
-    <dialog inert={exit.closing} ref={modal} className="settings-dialog settings-dialog--admin" data-closing={exit.closing || undefined} aria-labelledby="settings-title"
+    <dialog inert={exit.closing} ref={modal} className="settings-dialog settings-dialog--admin" data-closing={exit.closing || undefined} data-roomy={roomy || undefined} aria-labelledby="settings-title"
+      onKeyDown={event => { if (roomy && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setLogExpanded(false); } }}
       onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!pendingLeave) requestLeave(exit.close); }}
       onMouseDown={event => { if (event.target !== event.currentTarget) return;
       event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestLeave(exit.close); }}>
-        <header>{phone && stage === "detail" && <button className="icon-button settings-back" type="button" aria-label="返回设置分类" disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setStage("list"); })}><ArrowLeft size={18} /></button>}<div><h1 id="settings-title">{phone && stage === "detail" ? navItems.find(item => item.id === tab)?.label ?? "系统设置" : "系统设置"}</h1></div><button className="icon-button" type="button" aria-label="关闭设置" disabled={saving} onClick={() => requestLeave(exit.close)}><X size={18} /></button></header>
+        {phone ? <header>{stage === "detail" && <button className="icon-button settings-back" type="button" aria-label="返回设置分类" disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setStage("list"); })}><ArrowLeft size={18} /></button>}<div><h1 id="settings-title">{stage === "detail" ? navItems.find(item => item.id === tab)?.label ?? "系统设置" : "系统设置"}</h1></div>{closeButton}</header> : closeButton}
         <div className="settings-dialog__body" ref={scrollBody} data-stage={phone ? stage : undefined}>
           <nav aria-label="设置分类">
-            <button className="settings-account" type="button" disabled={saving} onClick={() => requestLeave(onOpenProfile)}>
-              <UserAvatar user={currentUser} className="settings-account__avatar" />
-              <span className="settings-account__text"><strong>{currentUser.display_name}</strong><span>{isAdmin ? "系统管理员" : currentUser.department ?? "个人资料"}</span></span>
-              <ChevronRight className="settings-nav-chevron" size={16} aria-hidden="true" />
-            </button>
+            {phone ? account : <h1 id="settings-title">系统设置</h1>}
             {navGroups.map(group => <div className="settings-nav-group" key={group.label} role="group" aria-label={group.label}>
               <p className="settings-nav-group__label" aria-hidden="true">{group.label}</p>
-              {group.items.map(({ id, label, icon: Icon, status }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onPointerEnter={id === 'ai-config' ? preloadAIConfig : undefined} onFocus={id === 'ai-config' ? preloadAIConfig : undefined} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); setStage("detail"); }); else setStage("detail"); }}><span><span className="settings-nav-icon" aria-hidden="true"><Icon size={15} /></span>{label}</span>{status && <span className="settings-nav-status" aria-hidden="true">{status}</span>}<ChevronRight className="settings-nav-chevron" size={16} aria-hidden="true" /></button>)}
+              {group.items.map(({ id, label, icon: Icon, status }) => <button className={tab === id ? "is-active" : ""} key={id} type="button" disabled={saving} onPointerEnter={id === 'ai-config' ? preloadAIConfig : undefined} onFocus={id === 'ai-config' ? preloadAIConfig : undefined} onClick={() => { if (id !== tab) requestLeave(() => { resetDrafts(); setTab(id); setStage("detail"); }); else setStage("detail"); }}><span><span className="settings-nav-icon" aria-hidden="true"><Icon size={16} strokeWidth={1.75} /></span>{label}</span>{status && <span className="settings-nav-status" aria-hidden="true">{status}</span>}<ChevronRight className="settings-nav-chevron" size={16} aria-hidden="true" /></button>)}
             </div>)}
+            {!phone && <div className="settings-nav-footer">{account}</div>}
           </nav>
-          <article className={tab === "ai-config" ? "settings-ai-content" : tab === "accounts" ? "settings-accounts-content" : tab === "audit" || tab === "about" || tab === "conversations" ? "settings-log-content" : undefined}>
+          <article className={tab === "ai-config" ? "settings-ai-content" : tab === "accounts" ? "settings-accounts-content" : tab !== "general" ? "settings-log-content" : undefined}>
             {departmentToDelete && <DiscardChangesDialog title="删除部门？" description={<>将删除“{departments.find(d => d.id === departmentToDelete)?.name}”。仅可删除没有人员或子部门的空部门。{departmentError && <span role="alert" className="login-error">{departmentError}</span>}</>} cancelLabel="取消" confirmLabel="删除部门" disabled={saving} onCancel={() => { if (!busy.current) { setDepartmentToDelete(null); setDepartmentError(""); } }} onDiscard={async () => { if (busy.current) return; busy.current = true; setSaving(true); setDepartmentError(""); try { await deleteDepartment(departmentToDelete); setDepartmentToDelete(null); showNotice("部门已删除"); try { await refreshOrganization(); } catch { showNotice("部门已删除，列表刷新失败，请重新打开设置"); } } catch (error) { setDepartmentError(error instanceof Error ? error.message : "删除失败，请重试"); } finally { busy.current = false; setSaving(false); } }} />}
             {confirmingAccess && selectedUser && <AccessConfirmDialog key={selectedUser.id} user={selectedUser} department={departmentPath(departments, selectedUser.primary_department_id || null)} items={confirmingAccess.items} marks={confirmingAccess.marks} selfBound={Boolean(users.find(user => user.id === currentUser.id)?.wecom_userid)} onTest={testAccessNotice} onRevise={reviseAccessNotice} onCancel={() => setConfirmingAccess(null)} onConfirm={saveUserAccess} />}
+            {disablingUser && selectedUser && <DiscardChangesDialog title="停用这个账号？" cancelLabel="取消" confirmLabel="停用账号" disabled={saving} onCancel={() => setDisablingUser(false)} onDiscard={() => { void toggleUserActive().then(() => setDisablingUser(false)); }}
+              description={<><span className="settings-disable-person"><UserAvatar user={selectedUser} className="admin-user-mark"/><span><strong>{selectedUser.display_name}</strong><small>{departmentPath(departments, selectedUser.primary_department_id || null) || "未分配部门"}</small></span></span>会立即退出登录，正在运行的 AI 任务也会停止。<br/>资料和权限都保留，之后可以重新启用。</>} />}
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}
-            {tab === "general" && <><FontSizeSetting value={uiFontSize} onChange={onUiFontSizeChange} /><GeneralSettings serviceCopy={serviceCopy} environment={runtimeEnvironment} moduleStatuses={moduleStatuses} moduleRegistryState={moduleRegistryState} workbenchStatuses={workbenchStatuses} workbenchRegistryState={workbenchRegistryState} isAdmin={isAdmin} adminModuleSettings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice} /></>}
-            {tab === 'personalization' && (moduleRegistryState === "loading" ? <WorkbenchLoading local title="正在读取个性化设置…"/> : !personalizationNotice ? <PersonalizationSettingsPanel key={currentUser.id} ownerId={currentUser.id} onBusy={value=>{busy.current=value;setSaving(value);}}/> : <EmptyState icon={PenLine} className="settings-state" title="个性化">{personalizationNotice}</EmptyState>)}
+            {tab === "general" && <section className="settings-general">
+              <h2>常规设置</h2>
+              <div className="settings-card"><FontSizeSetting value={uiFontSize} onChange={onUiFontSizeChange} /></div>
+              <div className="settings-card">{moduleRegistryState === "loading" && currentUser.ai_enabled ? <WorkbenchLoading local title="正在读取个性化设置…"/>
+                : personalizationNotice ? <div className="settings-row"><div><strong>个人记忆和个人指令</strong><p>{personalizationNotice}</p></div></div>
+                : <PersonalizationSettingsPanel key={currentUser.id} ownerId={currentUser.id} onBusy={personalBusy}/>}</div>
+            </section>}
             {tab === 'ai-config' && isAdmin && <AIConfigSettings reader={aiConfigReader} key={currentUser.id} users={users} onBusy={value => {busy.current=value;setSaving(value);}} onGuardChange={guard => {aiLeaveGuard.current=guard;}}/>}
-            {tab === 'conversations' && (conversationManagement?<ConversationManagement {...conversationManagement} ownerId={currentUser.id} onBusy={value=>{busy.current=value;setSaving(value);}}/>:<PageState>会话模块当前不可用。</PageState>)}
-            {(tab === "accounts" || tab === "audit") && loadState === "loading" && <WorkbenchLoading local title="正在读取管理数据…" />}
-            {(tab === "accounts" || tab === "audit") && loadState === "error" && <PageState error className="settings-state is-error">管理数据暂时无法读取，请稍后重试。</PageState>}
+            {tab === 'conversations' && (conversationManagement?<Suspense fallback={<WorkbenchLoading local title="正在读取会话…"/>}><ConversationManagement {...conversationManagement} ownerId={currentUser.id} onBusy={personalBusy}/></Suspense>:<PageState>会话模块当前不可用。</PageState>)}
+            {(tab === "features" || tab === "accounts" || tab === "audit") && loadState === "loading" && <WorkbenchLoading local title="正在读取管理数据…" />}
+            {(tab === "features" || tab === "accounts" || tab === "audit") && loadState === "error" && <PageState error className="settings-state is-error">管理数据暂时无法读取，请稍后重试。</PageState>}
+            {tab === "features" && loadState === "ready" && adminModuleSettings && <Suspense fallback={<WorkbenchLoading local title="正在读取功能开关…"/>}><FeatureSettings settings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice}/></Suspense>}
             {tab === "accounts" && loadState === "ready" && <section className="admin-settings-section">
               {directory?.configured && !newUserOpen ? <DirectoryBar status={directory} sync={syncDirectory} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onNotice={showNotice} onSynced={async () => { try { await refreshOrganization(); } catch { showNotice("通讯录已同步，列表刷新失败，请重新打开设置"); } }} /> : <><div className="admin-section-heading"><div><h2>用户管理</h2><p>{managed ? "人员和部门来自企业微信通讯录，在这里管理账号的访问与操作权限。" : "在一个入口管理账号资料、工作台访问与操作权限。"}</p></div><button className="secondary-button" type="button" disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setNewUserOpen(true); })}><Plus size={14} />{managed ? "新建本地账号" : "新建账号"}</button></div>
               {directory && !newUserOpen && <DirectoryBar status={directory} sync={syncDirectory} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onNotice={showNotice} onSynced={async () => { try { await refreshOrganization(); } catch { showNotice("通讯录已同步，列表刷新失败，请重新打开设置"); } }} />}</>}
@@ -439,20 +440,43 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                     {accessDirty && <div className="admin-form-actions account-access-actions"><span className="admin-dirty">授权有未保存修改</span><button className="secondary-button" type="button" onClick={resetDrafts}>取消</button><button className="primary-button" type="button" onClick={() => setConfirmingAccess(accessPreview())}>保存授权</button></div>}
                     </AccountAccessEditor>
                   </fieldset>
-                  <h3 className="settings-section-label" id="account-status-title">账号状态</h3><section aria-labelledby="account-status-title" className="admin-account-status"><div><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用。" : selectedUser.is_active ? "停用后无法登录，已有会话立即失效。" : selectedUser.left_directory ? "成员已不在通讯录，同步时自动停用。数据和授权保留。" : "启用后可使用原有工作台与功能权限。"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" disabled={saving || selectedUser.id === currentUser.id} onClick={toggleUserActive}>{selectedUser.is_active ? "停用账号" : "启用账号"}</button></section></>}
+                  <h3 className="settings-section-label" id="account-status-title">账号状态</h3><section aria-labelledby="account-status-title" className="admin-account-status"><div><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用。" : selectedUser.is_active ? "停用后无法登录，已有会话立即失效。" : selectedUser.left_directory ? "成员已不在通讯录，同步时自动停用。数据和授权保留。" : "启用后可使用原有工作台与功能权限。"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" disabled={saving || selectedUser.id === currentUser.id} onClick={() => { if (selectedUser.is_active) setDisablingUser(true); else void toggleUserActive(); }}>{selectedUser.is_active ? "停用账号" : "启用账号"}</button></section></>}
                   </div>
                 </> : <EmptyState icon={CircleUserRound} className="settings-state" title="选择账号查看详情"/>}</div>
               </div>}
             </section>}
             {tab === "audit" && loadState === "ready" && <AuditLog events={auditEvents} />}
-            {tab === "about" && <AboutSystem key={currentUser.id} ownerId={currentUser.id} connection={serviceConnection} />}
+            {tab === "about" && <AboutSystem key={currentUser.id} ownerId={currentUser.id} connection={serviceConnection} phone={phone} roomy={roomy} onRoomy={setLogExpanded} />}
           </article>
         </div>
     </dialog>
   );
 }
 
-function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; ownerId: string }) {
+function AboutSystem({ connection, ownerId, phone, roomy, onRoomy }: { connection: ServiceConnection; ownerId: string; phone: boolean; roomy: boolean; onRoomy: (value: boolean) => void }) {
+  const timeline = useRef<HTMLOListElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const wasRoomy = useRef(roomy);
+  // 放大和收回时每行字数会变：记住正在看的那一条，窗口变化过程中让它停在原来的位置
+  const anchor = useRef<{ element: Element; offset: number; until: number } | null>(null);
+  const remember = () => {
+    const list = timeline.current;
+    if (!list) return;
+    const top = list.getBoundingClientRect().top;
+    const element = list.scrollTop > 0 && [...list.querySelectorAll(".changelog-items > li, .changelog-group")].find(item => item.getBoundingClientRect().top >= top);
+    anchor.current = element ? { element, offset: element.getBoundingClientRect().top - top, until: performance.now() + 600 } : null;
+  };
+  useEffect(() => {
+    const list = timeline.current!;
+    const observer = new ResizeObserver(() => {
+      const kept = anchor.current;
+      if (kept && performance.now() < kept.until) list.scrollTop += kept.element.getBoundingClientRect().top - list.getBoundingClientRect().top - kept.offset;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
+  // 按 Esc 收回时按钮没被点过，焦点同样回到放大按钮
+  useEffect(() => { if (wasRoomy.current !== roomy) { wasRoomy.current = roomy; toggle.current?.focus({ preventScroll: true }); } }, [roomy]);
   const [changelog, setChangelog] = useState<ReactNode>(null);
   const [logError, setLogError] = useState(false);
   // 系统版本后面写最近一次更新的日期（如 20261207），取更新日志最新一条
@@ -476,21 +500,23 @@ function AboutSystem({ connection, ownerId }: { connection: ServiceConnection; o
   useEffect(() => {
     const controller = new AbortController();
     void fetchJson<{status: string; version?: string; reason: string | null}>('/api/conversations/runtime-status', {signal: controller.signal, headers: workspaceHeaders(ownerId)})
-      .then(value => {if (!controller.signal.aborted) setHarnessVersion(value.status === 'configured' && typeof value.version === 'string' ? `v${value.version}` : value.reason === 'runtime_not_configured' ? '未配置' : '版本暂不可用');})
-      .catch(() => {if (!controller.signal.aborted) setHarnessVersion('版本暂不可用');});
+      .then(value => {if (!controller.signal.aborted) setHarnessVersion(value.status === 'configured' && typeof value.version === 'string' ? `v${value.version}` : value.reason === 'runtime_not_configured' ? '未配置' : '未连接');})
+      .catch(() => {if (!controller.signal.aborted) setHarnessVersion('未连接');});
     return () => controller.abort();
   }, [ownerId]);
   const health = connection.state === "online" ? connection.health : null;
-  return <section className="settings-about">
-    <h2>关于系统</h2>
+  const label = roomy ? "收回更新日志" : "放大更新日志", Icon = roomy ? Minimize : Maximize;
+  return <section className="settings-about" onKeyDownCapture={event => { if (event.key === "Escape" && roomy) remember(); }}>
+    <h2>{roomy ? "更新日志" : "关于系统"}</h2>
     <div className="settings-about-info">
       <BrandMark/>
       <div><strong>AI小组</strong><span><em className="about-released">{released && <>最近更新 {released}</>}</em>
         {/^v\d/.test(harnessVersion) ? <span className="about-harness"><span>集成</span><BrandIcon brand="codex" size={14}/>Codex Harness<small>{harnessVersion.slice(1)}</small></span> : <span>AI Harness {harnessVersion}</span>}</span></div>
-      <span className="about-version">{health ? `v${health.api_version}` : "版本暂不可用"}</span>
+      <span className="about-version">{health ? `v${health.api_version}` : "未连接"}</span>
     </div>
-    <h3 className="settings-section-label">更新日志</h3>
-    <ol className="settings-timeline" tabIndex={0} aria-label="更新日志">{changelog ?? <li style={{display: 'block'}}>{!logError?<WorkbenchLoading local title="正在读取更新日志…"/>:<PageState error={logError} className="settings-state"><p>{logError ? '更新日志暂时无法读取。' : '正在读取更新日志…'}</p>{logError && <button type="button" className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button>}</PageState>}</li>}</ol>
+    <div className="settings-about-log"><h3 className="settings-section-label">更新日志</h3>
+      {!phone && <button ref={toggle} className="icon-button" type="button" aria-label={label} data-tooltip={roomy ? "收回" : "放大"} onClick={() => { remember(); onRoomy(!roomy); }}><Icon size={16} strokeWidth={1.75}/></button>}</div>
+    <ol ref={timeline} className="settings-timeline" tabIndex={0} aria-label="更新日志">{changelog ?? <li style={{display: 'block'}}>{!logError?<WorkbenchLoading local title="正在读取更新日志…"/>:<PageState error={logError} className="settings-state"><p>{logError ? '更新日志暂时无法读取。' : '正在读取更新日志…'}</p>{logError && <button type="button" className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button>}</PageState>}</li>}</ol>
   </section>;
 }
 
@@ -543,7 +569,7 @@ function AuditLog({ events }: { events: AuditEvent[] }) {
       <WorkbenchOptionMenu label="日志类型" value={category} options={labels.categories} onSelect={value=>{setCategory(value);setPage(1);}}/>
       <WorkbenchOptionMenu label="操作人" value={actor} options={[{value:"all",label:"全部人员"},...actors.map(name=>({value:name,label:name}))]} onSelect={value=>{setActor(value);setPage(1);}}/>
       <div className="audit-switch"><Switch aria-label="隐藏登录成功记录" aria-checked={hideLogins} onClick={()=>{setHideLogins(value=>!value);setPage(1);}}/><span>隐藏登录成功</span></div>
-      {alerts > 0 && <button type="button" className="audit-alerts" aria-pressed={alertsOnly} onClick={()=>{setAlertsOnly(value=>!value);setPage(1);}}><TriangleAlert size={13} aria-hidden="true"/>需留意 {alerts} 条</button>}
+      {alerts > 0 && <button type="button" className="audit-alerts" aria-pressed={alertsOnly} onClick={()=>{setAlertsOnly(value=>!value);setPage(1);}}><TriangleAlert size={14} aria-hidden="true"/>需留意 {alerts} 条</button>}
       <details className={`${surfaceStyles.columnMenu} ${surfaceStyles.displayMenu}`} onToggle={event=>positionWorkbenchDisplayMenu(event.currentTarget)}
         onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}
         onKeyDown={event=>{if(event.key==="Escape"&&event.currentTarget.open){event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}}><summary><Columns3 size={14} />显示</summary><div>
@@ -557,7 +583,7 @@ function AuditLog({ events }: { events: AuditEvent[] }) {
       return <Fragment key={event.id}>
         {(index === 0 || auditDay(visible[index - 1].created_at) !== day) && <h3 className="audit-day">{day}</h3>}
         <div className="audit-row" data-tone={auditDanger(event.action) ? "danger" : undefined}>
-          <span className="audit-row__icon" aria-hidden="true"><Icon size={15}/></span>
+          <span className="audit-row__icon" aria-hidden="true"><Icon size={16}/></span>
           <div><p><strong>{event.actor_name ?? (event.action === "login.failed" ? "未登录" : "系统")}</strong><span>{(labels.actions as Record<string,string>)[event.action] ?? event.action}</span></p>
             <small className="audit-target" title={event.target_id || undefined}>{categoryLabel(type)}{target && <> · {target}</>}</small></div>
           <time dateTime={event.created_at}>{auditTime(event.created_at)}</time>
@@ -682,7 +708,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
       {moduleRows.length > 0 && <SettingsGroup id={id + "-modules"} title="功能模块" description="仅对当前账号生效。工作、资料库文件和插件需先授权聊天。" summary={summary(["tasks","library","plugins"], Number(aiEnabled) + Number(showKnowledge && !!scopeLevels.knowledge))}>
         <div className="scope-access-list">{moduleRows.map((row, index) => <Fragment key={index}>{row}</Fragment>)}</div>
       </SettingsGroup>}
-      {workbenchRows.length > 0 && <SettingsGroup id={id + "-workbenches"} title="工作台" description="各工作台独立授权，未运行时保留原有配置。" summary={countTag(workbenchIds.filter(enabled).length)}>
+      {workbenchRows.length > 0 && <SettingsGroup id={id + "-workbenches"} title="工作台" summary={countTag(workbenchIds.filter(enabled).length)}>
         <div className="scope-access-list">{workbenchRows}</div>
       </SettingsGroup>}
       {runtime.moduleRegistryState === "ready" && runtime.workbenchRegistryState === "ready" && !moduleRows.length && !workbenchRows.length && <p className="settings-availability-note">目前没有启用的功能模块或工作台；启用后可在这里按账号授权。</p>}
@@ -697,126 +723,13 @@ function AccessPolicyHelp() {
 
 function FontSizeSetting({ value, onChange }: { value: UiFontSize; onChange: (size: UiFontSize) => void }) {
   const selected = UI_FONT_SIZES[value - 1];
-  const sliderStyle = { "--ui-font-progress": `${(value - 1) * 25}%` } as CSSProperties;
-  return <section className="ui-preferences"><h2>常规设置</h2><div className="ui-font-setting"><div><strong id="ui-font-size-title">界面字号</strong><p>调整导航、正文、表格和表单文字大小。</p></div><div className="ui-font-control"><input className="ui-font-range" type="range" min="1" max="5" step="1" value={value} aria-labelledby="ui-font-size-title" aria-valuetext={selected.label} style={sliderStyle} onChange={(event) => onChange(Number(event.currentTarget.value) as UiFontSize)} /><div className="ui-font-ticks" role="group" aria-label="字号档位">{UI_FONT_SIZES.map((option) => <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}>{option.label}</button>)}</div></div></div></section>;
+  return <div className="settings-row">
+    <div><strong id="ui-font-size-title">界面字号</strong><p>{selected.label}</p></div>
+    <div className="ui-font-control"><span aria-hidden="true">A</span>
+      <span className="ui-font-slider" style={{ "--ui-font-step": (value - 1) / 4 } as CSSProperties}><input className="ui-font-range" type="range" min="1" max="5" step="1" value={value} aria-labelledby="ui-font-size-title" aria-valuetext={selected.label} onChange={event => onChange(Number(event.currentTarget.value) as UiFontSize)}/></span>
+      <span aria-hidden="true">A</span></div>
+  </div>;
 }
-
-
-function GeneralSettings({ serviceCopy, environment: serviceEnvironment, moduleStatuses, moduleRegistryState, workbenchStatuses, workbenchRegistryState, isAdmin, adminModuleSettings, onModeChange, onNotice }: {
-  serviceCopy: { label: string; detail: string };
-  environment: RuntimeEnvironment | null;
-  moduleStatuses: ModuleStatus[];
-  moduleRegistryState: "loading" | "ready" | "error";
-  workbenchStatuses: WorkbenchStatus[];
-  workbenchRegistryState: "loading" | "ready" | "error";
-  isAdmin: boolean;
-  adminModuleSettings: AdminModuleSettings | null;
-  onModeChange: (id: SettingId, mode: ModuleMode, confirmed?: boolean) => Promise<void>;
-  onNotice: (message: string) => void;
-}) {
-  const [selected, setSelected] = useState<SettingId[]>([]);
-  const environment = serviceEnvironment ?? adminModuleSettings?.environment ?? null;
-  const pendingCount = adminModuleSettings ? [...adminModuleSettings.modules, ...adminModuleSettings.workbenches].filter((item) => item.current_mode !== item.pending_mode).length : 0;
-  const visibleModules = MODULE_OPTIONS.filter((item) => isAdmin || (moduleRegistryState === "ready" && moduleStatuses.some((module) => module.id === item.id && module.mode === "active")));
-  const visibleWorkbenches = WORKBENCH_OPTIONS.filter((item) => isAdmin ? true : (workbenchRegistryState === "ready" && visibleModules.some((module) => module.id === "workbench") && workbenchStatuses.some((workbench) => workbench.id === item.id && workbench.mode === "active")));
-  // 只统计设置里列出的模块，避免把已隐藏的自动化也算进去。
-  const enabledCount = moduleStatuses.filter((module) => MODULE_OPTIONS.some(item => item.id === module.id) && (isAdmin ? module.mode !== "off" : module.mode === "active")).length;
-  const modeLabel = (mode: ModuleMode) => mode === "active" ? "启用" : mode === "prototype" ? "原型" : "关闭";
-  const [changingMode, setChangingMode] = useState(false);
-  const modeBusy = useRef(false);
-  const removeSelection = (id: SettingId, includeChildren = false) => setSelected(ids => ids.filter(
-    item => item !== id && !(includeChildren && id === "plugins" && (item === "skills" || item === "mcp"))
-  ));
-  const saveModes = async (ids: SettingId[], mode: ModuleMode, confirmed = false) => {
-    if (modeBusy.current) return;
-    modeBusy.current = true;
-    setChangingMode(true);
-    try {
-      for (const id of ids) {
-        await onModeChange(id, mode, confirmed);
-        removeSelection(id, mode === "off");
-      }
-      onNotice("设置已保存");
-    } catch {
-      onNotice(confirmed ? "保存中断，请重试剩余项" : "状态保存失败");
-    } finally {
-      modeBusy.current = false;
-      setChangingMode(false);
-    }
-  };
-  const chooseMode = (id: SettingId, mode: ModuleMode) => {
-    if (modeBusy.current) return;
-    if (selected.includes(id)) removeSelection(id, true);
-    else if (environment === "production" && mode === "active") setSelected(ids => [...ids, id]);
-    else void saveModes([id], mode);
-  };
-  const pendingPlugins = selected.includes("plugins") ? "active" : adminModuleSettings?.modules.find(module => module.id === "plugins")?.pending_mode;
-  const list = visibleModules.filter(item => isAdmin
-    ? adminModuleSettings?.modules.some(module => module.id === item.id && module.can_change)
-    : item.id !== "workbench");
-  const child = (item: typeof MODULE_OPTIONS[number]) => item.id === "skills" || item.id === "mcp";
-  const hasParent = list.some(item => item.id === "plugins");
-  const submodules = list.filter(child);
-  // 插件开着时，子项没全开就和资料库一样显示开了几项
-  const pluginsOn = submodules.filter(item => selected.includes(item.id) || (adminModuleSettings?.modules.find(module => module.id === item.id)?.pending_mode ?? "active") !== "off").length;
-  function moduleRow(item: typeof MODULE_OPTIONS[number], children?: ReactNode) {
-    const managed = adminModuleSettings?.modules.find(module => module.id === item.id);
-    const current = managed?.current_mode ?? "active", pending = managed?.pending_mode ?? current;
-    const staged = selected.includes(item.id);
-    const changed = current !== pending;
-    const Icon = item.icon;
-    const row = (name: ReactNode) => <div className="module-setting-row" key={item.id}>
-      <span className="module-setting-row__icon"><Icon size={16}/></span>
-      <div><strong>{name}</strong><p>{item.description}{changed && ` · 当前${modeLabel(current)}`}</p></div>
-      {isAdmin ? <div className="settings-mode-control"><span>{staged ? "待确认" : child(item) && pendingPlugins === "off" ? "随插件停用" : (changed ? "待重启 · " : "") + (item.id === "plugins" && pending !== "off" && pluginsOn < submodules.length ? `${pluginsOn} / ${submodules.length} 项启用` : modeLabel(pending))}</span>
-        <Switch aria-label={item.label+"启用"} aria-checked={staged || pending !== "off"} disabled={changingMode || !managed?.can_change || (child(item) && pendingPlugins !== "active")}
-          onClick={() => chooseMode(item.id, pending === "off" ? "active" : "off")}/></div>
-        : <span className="module-mode-label" data-mode="active">已启用</span>}
-    </div>;
-    return children ? <PluginBranch key={item.id} label={item.label} row={row}>{children}</PluginBranch> : row(item.label);
-  }
-  const libraryItems = list.filter(item => item.id === "library" || item.id === "knowledge");
-  const libraryOn = libraryItems.filter(item => {
-    const managed = adminModuleSettings?.modules.find(module => module.id === item.id);
-    return selected.includes(item.id) || (managed?.pending_mode ?? "active") !== "off";
-  }).length;
-  // 资料库不是模块，总开关只是一次开关两个子项：全开时关掉两项，否则把关着的都打开（正式环境放进同一个启用确认）。
-  const libraryAllOn = libraryItems.length > 0 && libraryOn === libraryItems.length;
-  const libraryChangeable = libraryItems.some(item => adminModuleSettings?.modules.find(module => module.id === item.id)?.can_change);
-  const toggleLibrary = () => {
-    if (modeBusy.current) return;
-    const pendingOf = (id: SettingId) => adminModuleSettings?.modules.find(module => module.id === id)?.pending_mode ?? "active";
-    const changeable: SettingId[] = libraryItems.filter(item => adminModuleSettings?.modules.find(module => module.id === item.id)?.can_change).map(item => item.id);
-    if (libraryAllOn) {
-      setSelected(ids => ids.filter(id => !changeable.includes(id)));
-      const active = changeable.filter(id => pendingOf(id) !== "off");
-      if (active.length) void saveModes(active, "off");
-      return;
-    }
-    const off = changeable.filter(id => pendingOf(id) === "off" && !selected.includes(id));
-    if (environment === "production") setSelected(ids => [...ids, ...off]);
-    else if (off.length) void saveModes(off, "active");
-  };
-  const libraryGroup = <PluginBranch key="library-group" label="资料库" row={trigger => <div className="module-setting-row">
-    <span className="module-setting-row__icon"><Archive size={16}/></span>
-    <div><strong>{trigger}</strong><p>文件和成果、知识</p></div>
-    {isAdmin ? <div className="settings-mode-control"><span>{libraryAllOn ? "启用" : libraryOn === 0 ? "关闭" : `${libraryOn} / ${libraryItems.length} 项启用`}</span>
-      <Switch aria-label="资料库启用" aria-checked={libraryAllOn} disabled={changingMode || !libraryChangeable} onClick={toggleLibrary}/></div>
-      : <span className="module-mode-label" data-mode="active">已启用</span>}
-  </div>}>{libraryItems.map(item => moduleRow(item))}</PluginBranch>;
-  const moduleRows = list.filter(item => !hasParent || !child(item)).flatMap(item =>
-    item.id === "knowledge" && libraryItems[0]?.id !== "knowledge" ? []
-      : item.id === libraryItems[0]?.id ? [libraryGroup]
-      : [moduleRow(item, item.id === "plugins" && submodules.length > 0 ? submodules.map(sub => moduleRow(sub)) : undefined)]);
-  return <section className="admin-settings-section settings-general"><h2>常规设置</h2>{pendingCount > 0 && <p className="settings-availability-note" role="status">{pendingCount} 项设置待重启生效</p>}{isAdmin && <><h3 className="settings-section-label" id="module-panel-title">模块与工作台</h3><section className="settings-module-panel" aria-labelledby="module-panel-title"><SettingsGroup id="module-settings" title="功能模块" description="状态只影响当前服务器；关闭时入口和业务接口同时停用。" summary={moduleRegistryState === "ready" ? `${enabledCount} 个运行中` : moduleRegistryState === "loading" ? "读取中" : "状态不可用"}><div className="module-settings__list">{moduleRows}</div></SettingsGroup><SettingsGroup id="workbench-settings" title="工作台" description="每个工作台独立启用、停用和回退。" summary={workbenchRegistryState === "ready" ? `${visibleWorkbenches.length} 个工作台` : workbenchRegistryState === "loading" ? "读取中" : "状态不可用"}><div className="module-settings__list">{visibleWorkbenches.map((item) => { const managed = adminModuleSettings?.workbenches.find((workbench) => workbench.id === item.id); const currentMode = managed?.current_mode ?? workbenchStatuses.find((workbench) => workbench.id === item.id)?.mode ?? "off"; const pendingMode = managed?.pending_mode ?? currentMode; const staged = selected.includes(item.id); const hasPending = currentMode !== pendingMode; return <div className="module-setting-row" key={item.id}><span className="module-setting-row__icon"><PanelsTopLeft size={16} /></span><div><strong>{item.label}</strong><p>{item.description}{hasPending ? ` · 当前${modeLabel(currentMode)}` : ""}</p></div>{isAdmin && adminModuleSettings ? <div className="settings-mode-control"><span>{staged ? "待确认" : hasPending ? `待重启 · ${modeLabel(pendingMode)}` : modeLabel(pendingMode)}</span><Switch type="button" role="switch" className="settings-mode-switch" aria-label={`${item.label}启用`} aria-checked={staged || pendingMode !== "off"} disabled={changingMode || !managed?.can_change} onClick={() => chooseMode(item.id, pendingMode === "off" ? (item.id === "airesults" || currentMode === "active" ? "active" : "prototype") : "off")}><span /></Switch></div> : <span className="module-mode-label" data-mode={currentMode}>{modeLabel(currentMode)}</span>}</div>; })}</div></SettingsGroup></section></>}{!isAdmin && <section className="module-settings" aria-labelledby="available-settings-title"><div className="module-settings__heading"><strong id="available-settings-title">可用功能</strong></div><div className="module-settings__list">{moduleRows}{visibleWorkbenches.map((item) => <div className="module-setting-row" key={item.id}><span className="module-setting-row__icon"><PanelsTopLeft size={16} /></span><div><strong>{item.label}</strong><p>{item.description}</p></div><span className="module-mode-label" data-mode="active">已启用</span></div>)}</div>{(moduleRegistryState !== "ready" || workbenchRegistryState !== "ready") ? <p className="settings-availability-note" role="status">{moduleRegistryState === "error" || workbenchRegistryState === "error" ? "可用功能暂时无法读取，请刷新重试。" : "正在读取可用功能…"}</p> : visibleModules.every((item) => item.id === "workbench") && visibleWorkbenches.length === 0 && <p className="settings-availability-note">暂无可用功能。</p>}</section>}{selected.length > 0 && <section className="production-review-gate" aria-label="启用确认">
-    <span role="status">{selected.length} 项待启用 · 重启后生效</span>
-    <div className="admin-form-actions">
-      <button className="secondary-button" type="button" disabled={changingMode} onClick={() => setSelected([])}>取消</button>
-      <button className="primary-button" type="button" disabled={changingMode} onClick={() => void saveModes(selected, "active", true)}>{changingMode ? "正在保存…" : "确认启用"}</button>
-    </div>
-  </section>}<h3 id="settings-security-title" className="settings-section-label">运行与安全</h3><section className="settings-security" aria-labelledby="settings-security-title"><div className="settings-security-row"><span className="settings-security-icon"><Server size={20} /></span><div><strong>本地服务</strong><p>{serviceCopy.label === "已连接" ? "工作台与本地服务连接正常" : serviceCopy.label === "连接中" ? "正在检查工作台服务连接" : "服务尚未连接，请启动服务后刷新"}</p></div><span className={`setting-connection setting-connection--${serviceCopy.label === "已连接" ? "online" : serviceCopy.label === "连接中" ? "checking" : "offline"}`}><i />{serviceCopy.label}</span></div><div className="settings-security-row"><span className="settings-security-icon"><ShieldCheck size={20} /></span><div><strong>访问保护</strong><p>按账号权限限制查看和操作</p></div><span className="setting-enabled"><Check size={14} />已启用</span></div></section></section>;
-}
-
 
 type AccessDraft = Pick<ManagedUser, "is_system_admin" | "ai_enabled" | "scope_levels" | "disabled_workbenches">;
 /** 「确认权限」的预览：用「我的账号」的同一套开通判断，比较保存前后的列表。 */

@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "系统设置第一轮改版：统一外框与分组，常规设置改为字号滑杆和个人记忆／指令预览，功能启停拆成「功能开关」并在关闭前确认，已归档会话左右两栏直接看内容，更新日志可放大，停用账号先确认。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/database.py",
+    "api/main.py",
+    "api/personalization.py",
+    "src/chat/ConversationManagement.css",
+    "src/chat/ConversationManagement.tsx",
+    "src/components/FeatureSettings.css",
+    "src/components/FeatureSettings.tsx",
+    "src/components/Interaction.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/personalization/Personalization.css",
+    "src/personalization/Personalization.tsx",
+    "src/personalization/previewText.ts",
+    "src/styles.css",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/chat/ProjectDrawer.tsx",
+    "src/chat/WorkInspector.tsx"
+  ],
+  "permissions": "不变。功能开关仍只限系统管理员；归档会话仍逐次鉴权，非本人只读。",
+  "data": "不改表。会话接口多返回最后一条消息时间（查询时算出），个人指令接口多返回是否在用系统默认指令。",
+  "lifecycle": "功能启停仍在服务重启后生效；关闭前先确认，取消不发请求。恢复或删除会话后打开相邻一条，旧请求迟到不覆盖。",
+  "exits": "读取失败在原位置显示并可重试；记忆预览读取失败不影响开关；停用失败保留原提示。",
+  "compatibility": "接口只增加字段，旧页面可照常使用。",
+  "recovery": "回退到上一版即可，没有数据迁移。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/personalizationPreview.test.ts",
+        "id": "settings preview keeps only the body text of a markdown document"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-feature-close-asks-first-and-keeps-children",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      },
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

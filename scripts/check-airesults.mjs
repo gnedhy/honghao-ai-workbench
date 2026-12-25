@@ -238,12 +238,12 @@ try {
     await page.locator('.profile-trigger').click();
     await page.getByRole('menuitem', { name: /系统设置/ }).click();
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true });
-    await settings.getByRole('button', { name: '常规设置', exact: true }).click();
-    const group = settings.locator('section.settings-group').filter({ has: page.getByRole('button', { name: '工作台', exact: true }) }).first();
-    await group.getByRole('button', { name: '工作台', exact: true }).click();
+    await settings.getByRole('button', { name: '功能开关', exact: true }).click();
+    await settings.getByRole('tab', { name: '工作台 1', exact: true }).click();
+    const group = settings.getByRole('tabpanel');
     await group.getByRole('switch', { name: 'AI成果共享启用' }).waitFor();
     for (const name of ['总经办工作台', '采购工作台', '研发工作台', '销售工作台']) assert.equal(await group.getByText(name, { exact: true }).count(), 0, name);
-    assert.equal(await group.locator('.module-setting-row').count(), 1);
+    assert.equal(await group.locator('.feature-card').count(), 1);
   });
 
   writeFileSync('.scratch/airesults-ui/browser-results.json', JSON.stringify(evidence, null, 2));

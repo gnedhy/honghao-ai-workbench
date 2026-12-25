@@ -133,6 +133,8 @@ export type Conversation = {
   pinned?: boolean;
   archived?: boolean;
   mode?: "chat" | "work" | null;
+  /** 最后一条消息的时间；没有消息时为空 */
+  last_message_at?: string | null;
   owner_id?: string | null;
   revision: number;
   id: string;
@@ -220,7 +222,7 @@ export type TaskItem = {
 
 export type AiresultsPage = "overview" | "cases" | "submit" | "manage" | "review";
 export const AIRESULTS_PAGE_LABELS: Record<AiresultsPage,string> = {overview:"概览",cases:"案例库",submit:"我的提报",manage:"提报管理",review:"成果评审"};
-export type PersonalizationSettings = {revision:number; memory_enabled:boolean; instructions:string; updated_at:string|null; memory_count:number; legacy_memory_count:number};
+export type PersonalizationSettings = {revision:number; memory_enabled:boolean; instructions:string; /** 没写过个人指令，正在用系统默认的一份 */ instructions_default:boolean; updated_at:string|null; memory_count:number; legacy_memory_count:number};
 export type ProjectInstructions = {revision:number; content:string|null; updated_at:string|null; source:'project'|'personal'; effective_content:string};
 export type MemoryUpdate = {id:string; text:string; removed?:boolean; active?:boolean};
 export type PersonalMemory = {id:string; content:string; revision:number; updated_at:string; source_conversation_id:string|null; source_title:string|null};

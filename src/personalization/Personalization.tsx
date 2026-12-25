@@ -1,11 +1,12 @@
 import {Suspense,useEffect,useRef,useState} from 'react';
-import {BookOpen,ChevronRight,FileText,Pencil,Trash2} from 'lucide-react';
+import {BookOpen,ChevronRight,FileText,Pencil} from 'lucide-react';
 import {fetchPersonalization,updatePersonalization,fetchPersonalMemories,clearPersonalMemories,removePersonalMemory,fetchProjectInstructions,updateProjectInstructions} from '../api';
 import type {PersonalizationSettings,PersonalMemory,ProjectInstructions} from '../types';
 import {Drawer} from '../components/Drawer';
 import {DiscardChangesDialog,useUnsavedChanges} from '../components/Interaction';
 import {Switch} from '../components/Switch';
 import {EmptyState, PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
+import {previewLines} from './previewText';
 import './Personalization.css';
 
 import MessageBody from '../chat/LazyMessageBody';
@@ -44,43 +45,52 @@ function TextEditor({title,description,initial,required=false,onSave,onReload,on
   </>}</Drawer>;
 }
 
+const updatedOn=(value:string)=>{const date=new Date(value);return `${date.getFullYear()===new Date().getFullYear()?'':`${date.getFullYear()}年`}${date.getMonth()+1}月${date.getDate()}日更新`;};
+
+/** 常规设置里的「个人记忆」和「个人指令」：开关、编辑入口和两行预览。 */
 export function PersonalizationSettingsPanel({ownerId,onBusy}:{ownerId:string;onBusy:(value:boolean)=>void}){
   const [settings,setSettings]=useState<PersonalizationSettings|null>(null);const [error,setError]=useState('');const [blocked,setBlocked]=useState(false);const [reload,setReload]=useState(0);
-  const [busy,setBusy]=useState(false);const writing=useRef(false);const [editor,setEditor]=useState(false);const [memories,setMemories]=useState(false);const [clear,setClear]=useState(false);
+  const [busy,setBusy]=useState(false);const writing=useRef(false);const [editor,setEditor]=useState(false);const [memories,setMemories]=useState(false);
+  // 摘要只供预览：null 表示还没读到，读取失败只影响预览块，开关照常可用
+  const [summary,setSummary]=useState<PersonalMemory|false|null>(null);const [summaryError,setSummaryError]=useState(false);
   useEffect(()=>{const controller=new AbortController();void fetchPersonalization(controller.signal,ownerId).then(value=>{if(!controller.signal.aborted){setSettings(value);setError('');setBlocked(false);}}).catch(reason=>{if(!controller.signal.aborted){setError(failureText(reason));setBlocked(denied(reason));}});return()=>controller.abort();},[reload,ownerId]);
-  const change=async(action:()=>Promise<void>)=>{if(writing.current)return;writing.current=true;setBusy(true);onBusy(true);setError('');try{await action();}catch(reason){setClear(false);setError(failureText(reason));setBlocked(denied(reason));}finally{writing.current=false;setBusy(false);onBusy(false);}};
+  useEffect(()=>{const controller=new AbortController();void fetchPersonalMemories(controller.signal,ownerId).then(value=>{if(!controller.signal.aborted){setSummary(value.items.find(row=>row.id==='memory_summary.md')??false);setSummaryError(false);}}).catch(()=>{if(!controller.signal.aborted)setSummaryError(true);});return()=>controller.abort();},[reload,ownerId]);
+  const run=async(action:()=>Promise<void>)=>{if(writing.current)return;writing.current=true;setBusy(true);onBusy(true);try{await action();}finally{writing.current=false;setBusy(false);onBusy(false);}};
+  const change=async(action:()=>Promise<void>)=>{setError('');try{await run(action);}catch(reason){setError(failureText(reason));setBlocked(denied(reason));}};
   useUnsavedChanges(false,busy,'正在保存设置，请稍候。','workbench-before-leave');
   const record=(value:PersonalizationSettings):TextRecord=>({content:value.instructions,revision:value.revision,updated_at:value.updated_at});
   if(!settings&&!error)return <WorkbenchLoading local title="正在读取个性化设置…"/>;
-  return <section className="admin-settings-section personalization" aria-label="个性化"><h2>个性化</h2>
-    {error&&<PageState error>{error}{!blocked&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>setReload(value=>value+1)}>重新读取</button>}</PageState>}
-    {settings&&<><section><h3>记忆</h3><p className="personalization-help">保存信息供后续对话参考，不覆盖指令。</p><div className="personalization-card">
-      <div className="personalization-row"><span className="module-setting-row__icon" aria-hidden="true"><BookOpen size={16}/></span><div><strong>启用个人记忆</strong><p>参考记忆，后台整理新信息。</p></div><Switch aria-label="启用个人记忆" aria-checked={settings.memory_enabled} disabled={busy||blocked} onClick={()=>void change(async()=>setSettings(await updatePersonalization({revision:settings.revision,memory_enabled:!settings.memory_enabled},ownerId)))} /></div>
-      <button className="personalization-row personalization-entry" type="button" disabled={busy||blocked} onClick={()=>setMemories(true)}><span className="module-setting-row__icon" aria-hidden="true"><BookOpen size={16}/></span><span><strong>查看记忆</strong><small>{settings.memory_count?'查看或撤销记住的内容':'暂无个人记忆 · 查看说明'}</small></span><ChevronRight size={16}/></button>
-      <div className="personalization-row"><span className="module-setting-row__icon" aria-hidden="true"><Trash2 size={16}/></span><div><strong>清除全部记忆</strong><p>清除已保存的记忆，保留历史会话。</p></div><button type="button" className="personalization-danger" disabled={busy||blocked||(!settings.memory_count&&!settings.legacy_memory_count)} onClick={()=>setClear(true)}>清除</button></div>
-    </div>{!!settings.legacy_memory_count&&<p className="personalization-help">旧版记忆清除时一并删除。</p>}</section>
-    <section><h3>自定义指令</h3><div className="personalization-card"><button className="personalization-row personalization-entry" type="button" disabled={busy||blocked} onClick={()=>setEditor(true)}><span className="module-setting-row__icon" aria-hidden="true"><FileText size={16}/></span><span><strong>个人指令 <small>AGENTS.md</small></strong><small>聊天和工作的默认指令</small></span><ChevronRight size={16}/></button></div><p className="personalization-help">保存后从下一轮生效。已设置专用指令的项目使用项目指令。</p></section>
+  const lines=(items:string[])=>items.map((line,index)=><span key={index}>{line}</span>);const remembered=summary?previewLines(summary.content):[];const instructed=settings?previewLines(settings.instructions):[];
+  return <section className="personalization" aria-label="个人记忆和个人指令">
+    {error&&<PageState error className="personalization-error">{error}{!blocked&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>setReload(value=>value+1)}>重新读取</button>}</PageState>}
+    {settings&&<>
+      <div className="settings-row"><div><strong>个人记忆</strong><p>AI 记住你的习惯，以后对话会参考</p></div><Switch aria-label="启用个人记忆" aria-checked={settings.memory_enabled} disabled={busy||blocked} onClick={()=>void change(async()=>setSettings(await updatePersonalization({revision:settings.revision,memory_enabled:!settings.memory_enabled},ownerId)))}/></div>
+      <div className="personalization-preview"><div className="personalization-preview__head"><span>记忆摘要{summary&&!summaryError&&` · ${updatedOn(summary.updated_at)}`}</span><button type="button" disabled={busy||blocked} onClick={()=>setMemories(true)}>查看全部<ChevronRight size={14}/></button></div>
+        <p role={summaryError?'status':undefined}>{summaryError?'预览暂时读不到，可以点「查看全部」。':summary===null?'正在读取…':remembered.length?lines(remembered):'还没有记忆'}</p></div>
+      <div className="settings-row personalization-instruction-row"><div><strong>个人指令</strong><p>你写的要求，AI 聊天和工作时照着做</p></div><button type="button" className="secondary-button" aria-label="编辑个人指令" disabled={busy||blocked} onClick={()=>setEditor(true)}>编辑</button></div>
+      <div className="personalization-preview"><p>{settings.instructions_default?'正在用系统默认的指令':lines(instructed.length?instructed:settings.instructions.trim().split(/\r?\n/).slice(0,2))}</p></div>
     {editor&&<TextEditor title="个人指令" description="支持 Markdown。没有填写时使用系统默认的一份，可以直接改；清空并保存后恢复默认。聊天和工作都会使用，项目可以再叠加自己的指令。指令不改变账号权限。" initial={record(settings)} onClose={()=>setEditor(false)} onReload={async()=>{const value=await fetchPersonalization(undefined,ownerId);setSettings(value);return record(value);}} onSave={async(instructions,revision)=>{const value=await updatePersonalization({revision,instructions},ownerId);setSettings(value);return record(value);}}/>}
-    {memories&&<MemoryManager ownerId={ownerId} onClose={()=>{setMemories(false);setReload(value=>value+1);}}/>}
-    {clear&&<DiscardChangesDialog title="清除全部个人记忆？" description="清除当前及旧版记忆，保留会话。后续对话可能重新记住。" confirmLabel="清除全部记忆" cancelLabel="取消" disabled={busy} onCancel={()=>setClear(false)} onDiscard={()=>void change(async()=>{await clearPersonalMemories(ownerId);setSettings({...settings,memory_count:0,legacy_memory_count:0});setClear(false);})}/>}
+    {memories&&<MemoryManager ownerId={ownerId} saved={settings.memory_count} legacy={settings.legacy_memory_count} busy={busy} onClear={()=>run(async()=>{await clearPersonalMemories(ownerId);setSettings({...settings,memory_count:0,legacy_memory_count:0});})} onClose={()=>{setMemories(false);setReload(value=>value+1);}}/>}
     </>}
   </section>;
 }
 
-function MemoryManager({ownerId,onClose}:{ownerId:string;onClose:()=>void}){
+function MemoryManager({ownerId,saved,legacy,busy:clearing,onClear,onClose}:{ownerId:string;saved:number;legacy:number;busy:boolean;onClear:()=>Promise<void>;onClose:()=>void}){
   const [items,setItems]=useState<PersonalMemory[]|null>(null);const [error,setError]=useState('');const [blocked,setBlocked]=useState(false);const [retry,setRetry]=useState(0);
   useEffect(()=>{const controller=new AbortController();void fetchPersonalMemories(controller.signal,ownerId).then(value=>{if(!controller.signal.aborted){setItems(value.items);setError('');}}).catch(reason=>{if(!controller.signal.aborted){setError(failureText(reason));setBlocked(denied(reason));}});return()=>controller.abort();},[retry,ownerId]);
-  const [busy,setBusy]=useState('');
+  const [busy,setBusy]=useState('');const [confirming,setConfirming]=useState(false);
   const notes=items?.filter(row=>!row.id.endsWith('.md'))??[],files=items?.filter(row=>row.id.endsWith('.md'))??[];
   const undo=async(id:string)=>{setBusy(id);setError('');try{await removePersonalMemory(id,ownerId);}catch(reason){if((reason as {status?:number}).status!==404){setError(failureText(reason));setBlocked(denied(reason));setBusy('');return;}}setItems(current=>current?.filter(row=>row.id!==id)??null);setBusy('');};
-  return <Drawer title="个人记忆" className="personalization-editor personalization-instructions personalization-native-memory settings-dialog settings-dialog--admin" bodyClassName="personalization-editor__body" mobileSheet={false} onClose={onClose}>{requestClose=><>
+  const clear=async()=>{setError('');try{await onClear();setItems([]);}catch(reason){setError(failureText(reason));setBlocked(denied(reason));}setConfirming(false);};
+  return <Drawer title="个人记忆" className="personalization-editor personalization-instructions personalization-native-memory settings-dialog settings-dialog--admin" bodyClassName="personalization-editor__body" mobileSheet={false} busy={clearing} onClose={onClose}>{requestClose=><>
     <div className="personalization-editor__content">
       {error&&<PageState error>{error}{!blocked&&<button type="button" className="secondary-button" onClick={()=>setRetry(value=>value+1)}>重新读取</button>}</PageState>}
       {!items&&!error&&<WorkbenchLoading local skeleton="text" title="正在读取个人记忆…"/>}
       {items?.length===0&&<EmptyState icon={BookOpen} className="task-rows-empty personalization-memory-empty" title="暂无个人记忆">对 AI 说“记住”，或等后台整理闲置会话。</EmptyState>}
       {!!items?.length&&<div className="personalization-reader personalization-markdown" role="region" aria-label="个人记忆内容" tabIndex={0}>{notes.length>0&&<section><h3>你要求记住的</h3><ul className="personalization-notes">{notes.map(row=><li key={row.id}><span>{row.content}<small>{dateText(row.updated_at)}</small></span><button type="button" className="secondary-button" disabled={Boolean(busy)||blocked} onClick={()=>void undo(row.id)}>{busy===row.id?'正在撤销…':'撤销'}</button></li>)}</ul></section>}<Suspense fallback={<WorkbenchLoading local title="正在准备预览…"/>}>{files.map(row=><section key={row.id}><h3>{row.id==='memory_summary.md'?'记忆摘要':'详细记忆'}</h3><p className="personalization-help">更新于 {dateText(row.updated_at)}</p><MessageBody content={row.content}/></section>)}</Suspense></div>}
     </div>
-    <div className="personalization-editor__dock"><footer className="personalization-editor__footer"><span/><button type="button" className="secondary-button" onClick={requestClose}>返回</button></footer></div>
+    <div className="personalization-editor__dock"><footer className="personalization-editor__footer"><button type="button" className="secondary-button" disabled={Boolean(busy)||clearing||blocked||(!(items?.length??saved)&&!legacy)} onClick={()=>setConfirming(true)}>清除全部记忆</button>{legacy>0&&<small>旧版记忆清除时一并删除。</small>}<span/><button type="button" className="secondary-button" disabled={clearing} onClick={requestClose}>返回</button></footer></div>
+    {confirming&&<DiscardChangesDialog title="清除全部个人记忆？" description="清除当前及旧版记忆，保留会话。后续对话可能重新记住。" confirmLabel="清除全部记忆" cancelLabel="取消" disabled={clearing} onCancel={()=>setConfirming(false)} onDiscard={()=>void clear()}/>}
   </>}</Drawer>;
 }
 

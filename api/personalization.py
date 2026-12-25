@@ -110,7 +110,8 @@ class PersonalizationStore:
             legacy_count = db.execute('SELECT count(*) FROM personal_memories WHERE owner_id=%s', (actor_id,)).fetchone()[0]
             try: count=len(self.memories(actor_id)['items'])
             except WorkspaceConflictError: count=1  # Keep the switch and reset accessible when an optional memory file needs repair.
-            return {key: row[key] for key in ('revision','memory_enabled','updated_at')} | {'memory_count':count,'legacy_memory_count':legacy_count,'instructions':self._personal(row,actor_id)[0]}
+            instructions, path, _ = self._personal(row,actor_id)
+            return {key: row[key] for key in ('revision','memory_enabled','updated_at')} | {'memory_count':count,'legacy_memory_count':legacy_count,'instructions':instructions,'instructions_default':path is None}
 
     def update(self, actor_id, revision, changes):
         with transaction(self.url, write=True) as db:

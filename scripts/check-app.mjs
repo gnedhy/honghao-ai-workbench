@@ -114,7 +114,7 @@ try{
  await scenario('feedback-late-read-error-does-not-contaminate-next-view','read-late',async({page,held,pending})=>{await feedback(page);await page.getByRole('button').filter({hasText:'W8 未读消息'}).click();await held.promise;await page.getByRole('button',{name:'返回列表',exact:true}).first().click();await page.getByRole('button',{name:'新建反馈',exact:true}).click();pending.release();await page.waitForTimeout(200);assert.equal(await page.getByText('未能标记已读，消息提醒已保留。',{exact:true}).count(),0);});
  await scenario('feedback-unread-singleflight-hidden-focus-and-unmount','unread-slow',async({page,held,pending,unreadReads})=>{await held.promise;await page.evaluate(()=>{for(let i=0;i<8;i++)window.dispatchEvent(new Event('focus'))});await page.waitForTimeout(100);assert.equal(unreadReads(),1);const first=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/feedback/unread');pending.release();await (await first).finished();await page.waitForTimeout(100);await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'))});await page.waitForTimeout(100);assert.equal(unreadReads(),1);await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'))});await page.waitForTimeout(150);assert.equal(unreadReads(),2);await page.waitForTimeout(30500);assert.equal(unreadReads(),3);assert.equal(await page.evaluate(()=>[...window.w8Intervals.values()].filter(delay=>delay===30000).length),1);await page.evaluate(()=>window.w8Unmount());await page.waitForFunction(()=>[...window.w8Intervals.values()].filter(delay=>delay===30000).length===0);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForTimeout(100);assert.equal(unreadReads(),3);});
  await scenario('feedback-unread-failure-is-unknown-and-focus-recovers','unread-failed',async({page,unreadInitial})=>{await (await unreadInitial).finished();await page.getByRole('button',{name:'意见反馈',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'意见反馈',exact:true}).getAttribute('data-tooltip'),'意见反馈 · 未读状态暂不可用');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.dataset.tooltip==='意见反馈'));assert.equal(await page.getByRole('button',{name:/^意见反馈/}).getAttribute('data-tooltip'),'意见反馈');});
- await scenario('settings-account-toggle-keeps-unsaved-permissions','',async({page})=>{
+ await scenario('settings-account-toggle-keeps-unsaved-permissions','',async({page,requests})=>{
    await page.locator('.profile-trigger').click();
    await page.getByRole('menuitem',{name:/系统设置/}).click();
    await page.getByRole('button',{name:'用户管理',exact:true}).click();
@@ -124,7 +124,14 @@ try{
    const level=access.locator('summary[aria-label="业务权限"]');
    await level.click();
    await access.getByRole('button',{name:'评审',exact:true}).click();
+   // 停用前先确认；取消时什么都不变
+   const disabling=page.getByRole('alertdialog',{name:'停用这个账号？',exact:true});
    await page.getByRole('button',{name:'停用账号',exact:true}).click();
+   await disabling.getByText('W8 合成查看者',{exact:true}).waitFor();
+   await disabling.getByRole('button',{name:'取消',exact:true}).click();await disabling.waitFor({state:'detached'});
+   assert.equal(requests.filter(r=>r.method==='PATCH'&&r.path.startsWith('/api/users/')).length,0);
+   await page.getByRole('button',{name:'停用账号',exact:true}).click();
+   await disabling.getByRole('button',{name:'停用账号',exact:true}).click();
    await page.getByText('账号已停用',{exact:true}).waitFor();
    assert.equal(await level.innerText(),'评审');
    await page.getByRole('button',{name:'启用账号',exact:true}).click();
@@ -134,6 +141,52 @@ try{
    await page.keyboard.press('Escape');
    await cancel(page);
    assert.equal(await level.innerText(),'评审');
+ });
+ await scenario('settings-feature-close-asks-first-and-keeps-children','',async({page,get,requests})=>{
+   const saves=()=>requests.filter(r=>r.method!=='GET'&&r.path.startsWith('/api/admin/module-settings')).length;
+   const pending=async id=>(await get('/api/admin/module-settings')).modules.find(module=>module.id===id).pending_mode;
+   await page.locator('.profile-trigger').click();
+   await page.getByRole('menuitem',{name:/系统设置/}).click();
+   await page.getByRole('button',{name:'功能开关',exact:true}).click();
+   const tasks=page.getByRole('switch',{name:'任务面板启用',exact:true});await tasks.waitFor();
+   assert.equal(await tasks.getAttribute('aria-checked'),'true');
+   await tasks.click();const closing=page.getByRole('alertdialog',{name:'关闭「任务面板」？',exact:true});
+   await closing.getByRole('button',{name:'取消',exact:true}).click();await closing.waitFor({state:'detached'});
+   assert.equal(saves(),0);assert.equal(await tasks.getAttribute('aria-checked'),'true');
+   await tasks.click();await closing.getByRole('button',{name:'关闭功能',exact:true}).click();
+   await page.getByText('1 项设置待重启生效',{exact:true}).waitFor();await page.getByText('待重启 · 当前启用',{exact:true}).waitFor();assert.equal(await pending('tasks'),'off');
+   // 恢复原状不用确认；撤回还没生效的启用也不用确认
+   await tasks.click();await page.getByText('1 项设置待重启生效',{exact:true}).waitFor({state:'detached'});assert.equal(await pending('tasks'),'active');
+   const plugins=page.getByRole('switch',{name:'插件启用',exact:true}),skills=page.getByRole('switch',{name:'技能启用',exact:true});
+   assert.ok(await skills.isDisabled());await page.getByText('随插件停用',{exact:true}).first().waitFor();
+   await plugins.click();await page.getByText('待重启 · 当前关闭',{exact:false}).first().waitFor();
+   await skills.click();await page.getByText('2 项设置待重启生效',{exact:true}).waitFor();
+   await plugins.click();await page.getByText('1 项设置待重启生效',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('alertdialog').count(),0);assert.deepEqual([await pending('plugins'),await pending('skills')],['off','active']);
+   await page.getByRole('tab',{name:'工作台 1',exact:true}).click();
+   await page.getByRole('switch',{name:'AI成果共享启用',exact:true}).waitFor();
+   await page.getByRole('switch',{name:'工作台总开关',exact:true}).click();
+   const all=page.getByRole('alertdialog',{name:'关闭「工作台总开关」？',exact:true});assert.match(await all.textContent(),/AI成果共享会一起停用/);
+   await all.getByRole('button',{name:'取消',exact:true}).click();assert.equal(await pending('workbench'),'active');
+ });
+ await scenario('settings-changelog-expands-and-escape-steps-back','',async({page})=>{
+   await page.locator('.profile-trigger').click();
+   await page.getByRole('menuitem',{name:/系统设置/}).click();
+   await page.getByRole('button',{name:'关于系统',exact:true}).click();
+   const settings=page.locator('dialog.settings-dialog'),list=settings.locator('.settings-timeline');
+   await list.locator('.changelog-group').first().waitFor();
+   await list.evaluate(node=>{node.scrollTop=400;});
+   await settings.getByRole('button',{name:'放大更新日志',exact:true}).click();
+   await settings.getByRole('heading',{name:'更新日志',exact:true,level:2}).waitFor();
+   assert.equal(await settings.getByRole('navigation',{name:'设置分类'}).isVisible(),false);
+   await page.waitForFunction(()=>Math.round(document.querySelector('dialog.settings-dialog').getBoundingClientRect().height)===880);
+   assert.ok(await list.evaluate(node=>node.scrollTop>0));
+   await page.keyboard.press('Escape');
+   await settings.getByRole('heading',{name:'关于系统',exact:true}).waitFor();
+   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='放大更新日志');
+   await page.waitForFunction(()=>Math.round(document.querySelector('dialog.settings-dialog').getBoundingClientRect().height)===726);
+   assert.ok(await list.evaluate(node=>node.scrollTop>0));
+   await page.keyboard.press('Escape');await settings.waitFor({state:'detached'});
  });
  await scenario('access-confirm-previews-changes-and-notice-before-saving','',async({page,get,send,requests})=>{
    const viewer=(await get('/api/users')).find(user=>user.display_name==='W8 合成查看者');
