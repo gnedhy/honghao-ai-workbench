@@ -414,8 +414,6 @@ button:disabled { cursor: default; }
 .profile-menu button:active { background: rgb(var(--c-surface-container)); }
 .profile-menu button span:nth-child(2) { flex: 1; }
 .profile-menu__meta { color: rgb(var(--c-outline)); font: var(--type-label-sm); }
-.profile-menu__divider { height: 1px; margin: var(--space-1) var(--space-1_5); background: rgb(var(--c-outline-variant)); }
-.profile-menu .is-danger { color: rgb(var(--c-error)); }
 .sidebar-backdrop, .context-backdrop { display: none; }
 
 .context-sidebar { z-index: 15; display: flex; width: 320px; min-width: 0; height: 100%; justify-self: end; flex-direction: column; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; transform: translateX(100%); background: rgb(var(--c-surface-container-low)); border-left: 0; transition: transform 220ms var(--ease-drawer), opacity 160ms var(--ease-out), visibility 0s linear 220ms; }
@@ -1071,6 +1069,9 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 .ai-usage-note button { margin-left: var(--space-2); }
 .personal-profile__security { margin-top: var(--space-5); padding: var(--space-2_5) 0 var(--space-3); border-top: 1px solid rgb(var(--c-outline-variant)); }
 .personal-profile__password-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; min-height: var(--control-md); padding: var(--space-2) 0; background: transparent; cursor: pointer; }
+.personal-profile__security-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.personal-profile__security-row > .personal-profile__password-toggle:not(:only-child) { width: auto; gap: var(--space-1_5); }
+.personal-profile__security-row > .is-danger { color: rgb(var(--c-error)); }
 .personal-profile__password-toggle > span { display: flex; align-items: center; gap: var(--space-2_5); }
 .personal-profile__password-toggle[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .personal-profile__collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 200ms var(--ease-out), opacity 200ms var(--ease-out); }
