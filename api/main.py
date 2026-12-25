@@ -329,6 +329,7 @@ class ConversationResponse(BaseModel):
     revision: int
     project_id: str | None
     mode: Literal["chat", "work"] | None = None
+    last_message_at: str | None = None
 
 
 class ConversationProjectUpdate(BaseModel):

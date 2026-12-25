@@ -166,3 +166,7 @@ def test_work_conversation_mode_matches_mutations_and_submission_replay(workspac
         conversation = saved.json()
         assert conversation['mode'] == 'work'
         assert client.get('/api/conversations').json() == [conversation]
+        assert conversation['last_message_at'] == client.get(path+'/messages').json()[-1]['created_at']
+    empty = client.post('/api/conversations', json={'title': 'no messages yet'}).json()
+    assert empty['last_message_at'] is None
+    assert next(row for row in client.get('/api/conversations').json() if row['id'] == empty['id'])['last_message_at'] is None

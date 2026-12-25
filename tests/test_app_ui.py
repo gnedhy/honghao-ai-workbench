@@ -16,7 +16,7 @@ from tests.helpers import TEST_ADMIN_PASSWORD, authenticated_client
 import pytest
 
 # scripts/check-app.mjs 的场景数
-APP_SCENARIOS = 25
+APP_SCENARIOS = 27
 
 
 @pytest.fixture
