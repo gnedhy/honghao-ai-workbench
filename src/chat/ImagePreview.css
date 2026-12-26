@@ -1,9 +1,12 @@
-dialog.reply-image-preview[open]{inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;overflow:hidden;touch-action:none;user-select:none;background:transparent;transition:opacity var(--motion-fast) var(--ease-out)}
+dialog.reply-image-preview[open]{inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;overflow:hidden;touch-action:none;user-select:none;background:transparent}
 .reply-image-preview::backdrop{background:linear-gradient(var(--scrim-photo,rgb(var(--c-on-surface) / .32)) 0 0),rgb(var(--c-surface) / .94);transition:opacity var(--motion-fast) var(--ease-out)}
-.reply-image-preview>[role=region]{position:absolute;inset:calc(2 * var(--space-7)) 0 calc(94px + var(--safe-bottom));perspective:1600px;outline:0;transition:scale var(--motion-fast) var(--ease-out)}
+.reply-image-preview>[role=region]{position:absolute;inset:calc(2 * var(--space-7)) 0 calc(94px + var(--safe-bottom));perspective:1600px;outline:0}
 .reply-image-preview[data-zoomed]>[role=region]{cursor:grab}
 .reply-image-preview__card{position:absolute;top:50%;left:50%;padding:0;border:0;background:none;cursor:pointer;transition:.6s var(--ease-press-release);transition-property:width,height,margin,transform,opacity}
-.reply-image-preview[data-fresh] .reply-image-preview__card{transition-duration:.6s,.6s,.6s,.6s,var(--motion-fast)}
+.reply-image-preview[data-fresh] .reply-image-preview__card{transition:opacity var(--motion-surface) var(--ease-out)}
+.reply-image-preview[data-fresh] .reply-image-preview__card[data-on]{transition:none}
+.reply-image-preview>:not([role=region]){animation:reply-image-preview-in var(--motion-surface) var(--ease-out)}
+@keyframes reply-image-preview-in{from{opacity:0}}
 .reply-image-preview__card[data-on]{cursor:zoom-in}
 .reply-image-preview[data-zoomed] .reply-image-preview__card{cursor:inherit}
 .reply-image-preview__card img{display:block;width:100%;height:100%;border-radius:var(--radius-sm);object-fit:cover;object-position:top}
@@ -19,12 +22,10 @@ dialog.reply-image-preview[open]{inset:0;width:100vw;height:100dvh;max-width:non
 .reply-image-preview__bar .image-strip{flex:1;min-width:0}
 .reply-image-preview__bar input{flex:0 1 170px;min-width:0;background:linear-gradient(to right,rgb(var(--c-primary)) calc(100% * var(--at,0)),rgb(var(--c-surface-container-high)) 0) 50%/100% 4px no-repeat}
 .reply-image-preview__bar output{width:48px;text-align:center;font-variant-numeric:tabular-nums}
-dialog.reply-image-preview[open][data-closing=true],.reply-image-preview[data-closing=true]::backdrop{opacity:0;transition-duration:var(--motion-press-in)}
-.reply-image-preview[data-closing=true]>[role=region]{scale:.97}
+.reply-image-preview[data-closing=true]::backdrop,.reply-image-preview[data-closing=true]>:not([role=region]),.reply-image-preview[data-closing=true] .reply-image-preview__card:not([data-on]){opacity:0!important;transition:opacity var(--motion-exit) var(--ease-out)!important}
 @starting-style{
-dialog.reply-image-preview[open],.reply-image-preview::backdrop{opacity:0}
-.reply-image-preview>[role=region]{scale:.97}}
-@media(prefers-reduced-motion:reduce){dialog.reply-image-preview[open],.reply-image-preview::backdrop,.reply-image-preview *{transition:none!important}}
+.reply-image-preview::backdrop{opacity:0}}
+@media(prefers-reduced-motion:reduce){dialog.reply-image-preview[open],.reply-image-preview::backdrop,.reply-image-preview *{transition:none!important;animation:none!important}}
 
 .reply-image {display:block;padding:0;border:0;background:none;max-width:100%;cursor:zoom-in}
 .reply-image img {display:block;max-width:100%;max-height:360px;width:auto;height:auto;border-radius:var(--radius-md);margin:var(--space-3) 0;object-fit:contain}
