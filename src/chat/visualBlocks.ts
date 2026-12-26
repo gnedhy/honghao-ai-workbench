@@ -62,6 +62,8 @@ export function actionMessage(label:string,form?:string,state?:FormState):string
   return [label.trim(),...rows.map(([name,value])=>`- ${name}：${value}`)].join('\n').trim();
 }
 
+/** 有看板的回复给「全屏」，不给「生成图片」 */
+export const hasBoard=(parts:Segment[])=>parts.some(part=>part.kind==='visual'&&/\b(?:Sales)?Board\(/i.test(part.source.replace(/"(?:\\.|[^"\\])*"/g,'""')));
 const imageHosts=['upload.wikimedia.org','thumb.wikimedia.org','inaturalist-open-data.s3.amazonaws.com','openaccess-cdn.clevelandart.org'];
 // 回复里的图片只从这些站点加载，其他地址不请求，避免把对话内容带到外部
 export function allowedImage(src:string):boolean {

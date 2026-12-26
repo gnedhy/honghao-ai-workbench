@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "聊天回复新增看板和联网图片卡片：看板可 16:9 全屏翻页，销售看板可当场换时段；同时修复图表偶尔错版。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/reply_panels.py",
+    "api/reply_visuals.py",
+    "api/mcp_business.py",
+    "api/codex_runtime.py",
+    "api/feedback.py",
+    "src/chat/ReplyVisual.tsx",
+    "src/chat/ReplyPanels.css",
+    "src/chat/boardData.ts",
+    "src/chat/salesBoard.tsx",
+    "src/chat/visualBoard.tsx",
+    "src/chat/visualCards.tsx"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx"
+  ],
+  "permissions": "看板数据和图片只给提问人本人。看板要求那条回答查过 CRM；读过内部业务数据的回答不联网找图。",
+  "data": "没有数据库迁移。查到的时段数据和图片地址存在那次运行的 native_sources 里，再打开时沿用。",
+  "lifecycle": "回答写完后页面才取数和找图；其余时段在后台依次查好。",
+  "exits": "没查到的时段可以重试，原来的数据保留；找不到图片时显示图标；模型写错某一项时只少显示那一项。",
+  "compatibility": "已有图表回复不变。更新时仍开着旧页面的人，刷新前看不到看板和卡片，开头的文字结论照常显示。",
+  "recovery": "切回上一版即可；用新组件写的回复在旧版里只显示文字。",
+  "verification": {
+    "api": [
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/boardData.test.ts",
+        "id": "the asked period loads first, the rest follow one by one"
+      },
+      {
+        "file": "tests_ui/visualBlocks.test.ts",
+        "id": "chart class names are not used by any other page"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
