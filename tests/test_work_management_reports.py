@@ -229,7 +229,7 @@ def test_stopping_and_restarting(team, model, monkeypatch):
 
 
 def scheduler(config, model):
-    return reports.ReportStore(WorkManagementStore(config.database_url), model, IdentityStore(config.database_url).get_user)
+    return reports.ReportStore(WorkManagementStore(config.database_url, config.data_dir), model, IdentityStore(config.database_url).get_user)
 
 
 def test_scheduled_writing(team, model, monkeypatch):

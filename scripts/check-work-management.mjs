@@ -181,6 +181,13 @@ try {
   await scenario('work-management-board-calendar-local-edit',async()=>{
     const today=new Date();
     const monthPrefix=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-';
+    // 示例任务的标签换成项目：看板、筛选和日历都按项目。
+    await page.evaluate(async prefix=>{
+      const url='/api/workbenches/workmanagement/',send=async(path,method,body)=>{const res=await fetch(url+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!res.ok)throw new Error(path+res.status);return res.json();};
+      let state=await (await fetch(url+'state')).json();
+      for(const name of [...new Set(state.tasks.map(task=>task.tags[0]).filter(Boolean)),'验收项目'])if(!state.projects.some(project=>project.name===name))state=await send('projects','POST',{name,start:prefix+'01',end:prefix+'28'});
+      await send('state','PUT',{known:state.tasks.map(({id,revision})=>({id,revision})),tasks:state.tasks.map(task=>({...task,subs:task.subs.map(sub=>({...sub,files:[]})),submission:null,return_reason:'',project_id:state.projects.find(project=>project.name===task.tags[0])?.id??task.project_id}))});
+    },monthPrefix);
     await openTeamWork();
     // 二级导航只列做好的页面；顶栏是返回箭头、工作台名和当前页名。
     const pages=page.getByRole('navigation',{name:'主要导航'}).getByRole('group',{name:'团队工作'}).getByRole('button');
@@ -199,15 +206,14 @@ try {
     assert.equal(await page.locator('.app-shell.has-side-panel').count(),0);
     await dialog.getByLabel('任务名称').fill('验收工作');
     await dialog.locator('summary[aria-label="负责人"]').click();await dialog.locator('[data-option]:visible').filter({hasText:'成员示例'}).click();
-    await dialog.getByLabel('新增项目标签').fill('验收项目');
-    await dialog.getByLabel('新增项目标签').press('Enter');
-    await dialog.getByLabel('开始日期').fill(monthPrefix+'21');
-    await dialog.getByLabel('截止日期',{exact:true}).fill(monthPrefix+'25');
+    await dialog.locator('summary[aria-label="项目"]').click();await dialog.locator('[data-option]:visible').filter({hasText:'验收项目'}).click();
+    await dialog.locator('summary[aria-label="起止日期"]').click();await dialog.locator('[data-day="'+monthPrefix+'25"]:visible').click();
+    await dialog.getByRole('button',{name:'开始日期',exact:true}).click();await dialog.locator('[data-day="'+monthPrefix+'21"]:visible').click();await page.keyboard.press('Escape');
     await dialog.getByLabel('优先级').click();
     await dialog.locator('button[data-option="紧急不重要"]').click();
-    await dialog.getByRole('button',{name:'保存',exact:true}).click();
+    await dialog.getByRole('button',{name:'创建任务',exact:true}).click();await dialog.waitFor({state:'hidden'});
     await page.locator('.wm-filter summary').click();
-    await page.locator('.wm-filter-row').filter({hasText:'项目标签'}).click();
+    await page.locator('.wm-filter-row').filter({hasText:'项目'}).click();
     await page.locator('.wm-filter-check').filter({hasText:'验收项目'}).click();
     await page.locator('.wm-filter-check').filter({hasText:'仓储改造'}).click();
     assert.equal(await page.locator('.wm-filter[open]').count(),1);
@@ -270,7 +276,7 @@ try {
       await card('验收工作').getByRole('button',{name:label}).click();
       assert.equal((await response).status(),200);
       await column(stage).locator('.wm-card').filter({hasText:'验收工作'}).waitFor();
-      assert.equal(await page.getByRole('dialog').count(),0);
+      assert.equal(await page.getByRole('dialog').count()+await page.getByRole('alertdialog').count(),0,'自己放进待验收的，退回不用写原因');
     }
     // 另一窗口先改过：拒绝本次拖动，提示并刷新成最新内容。
     const other=await context.newPage();
@@ -284,7 +290,8 @@ try {
     await card('验收工作').click();
     const reason='等供应商确认样品规格后再安排下一次评审';
     await dialog.getByLabel('待跟进原因').fill(reason);
-    await dialog.getByRole('button',{name:'保存',exact:true}).click();
+    await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.getByRole('button',{name:'保存',exact:true}).waitFor({state:'detached'});
+    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
     await card('验收工作').locator('.wm-reason').waitFor();
     assert.equal(await card('验收工作').locator('.wm-reason').textContent(),reason);
     assert.equal(await card('验收工作').locator('.wm-reason').getAttribute('title'),reason);
@@ -307,11 +314,10 @@ try {
     await viewer.keyboard.press('Escape');await viewer.reload();await openTeamWork(viewer);await first.click();
     assert.equal(await others.getByLabel('任务名称').isDisabled(),false);assert.equal(await others.locator('summary[aria-label="指派给"]').getAttribute('aria-disabled'),'false');
     const why=others.getByLabel('修改原因');assert.equal(await why.count(),0,'没改内容时不问原因');
-    await others.getByLabel('说明').fill('高层补充的说明');await why.waitFor();
+    await others.getByLabel('任务要求').fill('高层补充的要求');await why.waitFor();
     await others.getByRole('button',{name:'保存',exact:true}).click();await others.getByText('请填写修改原因。').waitFor();assert.equal(writes,0);
     assert.equal(await why.evaluate(el=>el===document.activeElement),true);
-    await why.fill('客户提前交货');await others.getByRole('button',{name:'保存',exact:true}).click();await others.waitFor({state:'hidden'});assert.equal(writes,1);
-    await first.click();await others.getByText(/高层示例改了说明：客户提前交货/).waitFor();
+    await why.fill('客户提前交货');await others.getByRole('button',{name:'保存',exact:true}).click();await others.getByText(/高层示例改了任务要求：客户提前交货/).waitFor();assert.equal(writes,1);
     await viewer.keyboard.press('Escape');await others.waitFor({state:'hidden'});
     await viewer.getByRole('group',{name:'团队工作'}).getByRole('button',{name:'项目进度'}).click();await viewer.locator('.wmp-project').first().waitFor();
     assert.equal(await viewer.getByRole('button',{name:/更多操作/}).count(),0);
@@ -326,7 +332,8 @@ try {
     assert.equal(await editor.locator('.wm-card').count(),0,'一线看不到别人的任务');
     await editor.getByRole('button',{name:'新建任务'}).first().click();const detail=editor.getByRole('dialog');
     assert.equal(await detail.locator('summary[aria-label="负责人"]').count(),0,'一线新建的就是自己的');
-    await detail.getByLabel('任务名称').fill('待审示例');await detail.getByLabel('截止日期',{exact:true}).fill(new Date(Date.now()+3*864e5).toISOString().slice(0,10));await detail.getByRole('button',{name:'保存',exact:true}).click();await detail.waitFor({state:'hidden'});
+    await detail.getByLabel('任务名称').fill('待审示例');await detail.locator('summary[aria-label="起止日期"]').click();if(new Date(Date.now()+3*864e5).getMonth()!==new Date().getMonth())await detail.getByRole('button',{name:'下个月'}).click();await detail.locator('[data-day="'+new Date(Date.now()+3*864e5).toLocaleDateString('en-CA')+'"]:visible').click();await editor.keyboard.press('Escape');
+    await detail.getByLabel('关键节点').fill('出初稿');await detail.getByLabel('关键节点').press('Enter');await detail.getByRole('button',{name:'创建任务',exact:true}).click();await detail.waitFor({state:'hidden'});
     const column=stage=>editor.locator('[data-stage="'+stage+'"]'),card=editor.locator('.wm-board .wm-card').filter({hasText:'待审示例'});
     await card.waitFor();let writes=0;editor.on('request',request=>{if(request.method()==='PUT')writes+=1;});
     await card.dragTo(column('已完成').locator('header'));await editor.getByText('先移到「待验收」，由'+name+'通过后才算完成。').waitFor();
@@ -341,12 +348,20 @@ try {
     assert.equal(await card.locator('.wm-review button').allTextContents().then(names=>names.join()),'撤回');
     // 自己拖回来、点「撤回」、在详情里改状态，都先确认。
     await card.dragTo(column('处理中').locator('header'));await ask.getByText('任务会放回「处理中」。').waitFor();await ask.getByRole('button',{name:'撤回',exact:true}).click();await column('处理中').locator('.wm-card').filter({hasText:'待审示例'}).waitFor();
+    // 节点：写一句回车就存好；计划里的点一下变成做完。卡片底部显示最近做的一条。
+    await card.click();await detail.waitFor();await detail.getByLabel('写一条节点').fill('核对了第一批数据');await detail.getByLabel('写一条节点').press('Enter');await detail.locator('.wm-nodes li').filter({hasText:'核对了第一批数据'}).waitFor();
+    await detail.getByRole('button',{name:'完成节点 出初稿'}).click();await detail.locator('.wm-nodes .is-plan').waitFor({state:'detached'});
+    await detail.locator('.wm-node-box input[type=file]').setInputFiles({name:'数据.csv',mimeType:'text/csv',buffer:Buffer.from('a,b')});await detail.locator('.wm-node-box .wm-files a').waitFor();
+    await detail.getByRole('button',{name:'记下',exact:true}).click();await detail.locator('.wm-nodes a').filter({hasText:'数据.csv'}).waitFor();await editor.keyboard.press('Escape');await detail.waitFor({state:'hidden'});
+    assert.match(await card.locator('.wm-latest').innerText(),/数据\.csv\s*今天/);assert.equal(writes,6);writes=2;
     await submit();await card.hover();await card.getByRole('button',{name:'撤回：待审示例'}).click();await ask.getByRole('button',{name:'撤回',exact:true}).click();await column('处理中').locator('.wm-card').filter({hasText:'待审示例'}).waitFor();
-    await card.click();await detail.waitFor();await detail.locator('summary[aria-label="状态"]').click();await detail.locator('[data-option="待验收"]:visible').click();await detail.getByRole('button',{name:'保存',exact:true}).click();
-    await ask.getByRole('button',{name:'提交验收',exact:true}).click();await detail.waitFor({state:'hidden'});await column('待验收').locator('.wm-card').filter({hasText:'待审示例'}).waitFor();assert.equal(writes,5);
+    await card.click();await detail.waitFor();await detail.locator('summary[aria-label="状态"]').click();await detail.locator('[data-option="待验收"]:visible').click();
+    await ask.getByLabel('完成情况').fill('都核对完了 https://example.com/result');await ask.locator('input[type=file]').setInputFiles({name:'结果.csv',mimeType:'text/csv',buffer:Buffer.from('a')});await ask.locator('.wm-files a').waitFor();
+    await ask.getByRole('button',{name:'提交验收',exact:true}).click();await detail.waitFor({state:'hidden'});await column('待验收').locator('.wm-card').filter({hasText:'待审示例'}).waitFor();assert.equal(writes,6);
     assert.equal(await editor.getByRole('button',{name:'通知',exact:true}).count(),0,'通知设置只给系统管理员');
     await card.click();await detail.waitFor();
     assert.equal(await detail.getByRole('button',{name:'删除'}).count(),0);
+    assert.equal(await detail.getByLabel('写一条节点').count(),0,'待验收时不能再记节点');await detail.locator('a[href="https://example.com/result"]').waitFor();await detail.locator('.wm-files a').filter({hasText:'结果.csv'}).waitFor();
     await detail.locator('summary[aria-label="状态"]').click();assert.equal(await detail.locator('[data-option="已完成"]:visible').count(),0,'自己不能通过');await editor.keyboard.press('Escape');
     await editor.keyboard.press('Escape');await detail.waitFor({state:'hidden'});
     // 从通知卡片进来：直接打开那件任务；看不到的说明原因。
@@ -367,9 +382,12 @@ try {
     await openTeamWork();const mine=page.locator('.wm-board .wm-card').filter({hasText:'待审示例'});await mine.click();const panel=page.getByRole('dialog');await panel.waitFor();
     assert.equal(await panel.locator('summary[aria-label="指派给"]').count()?await panel.locator('summary[aria-label="指派给"]').getAttribute('aria-disabled'):'true','true','待验收时不能指派');
     await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});await mine.hover();await mine.getByRole('button',{name:'退回'}).click();
+    const back=page.getByRole('alertdialog');await back.waitFor();assert.equal(await back.getByRole('button',{name:'退回',exact:true}).isDisabled(),true,'退回要写原因');await back.getByLabel('退回原因').fill('第二批还没核对');await back.getByRole('button',{name:'退回',exact:true}).click();await back.waitFor({state:'detached'});
+    await editor.reload();await openTeamWork(editor);await card.getByText('已退回').waitFor();await card.click();await detail.getByText('第二批还没核对').waitFor();
+    assert.deepEqual(await detail.locator('.wm-part h3').evaluateAll(heads=>heads.map(head=>head.firstChild.data)),['退回原因','节点','任务要求','上次提交']);await detail.getByRole('button',{name:'重新提交',exact:true}).waitFor();
     await page.locator('[data-stage="处理中"] .wm-card').filter({hasText:'待审示例'}).click();await panel.locator('summary[aria-label="指派给"]').click();
     await panel.locator('[data-option]:visible').filter({hasText:'成员示例'}).click();await panel.getByText(/保存后指派给成员示例/).waitFor();
-    await panel.getByRole('button',{name:'保存',exact:true}).click();await panel.waitFor({state:'hidden'});
+    await panel.getByRole('button',{name:'保存',exact:true}).click();await panel.getByRole('button',{name:'保存',exact:true}).waitFor({state:'detached'});await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
     const after=await editor.evaluate(async target=>(await (await fetch(target)).json()).tasks.map(task=>[task.title,task.owner_name]),url);
     assert.deepEqual(after,[['待审示例','成员示例']]);
     const editorId=await editor.evaluate(async()=>(await (await fetch('/api/me')).json()).id);
