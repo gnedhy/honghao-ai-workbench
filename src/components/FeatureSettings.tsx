@@ -72,9 +72,8 @@ export default function FeatureSettings({ settings, onModeChange, onNotice }: {
     if (selected.includes(id)) setSelected(current => current.filter(item => item !== id && !(id === "plugins" && PLUGIN_CHILDREN.includes(item))));
     else if (pendingOf(id) !== "off") close(LABELS[id]!, [id], CLOSING[id]);
     else {
-      const mode = id in workbenchLabels && id !== "airesults" && settingOf(id)?.current_mode !== "active" ? "prototype" : "active";
-      if (settings.environment === "production" && mode === "active") setSelected(current => [...current, id]);
-      else void save([id], mode);
+      if (settings.environment === "production") setSelected(current => [...current, id]);
+      else void save([id], "active");
     }
   };
   // 资料库不是模块，总开关一次开关两个子项：全开时关掉两项，否则把关着的都打开

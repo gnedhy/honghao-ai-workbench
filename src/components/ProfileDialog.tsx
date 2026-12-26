@@ -1,4 +1,4 @@
-import {ModuleAccess} from '../moduleAccess';
+import {ModuleAccess,workbenchAllowed} from '../moduleAccess';
 import { UserAvatar } from "./UserAvatar";
 import { AvatarDialog } from "./AvatarPicker";
 import {WorkbenchLoading} from './WorkbenchLayout';
@@ -129,7 +129,8 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
         </section>}
         <section className="personal-profile__access" aria-labelledby="my-access-title"><h2 id="my-access-title">功能权限</h2>
           {(() => {
-            const rows = accessItems(access, id => !!profile.running_modules?.includes(id), profile.scope_levels, profile.is_system_admin);
+            const rows = accessItems(access, id => !!profile.running_modules?.includes(id), profile.scope_levels, profile.is_system_admin,
+              { airesults: workbenchAllowed(profile, "airesults"), ...(workbenchAllowed(profile, "workmanagement") && { workmanagement: true }) });
             return <>
               {profile.is_system_admin && <p className="personal-profile__hint">系统管理员，可管理账号、权限和系统设置。</p>}
               <AccessList items={rows} />

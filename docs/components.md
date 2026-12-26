@@ -18,7 +18,7 @@
 | 会话输入与项目导航 | `Composer.tsx`／`Sidebar.tsx` | 业务提供正文、busy／只读、项目列表、实际概要及动作；公共组件不创建请求或保存草稿，底部输入与项目上下文复用既有图标及菜单；侧栏内部仅维护页面收起／筛选／五条展开显示；会话菜单由业务onConversationUpdate保存，组件不修改资源归属；业务提供onStop／stopDisabled，执行时右侧动作替换为停止，组件不读取或取消运行，真实消费者为 `ConversationScreen.tsx`／`App.tsx` |
 | 回答依据与评测标准 | `src/chat/AnswerEvidence.tsx`、`src/components/FeedbackDialog.tsx` | 聊天与管理员反馈共用依据展示；按需读取、前文继承、失权清除及旧记录降级；使用既有原生折叠与反馈布局，手机单列。管理员在原反馈保存验收标准，再用授权执行记录的运行编号关联复测。详情显示复测回答、结束时间、规则明细与当时依据。标准更新后重新关联，失权后清除详情。 |
 | 工作台首页卡片（待实现） | 设计预览 `previews/ai-results/main.tsx` → `WorkbenchHome` | 2026-12-11 定稿的卡片设计规范（非固定模板，格子内容按业务设计）：页头结构、白底与单一上色格、容器查询排布、底部对齐与尺寸不跳动；规则见 [AI成果共享](business/AI成果共享.md#工作台首页卡片2026-12-11-定稿作为通用标准)。正式实现后改为 `src/` 入口 |
-| 工作台二级导航与切换（待实现） | 设计预览 `previews/ai-results/main.tsx` → App 侧栏（`.air-wbrow`、`.air-subnav-a--tight`）；切换菜单复用 `WorkbenchMenus.tsx` → `WorkbenchOptionMenu` | 2026-12-11 定稿，视觉见设计系统 COMPONENTS.md 的 WorkbenchSubNav／WorkbenchSwitcher。正式实现改 `Sidebar.tsx` 的 `workbenchGroup`：页面挂在「工作台」下、全栏只留当前页一个选中态；切换菜单只列当前用户有权进入的工作台（暂停的不列），选择后由业务层切换 openedWorkbenchId，「全部工作台」回首页；只有一个可进入工作台时不显示箭头；键盘、点外关闭、窄屏沿用 WorkbenchOptionMenu。消费者：采购、研发、销售（暂停）、AI成果共享 |
+| 工作台二级导航与切换 | `Sidebar.tsx`（`workbenchNav.css`）；页面清单在 `src/workbenchRegistry.ts` → `workbenchPages` | 各工作台共用。新工作台接入：在 `types.ts` 的 `WorkbenchPages` 登记页面名和中文名，在 `workbenchPages` 列出图标，可选 `minLevel`（最低授权等级）和 `ready:false`（没做好，不显示入口），再把页面 id 写进 `scripts/workbench-contracts.json`。侧栏、顶栏的当前页名和首页卡片不用另写；工作台组件按 `page` 渲染，并提供首页卡片。视觉见设计系统 COMPONENTS.md 的 WorkbenchSubNav／WorkbenchSwitcher。消费者：AI成果共享、团队工作 |
 | 执行过程 | `src/chat/RunActivity.tsx` | 复用MessageBody展示原生commentary；按item ID合并并用completed对账，命令／文件／等待事件使用简短动作记录。连续的同类动作由 `src/chat/runSteps.ts` 合成一行：显示「共 X 次，Y 次未完成」，文字不动，只有变化的数字原位滚动，来得比动画快时跳过中间数、直接滚到最新值，点开看每一次；进行中超过 8 行才把最早的收成「已完成前 N 步」，点开看全部；步数按合并后的行计，`api/database.py` 的 RUN_STEPS 用同一分类。useConversationExecution同步SSE与历史读取，不另建日志或显示原始推理。 |
 | 计划卡片与预览 | `src/chat/PlanCard.tsx`、`src/chat/plans.ts` | 计划回复显示为卡片：标题、开头几行（超出渐隐）、版本与去向（待确认／已调整／已执行），整张可点。点开复用文件预览窗口看全文、全屏、下载 `.md`；待确认的那版底部固定计划确认，与会话底部共用同一份调整意见，执行或调整后窗口关闭，旧版只能看。预览打开时会话底部那张隐藏；正文靠近确认区时渐隐，与会话正文共用同一规则。全屏先平滑铺满页面，再尝试系统全屏（`Drawer` 的 `expandable`，文件预览同用）。计划不自动存入资料库。 |
 | 计划确认 | `src/chat/PlanConfirm.tsx` | 计划写好后替换 composer，样式同执行问答：直接执行，或写调整意见再出一版（留在计划模式）；「继续完善计划」收起回到输入框，入口留在输入框上方。计划写好时正在打字则默认收起。目标暂停后的「继续目标」也在输入框上方同一位置。 |
@@ -27,7 +27,7 @@
 | 确认权限 | `src/components/AccessConfirmDialog.tsx`、`src/components/AccessList.tsx` | 用户管理保存授权前的预览弹窗：按「我的账号」的功能权限列表标出新增、调整、取消，可选发企业微信通知（编辑、试发给自己、AI 修改）。`AccessList`／`accessItems`／`accessMarks` 与「我的账号」共用；保存授权和发送由 `SettingsDialog` 负责，发送失败不影响已保存的授权 |
 | 插件与技能详情 | `src/chat/Skills.tsx` | 插件包含技能与连接器页签，默认显示技能。已获技能权限的员工在工作中可使用四个默认启用的内置技能。创建技能会选中 Skill Creator 并进入工作模式。工作输入框和大编辑器复用 `src/components/SkillTextField.tsx`，在光标位置插入带图标的技能引用，发送时携带对应的技能 ID。员工上传或从成果保存的个人及项目技能首次默认启用，之后可在详情中自行开关，重复保存保留原选择。详情复用 Drawer、Switch 和 MessageBody。连接器页签（`src/chat/McpConnections.tsx`）分 MCP、CLI 两组，「重新检测」只管 MCP，放在该组标题右边；CLI 还没有接入。管理员通过 `/api/admin/mcp-connections` 检测 CRM、MES 并展示实际工具清单。 |
 | 分段选择 | `SegmentedControl.tsx` | 值、选项、可访问名称及整体 disabled 由业务提供；按选项数量等宽排版，指示底跟随当前项；聊天意图、任务面板、知识库和自动化现有消费者 |
-| 抽屉 | `src/components/Drawer.tsx` | 标题、宽度、正文、关闭前检查；`backLabel` 显示标题左侧返回箭头，可用 `onBack` 注入上层配方导航，未提供时关闭子层。返回与关闭共用 busy／关闭前检查和完整退出动效；下层原生抽屉打开时隐藏上层抽屉及遮罩，退出后恢复，上层保持挂载以保留状态，退出下层后按现有抽屉节奏滑入；研发详情／编辑、采购版本／本轮记录、销售参数／历史 |
+| 抽屉 | `src/components/Drawer.tsx` | 标题、宽度、正文、关闭前检查；`backLabel` 显示标题左侧返回箭头，可用 `onBack` 注入上层配方导航，未提供时关闭子层。返回与关闭共用 busy／关闭前检查和完整退出动效；下层原生抽屉打开时隐藏上层抽屉及遮罩，退出后恢复，上层保持挂载以保留状态，退出下层后按现有抽屉节奏滑入；`panel` 配合 `dock={false}` 使用覆盖式侧栏，工作管理详情与当天事项列表使用该模式，主内容布局保持稳定。研发详情／编辑、采购版本／本轮记录、销售参数／历史 |
 | 个性化与指令 | `src/personalization/Personalization.tsx` | 常规设置第二张卡（开关、编辑按钮和两行预览，预览文字由 `previewText.ts` 去掉 Markdown 标记）、ProjectDrawer 项目入口；复用 Drawer、Switch、DiscardChangesDialog 和安全 MessageBody。指令 Markdown 默认阅读、显式编辑；原生记忆只读查看两个汇总文件、在个人记忆抽屉底部确认后整体清除；用户要求记住的内容逐条列出，可撤销。回复里的「已更新记忆」用 `src/chat/MemoryUpdates.tsx`，固定跟在过程后面。用户消息用 `src/chat/UserMessage.tsx`：浅灰背景，悬停（触屏点一下）才出现发送时间、从这里新开会话、修改和复制；修改只对聊天的最后一条提问开放，发送后替换原回复。共用 settings-dialog 居中外框、内部滚动和固定操作区，外框 clip 防止聚焦卷走标题；版本冲突保留指令草稿。 |
 | 已归档会话 | `src/chat/ConversationManagement.tsx`、`ConversationManagement.css` → `SettingsDialog.tsx` | 左边标题、右边直接显示内容，默认打开第一条；恢复或删除后自动打开相邻一条，迟到的旧请求不覆盖新内容。恢复、单删、全部删除（可中途停止）和两种删除确认沿用；手机为列表、内容两步。复用安全 Markdown 预览、workspace owner／revision 更新和 busy 出口；Sidebar 归档入口指向同页 |
 | 关于系统与更新日志 | `src/components/SettingsDialog.tsx` → `Changelog.tsx` | 关于页挂载后按需加载日志，保留全部日期和正文；固定列表外框、内部滚动，退出忽略迟到结果，加载失败可重新加载页面。桌面可把日志放大到整个窗口（`data-roomy`），再点或按 Esc 先收回，保留滚动位置，焦点回到放大按钮。桌面与390px消费者验证见H06组合验收。 |
@@ -132,6 +132,12 @@ ProjectDrawer 底部移除操作复用 admin-form-actions、DiscardChangesDialog
 H05切换稳定性：TaskBoardScreen在原选择区提示读取，计数在页头、清除在固定工具栏；ConversationScreen／ConversationManagement同步过滤当前来源，预览重读保留正文并继续逐次鉴权。WorkbenchMenus选择关闭归还焦点使用preventScroll；设置／反馈内容切换不重复淡入，弹窗开启关闭动效不变。见[本轮记录](history/records/项目AI工作区-H05切换稳定性修复-2026-10-12.md)。
 
 运行任务选择复用 WorkbenchOptionMenu 的 side/right 原生顶层弹层和视口避让，公共表面样式支持固定定位，避免 app-main 裁切；PriceDateRangeMenu 打开时限制横向位置，覆盖采购、研发、销售消费者。工作台目录未首次确认前保持 loading，不将尚未读取视为空集合。实际消费者检查及未覆盖项见[菜单与工作台检查](history/records/工作台切换与菜单裁切修复-2026-10-12.md)。
+
+团队工作的多选筛选复用 WorkbenchOptionMenu 的 `keepOpenOnContentChange`，勾选、取消勾选和切换筛选类别时保持弹层打开，并在内容变化后重新定位。点击弹层外部或按 Escape 仍可关闭。
+
+团队工作的「工作安排」复用 `WorkbenchOptionMenu` 的筛选和月份菜单、`SearchField`、`SegmentedControl` 的视图切换、`UserAvatar` 的负责人头像、`DiscardChangesDialog` 的删除确认、`WorkbenchLoading`／`PageState` 的首次读取与失败重试、`EmptyState` 的空列与筛选无结果（配「清除筛选」）、`Toaster` 的操作反馈和撤销、`useUnsavedChanges` 的详情退出确认及 `useFadingScrollbars` 的列内滚动反馈。「新建任务」用 `HeaderCreate` 放在页面标题栏右侧。状态用圆点（已完成为对勾），待跟进和待验收共用橙点；卡片只显示一枚胶囊，待跟进原因优先于「紧急」；负责人不是自己时才显示头像。待验收卡片悬停或键盘聚焦时，头像位置换成「退回」「通过」。详情表单的必填项标红色星号，校验错误显示在对应字段下方。任务记录、手动顺序及撤销逻辑留在团队工作业务组件内。
+
+看板拖动用 `BoardDrag`：`useDragCard` 生成跟手的等大卡片，`DragSlot` 在原位置留灰块，`dropColumnClass` 给能放的列加虚线框、对准后变黄，`DropHint` 在列头下显示提示、对准后换成一张卡片高的空位，`DragCardLabel` 在手里的卡片顶部写「松开…」。落点计算和保存由使用方负责；起拖当帧不能改原卡片布局，否则浏览器会取消拖动。
 
 台账及管理员日志的“显示”菜单打开时调用 WorkbenchMenus 的 positionWorkbenchDisplayMenu，按视口及最近滚动容器的上下空间避让。标题和底部浏览设置固定，字段列表在可用高度内独立滚动，重开回到列表顶部，滚动不传递给页面；只有极小空间容不下固定控件时保留整层滚动兜底。采购台账／分发、研发产品／原料、销售和审计日志共用，销售横向避让仍由其原入口负责。
 

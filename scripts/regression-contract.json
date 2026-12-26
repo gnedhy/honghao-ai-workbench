@@ -1,6 +1,8 @@
 {
   "schema": 1,
   "api_nodeids": [
+    "tests/test_work_management_ui.py::test_work_management_default_mode",
+    "tests/test_work_management_ui.py::test_browser_work_management",
     "tests/test_access_levels.py::test_each_scope_keeps_its_own_level_and_limits_visible_workbenches",
     "tests/test_access_levels.py::test_unassigned_user_has_no_workbench_viewer_can_enter_and_system_admin_sees_all",
     "tests/test_access_levels.py::test_scope_level_change_invalidates_existing_session",

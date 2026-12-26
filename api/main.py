@@ -31,7 +31,7 @@ from api.mcp_connections import create_mcp_router
 from api.workspace_skills import create_skills_router
 from api.personalization import create_personalization_router
 from api.database import Database, SubmissionConflictError, WorkspaceAccessError, WorkspaceNotFoundError, WorkspaceConflictError
-from api.identity import AI_SCOPES, AVATAR_COUNT, DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
+from api.identity import ADMIN_SCOPES, AVATAR_COUNT, DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
 from api import wecom
 from api.knowledge import InvalidKnowledgeSourceError, KnowledgeStore
 from api.modules import (
@@ -62,6 +62,8 @@ from api.workbenches import (
 from api.operations import readiness_checks, service_marker
 from api.airesults import AiResultsStore, create_airesults_router
 from api.airesults_review import ModelClient, ReviewDesk
+from api.work_management import WorkManagementStore, create_work_management_router
+from api.work_management_reports import ReportStore, create_reports_router
 from api.access_notice import ASK_LIMIT, TEXT_LIMIT, TITLE_LIMIT, AccessNotice, NoticeUnavailable
 
 
@@ -156,7 +158,7 @@ class LoginRequest(BaseModel):
 
 
 AccessLevel = Literal[2, 3, 4]
-AccessScope = Literal["airesults", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
+AccessScope = Literal["airesults", "workmanagement", "knowledge", "tasks", "library", "plugins", "skills", "mcp", "crm", "mes"]
 
 
 class CurrentUserResponse(BaseModel):
@@ -525,8 +527,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     ai_runtime = CodexRuntime(runtime_settings)
     directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
     airesults = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
+    work_management = WorkManagementStore(runtime_settings.database_url)
     model_client = ModelClient(ai_runtime)
     review_desk = ReviewDesk(airesults, model_client)
+    work_reports = ReportStore(work_management, model_client, identities.get_user)
     access_notice = AccessNotice(directory.client, model_client)
 
     @asynccontextmanager
@@ -552,6 +556,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
         airesults_task: asyncio.Task[None] | None = None
 
+        async def run_weekly_reports() -> None:
+            while True:
+                await asyncio.sleep(60)
+                await asyncio.to_thread(work_reports.write_due)  # 自己不抛错。
+
+        reports_task: asyncio.Task[None] | None = None
+
         with ExitStack() as stack:
             try:
                 runtime_settings.ensure_directories()
@@ -568,6 +579,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 app.state.review_desk = review_desk
                 if runtime_settings.workbench_modes["airesults"] == "active":
                     review_desk.recover()
+                if runtime_settings.workbench_modes["workmanagement"] == "active":
+                    work_reports.recover()
+                    reports_task = asyncio.create_task(run_weekly_reports())
                 if directory.config is not None:
                     directory_task = asyncio.create_task(run_directory_sync())
                     if runtime_settings.workbench_modes["airesults"] == "active":
@@ -579,7 +593,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             finally:
                 if getattr(app.state, 'database', None) is not None:
                     await asyncio.to_thread(ai_runtime.close)
-                for task in (directory_task, airesults_task):
+                for task in (directory_task, airesults_task, reports_task):
                     if task is not None:
                         task.cancel()
                         with suppress(asyncio.CancelledError):
@@ -666,8 +680,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 if scope in user["disabled_workbenches"]:
                     return JSONResponse(status_code=403, content={"detail": "当前账号未获此工作台使用权"})
             access_method = request.method
-            if request.url.path.startswith("/api/workbenches/airesults/"):
-                # 提报人只有查看级也要能提交自己的提报；每个接口在 AI成果共享 内部再按级别检查。
+            if request.url.path.startswith(("/api/workbenches/airesults/", "/api/workbenches/workmanagement/")):
+                # 提报人只有查看级也要能提交自己的提报，团队工作的员工也能建任务；每个接口在工作台内部再按级别检查。
                 access_method = "GET"
             if user is None or not authorization.has_module_access(
                 user["is_system_admin"], user["scope_levels"], module_id, access_method, ai_enabled=user["ai_enabled"]
@@ -1036,7 +1050,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 raise HTTPException(status_code=422, detail="No account changes supplied")
             editing_self = user_id == actor["id"]
             if editing_self and (update.is_active is not None or update.is_system_admin is not None
-                                 or (update.scope_levels is not None and set(update.scope_levels) - set(AI_SCOPES))):
+                                 or (update.scope_levels is not None and set(update.scope_levels) - set(ADMIN_SCOPES))):
                 raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
             try:
                 user = identities.update_user(
@@ -1761,6 +1775,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             return TaskResponse(**request.app.state.database.accept_task(task_id, action.revision, action.run_id, actor_id=actor['id']))
 
     app.include_router(create_airesults_router(airesults, runtime_settings, review_desk))
+    app.include_router(create_work_management_router(work_management, runtime_settings))
+    app.include_router(create_reports_router(work_reports, runtime_settings))
     app.include_router(create_feedback_router(feedback, current_user, model_client))
     app.include_router(create_files_router(ai_runtime.files,current_user))
     app.include_router(create_mcp_router(require_system_admin, current_user))

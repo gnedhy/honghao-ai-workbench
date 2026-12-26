@@ -1,6 +1,7 @@
 {
   "entries": [
-    "src/workbenches/AiresultsWorkbench.tsx"
+    "src/workbenches/AiresultsWorkbench.tsx",
+    "src/workbenches/WorkManagementWorkbench.tsx"
   ],
   "businessComponents": {
     "src/components/SettingsDialog.tsx": {
@@ -30,6 +31,7 @@
     }
   },
   "compatibility": [
+    {"from":"src/workbenches/workManagementPreview.tsx","to":"src/workbenches/WorkManagementWorkbench.tsx","symbols":["WorkManagementWorkbench"],"reason":"Standalone preview entry","maintainer":"Work management","removeWhen":"Preview entry is retired"},
     {
       "from": "src/App.tsx",
       "to": "src/workbenches/airesultsFinal.tsx",

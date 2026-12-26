@@ -24,8 +24,19 @@ async function mount(){
     const {AiresultsWorkbench}=await import('../../../src/workbenches/AiresultsWorkbench');
     root.render(h(AiresultsWorkbench,{accessLevel:2,currentUser:{id:'performance-fixture'},view:'full',page:'cases',onPageChange:noop,onEnter:noop}));
   }
+  if(kind==='workmanagement'){
+    const {WorkManagementWorkbench}=await import('../../../src/workbenches/WorkManagementWorkbench');
+    root.render(h(WorkManagementWorkbench));
+  }
 }
 void mount();`);
+
+// 团队工作：候选工作台数据存浏览器 localStorage，看板一次渲染全部任务，搜索在页面内完成。
+const wmStages = ['待执行','处理中','待跟进','待验收','已完成'];
+const wmTasks = Array.from({ length: policy.fixture.workmanagementTasks }, (_, i) => ({
+  id: 'wm-' + i, title: '合成工作 W' + String(i).padStart(5, '0'), stage: wmStages[i % wmStages.length], owner: '合成负责人' + (i % 20),
+  due: '', priority: '中', tags: '合成', note: '', subs: [],
+}));
 
 // AI成果共享：一期已发布的案例库，全部成果一次读回，搜索在页面内完成。
 const airKinds = { skill: '技能', automation: '自动化／工作流', app: '应用／系统', knowledge: '知识库', agent: '智能体' };
@@ -46,7 +57,7 @@ const airReplies = {
   '/api/workbenches/airesults/cases': { periods: [{ ...airPeriod, cases: airCases.length }], items: airCases, kinds: airKinds, tiers: { 1: '一档', 2: '二档', 3: '三档' } },
   '/api/workbenches/airesults/submissions/mine': { period: airPeriod, current: [], past: [] },
 };
-const readyTarget = kind => ({ airesults: { selector: '.air-case', count: policy.fixture.airesultsCases } })[kind];
+const readyTarget = kind => ({ airesults: { selector: '.air-case', count: policy.fixture.airesultsCases }, workmanagement: { selector: '.wm-card', count: policy.fixture.workmanagementTasks } })[kind];
 
 let server, browser;
 const metrics = {}, samples = {};
@@ -67,7 +78,7 @@ try {
   const origin = server.resolvedUrls.local[0];
   assert.equal(new URL(origin).hostname, '127.0.0.1');
   browser = await chromium.launch({ headless: true });
-  async function scenario(name, kind, flow) {
+  async function scenario(name, kind, flow, prepare) {
     const ready = [], filtered = [], paged = [], requestCounts = [], requestSamples = [];
     for (let index = 0; index < policy.fixture.browserSamples; index++) {
       const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
@@ -87,6 +98,7 @@ try {
           return route.fulfill({ json: reply });
         });
         await page.addInitScript(observeDOMMeasurement, { ...readyTarget(kind), property: 'perfReadyMs' });
+        if (prepare) await prepare(page);
         await page.goto(origin + '?kind=' + kind);
         assert.equal(await page.title(), 'Workbench performance fixture');
         assert.equal(new URL(page.url()).searchParams.get('kind'), kind);
@@ -128,6 +140,19 @@ try {
     await measureFilter(page, page.getByRole('textbox', { name: '搜索成果', exact: true }), code, '.air-case', 1);
     filtered.push(await page.evaluate(() => window.perfFilterMs));
     assert.equal(await page.locator('.air-case').count(), 1); assert.ok((await page.locator('.air-case').innerText()).includes(code));
+  });
+  await scenario('workmanagement-board', 'workmanagement', async (page, ready, filtered) => {
+    const total = policy.fixture.workmanagementTasks;
+    await page.waitForFunction(count => document.querySelectorAll('.wm-card').length === count, total);
+    await page.waitForFunction(() => Number.isFinite(window.perfReadyMs));
+    ready.push(await page.evaluate(() => window.perfReadyMs));
+    assert.ok((await page.locator('.wm-card').first().innerText()).includes('W00000'));
+    const code = 'W' + String(total - 1).padStart(5, '0');
+    await measureFilter(page, page.getByPlaceholder('搜索名称、负责人、标签'), code, '.wm-card', 1);
+    filtered.push(await page.evaluate(() => window.perfFilterMs));
+    assert.equal(await page.locator('.wm-card').count(), 1); assert.ok((await page.locator('.wm-card').innerText()).includes(code));
+  }, async page => {
+    await page.addInitScript(tasks => { localStorage.setItem('ai-work-management-preview-v1', tasks); }, JSON.stringify(wmTasks));
   });
   writeFileSync(path.join(directory, 'browser.json'), JSON.stringify({ schema: 1, kind: 'browser', browser: browser.version(), fixture: policy.fixture, metrics, samples, browserPath: 'Browser plugin not available; existing Playwright Chromium harness' }, null, 2) + '\n');
   enforceMetrics(metrics, policy, 'browser.');

@@ -2141,6 +2141,7 @@ dialog.settings-dialog:not([open]) { display: none; }
 .workspace-layout--workbench.is-card-home { display: block; width: 100%; height: calc(100% - 62px); min-height: 0; margin: 0; overflow-y: auto; border: 0; border-radius: 0; background: transparent; }
 .workbench-cards { display: grid; gap: var(--space-4); padding-bottom: var(--space-8); }
 .workbench-cards .air-page { padding-bottom: 0; }
+.workbench-cards__item + .workbench-cards__item .air-page { padding-top: 0; }
 
 @media (prefers-reduced-motion: reduce) { :is(.primary-button, .secondary-button, .icon-button, .round-action):active:not(:disabled) { transform: none; } }
 

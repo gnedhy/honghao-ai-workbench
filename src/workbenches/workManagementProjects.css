@@ -1,0 +1,107 @@
+/* 团队工作「项目进度」。--wmp-side 是左边三列的总宽，--wmp-weeks 是时间线的周数。 */
+.wmp { display: grid; gap: var(--space-4); min-width: 0; }
+.wmp .wm-month strong { min-width: 0; padding-inline: var(--space-1); }
+.wmp-stale { display: flex; align-items: center; gap: var(--space-3); font: var(--type-body-sm); color: rgb(var(--c-error)); }
+.wmp-table { min-width: 0; overflow: clip; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); }
+.wmp-head, .wmp-row { display: grid; grid-template-columns: 218fr 124fr 338fr; width: 100%; padding-right: calc(100% - var(--wmp-side)); position: relative; align-items: center; }
+.wmp-head { height: 56px; background: rgb(var(--c-surface-container-low)); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
+.wmp-head > span { padding-left: var(--space-4); }
+.wmp-table > section { border-top: 1px solid rgb(var(--c-outline-variant)); }
+.wmp-table > section:first-child { border-top: 0; }
+.wmp-project { height: 96px; cursor: pointer; }
+.wmp-row:hover { background: rgb(var(--c-surface-container-low)); }
+.wmp-row > * { min-width: 0; }
+
+.wmp-name { position: relative; display: flex; align-items: flex-start; gap: var(--space-1); padding-left: var(--space-3); }
+.wmp-name > .icon-button { flex: none; width: var(--control-sm); height: var(--control-sm); margin-top: calc(var(--space-0_5) * -1); }
+.wmp-name > .icon-button svg { transition: transform var(--motion-fast) var(--ease-out); }
+.wmp-name > .icon-button[aria-expanded="true"] svg { transform: rotate(90deg); }
+.wmp-name > span { flex: 1; display: grid; gap: var(--space-2); min-width: 0; }
+.wmp-name strong { font: var(--type-title-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wmp-name small { display: flex; align-items: center; gap: var(--space-1_5); min-width: 0; font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
+.wmp-name small > span:not(.wm-avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wmp-name em { flex: none; padding-inline: var(--space-1_5); border-radius: var(--radius-full); background: rgb(var(--c-surface-container)); font-style: normal; }
+.wmp .wm-avatar { flex: none; width: 20px; height: 20px; font: var(--type-caption); }
+.wmp-more { flex: none; margin-top: calc(var(--space-0_5) * -1); opacity: 0; }
+.wmp-more summary { width: var(--control-sm); height: var(--control-sm); min-height: 0; padding: 0; justify-content: center; border-color: transparent; background: none; }
+.wmp-more summary:hover { background: rgb(var(--c-surface-container)); }
+.wmp-more summary > svg { display: none; }
+.wmp-row:hover .wmp-more, .wmp-more:focus-within, .wmp-more:has([open]) { opacity: 1; }
+@media (hover: none) { .wmp-more { opacity: 1; } }
+
+.wmp-progress { display: flex; align-items: center; gap: var(--space-2); padding-left: var(--space-4); }
+.wmp-progress > span { width: 68px; height: 6px; border-radius: var(--radius-full); background: rgb(var(--c-surface-container)); overflow: hidden; }
+.wmp-progress i { display: block; height: 100%; border-radius: inherit; background: rgb(var(--c-primary)); }
+.wmp-progress b { font: var(--type-mono-sm); font-variant-numeric: tabular-nums; color: rgb(var(--c-on-surface-variant)); }
+.wmp-next { padding-inline: var(--space-4); }
+.wmp-next > button { display: grid; gap: var(--space-1_5); width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.wmp-next > button:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.wmp-next strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-label-md); }
+.wmp-next button > span { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.wmp .wm-pill { min-width: 0; }
+.wmp .wm-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wmp-none, .wmp-empty { font: var(--type-body-sm); color: rgb(var(--c-on-surface-variant)); }
+.wmp-empty { margin: 0; padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-8) + var(--space-3)); }
+.wmp-due { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); font: var(--type-label-sm); font-variant-numeric: tabular-nums; color: rgb(var(--c-on-surface-variant)); }
+.wmp-due.is-late { color: rgb(var(--c-error)); }
+
+.wmp-task { height: 48px; padding-block: 0; padding-left: 0; border: 0; border-top: 1px solid rgb(var(--c-outline-variant) / .6); border-radius: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.wmp-title { grid-column: 1 / 3; padding-left: calc(var(--space-8) + var(--space-3)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-body-sm); }
+.wmp-task.is-done .wmp-title { color: rgb(var(--c-on-surface-variant)); }
+.wmp-facts { display: flex; align-items: center; gap: var(--space-2); padding-inline: var(--space-4); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); white-space: nowrap; }
+.wmp-facts > .wmp-due:not(:empty) { min-width: 52px; }
+.wmp-stage { display: inline-flex; align-items: center; gap: var(--space-1_5); }
+.wmp-done { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: calc(var(--control-lg) + var(--space-1)); padding: 0 var(--space-4) 0 calc(var(--space-8) + var(--space-3)); border: 0; border-top: 1px solid rgb(var(--c-outline-variant) / .6); background: none; font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); cursor: pointer; }
+.wmp-done:hover { background: rgb(var(--c-surface-container-low)); }
+.wmp-done > svg:first-child { color: rgb(var(--c-success)); }
+.wmp-done > svg:last-child { transition: transform var(--motion-fast) var(--ease-out); }
+.wmp-done[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+
+.wmp-lane, .wmp-head > .wmp-axis { position: absolute; inset: 0 0 0 var(--wmp-side); }
+.wmp-lines { position: relative; height: 100%; background: repeating-linear-gradient(to right, rgb(var(--c-outline-variant) / .55) 0 1px, transparent 1px calc(100% / var(--wmp-weeks))); }
+.wmp-now { position: absolute; inset-block: 0; width: 1px; background: rgb(var(--c-outline)); }
+.wmp-axis > :is(b, span, em) { position: absolute; white-space: nowrap; font: var(--type-label-sm); font-variant-numeric: tabular-nums; }
+.wmp-axis > b { top: var(--space-2); padding-left: var(--space-1_5); color: rgb(var(--c-on-surface)); }
+/* 数字盖在今天竖线上面，竖线从两侧看得到，不穿过数字。 */
+.wmp-axis > span { z-index: 1; bottom: var(--space-2); margin-left: var(--space-1_5); background: rgb(var(--c-surface-container-low)); }
+.wmp-lane .wmp-axis > span { background: rgb(var(--c-surface-container-lowest)); }
+.wmp-row:hover .wmp-axis > span { background: rgb(var(--c-surface-container-low)); }
+.wmp-axis > em { top: var(--space-1_5); z-index: 1; padding: 1px var(--space-1_5); border-radius: var(--radius-sm); transform: translateX(-50%); background: rgb(var(--c-inverse-surface)); font-style: normal; color: rgb(var(--c-inverse-on-surface)); }
+.wmp-bar { position: absolute; top: calc(50% - 5px); height: 10px; border-radius: var(--radius-full); background: rgb(var(--c-chart-3)); }
+.wmp-bar.is-task { top: calc(50% - 4px); height: 8px; background: rgb(var(--c-surface-container-highest)); }
+.wmp-bar.is-cut-start { border-start-start-radius: 0; border-end-start-radius: 0; }
+.wmp-bar.is-cut-end { border-start-end-radius: 0; border-end-end-radius: 0; }
+.wmp-lines > small { position: absolute; top: 50%; padding-inline: var(--space-1_5); transform: translateY(-50%); font: var(--type-label-sm); font-variant-numeric: tabular-nums; color: rgb(var(--c-on-surface-variant)); }
+.wmp-lines > small.is-inside { transform: translateY(calc(-100% - var(--space-2))); }
+.wmp-lines > small.is-unset { left: 0; }
+.wmp-ends { display: none; }
+.wmp-fields > label > small { font: var(--type-label-sm); }
+
+/* 时间线放到第二行，占满整宽，月份刻度跟着每个项目走。任务行只留文字。 */
+.wmp.is-stacked :is(.wmp-row) { grid-template-columns: minmax(0, 1.1fr) minmax(0, .7fr) minmax(0, 1.4fr); padding-right: 0; }
+.wmp.is-stacked .wmp-project { height: auto; padding-block: var(--space-4) var(--space-3); row-gap: var(--space-3); }
+.wmp.is-stacked .wmp-project > .wmp-lane { position: static; grid-column: 1 / -1; margin-inline: var(--space-4); }
+.wmp.is-stacked .wmp-lane .wmp-axis { height: 48px; }
+.wmp.is-stacked .wmp-lane > .wmp-lines:last-child { height: var(--control-lg); }
+.wmp.is-stacked .wmp-task > .wmp-lane { display: none; }
+@media (max-width: 767px) {
+  .wmp-table { display: grid; gap: var(--space-3); overflow: visible; border: 0; background: none; box-shadow: none; }
+  .wmp-table > section, .wmp-table > section:first-child { overflow: clip; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); }
+  .wmp .wm-search { flex: 1 0 100%; }
+  .wmp .wm-month { flex: 1; gap: var(--space-1); }
+  .wmp .wm-month strong { padding: 0; }
+  .wmp .wm-tools > .wm-filter { flex: none; width: auto; }
+  .wmp-more { margin-right: var(--space-3); }
+  .wmp.is-stacked .wmp-project { grid-template-columns: minmax(0, 1fr); }
+  .wmp-progress > span { flex: 1; }
+  .wmp-progress { padding-right: var(--space-4); }
+  .wmp.is-stacked .wmp-lane .wmp-axis { display: none; }
+  .wmp.is-stacked .wmp-lane > .wmp-lines:last-child { height: var(--space-6); background: none; }
+  .wmp-project .wmp-lines > small { display: none; }
+  .wmp-ends { display: flex; justify-content: space-between; gap: var(--space-2); margin: calc(var(--space-2) * -1) var(--space-4) 0; font: var(--type-label-sm); font-variant-numeric: tabular-nums; color: rgb(var(--c-on-surface-variant)); }
+  .wmp.is-stacked .wmp-task { grid-template-columns: minmax(0, 1fr); align-content: center; gap: var(--space-0_5); height: auto; min-height: 56px; padding-block: var(--space-2); }
+  .wmp-title { grid-column: 1; padding-inline: var(--space-4); }
+  .wmp-name > .icon-button { min-width: calc(var(--control-lg) + var(--space-1)); min-height: calc(var(--control-lg) + var(--space-1)); margin: calc(var(--space-2) * -1) 0 0 calc(var(--space-3) * -1); }
+  .wmp-next > button { min-height: calc(var(--control-lg) + var(--space-1)); }
+  .wmp-done { padding-left: var(--space-4); }
+}

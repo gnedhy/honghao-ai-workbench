@@ -26,9 +26,10 @@ import {ConversationScreen,type ReplyDraft} from './screens/ConversationScreen';
 import WorkbenchChatLauncher,{useAssistantWindow,type AssistantView} from './chat/WorkbenchChat';
 import { KnowledgeScreen } from "./screens/KnowledgeScreen";
 import { TaskBoardScreen } from "./screens/TaskBoardScreen";
+import { TopBar } from "./components/TopBar";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
-import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
-import {sectionNavigation,workbenches,workbenchContext} from "./workbenchRegistry";
+import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchPageChange, WorkbenchPages, WorkbenchStatus } from "./types";
+import {firstWorkbenchPages,sectionNavigation,workbenches,workbenchContext} from "./workbenchRegistry";
 import {useChatWorkspace} from "./chat/useChatWorkspace";
 import {ProjectDrawer} from "./chat/ProjectDrawer";
 import {useKeyboardInset} from "./components/sheet";
@@ -37,6 +38,7 @@ import {taskTitle} from "./taskPresentation";
 import { finishBoot } from "./components/BootScreen";
 import { EmptyState, PageState, WorkbenchLoading } from "./components/WorkbenchLayout";
 import {LibraryNav,type LibraryView} from "./components/LibraryTabs";
+
 
 type AppProps = {
   currentUser: CurrentUser;
@@ -166,7 +168,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [workbenchRegistryState, setWorkbenchRegistryState] = useState<"loading" | "ready" | "error">("loading");
   const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>("airesults");
   const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(airesultsEntry ? "airesults" : null);
-  const [airesultsPage, setAiresultsPage] = useState<AiresultsPage>(airesultsTarget ?? "overview");
+  const [workbenchPages, setWorkbenchPages] = useState<WorkbenchPages>({...firstWorkbenchPages,airesults:airesultsTarget ?? firstWorkbenchPages.airesults});
+  const setWorkbenchPage:WorkbenchPageChange = (id,page) => setWorkbenchPages(pages=>({...pages,[id]:page}));
   const [knowledgeScope, setKnowledgeScope] = useState<"个人" | "公共">("个人");
   const knowledgeCopy = useStaticJson<typeof import("./components/knowledgeSidebar.json")>(section === "knowledge" ? new URL("./components/knowledgeSidebar.json?no-inline",import.meta.url).href : null);
   const [selectedKnowledgeTitle, setSelectedKnowledgeTitle] = useState(knowledgeItems[0].title);
@@ -229,7 +232,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const activeWorkbenchId = (section === "workbench" || assistant==='session') && enabledModules.workbench && openedWorkbenchId === selectedWorkbenchId && workbenchViewState === "ready" && visibleWorkbenchStatuses.some(item => item.id === openedWorkbenchId && item.mode === "active") ? openedWorkbenchId : null;
 
   const assistantAllowed=Boolean(activeWorkbenchId&&enabledModules.chat&&!workspace.denied);
-  const assistantContext=activeWorkbenchId?workbenchContext(activeWorkbenchId,{airesults:airesultsPage}):'';
+  const assistantContext=activeWorkbenchId?workbenchContext(activeWorkbenchId,workbenchPages):'';
   useEffect(()=>{if(!assistantAllowed&&assistant!==null)setAssistant(null);},[assistantAllowed,assistant,setAssistant]);
   const closeAssistant=()=>{resumeAssistant.current=assistant==='full'?'full':assistant==='modal'||conversationView==='existing'?'modal':'floating';setAssistant('closed');requestAnimationFrame(()=>assistantLauncher.current?.focus({preventScroll:true}));};
   const openAssistant=async()=>{
@@ -441,8 +444,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     if(!keepInspector)void closeContext();
   };
 
-  function changeWorkbenchPage<Page>(change:(page:Page)=>void) {
-    return afterLeave((page:Page)=>{setAssistant(null);change(page);});
+  function changeWorkbenchPage<Args extends unknown[]>(change:(...args:Args)=>void) {
+    return afterLeave((...args:Args)=>{setAssistant(null);change(...args);});
   }
   const openProject=afterLeave((id:string|null)=>{workspace.discardDraft();setProjectDialog(id);});
   // 资料库：文件、成果（library 模块）与知识（knowledge 模块）共用一个入口和页签。
@@ -478,8 +481,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         lockedModules={moduleRegistryState === "ready" ? lockedModules(moduleStatuses, enabledModules, unauthorizedModules) : []}
         environment={runtimeEnvironment}
         openedWorkbenchId={section==='workbench'?activeWorkbenchId:null}
-        airesultsPage={airesultsPage}
-        onAiresultsPageChange={page=>{if(page===airesultsPage)askNews();else changeWorkbenchPage(setAiresultsPage)(page);}}
+        workbenchPages={workbenchPages}
+        onWorkbenchPageChange={(id,page)=>{if(id==='airesults'&&page===workbenchPages.airesults)askNews();else changeWorkbenchPage(setWorkbenchPage)(id,page);}}
         workbenchStatuses={visibleWorkbenchStatuses}
         onWorkbenchSwitch={enterWorkbench}
         onSectionChange={afterLeave(showSection)}
@@ -544,7 +547,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         workspace={workspace} onProjectChange={async id=>{if(conversationView!=='new')return;if(!replyDraft){if(!await confirmWorkbenchLeave())return;workspace.discardDraft();}setCurrentProjectId(id);}}
         onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
-      {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} airesultsPage={airesultsPage} onAiresultsPageChange={afterLeave(setAiresultsPage)} airesultsLanding={airesultsLanding} onEnterWorkbench={enterWorkbench} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
+      {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} workbenchPages={workbenchPages} onWorkbenchPageChange={afterLeave(setWorkbenchPage)} airesultsLanding={airesultsLanding} onEnterWorkbench={enterWorkbench} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
       {section === 'tasks' && enabledModules.tasks && !workspace.denied && <TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
         detailContainer={taskDetailsContainer} runId={selectedTaskRunId} onRunChange={afterLeave(setSelectedTaskRunId)} onTaskSaved={workspace.taskSaved}
         chatEnabled={enabledModules.chat} onNewTask={afterLeave(projectId=>{newConversation(projectId);setConversationMode('工作');})} onDataRetry={()=>void workspace.reload().catch(()=>{})} onSelectedTaskChange={afterLeave(task=>{setSelectedTaskId(task.id);setSelectedTaskRunId(null);})}

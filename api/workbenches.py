@@ -13,11 +13,11 @@ from api.modules import (
 )
 
 
-WorkbenchId = Literal["airesults"]
+WorkbenchId = Literal["airesults", "workmanagement"]
 WorkbenchMode = Literal["prototype", "active", "off"]
 WORKBENCH_MODES: tuple[WorkbenchMode, ...] = ("prototype", "active", "off")
 
-WORKBENCH_IDS: tuple[WorkbenchId, ...] = ("airesults",)
+WORKBENCH_IDS: tuple[WorkbenchId, ...] = ("airesults", "workmanagement")
 # 已退役的工作台：正式环境已保存的配置里可能还留有它们的模式、审核与变更记录，读取时忽略
 RETIRED_WORKBENCH_IDS = ("management", "procurement", "research", "sales")
 
@@ -37,8 +37,8 @@ def _current_entries(payload: dict) -> tuple[object, object, object]:
 
 
 def default_workbench_modes() -> dict[WorkbenchId, WorkbenchMode]:
-    # AI成果共享没有示例页：界面上线前保持关闭，由管理员启用。
-    return {workbench_id: "off" if workbench_id == "airesults" else "prototype" for workbench_id in WORKBENCH_IDS}
+    # 工作台都没有示例页：上线后保持关闭，由管理员在「功能模块」里启用。
+    return {workbench_id: "off" for workbench_id in WORKBENCH_IDS}
 
 
 def workbench_modes_from_environment(environment: Mapping[str, str]) -> dict[WorkbenchId, WorkbenchMode]:

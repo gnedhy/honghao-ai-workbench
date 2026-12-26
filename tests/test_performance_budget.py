@@ -63,23 +63,29 @@ def test_critical_store_performance(monkeypatch, tmp_path):
         'airesultsCases': lambda: airesults_store.cases(reviewer, None, True),
     }
     metrics, samples = {}, {}
-    for name, operation in operations.items():
-        durations, statements = [], []
-        for _ in range(fixture['apiSamples']):
-            count = {'count': 0}; token = counter.set(count); started = perf_counter()
-            try:
-                result = operation()
-            finally:
-                duration = (perf_counter() - started) * 1000
-                counter.reset(token)
-            # Check the real result in every sample, not only timing or an empty success response.
-            assert len(result['items']) == fixture['airesultsCases'] and result['periods'][0]['cases'] == fixture['airesultsCases']
-            assert result['items'][0]['code'] == '2026-11-001' and result['items'][0]['score'] == 90.0
-            assert all(len(row['pictures']) == 1 and row['usage'] and row['rubric'] for row in result['items'])
-            durations.append(duration); statements.append(count['count'])
-        assert len(durations) == fixture['apiSamples'] and min(statements) > 0
-        metrics.update({f'api.{name}.medianMs': median(durations), f'api.{name}.maxMs': max(durations), f'api.{name}.sqlCalls': max(statements)})
-        samples[name] = {'milliseconds': durations, 'sqlCalls': statements}
+    with authenticated_client(settings) as client:
+        # 工作管理是纯前端工作台，后端面只有工作台状态读取。
+        operations['workmanagementStatus'] = lambda: client.get('/api/workbenches')
+        for name, operation in operations.items():
+            durations, statements = [], []
+            for _ in range(fixture['apiSamples']):
+                count = {'count': 0}; token = counter.set(count); started = perf_counter()
+                try:
+                    result = operation()
+                finally:
+                    duration = (perf_counter() - started) * 1000
+                    counter.reset(token)
+                # Check the real result in every sample, not only timing or an empty success response.
+                if name == 'airesultsCases':
+                    assert len(result['items']) == fixture['airesultsCases'] and result['periods'][0]['cases'] == fixture['airesultsCases']
+                    assert result['items'][0]['code'] == '2026-11-001' and result['items'][0]['score'] == 90.0
+                    assert all(len(row['pictures']) == 1 and row['usage'] and row['rubric'] for row in result['items'])
+                else:
+                    assert result.status_code == 200 and [row['id'] for row in result.json()] == ['airesults', 'workmanagement']
+                durations.append(duration); statements.append(count['count'])
+            assert len(durations) == fixture['apiSamples'] and min(statements) > 0
+            metrics.update({f'api.{name}.medianMs': median(durations), f'api.{name}.maxMs': max(durations), f'api.{name}.sqlCalls': max(statements)})
+            samples[name] = {'milliseconds': durations, 'sqlCalls': statements}
     output = Path('.scratch/performance-budget/api.json'); output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({'schema': 1, 'kind': 'api', 'fixture': fixture, 'metrics': metrics, 'samples': samples}, indent=2) + '\n', encoding='utf-8')
     assert set(metrics) == {key for key in limits if key.startswith('api.')}, 'Incomplete API performance measurements'

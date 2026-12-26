@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "图表回复只引入用得到的图表库样式，画面不变，样式体积变小。",
+  "modules": ["chat"],
+  "files": ["src/chat/ReplyVisual.tsx", "src/chat/openuiStyles.css"],
+  "consumers": ["src/chat/MessageBody.tsx"],
+  "permissions": "不涉及权限。",
+  "data": "不涉及数据，回复内容按原样保存和读取。",
+  "lifecycle": "样式仍随图表回复按需加载。",
+  "exits": "没有新增的界面状态。",
+  "compatibility": "已有的图表回复、深色模式和导出图片沿用原来的画法。以后用到图表库的新组件时，在 openuiStyles.css 补一行引入。",
+  "recovery": "把 ReplyVisual.tsx 的样式引入换回 @openuidev/react-ui/index.css。",
+  "verification": {
+    "api": ["tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-ai-runtime.mjs", "id": "h04-actual-app-execute-and-reconcile", "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"}
+    ]
+  }
+}

@@ -140,7 +140,7 @@ export function moveMenuFocus(event: KeyboardEvent<HTMLElement>, selector: strin
   items[next].focus({preventScroll:scope===event.currentTarget});
 }
 
-export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete, onOpen, disabled = false, display, header, children, className = "", side, anchorSelector, matchAnchorWidth=false }: {
+export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete, onOpen, disabled = false, display, header, children, className = "", side, anchorSelector, matchAnchorWidth=false, keepOpenOnContentChange=false }: {
   label: string;
   value: string;
   options: MenuOption[];
@@ -154,6 +154,8 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
   side?: 'right';
   anchorSelector?:string;
   matchAnchorWidth?:boolean;
+  /** 多选筛选实时改变内容时，忽略焦点暂时丢失与布局引起的滚动，仍由点击外部或 Escape 关闭。 */
+  keepOpenOnContentChange?:boolean;
   onOpen?:()=>void;
 }) {
   const [branch,setBranch]=useState<string|null>(null);
@@ -188,6 +190,7 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
     panel.style.top=`${Math.max(8,anchor.bottom+bounds.height+gap+8<=innerHeight?anchor.bottom+gap:anchor.top-bounds.height-gap)}px`;
   },[side,sheet,matchAnchorWidth,anchorSelector]);
   useLayoutEffect(place,[inline,place]);
+  useLayoutEffect(()=>{if(keepOpenOnContentChange)place();},[children,keepOpenOnContentChange,place]);
   useEffect(()=>{
     if(!side||sheet)return;
     // 只在用户滚动页面或可滚动区域时收起；展开动效里 overflow:hidden 的折叠盒也会发 scroll 事件，那时只跟着重新定位，不收起。
@@ -195,11 +198,11 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
       const element=menu.current,target=event.target;
       if(!element?.querySelector(':scope > :popover-open')||(target instanceof Node&&element.contains(target)))return;
       const scrollable=!(target instanceof Element)||/(auto|scroll)/.test(getComputedStyle(target).overflowY+getComputedStyle(target).overflowX);
-      if(scrollable)element.open=false;else place();
+      if(scrollable&&!keepOpenOnContentChange)element.open=false;else place();
     };
     document.addEventListener('scroll',dismiss,true);window.addEventListener('resize',dismiss);
     return()=>{document.removeEventListener('scroll',dismiss,true);window.removeEventListener('resize',dismiss);};
-  },[side,sheet,place]);
+  },[side,sheet,place,keepOpenOnContentChange]);
   const optionButton=(option:MenuOption,child=false)=>{
     const back=!!inline&&option===parent;
     return <button type="button" key={option.value} data-option={option.value} disabled={disabled||option.disabled} title={option.title}
@@ -224,7 +227,10 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
       }
       positionWorkbenchDisplayMenu(event.currentTarget,false);
     }}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
+    onBlur={event => {
+      if(keepOpenOnContentChange&&layer&&event.relatedTarget===null)return;
+      if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;
+    }}
     onKeyDown={event => {
       if(parent&&(event.key==="ArrowLeft"||event.key==="Escape")){
         event.preventDefault();event.stopPropagation();

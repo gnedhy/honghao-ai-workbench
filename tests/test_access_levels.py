@@ -62,7 +62,7 @@ def test_unassigned_user_has_no_workbench_viewer_can_enter_and_system_admin_sees
 
     assert basic.status_code == 200
     assert basic.json() == [{"id": "airesults", "mode": "off"}]
-    assert [item["id"] for item in all_workbenches.json()] == ["airesults"]
+    assert [item["id"] for item in all_workbenches.json()] == ["airesults", "workmanagement"]
 
 
 def test_scope_level_change_invalidates_existing_session(tmp_path: Path) -> None:
@@ -297,6 +297,6 @@ def test_workbench_switches_pause_only_the_target_and_restore_its_level(tmp_path
             assert client.get(bench).status_code == 200
             assert client.get("/api/me").json()["scope_levels"] == target["scope_levels"]
         assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":["airesults"]}).status_code == 200
-        assert admin.get("/api/workbenches").json() == []
+        assert admin.get("/api/workbenches").json() == [{"id": "workmanagement", "mode": "off"}]
         assert admin.patch("/api/users/" + actor["id"], json={"disabled_workbenches":[]}).status_code == 200
         assert admin.get("/api/admin/module-settings").json() == base

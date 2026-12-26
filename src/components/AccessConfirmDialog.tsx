@@ -12,7 +12,7 @@ export type AccessNoticeText = { title: string; text: string };
 export function noticeFor(items: AccessItem[], marks: Record<string, AccessMark>): AccessNoticeText {
   const names = (kind: AccessMark["kind"]) => items.filter(item => marks[item.id]?.kind === kind);
   const added = names("added").map(item => item.role ? `${item.name}（${item.role}）` : item.name);
-  const changed = names("changed").map(item => `${item.name}（${marks[item.id].from} → ${marks[item.id].to}）`);
+  const changed = names("changed").map(item => `${item.name}（${marks[item.id].note ?? `${marks[item.id].from} → ${marks[item.id].to}`}）`);
   const removed = names("removed").map(item => item.name);
   const lines = [
     ...(added.length ? ["新增：" + added.join("、")] : []),

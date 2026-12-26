@@ -2,7 +2,8 @@
   "schema": 1,
   "note": "PR 的后端测试按改动范围选择；main push、每日定时和手动触发始终跑全量。规则说明见 docs/agents/continuous-quality.md。",
   "owners": {
-    "airesults": "airesults"
+    "airesults": "airesults",
+    "workmanagement": "work_management"
   },
   "paused": {
     "note": "目前没有暂停的工作台。暂停某个工作台时把它的 id 写进 workbenches，PR 就不再跑它自己的测试，除非这次改了它的文件。",

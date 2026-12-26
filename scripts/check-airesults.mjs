@@ -243,7 +243,7 @@ try {
     const group = settings.getByRole('tabpanel');
     await group.getByRole('switch', { name: 'AI成果共享启用' }).waitFor();
     for (const name of ['总经办工作台', '采购工作台', '研发工作台', '销售工作台']) assert.equal(await group.getByText(name, { exact: true }).count(), 0, name);
-    assert.equal(await group.locator('.feature-card').count(), 1);
+    assert.equal(await group.locator('.feature-card').count(), 2);
   });
 
   writeFileSync('.scratch/airesults-ui/browser-results.json', JSON.stringify(evidence, null, 2));

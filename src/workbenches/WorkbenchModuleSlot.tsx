@@ -1,26 +1,31 @@
 import { WorkbenchLoading } from "../components/WorkbenchLayout";
 import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from "react";
 import { ShieldCheck } from "lucide-react";
-import type { CurrentUser, AiresultsPage, WorkbenchId } from "../types";
+import type { CurrentUser, WorkbenchId, WorkbenchPageChange, WorkbenchPages } from "../types";
 
 const AiresultsWorkbench = lazy(() => import("./AiresultsWorkbench").then(module => ({ default: module.AiresultsWorkbench })));
+const WorkManagementWorkbench = lazy(() => import("./WorkManagementWorkbench").then(module => ({ default: module.WorkManagementWorkbench })));
 
 type Props = {
   workbenchId: WorkbenchId;
   title: string;
   currentUser: CurrentUser;
   view: "preview" | "full";
-  airesultsPage: AiresultsPage;
-  onAiresultsPageChange: (page: AiresultsPage) => void;
+  workbenchPages: WorkbenchPages;
+  onWorkbenchPageChange: WorkbenchPageChange;
   airesultsLanding?: boolean;
+  /** 顶栏右侧的主按钮位置，由打开的工作台放入自己的按钮。 */
+  actionSlot?: HTMLElement | null;
   onEnter: () => void;
 };
 
 export function WorkbenchModuleSlot(props: Props) {
-  const accessLevel = props.currentUser.is_system_admin ? 4 : props.currentUser.scope_levels[props.workbenchId] ?? 0;
+  const accessLevel = props.currentUser.is_system_admin ? 4 : (props.currentUser.scope_levels as Partial<Record<string, number>>)[props.workbenchId] ?? 0;
   return (
     <ModuleBoundary key={`${props.currentUser.id}:${props.workbenchId}`} title={props.title}>
-      {props.workbenchId === "airesults" ? <Suspense fallback={<WorkbenchLoading title="正在加载AI成果共享" />}><AiresultsWorkbench accessLevel={accessLevel} currentUser={props.currentUser} page={props.airesultsPage} onPageChange={props.onAiresultsPageChange} view={props.view} onEnter={props.onEnter} landing={props.airesultsLanding}/></Suspense> : <Pending title={props.title} />}
+      {props.workbenchId === "airesults" ? <Suspense fallback={<WorkbenchLoading title="正在加载AI成果共享" />}><AiresultsWorkbench accessLevel={accessLevel} currentUser={props.currentUser} page={props.workbenchPages.airesults} onPageChange={page => props.onWorkbenchPageChange("airesults", page)} view={props.view} onEnter={props.onEnter} landing={props.airesultsLanding}/></Suspense>
+        : props.workbenchId === "workmanagement" ? <Suspense fallback={<WorkbenchLoading title="正在加载团队工作" />}><WorkManagementWorkbench embedded view={props.view} page={props.workbenchPages.workmanagement} onPageChange={page => props.onWorkbenchPageChange("workmanagement", page)} onEnter={props.onEnter} actionSlot={props.actionSlot} currentName={props.currentUser.display_name} currentUser={props.currentUser} /></Suspense>
+        : <Pending title={props.title} />}
     </ModuleBoundary>
   );
 }

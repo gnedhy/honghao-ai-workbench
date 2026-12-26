@@ -1,0 +1,17 @@
+/* 看板拖动：手里的卡片、原位置的灰块、能放的列。粗边框用 outline 画在边框和内边距上，内容不移动。黄色只在对准时出现。 */
+body > .drag-card { position: fixed; inset: 0 auto auto 0; z-index: 1000; margin: 0; border-color: rgb(var(--c-outline)); outline: 2px solid transparent; outline-offset: -2px; background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); opacity: 1; pointer-events: none; transition: outline-color var(--motion-fast) var(--ease-out); animation: none; }
+.drag-card > canvas { position: absolute; }
+body > .drag-card:has(> .drag-card__label) { border-top-left-radius: 0; border-top-right-radius: 0; outline-color: rgb(var(--c-primary)); }
+.drag-card__label, .drop-hint { display: flex; align-items: center; justify-content: center; gap: var(--space-1_5); box-sizing: border-box; font: var(--type-label-md); font-weight: 600; white-space: nowrap; }
+.drag-card__label { position: absolute; inset: auto -1px calc(100% - 1px); height: var(--control-lg); border: 2px solid rgb(var(--c-primary)); border-radius: var(--radius-md) var(--radius-md) 0 0; background: rgb(var(--c-primary-tint)); color: rgb(var(--c-on-primary-tint)); }
+.drop-column { outline: 2px dashed transparent; outline-offset: -2px; transition: background-color var(--motion-fast) var(--ease-out), outline-color var(--motion-fast) var(--ease-out); }
+.drop-column.is-open, .drop-column.is-target { border-color: transparent; }
+.drop-column.is-open { outline-color: rgb(var(--c-outline-control)); background: rgb(var(--c-surface-container-lowest)); }
+.drop-column.is-target { outline: 2px solid rgb(var(--c-primary)); background: rgb(var(--c-primary-tint)); }
+.drag-slot { position: relative; min-width: 0; border-radius: var(--radius-md); outline: 2px dashed transparent; outline-offset: -2px; transition: background-color var(--motion-fast) var(--ease-out), outline-color var(--motion-fast) var(--ease-out); }
+.drag-slot.is-active { background: rgb(var(--c-surface-container-highest)); }
+.drag-slot.is-target { outline-color: rgb(var(--c-primary)); background: rgb(var(--c-surface-container-lowest)); }
+.drag-slot.is-active > * { opacity: 0; transition: none; animation: none; }
+.drop-hint { flex: none; height: calc(var(--control-lg) + var(--space-1)); padding-inline: var(--space-2); border-radius: var(--radius-default); background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface)); }
+.drop-hint.is-active { border: 2px dashed rgb(var(--c-primary)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); }
+@media (prefers-reduced-motion: reduce) { body > .drag-card, .drop-column, .drag-slot { transition: none; } }

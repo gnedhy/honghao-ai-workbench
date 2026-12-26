@@ -55,6 +55,72 @@
           "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
         }
       ]
+    },
+    {
+      "id": "workmanagement",
+      "status": "implemented",
+      "entry": "src/workbenches/WorkManagementWorkbench.tsx",
+      "pageType": "WorkManagementPage",
+      "pageLabels": "WORK_MANAGEMENT_PAGE_LABELS",
+      "pages": [
+        "overview",
+        "arrange",
+        "projects",
+        "weekly"
+      ],
+      "owner": "团队工作维护者",
+      "permissions": "三层权限（一线、中层、高层）：看、改、指派、验收和周报范围全部由服务端 api/work_management_access.py 判断；一线只看自己负责或新建的，中层看所管部门（含下属）和组员，高层看全公司或选定的部门，改别人的任务要写原因。层级和范围先按通讯录的职位、部门负责人和直属上级带出，只有系统管理员能改。验收往上一级。系统管理员按所选层级算。启用后显示在工作台切换中。",
+      "data": "任务与子任务落 PostgreSQL（迁移 0070 至 0077），任务归部门，周报每个部门每周一份、可每周定时写，负责人引用 identity_users(id)，任务带版本号，整批单事务写入、冲突整批拒绝；独立预览仍用浏览器 localStorage。",
+      "lifecycle": "应用内保存、拖动与删除经 /api/workbenches/workmanagement/state 整批写入服务端，支持撤销与并发冲突提示；项目线由标签关联工作日期生成。",
+      "exits": "详情编辑保留在抽屉内，保存后写入服务端；取消丢弃当前编辑。",
+      "compatibility": "默认关闭，管理员启用后显示入口；独立预览保留。",
+      "recovery": "关闭团队工作入口即可停用；迁移回滚删除团队工作各表并还原约束（见迁移文件头）。",
+      "consumers": [
+        "src/components/Sidebar.tsx",
+        "src/screens/WorkbenchScreen.tsx",
+        "src/workbenches/WorkbenchModuleSlot.tsx",
+        "src/workbenches/workManagementPreview.tsx"
+      ],
+      "apiPatterns": [
+        "test_work_management*.py",
+        "test_app_ui.py",
+        "test_performance_budget.py",
+        "test_postgres.py"
+      ],
+      "apiTests": [
+        "tests/test_work_management_ui.py::test_work_management_default_mode",
+        "tests/test_work_management_ui.py::test_browser_work_management",
+        "tests/test_work_management.py::test_each_level_sees_its_own_range",
+        "tests/test_work_management.py::test_every_task_is_reviewed_one_level_up",
+        "tests/test_work_management.py::test_revision_conflict_rejects_whole_batch"
+      ],
+      "browserTests": [
+        {
+          "file": "scripts/check-work-management.mjs",
+          "id": "work-management-home-and-overview",
+          "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+        },
+        {
+          "file": "scripts/check-work-management.mjs",
+          "id": "work-management-projects",
+          "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+        },
+        {
+          "file": "scripts/check-work-management.mjs",
+          "id": "work-management-weekly",
+          "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+        },
+        {
+          "file": "scripts/check-work-management.mjs",
+          "id": "work-management-board-calendar-local-edit",
+          "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+        },
+        {
+          "file": "scripts/check-work-management.mjs",
+          "id": "work-management-levels",
+          "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+        }
+      ]
     }
   ],
   "modules": [

@@ -3,7 +3,7 @@ import {NewsDot} from './NewsBadge';
 import {newsText,type PageNews} from './newsText';
 import {BrandMark} from "./BrandMark";
 import { UserAvatar } from "./UserAvatar";
-import {sectionNavigation,workbenchPages,workbenches} from "../workbenchRegistry";
+import {sectionNavigation,visibleWorkbenchPages,workbenches} from "../workbenchRegistry";
 import { LoaderCircle, Archive, Check, GitBranch, Puzzle, FolderClosed, Pencil, Pin, PinOff, ChevronDown, ChevronUp, ListFilter, LogOut, MessageSquareMore, MoreHorizontal, PanelRight, PanelsTopLeft, Plus, Search, Settings, SquarePen, Info, UserRound, X, type LucideIcon,  } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {WorkbenchOptionMenu,moveMenuFocus} from './WorkbenchMenus';
@@ -12,7 +12,7 @@ import {useSheetMode, useSwipeClose} from './sheet';
 import type {ConversationUpdate} from '../types';
 import {ProjectMark} from './ProjectMark';
 import type {LockedModule} from '../moduleAccess';
-import { AIRESULTS_PAGE_LABELS, type AiresultsPage, type Conversation, type CurrentUser, type ModuleVisibility, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchStatus } from "../types";
+import { type Conversation, type CurrentUser, type ModuleVisibility, type Project, type RuntimeEnvironment, type Section, type WorkbenchId, type WorkbenchPageChange, type WorkbenchPages, type WorkbenchStatus } from "../types";
 
 type SidebarProps = {
   currentUser: CurrentUser;
@@ -33,8 +33,8 @@ type SidebarProps = {
   lockedModules: LockedModule[];
   environment: RuntimeEnvironment | null;
   openedWorkbenchId: WorkbenchId | null;
-  airesultsPage: AiresultsPage;
-  onAiresultsPageChange: (page: AiresultsPage) => void;
+  workbenchPages: WorkbenchPages;
+  onWorkbenchPageChange: WorkbenchPageChange;
   workbenchStatuses: WorkbenchStatus[];
   /** 切换到另一个工作台；null 回工作台首页。 */
   onWorkbenchSwitch: (id: WorkbenchId | null) => void;
@@ -86,8 +86,8 @@ export function Sidebar({
   lockedModules,
   environment,
   openedWorkbenchId,
-  airesultsPage,
-  onAiresultsPageChange,
+  workbenchPages,
+  onWorkbenchPageChange,
   workbenchStatuses,
   onWorkbenchSwitch,
   onSectionChange,
@@ -191,23 +191,23 @@ export function Sidebar({
   const sum=(pages?:Record<string,number>)=>Object.values(pages??{}).reduce((total,count)=>total+count,0);
   const newsTotal=Object.values(pageNews).reduce((total,pages)=>total+sum(pages),0);
 
-  // 进入 AI成果共享 后：「工作台」行右侧是工作台切换，下面挂本工作台的页面；只有当前页面有选中态。提报管理只给评审人和管理员。
-  const airesultsOpen=activeSection==='workbench'&&openedWorkbenchId==='airesults'&&!skillsOpen&&!fileLibraryOpen;
-  const airesultsNav=(label:string,Icon:LucideIcon)=>{
+  // 进入工作台后：「工作台」行右侧是工作台切换，下面挂本工作台的页面；只有当前页面有选中态。页面清单、权限和是否开放都写在 workbenchRegistry。
+  const openedNav=activeSection==='workbench'&&!skillsOpen&&!fileLibraryOpen?openedWorkbenchId:null;
+  const workbenchNav=(opened:WorkbenchId,label:string,Icon:LucideIcon)=>{
     const switchable=workbenches.filter(item=>workbenchStatuses.some(status=>status.id===item.id&&status.mode==='active'));
-    const pages=workbenchPages.airesults.filter(page=>(page.id!=='manage'&&page.id!=='review')||currentUser.is_system_admin||(currentUser.scope_levels.airesults??0)>=3);
-    const elsewhere=newsTotal-sum(pageNews.airesults);
+    const title=workbenches.find(item=>item.id===opened)!.title;
+    const elsewhere=newsTotal-sum(pageNews[opened]);
     return <>
       <div className="air-wbrow">
         <button type="button" className="nav-row" aria-current="true" onClick={()=>{onWorkbenchSwitch(null);onMobileClose();}}><Icon size={18} strokeWidth={1.75} aria-hidden="true"/><span>{label}</span></button>
-        <WorkbenchOptionMenu side="right" label="切换工作台" value="airesults" className="ai-project-menu air-wbswitch"
-          display={<><span className="air-wbswitch__name" title="AI成果共享">AI成果共享</span><span className="air-wbswitch__caret"><ChevronDown size={14} strokeWidth={1.75} aria-hidden="true"/></span><NewsDot count={elsewhere} corner/>{elsewhere>0&&<span className="sr-only">其他工作台有{newsText(elsewhere)}</span>}</>}
+        <WorkbenchOptionMenu side="right" label="切换工作台" value={opened} className="ai-project-menu air-wbswitch"
+          display={<><span className="air-wbswitch__name" title={title}>{title}</span><span className="air-wbswitch__caret"><ChevronDown size={14} strokeWidth={1.75} aria-hidden="true"/></span><NewsDot count={elsewhere} corner/>{elsewhere>0&&<span className="sr-only">其他工作台有{newsText(elsewhere)}</span>}</>}
           header={<div className="air-wbswitch__head">切换工作台</div>}
-          options={[...[...switchable].sort((a,b)=>Number(b.id==='airesults')-Number(a.id==='airesults')).map(item=>{const ItemIcon=item.icon;return {value:item.id as string,label:item.title,description:item.department,icon:<ItemIcon size={16} strokeWidth={1.75}/>};}),
+          options={[...switchable.map(item=>{const ItemIcon=item.icon;return {value:item.id as string,label:item.title,description:item.department,icon:<ItemIcon size={16} strokeWidth={1.75}/>};}),
             {value:'all',label:'全部工作台',icon:<PanelsTopLeft size={16} strokeWidth={1.75}/>}]}
-          onSelect={value=>{if(value!=='airesults'){onWorkbenchSwitch(value==='all'?null:value as WorkbenchId);onMobileClose();}}}/>
+          onSelect={value=>{if(value!==opened){onWorkbenchSwitch(value==='all'?null:value as WorkbenchId);onMobileClose();}}}/>
       </div>
-      <div className="air-subnav-a air-subnav-a--tight" role="group" aria-label="AI成果共享">{pages.map(({id,icon:PageIcon})=><button key={id} type="button" className={'workbench-page-row'+(airesultsPage===id?' is-active':'')} aria-current={airesultsPage===id?'page':undefined} aria-description={newsText(pageNews.airesults?.[id])} onClick={()=>{onAiresultsPageChange(id);onMobileClose();}}><PageIcon size={16} strokeWidth={airesultsPage===id?2:1.75} aria-hidden="true"/><span>{AIRESULTS_PAGE_LABELS[id]}</span><NewsDot count={pageNews.airesults?.[id]}/></button>)}</div>
+      <div className="air-subnav-a air-subnav-a--tight" role="group" aria-label={title}>{visibleWorkbenchPages(opened,currentUser).map(({id,label:pageLabel,icon:PageIcon})=>{const active=workbenchPages[opened]===id;return <button key={id} type="button" className={'workbench-page-row'+(active?' is-active':'')} aria-current={active?'page':undefined} aria-description={newsText(pageNews[opened]?.[id])} onClick={()=>{onWorkbenchPageChange(opened,id as WorkbenchPages[typeof opened]);onMobileClose();}}><PageIcon size={16} strokeWidth={active?2:1.75} aria-hidden="true"/><span>{pageLabel}</span><NewsDot count={pageNews[opened]?.[id]}/></button>;})}</div>
     </>;
   };
 
@@ -277,7 +277,7 @@ export function Sidebar({
         <nav className="primary-nav" aria-label="主要导航">
           {navItems.map(({id,label,icon})=><Fragment key={id}>
             {id==='knowledge'?(enabledModules.knowledge||enabledModules.library)&&navLink('资料库',icon,fileLibraryOpen||!skillsOpen&&activeSection==='knowledge',onLibraryOpen)
-            :id==='workbench'&&airesultsOpen?enabledModules[id]&&airesultsNav(label,icon)
+            :id==='workbench'&&openedNav?enabledModules[id]&&workbenchNav(openedNav,label,icon)
             :enabledModules[id]&&navLink(label,icon,!skillsOpen&&!fileLibraryOpen&&activeSection===id&&id!=='chat',()=>id==='chat'?onNewConversation():selectSection(id),id==='tasks'?taskReminder:id==='workbench'&&newsTotal?{count:newsTotal,detail:newsText(newsTotal)!}:null)}
             {id==='chat'&&(enabledModules.skills||enabledModules.mcp)&&onSkillsOpen&&navLink('插件',Puzzle,Boolean(skillsOpen),onSkillsOpen)}
           </Fragment>)}

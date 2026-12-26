@@ -419,6 +419,7 @@
 .air-hero2__lead > span { height: 20px; white-space: nowrap; }
 .air-flow__days .air-days__axis { height: 18px; min-height: 0; }
 .air-launch__tiles--4 .air-tile__foot { height: 32px; box-sizing: border-box; padding-top: 0; }
+.air-launch__tiles--4 .air-tile__foot > svg { margin-left: auto; }
 .air-tile__cta--full { flex: none; }
 .air-segbar__legend { flex-wrap: nowrap; white-space: nowrap; gap: var(--space-2); }
 
@@ -1024,48 +1025,6 @@
 @media (prefers-reduced-motion: reduce) { .air-trend__callout--ghost { animation: none !important; } }
 /* v57：应用图标换成方案 C——白底细边框＋金杯（奖杯图形不变） */
 /* v58 已撤回：进入具体工作台后只保留当前页面一个选中态，「工作台」恢复普通样式（见 main.tsx） */
-.air-subnav-a { display: grid; gap: var(--space-0_5); margin-bottom: var(--space-1_5); }
-.air-subnav-a .workbench-page-row { padding-left: calc(var(--space-3) + var(--space-5) + var(--space-2_5)); }
-/* v64：A2 改为工作台切换按钮——名称底板＋箭头独立底板；子项收紧、选中块随缩进、展开动效 */
-.air-wbrow { position: relative; }
-.air-wbrow > .nav-row { width: 100%; }
-.air-wbswitch { position: absolute; top: 50%; right: var(--space-1); transform: translateY(-50%); }
-.ai-project-menu.air-wbswitch > summary { display: inline-flex; align-items: center; gap: var(--space-1); width: auto; height: var(--control-sm); border-radius: var(--radius-default); background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface)); transition: background var(--motion-fast) var(--ease-out); }
-.ai-project-menu.air-wbswitch > summary > span:first-child { display: inline-flex; align-items: center; }
-.air-wbswitch__name { max-width: calc(var(--space-8) * 3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-label-sm); font-weight: 500; }
-.air-wbswitch__caret { display: grid; place-items: center; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-sm); background: rgb(var(--c-surface-container-highest)); color: rgb(var(--c-on-surface-variant)); transition: transform var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
-.ai-project-menu.air-wbswitch > summary:hover { background: rgb(var(--c-surface-container-high)); }
-.ai-project-menu.air-wbswitch > summary:hover .air-wbswitch__caret { color: rgb(var(--c-on-surface)); }
-.ai-project-menu.air-wbswitch[open] > summary { background: rgb(var(--c-surface-container-high)); }
-.ai-project-menu.air-wbswitch[open] .air-wbswitch__caret { transform: rotate(180deg); color: rgb(var(--c-on-surface)); }
-.ai-project-menu.air-wbswitch > summary:focus-visible { outline: 2px solid rgb(var(--c-primary)); outline-offset: 1px; }
-.air-wbswitch__head { padding: var(--space-1) var(--space-2) var(--space-1_5); font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
-
-/* 子项：行高 28、选中块从缩进处开始、进入时展开 */
-.air-subnav-a--tight .workbench-page-row { min-height: var(--control-sm); }
-.air-subnav-a--tight > .workbench-page-row { animation: air-enter var(--motion-drawer) var(--ease-drawer) backwards; }
-.air-subnav-a--tight > .workbench-page-row:nth-child(2) { animation-delay: 30ms; }
-.air-subnav-a--tight > .workbench-page-row:nth-child(3) { animation-delay: 60ms; }
-.air-subnav-a--tight > .workbench-page-row:nth-child(4) { animation-delay: 90ms; }
-.air-wbswitch > summary { animation: air-enter var(--motion-drawer) var(--ease-drawer) backwards; }
-@media (prefers-reduced-motion: reduce) { .air-subnav-a--tight > .workbench-page-row, .air-wbswitch > summary { animation: none; } }
-.air-wbswitch .workbench-option-label { display: flex; align-items: center; gap: var(--space-2_5); }
-.air-wbswitch .workbench-option-label > span { display: grid; text-align: left; }
-.air-wbswitch .workbench-option-description { font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
-.air-wbswitch > div > button[data-option="all"] { margin-top: var(--space-1); border-top: 1px solid rgb(var(--c-outline-variant)); border-radius: 0 0 var(--radius-default) var(--radius-default); }
-/* v65：切换按钮的文字离两边再拉开一点 */
-.ai-project-menu.air-wbswitch > summary { padding: 0 var(--space-1) 0 var(--space-2_5); }
-.ai-project-menu.air-wbswitch > summary > span:first-child { gap: var(--space-2); }
-/* v66：子项字号恢复与一级菜单一致；左侧加细竖线连到「工作台」图标，线从上往下画出 */
-.air-subnav-a--tight { position: relative; margin-left: 0; padding-left: calc(var(--space-3) + var(--space-5) + var(--space-2)); }
-.air-subnav-a--tight::before { content: ""; position: absolute; top: 0; bottom: var(--space-1); left: calc(var(--space-3) + var(--space-2)); width: 1px; background: rgb(var(--c-outline-variant)); transform-origin: top; animation: air-line-draw var(--motion-drawer) var(--ease-drawer) backwards; }
-.air-subnav-a--tight .workbench-page-row { font: var(--type-body-md); }
-.air-subnav-a--tight .workbench-page-row.is-active { font-weight: 600; }
-@keyframes air-line-draw { from { transform: scaleY(0); } }
-@media (prefers-reduced-motion: reduce) { .air-subnav-a--tight::before { animation: none; } }
-/* v67：子项行高 28px、行间隔 4px（比一级菜单紧一档） */
-.air-subnav-a--tight { gap: var(--space-1); margin-bottom: 0; }
-.air-subnav-a--tight .workbench-page-row { height: var(--control-sm); padding: var(--space-1) var(--space-3); }
 /* v69：概览开头对比。A：进度卡片左上眉标；B：期次升为页面标题，状态标签垂直居中 */
 .air-hero2__lead--eyebrow { grid-template-rows: 18px 44px 20px; }
 .air-strip__eyebrow { height: 18px; font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); white-space: nowrap; }

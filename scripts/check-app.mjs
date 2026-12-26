@@ -166,7 +166,7 @@ try{
    await page.getByRole('tab',{name:'工作台',exact:true}).click();
    await page.getByRole('switch',{name:'AI成果共享启用',exact:true}).waitFor();
    await page.getByRole('switch',{name:'工作台总开关',exact:true}).click();
-   const all=page.getByRole('alertdialog',{name:'关闭「工作台总开关」？',exact:true});assert.match(await all.textContent(),/AI成果共享会一起停用/);
+   const all=page.getByRole('alertdialog',{name:'关闭「工作台总开关」？',exact:true});assert.match(await all.textContent(),/AI成果共享、团队工作会一起停用/);
    await all.getByRole('button',{name:'取消',exact:true}).click();assert.equal(await pending('workbench'),'active');
  });
  await scenario('settings-color-mode-stays-on-this-device-and-follows-system','',async({page})=>{
