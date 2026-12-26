@@ -11,6 +11,8 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
+from .keys import CacheKey
+
 
 @dataclass
 class _Flight:
@@ -37,6 +39,39 @@ class SingleFlight:
     def inflight_count(self) -> int:
         return len(self._inflight)
 
+    @staticmethod
+    def _validate_cache_key(cache_key: CacheKey) -> None:
+        if not isinstance(cache_key, CacheKey):
+            raise TypeError("SingleFlight key must be a full CacheKey object (never a bare tool/param string)")
+        km = cache_key.key_material
+        for req in ("permission_scope_hash", "canonical_params_hash", "snapshot_version"):
+            if not km.get(req):
+                raise ValueError(f"CacheKey key_material missing {req} for SingleFlight")
+        if km.get("scope_mode") == "turn" and not km.get("turn_id"):
+            raise ValueError("turn-scoped CacheKey missing turn_id for SingleFlight")
+
+    async def do_for_key(
+        self,
+        cache_key: CacheKey,
+        factory: Callable[[], Awaitable[Any]],
+        *,
+        timeout: float | None = None,
+    ) -> Any:
+        """强制以完整 CacheKey.key（已含权限+参数+代际，turn 模式另含 turn_id）为合并键。"""
+        self._validate_cache_key(cache_key)
+        return await self.do(cache_key.key, factory, timeout=timeout)
+
+    async def do_for_key_with_leader(
+        self,
+        cache_key: CacheKey,
+        factory: Callable[[], Awaitable[Any]],
+        *,
+        timeout: float | None = None,
+    ) -> tuple[Any, bool]:
+        """返回 (结果, 是否本组上游发起者)，供网关保证合并组只写一次缓存。"""
+        self._validate_cache_key(cache_key)
+        return await self._do_impl(cache_key.key, factory, timeout=timeout)
+
     async def do(
         self,
         key: str,
@@ -44,8 +79,19 @@ class SingleFlight:
         *,
         timeout: float | None = None,
     ) -> Any:
+        res, _ = await self._do_impl(key, factory, timeout=timeout)
+        return res
+
+    async def _do_impl(
+        self,
+        key: str,
+        factory: Callable[[], Awaitable[Any]],
+        *,
+        timeout: float | None = None,
+    ) -> tuple[Any, bool]:
         async with self._lock:
             fl = self._inflight.get(key)
+            is_creator = fl is None or fl.task.done()
             if fl is None or fl.task.done():
                 task = asyncio.create_task(self._run(key, factory))
                 fl = _Flight(task=task, waiters=0)
@@ -57,8 +103,10 @@ class SingleFlight:
 
         try:
             if timeout is not None:
-                return await asyncio.wait_for(asyncio.shield(fl.task), timeout=timeout)
-            return await asyncio.shield(fl.task)
+                res = await asyncio.wait_for(asyncio.shield(fl.task), timeout=timeout)
+            else:
+                res = await asyncio.shield(fl.task)
+            return res, is_creator
         finally:
             should_cancel = False
             async with self._lock:
@@ -67,7 +115,6 @@ class SingleFlight:
                     fl.waiters -= 1
                     if fl.waiters <= 0 and not fl.task.done() and self.cancel_upstream_when_no_waiters:
                         should_cancel = True
-                        # 取消上游任务，但从表内移除交由回调处理，保证状态一致
                         self._inflight.pop(key, None)
             if should_cancel:
                 fl.task.cancel()

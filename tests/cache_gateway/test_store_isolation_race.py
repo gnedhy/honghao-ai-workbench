@@ -27,6 +27,7 @@ def enabled_config():
 def make_gw(capacity=256, store_cls=CacheStore):
     builder = CacheKeyBuilder(KEY, "kv1")
     clock = GenerationClock()
+    clock.register("crm", 0)
     store = store_cls(capacity=capacity)
     gw = CacheGateway(builder, store, clock, enabled_config())
     return gw, store, clock
@@ -45,9 +46,9 @@ def run_q(gw, sc, params=None, loader=None, **kw):
     args = dict(
         layer="CACHE06", tool_name="crm_query_view",
         params=params or {"view_name": "v_sales", "department_id": "d1"},
-        scope=sc, snapshot_version={"crm_gen": kw.pop("crm_gen", 0)},
+        scope=sc, snapshot_version=kw.pop("snapshot_version", {"crm_gen": gw.clock.current(["crm"])["crm"]}),
         code_contract={"server_build": "b1", "registry_version": "r1"},
-        datasets=["crm"], loader=loader, authorizer=allow_all,
+        datasets=kw.pop("datasets", ["crm"]), loader=loader, authorizer=allow_all,
     )
     args.update(kw)
     return gw.execute(**args)
@@ -187,18 +188,17 @@ def WriteTokenHack(clock, fake_g):
 
 def test_adv5_gateway_inflight_bump_via_execute():
     gw, store, clock = make_gw()
+    for _ in range(5):
+        clock.bump("crm")
     def loader_and_sync():
-        # 第一次 loader 内部发生同步 bump（同 generation 参数但 dataset generation 变了）
         clock.bump("crm")
         return {"data": ["computed_at_5"], "error": None}
     r1 = run_q(gw, scope(), loader=loader_and_sync, snapshot_version={"crm_gen": 5})
-    # loader 里 bump 只 bump dataset clock 一次（开始时 dataset=0 -> bump 到 1），token 在 loader 前捕获
     assert r1.cache_status == "miss_stale_dropped"
     assert store.stats.stale_write_dropped == 1
-    # 下一次请求按新 generation 写入成功
-    r2 = run_q(gw, scope(), loader=lambda: {"data": ["new"], "error": None}, snapshot_version={"crm_gen": 5})
+    r2 = run_q(gw, scope(), loader=lambda: {"data": ["new"], "error": None})
     assert r2.cache_status == "miss_filled"
-    r3 = run_q(gw, scope(), loader=lambda: {"data": ["should_not_run"], "error": None}, snapshot_version={"crm_gen": 5})
+    r3 = run_q(gw, scope(), loader=lambda: {"data": ["should_not_run"], "error": None})
     assert r3.cache_status == "hit" and r3.value["data"] == ["new"]
 
 
@@ -214,10 +214,12 @@ def test_adv6_wiki_sha_change_invalidates_old_version():
     kw = dict(layer="CACHE02", tool_name="crm_read_topic", params={"topic": "产品分析"},
               cross_subject=True)
     from api.cache_gateway.keys import PermissionScopeFingerprint
-    s1 = PermissionScopeFingerprint(role="staff", principal_id="u1", share_mode="role_domain")
-    s2 = PermissionScopeFingerprint(role="staff", principal_id="u2", share_mode="role_domain")
+    from dataclasses import replace
+    s1 = replace(scope(principal="u1"), share_mode="role_domain")
+    s2 = replace(scope(principal="u2"), share_mode="role_domain")
     def run_w(sha, sc):
-        return gw.execute(**kw, scope=sc, snapshot_version={"wiki_ns": sha[:8]},
+        return gw.execute(**kw, scope=sc,
+                          snapshot_version={"crm_gen": gw.clock.current(["crm"])["crm"], "wiki_ns": sha[:8]},
                           code_contract={"topic_file_sha": sha}, datasets=["crm"],
                           loader=read_topic_v(sha), authorizer=allow_all)
     assert run_w("sha_v1", s1).value["content"] == "content-sha_v1"
@@ -273,11 +275,13 @@ def test_cache_fault_fail_open_and_authorizer_fail_closed():
 def test_lru_eviction_and_ttl_expiry_with_event_time():
     store = CacheStore(capacity=2)
     clock = GenerationClock()
+    clock.register("crm", 0)
     builder = CacheKeyBuilder(KEY, "kv1")
     keys = []
     for i in range(3):
         keys.append(builder.build(layer="CACHE03", tool_name="crm_query_view", params={"page": i},
-                                  scope=scope(), snapshot_version={"g": 0}, code_contract={"server_build": "b"}))
+                                  scope=scope(), snapshot_version={"g": 0}, code_contract={"server_build": "b"},
+                                  turn_id=f"turn-{i}"))
     for k in keys[:2]:
         store.put_if_fresh(clock.token(["crm"]), k, {"v": k.key}, 10.0, clock=clock, now=100.0)
     # 触碰 key0 使其成为最新，然后插入 key2 挤掉 key1

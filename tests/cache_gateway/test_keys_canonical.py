@@ -73,10 +73,13 @@ def test_bool_limit_not_equal_int_limit():
 
 
 def test_date_and_datetime_beijing_normalization():
-    assert canonicalize_params({"date_from": "2026/12/25"}) == canonicalize_params({"date_from": "2026-12-25"})
-    # 2026-12-24 16:30 UTC = 北京 2026-12-25 00:30，必须归一到北京业务日 12-25
-    assert canonicalize_params({"date_from": "2026-12-24T16:30:00Z"})["date_from"] == "2026-12-25"
-    assert canonicalize_params({"date_from": "2026/2/30"})["date_from"] == "2026/2/30"  # 非法日期不篡改原值，交由上游校验
+    # P1-1 整改：上游 is_iso_date 只接受严格 YYYY-MM-DD，斜杠/ISO 时间戳/尾空格绝不与合法日期合并
+    canonical = canonicalize_params({"date_from": "2026-12-25"})
+    assert canonical["date_from"] == "2026-12-25"
+    assert canonicalize_params({"date_from": "2026/12/25"}) != canonical
+    assert canonicalize_params({"date_from": "2026-12-24T16:30:00Z"}) != canonical
+    assert canonicalize_params({"date_from": "2026-12-25 "}) != canonical
+    assert canonicalize_params({"date_from": "2026-02-30"}) != canonicalize_params({"date_from": "2026-02-28"})
 
 
 def test_enum_normalized_but_free_text_case_preserved():
@@ -184,6 +187,6 @@ def test_canonical_params_hash_domain_separated_by_layer():
     common = dict(tool_name="crm_read_topic", params={"topic": "销售业绩"}, scope=make_scope(principal_id="u1"),
                   snapshot_version={"g": 1}, code_contract={"server_build": "s", "registry_version": "r",
                                                            "topic_file_sha": "sha", "policy_hash": "p"})
-    k1 = b.build(layer="CACHE03", **common)
+    k1 = b.build(layer="CACHE03", turn_id="turn-1", **common)
     k2 = b.build(layer="CACHE02", **common)
     assert k1.factors["canonical_params_hash"] != k2.factors["canonical_params_hash"]

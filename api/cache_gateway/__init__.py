@@ -4,8 +4,11 @@ from .keys import (
     CacheKey,
     CacheKeyBuilder,
     PermissionScopeFingerprint,
+    ServerAuthContext,
     canonicalize_params,
     canonical_json,
+    defaults_from_input_schema,
+    is_strict_iso_date,
 )
 from .policy import (
     CacheConfig,
@@ -28,8 +31,11 @@ __all__ = [
     "CacheKey",
     "CacheKeyBuilder",
     "PermissionScopeFingerprint",
+    "ServerAuthContext",
     "canonicalize_params",
     "canonical_json",
+    "defaults_from_input_schema",
+    "is_strict_iso_date",
     "CacheConfig",
     "LayerPolicy",
     "CacheabilityDecision",

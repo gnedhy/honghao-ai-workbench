@@ -85,7 +85,8 @@ def extract_safe_param_fields(params: dict, redactor: Redactor) -> tuple[str, di
             safe[k] = v
         elif k in ("month", "period") and isinstance(v, str) and (MONTH_RE.fullmatch(v) or DATE_RE.fullmatch(v)):
             safe[k] = v
-        elif k in ("include_subdepartments", "item_exact", "summary") and type(v) is bool:
+        elif k in ("include_subdepartments", "summary") and type(v) is bool:
+            # item_exact 上游签名为 str（mes_server.py:1018），非 bool；且属品项编码不落 safe 明文
             safe[k] = v
         elif k.endswith("_hmac") and isinstance(v, str) and re.fullmatch(r"kv[A-Za-z0-9._-]*:[a-z0-9_]+:[0-9a-f]{8,64}", v):
             safe[k] = v

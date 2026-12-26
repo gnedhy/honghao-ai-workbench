@@ -43,6 +43,29 @@ CRM_ORG_ENTITIES = {'user', 'department', 'teamMember'}
 CACHE_LOOKUP_OVERHEAD_S = 0.005  # 命中一次缓存的估算开销 5ms（墙钟模型替代原执行区间）
 
 
+def _unit_rate(num: float, den: float) -> float | None:
+    if not den:
+        return None
+    ratio = num / den
+    assert 0.0 <= ratio <= 1.0, f"hit rate out of [0,1]: {num}/{den}={ratio}"
+    return round(ratio, 6)
+
+
+def assert_unit_interval_rates(obj: Any, path: str = "root") -> None:
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            kp = f"{path}.{k}"
+            if "hit_rate" in str(k):
+                vals = v if isinstance(v, list) else [v]
+                for x in vals:
+                    if x is not None:
+                        assert isinstance(x, (int, float)) and not isinstance(x, bool) and 0.0 <= x <= 1.0, (kp, x)
+            assert_unit_interval_rates(v, kp)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            assert_unit_interval_rates(v, f"{path}[{i}]")
+
+
 def r4(x: float | None, nd: int = 4) -> float | None:
     return None if x is None else round(float(x), nd)
 
@@ -453,7 +476,7 @@ def run_online_replay(
     events.sort(key=lambda x: (x[0], x[1], x[2]))
 
     in_flight: dict[int, tuple[int, Any]] = {}
-    reqs = cand_cacheable = hits = 0
+    reqs = cand_cacheable = hits = hits_in_subset = 0
     avoided_calls = avoided_ms = avoided_wall_s = 0.0
     stale_cross_gen_hits = cross_subject_hits = hits_changed_data_version = 0
     stale_write_dropped = uncacheable_not_written = writes = 0
@@ -481,13 +504,16 @@ def run_online_replay(
         if kind == "start":
             k = key_fn(it, gen_now if gen_bound else 0)
             ent = cache.get(k, t)
+            cur_cacheable = cacheable_fn(it)
             if in_win:
                 reqs += 1
-                if cacheable_fn(it):
+                if cur_cacheable:
                     cand_cacheable += 1
             if ent is not None:
                 if in_win:
                     hits += 1
+                    if cur_cacheable:
+                        hits_in_subset += 1
                     hit_indices_set.add(oid)
                     # 反事实节省按「本次命中请求自身在 S0 的真实上游执行次数/服务端耗时」计，
                     # 避免把写入者（尤其进程冷启动慢请求）的耗时反复乘到后续所有命中上。
@@ -530,8 +556,10 @@ def run_online_replay(
         "candidate_requests": reqs,
         "candidate_cacheable_success": cand_cacheable,
         "hits": hits,
-        "hit_rate_on_candidates": r4(hits / reqs, 6) if reqs else None,
-        "hit_rate_on_cacheable_success_subset": r4(hits / cand_cacheable, 6) if cand_cacheable else None,
+        "hit_rate_on_candidates": _unit_rate(hits, reqs),
+        "hit_rate_on_cacheable_success_subset": _unit_rate(hits_in_subset, cand_cacheable),
+        "hits_in_cacheable_subset": hits_in_subset,
+        "hits_on_non_cacheable_requests": hits - hits_in_subset,
         "avoided_upstream_tool_executions": r4(avoided_calls, 2),
         "avoided_server_exec_ms_sum": r4(avoided_ms, 2),
         "avoided_server_exec_s_sum": r4(avoided_ms / 1000.0, 4),
@@ -559,9 +587,11 @@ def summarize_standalone(
         "candidate_requests": req,
         "candidate_cacheable_success_subset": res["candidate_cacheable_success"],
         "hits": hits,
-        "hit_rate_on_candidates": r4(hits / req, 6) if req else None,
-        "hit_rate_on_cacheable_success_subset": r4(hits / res["candidate_cacheable_success"], 6) if res["candidate_cacheable_success"] else None,
-        "hits_share_of_scope_requests": r4(hits / scope_request_count, 6) if scope_request_count else None,
+        "hit_rate_on_candidates": _unit_rate(hits, req),
+        "hit_rate_on_cacheable_success_subset": _unit_rate(res["hits_in_cacheable_subset"], res["candidate_cacheable_success"]),
+        "hits_in_cacheable_subset": res["hits_in_cacheable_subset"],
+        "hits_on_non_cacheable_requests": res["hits_on_non_cacheable_requests"],
+        "hits_share_of_scope_requests": _unit_rate(hits, scope_request_count),
         "scope_denom_label": denom_label,
         "avoided_upstream_tool_executions": res["avoided_upstream_tool_executions"],
         "avoided_server_exec_ms_sum_hit_durations": res["avoided_server_exec_ms_sum"],
@@ -647,6 +677,9 @@ def simulate_plane_m(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
                 ok_ms, all_ms,
                 f"{placement} 部署、TTL={ttl}s；1 次命中少执行 1 次 MCP tools/list handler（减少服务端过滤/序列化 CPU，网络 RPC 是否省掉取决于部署位置）；响应仅审计 biz_ok 写入（process_local 在进程重启清空）",
                 extra={"avoided_tools_list_handler_executions": res["hits"],
+                       "hits_by_traffic_class": dict(Counter(tl_items[i]["raw"].get("traffic") for i in res["_hit_indices"])),
+                       "candidate_requests_by_traffic_class": dict(Counter(
+                           it["raw"].get("traffic") for it in tl_items if w_start <= it["t0"] < w_end)),
                        "avoided_upstream_tools_call_executions": 0,
                        "avoided_tools_list_ms_sum": res["avoided_server_exec_ms_sum"],
                        "avoided_tools_list_s_sum": res["avoided_server_exec_s_sum"]},
@@ -1013,8 +1046,8 @@ def _wall_clock_metrics(data: dict, items: Sequence[Mapping[str, Any]], hit_indi
         "wall_clock_saving_range_pct_of_e2e": [r4(wall_saved_nonoverlap / e2e_sum * 100, 4),
                                              r4(serial_saved_sum / e2e_sum * 100, 4)] if e2e_sum else None,
         "method_note": (
-            f"下沿=区间并集非重叠模型：measure(union(bq)\\union(fg_model)) 命中前后差值（仅统计不与模型 HTTP 重叠的纯查询区间缩减，假设下游模型调用随之前移）；"
-            f"上沿=同 run 内串行 bq 墙钟总和缩减（每次命中 bq 仅保留 {int(CACHE_LOOKUP_OVERHEAD_S*1000)}ms 缓存查找开销）。"
+            f"下沿=原地压缩近似：将被命中 bq 区间原地压缩为最多 {int(CACHE_LOOKUP_OVERHEAD_S*1000)}ms 后计算 measure(union(bq)\\union(fg_model)) 前后差值并截断非负，未做完整时间轴前移重排；"
+            f"上沿=同 run 内串行 bq 墙钟总和缩减（每次命中 bq 仅保留 {int(CACHE_LOOKUP_OVERHEAD_S*1000)}ms 本地缓存查找开销，未计跨机 Redis RTT）。"
             "假设模型轮数不变、缓存命中不改变 token 量；缓存不节省模型思考与生成大头。"
         ),
     }
@@ -1131,8 +1164,8 @@ def _fmt_wb_pipeline(res: dict, items: Sequence[Mapping[str, Any]], data: dict, 
         "avoided_tools_list_rpc_on_tools_resource_hits": res["avoided_tools_list_rpc_on_tools_resource_hits"],
         "baseline_external_bq_upstream_tools_call_total": all_ext_tc_base,
         "baseline_external_bq_upstream_server_ms_total": r4(all_ext_ms_base, 2),
-        "share_of_external_bq_upstream_tools_call_saved": r4(res["avoided_upstream_tools_call_executions"] / all_ext_tc_base, 6) if all_ext_tc_base else None,
-        "share_of_external_bq_upstream_server_time_saved": r4(res["avoided_upstream_server_ms_sum"] / all_ext_ms_base, 6) if all_ext_ms_base else None,
+        "share_of_external_bq_upstream_tools_call_saved": _unit_rate(res["avoided_upstream_tools_call_executions"], all_ext_tc_base),
+        "share_of_external_bq_upstream_server_time_saved": _unit_rate(res["avoided_upstream_server_ms_sum"], all_ext_ms_base),
         "wall_clock_model": wc,
         "avoided_upstream_tools_calls_by_day_bj": dict(Counter({
             dstr: sum(items[i]["b"]["up_tc_total"] for i in hit_idx
@@ -1148,16 +1181,20 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
     ext_items = [it for it in w_items if it["b"]["scope"] in ("crm", "mes")]
     runs_map = {r["id"]: r for r in data["wb"]["task_runs"]}
 
-    # 会话桶（近似无 trace_id 对照）：按 scope 维度对全部 bq 以 >120s 空闲切 session
+    # 会话桶（近似无 trace_id 对照）：原模型按 scope 全局切桶（不按用户，会跨主体合并）；
+    # 另给一个按 (subj, scope) 切桶并带 subj 入键的对照，量化「按用户切桶但缺精确轮次」的剩余偏差。
     sess_bucket_of = {}
-    cur_sess: dict[str, int] = {}
-    last_t: dict[str, float] = {}
+    subj_sess_bucket_of = {}
+    cur_sess: dict[Any, int] = {}
+    last_t: dict[Any, float] = {}
     for it in sorted(items, key=lambda x: (x["t0"], x["b_id"])):
         srv = it["b"]["scope"]
-        if srv not in cur_sess or (it["t0"] - last_t[srv]) > 120:
-            cur_sess[srv] = cur_sess.get(srv, -1) + 1
-        sess_bucket_of[it["b_id"]] = cur_sess[srv]
-        last_t[srv] = max(it["t_done"], last_t.get(srv, 0.0))
+        for prefix, group_key, out_map in (("s", srv, sess_bucket_of), ("u", (it["subj"], srv), subj_sess_bucket_of)):
+            gk = (prefix, group_key)
+            if gk not in cur_sess or (it["t0"] - last_t[gk]) > 120:
+                cur_sess[gk] = cur_sess.get(gk, -1) + 1
+            out_map[it["b_id"]] = cur_sess[gk]
+            last_t[gk] = max(it["t_done"], last_t.get(gk, 0.0))
 
     # 独立单层模拟函数（同一 _run_bq_pipeline 引擎只放一层 -> 与管线语义 100% 一致）
     def run_single(spec: LayerSpec) -> dict:
@@ -1179,15 +1216,18 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
         hit_wall_s = sum(max(0.0, it["t_done"] - it["t0"]) for it in sub_items)
         pool_wall_s = sum(max(0.0, it["t_done"] - it["t0"]) for it in target_w if bq_cacheable(it["b"]))
         all_wall_s = sum(max(0.0, it["t_done"] - it["t0"]) for it in target_w)
+        hits_in_subset = sum(1 for it in sub_items if bq_cacheable(it["b"]))
         d = {
             "requests_of_target_resource_in_window": cand_n,
             "candidate_requests": cand_n,
             "candidate_cacheable_success_subset": cand_cacheable,
             "hits": hits,
-            "hit_rate_on_candidates": r4(hits / cand_n, 6) if cand_n else None,
-            "hit_rate_on_cacheable_success_subset": r4(hits / cand_cacheable, 6) if cand_cacheable else None,
-            "hits_share_of_all_workbench_bq": r4(hits / len(w_items), 6) if w_items else None,
-            "hits_share_of_external_bq": r4(hits / len(ext_items), 6) if ext_items else None,
+            "hit_rate_on_candidates": _unit_rate(hits, cand_n),
+            "hit_rate_on_cacheable_success_subset": _unit_rate(hits_in_subset, cand_cacheable),
+            "hits_in_cacheable_subset": hits_in_subset,
+            "hits_on_non_cacheable_requests": hits - hits_in_subset,
+            "hits_share_of_all_workbench_bq": _unit_rate(hits, len(w_items)),
+            "hits_share_of_external_bq": _unit_rate(hits, len(ext_items)),
             "avoided_upstream_tool_executions": avoided_tc,
             "avoided_upstream_server_ms_sum_hit_durations": r4(avoided_ms, 2),
             "avoided_upstream_server_s_sum_hit_durations": r4(avoided_ms / 1000.0, 4),
@@ -1203,6 +1243,18 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
             "target_pool_partial_count": sum(1 for it in target_w if it["b"]["coverage_status"] == "partial"),
             "stale_inflight_writes_dropped": res["stale_inflight_writes_dropped_by_layer"].get(spec.code, 0),
         }
+        if spec.code == "CACHE03" and spec.ttl == 30.0 and spec.gen_bound and sub_items:
+            hit_days = sorted({datetime.fromtimestamp(it["t0"], BJ).strftime("%Y-%m-%d") for it in sub_items})
+            non_as = [it for it in sub_items if it["b"]["resource"] != "ask_scene"]
+            d["concentration_evidence"] = {
+                "hit_distinct_subjects": len({it["subj"] for it in sub_items}),
+                "hit_distinct_runs": len({it["b"]["run_id"] for it in sub_items}),
+                "hit_distinct_days_bj": len(hit_days),
+                "hit_days_bj": hit_days,
+                "hits_excluding_ask_scene": len(non_as),
+                "avoided_upstream_tc_excluding_ask_scene": sum(it["b"]["up_tc_total"] for it in non_as),
+                "avoided_upstream_server_s_excluding_ask_scene": r4(math.fsum(it["b"]["up_tc_ms_total"] for it in non_as) / 1000.0, 4),
+            }
         # 直接从独立引擎补跨 generation 统计与 data_version 变化统计（用 run_online_replay 复核一次完全等价）
         chk = run_online_replay(
             [it for it in items if spec.target_fn(it)],
@@ -1239,6 +1291,18 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
         lambda it, g: ("C03", ("sess120", sess_bucket_of[it["b"]["id"]]), it["b"]["scope"], it["b"]["resource"], it["b"]["params_digest"], g),
         60.0, sync_model["all_data_gen_global"], True,
     ))
+    c03["approx_session120s_bucket_with_exact_params_ttl60"]["note"] = (
+        "120s 桶按 scope（crm/mes）全局切分且键中不含 subj：会把时间相近的不同用户合并进同一桶，"
+        "cross_subject_hits_count 字段为实测跨主体命中次数，严禁解释为纯同会话跨轮复用。"
+    )
+    c03["approx_subj_idle120s_bucket_with_exact_params_ttl60"] = run_single(LayerSpec(
+        "CACHE03", lambda it: True,
+        lambda it, g: ("C03sub", ("usess120", it["subj"], subj_sess_bucket_of[it["b"]["id"]]), it["b"]["scope"], it["b"]["resource"], it["b"]["params_digest"], g),
+        60.0, sync_model["all_data_gen_global"], True,
+    ))
+    c03["approx_subj_idle120s_bucket_with_exact_params_ttl60"]["note"] = (
+        "改进近似：120s 空闲桶改按 (subj, scope) 切分且键含 subj（cross_subject_hits 必为 0），仍非精确 turn_id。"
+    )
     # 审计极端近似：同 caller（工作台 admin 全同）且忽略参数
     c03["approx_all_admin_ignoring_params_ttl60_upper"] = run_single(LayerSpec(
         "CACHE03", lambda it: True,
@@ -1397,13 +1461,23 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
 
     # 工作台 bq 基线覆盖率与 partial 统计、CACHE03 会话近似偏差汇总
     true_turn_hits = c03["turn_exact_ttl60_gen_bound"]["hits"]
-    approx_sess_hits = c03["approx_session120s_bucket_with_exact_params_ttl60"]["hits"]
+    approx_sess_d = c03["approx_session120s_bucket_with_exact_params_ttl60"]
+    if w_start == W7_START:
+        assert approx_sess_d["cross_subject_hits_count"] == 2, approx_sess_d["cross_subject_hits_count"]
+    subj_sess_d = c03["approx_subj_idle120s_bucket_with_exact_params_ttl60"]
+    assert subj_sess_d["cross_subject_hits_count"] == 0
+    approx_sess_hits = approx_sess_d["hits"]
     approx_ignore_params_hits = c03["approx_all_admin_ignoring_params_ttl60_upper"]["hits"]
     trace_bias = {
         "exact_turn_hmac_ttl60_hits": true_turn_hits,
         "session120s_bucket_approx_hits_same_params": approx_sess_hits,
         "overestimate_ratio_session120s_vs_true_turn": r4(approx_sess_hits / true_turn_hits, 4) if true_turn_hits else None,
         "extra_false_reuse_from_missing_trace_id": approx_sess_hits - true_turn_hits,
+        "session120s_cross_subject_hits": approx_sess_d["cross_subject_hits_count"],
+        "session120s_hits_with_different_data_version": approx_sess_d["hits_with_different_data_version"],
+        "subj_idle120s_bucket_hits": subj_sess_d["hits"],
+        "subj_idle120s_bucket_cross_subject_hits": subj_sess_d["cross_subject_hits_count"],
+        "subj_idle120s_bucket_hits_with_different_data_version": subj_sess_d["hits_with_different_data_version"],
         "ignoring_params_caller_level_hits": approx_ignore_params_hits,
         "note": "所有工作台 bq 共享上游 admin token；若审计无 trace_id 而按 120s 空闲会话桶归并，会把不同用户提问轮合并到同一作用域，产生跨轮错误复用（高估命中且破坏隔离）。精确 turn_hmac 来自 task_runs.turn_id（275/275 run 均有且唯一）。",
     }
@@ -1617,6 +1691,7 @@ def run_all(input_dir: str | Path) -> dict[str, Any]:
     pm_excl = simulate_plane_m(data, sm_sync, ns, W7_START, W7_END, traffic_scope="excl_test")
     pm_strict = simulate_plane_m(data, sm_sync, ns, W7_START, W7_END, traffic_scope="excl_test_and_script")
     pm_all = simulate_plane_m(data, sm_sync, ns, W7_START, W7_END, traffic_scope="all")
+    pm_wb_only = simulate_plane_m(data, sm_sync, ns, W7_START, W7_END, traffic_scope="workbench")
     wm_w7 = simulate_plane_w(data, sm_sync, ns, W7_START, W7_END)
 
     # W2（12-25 ~ 12-27 完整两天）对照窗口
@@ -1650,6 +1725,10 @@ def run_all(input_dir: str | Path) -> dict[str, Any]:
                 "CACHE04_mes_item_ttl600_upper": pm_strict["CACHE04_resolve"]["mes_resolve_item_upper_bound_role_gen_ttl600"],
                 "CACHE06_direct_gen_ttl300_upper": pm_strict["CACHE06_ask_metric_direct_upper"]["gen_bound_upper_bound_ttl300"],
             },
+            "workbench_only_isolated_replay": {
+                "denominators": pm_wb_only["denominators"],
+                "CACHE01_process_local_ttl300": pm_wb_only["CACHE01_tools_list"]["process_local_ttl300"],
+            },
             "all_traffic_sensitivity_subset": {
                 "denominators": pm_all["denominators"],
                 "CACHE01_process_local_ttl300": pm_all["CACHE01_tools_list"]["process_local_ttl300"],
@@ -1674,7 +1753,9 @@ def run_all(input_dir: str | Path) -> dict[str, Any]:
         },
         "headline": headline,
     }
-    return _strip_private(out)
+    stripped = _strip_private(out)
+    assert_unit_interval_rates(stripped)
+    return stripped
 
 
 def main(argv: list[str] | None = None) -> int:

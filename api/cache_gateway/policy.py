@@ -13,6 +13,8 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
+from .keys import normalize_scope_mode
+
 
 @dataclass(frozen=True)
 class LayerPolicy:
@@ -21,26 +23,30 @@ class LayerPolicy:
     ttl_seconds: float = 0.0
     ttl_hard_cap_seconds: float = 0.0
     cross_subject_default: bool = False
-    scope_mode: str = "subject"  # subject | role_domain | turn
+    scope_mode: str = "principal"  # turn | principal | public_shared（兼容别名 subject | role_domain）
     cache_truncated: bool = False
+    require_snapshot_bound: bool = True
 
     def effective_ttl(self) -> float:
         return max(0.0, min(float(self.ttl_seconds), float(self.ttl_hard_cap_seconds)))
 
+    def normalized_scope_mode(self) -> str:
+        return normalize_scope_mode(self.scope_mode)
+
 
 _DEFAULT_POLICIES: dict[str, LayerPolicy] = {
-    # CACHE01 tools/list：按角色工具集合 + allowlist/policy hash + server_build；跨主体仅限同角色 scope。
-    "CACHE01": LayerPolicy("CACHE01", False, 300.0, 900.0, True, "role_domain"),
-    # CACHE02 read_topic：键已含 topic_file_sha（文件变更即换 key），TTL 仅作兜底回收。
-    "CACHE02": LayerPolicy("CACHE02", False, 3600.0, 86400.0, True, "role_domain"),
-    # CACHE03 单轮相同请求去重：turn 作用域内复用 + single-flight 在途合并；TTL 硬顶 60s。
+    # CACHE01 tools/list：public_shared 仅限白名单目录类；键保留角色+allowed_tools+row_scope+field_policy_hash 等。
+    "CACHE01": LayerPolicy("CACHE01", False, 300.0, 900.0, True, "public_shared"),
+    # CACHE02 read_topic：键含 topic_file_sha，public_shared 白名单内按角色域隔离。
+    "CACHE02": LayerPolicy("CACHE02", False, 3600.0, 86400.0, True, "public_shared"),
+    # CACHE03 单轮相同请求去重：turn_id 必填并进 key_material，跨轮绝不共享。
     "CACHE03": LayerPolicy("CACHE03", False, 30.0, 60.0, False, "turn"),
-    # CACHE04 产品身份映射：跨轮短 TTL，含映射/同步 generation 与 customer 上下文；按主体隔离。
-    "CACHE04": LayerPolicy("CACHE04", False, 600.0, 1800.0, False, "subject"),
-    # CACHE05 部门/组织映射：含组织同步 generation；按主体（或显式共享权限域）隔离。
-    "CACHE05": LayerPolicy("CACHE05", False, 600.0, 1800.0, False, "subject"),
-    # CACHE06 高频指标结果：默认关闭 enabled=False；硬顶 300s 且强制 dataset_generation 绑定。
-    "CACHE06": LayerPolicy("CACHE06", False, 60.0, 300.0, False, "subject"),
+    # CACHE04 产品身份映射：principal 含 principal_id，允许同主体跨轮短 TTL 复用。
+    "CACHE04": LayerPolicy("CACHE04", False, 600.0, 1800.0, False, "principal"),
+    # CACHE05 部门/组织映射：principal 主体隔离 + 组织同步 generation。
+    "CACHE05": LayerPolicy("CACHE05", False, 600.0, 1800.0, False, "principal"),
+    # CACHE06 高频指标结果：默认关闭 enabled=False；硬顶 300s 且强制非空 dataset generation 绑定。
+    "CACHE06": LayerPolicy("CACHE06", False, 60.0, 300.0, False, "principal"),
 }
 
 
@@ -140,55 +146,66 @@ def inspect_response(
     truncated = False
 
     if isinstance(payload, Mapping):
-        if "ok" in payload and isinstance(payload.get("ok"), bool):
-            env_ok = bool(payload["ok"])
-        err = payload.get("error")
-        if isinstance(err, Mapping):
-            if err.get("code"):
-                err_code = str(err["code"])
+        # 有限层级递归检查顶层、data、untrusted_business_data、untrusted_business_data.data（不无限递归防 DoS）
+        queue: list[tuple[Any, int]] = [(payload, 0)]
+        seen_ids: set[int] = set()
+        while queue:
+            node, depth = queue.pop(0)
+            if not isinstance(node, Mapping) or id(node) in seen_ids:
+                continue
+            seen_ids.add(id(node))
+
+            if node.get("ok") is False:
+                env_ok = False
+            if "ok" in node and isinstance(node.get("ok"), bool) and depth == 0:
+                env_ok = bool(node["ok"])
+            err = node.get("error")
+            if isinstance(err, Mapping):
+                if err.get("code"):
+                    err_code = str(err["code"])
+                elif err:
+                    err_code = "ENVELOPE_ERROR"
             elif err:
                 err_code = "ENVELOPE_ERROR"
-        elif err:
-            err_code = "ENVELOPE_ERROR"
-        if payload.get("error_code"):
-            err_code = str(payload["error_code"])
-        if err_code is None and payload.get("code") in DENY_ERROR_CODES:
-            err_code = str(payload.get("code"))
+            if node.get("error_code"):
+                err_code = str(node["error_code"])
+            if depth == 0 or (isinstance(payload.get("untrusted_business_data"), Mapping) and node is payload["untrusted_business_data"]):
+                if err_code is None and node.get("code") in DENY_ERROR_CODES:
+                    err_code = str(node.get("code"))
 
-        cov = payload.get("coverage")
-        if isinstance(cov, Mapping) and cov.get("status") is not None:
-            cov_status = str(cov["status"])
+            cov = node.get("coverage")
+            if isinstance(cov, Mapping) and cov.get("status") is not None:
+                st = str(cov["status"]).lower()
+                cov_status = st
+                if st == "partial":
+                    partial = True
+                if st == "unverified":
+                    unverified = True
 
-        if payload.get("partial") is True or payload.get("is_partial") is True:
-            partial = True
-        if payload.get("truncated") is True:
-            truncated = True
-
-        # 工作台包装层：untrusted_business_data.{coverage, data}
-        ubd = payload.get("untrusted_business_data")
-        if isinstance(ubd, Mapping):
-            ucov = ubd.get("coverage")
-            if isinstance(ucov, Mapping) and ucov.get("status") is not None:
-                cov_status = str(ucov["status"])
-            if ubd.get("partial") is True:
+            # partial / truncated / unverified 采用真值判断，拦截 partial=1、partial="true" 等非布尔形态
+            if node.get("partial") or node.get("is_partial"):
                 partial = True
-            cons = ubd.get("consistency") or payload.get("consistency")
-            if isinstance(cons, Mapping) and cons.get("status") == "unverified":
+            if node.get("truncated"):
+                truncated = True
+            if node.get("unverified"):
                 unverified = True
-            inner_data = ubd.get("data")
-            if isinstance(inner_data, Mapping) and inner_data.get("status") == "partial":
-                partial = True
+            st_node = node.get("status")
+            if isinstance(st_node, str):
+                st_low = st_node.lower()
+                if st_low == "partial":
+                    partial = True
+                if st_low == "unverified":
+                    unverified = True
+            for cons_key in ("consistency", "guard"):
+                cons = node.get(cons_key)
+                if isinstance(cons, Mapping) and str(cons.get("status", "")).lower() in ("unverified", "conflict"):
+                    unverified = True
 
-        data_v = payload.get("data")
-        if isinstance(data_v, Mapping) and data_v.get("status") == "partial":
-            partial = True
-        cons_top = payload.get("consistency")
-        if isinstance(cons_top, Mapping) and cons_top.get("status") == "unverified":
-            unverified = True
-        if cov_status == "partial":
-            partial = True
-        if cov_status == "unverified":
-            unverified = True
+            if depth < 2:
+                for child_key in ("data", "untrusted_business_data"):
+                    child = node.get(child_key)
+                    if isinstance(child, Mapping):
+                        queue.append((child, depth + 1))
 
     return ResponseFacts(
         parsed_ok=True,
@@ -238,8 +255,10 @@ def check_cacheability(
         return CacheabilityDecision(False, "truncated")
     if tool_name in NO_CACHE_TOOLS:
         return CacheabilityDecision(False, "time_sensitive_or_session_tool_blacklist")
-    if layer == "CACHE06" and not snapshot_bound:
-        return CacheabilityDecision(False, "cache06_requires_snapshot_binding")
+    if not snapshot_bound and (layer == "CACHE06" or lp.require_snapshot_bound):
+        return CacheabilityDecision(
+            False, "cache06_requires_snapshot_binding" if layer == "CACHE06" else "snapshot_binding_required"
+        )
     return CacheabilityDecision(True, "ok")
 
 
