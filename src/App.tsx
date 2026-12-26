@@ -85,6 +85,9 @@ const airesultsLanding = airesultsGo === "ai-results-submit";
 const airesultsPages: Partial<Record<string, AiresultsPage>> = { "ai-results-submit": "submit", "ai-results-cases": "cases", "ai-results-awards": "overview", "ai-results-review": "review" };
 const airesultsTarget = airesultsPages[airesultsGo ?? ""];
 const airesultsEntry = Boolean(airesultsTarget);
+// 团队工作的通知卡片（?go=team-work&task=…）：落在工作安排，任务由工作台自己打开。
+const workEntry = airesultsGo === "team-work";
+const entryWorkbench: WorkbenchId | null = airesultsEntry ? "airesults" : workEntry ? "workmanagement" : null;
 // 送审卡片（?go=ai-results-final&period=2026-12）：审核人只看这一页，不进系统其他地方。
 const finalPeriod = airesultsGo === "ai-results-final" ? airesultsQuery.get("period") ?? "" : null;
 // 核实卡片（?go=ai-results-check&id=…）：收到的同事只看这一页，填完就走。
@@ -116,7 +119,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   }
   const {view:assistant,move:setAssistant,host:assistantHost,launcher:assistantLauncher}=useAssistantWindow();
   const resumeAssistant=useRef<AssistantView>('floating');
-  const [selectedSection, setSection] = useState<Section | null>(airesultsEntry ? "workbench" : null);
+  const [selectedSection, setSection] = useState<Section | null>(entryWorkbench ? "workbench" : null);
   const section = selectedSection ?? (enabledModules.chat ? "chat" : "workbench");
   const [fileLibraryOpen,setFileLibraryOpen]=useState(false);
   const [libraryView,setLibraryView]=useState<LibraryView>("original");
@@ -170,9 +173,9 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
   const [workbenchStatuses, setWorkbenchStatuses] = useState<WorkbenchStatus[]>([]);
   const [workbenchRegistryState, setWorkbenchRegistryState] = useState<"loading" | "ready" | "error">("loading");
-  const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>("airesults");
-  const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(airesultsEntry ? "airesults" : null);
-  const [workbenchPages, setWorkbenchPages] = useState<WorkbenchPages>({...firstWorkbenchPages,airesults:airesultsTarget ?? firstWorkbenchPages.airesults});
+  const [selectedWorkbenchId, setSelectedWorkbenchId] = useState<WorkbenchId>(entryWorkbench ?? "airesults");
+  const [openedWorkbenchId, setOpenedWorkbenchId] = useState<WorkbenchId | null>(entryWorkbench);
+  const [workbenchPages, setWorkbenchPages] = useState<WorkbenchPages>({...firstWorkbenchPages,airesults:airesultsTarget ?? firstWorkbenchPages.airesults,...(workEntry?{workmanagement:"arrange"}:{})});
   const setWorkbenchPage:WorkbenchPageChange = (id,page) => setWorkbenchPages(pages=>({...pages,[id]:page}));
   const [knowledgeScope, setKnowledgeScope] = useState<"个人" | "公共">("个人");
   const knowledgeCopy = useStaticJson<typeof import("./components/knowledgeSidebar.json")>(section === "knowledge" ? new URL("./components/knowledgeSidebar.json?no-inline",import.meta.url).href : null);
@@ -217,7 +220,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     setOpenedWorkbenchId(id && visibleWorkbenchStatuses.some(item => item.id === id && item.mode === "active") ? id : null);
   });
   // 没有聊天权限、又只有一个可用工作台时，登录后直接打开它，侧栏展开它的页面；只在首次落地时做一次。
-  const landedWorkbench = useRef(airesultsEntry);
+  const landedWorkbench = useRef(Boolean(entryWorkbench));
   useEffect(() => {
     if (landedWorkbench.current || moduleRegistryState !== "ready" || workbenchRegistryState !== "ready") return;
     landedWorkbench.current = true;

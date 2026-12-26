@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "更新日志的署名提示改字：一个人做完的显示「开发+审批发布」，对勾统一叫「审批发布」。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/Changelog.tsx",
+    "src/components/changelogOrder.ts"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不变：姓名和头像仍由登录后才能用的接口按账号编号返回。",
+  "data": "不变：不改更新日志的数据格式，不涉及数据库。",
+  "lifecycle": "只在读取更新日志时显示。",
+  "exits": "不变：放大、收回和关闭更新日志的方式照旧。",
+  "compatibility": "只换提示文字，图标和顺序不变。",
+  "recovery": "退回上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/changelog.test.ts",
+        "id": "changelog resolves distinct PR authors in one request"
+      }
+    ],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

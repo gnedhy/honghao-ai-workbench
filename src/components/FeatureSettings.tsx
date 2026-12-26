@@ -6,6 +6,7 @@ import { BrandMark } from "./BrandMark";
 import { LibraryIcon } from "./FileIcons";
 import { DiscardChangesDialog } from "./Interaction";
 import { Switch } from "./Switch";
+import { UserAvatar } from "./UserAvatar";
 import "./SettingsTabs.css";
 import "./FeatureSettings.css";
 
@@ -220,6 +221,13 @@ const WORKBENCH_ART: Partial<Record<WorkbenchId, () => ReactNode>> = {
     <div className="feature-paper feature-award" data-tier={tier} data-raised={tier === 1 || undefined} key={tier} style={at([left, top, width])}>
       <span><Trophy size={tier === 1 ? 16 : 14} strokeWidth={1.75}/></span><b>{label}</b><Bar/>
     </div>)}</>,
+  workmanagement: () => <>
+    {([["run", "处理中", 8], ["review", "待验收", 109]] as const).map(([state, label, left]) => <div className="feature-column" key={state} style={at([left, 10, 94, 100])}>
+      <span className="feature-column__title"><i data-state={state}/>{label}</span>
+      {state === "run" ? <i className="feature-slot"/> : <span className="feature-paper feature-work"><Bar width={36}/><UserAvatar user={{ id: state, display_name: label, avatar_id: 47 }} className="feature-work__avatar"/></span>}
+    </div>)}
+    <div className="feature-paper feature-work" data-raised style={at([28, 52, 92])}>客诉汇总<UserAvatar user={{ id: "hand", display_name: "客", avatar_id: 23 }} className="feature-work__avatar"/></div>
+  </>,
 };
 function WorkbenchArt({ id }: { id: WorkbenchId }) {
   const Icon = workbenches.find(item => item.id === id)!.icon;

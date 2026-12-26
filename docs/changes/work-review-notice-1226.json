@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "团队工作：放进待验收前先提醒交给谁，没验收时负责人可以撤回；提交、撤回、验收结果和指派任务用企业微信通知对方，系统管理员可以逐项开关。",
+  "modules": [
+    "workmanagement"
+  ],
+  "files": [
+    "api/migrations/postgresql/0078_work_management_notices.sql",
+    "api/work_management_notices.py",
+    "api/work_management.py",
+    "api/work_management_access.py",
+    "api/main.py",
+    "src/App.tsx",
+    "src/api.ts",
+    "src/workbenches/WorkManagementNotices.tsx",
+    "src/workbenches/workManagementPanel.ts",
+    "src/workbenches/WorkManagementWorkbench.tsx",
+    "src/workbenches/WorkManagementWeekly.tsx",
+    "src/workbenches/workManagementShared.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/workbenches/workManagementPreview.tsx"
+  ],
+  "permissions": "新增：负责人可以把自己提交、还没验收的任务撤回，不能借此直接完成或删除；通知开关只有系统管理员能看能改，改动写入审计日志。都由服务端判断，其余范围不变。",
+  "data": "迁移 0078 新增 work_management_notices，只存四个开关，没有记录表示打开；不改现有任务。通知内容只发给对应的验收人或负责人，自己操作不通知自己。",
+  "lifecycle": "任务保存成功后才发企业微信卡片；发送失败只提示没送达谁，不影响任务。卡片链接带任务编号，登录后直接打开那件任务。",
+  "exits": "确认弹窗取消后任务留在原来的列；通知设置点外面或按 Escape 关闭；没有配置企业微信时开关停用并说明。",
+  "compatibility": "没有配置企业微信或对方没绑定时，提醒文字会说明不会送达；独立预览不发通知。验收人自己的操作流程不变。",
+  "recovery": "先执行 DROP TABLE work_management_notices 并删除 78 号迁移记录，再退回上一版程序；只会丢失开关设置，任务不受影响。",
+  "verification": {
+    "api": [
+      "tests/test_work_management.py::test_review_steps_are_sent_to_the_other_side",
+      "tests/test_work_management.py::test_assigning_tells_the_new_owner",
+      "tests/test_work_management.py::test_failed_messages_never_block_the_task",
+      "tests/test_work_management.py::test_admins_switch_notices_off",
+      "tests/test_work_management.py::test_without_wecom_nothing_is_promised",
+      "tests/test_work_management_ui.py::test_browser_work_management"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-levels",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 /** 每天的更新按 PR 分组：title 概括这次更新，items 是具体改动（[小标题, 说明...]）。
- *  by 是更新人；别人开发、更新人审核发布时，dev 写开发人。
+ *  by 是更新人；别人开发、更新人审批发布时，dev 写开发人。
  *  merged_at 不写进仓库，由打包时按 git 记录里 PR 的合并时间补上。 */
 export type ChangelogGroup = {pr?:number;by?:string;dev?:string;title:string;items:string[][];merged_at?:string};
 /** version 是当天对应的系统版本，从 1.0.0 开始写。 */

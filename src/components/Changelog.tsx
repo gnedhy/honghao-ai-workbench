@@ -13,7 +13,7 @@ const RECENT = 3;
 
 const DEV = <CodeXml size={14} strokeWidth={1.75} aria-hidden="true"/>, REVIEW = <CircleCheck size={14} strokeWidth={1.75} aria-hidden="true"/>;
 
-/** 做了什么就放什么图标：一个人独立完成时两个都有。 */
+/** 做了什么就放什么图标：一个人开发并审批发布时两个都有。 */
 function Person({user,role,children}:{user?:ChangelogAuthor;role:string;children:ReactNode}) {
   return user && <span className="changelog-by" data-tooltip={role} data-tooltip-tap><UserAvatar user={user} className="changelog-by__avatar"/>{user.display_name}
     <span className="changelog-by__role">{children}</span><span className="sr-only">{role}</span></span>;
@@ -24,8 +24,8 @@ function Group({group,date,latest,by,dev}:{by?:ChangelogAuthor;dev?:ChangelogAut
   const plain = only && only[0]===group.title;
   return <section className="changelog-group">
     <h4 className="changelog-group__head"><strong>{group.title}</strong><span className="changelog-group__tags">{group.merged_at && <time className="changelog-time" dateTime={group.merged_at}>{mergedAt(group.merged_at,date)}</time>}{latest && <span className="changelog-latest">最新</span>}</span>
-      <span className="changelog-people">{group.dev ? <><Person user={dev} role="开发">{DEV}</Person><Person user={by} role="审核发布">{REVIEW}</Person></>
-        : <Person user={by} role="独立完成">{DEV}{REVIEW}</Person>}</span>
+      <span className="changelog-people">{group.dev ? <><Person user={dev} role="开发">{DEV}</Person><Person user={by} role="审批发布">{REVIEW}</Person></>
+        : <Person user={by} role="开发+审批发布">{DEV}{REVIEW}</Person>}</span>
     </h4>
     {plain ? only.slice(1).map(paragraph => <p key={paragraph}>{paragraph}</p>)
       : <ul className="changelog-items">{group.items.map(([title,...paragraphs],index) => <li key={index}><b>{title}</b>{paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</li>)}</ul>}

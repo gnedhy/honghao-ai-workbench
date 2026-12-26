@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "系统设置：团队工作的卡片补上预览画面；预览画面里的发送箭头改成浅灰，不再像能点的按钮；AI 配置的模型卡片只在悬停或点击后显示黑边，只有一个模型时不显示，卡片只写品牌名，下面的标题写型号并用小标签标出官方版本号，连接是否配置改成标题旁的状态标签。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/FeatureSettings.css",
+    "src/components/FeatureSettings.tsx",
+    "src/components/AIConfigSettings.css",
+    "src/screens/AIModelPages.tsx",
+    "src/components/ModelBrand.tsx"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不变：功能模块和 AI 配置仍只有系统管理员能看到。",
+  "data": "不变：画面是固定的装饰内容，文字和头像都是虚构的。",
+  "lifecycle": "只在打开这两页时显示；重新打开后模型卡片回到没有黑边的样子。",
+  "exits": "不变。",
+  "compatibility": "关闭的工作台画面照旧变灰；以后新增、没配画面的工作台仍显示自己的图标。",
+  "recovery": "退回上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

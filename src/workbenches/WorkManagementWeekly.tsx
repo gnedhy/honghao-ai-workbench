@@ -13,6 +13,7 @@ import type {CurrentUser} from '../types';
 import {addDays,beijingDay,mondayOf,shortDate,weekdayOf} from './workManagementProgress';
 import {OwnerAvatar,ownedByMe,type Work} from './workManagementShared';
 import {EmptyRows,ReportEmpty} from './WorkManagementEmpty';
+import {useHeaderPanel} from './workManagementPanel';
 
 const SECTIONS=[['progress','本周进展'],['issues','遇到的问题'],['plan','下周规划']] as const;
 const weekName=(week:string)=>shortDate(week)+' 至 '+shortDate(addDays(week,4));
@@ -218,11 +219,7 @@ const DAYS=Array.from({length:7},(_,index)=>({value:String(index+1),label:weekda
 const TIMES=Array.from({length:48},(_,index)=>{const time=String(index>>1).padStart(2,'0')+(index%2?':30':':00');return {value:time,label:time};});
 /** 定时写周报：改了就存，没有另外的保存按钮。 */
 function Timer({unit,schedule,onSaved}:{unit:string;schedule:WorkManagementSchedule;onSaved:(next:WorkManagementSchedule)=>void}) {
- const [open,setOpen]=useState(false),[saving,setSaving]=useState(false),box=useRef<HTMLDivElement>(null);
- useEffect(()=>{if(!open)return;const down=(event:PointerEvent)=>{if(!box.current?.contains(event.target as Node))setOpen(false);};
-  // 保存时开关会暂时停用、丢掉焦点，所以 Esc 在整页上听；下拉开着时先让下拉自己关。
-  const key=(event:globalThis.KeyboardEvent)=>{if(event.key==='Escape'&&!event.defaultPrevented&&!box.current?.querySelector('details[open]')){setOpen(false);box.current?.querySelector('button')?.focus();}};
-  document.addEventListener('pointerdown',down);document.addEventListener('keydown',key);return()=>{document.removeEventListener('pointerdown',down);document.removeEventListener('keydown',key);};},[open]);
+ const [saving,setSaving]=useState(false),{open,setOpen,box}=useHeaderPanel();
  // 跟着上级部门的定时时，自己的开关是关的；打开就按自己的。
  const {weekday:day,time,source}=schedule,enabled=schedule.enabled&&!source;
  const save=async(change:{enabled?:boolean;weekday?:number;time?:string})=>{setSaving(true);try {onSaved(await saveWorkManagementSchedule(unit,{enabled,weekday:day,time,...change}));} catch(reason) {toast('没有保存：'+(reason as Error).message,{tone:'error'});} finally {setSaving(false);}};
