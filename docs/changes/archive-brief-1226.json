@@ -6,11 +6,9 @@
     "chat"
   ],
   "files": [
-    "scripts/check-ai-project-ui.mjs",
     "src/chat/ConversationManagement.css",
     "src/chat/ConversationManagement.tsx",
     "src/components/Tooltip.tsx",
-    "src/components/changelog.json",
     "src/personalization/previewText.ts"
   ],
   "consumers": [
