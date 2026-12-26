@@ -250,7 +250,7 @@ export default defineConfig({
       { name: "charts-vendor", test: /(?:node_modules[\\/](?:recharts|recharts-scale)[\\/])/, priority: 20, includeDependenciesRecursively: false },
       { name: "initial", tags: ["$initial"] },
       // Keep tiny shared controls together instead of separate sub-kilobyte chunks.
-      { name: "shared-controls", test: /(?:src[\\/]screens[\\/]AIRunList\.tsx|src[\\/]components[\\/](?:Changelog|LedgerPagination)\.tsx|lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?:copy|grip-vertical)\.mjs)$/, includeDependenciesRecursively: false },
+      { name: "shared-controls", test: /(?:src[\\/]screens[\\/]AIRunList\.tsx|src[\\/]components[\\/]LedgerPagination\.tsx|lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?:copy|grip-vertical)\.mjs)$/, includeDependenciesRecursively: false },
     ] } } },
   },
   server: {
