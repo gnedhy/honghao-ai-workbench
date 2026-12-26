@@ -25,7 +25,6 @@ import type {FileVersion} from './chat/WorkspaceFiles';
 import {ConversationScreen,type ReplyDraft} from './screens/ConversationScreen';
 import WorkbenchChatLauncher,{useAssistantWindow,type AssistantView} from './chat/WorkbenchChat';
 import { KnowledgeScreen } from "./screens/KnowledgeScreen";
-import { TaskBoardScreen } from "./screens/TaskBoardScreen";
 import { TopBar } from "./components/TopBar";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
 import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchPageChange, WorkbenchPages, WorkbenchStatus } from "./types";
@@ -93,11 +92,16 @@ const checkId = airesultsGo === "ai-results-check" ? airesultsQuery.get("id") ??
 // 点开意见反馈才下载，给首屏让出体积；下载不到时收起，可以再点
 const FeedbackDialog = lazy(() => retry(() => import("./components/FeedbackDialog")).then(module => ({default: module.FeedbackDialog}), () => ({default: FeedbackMissing as unknown as typeof import("./components/FeedbackDialog")["FeedbackDialog"]})));
 function FeedbackMissing({onClose}: {onClose: () => void}) { useEffect(() => { toast("意见反馈没有打开，请刷新页面后重试。", {tone: "error"}); onClose(); }, [onClose]); return null; }
+// 任务面板不占首屏体积：登录后空闲时先下载好，点进去不用等；下载不到时在原位说明
+const loadTaskBoard = () => retry(() => import("./screens/TaskBoardScreen"));
+const TaskBoardScreen = lazy(() => loadTaskBoard().then(module => ({default: module.TaskBoardScreen}), () => ({default: TaskBoardMissing as unknown as typeof import("./screens/TaskBoardScreen")["TaskBoardScreen"]})));
+function TaskBoardMissing() { return <main className="app-main"><PageState error>任务面板没有加载成功，请刷新页面后重试。</PageState></main>; }
 const ReplyEntry = lazy(() => import("./workbenches/airesultsReply"));
 const FinalEntry = lazy(() => import("./workbenches/airesultsFinal"));
 
 function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
   const sessionCallbacks=useRef({onUserChanged,onSessionInvalid});
+  useEffect(()=>{const timer=setTimeout(()=>void loadTaskBoard().catch(()=>{}),2000);return()=>clearTimeout(timer);},[]);
   sessionCallbacks.current={onUserChanged,onSessionInvalid};
   const [moduleStatuses, setModuleStatuses] = useState<ModuleStatus[]>([]);
   const [unauthorizedModules, setUnauthorizedModules] = useState<ModuleId[]>([]);
@@ -548,11 +552,11 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
       {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} workbenchPages={workbenchPages} onWorkbenchPageChange={afterLeave(setWorkbenchPage)} airesultsLanding={airesultsLanding} onEnterWorkbench={enterWorkbench} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
-      {section === 'tasks' && enabledModules.tasks && !workspace.denied && <TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
+      {section === 'tasks' && enabledModules.tasks && !workspace.denied && <Suspense fallback={<main className="app-main"><WorkbenchLoading title="正在打开任务面板" /></main>}><TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
         detailContainer={taskDetailsContainer} runId={selectedTaskRunId} onRunChange={afterLeave(setSelectedTaskRunId)} onTaskSaved={workspace.taskSaved}
         chatEnabled={enabledModules.chat} onNewTask={afterLeave(projectId=>{newConversation(projectId);setConversationMode('工作');})} onDataRetry={()=>void workspace.reload().catch(()=>{})} onSelectedTaskChange={afterLeave(task=>{setSelectedTaskId(task.id);setSelectedTaskRunId(null);})}
         onTaskInspect={async(task,runId)=>{if(!await confirmWorkbenchLeave())return false;setSelectedTaskId(task.id);setSelectedTaskRunId(runId??null);openContext();return true;}}
-        onTaskOpen={afterLeave(openTask)} onAccessLost={workspace.handleTaskLost} />}
+        onTaskOpen={afterLeave(openTask)} onAccessLost={workspace.handleTaskLost} /></Suspense>}
       {workspace.denied && <PageState error>授权已失效，正在清理当前工作区。</PageState>}
       {projectDialog!==undefined && enabledModules.chat && !workspace.denied && <ProjectDrawer project={projects.find(row=>row.id===projectDialog)??null} owner={currentUser.id} conversations={conversations} tasks={tasks} tasksReady={workspace.tasksAvailable&&workspace.taskState==='ready'} onSaved={project=>{workspace.projectSaved(project);if(projectDialog===null)setCurrentProjectId(project.id);else if(typeof projectDialog==='object'&&selectedConversation?.id===projectDialog.associateWith)projectAssociation.change(selectedConversation,project.id);}} onClose={()=>setProjectDialog(undefined)} onNewConversation={newConversation} onConversation={id=>openConversation(id,undefined,true)} onTask={openTask} onAccessLost={()=>workspace.handleLost({status:401})} /> }
       <ContextSidebar
