@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "翻看以前的对话收窄：一个词碰到的对话多于一次能列的 8 次时视为常见词，只碰上常见词的对话不算找到，也不带入其业务来源；回复里只列通读过或写明标题的对话。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/past_chats.py"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "只查本人的、没归档的对话；业务或文件权限已失效的对话不出现。用到带业务来源的对话时，这次回复带上同样的来源，以后权限收回两边一起看不到，本轮也不再联网、不拿去整理记忆。",
+  "data": "不改表结构；运行事件新增 chats_found（只是搜到的对话），chats 只记通读过或回答写明标题的。",
+  "lifecycle": "开关下一次提问生效；关掉“参考记忆”不清除内容。",
+  "exits": "不变。",
+  "compatibility": "旧回复的 chats 事件照常显示。",
+  "recovery": "回退代码即可，无迁移。",
+  "verification": {
+    "api": [
+      "tests/test_past_chats.py::test_common_words_alone_do_not_count",
+      "tests/test_past_chats.py::test_used_business_chat_carries_its_permission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

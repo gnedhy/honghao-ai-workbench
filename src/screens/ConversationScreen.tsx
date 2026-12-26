@@ -26,7 +26,7 @@ import type {PlanView} from '../chat/PlanCard';
 import {EXECUTE_PLAN,planMarks} from '../chat/plans';
 import {UserMessage} from '../chat/UserMessage';
 import {Steady} from '../chat/Steady';
-import {ExecutionQuestion,MemoryUpdates,PlanConfirm,preloadParts} from '../chat/onDemand';
+import {ExecutionQuestion,MemoryUpdates,PastChats,PlanConfirm,preloadParts} from '../chat/onDemand';
 import {RunActivity} from '../chat/RunActivity';
 import {useModelSelection} from '../chat/ModelSelection';
 import {FileVersions,useWorkspaceFiles,type FileVersion} from '../chat/WorkspaceFiles';
@@ -495,7 +495,8 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
           const review=reviewable&&task&&!task.plan_ready&&(task.status==='review'||task.status==='completed')?{done:task.status==='completed',busy:acceptBusy,onAccept:()=>void latest.current.acceptReply(task,message.run_id!)}:undefined;
           const runId=assistant?message.run_id:currentInput?execution.run?.id:message.execution_run_id;
           // 写入记忆的提示固定跟在过程后面：回复生成中和完成后是同一处，展开和撤销不会丢
-          const memories=assistant||!runId?null:messages.find(row=>row.role==='assistant'&&row.run_id===runId)?.memories??(currentInput?execution.run?.memories:null);
+          const answer=assistant||!runId?undefined:messages.find(row=>row.role==='assistant'&&row.run_id===runId),live=!assistant&&runId&&currentInput?execution.run:null;
+          const memories=answer?.memories??live?.memories,chats=answer?.chats??live?.chats;
           const terminal=assistant||(currentInput?execution.run?.phase==='ended':Boolean(message.execution_ended_at));
           const artifacts=access.library&&runId&&terminal&&<FileVersions key={`${ownerId}/${runId}/artifacts`} owner={ownerId} runId={runId} terminal onAccessLost={steady.lost}/>;
           const attachments=access.library&&Boolean(message.file_ids?.length)&&<FileVersions key={`${ownerId}/${message.id}/files`} owner={ownerId} ids={message.file_ids} onAccessLost={steady.lost}/>;
@@ -503,6 +504,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
           {assistant?<><div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} plan={planView(message.run_id,message.plan)} onFollowUp={canFollowUp&&index===messages.length-1?steady.followUp:undefined} onNewWork={newWork} review={review} onRegenerate={regenerate} onBranch={branch} actionBusy={replyBusy} messageId={!readonly?message.id:undefined} rating={message.answer_rating} evidence={message.business_evidence} onAccessLost={steady.accessLost} onOpenSource={onOpenSource&&steady.source} question={pictured} sentAt={message.created_at}>{artifacts}</MessageBody></Suspense></div>{attachments}</>
             :<UserMessage text={asked} sentAt={message.created_at} busy={replyBusy} onFork={forkAsked} onEdit={editAsked}>{attachments}</UserMessage>}
         {message.role==='user'&&((currentInput&&execution.run)||message.execution_status)&&!readonly&&<RunActivity ownerId={ownerId} key={`${ownerId}/${message.id}`} message={message} liveRun={currentInput?execution.run:null} onAccessLost={steady.accessLost}/>}
+          {!!chats?.length&&<Suspense fallback={null}><PastChats items={chats} openable={id=>latest.current.workspace.conversations.some(row=>row.id===id&&!row.archived)} onOpen={id=>latest.current.onOpenConversation(id)}/></Suspense>}
           {!!memories?.length&&<Suspense fallback={null}><MemoryUpdates items={memories} owner={ownerId} readonly={readonly} onAccessLost={steady.accessLost}/></Suspense>}
           {message.id===liveAnchor&&execution.run?.output&&!messages.some(row=>row.role==='assistant'&&row.run_id===execution.run?.id)&&<div className="chat-turn chat-turn--assistant" data-mode={message.mode}><Suspense fallback={<p>{loadingText(execution.run.output)}</p>}><MessageBody content={execution.run.output} plan={planView(execution.run.id,execution.run.plan)} pending={execution.active}>{artifacts}</MessageBody></Suspense></div>}
           {message.role==='user'&&!messages.some(row=>row.role==='assistant'&&row.run_id===runId)&&!(currentInput&&execution.run?.output)&&artifacts}
