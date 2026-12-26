@@ -74,7 +74,7 @@ def test_empty_delete_creation_and_restart_idempotence(tmp_path):
         before_count = len(store.list_users())
         assert client.post('/api/users', json={'username':'invalid','display_name':'无效','password':'New-Password-2026','primary_department_id':'missing'}).status_code == 422
         assert len(store.list_users()) == before_count
-        events = client.get('/api/admin/audit-events').json()
+        events = client.get('/api/admin/audit-events').json()['items']
         assert any(e['action'] == 'department.deleted' for e in events)
 
 

@@ -1194,9 +1194,7 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 .audit-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2_5); margin-bottom:var(--space-3); }
 .audit-toolbar > details:last-child { margin-left:auto; }
 .audit-toolbar > details:not(:last-child) > div { left:0; right:auto; }
-.audit-toolbar > details:first-child > div { left:0; right:auto; }
-.audit-footer { font:var(--type-label-sm); color:rgb(var(--c-on-surface-variant)); }
-.audit-footer { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-3_5) 0 var(--space-1); }
+.audit-footer { display:flex; min-height:44px; align-items:center; justify-content:space-between; gap:var(--space-3); font:var(--type-label-sm); font-variant-numeric:tabular-nums; color:rgb(var(--c-on-surface-faint)); } /* ds-allow: 底栏按定稿高 44，不是控件 */
 .audit-pagination { display:flex; align-items:center; gap:var(--space-2_5); }
 
 .settings-discard-dialog { width: min(380px,calc(100vw - 32px)); margin: auto; padding: var(--space-6); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-lg); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); }
@@ -1213,7 +1211,8 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 .admin-list-row i[data-active="true"] { color: rgb(var(--c-on-success-container)); }
 .admin-edit-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .admin-dirty { margin-right: auto; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
-.audit-target { display: block; margin-top: var(--space-0_5); color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+.audit-target { display: block; margin-top: var(--space-0_5); overflow: hidden; color: rgb(var(--c-on-surface-faint)); font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
+.audit-target b { color: rgb(var(--c-on-surface-secondary)); font-weight: 500; }
 .status-chip { flex: none; }
 .access-policy-help { position: relative; display: grid; width: 20px; height: 20px; place-items: center; border-radius: var(--radius-default); color: rgb(var(--c-on-surface-variant)); background: transparent; cursor: help; }
 .access-policy-help:hover, .access-policy-help:focus-visible:where(html:not([data-input-modality="pointer"]) *) { color: rgb(var(--c-on-surface)); background: rgb(var(--c-surface-container)); outline: none; }
@@ -1249,11 +1248,11 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 @media (max-width: 767px), (pointer: coarse) {
   .settings-mode-switch { width: calc(var(--control-lg) + var(--space-1)); height: calc(var(--control-lg) + var(--space-1)); }
 }
-.audit-list { border: 0; }
-.audit-day { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-3) 0 var(--space-1_5); background: var(--about-surface,rgb(var(--c-surface))); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-weight: 600; }
-.audit-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-2); border-radius: var(--radius-default); transition: background var(--motion-fast) var(--ease-out); }
-.audit-row:hover { background: rgb(var(--c-surface-container-low)); }
-.audit-row__icon { display: grid; width: 28px; height: 28px; place-items: center; border-radius: var(--radius-default); background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface-variant)); }
+.settings-card.audit-card { display: flex; flex: 1; min-height: 0; padding: 0; overflow: hidden; }
+.audit-more { display: grid; justify-items: center; padding: var(--space-3); }
+.audit-day { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-3) var(--space-4) var(--space-1); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); font-weight: 600; }
+.audit-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-4); }
+.audit-row__icon { display: grid; width: 28px; height: 28px; place-items: center; border-radius: var(--radius-default); background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface-variant)); }
 .audit-row[data-tone="danger"] .audit-row__icon { background: rgb(var(--c-error-container)); color: rgb(var(--c-error)); }
 .audit-alerts { display: inline-flex; align-items: center; gap: var(--space-1_5); height: var(--control-sm); padding: 0 var(--space-2_5); border: 1px solid rgb(var(--c-error-border)); border-radius: var(--radius-full); background: rgb(var(--c-error-container)); color: rgb(var(--c-error)); font: var(--type-label-sm); cursor: pointer; }
 .audit-alerts[aria-pressed="true"] { border-color: rgb(var(--c-error)); background: rgb(var(--c-error)); color: rgb(var(--c-surface-container-lowest)); }
@@ -1262,7 +1261,7 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 .audit-row[data-tone="danger"] p strong { font-weight: 600; }
 .audit-row p span { overflow: hidden; color: rgb(var(--c-on-surface)); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .audit-row[data-tone="danger"] p span { color: rgb(var(--c-error)); }
-.audit-row time { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-variant-numeric: tabular-nums; }
+.audit-row time { color: rgb(var(--c-on-surface-faint)); font: var(--type-caption); font-variant-numeric: tabular-nums; }
 .audit-switch { display: inline-flex; align-items: center; gap: var(--space-2); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
 .settings-state { display: grid; min-height: var(--empty-min-h); place-items: center; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); text-align: center; }
 .settings-state.is-error { color: rgb(var(--c-on-error-container)); }
@@ -2354,6 +2353,7 @@ dialog.settings-dialog:not([open]) { display: none; }
   /* 进入某一项后，顶栏已经写着这一项的名字，正文里不再重复一个大标题 */
   .settings-dialog__body[data-stage] > article > :is(section, div) > h2:first-child,
   .settings-dialog__body[data-stage] > article .admin-section-heading > div > h2:first-child { display: none; }
+  .settings-log-content .admin-section-heading { min-height: 0; margin-bottom: var(--space-3); }
   .settings-dialog__body[data-stage] > article { position: absolute; inset: 0; padding-bottom: max(var(--space-7), var(--safe-bottom)); }
   .settings-dialog__body[data-stage="list"] > article { visibility: hidden; transform: translateX(100%); transition: transform var(--motion-sheet-exit) var(--ease-drawer), visibility 0s linear var(--motion-sheet-exit); }
   .settings-dialog__body[data-stage="detail"] > article { visibility: visible; transform: none; transition: transform var(--motion-sheet) var(--ease-drawer); }

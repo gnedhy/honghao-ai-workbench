@@ -337,7 +337,7 @@ class WorkManagementStore:
         if not (content or moved or assigned or not ordered):
             return None
         reasoned = access.needs_reason(person, stored)
-        planned = {**item, "owner_user_id": stored["owner_user_id"], "owner_name": stored["owner_name"], "department_id": access.department_of(stored),
+        planned = {**item, "only_order": not (content or moved or assigned), "owner_user_id": stored["owner_user_id"], "owner_name": stored["owner_name"], "department_id": access.department_of(stored),
                    "created_by": stored["created_by"], "assigned": assigned}
         if reasoned:
             if not (content or moved or assigned):
@@ -405,6 +405,7 @@ class WorkManagementStore:
             if conflicts:
                 raise ConflictError(conflicts, self._visible(access, person, rows))
             planned = [(plan, stored.get(item["id"])) for item in incoming if (plan := self._plan(access, person, item, stored.get(item["id"])))]
+            removed = []
             for task_id in known.keys() - set(ids):
                 task = stored.get(task_id)
                 if task is None:
@@ -413,6 +414,7 @@ class WorkManagementStore:
                     raise PermissionError(f"「{task['title']}」不是你的任务，不能删除。" if access.can_see(person, task) else "有一件任务不在你能看到的范围里，请刷新后重试。")
                 self._guard(access, person, task, None)
                 db.execute("DELETE FROM work_management_tasks WHERE id=%s", (task_id,))
+                removed.append(task_id)
             seen = {project["id"] for project in self._seen_projects(access, person, self._projects(db), self._visible(access, person, rows))}
             for plan, old in planned:
                 if plan["project_id"] and plan["project_id"] not in seen and not (old and old["project_id"] == plan["project_id"]):
@@ -421,9 +423,11 @@ class WorkManagementStore:
                 if plan["assigned"]:
                     AuthorizationStore(self.url).audit("workmanagement.assigned", actor_user_id=user["id"], target_type="account",
                                                        target_id=plan["owner_user_id"], connection=db)
+            # 只动了一件任务就记下它的编号，日志里能看到是哪件；一次改了几件或只调了顺序，仍记工作台。
+            changed = [plan["id"] for plan, _ in planned if not plan.get("only_order")] + removed
             AuthorizationStore(self.url).audit(
-                "workmanagement.saved", actor_user_id=user["id"], target_type="workbench",
-                target_id=SCOPE, connection=db,
+                "workmanagement.saved", actor_user_id=user["id"], target_type="task" if len(changed) == 1 else "workbench",
+                target_id=changed[0] if len(changed) == 1 else SCOPE, connection=db,
             )
             return self._state(db, access, person)
 
@@ -469,8 +473,8 @@ class WorkManagementStore:
                      (stored[1] or now) if body.ended else None, user["id"], now, project_id),
                 )
             AuthorizationStore(self.url).audit(
-                "workmanagement.project_saved", actor_user_id=user["id"], target_type="workbench",
-                target_id=SCOPE, connection=db,
+                "workmanagement.project_saved", actor_user_id=user["id"], target_type="project",
+                target_id=project_id, connection=db,
             )
             return self._state(db, access, person)
 
