@@ -69,7 +69,7 @@ def test_admin_profile_only_name_department_and_preserve_history(account):
         assert client.patch(f'/api/users/{buyer["id"]}/profile', json={"display_name": name}).status_code == 422
     assert client.patch(f'/api/users/{admin["id"]}/profile', json={"display_name": "管理员新姓名", "department": None}).status_code == 200
     assert client.get("/api/me/profile").json()["display_name"] == "管理员新姓名"
-    event = AuthorizationStore(settings.database_url).list_audit_events()[0]
+    event = AuthorizationStore(settings.database_url).list_audit_events()["items"][0]
     assert event["action"] == "user.profile.updated" and event["target_id"] == admin["id"] and event["created_at"]
 
 
@@ -99,7 +99,7 @@ def test_admin_writes_recheck_revocation_before_mutation(tmp_path, monkeypatch, 
         admin = client.get("/api/me").json()
         paths = [settings.data_dir / name for name in ("runtime-config.json", "workbench-runtime-config.json")]
         before_files = [path.read_bytes() if path.exists() else None for path in paths]
-        before_events = AuthorizationStore(settings.database_url).list_audit_events()
+        before_events = AuthorizationStore(settings.database_url).list_audit_events()["items"]
         entered, resume = threading.Event(), threading.Event()
         original_transaction = main.transaction
 
@@ -129,7 +129,7 @@ def test_admin_writes_recheck_revocation_before_mutation(tmp_path, monkeypatch, 
         assert response.status_code == 401
         assert store.get_user(admin["id"])["display_name"] == admin["display_name"]
         assert [path.read_bytes() if path.exists() else None for path in paths] == before_files
-        assert AuthorizationStore(settings.database_url).list_audit_events() == before_events
+        assert AuthorizationStore(settings.database_url).list_audit_events()["items"] == before_events
 
 
 def test_self_profile_rejects_extra_identity_permission_and_password_fields(account):
@@ -204,7 +204,7 @@ def test_wrong_password_limit_is_account_wide_persistent_and_expires(account):
     with transaction(settings.database_url, write=True) as db:
         db.execute("UPDATE identity_password_failures SET attempted_at=%s", ((datetime.now(UTC)-timedelta(minutes=16)).isoformat(),))
     assert change(client).status_code == 200
-    events = AuthorizationStore(settings.database_url).list_audit_events()
+    events = AuthorizationStore(settings.database_url).list_audit_events()["items"]
     assert "password.limited" in [event["action"] for event in events]
     assert OLD not in str(events) and NEW not in str(events) and "wrong-current" not in str(events)
 

@@ -121,7 +121,7 @@ def test_production_workbench_activation_requires_and_records_reviews(tmp_path: 
     config = json.loads((data_dir / "workbench-runtime-config.json").read_text(encoding="utf-8"))
     assert config["activation_reviews"]["airesults"] == record
     assert [entry["mode"] for entry in config["activation_history"]] == ["active", "prototype"]
-    assert audit.json()[0]["action"] == "workbench.mode.prototype"
+    assert audit.json()["items"][0]["action"] == "workbench.mode.prototype"
 
 
 def test_production_rejects_unreviewed_active_workbench_history(tmp_path: Path) -> None:

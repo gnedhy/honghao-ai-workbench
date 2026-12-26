@@ -94,6 +94,22 @@ def test_switched_off_accounts_stay_out(tmp_path):
             assert admin.post("/api/users", json={"username": "bad", "display_name": "bad", "scope_levels": scopes}).status_code == 422
 
 
+def test_audit_records_which_task_was_saved(tmp_path):
+    with authenticated_client(settings(tmp_path)) as admin:
+        editor = member(admin, settings(tmp_path), "editor", 2, "李编辑")
+
+        def latest():
+            return admin.get("/api/admin/audit-events", params={"category": "workmanagement"}).json()["items"][0]
+
+        assert save(editor, [task()]).status_code == 200
+        assert (latest()["target_type"], latest()["target_id"], latest()["target_name"]) == ("task", "wm-1", "提交周报")
+        assert save(editor, [task(id="wm-2", title="第二件"), task(id="wm-3", title="第三件")]).status_code == 200
+        assert (latest()["target_type"], latest()["target_name"]) == ("workbench", None)
+        body = {"name": "仓储改造", "start": "2026-12-07", "end": "2026-12-31"}
+        assert editor.post(f"{BASE}/projects", json=body).status_code in (200, 201)
+        assert (latest()["target_type"], latest()["target_name"]) == ("project", "仓储改造")
+
+
 def test_save_roundtrip_and_validation(tmp_path):
     with authenticated_client(settings(tmp_path)) as admin:
         editor = member(admin, settings(tmp_path), "editor", 2, "李编辑")

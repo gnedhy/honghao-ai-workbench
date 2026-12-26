@@ -1,5 +1,8 @@
 import os
+from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
@@ -28,11 +31,11 @@ def test_field_management_endpoints_are_retired_without_changing_history(tmp_pat
         assert store.list_field_policies() == before
         events = admin.get("/api/admin/audit-events")
         assert events.status_code == 200
-        assert {"login.succeeded", "field.created"} <= {event["action"] for event in events.json()}
+        assert {"login.succeeded", "field.created"} <= {event["action"] for event in events.json()["items"]}
         assert "合同付款条件" not in events.text
-        login = next(event for event in events.json() if event["action"] == "login.succeeded")
+        login = next(event for event in events.json()["items"] if event["action"] == "login.succeeded")
         assert login["target_name"] == login["actor_name"] and login["actor_name"]
-        assert next(event for event in events.json() if event["action"] == "field.created")["target_name"] is None
+        assert next(event for event in events.json()["items"] if event["action"] == "field.created")["target_name"] is None
 
 
 def test_non_admin_cannot_read_management_policies_or_audit(tmp_path: Path) -> None:
@@ -120,3 +123,54 @@ def test_authorization_schema_is_additive_and_not_downgraded(tmp_path: Path) -> 
     with TestClient(create_app(settings)) as client:
         assert client.get("/api/readiness").status_code == 503
         assert client.get("/api/admin/fields").status_code == 503
+
+
+def test_audit_log_pages_filters_and_resolves_names(tmp_path: Path) -> None:
+    settings = Settings.from_data_dir(tmp_path / "data")
+    with authenticated_client(settings) as admin:
+        store = AuthorizationStore(settings.database_url)
+        me = admin.get("/api/me").json()["id"]
+        year = datetime.now(ZoneInfo("Asia/Shanghai")).year
+        task, submission = str(uuid4()), str(uuid4())
+        with transaction(settings.database_url, write=True) as db:
+            db.execute("DELETE FROM authorization_audit_events")
+            for period in (f"{year}-03", f"{year - 1}-12"):
+                db.execute("INSERT INTO airesults_periods(id,opens_at,closes_at,created_at,updated_at) VALUES(%s,'1','2','1','1')", (period,))
+            db.execute("INSERT INTO airesults_submissions(id,period_id,owner_name,name,status,created_at,updated_at) VALUES(%s,%s,'林夏','示例成果','draft','1','1')", (submission, f"{year}-03"))
+            db.execute("INSERT INTO work_management_tasks(id,title,stage,priority,created_at,updated_at) VALUES(%s,'示例任务','待执行','重要且紧急','1','1')", (task,))
+
+        def log(action: str, kind: str, target: str, actor: str | None = me) -> None:
+            store.audit(action, actor_user_id=actor, target_type=kind, target_id=target)
+
+        log("airesults.submission.submitted", "submission", submission)
+        log("airesults.period.created", "period", f"{year}-03")
+        log("airesults.period.created", "period", f"{year - 1}-12")
+        log("airesults.case.recommended", "submission", "gone")
+        log("workmanagement.saved", "task", task)
+        log("login.failed", "account", "someone", None)
+        for _ in range(230):
+            log("login.succeeded", "account", me)
+        with transaction(settings.database_url, write=True) as db:
+            db.execute("UPDATE authorization_audit_events SET created_at='2020-01-01T00:00:00+00:00' WHERE action='login.failed'")
+
+        def read(**params):
+            response = admin.get("/api/admin/audit-events", params=params)
+            assert response.status_code == 200
+            return response.json()
+
+        whole = read(limit=100)
+        assert whole["total"] == 236 and whole["attention"] == 1 and [row["id"] for row in whole["actors"]] == [me]
+        seen = [row["id"] for page in (1, 2, 3) for row in read(limit=100, page=page)["items"]]
+        assert len(seen) == len(set(seen)) == 236 and read(limit=100, page=4)["items"] == []
+
+        quiet = read(hide_logins=True)
+        assert quiet["total"] == 6 and quiet["attention"] == 1
+        names = [(row["target_name"], row["category"]) for row in quiet["items"]]
+        assert names == [("示例任务", "workmanagement"), (None, "airesults"), (f"{year - 1} 年 12 月期次", "airesults"),
+                         ("3 月期次", "airesults"), ("示例成果", "airesults"), (None, "security")]
+        assert read(category="airesults")["total"] == 4
+        assert read(actor=me)["total"] == 235
+        assert [row["action"] for row in read(attention_only=True)["items"]] == ["login.failed"]
+        assert read(since="2021-01-01T08:00:00+08:00")["total"] == 235
+        for wrong in ({"category": "x"}, {"page": 0}, {"limit": 101}, {"since": "yesterday"}):
+            assert admin.get("/api/admin/audit-events", params=wrong).status_code == 422

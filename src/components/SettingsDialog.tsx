@@ -9,6 +9,7 @@ import {AccessConfirmDialog,type AccessNoticeText} from './AccessConfirmDialog';
 import {accessItems,accessMarks} from './AccessList';
 import {PersonalizationSettingsPanel} from '../personalization/Personalization';
 import {AIConfigSettings} from './AIConfigSettings';
+import {AuditLog} from '../screens/AuditLog';
 import type {ChangelogAuthor,ChangelogEntry} from './Changelog';
 import { workbenches, workbenchSettings, workbenchLabels } from "../workbenchRegistry";
 import {EmptyState, PageState, WorkbenchLoading} from "./WorkbenchLayout";
@@ -16,11 +17,11 @@ import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMe
 import { Switch } from "./Switch";
 import { toast } from "./Toaster";
 import { SegmentedControl } from "./SegmentedControl";
-import { DirectoryBar, MemberPreview, PeopleDirectory, PersonHeading, WecomBinding, type PersonRow } from "./DirectoryControls";
+import { DirectoryBar, MemberPreview, PeopleDirectory, PersonHeading, WecomTag, WecomBinding, type PersonRow } from "./DirectoryControls";
 import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useMeasuredContent, useUnloadGuard } from "./Interaction";
 import { useSheetMode } from "./sheet";
-import { WorkDutyRow, WorkLevelMenu, workRange } from "./WorkAccessRow";
-import { ArrowLeft, Archive, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, KeyRound, Maximize, Minimize, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, ToggleRight, TriangleAlert, X } from "lucide-react";
+import { WorkDutyRow, WorkLevelMenu, hasWorkDuties, workRange } from "./WorkAccessRow";
+import { ArrowLeft, Archive, ChevronRight, CircleUserRound, ClipboardList, Info, KeyRound, Maximize, Minimize, PanelsTopLeft, PenLine, Server, ToggleRight, X } from "lucide-react";
 import { Fragment, Suspense, lazy, type ComponentType, type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchWorkDuties,
@@ -29,7 +30,6 @@ import {
   createAIConfigReader,
   fetchAdminModuleSettings,
   fetchPersonalProfile,
-  fetchAuditEvents,
   fetchUsers,
   fetchDepartments,
   fetchDirectory,
@@ -53,7 +53,6 @@ import type {
   AccessLevel,
   AccessScope,
   AdminModuleSettings,
-  AuditEvent,
   CurrentUser,
   ManagedUser,
   DirectoryStatus,
@@ -156,7 +155,6 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const [stage, setStage] = useState<"list" | "detail">(initialTab === "general" ? "list" : "detail");
   const [loadState, setLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [users, setUsers] = useState<ManagedUser[]>([]);
-  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [adminModuleSettings, setAdminModuleSettings] = useState<AdminModuleSettings | null>(null);
   const [departments, setDepartments] = useState<OrganizationDepartment[]>([]);
   const [directory, setDirectory] = useState<DirectoryStatus | null>(null);
@@ -187,21 +185,15 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
       setUsers(loadedUsers);
       setSelectedUserId(loadedUsers[0]?.id ?? "");
     });
-    Promise.all([loadUsers, fetchAuditEvents(), fetchAdminModuleSettings(), fetchDepartments(), fetchDirectory()])
-      .then(([, loadedEvents, loadedModuleSettings, loadedDepartments, loadedDirectory]) => {
+    Promise.all([loadUsers, fetchAdminModuleSettings(), fetchDepartments(), fetchDirectory()])
+      .then(([, loadedModuleSettings, loadedDepartments, loadedDirectory]) => {
         setDepartments(loadedDepartments);
         setDirectory(loadedDirectory);
-        setAuditEvents(loadedEvents);
         setAdminModuleSettings(loadedModuleSettings);
         setLoadState("ready");
       })
       .catch(() => setLoadState("error"));
   }, [isAdmin]);
-
-  useEffect(() => {
-    if (!isAdmin || tab !== "audit" || loadState !== "ready") return;
-    void fetchAuditEvents().then(setAuditEvents).catch(() => showNotice("审计日志刷新失败"));
-  }, [isAdmin, loadState, tab]);
 
   const selectedUser = users.find((user) => user.id === selectedUserId) ?? null;
   // 团队工作管哪些部门，和级别一起保存；工作台没启用时读不到，这一行就不显示。
@@ -407,8 +399,8 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
             </section>}
             {tab === 'ai-config' && isAdmin && <AIConfigSettings reader={aiConfigReader} key={currentUser.id} users={users} onBusy={value => {busy.current=value;setSaving(value);}} onGuardChange={guard => {aiLeaveGuard.current=guard;}}/>}
             {tab === 'conversations' && (conversationManagement?<Suspense fallback={<WorkbenchLoading local title="正在读取会话…"/>}><ConversationManagement {...conversationManagement} ownerId={currentUser.id} onBusy={personalBusy}/></Suspense>:<PageState>会话模块当前不可用。</PageState>)}
-            {(tab === "features" || tab === "accounts" || tab === "audit") && loadState === "loading" && <WorkbenchLoading local title="正在读取管理数据…" />}
-            {(tab === "features" || tab === "accounts" || tab === "audit") && loadState === "error" && <PageState error className="settings-state is-error">管理数据暂时无法读取，请稍后重试。</PageState>}
+            {(tab === "features" || tab === "accounts") && loadState === "loading" && <WorkbenchLoading local title="正在读取管理数据…" />}
+            {(tab === "features" || tab === "accounts") && loadState === "error" && <PageState error className="settings-state is-error">管理数据暂时无法读取，请稍后重试。</PageState>}
             {tab === "features" && loadState === "ready" && adminModuleSettings && <Suspense fallback={<WorkbenchLoading local title="正在读取功能模块…"/>}><FeatureSettings settings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice}/></Suspense>}
             {tab === "accounts" && loadState === "ready" && <section className="admin-settings-section" data-person={personOpen || undefined}>
               {!directory?.configured && <div className="admin-section-heading"><div><h2>用户管理</h2><p>{managed ? "人员和部门来自企业微信通讯录，在这里管理账号的访问与操作权限。" : "管理账号资料、工作台访问与操作权限。"}</p></div></div>}
@@ -423,6 +415,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                   renderUser={user => <><span className="org-user-name"><strong title={user.display_name}>{user.display_name}</strong>{user.is_system_admin && <span className="org-person-tag" title="系统管理员">管理员</span>}</span><i data-active={user.is_active}>{user.is_active ? "启用" : "停用"}</i></>} />}
                 <div className="admin-detail-panel">{selectedMember ? <MemberPreview key={selectedMember.userid} member={selectedMember} department={shortPath(selectedMember.department)} disabled={saving} open={() => openWecomAccount(selectedMember.userid)} onBusy={value => { busy.current = value; setSaving(value); }} onOpened={async opened => { setUsers(current => [...current.filter(user => user.id !== opened.id), opened]); setUserFilter("已开通"); setSelectedMemberId(""); setSelectedUserId(opened.id); setDetailOpen(true); showNotice("账号已开通，可以设置权限"); try { await refreshOrganization(); } catch { showNotice("账号已开通，列表刷新失败，请重新打开设置"); } }} /> : managed && activeFilter === "未开通" ? <EmptyState icon={CircleUserRound} className="settings-state" title={unopened.length ? "选择成员查看详情" : "通讯录成员都已开通账号"} /> : departmentEdit ? <DepartmentEditor key={(departmentEdit.id || "new") + ":" + departmentEdit.parent} departments={departments} {...departmentEdit} disabled={saving} onDirty={setProfileDirty} onSaving={value => { busy.current = value; setSaving(value); }} onCancel={resetDrafts} onSaved={async () => { resetDrafts(); showNotice("部门已保存"); try { await refreshOrganization(); } catch { showNotice("部门已保存，列表刷新失败，请重新打开设置"); } }} /> : selectedUser ? <>
                   <PersonHeading user={selectedUser} detail={[managed && jobOf(selectedUser), shortPath(departmentPath(departments, selectedUser.primary_department_id || null)) || "未分配部门"].filter(Boolean).join(" · ")} status={selectedUser.is_active ? undefined : "已停用"}>
+                    {managed && selectedUser.wecom_userid && <WecomTag userid={selectedUser.wecom_userid} />}
                     {!profileOpen && !(managed && selectedUser.wecom_userid) && <button className="admin-edit-pencil" type="button" aria-label={managed ? "编辑姓名" : "编辑资料与部门"} title={managed ? "编辑姓名" : "编辑资料与部门"} disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setProfileOpen(true); })}><PenLine size={14} /></button>}
                   </PersonHeading>
                   <div className="admin-user-scroll" key={selectedUser.id} tabIndex={0} role="region" aria-label="账号资料与访问权限">
@@ -432,7 +425,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                     <AccountAccessEditor key={selectedUser.id} paused={paused} onPause={setPaused} runtime={accessRuntime} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id} userId={selectedUser.id} duties={workDuties} duty={dutyDraft} onDuty={setDutyDraft} />
                   </fieldset>
                   <h4 className="settings-section-label" id="account-status-title">账号</h4><section aria-labelledby="account-status-title" className="settings-card">
-                    <div className="settings-row"><div><strong>登录方式</strong><p>{[selectedUser.wecom_userid && "企业微信", selectedUser.source !== "wecom" && "账号名和密码"].filter(Boolean).join("、")} · {selectedUser.username}</p></div></div>
+                    <div className="settings-row"><div><strong>登录方式</strong></div><div className="login-methods">{selectedUser.wecom_userid && <WecomTag userid={selectedUser.wecom_userid} />}{selectedUser.source !== "wecom" && <span className="ui-meta-tag" title="用账号名和密码登录"><KeyRound size={14} strokeWidth={1.75} aria-hidden="true" /><span>账号 {selectedUser.username}</span></span>}</div></div>
                     <div className="settings-row"><div><strong>{selectedUser.is_active ? "停用账号" : "启用账号"}</strong><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用" : selectedUser.is_active ? "停用后立即退出登录，资料和权限保留" : selectedUser.left_directory ? "已不在通讯录，同步时自动停用。资料和权限保留" : "启用后恢复原有的权限"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" aria-label={selectedUser.is_active ? "停用账号" : "启用账号"} disabled={saving || selectedUser.id === currentUser.id} onClick={() => { if (selectedUser.is_active) setDisablingUser(true); else void toggleUserActive(); }}>{selectedUser.is_active ? "停用" : "启用"}</button></div>
                   </section></>}
                   </div>
@@ -440,7 +433,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                 </> : <EmptyState icon={CircleUserRound} className="settings-state" title="选择账号查看详情"/>}</div>
               </div>
             </section>}
-            {tab === "audit" && loadState === "ready" && <AuditLog events={auditEvents} />}
+            {tab === "audit" && <AuditLog />}
             {tab === "about" && <AboutSystem key={currentUser.id} ownerId={currentUser.id} connection={serviceConnection} phone={phone} roomy={roomy} onRoomy={setLogExpanded} />}
           </article>
         </div>
@@ -515,80 +508,6 @@ function AboutSystem({ connection, ownerId, phone, roomy, onRoomy }: { connectio
   </section>;
 }
 
-function auditType(action: string) {
-  if (action.startsWith("login.") || action.startsWith("password.")) return "security";
-  if (action.startsWith("user.") || action.startsWith("department.")) return "accounts";
-  if (action.startsWith("field.")) return "permissions";
-  if (action.startsWith("module.") || action.startsWith("workbench.")) return "modules";
-  return "other";
-}
-const AUDIT_ICONS = { security: KeyRound, accounts: CircleUserRound, permissions: ShieldCheck, modules: PanelsTopLeft, other: ClipboardList };
-const auditDanger = (action: string) => action === "login.failed" || /\.(deleted|retained|unbound)$/.test(action);
-function auditDay(value: string) {
-  const date = new Date(value), today = new Date(), yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "今天";
-  if (date.toDateString() === yesterday.toDateString()) return "昨天";
-  return new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) }).format(date);
-}
-const auditTime = (value: string) => new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
-function AuditLog({ events }: { events: AuditEvent[] }) {
-  const [labels,error,retry]=useStaticJson<typeof import('./auditLabels.json')>(new URL('./auditLabels.json?no-inline',import.meta.url).href);
-  const [category, setCategory] = useState("all");
-  const [actor, setActor] = useState("all");
-  const [hideLogins, setHideLogins] = useState(true);
-  const [alertsOnly, setAlertsOnly] = useState(false);
-  const [view, setView] = useState("paged");
-  const [pageSize, setPageSize] = useState(25);
-  const [page, setPage] = useState(1);
-  const root = useRef<HTMLElement>(null);
-  const actors = useMemo(() => [...new Set(events.map(event => event.actor_name).filter((name): name is string => !!name))].sort((a, b) => a.localeCompare(b, "zh-CN")), [events]);
-  const filtered = events.filter(event => (category === "all" || auditType(event.action) === category) && (actor === "all" || event.actor_name === actor) && !(hideLogins && event.action === "login.succeeded") && (!alertsOnly || auditDanger(event.action)));
-  const alerts = events.filter(event => auditDanger(event.action)).length;
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, pages);
-  const visible = view === "scroll" ? filtered : filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  useEffect(() => { root.current?.querySelector(".audit-list")?.scrollTo({ top: 0 }); }, [category, actor, hideLogins, alertsOnly, view, pageSize, currentPage]);
-  if(error)return <button type="button" onClick={retry}>重新读取日志说明</button>;
-  if(!labels)return <WorkbenchLoading local title="正在读取日志说明…"/>;
-  const goToPage = (next: number) => setPage(next);
-  const categoryLabel = (id: string) => labels.categories.find(row => row.value === id)?.label ?? "其他";
-  const targetText = (event: AuditEvent) => {
-    if (event.target_name) return event.target_name === event.actor_name ? "" : event.target_name;
-    const kind = (labels.targets as Record<string,string>)[event.target_type] ?? event.target_type;
-    return /^[0-9a-f-]{32,}$/i.test(event.target_id) || !event.target_id ? (event.target_type === "account" || event.target_type === "user" ? "" : kind) : `${kind} ${event.target_id}`;
-  };
-  return <section ref={root} className="admin-settings-section">
-    <div className="admin-section-heading"><div><h2>审计日志</h2><p>仅记录操作主体、对象和时间，不保存正文及字段值。</p></div></div>
-    <div className="audit-toolbar">
-      <WorkbenchOptionMenu label="日志类型" value={category} options={labels.categories} onSelect={value=>{setCategory(value);setPage(1);}}/>
-      <WorkbenchOptionMenu label="操作人" value={actor} options={[{value:"all",label:"全部人员"},...actors.map(name=>({value:name,label:name}))]} onSelect={value=>{setActor(value);setPage(1);}}/>
-      <div className="audit-switch"><Switch aria-label="隐藏登录成功记录" aria-checked={hideLogins} onClick={()=>{setHideLogins(value=>!value);setPage(1);}}/><span>隐藏登录成功</span></div>
-      {alerts > 0 && <button type="button" className="audit-alerts" aria-pressed={alertsOnly} onClick={()=>{setAlertsOnly(value=>!value);setPage(1);}}><TriangleAlert size={14} aria-hidden="true"/>需留意 {alerts} 条</button>}
-      <details className={`${surfaceStyles.columnMenu} ${surfaceStyles.displayMenu}`} onToggle={event=>positionWorkbenchDisplayMenu(event.currentTarget)}
-        onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}
-        onKeyDown={event=>{if(event.key==="Escape"&&event.currentTarget.open){event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}}><summary><Columns3 size={14} />显示</summary><div>
-        <span className={surfaceStyles.menuLabel}>浏览方式</span>
-        <div className={surfaceStyles.ledgerMode} role="group" aria-label="日志查看模式">{[["scroll", "连续"], ["paged", "分页"]].map(([value, label]) => <button type="button" key={value} aria-pressed={view === value} onClick={() => { setView(value); setPage(1); }}>{label}</button>)}</div>
-        {view === "paged" && <><span className={surfaceStyles.menuLabel}>每页条数</span><div className={surfaceStyles.ledgerMode} role="group" aria-label="日志每页条数">{[25, 50, 100].map(size => <button type="button" key={size} aria-pressed={pageSize === size} onClick={() => { setPageSize(size); setPage(1); }}>{size}</button>)}</div></>}
-      </div></details>
-    </div>
-    <div className="audit-list" tabIndex={0} role="region" aria-label="审计日志记录">{filtered.length === 0 ? <EmptyState icon={ClipboardList} className="settings-state" title="没有符合条件的日志"/> : visible.map((event, index) => {
-      const type = auditType(event.action) as keyof typeof AUDIT_ICONS, Icon = AUDIT_ICONS[type], day = auditDay(event.created_at), target = targetText(event);
-      return <Fragment key={event.id}>
-        {(index === 0 || auditDay(visible[index - 1].created_at) !== day) && <h3 className="audit-day">{day}</h3>}
-        <div className="audit-row" data-tone={auditDanger(event.action) ? "danger" : undefined}>
-          <span className="audit-row__icon" aria-hidden="true"><Icon size={16}/></span>
-          <div><p><strong>{event.actor_name ?? (event.action === "login.failed" ? "未登录" : "系统")}</strong><span>{(labels.actions as Record<string,string>)[event.action] ?? event.action}</span></p>
-            <small className="audit-target" title={event.target_id || undefined}>{categoryLabel(type)}{target && <> · {target}</>}</small></div>
-          <time dateTime={event.created_at}>{auditTime(event.created_at)}</time>
-        </div>
-      </Fragment>;
-    })}</div>
-    <footer className="audit-footer"><span>{filtered.length} 条 · 仅显示最近 200 条日志</span>{view === "paged" && filtered.length > 0 && <div className="audit-pagination" role="group" aria-label="日志分页"><button type="button" className="icon-button" aria-label="日志上一页" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}><ChevronLeft size={16} /></button><span aria-live="polite">{currentPage} / {pages}</span><button type="button" className="icon-button" aria-label="日志下一页" disabled={currentPage === pages} onClick={() => goToPage(currentPage + 1)}><ChevronRight size={16} /></button></div>}</footer>
-  </section>;
-}
-
 type UserFilter = "使用中" | "已开通" | "未开通" | "已停用";
 
 function UserProfileEditor({ departments, user, onSaved, onDirty, onSaving, onCancel, disabled, managed = false }: { managed?: boolean; departments: OrganizationDepartment[]; onCancel: () => void; user: ManagedUser; onSaved: (user: ManagedUser) => void; onDirty: (value: boolean) => void; onSaving: (value: boolean) => void; disabled: boolean }) {
@@ -630,6 +549,7 @@ function AccountAccessEditor({ runtime, paused, onPause, isSystemAdmin, aiEnable
   const levelMenu = (id: AccessScope) => <WorkbenchOptionMenu label="业务权限" side="right" value={String(scopeLevels[id] || 0)}
     options={[...ACCESS_LEVELS.map(level=>({value:String(level.id),label:id === "airesults" ? AIRESULTS_ROLE_LABELS[level.id] : level.label}))]}
     onSelect={value=>onScopeLevelChange(id,Number(value) as AccessLevel || null)}/>;
+  const [branches, setBranches] = useState<Partial<Record<AccessScope, boolean>>>({});
   const workbenchRow = (id: WorkbenchId) => {
     const label = workbenchLabels[id];
     const checked = enabled(id);
@@ -639,13 +559,15 @@ function AccountAccessEditor({ runtime, paused, onPause, isSystemAdmin, aiEnable
     const state = running === "active" ? "" : running === "prototype" ? "工作台原型" : "工作台未启用";
     if (id === "workmanagement") {
       const work = { level: scopeLevels.workmanagement ?? 2, duties, userId, choice: duty } as const;
-      return <Fragment key={id}><div className="permission-toggle-row"><span>{label}<AccessRoleHelp matrix={ROLE_MATRICES.workmanagement} current={checked ? WORK_ROLE_LABELS[work.level] : undefined} /><small>{checked ? workRange(work) : state}</small></span>
+      const row = (trigger: ReactNode) => <div className="permission-toggle-row"><span>{trigger}<AccessRoleHelp matrix={ROLE_MATRICES.workmanagement} current={checked ? WORK_ROLE_LABELS[work.level] : undefined} /><small>{checked ? workRange(work) : state}</small></span>
         <div className="account-workbench-controls">{checked && <WorkLevelMenu level={work.level} onSelect={level => { onScopeLevelChange(id, level); if (level !== work.level) onDuty({ departments: [], members: [] }); }} />}
           <Switch aria-label={label+"使用权"} aria-checked={checked} onClick={() => {
             // 第一次打开时，按通讯录的职位和负责人先带出层级。
             if (!checked && !scopeLevels[id]) onScopeLevelChange(id, (userId && duties?.people[userId]?.suggested) || 2);
             onPause(checked ? [...paused,id].sort() : paused.filter(key=>key!==id));
-          }}/></div></div>{checked && <WorkDutyRow {...work} onChange={onDuty} />}</Fragment>;
+          }}/></div></div>;
+      return checked && hasWorkDuties(work) ? <PluginBranch key={id} label={label} open={branches[id] ?? true} onOpen={open => setBranches(current => ({ ...current, [id]: open }))} row={row}><WorkDutyRow {...work} onChange={onDuty} /></PluginBranch>
+        : <Fragment key={id}>{row(label)}</Fragment>;
     }
     return <div className="permission-toggle-row" key={id}><span>{label}{id === "airesults" && <AccessRoleHelp matrix={ROLE_MATRICES.airesults} current={isSystemAdmin ? "管理" : checked && scopeLevels[id] ? AIRESULTS_ROLE_LABELS[scopeLevels[id]!] : undefined} />}<small>{state}</small></span>
       <div className="account-workbench-controls">{checked && !isSystemAdmin && levelMenu(id)}
@@ -655,7 +577,6 @@ function AccountAccessEditor({ runtime, paused, onPause, isSystemAdmin, aiEnable
         }}/></div></div>;
   };
   // 上级开关带着下级一起开关，并展开或收起，让管理员看到改了哪些
-  const [branches, setBranches] = useState<Partial<Record<AccessScope, boolean>>>({});
   const branchProps = (scope: AccessScope) => ({ open: !!branches[scope], onOpen: (open: boolean) => setBranches(current => ({ ...current, [scope]: open })) });
   const cascade = (scope: 'plugins' | 'mcp', on: boolean) => {
     const below = (scope === 'plugins' ? ['skills', 'mcp', ...mcpScopes] as const : mcpScopes).filter(item => aiRow(item));

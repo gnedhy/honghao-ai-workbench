@@ -7,6 +7,7 @@ from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from api.modules import ModuleId
 
@@ -15,10 +16,25 @@ AUTHORIZATION_SCHEMA_VERSION = 5
 SCOPE_IDS = ("airesults", "knowledge")
 WORKBENCH_SCOPE_IDS = ("airesults", "workmanagement")
 
+# 日志分类只看动作的开头，界面上的分类名称和图标在前端。
+AUDIT_CATEGORY = """(CASE WHEN events.action ~ '^(login|password)[.]' THEN 'security'
+    WHEN events.action ~ '^(user|department)[.]' THEN 'accounts'
+    WHEN events.action ~ '^field[.]' THEN 'permissions'
+    WHEN events.action ~ '^(module|workbench)[.]' THEN 'modules'
+    WHEN events.action ~ '^airesults[.]' THEN 'airesults'
+    WHEN events.action ~ '^workmanagement[.]' THEN 'workmanagement'
+    ELSE 'other' END)"""
+AUDIT_ATTENTION = "(events.action = 'login.failed' OR events.action ~ '[.](deleted|retained|unbound)$')"
+
 FIELD_CATALOG: tuple[tuple[str, str, str, str], ...] = ()
 
 def can_use_mcp_service(scope_levels: dict[str, int], service: str) -> bool:
     return all(scope_levels.get(scope, 0) >= 2 for scope in ("plugins", "mcp", service))
+
+
+def _period_name(period_id: str) -> str:
+    year, month = period_id.split("-")
+    return ("" if int(year) == datetime.now(ZoneInfo("Asia/Shanghai")).year else f"{year} 年 ") + f"{int(month)} 月期次"
 
 
 class AuthorizationStore:
@@ -154,23 +170,68 @@ class AuthorizationStore:
                 (str(uuid4()), actor_user_id, action, target_type, target_id, datetime.now(UTC).isoformat()),
             )
 
-    def list_audit_events(self) -> list[dict[str, Any]]:
+    def list_audit_events(self, *, category: str = "all", actor: str | None = None, since: datetime | None = None,
+                          hide_logins: bool = False, attention_only: bool = False, page: int = 1, limit: int = 25) -> dict[str, Any]:
+        """按条件取一页日志。总数按筛选后算；需留意条数和人员名单按全部记录算。
+
+        日志里只有编号，成果、期次、任务和项目的名称读取时现查，对象已删除就为空。
+        """
+        where = ["TRUE"]
+        values: dict[str, Any] = {"limit": limit, "offset": (page - 1) * limit}
+        if category != "all":
+            where.append(f"{AUDIT_CATEGORY} = %(category)s")
+            values["category"] = category
+        if actor:
+            where.append("events.actor_user_id = %(actor)s")
+            values["actor"] = actor
+        if since:
+            where.append('events.created_at COLLATE "C" >= %(since)s')
+            values["since"] = since.astimezone(UTC).isoformat()
+        if hide_logins:
+            where.append("events.action <> 'login.succeeded'")
+        if attention_only:
+            where.append(AUDIT_ATTENTION)
+        condition = " AND ".join(where)
         with transaction(self.url) as connection:
-            rows = connection.execute(
-                "SELECT events.id, events.action, events.target_type, events.target_id, events.created_at, users.display_name, targets.display_name FROM authorization_audit_events AS events LEFT JOIN identity_users AS users ON users.id = events.actor_user_id LEFT JOIN identity_users AS targets ON events.target_type IN ('user', 'account') AND targets.id = events.target_id ORDER BY events.created_at DESC, events._order DESC LIMIT 200"
+            total = connection.execute(f"SELECT count(*) FROM authorization_audit_events AS events WHERE {condition}", values).fetchone()[0]
+            attention = connection.execute(f"SELECT count(*) FROM authorization_audit_events AS events WHERE {AUDIT_ATTENTION}").fetchone()[0]
+            actors = connection.execute(
+                "SELECT id, display_name FROM identity_users WHERE id IN (SELECT actor_user_id FROM authorization_audit_events) ORDER BY display_name, id"
             ).fetchall()
-        return [
-            {
-                "id": str(row[0]),
-                "action": str(row[1]),
-                "target_type": str(row[2]),
-                "target_id": str(row[3]),
-                "created_at": str(row[4]),
-                "actor_name": str(row[5]) if row[5] is not None else None,
-                "target_name": row[6],
-            }
-            for row in rows
-        ]
+            rows = connection.execute(
+                f"""SELECT events.id, events.action, events.target_type, events.target_id, events.created_at, users.display_name,
+                    COALESCE(targets.display_name, NULLIF(submissions.name, ''), tasks.title, projects.name), periods.id,
+                    {AUDIT_CATEGORY}, {AUDIT_ATTENTION}
+                FROM (SELECT * FROM authorization_audit_events AS events WHERE {condition}
+                      ORDER BY events.created_at DESC, events._order DESC LIMIT %(limit)s OFFSET %(offset)s) AS events
+                LEFT JOIN identity_users AS users ON users.id = events.actor_user_id
+                LEFT JOIN identity_users AS targets ON events.target_type IN ('user', 'account') AND targets.id = events.target_id
+                LEFT JOIN airesults_submissions AS submissions ON events.target_type = 'submission' AND submissions.id = events.target_id
+                LEFT JOIN airesults_periods AS periods ON events.target_type = 'period' AND periods.id = events.target_id
+                LEFT JOIN work_management_tasks AS tasks ON events.target_type = 'task' AND tasks.id = events.target_id
+                LEFT JOIN work_management_projects AS projects ON events.target_type = 'project' AND projects.id = events.target_id
+                ORDER BY events.created_at DESC, events._order DESC""",
+                values,
+            ).fetchall()
+        return {
+            "total": total,
+            "attention": attention,
+            "actors": [{"id": row[0], "name": row[1]} for row in actors],
+            "items": [
+                {
+                    "id": row[0],
+                    "action": row[1],
+                    "target_type": row[2],
+                    "target_id": row[3],
+                    "created_at": row[4],
+                    "actor_name": row[5],
+                    "target_name": _period_name(row[7]) if row[7] else row[6],
+                    "category": row[8],
+                    "attention": row[9],
+                }
+                for row in rows
+            ],
+        }
 
     def _field_allowed(self, field_id: str, is_system_admin: bool, scope_levels: dict[str, int], operation: str) -> bool:
         if field_id not in {field[0] for field in FIELD_CATALOG}:

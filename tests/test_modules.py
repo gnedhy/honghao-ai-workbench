@@ -148,7 +148,7 @@ def test_active_module_review_renewal_requires_and_records_all_four_reviews(tmp_
     config = json.loads((data_dir / "runtime-config.json").read_text(encoding="utf-8"))
     assert config["activation_reviews"]["knowledge"] == record
     assert [entry["mode"] for entry in config["activation_history"]] == ["active", "prototype"]
-    assert audit.json()[0]["action"] == "module.mode.prototype"
+    assert audit.json()["items"][0]["action"] == "module.mode.prototype"
 
 
 def test_fresh_production_starts_with_every_module_off(tmp_path: Path) -> None:
@@ -324,7 +324,7 @@ def test_module_mode_change_audit_distinguishes_target_mode(tmp_path: Path) -> N
         events = client.get("/api/admin/audit-events")
 
     assert changed.status_code == 200
-    event = next(item for item in events.json() if item["action"] == "module.mode.prototype")
+    event = next(item for item in events.json()["items"] if item["action"] == "module.mode.prototype")
     assert event["target_type"] == "module"
     assert event["target_id"] == "workbench"
 

@@ -1,4 +1,4 @@
-import { Check, ChevronRight, RefreshCw, Users } from "lucide-react";
+import { Check, ChevronRight, Link2, RefreshCw, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { formatDateTime } from "../formatDateTime";
 import type { DirectoryMember, DirectoryStatus, ManagedUser } from "../types";
@@ -96,8 +96,13 @@ export function WecomBinding({ user, status, disabled, bind, onBusy, onChanged }
 }
 
 /** 详情顶部：头像、姓名、职位和部门；status 只写需要留意的状态，正常使用时不写。 */
-export function PersonHeading({ user, detail, status, children }: { user: { id: string; display_name: string; avatar_id?: number | null }; detail: string; status?: string; children?: ReactNode }) {
-  return <div className="admin-detail-heading"><UserAvatar user={user} className="admin-user-mark" /><div><h3>{user.display_name}{children}</h3><p>{detail}</p></div>{status && <span className="status-chip" data-active="false">{status}</span>}</div>;
+export function PersonHeading({ user, detail, status, children }: { user: { display_name: string }; detail: string; status?: string; children?: ReactNode }) {
+  return <div className="admin-detail-heading"><div><h3>{user.display_name}{children}</h3><p>{detail}</p></div>{status && <span className="status-chip" data-active="false">{status}</span>}</div>;
+}
+
+/** 姓名后的淡色小标签：这个账号来自企业微信。 */
+export function WecomTag({ userid }: { userid: string }) {
+  return <span className="ui-meta-tag" title={`企业微信成员 ${userid}`}><Link2 size={14} strokeWidth={1.75} aria-hidden="true" />企业微信</span>;
 }
 
 export type PersonRow = { key: string; name: string; avatar_id?: number | null; job?: string | null; group: string; tag?: string; meta?: string; search?: string };
@@ -158,7 +163,7 @@ export function PeopleDirectory({ rows, searchRows, order, selectedKey, disabled
     return [...result];
   }, [rows, searchRows, text]);
   const person = (item: PersonRow) => <button key={item.key} type="button" className={`admin-list-row ${selectedKey === item.key ? "is-active" : ""}`} aria-pressed={selectedKey === item.key} disabled={disabled} onClick={() => { setQuery(""); onSelect(item.key); }}>
-    <UserAvatar user={{ id: item.key, display_name: item.name, avatar_id: item.avatar_id }} className="admin-user-mark" /><span><strong title={item.name}>{item.name}</strong>{item.job && <small title={item.job}>{item.job}</small>}</span>{(item.tag || item.meta) && <i>{[item.tag, item.meta].filter(Boolean).join(" · ")}</i>}
+    <UserAvatar user={{ id: item.key, display_name: item.name, avatar_id: item.avatar_id }} className="admin-user-mark" /><span><strong title={item.name}>{item.name}</strong>{item.job && <small title={item.job}>{item.job}</small>}</span>{item.tag && <i className="ui-meta-tag">{item.tag}</i>}{item.meta && <i>{item.meta}</i>}
   </button>;
   const branch = (item: PeopleNode, level: number, only: boolean): ReactNode => {
     const expanded = only || opened.has(item.path);
@@ -192,7 +197,7 @@ export function MemberPreview({ member, department, disabled, open, onBusy, onOp
     finally { busy.current = false; onBusy(false); }
   };
   return <>
-    <PersonHeading user={{ id: member.userid, display_name: member.name }} detail={[member.job_title, department || "未分配部门"].filter(Boolean).join(" · ")} />
+    <PersonHeading user={{ display_name: member.name }} detail={[member.job_title, department || "未分配部门"].filter(Boolean).join(" · ")}><WecomTag userid={member.userid} /></PersonHeading>
     <section className="settings-card"><div className="settings-row"><div><strong>还没有开通账号</strong><p>从企业微信进入时会自动开通，也可以提前开通</p>{error && <p className="login-error" role="alert">{error}</p>}</div>
       <button className="secondary-button" type="button" disabled={disabled} onClick={run}>现在开通</button></div></section>
   </>;
