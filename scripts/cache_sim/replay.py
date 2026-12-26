@@ -1436,8 +1436,8 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
         "CACHE05_workbench_people_proxy": c05_wb,
         "process_local_restart_clear_note": (
             f"进程内缓存回放按 journal 可见重启记录清空：窗口内 CRM 清空事件 "
-            f"{sum(1 for t in restarts['crm'] if w_start <= t < w_end)} 次、MES "
-            f"{sum(1 for t in restarts['mes'] if w_start <= t < w_end)} 次；journal 自 2026-12-24 上午起可见，"
+            f"{sum(1 for t in ns['restarts']['crm'] if w_start <= t < w_end)} 次、MES "
+            f"{sum(1 for t in ns['restarts']['mes'] if w_start <= t < w_end)} 次；journal 自 2026-12-24 上午起可见，"
             f"12-20～12-23 若有未留存的重启则进程内缓存清空次数被低估、process_local 命中率方向偏高估。"
         ),
         "CACHE06_workbench_exact_proxy": c06_wb,
