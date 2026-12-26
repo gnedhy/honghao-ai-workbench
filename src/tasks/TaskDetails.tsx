@@ -38,7 +38,7 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     const controller=new AbortController();setInputError('');
     void fetchMessages(task.conversation_id,controller.signal,ownerId).then(rows=>{
       if(controller.signal.aborted)return;
-      const accepted=unstartedInput(rows,task);
+      const accepted=unstartedInput(rows,task.id);
       if(accepted)setInput(accepted.id);else setInputError('没有可开始的工作输入，请刷新任务。');
     }).catch(error=>{
       if(controller.signal.aborted)return;

@@ -43,8 +43,8 @@ export function moveRefusal(task:TaskItem,to:TaskColumn,chatEnabled:boolean):str
 }
 
 /** 已提交、还没有执行过的工作要求。 */
-export const unstartedInput=(rows:ConversationMessage[],task:TaskItem)=>
-  rows.find(row=>row.task_id===task.id&&row.role==='user'&&row.mode==='work'&&!row.execution_status);
+export const unstartedInput=(rows:ConversationMessage[],taskId:string)=>
+  rows.find(row=>row.task_id===taskId&&row.role==='user'&&row.mode==='work'&&!row.execution_status);
 
 /** 执行一次拖动。返回验收后的任务；其余由列表刷新得到最新状态。 */
 export async function performMove(task:TaskItem,move:TaskMove,owner:string):Promise<TaskItem|void> {
@@ -56,7 +56,7 @@ export async function performMove(task:TaskItem,move:TaskMove,owner:string):Prom
   }
   const rows=await fetchMessages(task.conversation_id,undefined,owner);
   // 上次说了话但没启动成功的，直接接着执行那一条，不再多发一句。
-  let input=unstartedInput(rows,task);
+  let input=unstartedInput(rows,task.id);
   if(move.kind==='start'){
     if(!input)throw new Error('没有可开始的工作要求');
     await startExecution(task.conversation_id,input.id,owner);
