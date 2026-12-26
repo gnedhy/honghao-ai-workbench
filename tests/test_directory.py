@@ -67,16 +67,29 @@ def test_department_ranking_counts_each_record_once(monkeypatch, listed):
     assert sum(g['条数'] for g in stats['按部门']) + stats['未对上部门']['条数'] == stats['总条数'] == 10
 
 
-def test_old_department_in_a_view_is_replaced_by_the_roster(monkeypatch, listed):
-    rows = [{'sales_owner': name, 'user_department': '旧部门', 'doc_year': 2026, 'performance_amount': money}
-            for name, money in (('员工丁', 100.1), ('员工戊', 50.2), ('员工甲', 9))]
+def test_performance_keeps_crm_department(monkeypatch, listed):
+    # 同名、编外和企微主部门不同均不改变 CRM 返回的记录。
+    rows = [{'sales_owner': name, 'owner_id': str(i), 'user_department': '销售二部',
+             'doc_year': 2026, 'performance_amount': 100}
+            for i, name in enumerate(['同名者', '员工甲', '编外人员'] * 10)]
     calls = bind(monkeypatch, 'crm', SCENE, lambda *_: page(rows))
-    found = read(listed, 'query_view', view_name='v_person_performance', filters='{"doc_year": 2026, "user_department": "销售二部"}')
-    assert json.loads(calls[0][1]['filters']) == {'doc_year': 2026}
-    assert found['department']['金额合计'] == 150.3 and found['coverage'] == {'status': 'complete', 'row_count': 2, 'read_rows': 3}
-    # 通讯录里没有的旧名字照原样查
-    read(listed, 'query_view', view_name='v_person_performance', filters='{"user_department": "旧部门"}')
-    assert json.loads(calls[-1][1]['filters']) == {'user_department': '旧部门'}
+    filters = '{"doc_year": 2026, "user_department": "销售二部"}'
+    found = read(listed, 'query_view', view_name='v_person_performance', filters=filters)
+    assert calls[0][1]['filters'] == filters
+    assert found['data']['data'] == rows
+    assert 'statistics' not in found and 'department' not in found
+    for field in ('department', 'job_title'):
+        with pytest.raises(mcp.McpReadError, match='query_performance'):
+            read(listed, 'query_view', view_name='v_person_performance', **{field: '销售二部'})
+    assert len(calls) == 1
+
+
+def test_customer_view_still_uses_directory(monkeypatch, listed):
+    calls = bind(monkeypatch, 'crm', SCENE, lambda *_: page([]))
+    read(listed, 'query_view', view_name='v_bigcustomer_visit', filters='{"visitor_department":"销售二部"}')
+    assert 'filters' not in calls[0][1]
+    read(listed, 'query_view', view_name='v_bigcustomer_visit', filters='{"visitor_department":"旧部门"}')
+    assert json.loads(calls[-1][1]['filters']) == {'visitor_department': '旧部门'}
 
 
 STAFF = [('员工甲', [10], 10, '销售一部经理', [10]), ('员工乙', [11], 11, '业务员', []), ('员工丙', [10, 14], 14, '技术工程师', []),
@@ -227,3 +240,15 @@ def test_chat_reads_the_latest_synced_members(business, monkeypatch):
     with transaction(settings.database_url, write=True) as db:
         db.execute("UPDATE wecom_members SET department_ids='{12}',main_department_id=12 WHERE name='员工甲'")
     assert '员工甲' in ask({'arguments': {'department': '销售二部'}})[1]
+
+
+def test_performance_large_response_has_cursor_without_reclassification(monkeypatch, listed):
+    rows = [{'owner_id': str(i), 'sales_owner': '同名者', 'user_department': '五部编外人员',
+             'doc_year': 2026, 'performance_amount': 100} for i in range(700)]
+    bind(monkeypatch, 'crm', SCENE, lambda *_: page(rows, offset=0, total_count=len(rows)))
+    found = read(listed, 'query_view', view_name='v_person_performance')
+    body = found['data']
+    assert 0 < body['next_offset'] < len(rows)
+    assert body['data'] == rows[:body['next_offset']]
+    assert found['coverage']['status'] == 'partial'
+    assert 'statistics' not in found and 'department' not in found
