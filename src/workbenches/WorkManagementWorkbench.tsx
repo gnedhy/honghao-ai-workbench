@@ -9,6 +9,7 @@ import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {EmptyState, FormFooter, PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
 import {DiscardChangesDialog, useFadingScrollbars, useUnsavedChanges} from '../components/Interaction';
 import {HeaderCreate} from '../components/TopBar';
+import {createClientId} from '../clientId';
 import {dismissToast, toast} from '../components/Toaster';
 import {fetchWorkManagementState, saveWorkManagementState, type WorkManagementState, type WorkPerson} from '../api';
 import type {CurrentUser,WorkManagementPage} from '../types';
@@ -131,7 +132,7 @@ function AutoNote({value,onChange}:{value:string;onChange:(v:string)=>void}) {
 }
 const key = 'ai-work-management-preview-v1';
 function day(d:Date) { return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
-function blank(due=''):Work {return {id:crypto.randomUUID(),title:'',stage:'待执行',owner:'',due,priority:'重要不紧急',tags:'',note:'',subs:[]};}
+function blank(due=''):Work {return {id:createClientId(),title:'',stage:'待执行',owner:'',due,priority:'重要不紧急',tags:'',note:'',subs:[]};}
 function sampleWorks():Work[] {
  const items: [string,string,string,string][] = [
   ['仓库盘点流程现场调研','2026-12-21','高','到示例仓库旁听盘点流程，记录现有表单和交接节点；当天整理调研纪要，列出可自动化的环节。'],
