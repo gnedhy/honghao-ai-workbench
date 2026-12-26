@@ -368,8 +368,8 @@ export function CaseDetail({c,role,onClose,loadEditor}:{c:Case;role:Role;onClose
    </details>}
   </div>
  </Drawer>
- {/* 截图放大：复用对话里的图片预览（滚轮缩放、比例选择、Esc 关闭） */}
+ {/* 截图放大：复用对话里的图片预览（同一项的截图连着看，滚轮放大） */}
  {deck&&<Suspense fallback={null}><DeckReader c={c} deck={deck} onClose={()=>setDeck(null)}/></Suspense>}
- {zoom&&<ImagePreview src={pic(zoom)} alt={c.pics.find(p=>p.src===zoom)?.label??'截图'} onClose={()=>setZoom(null)}/>}
+ {zoom&&<ImagePreview src={pic(zoom)} alt={c.pics.find(p=>p.src===zoom)?.label??'截图'} images={c.pics.map(p=>({src:pic(p.src),alt:p.label}))} onClose={()=>setZoom(null)}/>}
  </>;
 }
