@@ -101,9 +101,9 @@ def create_feedback_router(store, current_user, model=None):
 
     from api.answer_feedback import register_answer_feedback
     register_answer_feedback(router, store, current_user, writer, model)
-    if model is not None:
+    if (runtime := getattr(model, 'runtime', None)) is not None:
         from api.reply_panels import register_reply_panels
-        register_reply_panels(router, model.runtime, current_user)
+        register_reply_panels(router, runtime, current_user)
 
     @router.get("")
     def listing(request: Request):

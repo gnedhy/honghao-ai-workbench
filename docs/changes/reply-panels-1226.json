@@ -16,10 +16,17 @@
     "src/chat/boardData.ts",
     "src/chat/salesBoard.tsx",
     "src/chat/visualBoard.tsx",
-    "src/chat/visualCards.tsx"
+    "src/chat/visualCards.tsx",
+    "src/chat/MessageBody.tsx",
+    "src/chat/ReplyImage.css",
+    "src/chat/ReplyVisual.css",
+    "src/chat/replyFiles.ts",
+    "src/chat/visualBlocks.ts",
+    "src/chat/visualParts.tsx",
+    "src/chat/visualPlots.tsx"
   ],
   "consumers": [
-    "src/chat/MessageBody.tsx"
+    "src/screens/ConversationScreen.tsx"
   ],
   "permissions": "看板数据和图片只给提问人本人。看板要求那条回答查过 CRM；读过内部业务数据的回答不联网找图。",
   "data": "没有数据库迁移。查到的时段数据和图片地址存在那次运行的 native_sources 里，再打开时沿用。",
