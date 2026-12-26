@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "图片预览去掉掉帧：背景不再实时模糊，打开后由近到远逐张解码原图，两侧变暗改用罩层，放大时交给显卡。",
+  "modules": [
+    "airesults",
+    "chat"
+  ],
+  "files": [
+    "src/chat/ImagePreview.css",
+    "src/chat/ImagePreview.tsx",
+    "src/chat/imageLens.ts",
+    "src/components/ImageStrip.tsx"
+  ],
+  "consumers": [
+    "src/main.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不变，没有迁移。",
+  "lifecycle": "关闭预览后停止解码其余图片。",
+  "exits": "不变。",
+  "compatibility": "操作方式和图片位置不变。",
+  "recovery": "回退前端版本。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
