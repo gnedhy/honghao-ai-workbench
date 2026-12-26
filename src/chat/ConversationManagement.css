@@ -33,6 +33,7 @@
 .archive-brief > div { padding: var(--space-4); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-low)); }
 .archive-brief p { margin: 0; color: rgb(var(--c-on-surface-variant)); }
 .archive-brief > span { padding: var(--space-2) var(--space-4); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); }
+.archive-detail > footer { display: grid; flex: none; padding: var(--space-3) var(--space-5); border-top: 1px solid rgb(var(--c-outline-variant)); }
 .archive-messages { flex: 1; min-height: 0; padding: var(--space-4) var(--space-5); overflow: auto; overscroll-behavior: contain; }
 .archive-messages > .chat-turn, .archive-messages > .user-message { margin-top: 0; }
 .archive-messages > .chat-turn + * { margin-top: var(--space-4); }

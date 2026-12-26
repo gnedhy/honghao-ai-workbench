@@ -1,5 +1,5 @@
 import {Suspense,useContext,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,Search,Archive,BriefcaseBusiness,ChevronDown,MessageCircle,RefreshCw,Trash2,Undo2} from 'lucide-react';
+import {ArrowLeft,Search,Archive,BriefcaseBusiness,ChevronDown,ChevronUp,MessageCircle,RefreshCw,Trash2,Undo2} from 'lucide-react';
 import {fetchMessages,type ConversationUpdate} from '../api';
 import type {Conversation,ConversationMessage,Project} from '../types';
 import {ModuleAccess} from '../moduleAccess';
@@ -48,7 +48,7 @@ export default function ConversationManagement({ownerId,conversations,projects,s
   const currentId=current?.id??null;
   // 全部删除时列表逐条变短，等删完再读内容，不为中间每一条都发请求
   const showing=progress||phone&&!opened?null:currentId;
-  // 换一条会话，或再点一次标题，又只露大概
+  // 点「收起内容」、换一条会话或再点一次标题，又只露大概
   const full=showing!==null&&showing===viewing;
   useEffect(()=>{if(index>=0)place.current=index;else setSelected(currentId);},[index,currentId]);
   const previewMessages=messages.filter(message=>message.conversation_id===showing);
@@ -116,6 +116,7 @@ export default function ConversationManagement({ownerId,conversations,projects,s
         ?<div className="chat-turn chat-turn--assistant" key={message.id}><Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} sentAt={message.created_at}>{files(message)}</MessageBody></Suspense></div>
         :<UserMessage key={message.id} text={messageText(message)} sentAt={message.created_at}>{files(message)}</UserMessage>)}
     </div>}
+    {full&&<footer><button className="secondary-button" type="button" onClick={()=>{setViewing(null);heading.current?.focus({preventScroll:true});}}><ChevronUp size={16} strokeWidth={1.75} aria-hidden="true"/>收起内容</button></footer>}
   </section>;
   const emptyTitle=query.trim()?'没有匹配的会话':'暂无已归档会话';
   return <section className="settings-page conversation-management" aria-label="已归档会话">
