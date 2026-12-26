@@ -506,6 +506,40 @@ def test_directory_fills_in_who_manages_what(company):
     assert view(people["center"], "center")["reviewers"] == ["chief"]
 
 
+def test_direct_superior_comes_before_the_department_head(company):
+    config, admin, people = company
+    office = staff(admin, config, "office", 3, "总经办", "总经办")
+    helper = staff(admin, config, "helper", 2, "总经办")
+    aide = staff(admin, config, "aide", 4, "总经办")
+    for client, name in ((office, "office"), (helper, "helper"), (aide, "aide")):
+        save(client, [task(id=name)])
+    ids = {name: user_id(client) for name, client in (*people.items(), ("office", office), ("helper", helper), ("aide", aide))}
+    reviewers = lambda client, name: view(client, name)["reviewers"]
+    number = {name: index for index, name in enumerate(DEPARTMENTS, start=1)}
+
+    def directory(rows):
+        with transaction(config.database_url, write=True) as db:
+            db.execute("DELETE FROM work_management_duties")
+            db.execute("DELETE FROM wecom_members")
+            for name, (leads, superior) in rows.items():
+                db.execute("INSERT INTO wecom_members (userid,name,leader_department_ids,direct_leader_userids,job_title) VALUES (%s,%s,%s,%s,'')", (name, name, [number[item] for item in leads], [superior] if superior else []))
+                db.execute("UPDATE identity_users SET wecom_userid=%s WHERE id=%s", (name, ids[name]))
+
+    # 总经办由 chief 负责，直属上级是另一位高层 aide：给 aide；aide 自己的给 chief。
+    directory({"chief": (["总经办"], None), "aide": ([], "chief"), "office": ([], "aide"), "helper": ([], "aide"), "leader": (["市场部"], "center"), "worker": ([], "aide")})
+    assert (reviewers(office, "office"), reviewers(helper, "helper"), reviewers(aide, "aide")) == (["aide"], ["aide"], ["chief"])
+    # 有中层负责人的部门也一样；直属上级是中层的，照旧按部门找。
+    save(people["worker"], [task(id="worker")])
+    assert reviewers(people["worker"], "worker") == ["aide"]
+    directory({"chief": (["总经办"], None), "office": ([], None), "leader": (["市场部"], "center"), "worker": ([], "center")})
+    assert (reviewers(office, "office"), reviewers(people["worker"], "worker")) == (["chief"], ["leader"])
+    # 调走以前留在旧部门的任务，只按旧部门找。
+    directory({"leader": (["市场部"], "center"), "aide": ([], None), "worker": ([], "aide")})
+    with transaction(config.database_url, write=True) as db:
+        db.execute("UPDATE organization_memberships SET department_id=%s WHERE user_id=%s", ("总经办", ids["worker"]))
+    assert reviewers(people["worker"], "worker") == ["leader"]
+
+
 def test_defaults_come_from_titles_and_the_directory(tmp_path):
     """打开团队工作时，层级、管哪些部门和组员、看哪些范围先按通讯录带出来。"""
     config = settings(tmp_path)
