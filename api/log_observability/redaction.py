@@ -10,7 +10,7 @@ from typing import Any, Mapping
 
 PHONE_RE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
 ID_CARD_RE = re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)")
-BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}")
+BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{3,}")
 JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
 API_KEY_RE = re.compile(r"\b(?:sk|ak|rk)-[A-Za-z0-9]{16,}\b")
 SECRET_ASSIGN_RE = re.compile(r"(?i)\b(?:token|api[_-]?key|secret|password|passwd)\s*[:=]\s*[^\s,;，。]+")

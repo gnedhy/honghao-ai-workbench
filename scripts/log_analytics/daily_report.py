@@ -28,7 +28,7 @@ for _cand in (HERE := _HERE.parent, *_HERE.parents):
         break
 
 from api.log_observability.redaction import Redactor, sanitize_params  # noqa: E402
-from api.log_observability.schemas import build_business_log, classify_error  # noqa: E402
+from api.log_observability.schemas import build_business_log, classify_error, compute_business_ok  # noqa: E402
 from api.log_observability.traffic import classify_traffic  # noqa: E402
 
 
@@ -71,7 +71,7 @@ def dist_stats(values: Iterable[float]) -> dict[str, Any]:
     n = len(vals)
     return {
         "count": n,
-        "mean": round(sum(vals) / n, 2) if n else None,
+        "mean": round(math.fsum(vals) / n, 2) if n else None,
         "p50": percentile(vals, 0.50),
         "p95": percentile(vals, 0.95),
         "p99": percentile(vals, 0.99),
@@ -239,6 +239,7 @@ def build_report(
     tc_source_counts: Counter[str] = Counter()
     rule_counts: Counter[str] = Counter()
     interval_cover = Counter()
+    probe_overlap_auto_n = 0
     for r in tool_calls:
         ts_epoch = parse_ts(r["ts"]).timestamp()
         linked = False
@@ -265,11 +266,21 @@ def build_report(
             dur = float(dur) if dur is not None else None
         except (TypeError, ValueError):
             dur = None
+        in_probe_win = any(a.timestamp() - 10.0 <= ts_epoch <= b.timestamp() + 10.0 for a, b in wins)
+        if in_probe_win and decision.rule == "workflow_automation_token":
+            probe_overlap_auto_n += 1
+        has_error_code = r.get("error_code") is not None and str(r.get("error_code")) != ""
+        has_exc = r.get("exc") is not None and str(r.get("exc")) != ""
+        exception_failure = (not bool(r.get("ok"))) or has_exc
+        envelope_rejection = (not exception_failure) and has_error_code
         work.append({
             "r": r, "ts_epoch": ts_epoch, "traffic": decision.to_dict(), "biz": biz,
             "duration_ms": dur, "params_summary": summary, "sig": sig,
-            "business_failed": (not r.get("ok")) or (r.get("error_code") is not None),
-            "transport_failed": not r.get("ok"),
+            "interval_overlap": linked, "in_probe_window": in_probe_win,
+            "envelope_non_success": not compute_business_ok(r.get("ok"), r.get("error_code"), r.get("exc")),
+            "business_envelope_rejection": envelope_rejection,
+            "exception_failure": exception_failure,
+            "transport_failed": not bool(r.get("ok")),
         })
 
     primary = [w for w in work if w["traffic"]["traffic_class"] != "test_script"]
@@ -309,6 +320,7 @@ def build_report(
             "strict_non_human_only_check": "human 主类中 source=heuristic（工作台区间重叠上界）数量=" + str(sum(1 for w in primary if w["traffic"]["traffic_class"] == "human" and w["traffic"]["traffic_class_source"] == "heuristic")),
         },
         "probe_windows_loaded": len(wins),
+        "probe_window_overlap_auto_followup_token_priority_count": probe_overlap_auto_n,
     }
 
     # ② Top-N：只写实际列出项数与明确分母
@@ -371,37 +383,104 @@ def build_report(
         "slowest_top10_actual_count": len(top10),
     }
 
-    # ④ 失败：业务失败（error_code 非空或 ok=false）与传输/异常失败分开
-    biz_fail = sum(1 for w in primary if w["business_failed"])
+    # ④ 信封非成功与异常拆分：不将参数守卫拒绝统称系统故障或真人业务失败
+    GUARD_CATEGORIES = {"parameter_rejected", "permission_denied", "rate_limited"}
+
+    def _failure_box(items: list[dict[str, Any]]) -> dict[str, Any]:
+        n = len(items)
+        env_n = sum(1 for w in items if w["business_envelope_rejection"])
+        exc_n = sum(1 for w in items if w["exception_failure"])
+        non_n = sum(1 for w in items if w["envelope_non_success"])
+        assert env_n + exc_n == non_n  # 两类互斥且完备
+        return {
+            "denominator_primary_tool_calls": n,
+            "envelope_non_success_numerator": non_n,
+            "envelope_non_success_rate": _ratio(non_n, n),
+            "business_envelope_rejection_numerator": env_n,
+            "business_envelope_rejection_rate": _ratio(env_n, n),
+            "exception_failure_numerator": exc_n,
+            "exception_failure_rate": _ratio(exc_n, n),
+        }
+
+    pbox = _failure_box(primary)
+    env_fail = pbox["business_envelope_rejection_numerator"]
+    non_fail = pbox["envelope_non_success_numerator"]
     tr_fail = sum(1 for w in primary if w["transport_failed"])
     err_c: Counter[str] = Counter()
     cat_c: Counter[str] = Counter()
     for w in primary:
-        if w["business_failed"]:
+        if w["envelope_non_success"]:
             r = w["r"]
             code = str(r.get("error_code") or ("EXC:" + str(r.get("exc")) if r.get("exc") else "UNKNOWN_FAILURE_NO_CODE"))
             err_c[code] += 1
             cat_c[classify_error(r.get("error_code"), r.get("exc"), bool(r.get("ok")))] += 1
-    t_biz_fail = sum(1 for w in tests if w["business_failed"])
+    err_cat_for_code = {code: classify_error(code if not code.startswith("EXC:") else None, code[4:] if code.startswith("EXC:") else None, False) for code in err_c}
+    pcat = cat_c.get("parameter_rejected", 0)
+    pperm = pcat + cat_c.get("permission_denied", 0)
+    t_ref = _failure_box(tests)
+    overlap_primary = [w for w in primary if w["interval_overlap"]]
+    outside_primary = [w for w in primary if not w["interval_overlap"]]
     failures = {
-        "population": "primary（非 test_script 的 tools/call）",
-        "denominator_primary_tool_calls": n_primary,
-        "business_failed_numerator": biz_fail,
-        "business_failure_rate": _ratio(biz_fail, n_primary),
+        "metric_label": "工具返回信封非成功码分布（含参数守卫主动拒绝）",
+        "population": "primary（非 test_script 的 tools/call；含大量未识别直连与脚本流量，不等于真人业务失败率）",
+        **pbox,
+        "business_envelope_rejection": {
+            "definition": "ok=true 且 error_code 非空（工具正常返回信封但带守卫拒绝/业务拒绝码）",
+            "numerator": env_fail,
+            "rate_of_primary": _ratio(env_fail, n_primary),
+            "share_of_envelope_non_success": _ratio(env_fail, non_fail),
+        },
+        "exception_failure": {
+            "definition": "ok=false 或 exc 非空（调用链抛异常或取消中断）",
+            "numerator": pbox["exception_failure_numerator"],
+            "rate_of_primary": _ratio(pbox["exception_failure_numerator"], n_primary),
+            "share_of_envelope_non_success": _ratio(pbox["exception_failure_numerator"], non_fail),
+        },
         "transport_or_exception_failed_numerator": tr_fail,
         "transport_or_exception_failure_rate": _ratio(tr_fail, n_primary),
-        "note": "现网 ok 只代表未抛异常，业务拒绝仍多为 ok=true；分子采用 ok=false 或 error_code 非空。",
+        "note": "现网 ok 只代表未抛异常，参数/口径守卫主动拒绝也返回 ok=true 且 error_code 非空；该指标不是真人业务失败率，也不是系统故障率。",
+        "workbench_interval_overlap_split": {
+            "estimation_method_and_error_boundary": (
+                "区间取自 ai_request_usage(purpose=business_query) 的 [created_at-0.05s, COALESCE(settled_at,created_at)+0.05s]，"
+                "±0.05s 为时钟/落库精度容差。边界误差来源：settled_at 是工作台完成落库时间，run 尾部异步或区间外紧接着发起的 MCP 调用可能落在区间外；"
+                "反之外部直连脚本恰在工作台查询进行期间执行会被计入重叠。故重叠子集不等于已证实真人、非重叠子集也不等于纯非真人，"
+                "且时间重叠无 trace_id/session_id 绑定，不能当精确真人标签。"
+            ),
+            "interval_overlap_primary": _failure_box(overlap_primary),
+            "outside_workbench_interval_primary": _failure_box(outside_primary),
+        },
+        "guard_rejection_summary": {
+            "guard_categories": sorted(GUARD_CATEGORIES),
+            "parameter_rejected_count": pcat,
+            "parameter_rejected_share_of_envelope_non_success": _ratio(pcat, non_fail),
+            "parameter_plus_permission_rejected_count": pperm,
+            "parameter_plus_permission_share_of_envelope_non_success": _ratio(pperm, non_fail),
+            "note": "parameter_rejected（参数/日期/维度口径守卫主动拒绝）与 permission_denied 属预期守卫拒绝，不能统称系统故障。",
+        },
         "by_error_code": [
-            {"error_code": k, "count": v, "rate_of_primary_denominator": _ratio(v, n_primary), "share_of_business_failures": _ratio(v, biz_fail)}
+            {
+                "error_code": k, "error_category": err_cat_for_code[k],
+                "is_guard_rejection": err_cat_for_code[k] in GUARD_CATEGORIES,
+                "count": v, "rate_of_primary_denominator": _ratio(v, n_primary),
+                "share_of_envelope_non_success": _ratio(v, non_fail),
+            }
             for k, v in sorted(err_c.items(), key=lambda kv: (-kv[1], kv[0]))
         ],
         "by_error_category": [
-            {"error_category": k, "count": v, "rate_of_primary_denominator": _ratio(v, n_primary), "share_of_business_failures": _ratio(v, biz_fail)}
+            {
+                "error_category": k, "is_guard_rejection": k in GUARD_CATEGORIES,
+                "count": v, "rate_of_primary_denominator": _ratio(v, n_primary),
+                "share_of_envelope_non_success": _ratio(v, non_fail),
+            }
             for k, v in sorted(cat_c.items(), key=lambda kv: (-kv[1], kv[0]))
         ],
-        "test_script_reference": {"denominator_test_tool_calls": len(tests), "business_failed_numerator": t_biz_fail, "business_failure_rate": _ratio(t_biz_fail, len(tests))},
+        "test_script_reference": t_ref,
+        "comparability_warning": (
+            "两日 primary 分母测试剔除口径不同（12-25 探针 sidecar 尚未上线 test_script=0，12-26 剔除 508 次测试），"
+            "且 unknown 占 primary 分母 12-25 为 87.63%（4,096/4,674）、12-26 为 92.22%（4,989/5,410），"
+            "故两日信封非成功率不可直接对比趋势、不能得出服务质量劣化结论。"
+        ),
     }
-
     # ⑤ 重复与模型轮次：MCP 单侧（trace）与工作台 run 子集严格分开
     by_trace: dict[str, list[tuple[str, str]]] = defaultdict(list)
     legacy_tool_seq: dict[str, list[tuple[str, str]]] = defaultdict(list)
@@ -486,8 +565,8 @@ def build_report(
         for r in runs:
             if r.get("ended_at"):
                 e2e_vals.append((parse_ts(r["ended_at"]) - parse_ts(r["started_at"])).total_seconds() * 1000.0)
-        sum_mnet = sum(mnet_vals)
-        sum_e2e = sum(e2e_vals)
+        sum_mnet = math.fsum(mnet_vals)
+        sum_e2e = math.fsum(e2e_vals)
         model_section.update({
             "workbench_model_rounds_available": True,
             "source": "task_runs.model_requests / model_network_ms / started_at / ended_at（run 起点当天本地时间，含 0 调用 run）",
@@ -622,22 +701,34 @@ def render_markdown(rep: dict[str, Any]) -> str:
         ps = "已脱敏参数摘要" if "fields" in x["param_summary"] else "旧审计未记录参数"
         lines.append(f"| {i} | {x['trace_id'] or 'null'} | {x['legacy_request_id'] or 'null'} | {x['tool']} | {x['duration_ms']} | {x['error_code'] or '-'} | {ps} |")
 
+    ov_fail = f["workbench_interval_overlap_split"]["interval_overlap_primary"]
+    out_fail = f["workbench_interval_overlap_split"]["outside_workbench_interval_primary"]
+    gr = f["guard_rejection_summary"]
     lines += [
         "",
-        "## 4. 失败分析",
+        "## 4. 信封非成功与异常拆分（非真人业务失败率）",
         "",
-        f"- 业务失败分子：**{f['business_failed_numerator']}** / primary 分母 **{f['denominator_primary_tool_calls']}** = **{f['business_failure_rate']}**。分子口径：{f['note']}",
-        f"- 调用链异常/传输失败分子：{f['transport_or_exception_failed_numerator']} / {f['denominator_primary_tool_calls']} = {f['transport_or_exception_failure_rate']}。",
-        f"- 测试流量失败单列：{f['test_script_reference']['business_failed_numerator']} / {f['test_script_reference']['denominator_test_tool_calls']} = {f['test_script_reference']['business_failure_rate']}。",
+        f"- **口径警示**：本节主指标是 **primary `tools/call` 信封错误码拒绝率（含大量未识别直连与脚本流量）**，{f['note']}",
+        f"- 信封非成功合计：**{f['envelope_non_success_numerator']}** / primary 分母 **{f['denominator_primary_tool_calls']}** = **{f['envelope_non_success_rate']}**。",
+        f"- 其中 `business_envelope_rejection`（ok=true 且 error_code 非空）：**{f['business_envelope_rejection']['numerator']}**（占信封非成功 {f['business_envelope_rejection']['share_of_envelope_non_success']}）；`exception_failure`（ok=false 或 exc 非空）：**{f['exception_failure']['numerator']}**（异常失败率 {f['exception_failure']['rate_of_primary']}）。",
+        f"- `ok=false` 计数参考：{f['transport_or_exception_failed_numerator']} / {f['denominator_primary_tool_calls']} = {f['transport_or_exception_failure_rate']}。",
+        f"- 守卫拒绝类合计占信封非成功：`parameter_rejected`={gr['parameter_rejected_count']}（{gr['parameter_rejected_share_of_envelope_non_success']}），`parameter_rejected + permission_denied`={gr['parameter_plus_permission_rejected_count']}（{gr['parameter_plus_permission_share_of_envelope_non_success']}）。",
+        f"- 工作台查询区间重叠子集：{ov_fail['envelope_non_success_numerator']} / {ov_fail['denominator_primary_tool_calls']} = {ov_fail['envelope_non_success_rate']}（其中守卫/业务信封拒绝 {ov_fail['business_envelope_rejection_numerator']}，异常 {ov_fail['exception_failure_numerator']}）。",
+        f"- 工作台查询区间外子集：{out_fail['envelope_non_success_numerator']} / {out_fail['denominator_primary_tool_calls']} = {out_fail['envelope_non_success_rate']}（其中守卫/业务信封拒绝 {out_fail['business_envelope_rejection_numerator']}，异常 {out_fail['exception_failure_numerator']}）。",
+        f"- 区间估算方法与误差边界：{f['workbench_interval_overlap_split']['estimation_method_and_error_boundary']}",
+        f"- 两日可比性警示：{f['comparability_warning']}",
+        f"- 测试流量信封非成功单列：{f['test_script_reference']['envelope_non_success_numerator']} / {f['test_script_reference']['denominator_primary_tool_calls']} = {f['test_script_reference']['envelope_non_success_rate']}。",
         "",
-        "| error_code | 失败数 | 占 primary 分母失败率 | 占失败总数比例 |",
-        "|---|---:|---:|---:|",
+        "### 工具返回信封非成功码分布（含参数守卫主动拒绝）",
+        "",
+        "| error_code | 次数 | 错误大类 | 是否守卫拒绝类 | 占 primary 分母比例 | 占信封非成功比例 |",
+        "|---|---:|---|---|---:|---:|",
     ]
     for x in f["by_error_code"][:15]:
-        lines.append(f"| {x['error_code']} | {x['count']} | {x['rate_of_primary_denominator']} | {x['share_of_business_failures']} |")
+        lines.append(f"| {x['error_code']} | {x['count']} | {x['error_category']} | {'是' if x['is_guard_rejection'] else '否'} | {x['rate_of_primary_denominator']} | {x['share_of_envelope_non_success']} |")
     lines += [
         "",
-        "错误大类分布：" + "、".join(f"{x['error_category']}={x['count']}（占 primary {x['rate_of_primary_denominator']}）" for x in f["by_error_category"]) + "。",
+        "错误大类分布：" + "、".join(f"{x['error_category']}={x['count']}（{'守卫拒绝类' if x['is_guard_rejection'] else '非守卫拒绝类'}，占信封非成功 {x['share_of_envelope_non_success']}）" for x in f["by_error_category"]) + "。",
         "",
         "## 5. 重复/冗余调用与模型轮次",
         "",
@@ -742,8 +833,8 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     stem = f"log_daily_{args.date}_{args.timezone.replace('/', '_')}"
-    (out / f"{stem}.json").write_text(json.dumps(rep, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    (out / f"{stem}.md").write_text(render_markdown(rep), encoding="utf-8")
+    (out / f"{stem}.json").write_text(json.dumps(rep, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    (out / f"{stem}.md").write_text(render_markdown(rep), encoding="utf-8", newline="\n")
     print(json.dumps({"json": str(out / f"{stem}.json"), "md": str(out / f"{stem}.md"), "primary_calls": rep["volume_and_traffic"]["primary_population"]["calls"], "tool_calls": rep["volume_and_traffic"]["tool_calls_total"]}, ensure_ascii=False))
     return 0
 

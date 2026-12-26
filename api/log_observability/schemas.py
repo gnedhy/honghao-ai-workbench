@@ -22,7 +22,7 @@ BUSINESS_INTENTS = (
     "other",                       # 已识别的目录/主数据/非七类业务动作
     "unknown",
 )
-INTENT_SOURCES = ("registry", "rule", "unknown")
+INTENT_SOURCES = ("registry_overlay", "rule", "unknown")
 METRIC_ID_SOURCES = ("explicit", "inferred", "unknown")
 PERIOD_TYPES = ("natural_month", "rolling_window", "custom_range", "none")
 ORG_SCOPE_TYPES = ("department", "person", "all", "mixed", "unknown")
@@ -64,8 +64,8 @@ _ERROR_CODE_MAP = {
     "SDK_ERROR": "internal",
 }
 
-# 注册表当前（0.7.0-semantic）没有 intent 字段；intent_source=registry 的含义是
-# metric_id 命中已加载注册表键，并由下方版本化覆盖映射给出意图（报告中显式披露）。
+# 注册表当前（0.7.0-semantic）没有 intent 字段；intent_source=registry_overlay 表示
+# metric_id 命中已加载注册表键、但意图来自代码内版本化覆盖映射 METRIC_INTENT_OVERLAY，并非注册表原生 intent 字段。
 METRIC_INTENT_OVERLAY = {
     "sales_net": "business_actual_sales",
     "person_performance": "performance_achievement",
@@ -105,6 +105,17 @@ INTENT_RULES_TEXT = [
     ("business_actual_sales", re.compile(r"(sales_net|actual_sales|outbound_sales|经营实销|销售业绩)")),
     ("production_progress", re.compile(r"(production_summary|mo_yield|mo_status|running_mo|生产进度|工单进度)")),
 ]
+
+
+def compute_business_ok(ok: Any, error_code: Any = None, exc: Any = None) -> bool:
+    """统一 business_ok 判定：调用链未抛异常（ok=True）、非空 error_code 为空、非空 exc 为空。
+
+    TechnicalLog.build、TechnicalLog.from_legacy_audit 与日报脚本三处共用此函数，
+    避免空字符串 error_code 或 exc 字段口径不一致。
+    """
+    has_error_code = error_code is not None and str(error_code) != ""
+    has_exc = exc is not None and str(exc) != ""
+    return bool(ok) and not has_error_code and not has_exc
 
 
 def classify_error(error_code: Any = None, exc: Any = None, ok: bool = True) -> str:
@@ -203,7 +214,7 @@ class TechnicalLog:
     ) -> "TechnicalLog":
         if trace is None:
             raise ValueError("instrumented log requires TraceContext")
-        biz_ok = bool(ok) and not error_code and not exc
+        biz_ok = compute_business_ok(ok, error_code, exc)
         summary = sanitize_params(params, hasher) if (hasher and params is not None) else None
         values = dict(
             ts=ts, server=server, tool=tool, trace_id=trace.trace_id, span_id=trace.span_id,
@@ -230,7 +241,7 @@ class TechnicalLog:
             tool=tool, method=record.get("method"), trace_id=record.get("trace_id"),
             span_id=record.get("span_id"), parent_span_id=record.get("parent_span_id"),
             request_id=record.get("request_id"), caller=record.get("caller"), role=record.get("role"),
-            ok=ok, business_ok=(ok and err is None), duration_ms=record.get("duration_ms"),
+            ok=ok, business_ok=compute_business_ok(ok, err, record.get("exc")), duration_ms=record.get("duration_ms"),
             error_code=err, error_category=classify_error(err, record.get("exc"), ok),
             exc=record.get("exc"), traffic_class=traffic_class,
             traffic_class_source=traffic_class_source, record_origin="legacy_mcp_audit" if "request_id" in record or "duration_ms" in record else "raw_sql_sidecar",
@@ -264,8 +275,7 @@ def _extract_period(p: Mapping[str, Any]) -> tuple[str | None, str | None, str]:
                 mb0, mb1 = _month_bounds(y, m)
                 if (s, e) == (mb0, mb1):
                     return s, e, "natural_month"
-                if ds.year != y or ds.month != m or de.year != y or de.month != m or s > e:
-                    return s, e, "custom_range"
+                # 同月非自然月区间与跨月区间均归为 custom_range（ds/de 已校验为合法日历日期）
                 return s, e, "custom_range"
             except ValueError:
                 pass
@@ -323,7 +333,7 @@ def build_business_log(
     if metric_id and metric_id in registry_ids:
         overlay = METRIC_INTENT_OVERLAY.get(metric_id, "other")
         intent = overlay
-        intent_source = "registry"
+        intent_source = "registry_overlay"
     elif metric_id:
         intent = METRIC_INTENT_OVERLAY.get(metric_id)
         if intent:

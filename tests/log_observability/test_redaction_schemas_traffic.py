@@ -63,7 +63,7 @@ def test_tech_and_biz_schema_sources_and_error_categories():
 
     reg = {"sales_net": {"metric_id": "sales_net"}}
     b1 = build_business_log(server="crm", tool="crm_ask_metric", params={"metric_id": "sales_net", "period_from": "2026-12-01", "period_to": "2026-12-31", "product_id": "123", "item_exact": True}, trace=ctx, hasher=r, registry_metrics=reg)
-    assert (b1["metric_id"], b1["metric_id_source"], b1["intent_source"], b1["period_type"]) == ("sales_net", "explicit", "registry", "natural_month")
+    assert (b1["metric_id"], b1["metric_id_source"], b1["intent_source"], b1["period_type"]) == ("sales_net", "explicit", "registry_overlay", "natural_month")
     assert b1["item_exact"] is True and b1["product_identity_type"] == "standard_product" and b1["org_scope_type"] == "unknown"
     b2 = build_business_log(server="crm", tool="crm_ask_metric", params={"metric_id": "other_m", "period": "last_30d", "department": "一部"}, trace=ctx, hasher=r, registry_metrics=reg)
     assert b2["intent_source"] in ("rule", "unknown") and b2["period_type"] == "rolling_window" and b2["org_scope_type"] == "department"
@@ -89,8 +89,11 @@ def test_usage_events_and_traffic_rules():
     assert classify_traffic(base, workbench_linked=True).traffic_class_source == "heuristic"
     assert classify_traffic({**base, "x_traffic_class": "test_script"}).traffic_class == "test_script"
     assert classify_traffic({**base, "x_traffic_class": "test_script"}).traffic_class_source == "explicit_header"
-    # 显式头优先于 token/窗口；测试内重试保留 test_script 主类并带 is_retry 标志
+    # 普通 caller 的自报头可标记 test_script；测试内重试保留 test_script 主类并带 is_retry 标志
     d = classify_traffic({**base, "x_traffic_class": "test_script", "retry_no": 1}, probe_windows=[("2026-12-26T07:06:40+00:00", "2026-12-26T07:06:40+00:00")])
     assert d.traffic_class == "test_script" and d.is_retry
     assert classify_traffic({**base, "caller": "laiyang-feedback-push"}).traffic_class == "auto_followup"
+    # 已知测试/自动化身份优先于自报 human；自报 human 不能洗白测试身份
+    assert classify_traffic({**base, "caller": "ka-controlled-test", "x_traffic_class": "human"}).traffic_class == "test_script"
+    assert classify_traffic({**base, "caller": "laiyang-feedback-push", "x_traffic_class": "human"}).traffic_class == "auto_followup"
     assert classify_traffic(base, probe_windows=[("2026-12-26T15:06:40+08:00", "2026-12-26T15:06:40+08:00")]).traffic_class == "test_script"

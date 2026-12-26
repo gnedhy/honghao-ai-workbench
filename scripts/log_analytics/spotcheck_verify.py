@@ -17,18 +17,33 @@ import math
 import statistics
 import subprocess
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 CST = ZoneInfo("Asia/Shanghai")
 
 
-def parse_ts(s: str) -> datetime:
-    s = str(s).strip().replace("Z", "+00:00")
-    if s.endswith("+00:00") or "+" in s[10:] or s[10:].count("-") >= 1:
-        return datetime.fromisoformat(s)
-    return datetime.fromisoformat(s).replace(tzinfo=CST)
+def parse_ts(s: str, default_tz=timezone.utc) -> datetime:
+    """与 daily_report.parse_ts 统一：无时区字符串默认按 UTC（default_tz 可显式指定北京），小数秒归一到 6 位。"""
+    s = str(s).strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    if " " in s and "T" not in s:
+        s = s.replace(" ", "T", 1)
+    head, dot, rest = s.partition(".")
+    if dot:
+        frac = ""
+        tz = ""
+        for i, ch in enumerate(rest):
+            if ch.isdigit():
+                frac += ch
+            else:
+                tz = rest[i:]
+                break
+        s = head + "." + frac[:6].ljust(6, "0") + tz
+    dt = datetime.fromisoformat(s)
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=default_tz)
 
 
 def pct(sorted_vals: list[float], q: float) -> float | None:
@@ -64,9 +79,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--evidence-dir", default="/home/ai/mcp_log_design_20261227")
     ap.add_argument("--container", default="honghao-postgres")
     ap.add_argument("--dbname", default="honghao_production")
+    ap.add_argument("--report-dir", default=None, help="日报 JSON 所在目录（默认 base/outputs；复核 r2 时传 r2/outputs）")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
     base = Path(args.evidence_dir)
+    report_dir = Path(args.report_dir) if args.report_dir else base / "outputs"
     manifest = json.loads((base / "inputs" / "input_manifest.json").read_text(encoding="utf-8"))
 
     # 1. 原始前缀哈希
@@ -101,13 +118,14 @@ def main(argv: list[str] | None = None) -> int:
     win_list = pw.get("windows", pw) if isinstance(pw, dict) else pw
     intervals = []
     for w in win_list:
-        a = parse_ts(w["start"]).timestamp() - 10.0
-        b = parse_ts(w["end"]).timestamp() + 10.0
+        a = parse_ts(w["start"], default_tz=CST).timestamp() - 10.0
+        b = parse_ts(w["end"], default_tz=CST).timestamp() + 10.0
         intervals.append((a, b))
     q09 = json.loads((base / "inputs" / "q_last_regression.json").read_text(encoding="utf-8"))
     q09_range = None
     if isinstance(q09, dict) and q09.get("started_at") and q09.get("finished_at"):
-        q09_range = (parse_ts(q09["started_at"]).timestamp() - 10.0, parse_ts(q09["finished_at"]).timestamp() + 10.0)
+        # q_last_regression.json 的 started_at/finished_at 无时区，显式按北京时间解释
+        q09_range = (parse_ts(q09["started_at"], default_tz=CST).timestamp() - 10.0, parse_ts(q09["finished_at"], default_tz=CST).timestamp() + 10.0)
 
     days = {"2026-12-25": {"raw_tc": [], "non_tool": 0, "raw_sql": 0, "other": 0, "selected": 0, "raw_line_idx": []},
             "2026-12-26": {"raw_tc": [], "non_tool": 0, "raw_sql": 0, "other": 0, "selected": 0, "raw_line_idx": []}}
@@ -141,10 +159,18 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 dbox["other"] += 1
 
+    # 直接从 DB 只读 SQL 取业务查询区间（不依赖快照文件），用于独立核对区间重叠/区间外失败拆分
+    usage_rows = psql_ro_json(args.container, args.dbname, "SELECT created_at, settled_at FROM ai_request_usage WHERE purpose='business_query'")
+    bq_intervals_indep = []
+    for u in usage_rows:
+        a = parse_ts(u["created_at"]).timestamp()
+        b = parse_ts(u["settled_at"]).timestamp() if u.get("settled_at") else a
+        bq_intervals_indep.append((a - 0.05, b + 0.05))
+
     aggregate_checks = []
     record_checks = []
     for day, dbox in days.items():
-        rep = json.loads((base / "outputs" / f"log_daily_{day}_Asia_Shanghai.json").read_text(encoding="utf-8"))
+        rep = json.loads((report_dir / f"log_daily_{day}_Asia_Shanghai.json").read_text(encoding="utf-8"))
         v = rep["volume_and_traffic"]
         fsec = rep["failures"]
         ssec = rep["slow_queries"]
@@ -175,8 +201,8 @@ def main(argv: list[str] | None = None) -> int:
         primary = [r for r, tflag in zip(tcs, is_test) if not tflag]
         tests = [r for r, tflag in zip(tcs, is_test) if tflag]
         durs = sorted(float(r["duration_ms"]) for r in primary if r.get("duration_ms") is not None)
-        p_fail = sum(1 for r in primary if (not r.get("ok")) or r.get("error_code") is not None)
-        t_fail = sum(1 for r in tests if (not r.get("ok")) or r.get("error_code") is not None)
+        p_fail = sum(1 for r in primary if (not r.get("ok")) or (r.get("error_code") not in (None, "")) or (r.get("exc") not in (None, "")))
+        t_fail = sum(1 for r in tests if (not r.get("ok")) or (r.get("error_code") not in (None, "")) or (r.get("exc") not in (None, "")))
         err_empty_str = sum(1 for r in tcs if r.get("error_code") == "")
         rid_present = sum(1 for r in tcs if r.get("request_id"))
         trace_present = sum(1 for r in tcs if r.get("trace_id"))
@@ -207,8 +233,8 @@ SELECT
             ("primary_duration_p95_ms", pct(durs, 0.95), ssec["overall_primary"]["p95"]),
             ("primary_duration_p99_ms", pct(durs, 0.99), ssec["overall_primary"]["p99"]),
             ("primary_duration_max_ms", round(max(durs), 2), ssec["overall_primary"]["max"]),
-            ("primary_business_failed_n", p_fail, fsec["business_failed_numerator"]),
-            ("test_business_failed_n", t_fail, fsec["test_script_reference"]["business_failed_numerator"]),
+            ("primary_envelope_non_success_n", p_fail, fsec["envelope_non_success_numerator"]),
+            ("test_envelope_non_success_n", t_fail, fsec["test_script_reference"]["envelope_non_success_numerator"]),
             ("trace_id_present_in_tools_call", trace_present, rep["redundancy_and_turns"]["mcp_trace_based"]["trace_linked_tool_calls"]),
             ("sql_bq_all_scopes", int(sq["bq_all"]), wb_rep["outer_business_queries_total"]),
             ("sql_bq_distinct_runs_all_scopes", int(sq["bq_runs_all"]), wb_rep["distinct_run_ids_with_bq"]),
@@ -216,8 +242,24 @@ SELECT
             ("sql_bq_runs_crm_mes_only", int(sq["bq_runs_crm_mes"]), wb_rep["mcp_crm_mes_scopes_only"]["distinct_run_ids_with_bq"]),
             ("sql_task_runs_total", int(sq["runs_total"]), mr_rep["runs_denominator"]),
             ("sql_model_requests_sum", int(sq["model_requests_sum"]), mr_rep["model_requests_sum"]),
-            ("probe_window_overlap_non_test_count", len(probe_overlap_non_test), 12 if day == "2026-12-26" else 0),
+            # 不再写死 12/0 常数：改为日报新增的 token 优先级重叠计数字段 vs 原始审计直算 laiyang 落窗次数
+            ("probe_window_overlap_auto_followup_token_priority", sum(
+                1 for r in tcs if str(r.get("caller") or "") == "laiyang-feedback-push"
+                and (any(a <= parse_ts(r["ts"]).timestamp() <= b for a, b in intervals) or (q09_range is not None and q09_range[0] <= parse_ts(r["ts"]).timestamp() <= q09_range[1]))
+            ), v["probe_window_overlap_auto_followup_token_priority_count"]),
         ]
+        overlap_prim = [r for r in primary if any(a <= parse_ts(r["ts"]).timestamp() <= b for a, b in bq_intervals_indep)]
+        outside_prim = [r for r in primary if not any(a <= parse_ts(r["ts"]).timestamp() <= b for a, b in bq_intervals_indep)]
+        ov_rep = fsec["workbench_interval_overlap_split"]["interval_overlap_primary"]
+        out_rep = fsec["workbench_interval_overlap_split"]["outside_workbench_interval_primary"]
+        items.extend([
+            ("overlap_primary_calls", len(overlap_prim), ov_rep["denominator_primary_tool_calls"]),
+            ("overlap_primary_envelope_non_success", sum(1 for r in overlap_prim if (not r.get("ok")) or (r.get("error_code") not in (None, "")) or (r.get("exc") not in (None, ""))), ov_rep["envelope_non_success_numerator"]),
+            ("outside_primary_calls", len(outside_prim), out_rep["denominator_primary_tool_calls"]),
+            ("outside_primary_envelope_non_success", sum(1 for r in outside_prim if (not r.get("ok")) or (r.get("error_code") not in (None, "")) or (r.get("exc") not in (None, ""))), out_rep["envelope_non_success_numerator"]),
+            ("primary_business_envelope_rejection", sum(1 for r in primary if bool(r.get("ok")) and (r.get("error_code") not in (None, "")) and r.get("exc") in (None, "")), fsec["business_envelope_rejection"]["numerator"]),
+            ("primary_exception_failure", sum(1 for r in primary if (not r.get("ok")) or (r.get("exc") not in (None, ""))), fsec["exception_failure"]["numerator"]),
+        ])
         # 指定单工具 P95 独立核对
         for tool_name in ("crm_query_view", "crm_ask_metric", "crm_resolve_product"):
             tvals = sorted(float(r["duration_ms"]) for r in primary if r.get("tool") == tool_name and r.get("duration_ms") is not None)
@@ -234,7 +276,7 @@ SELECT
         indexed = list(zip(dbox["raw_line_idx"], tcs))
         by_dur = sorted(indexed, key=lambda pair: (-(float(pair[1].get("duration_ms") or 0)), str(pair[1].get("ts"))))
         failed_by_dur = sorted(
-            [pair for pair in indexed if (not pair[1].get("ok")) or pair[1].get("error_code") is not None],
+            [pair for pair in indexed if (not pair[1].get("ok")) or pair[1].get("error_code") not in (None, "")],
             key=lambda pair: (-(float(pair[1].get("duration_ms") or 0)), str(pair[1].get("ts"))),
         )
         chosen = by_dur[:3] + failed_by_dur[:2]

@@ -151,8 +151,18 @@ def evaluate(data: dict, *, start_date: str, end_date_exclusive: str, tz_name: s
     runs_by_input: dict[str, list[dict]] = defaultdict(list)
     for r in runs:
         runs_by_input[str(r.get("input_message_id"))].append(r)
+    def _run_epoch(r: dict) -> float | None:
+        # codex_runtime.py 插入 run 时先写 queued_at、started_at 可能为 NULL；优先 started_at，回退 queued_at
+        raw_ts = r.get("started_at") or r.get("queued_at")
+        if not raw_ts:
+            return None
+        try:
+            return parse_ts(raw_ts).timestamp()
+        except (ValueError, TypeError):
+            return None
+
     for rr in runs_by_input.values():
-        rr.sort(key=lambda r: parse_ts(r["started_at"]))
+        rr.sort(key=lambda r: (_run_epoch(r) is None, _run_epoch(r) if _run_epoch(r) is not None else 0.0, str(r.get("id") or "")))
 
     accepted = [m for m in msgs if m.get("accepted")]
     conv: dict[str, list[dict]] = defaultdict(list)
@@ -168,6 +178,9 @@ def evaluate(data: dict, *, start_date: str, end_date_exclusive: str, tz_name: s
         "correction_strict_rule", "correction_broad_candidate_rule",
     )}
     plan_button_in_win = 0
+    first_turn_accepted_in_win = 0
+    non_first_non_plan_in_win = 0
+    nonnegative_gap_candidates_in_win = 0
     negative_or_overlap_gap = 0
     branch_or_unaccepted_in_win = sum(1 for m in msgs if not m.get("accepted") and w0 <= parse_ts(m["created_at"]).timestamp() < w1)
 
@@ -181,7 +194,9 @@ def evaluate(data: dict, *, start_date: str, end_date_exclusive: str, tz_name: s
                 plan_button_in_win += 1
                 continue  # 固定按钮文案单独归类，不混作主动追问
             if i == 0:
+                first_turn_accepted_in_win += 1
                 continue
+            non_first_non_plan_in_win += 1
             prev = arr[i - 1]
             pruns = runs_by_input.get(str(prev["id"]), [])
             prev_ends = [parse_ts(r["ended_at"]).timestamp() for r in pruns if r.get("ended_at")]
@@ -191,6 +206,7 @@ def evaluate(data: dict, *, start_date: str, end_date_exclusive: str, tz_name: s
             if gap_ms < 0:
                 negative_or_overlap_gap += 1
                 continue
+            nonnegative_gap_candidates_in_win += 1
             ref_hit = bool(FOLLOWUP_REFERENCE_RE.search(text[:120]))
             if gap_ms <= 30 * 60 * 1000:
                 pools["followup_window_30m"][str(m["id"])] = m
@@ -231,15 +247,17 @@ def evaluate(data: dict, *, start_date: str, end_date_exclusive: str, tz_name: s
     # 重生成/编辑回溯：同 input_message_id 多个 run 或 revert_turn 标记（regenerate 与 edit 共用 _retire，DB 无法区分两者）
     multi_run_events = []
     revert_flag_runs_in_win = 0
-    runs_in_win = [r for r in runs if r.get("started_at") and w0 <= parse_ts(r["started_at"]).timestamp() < w1]
+    runs_in_win = [r for r in runs if _run_epoch(r) is not None and w0 <= _run_epoch(r) < w1]
     for r in runs_in_win:
         if r.get("has_revert_turn"):
             revert_flag_runs_in_win += 1
     for mid, rr in runs_by_input.items():
         if len(rr) > 1:
-            for r in rr[1:]:
-                if w0 <= parse_ts(r["started_at"]).timestamp() < w1:
-                    prior = rr[0]
+            for j in range(1, len(rr)):
+                r = rr[j]
+                t_r = _run_epoch(r)
+                if t_r is not None and w0 <= t_r < w1:
+                    prior = rr[j - 1]  # 多次重生成时绑定紧邻的上一个 run，而非恒取最早的 rr[0]
                     multi_run_events.append((r, prior))
     regen_strict_candidates = sum(1 for r, _ in multi_run_events if r.get("has_revert_turn"))
 
@@ -277,6 +295,14 @@ def evaluate(data: dict, *, start_date: str, end_date_exclusive: str, tz_name: s
             "all_user_messages_in_window_including_unaccepted_copies": len(user_msgs_in_win),
             "unaccepted_or_branch_copy_user_messages_in_window": branch_or_unaccepted_in_win,
             "task_runs_started_in_window": len(runs_in_win),
+            "accepted_first_turn_messages_in_window": first_turn_accepted_in_win,
+            "accepted_plan_button_messages_in_window": plan_button_in_win,
+            "accepted_non_first_non_plan_candidate_messages_in_window": non_first_non_plan_in_win,
+            "accepted_non_first_non_plan_nonnegative_gap_candidates_in_window": nonnegative_gap_candidates_in_win,
+            "followup_candidate_denominator_note": (
+                "全量 accepted 分母含会话首轮（无上下文可承接）、计划确认按钮与负间隔消息；"
+                "73 条规则命中分子的真实候选资格分母是非首轮非按钮候选集（77 条）及扣负间隔后的候选池（约 74 条）。"
+            ),
         },
         "followup": {
             "definition": "accepted submission_receipt 非空的新用户消息（排除 EXECUTE_PLAN 固定按钮文案与未受理分支复制）；按 _order 找前一轮并取前一轮 task_runs 最大 ended_at。",
@@ -286,6 +312,14 @@ def evaluate(data: dict, *, start_date: str, end_date_exclusive: str, tz_name: s
             "ref_1h_count": len(pools["followup_ref_1h"]),
             "union_30m_or_ref1h_count": len(pools["followup_union_excl_plan_button"]),
             "union_share_of_accepted_user_turns": round(len(pools["followup_union_excl_plan_button"]) / len(accepted_in_win), 6) if accepted_in_win else None,
+            "union_share_of_non_first_non_plan_candidates": round(len(pools["followup_union_excl_plan_button"]) / non_first_non_plan_in_win, 6) if non_first_non_plan_in_win else None,
+            "union_share_of_nonnegative_gap_candidate_pool": round(len(pools["followup_union_excl_plan_button"]) / nonnegative_gap_candidates_in_win, 6) if nonnegative_gap_candidates_in_win else None,
+            "recall_and_labeling_limitations_prominent": "【醒目说明】召回率未测（未从规则未命中消息中抽负样本估假阴性率），真实追问总量未知；单人标注、无双人一致性 kappa；27.14% 仅为规则候选占全部 accepted 提交的比例，不是 precision 校准后的真实追问率。",
+            "denominator_asymmetry_note": (
+                "分子 73 由规则在非首轮候选中产出，而分母 269 把会话首轮、计划按钮与负间隔消息全部计入；"
+                "占全量 accepted 比例（union_share_of_accepted_user_turns）与占候选池比例（union_share_of_nonnegative_gap_candidate_pool）"
+                "必须并列解读，均不同于 precision（抽样人工判定的 TP/标注数）。"
+            ),
             "excluded_plan_confirm_button_turns": plan_button_in_win,
             "excluded_negative_gap_overlap_turns": negative_or_overlap_gap,
             "plan_button_note": "EXECUTE_PLAN 来自前端用户点击确认执行按钮（ConversationScreen.tsx / plans.ts），带 key=run.id；记录为 user_plan_confirm_button，不算系统自动追问，单独列示。",
@@ -312,7 +346,9 @@ def evaluate(data: dict, *, start_date: str, end_date_exclusive: str, tz_name: s
             "original_run_id_recoverable_count": orig_run_recoverable,
             "original_assistant_message_id_recoverable_count": 0,
             "original_trace_id_recoverable_count": orig_trace_recoverable,
-            "boundary_note": "原 run_id 可由同 input_message_id 的前序 run 找回；原 assistant 消息已物理删除且 ID 未冗余留存，原 trace_id 历史上从未写入，二者只能上线后采集（上线后也需在删除前写 usage 事件）。",
+            "prior_run_id_for_each_multi_run_event": [str(pr.get("id")) for _cur, pr in multi_run_events],
+            "edit_and_steering_limitations": "codex_runtime.py:752 的 edit 会覆盖 user 消息 created_at 为编辑时间，造成追问间隔与窗口归属时间戳漂移（建议改用不可变受理时间或保留原提交时间字段）；run_steering.py 写入的补充指令消息 submission_receipt 为空且带 run_id，会被当前 accepted 口径整体漏掉（全库 user.run_id 非空当前实测为 0，未来启用需单独埋点覆盖）。",
+            "boundary_note": "原 run_id 可由同 input_message_id 的紧邻前序 run（rr[j-1]）找回；原 assistant 消息已物理删除且 ID 未冗余留存，原 trace_id 历史上从未写入，二者只能上线后采集（上线后也需在删除前写 usage 事件）。",
         },
         "explicit_feedback": {
             "ui_and_table_present": True,
@@ -355,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     result = evaluate(data, start_date=args.start_date, end_date_exclusive=args.end_date_exclusive, tz_name=args.timezone, labels=labels)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     summary = {k: v for k, v in result.items() if k != "precision_sample_message_ids_server_only"}
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

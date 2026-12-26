@@ -15,6 +15,8 @@ TRACE_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 SPAN_ID_RE = re.compile(r"^[0-9a-f]{16}$")
 FLAGS_RE = re.compile(r"^[0-9a-f]{2}$")
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+MODEL_ROUND_RE = re.compile(r"^[1-9][0-9]{0,5}$")  # 仅 ASCII 数字 1~6 位（1..999999）
+MAX_MODEL_ROUND = 999999
 TRAFFIC_CLASSES = frozenset({"human", "auto_followup", "test_script", "retry", "unknown"})
 TRAFFIC_SOURCES = frozenset({"explicit_header", "token_identity", "client_ua", "heuristic", "unknown"})
 
@@ -61,6 +63,7 @@ class TraceContext:
     traffic_class: str | None = None
     traffic_class_source: str | None = None
     trace_source: str = "generated"  # header | generated（不入 header）
+    trace_header_anomaly: str | None = None  # 如 duplicate_traceparent_rejected；不透传外发头
 
     def __post_init__(self) -> None:
         if not _valid_trace_id(self.trace_id):
@@ -71,8 +74,17 @@ class TraceContext:
             raise ValueError("invalid parent_span_id")
         if not FLAGS_RE.fullmatch(self.trace_flags):
             raise ValueError("invalid trace_flags")
-        if self.model_round is not None and self.model_round < 1:
-            raise ValueError("model_round must be >= 1")
+        for fname in ("session_id", "turn_id", "message_id", "run_id", "model_call_id", "tool_call_id"):
+            fval = getattr(self, fname)
+            if fval is not None and (not isinstance(fval, str) or not SAFE_ID_RE.fullmatch(fval)):
+                raise ValueError(f"invalid {fname}: must match SAFE_ID_RE (no CR/LF/control chars)")
+        if self.trace_header_anomaly is not None and not SAFE_ID_RE.fullmatch(self.trace_header_anomaly):
+            raise ValueError("invalid trace_header_anomaly")
+        if self.model_round is not None and (
+            isinstance(self.model_round, bool) or not isinstance(self.model_round, int)
+            or self.model_round < 1 or self.model_round > MAX_MODEL_ROUND
+        ):
+            raise ValueError("model_round must be an integer between 1 and 999999")
         if self.traffic_class is not None and self.traffic_class not in TRAFFIC_CLASSES:
             raise ValueError("invalid traffic_class")
         if self.traffic_class_source is not None and self.traffic_class_source not in TRAFFIC_SOURCES:
@@ -99,6 +111,7 @@ class TraceContext:
             "traffic_class": self.traffic_class,
             "traffic_class_source": self.traffic_class_source,
             "trace_source": self.trace_source,
+            "trace_header_anomaly": self.trace_header_anomaly,
         }
         base.update(changes)
         return TraceContext(**base)
@@ -138,18 +151,35 @@ def extract_trace(
     *,
     base: TraceContext | None = None,
 ) -> TraceContext:
-    """从 HTTP headers 提取 W3C traceparent；服务端生成自己的 span_id，父指针指向客户端 span_id。"""
-    normalized = {str(k).lower(): str(v).strip() for k, v in (headers or {}).items()}
+    """从 HTTP headers 提取 W3C traceparent；服务端生成自己的 span_id，父指针指向客户端 span_id。
+
+    自带异常兜底：任何畸形头值（CRLF、Unicode 数字、超长数字串等）均回退安全字段或新建 root，
+    绝不向调用方抛未捕获 ValueError。
+    """
+    try:
+        normalized = {}
+        for k, v in (headers or {}).items():
+            vs = str(v)
+            if any(ch in vs for ch in ("\r", "\n", "\x00")):
+                continue  # 含换行/NUL 的畸形头值直接丢弃，不做 strip 后洗白
+            normalized[str(k).lower()] = vs.strip()
+    except Exception:
+        normalized = {}
+    anomaly = None
+    # 重复 traceparent 处理策略：拒绝采用客户端任一 traceparent，新建 root trace 并标记异常（不静默取首/末值）。
+    if isinstance(headers, Mapping) and "traceparent_duplicate_rejected" in headers:
+        anomaly = "duplicate_traceparent_rejected"
     tp = normalized.get("traceparent", "")
     trace_id = None
     parent_span = None
     flags = "01"
     source = "generated"
-    parts = tp.split("-")
-    if len(parts) == 4:
-        ver, tid, sid, flg = parts
-        if ver != "ff" and re.fullmatch(r"[0-9a-f]{2}", ver) and _valid_trace_id(tid) and _valid_span_id(sid) and FLAGS_RE.fullmatch(flg):
-            trace_id, parent_span, flags, source = tid, sid, flg, "header"
+    if len(tp) <= 128:  # 合法 traceparent 仅 55 字符，超长直接丢弃防滥用
+        parts = tp.split("-")
+        if len(parts) == 4:
+            ver, tid, sid, flg = parts
+            if ver != "ff" and re.fullmatch(r"[0-9a-f]{2}", ver) and _valid_trace_id(tid) and _valid_span_id(sid) and FLAGS_RE.fullmatch(flg):
+                trace_id, parent_span, flags, source = tid, sid, flg, "header"
     trace_id = trace_id or (base.trace_id if base is not None else uuid.uuid4().hex)
 
     inherited: dict[str, Any] = {
@@ -168,16 +198,18 @@ def extract_trace(
         if val is not None:
             inherited[field] = val
     tc = normalized.get("x-traffic-class")
-    tcs = normalized.get("x-traffic-class-source")
     if tc in TRAFFIC_CLASSES:
+        # 请求头自报来源强制 explicit_header；绝不接受客户端 X-Traffic-Class-Source 伪造 token_identity
         inherited["traffic_class"] = tc
-        inherited["traffic_class_source"] = tcs if tcs in TRAFFIC_SOURCES else "explicit_header"
-    mr = normalized.get("x-model-round")
-    if mr and mr.isdigit() and int(mr) >= 1:
-        inherited["model_round"] = int(mr)
+        inherited["traffic_class_source"] = "explicit_header"
+    mr = normalized.get("x-model-round", "")
+    if len(mr) <= 6 and MODEL_ROUND_RE.fullmatch(mr):
+        val = int(mr)
+        if 1 <= val <= MAX_MODEL_ROUND:
+            inherited["model_round"] = val
     return TraceContext(
         trace_id=trace_id, span_id=_new_span_id(), parent_span_id=parent_span,
-        trace_flags=flags, trace_source=source, **inherited,
+        trace_flags=flags, trace_source=source, trace_header_anomaly=anomaly, **inherited,
     )
 
 
@@ -246,27 +278,49 @@ class TraceASGIMiddleware:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-        headers = {
-            k.decode("latin-1").lower(): v.decode("latin-1")
-            for k, v in scope.get("headers", [])
-        }
-        ctx = extract_trace(headers)
-        token = CURRENT_TRACE.set(ctx)
-
-        async def send_wrapper(message: dict[str, Any]) -> None:
-            if message.get("type") == "http.response.start":
-                raw = list(message.get("headers", []))
-                raw = [(k, v) for k, v in raw if k.lower() not in (b"traceparent", b"x-trace-id")]
-                raw.append((b"traceparent", ctx.traceparent.encode("ascii")))
-                raw.append((b"x-trace-id", ctx.trace_id.encode("ascii")))
-                message = {**message, "headers": raw}
-            await send(message)
-
+        token = None
+        ctx = TraceContext.new_root()
         try:
+            # 请求头解析与 extract_trace 全部置于 try 保护内；畸形 scope/头不得绕过错误回调与上下文复位
+            headers: dict[str, str] = {}
+            tp_count = 0
+            raw_headers = scope.get("headers", []) or []
+            for pair in raw_headers:
+                if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+                    continue
+                k, v = pair
+                ks = k.decode("latin-1").lower() if isinstance(k, (bytes, bytearray)) else str(k).lower()
+                vs = v.decode("latin-1") if isinstance(v, (bytes, bytearray)) else str(v)
+                if ks == "traceparent":
+                    tp_count += 1
+                if ks not in headers:
+                    headers[ks] = vs  # 非 traceparent 重复头保守取首值；重复 traceparent 单独整体拒绝
+            if tp_count > 1:
+                headers.pop("traceparent", None)
+                headers["traceparent_duplicate_rejected"] = "1"
+            try:
+                ctx = extract_trace(headers)
+            except Exception:
+                ctx = TraceContext.new_root(trace_header_anomaly="header_parse_fallback_root")
+            token = CURRENT_TRACE.set(ctx)
+
+            async def send_wrapper(message: dict[str, Any]) -> None:
+                if message.get("type") == "http.response.start":
+                    raw = list(message.get("headers", []))
+                    raw = [(k, v) for k, v in raw if k.lower() not in (b"traceparent", b"x-trace-id")]
+                    raw.append((b"traceparent", ctx.traceparent.encode("ascii")))
+                    raw.append((b"x-trace-id", ctx.trace_id.encode("ascii")))
+                    message = {**message, "headers": raw}
+                await send(message)
+
             await self.app(scope, receive, send_wrapper)
         except BaseException as exc:
             if self.on_error is not None:
-                self.on_error(ctx, exc)
+                try:
+                    self.on_error(ctx, exc)
+                except Exception:
+                    pass  # 回调自身异常不替换正在传播的业务/取消异常
             raise
         finally:
-            CURRENT_TRACE.reset(token)
+            if token is not None:
+                CURRENT_TRACE.reset(token)

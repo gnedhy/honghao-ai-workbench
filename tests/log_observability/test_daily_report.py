@@ -81,8 +81,9 @@ def test_daily_report_denominators_repeats_redaction_and_determinism(tmp_path):
     assert legacy_only["trace_id"] is None  # request_id 不冒充 trace_id
 
     f = rep["failures"]
-    assert f["business_failed_numerator"] == 1 and f["denominator_primary_tool_calls"] == 5 and f["business_failure_rate"] == 0.2
-    assert f["test_script_reference"]["business_failed_numerator"] == 1 and f["test_script_reference"]["denominator_test_tool_calls"] == 2
+    assert f["envelope_non_success_numerator"] == 1 and f["denominator_primary_tool_calls"] == 5 and f["envelope_non_success_rate"] == 0.2
+    assert f["business_envelope_rejection"]["numerator"] == 1 and f["exception_failure"]["numerator"] == 0
+    assert f["test_script_reference"]["envelope_non_success_numerator"] == 1 and f["test_script_reference"]["denominator_primary_tool_calls"] == 2
 
     mt = rep["redundancy_and_turns"]["mcp_trace_based"]
     assert mt["trace_linked_tool_calls"] == 4 and mt["extra_repeat_calls"] == 2 and mt["adjacent_extra_repeat_calls"] == 1 and mt["extra_repeat_ratio_of_trace_linked_calls"] == 0.5
@@ -114,7 +115,9 @@ def test_usage_retrospective_rules_and_manual_precision_labels():
         {"id": "r1", "input_message_id": "m1", "started_at": base_t, "ended_at": "2026-12-22T02:00:00+00:00", "has_revert_turn": False, "context_id": "x"},
         {"id": "r2", "input_message_id": "m2", "started_at": "2026-12-22T02:10:01+00:00", "ended_at": "2026-12-22T02:12:00+00:00", "has_revert_turn": False, "context_id": "x"},
         {"id": "r3old", "input_message_id": "m3", "started_at": "2026-12-22T02:15:01+00:00", "ended_at": "2026-12-22T02:16:00+00:00", "has_revert_turn": False, "context_id": None},
+        {"id": "r3mid", "input_message_id": "m3", "started_at": "2026-12-22T02:16:10+00:00", "ended_at": "2026-12-22T02:16:20+00:00", "has_revert_turn": True, "context_id": None},
         {"id": "r3new", "input_message_id": "m3", "started_at": "2026-12-22T02:16:30+00:00", "ended_at": "2026-12-22T02:17:00+00:00", "has_revert_turn": True, "context_id": "y"},
+        {"id": "r_null_started", "input_message_id": "m_unrelated", "started_at": None, "queued_at": "2026-12-22T02:30:02+00:00", "ended_at": None, "has_revert_turn": False, "context_id": None},
         {"id": "r4", "input_message_id": "m4", "started_at": "2026-12-22T02:20:01+00:00", "ended_at": "2026-12-22T02:21:00+00:00", "has_revert_turn": False, "context_id": "z"},
         {"id": "r5", "input_message_id": "m5", "started_at": "2026-12-22T02:30:01+00:00", "ended_at": "2026-12-22T02:31:00+00:00", "has_revert_turn": False, "context_id": "z2"},
     ]
@@ -129,8 +132,13 @@ def test_usage_retrospective_rules_and_manual_precision_labels():
     assert f["window_30m_count"] == 3 and f["precision_audit"]["followup_window_30m"]["labeled_sample_n"] == 3
     assert f["precision_audit"]["followup_window_30m"]["precision_point_estimate"] == 1.0
     assert out["correction"]["strict_rule_count"] == 1
-    assert out["regenerate_and_edit_retrospective"]["multi_run_same_input_events_in_window"] == 1
-    assert out["regenerate_and_edit_retrospective"]["original_run_id_recoverable_count"] == 1
+    assert out["regenerate_and_edit_retrospective"]["multi_run_same_input_events_in_window"] == 2
+    assert out["regenerate_and_edit_retrospective"]["original_run_id_recoverable_count"] == 2
+    # 第 2 次重生成绑定 r3mid（紧邻前一个 rr[j-1]），第 3 次绑定 r3mid；原 r3old 不是两次的共同前序
+    assert out["regenerate_and_edit_retrospective"]["prior_run_id_for_each_multi_run_event"] == ["r3old", "r3mid"]
+    assert out["denominators"]["accepted_non_first_non_plan_candidate_messages_in_window"] == 3
+    assert out["denominators"]["accepted_first_turn_messages_in_window"] + out["denominators"]["accepted_plan_button_messages_in_window"] + out["denominators"]["accepted_non_first_non_plan_candidate_messages_in_window"] == 5
+    assert "召回率未测" in out["followup"]["recall_and_labeling_limitations_prominent"]
     assert out["regenerate_and_edit_retrospective"]["original_trace_id_recoverable_count"] == 0
     assert out["explicit_feedback"]["current_surviving_rows_updated_in_window"] == 1
 

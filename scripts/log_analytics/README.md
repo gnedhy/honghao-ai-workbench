@@ -28,7 +28,7 @@ PY=/path/to/workbench/.venv/Scripts/python.exe  # 或 Linux 的 .venv/bin/python
   -o addopts='' --basetemp=.scratch/pytest/run -q
 ```
 
-`tests/log_observability/conftest.py` 显式覆盖根 `tests/conftest.py` 的 PostgreSQL 自动隔离夹具：本目录测试全部为纯内存或本地 `127.0.0.1` 随机端口 mock HTTP 服务，不连接任何数据库。上述组合中唯一 deselect 的 `employee_status_ttl` 用例需要专用本地测试库连接（通过 `tests/helpers.authenticated_client` 连库）；其余 45 项（含现有 MCP 适配器/连接/业务评估 35 项与新增 10 项）全部通过。若配置了专用本地测试库，可不使用 `--noconftest` 与 deselect 按仓库标准门禁运行。
+`tests/log_observability/conftest.py` 显式覆盖根 `tests/conftest.py` 的 PostgreSQL 自动隔离夹具：本目录测试全部为纯内存或本地 `127.0.0.1` 随机端口 mock HTTP 服务，不连接任何数据库。上述组合中唯一 deselect 的 `employee_status_ttl` 用例需要专用本地测试库连接（通过 `tests/helpers.authenticated_client` 连库）；其余 103 项（含现有 MCP 适配器/连接/业务评估 35 项与 `tests/log_observability` 68 项，其中首轮 10 项基础上新增 58 个参数化对抗用例）全部通过。若配置了专用本地测试库，可不使用 `--noconftest` 与 deselect 按仓库标准门禁运行。
 
 ## 生成可复算日报（服务器只读方式）
 
@@ -46,7 +46,7 @@ for D in 2026-12-25 2026-12-26; do
   python3 scripts/log_analytics/daily_report.py \
     --audit "$BASE/inputs/mcp_audit_sanitized.jsonl" \
     --date "$D" --timezone Asia/Shanghai \
-    --out-dir "$BASE/outputs" \
+    --out-dir "$BASE/outputs_repro" \
     --hmac-key-file "$BASE/.hmac_key" \
     --hmac-key-version kv20261227v1 \
     --workbench-snapshot "$BASE/inputs/workbench_snapshot_sanitized.json" \
@@ -58,7 +58,9 @@ done
 
 审核复算时：
 1. `inputs/input_manifest.json` 给出原始审计文件读取字节数 `bytes_read_prefix` 与 `sha256_of_exact_prefix_bytes`。可用 `head -c <bytes_read_prefix> /opt/honghao-ai-workbench/.data/mcp_audit.log | sha256sum` 独立核对生产前缀未被改写。
-2. 各冻结输入文件的字节数与 SHA-256 均在清单中；固定相同 HMAC 密钥文件与脚本版本重跑，日报 JSON 字节完全一致（测试覆盖确定性）。
+2. 各冻结输入文件的字节数与 SHA-256 均在清单中。示例已把输出写到独立目录 `outputs_repro`（r2 留档重跑用 `r2/outputs`），不要指向原 `outputs/` 留档目录以免覆盖。字节级一致的前提与边界：
+   - 必须固定相同 OS 换行与 Python 小版本语义；脚本现已对 JSON/Markdown 显式使用 `newline="\n"` 固定 LF，并对均值与耗时累加使用 `math.fsum` 补偿求和，消除了 Python 3.10 朴素 `sum`（如 `sum([0.4]*19+[0.5])` 得 `8.100000000000001` 使 `n=20` 均值半分舍入为 `0.41`）与 Python 3.12 补偿求和（均值 `0.4`）之间的差异。
+   - 若审核方直接对比首轮 r1 旧脚本输出，需注意 r1 未使用 `math.fsum` 且 Windows `Path.write_text` 默认写 CRLF；r1 跨 Windows/Linux 字节完全一致仅在相同 OS 行尾与 Python 小版本下成立。
 3. 如需审核人员独立手算分位数，可用线性插值公式 `(n-1)*q` 对当日非 `test_script` 工具调用的 `duration_ms` 复算。
 
 ## 指标口径与分母
@@ -67,7 +69,8 @@ done
    - `tool_calls_total` 只含 `method == "tools/call"`。`initialize`、`tools/list`、`ping` 等非工具协议帧单列（同时给出 `non_tool_to_tool_ratio`）。
    - `mes_query_sql` 函数内部额外直写的无 `method` 裸 SQL 审计行单列并排除出工具调用分母（避免与 `RoleEnforcement` 中间件记录重复计数或混入直接函数调用）。
    - `traffic_class` 主类为 `human / auto_followup / test_script / retry / unknown`，辅以 `traffic_class_source`（`explicit_header / token_identity / client_ua / heuristic / unknown`）。
-   - 优先级：显式 `X-Traffic-Class` > 显式测试 caller / 已知自动化 caller > `retry_no` 字段 > 探针 sidecar 窗口（默认外扩 ±10 秒，对齐 Q15 既有口径）> 工作台 `business_query` 区间重叠（`human` 仅作 `heuristic` 上界，明确标注脚本也可能走工作台）> `unknown`。
+   - 优先级（防伪造返工后）：已知测试 caller / 显式测试强制 caller 列表（`token_identity`）> 已知自动化 caller（`token_identity`）> 服务端验证真人身份参数 `verified_human_identity=True`（默认 False，共享 `admin` token 不直接判真人，`token_identity`）> 客户端自报 traffic class / 重试头（来源强制 `explicit_header`，客户端自报 `X-Traffic-Class-Source: token_identity` 一律忽略）> `retry_no` 启发式 > 探针 sidecar 窗口（±10 秒，`heuristic`）> 工作台 `business_query` 区间重叠（`human` 仅作 `heuristic` 上界）> `unknown`。已知测试/自动化 caller 不能被 `X-Traffic-Class: human` 洗白。
+   - 业务意图 `intent_source` 枚举为 `registry_overlay`（命中注册表 metric_id 但意图来自代码内 `METRIC_INTENT_OVERLAY`，非注册表原生 intent 字段）、`rule`、`unknown`。
    - 测试内重试（如 `test_script` 且 `retry_no>0`）保留 `test_script` 主类并设 `is_retry=true`；未识别来源的重试才可单独归入 `retry`。
    - 主指标默认剔除 `test_script`，但保留 `unknown` 并单列其占比，绝不把 `unknown` 算作真人。日报同时给出 `human` 中 `heuristic` 来源的数量。
 2. **Top-N**：
@@ -76,9 +79,12 @@ done
 3. **慢查询**：
    - 按工具与业务意图给出有 `duration_ms` 的 `count` 及缺失耗时数、均值、P50/P95/P99 与最大值；分位数用线性插值 `index=(n-1)*q`。
    - 最慢 Top 10 输出 `trace_id`（旧审计为 `null`，`legacy_request_id` 单独字段保留 A04 关联能力，绝不冒充 W3C trace_id）、脱敏记录引用哈希与参数摘要（无参数时明确写未记录）。测试流量耗时另作参考单列。
-4. **失败**：
-   - 业务失败分子 = `ok=false` 或 `error_code` 非空。线上 `ok` 只表示中间件未抛异常，业务拒绝大量为 `ok=true`，故不能用 `ok` 单独做失败率。
-   - 分母 = primary 工具调用数；同时给传输/异常失败率、`error_code` 分布（占 primary 失败率 + 占失败总数比例）、`error_category` 大类分布与测试流量失败率。
+4. **信封非成功与异常（不再称“业务失败率”）**：
+   - 统一 `business_ok` 由 `schemas.compute_business_ok(ok, error_code, exc)` 计算（`ok=True` 且 `error_code` 与 `exc` 均为空/None 才为真），`TechnicalLog.build`、`from_legacy_audit` 与日报三处共用。
+   - `business_envelope_rejection`（`ok=true` 且 `error_code` 非空、无异常）与 `exception_failure`（`ok=false` 或 `exc` 非空）互斥且完备，二者之和等于信封非成功分子。标题与表头统一为「工具返回信封非成功码分布（含参数守卫主动拒绝）」。
+   - 输出 `guard_rejection_summary`（`parameter_rejected` 及 `parameter_rejected+permission_denied` 占比）与每个错误码/大类的 `is_guard_rejection` 标志；守卫主动拒绝不得统称系统故障。
+   - 输出 `workbench_interval_overlap_split`：区间取自 `ai_request_usage(purpose='business_query')` 的 `[created_at-0.05s, COALESCE(settled_at,created_at)+0.05s]`，写明 ±0.05s 容差与区间估算误差边界（`settled_at` 后异步调用落区间外、外部脚本恰在查询窗口执行落区间内，故不等于精确真人标签）。
+   - 显著写明两日 primary 测试剔除口径不同（12-25 sidecar 未上线 test=0、12-26 剔除 508）与 `unknown` 占比 87.63%/92.22%，两日信封非成功率不可直接对比趋势。
 5. **重复与模型轮次**：
    - MCP trace 口径仅在输入有 `trace_id` 时计算：同 `trace_id` 内按时间排序，相同 `(tool, params_digest)` 第 2 次及以后计为 `extra_repeat_calls`；相邻比较要求紧邻前一条也有已知签名（未知签名打断相邻，避免误判）。同时给 `trace_id` 缺失与参数摘要缺失数量。旧日志的“相邻同工具”只作为代理单列，明确不当作参数重复。
    - 工作台外层 `business_query` 子集有 `run_id` 与脱敏规范化参数哈希，可精确计算同 run 重复、相邻连续重复与单问外层调用次数分布（同时给含 0 调用的全 run 分母与有 bq 的 run 子集分母）。注意一次外层 `business_query` 可扇出多次上游 MCP 调用；`ai_business_queries` 还含 `airesults` 等非 MCP scope，故同时输出全 scope 与 `mcp_crm_mes_scopes_only` 两套口径。
@@ -93,7 +99,7 @@ done
 python3 scripts/log_analytics/usage_audit.py \
   --from-postgres-container honghao-postgres \
   --start-date 2026-12-20 --end-date-exclusive 2026-12-27 \
-  --out "$BASE/outputs/usage_retrospective_7d_unlabeled.json"
+  --out "$BASE/outputs_repro/usage_retrospective_7d_unlabeled.json"
 ```
 
 输出中的 `precision_sample_message_ids_server_only` 仅放服务器留档。人工核对后写 `labels.json`（格式 `{pool_name: {message_id: 0或1}}`，不含原文），再加 `--labels-file labels.json` 重跑：脚本验证标签 ID 属于对应固定样本，计算已标注数、真阳性数/精度、Wilson 95% 置信区间和未标注数；严格规则 0 命中时精度写 `null` 而不伪造 100%，并用更宽候选关键词规则的抽样精度展示词面规则误报。标注准则见输出 `precision_labeling_guideline_server_only`（followup 与 correction 是不同任务，同一消息可分别为 1 和 0，例如“改成更正式的语气”属于承接上下文的表达修改追问，但不是事实/口径纠错）。本次实测服务器留档 `inputs/labels_7d.json` 与 `outputs/usage_retrospective_7d.json` 可直接复算。
