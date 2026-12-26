@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "员工在对话框里可以更直接地问 CRM 业务：报内编、品名或品号都能自动对上产品（并限定在所问客户的范围内，防止跨客户串数据）；销售额、净额、同比环比等固定口径直接出数，不用自己挑视图算；业务口径说不清时可直接查阅口径说明。以上能力放行给工作台使用，口径与数据全部由 CRM 服务端权威计算，工作台只做搬运不改数。同时工具开关改为管理员可配置：不配置时保持现状；配置后以配置为准——配置文件丢失或写错时宁可暂停相关查询并报警，也不会自动恢复全部权限，降低配置异常造成的权限风险。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/answer_evidence.py"
+  ],
+  "permissions": "不改变权限边界。仍只放行只读工具，三个新工具沿用 MCP 服务端权限层（客户树授权、分指标开关、测试身份门禁），工作台白名单仍是第一道闸；配置化后未声明或异常的来源一律关闭并报警，不会自动恢复默认权限。",
+  "data": "不改数据结构、不做迁移。三个新工具的口径、统计与披露字段（coverage、consistency、future_dated、customer_filter）由 MCP 服务端权威给出，工作台加入原样透传名单，不二次加工；通讯录数据仍来自企业微信通讯录同步，授权独立。",
+  "lifecycle": "部署后立即生效。白名单配置在进程启动时读取，修改配置需重启服务；来源关闭时 tools 目录返回空列表，派生统计（来样统计、设备排名）随之拒绝，不得绕过。",
+  "exits": "MCP 服务端不可用或超时仍走原错误路径；配置文件异常时对应来源的查询被拒绝并记 ERROR，服务本身照常启动。",
+  "compatibility": "无迁移。不配置环境变量时行为与当前线上完全一致；既有工具的白名单、统计与部门归类行为不变；query_performance 原样透传名单扩展为四个工具。",
+  "recovery": "回滚本次发布即可恢复旧行为；运行期如需恢复全部默认权限，删除 HONGHAO_MCP_NATIVE_TOOLS 环境变量并重启服务。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_query_performance_is_whitelisted_and_returned_as_is",
+      "tests/test_mcp_business.py::test_our_own_guides_do_not_choose_views_scenes_or_metrics",
+      "tests/test_mcp_native_allowlist.py::test_default_allowlist_contains_new_crm_tools",
+      "tests/test_mcp_native_allowlist.py::test_allowlist_env_unset_uses_default",
+      "tests/test_mcp_native_allowlist.py::test_allowlist_override_via_config_file",
+      "tests/test_mcp_native_allowlist.py::test_allowlist_empty_list_explicitly_closes_source",
+      "tests/test_mcp_native_allowlist.py::test_allowlist_missing_file_fails_closed",
+      "tests/test_mcp_native_allowlist.py::test_all_default_tools_pass_config_validation",
+      "tests/test_mcp_native_allowlist.py::test_closed_source_rejects_native_reads_at_read_layer",
+      "tests/test_mcp_native_allowlist.py::test_closed_source_rejects_derived_even_if_reads_stale",
+      "tests/test_mcp_native_allowlist.py::test_closed_source_tools_catalog_lists_nothing",
+      "tests/test_mcp_native_allowlist.py::test_roster_independent_of_source_closure",
+      "tests/test_mcp_native_allowlist.py::test_new_crm_tools_pass_through_arguments_untouched",
+      "tests/test_mcp_native_allowlist.py::test_as_is_tools_keep_authoritative_fields_on_large_responses",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

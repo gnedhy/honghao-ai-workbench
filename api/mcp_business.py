@@ -3,6 +3,8 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
+import re
 import time
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
@@ -17,15 +19,80 @@ from api import business_summary, directory as wecom_directory, mcp_connections
 from api.modules import effective_module_mode
 
 
-# Explicit allowlist. The upstream service credential can also access administrative tables.
-NATIVE = {
+# Explicit allowlist. The upstream service credential can also access administrative tools,
+# so this allowlist is the first gate; the MCP server enforces its own permission layer beneath it.
+# 可配置化：HONGHAO_MCP_NATIVE_TOOLS 指向 JSON 文件（{"crm": ["..."], "mes": ["..."]}）覆盖默认名单。
+# 权限收紧原则（fail-closed）：未配置沿用内置默认；一旦显式配置，配置就是唯一事实——
+# 文件缺失、损坏或校验不通过时返回空名单（拒绝对应来源的查询）并记 ERROR，
+# 绝不回落默认名单，配置异常不能导致权限自动扩大。服务照常启动，其他功能不受影响。
+NATIVE_DEFAULT = {
     'crm': ('get_account_profile', 'get_customer_orders', 'list_scenes', 'ask_scene',
-            'list_views', 'describe_view', 'query_view', 'query_performance'),
+            'list_views', 'describe_view', 'query_view', 'query_performance',
+            'resolve_product', 'ask_metric', 'read_topic'),
     'mes': ('get_running_mos', 'get_mo_status', 'get_production_summary', 'get_mo_yield',
             'get_machine_output', 'get_qms_adjustment', 'get_mo_time_chain',
             'get_warehouse_efficiency', 'get_check_wait_time', 'get_item_catalog',
             'list_views', 'describe_view', 'query_view'),
 }
+# 禁止经配置放行的高风险工具：可执行任意 SQL / 自由聚合，超出“固定业务口径只读”的边界，
+# 只允许保留在 MCP 服务端自身的权限层后面（带 crm_/mes_ 前缀后同此禁止）。
+DENIED_TOOLS = frozenset({'query_table', 'aggregate_query', 'query_sql'})
+# 写入/管理类工具名片段：工具名中出现即禁止经配置放行（fail-safe——未来上游新增的
+# 写入类、管理类工具不能仅凭管理员配置就开放给员工问答，必须先改代码明确其边界）。
+_RISKY_NAME = re.compile(
+    r'(?:^|_)(write|insert|update|delete|create|drop|alter|truncate|merge|upsert|exec|execute|'
+    r'admin|config|manage|grant|revoke|reset|deploy|publish|import|upload|'
+    r'permission|secret|token|credential)(?:_|$)')
+_TOOL_NAME = re.compile(r'[a-z][a-z0-9_]*\Z')
+
+
+def _closed_allowlist() -> dict:
+    """fail-closed：全部来源返回空名单，只保留 tools 目录查询本身。"""
+    return {scope: () for scope in NATIVE_DEFAULT}
+
+
+def _load_native_tools() -> dict:
+    path = os.environ.get('HONGHAO_MCP_NATIVE_TOOLS', '').strip()
+    if not path:
+        return dict(NATIVE_DEFAULT)
+    try:
+        with open(path, encoding='utf-8') as fh:
+            data = json.load(fh)
+        if not isinstance(data, dict):
+            raise ValueError('顶层应为 JSON 对象 {"crm": [...], "mes": [...]}')
+        if unknown := (data.keys() - NATIVE_DEFAULT.keys()):
+            raise ValueError(f'未知来源 {sorted(unknown)}，只支持 {sorted(NATIVE_DEFAULT)}')
+        merged = {}
+        for scope, tools in data.items():
+            if not isinstance(tools, list):
+                raise ValueError(f'{scope} 应为工具名字符串数组，得到 {type(tools).__name__}')
+            for name in tools:
+                if not isinstance(name, str) or not _TOOL_NAME.fullmatch(name):
+                    raise ValueError(f'{scope} 里的工具名 {name!r} 非法（应为小写字母开头的 [a-z0-9_]）')
+                if name in DENIED_TOOLS:
+                    raise ValueError(f'工具 {name} 属于自由 SQL 类高风险工具，禁止经配置放行')
+                if _RISKY_NAME.search(name):
+                    raise ValueError(f'工具 {name} 名字含写入/管理类片段（{_RISKY_NAME.pattern}），'
+                                     '禁止经配置放行；如确属只读工具，请先修改代码将其从限制中明确豁免')
+            dupes = sorted({n for n in tools if tools.count(n) > 1})
+            if dupes:
+                raise ValueError(f'{scope} 存在重复工具名 {dupes}')
+            merged[scope] = tuple(tools)
+        for scope in NATIVE_DEFAULT:
+            if scope not in data:
+                logging.warning('MCP native allowlist config %s 未声明来源 %r；该来源按 fail-closed 关闭',
+                                path, scope)
+                merged[scope] = ()
+        logging.warning('MCP native allowlist 生效自 %s（crm=%d 个工具，mes=%d 个工具；空数组=该来源已明确关闭）',
+                        path, len(merged['crm']), len(merged['mes']))
+        return merged
+    except (OSError, ValueError) as exc:
+        logging.error('HONGHAO_MCP_NATIVE_TOOLS=%s 配置异常（%s）；按权限收紧策略拒绝对应来源的 MCP 查询，'
+                      '请修复或删除该环境变量后重启服务', path, exc)
+        return _closed_allowlist()
+
+
+NATIVE = _load_native_tools()
 DERIVED = {
     'sample_counts': ('crm', ('get_account_profile', 'list_scenes', 'ask_scene')),
     'machine_output_ranking': ('mes', ('get_machine_output', 'get_mo_time_chain', 'get_item_catalog')),
@@ -39,8 +106,19 @@ BY_DEPARTMENT = {'crm': ('ask_scene', 'query_view'),
 PEOPLE_VIEWS = {'v_person_performance': 'user_department', 'v_bigcustomer_visit': 'visitor_department',
                 'v_bigcustomer_list': 'owner_department'}
 AMOUNTS = {'v_person_performance': 'performance_amount'}
-READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope), *((ROSTER,) if scope == 'crm' else ()))
-         for scope, resources in NATIVE.items()}
+def _derive_reads(native):
+    """由白名单派生各来源可读资源。派生工具（DERIVED）只在它依赖的全部上游原生工具
+    都在白名单内时才可读——来源关闭或名单收缩时，派生工具随之拒绝，不得绕过。
+    通讯录 people 的授权独立于 crm/mes 上游来源（数据来自企业微信通讯录同步，不经过
+    MCP 上游），因此即使来源关闭也保持可用；tools 目录同理，用于展示当前实际可用的资源。"""
+    return {scope: (*resources,
+                    *(r for r, (s, required) in DERIVED.items()
+                      if s == scope and set(required) <= set(resources)),
+                    *((ROSTER,) if scope == 'crm' else ()))
+            for scope, resources in native.items()}
+
+
+READS = _derive_reads(NATIVE)
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 # 只说明怎么调用和我们自己加的功能。业务口径、该用哪个视图由 MCP 服务自己的说明负责，不写在这里
 GUIDE = ('crm 是 CRM 客户与销售资料，mes 是 MES 生产记录。本轮第一次查 crm 或 mes 之前，先用该来源的 tools 读一次（arguments 留空）：'
@@ -64,8 +142,10 @@ READ_SECONDS = 25
 # 交给模型的明细体积（返回体积另有 60000 字节硬上限）
 SHOW_BYTES = 45000
 CATALOGS = ('tools', 'list_scenes', 'list_views', 'describe_view')
-# 这些资源自带权威的合计、名次与范围说明：程序不再重算统计，也不按通讯录重新归类部门
-AS_IS = ('query_performance',)
+# 这些资源自带权威的合计、名次与范围说明：程序不再重算统计，也不按通讯录重新归类部门。
+# 三个新 CRM 工具的口径与披露（coverage/consistency/future_dated/customer_filter 等）
+# 全部由 MCP 服务端权威给出，工作台原样透传，不得二次加工。
+AS_IS = ('query_performance', 'resolve_product', 'ask_metric', 'read_topic')
 
 
 def _dumps(value):
@@ -691,6 +771,9 @@ async def performance(queries):
 async def read(query, directory=None, introduce=False):
     """introduce：本轮第一次查这个来源时，把服务自带的使用说明一起带回；每次都现读，不保存副本。"""
     query.validate_read()
+    # 派生工具依赖的上游原生工具不在白名单内时，在 read 层再次拒绝，不依赖 READS 派生是否同步
+    if query.resource in DERIVED and not set(DERIVED[query.resource][1]) <= set(NATIVE[query.scope]):
+        raise McpReadError('此服务未授权所选只读资源。')
     if query.resource == ROSTER:
         return _roster(query, directory)
     args, key, converted = _wanted(query, directory)
