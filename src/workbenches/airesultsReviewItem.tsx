@@ -13,10 +13,12 @@ import {tierClass} from './airesultsCommon';
 import {Follow,Glow} from './airesultsStoryFloat';
 import {Dock,errText,type Quick} from './airesultsStoryCover';
 import {CheckDialog,type CheckDraft} from './airesultsCheck';
-import {added,BottomBar,type Desk,type Ready,type Review,type ScoreItem,type Send,type Verify,type Why} from './airesultsReviewParts';
+import {added,BottomBar,type Desk,type Gap,type Ready,type Review,type ScoreItem,type Send,type Verify,type Why} from './airesultsReviewParts';
 
 type Edit={scores?:Record<string,number>;why?:Record<string,Why>;reason?:string;verify?:Verify;verify_note?:string};
 const REVIEWER='评审补充';
+/** 每件要核实的事，按回复现在的说法。 */
+const SAID={proven:['air-status--ok','已证实'],refuted:['air-status--warn','不成立'],claimed:['','提报人说的'],unclear:['','还不清楚']} as const;
 /** 还没核实不是一个选项：两个都不选就是。 */
 const ANSWERS={using:'在用',used:'用过，现在不用了',never:'没用过','':'已回答'};
 const VERIFY:[Verify,string][]=[['used','确实在用'],['unused','没有人用']];
@@ -152,6 +154,7 @@ export function ReviewItem({row,rows,me,locked:shut,send,onDesk,onOpen,onStory,o
 
  /* 让 AI 改 */
  const stopper=useRef<AbortController|null>(null);useEffect(()=>()=>stopper.current?.abort(),[]);
+ const look=(key:string)=>{if(view)enter();setTab('评分');setOn(key);};
  const ask=async(text:string)=>{const stop=new AbortController();stopper.current=stop;settle.current();finish();setBusy(true);setNote('');setWork(on?[on]:['reason','verify',...items.map(item=>item.key)]);
   try{await saving.current;
    const {missing,...changes}=await airSend<Edit&{missing:string}>('POST',`/reviews/${row.id}/revise`,{targets:on?[on]:[],ask:text},stop.signal);
@@ -203,7 +206,8 @@ export function ReviewItem({row,rows,me,locked:shut,send,onDesk,onOpen,onStory,o
  const left=rows.filter(x=>!x.review.reviewed_at).length;
  const turn=<Turn prev={rows[pos-1]} next={rows[pos+1]} off={!view||busy} onOpen={onOpen}/>;
  const total=sum(items.map(item=>scoreOf(item.key))),given=sum(items.map(item=>ai.scores[item.key].value));
- const question=ai.verify||'找一位作者以外的同事，核实有没有用它办过事。';
+ const said=(gap:Gap)=>review.replies.length?review.check_result?.gaps?.find(x=>x.what===gap.what):undefined;
+ const question=ai.gaps?'材料已经够评，没有一定要问的。':ai.verify||'找一位作者以外的同事，核实有没有用它办过事。';
  const hint=hintOf(review),asked=review.checks.length>0,reading=review.check_state==='queued'||review.check_state==='running';
  const extra=added(row);
  const step=now.verify!=='todo'&&!hint?['air-status--ok','已核实']:review.replies.length?['air-status--ok',<>已回复 <b className="num">{review.replies.length}</b> 人</>]:asked?['','已发出']:['air-status--warn','待核实'];
@@ -224,12 +228,14 @@ export function ReviewItem({row,rows,me,locked:shut,send,onDesk,onOpen,onStory,o
     {ai.risk&&<section className="air-pcard rv-risk"><h3><TriangleAlert size={16} strokeWidth={1.75} aria-hidden="true"/>评审和定奖时留意</h3><p className="rv-text">{ai.risk}</p></section>}
     {ai.duplicate&&<section className="air-pcard"><h3>疑似重复提报</h3><p className="rv-text">和 <span className="num">{ai.duplicate}</span> 的内容基本相同，两项都看过再决定选哪一项。</p></section>}
     <section className="air-pcard"><h3>要核实的事<span className="air-pcard__tags">{askable&&asked&&!waiting&&!lost?<button type="button" className="rv-more" title="再问别人" disabled={busy} onClick={()=>setChecking(true)}><span className={'air-status '+step[0]}>{step[1]}</span><ChevronRight size={14} strokeWidth={1.75} aria-hidden="true"/></button>:<span className={'air-status '+step[0]}>{step[1]}</span>}</span></h3>
-     <div {...part('verify','rv-say')}><p className="rv-ask"><UserRoundSearch size={18} strokeWidth={1.75} aria-hidden="true"/><span>{question}</span></p>
+     <div {...part('verify','rv-say')}>{ai.gaps?.length?<ol className="rv-gaps">{ai.gaps.map((gap,n)=>{const reply=said(gap);return <li key={gap.what}><b className="num">{n+1}</b><div><p>{gap.what}</p><small>{reply?.note||gap.lacks}</small>
+        {askable&&reply&&(reply.state==='proven'||reply.state==='refuted')&&gap.affects.filter(key=>key in now.scores).map(key=><button key={key} type="button" className="rv-look" disabled={busy} onClick={()=>look(key)}>重看{nameOf(key)}（{scoreOf(key)} 分）<ChevronRight size={14} strokeWidth={1.75} aria-hidden="true"/></button>)}</div>{reply&&<span className={'air-status '+SAID[reply.state][0]}>{SAID[reply.state][1]}</span>}</li>;})}</ol>
+       :<p className="rv-ask"><UserRoundSearch size={18} strokeWidth={1.75} aria-hidden="true"/><span>{question}</span></p>}
       {asked?<ul className="rv-replies">{review.replies.map(reply=>{const key=reply.name+reply.replied_at,shown=unfold.includes(key),line=<><strong>{reply.name}</strong><small>{reply.own?'提报人':reply.department}</small>{reply.files.length>0&&<small className="rv-clip" title={`附了 ${reply.files.length} 份材料`}><Paperclip size={14} strokeWidth={1.75} aria-hidden="true"/><span className="num">{reply.files.length}</span></small>}<span className={'air-status'+(reply.answer==='using'?' air-status--ok':'')}>{ANSWERS[reply.answer]}</span></>;
         return <li key={key}>{reply.note||reply.files.length?<button type="button" className="rv-reply" aria-expanded={shown} onClick={()=>setUnfold(shown?unfold.filter(x=>x!==key):[...unfold,key])}>{line}<ChevronDown size={16} strokeWidth={1.75} aria-hidden="true"/></button>:<div className="rv-reply">{line}</div>}{shown&&<>{reply.note&&<p>{reply.note}</p>}{reply.files.length>0&&<div className="rv-given">{reply.files.map(file=>{const label=extra.find(x=>x.id===file.id)?.label??(file.merged?ai.materials.find(m=>m.attachment_id===file.id)?.label:undefined);
           return label?<Source key={file.id} name={label} shot={file.image} onPeek={setPeek} onOpen={()=>open(label)}/>:<span key={file.id} className="rv-given__off">{file.image?<button type="button" onClick={()=>setZoom(checkFileUrl(row.id,file.id))}>{file.filename}</button>:<a href={checkFileUrl(row.id,file.id,true)} download={file.filename}>{file.filename}</a>}<small>AI 看着和成果无关，没有放进材料</small></span>;})}</div>}</>}</li>;})}
        {(waiting||lost)&&<li className="rv-reply is-waiting"><span>{waiting&&<>{waiting}<small>等回复</small></>}{lost&&<em>{lost}没有送达</em>}</span>{askable&&<button type="button" className="secondary-button air-small" disabled={busy} onClick={()=>setChecking(true)}>再次发送</button>}</li>}</ul>
-      :<div className="rv-asked"><small>{ai.tier?'材料里已有同事使用的记录':'材料里没有看到同事使用的记录'}</small>{askable&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>setChecking(true)}><SendIcon size={16} strokeWidth={1.75} aria-hidden="true"/>开始核实</button>}</div>}
+      :<div className="rv-asked">{!ai.gaps&&<small>{ai.tier?'材料里已有同事使用的记录':'材料里没有看到同事使用的记录'}</small>}{askable&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>setChecking(true)}><SendIcon size={16} strokeWidth={1.75} aria-hidden="true"/>开始核实</button>}</div>}
       <div className="rv-result"><div className="rv-result__row"><strong>核实结果</strong>
        <div className="rv-picks" role="group" aria-label="核实结果">{VERIFY.map(([value,name])=><button key={value} type="button" aria-pressed={now.verify===value} disabled={still} title={now.verify===value&&!hint?'再点一次取消':undefined} onClick={()=>{void edit(hint?hint.verify===value?{verify:value,verify_note:now.verify_note}:{verify:value}:{verify:now.verify===value?'todo':value});pick('verify');}}><i aria-hidden="true"/><span>{name}</span></button>)}</div></div>
       {locked?now.verify_note&&<p className="rv-why">核实记录：{now.verify_note}</p>:(now.verify!=='todo'||now.verify_note)&&<Note value={now.verify_note} disabled={still} onPick={()=>pick('verify')} onSave={note=>void edit({verify_note:note})}/>}
@@ -257,6 +263,6 @@ export function ReviewItem({row,rows,me,locked:shut,send,onDesk,onOpen,onStory,o
   {asking==='restore'&&<DiscardChangesDialog title="恢复成 AI 初审的内容？" description={`和初审不同的 ${changed.length} 处会改回去，包括分数、依据和关键证据。核实结果和核实记录不变。`} cancelLabel="继续修改" confirmLabel="恢复" onCancel={()=>setAsking('')} onDiscard={restore}/>}
   {asking==='cancel'&&<DiscardChangesDialog title="放弃这次修改？" description={`这次改的 ${touched.length} 处会回到点「修改」之前的样子。`} cancelLabel="继续修改" confirmLabel="放弃修改" onCancel={()=>setAsking('')} onDiscard={drop}/>}
   {zoom&&<ImagePreview src={zoom} alt="截图" onClose={()=>setZoom('')}/>}
-  {checking&&<CheckDialog row={row} ask={question} draft={draft} onDraft={setDraft} onSent={desk=>onDesk?.(desk)} onClose={()=>setChecking(false)}/>}
+  {checking&&<CheckDialog row={row} onDesk={desk=>onDesk?.(desk)} draft={draft} onDraft={setDraft} onSent={desk=>onDesk?.(desk)} onClose={()=>setChecking(false)}/>}
  </div>;
 }

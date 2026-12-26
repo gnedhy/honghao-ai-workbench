@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "成果评审的核实改为按事来：AI 对照评分规则列出最多三件要核实的事，分开写给提报人和同事的问题；收到回复后逐件说明是否证实，只有提报人自己说的单独标出；人名前的部门只认企业微信通讯录。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/airesults_check.py",
+    "api/airesults_gaps.py",
+    "api/airesults_review.py",
+    "src/workbenches/airesultsCheck.tsx",
+    "src/workbenches/airesultsReview.css",
+    "src/workbenches/airesultsReviewItem.tsx",
+    "src/workbenches/airesultsReviewParts.tsx",
+    "src/workbenches/airesultsSend.tsx"
+  ],
+  "consumers": [
+    "src/App.tsx",
+    "src/screens/WorkbenchScreen.tsx"
+  ],
+  "permissions": "不变：本期评审人才能列、生成、试发和发出，核实页只有收件人能打开。",
+  "data": "不改表结构。要核实的事和问题存在 airesults_reviews.ai 的 gaps、asks，逐件结果存在 check_result.gaps，每个收件人记自己收到的 ask。check_text、check_own_text 两列不再使用。发出接口改为 messages（每条各带问题和收件人）。",
+  "lifecycle": "弹窗里改到一半的内容跟这一项一起留在页面里，发出后清空；重新初审时重新列。",
+  "exits": "AI 没列成不影响初审，点「开始核实」时补列；没有别的可问时如实提示，原来那句保留。",
+  "compatibility": "早先初审的成果第一次点「开始核实」时补列。以前发出的消息和回复照常显示；更新时仍开着旧页面的人要刷新后才能发核实。",
+  "recovery": "切回上一版发布目录即可，没有数据迁移；多记的内容旧版会忽略。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_check.py::test_check_is_written_tested_and_sent",
+      "tests/test_airesults_check.py::test_replies_are_judged_and_preselected",
+      "tests/test_airesults_check.py::test_wrong_department_before_a_name_is_dropped",
+      "tests/test_airesults_check.py::test_only_the_submitters_word_is_not_proof",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "manage-page-only-in-reviewer-sidebar",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

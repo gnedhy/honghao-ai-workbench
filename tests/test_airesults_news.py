@@ -50,7 +50,7 @@ def test_replies_and_confirmations_clear_per_reader(settings, clock, model, fake
         rules(settings)
         clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
         assert admin.post(f"{BASE}/periods/2026-12/reviews", json={"reviewers": list(ids.values())}).status_code == 200
-        assert judge.post(f"{BASE}/reviews/{one}/check", json={"text": "你们用过吗？", "userids": ["li", "zhang"]}).status_code == 200
+        assert judge.post(f"{BASE}/reviews/{one}/check", json={"messages": [{"text": "你们用过吗？", "userids": ["li", "zhang"]}]}).status_code == 200
         assert news(judge)["replies"] == [] and news(judge)["total"] == 2
 
         # 一项算一条，几个人回都是一条；没有权限的拿不到，不是本期评审人的不提醒。
