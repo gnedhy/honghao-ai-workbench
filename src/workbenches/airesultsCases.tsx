@@ -1,5 +1,6 @@
 // AI成果共享：案例库（卡片／列表）、成果详情、截图查看、分享 PPT 入口。数据来自 airesultsData，外观沿用设计预览。
 import {lazy,memo,startTransition,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ComponentType,type CSSProperties,type ReactNode} from 'react';
+import {lessMotion} from '../motion';
 import {SlidersHorizontal,Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,PenLine,SearchCheck} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {SegmentedControl} from '../components/SegmentedControl';
@@ -47,7 +48,7 @@ function useStagedCount(total:number,key:string){
 export const CaseCard=memo(function CaseCard({c,role,onOpen,motion,i=0}:{c:Case;role:Role;onOpen:(c:Case)=>void;motion?:'enter'|'new';i?:number}){
  const [hot,setHot]=useState(false), [seen,setSeen]=useState(false), [k,setK]=useState(0);
  // 只在悬停轮播时才查减少动态效果，免得首屏 200 张卡片各查一次
- useEffect(()=>{if(!hot||c.pics.length<2||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const t=setInterval(()=>setK(v=>(v+1)%c.pics.length),SHOT_DWELL);return ()=>clearInterval(t);},[hot,c.pics.length]);
+ useEffect(()=>{if(!hot||c.pics.length<2||lessMotion())return;const t=setInterval(()=>setK(v=>(v+1)%c.pics.length),SHOT_DWELL);return ()=>clearInterval(t);},[hot,c.pics.length]);
  const on=()=>{setHot(true);setSeen(true);}, off=()=>{setHot(false);setK(0);};
  const [pain,change]=briefOf(c), main=mainForm(c), I=main.icon;
  return <button type="button" className={'air-card air-case'+(motion?' is-'+motion:'')} style={motion==='enter'?{'--i':i} as CSSProperties:undefined} data-hot={hot||undefined} onClick={()=>onOpen(c)} onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off}>
@@ -83,7 +84,7 @@ export function CaseList({list,role,onOpen,openId,grouped,motionOf}:{list:Case[]
  const frameRef=useRef<HTMLDivElement>(null);
  // 表头吸在页头下方：页面在 main 里滚动，页头 sticky 高度随宽度变化，量出来写进 --air-sticky-top
  useEffect(()=>{const head=document.querySelector<HTMLElement>('.screen-header');const el=frameRef.current;if(!head||!el)return;const set=()=>el.style.setProperty('--air-sticky-top',head.getBoundingClientRect().height+'px');set();const ro=new ResizeObserver(set);ro.observe(head);return ()=>ro.disconnect();},[]);
- const goPage=(n:number)=>{setPage(n);frameRef.current?.closest('.air-listwrap')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});};
+ const goPage=(n:number)=>{setPage(n);frameRef.current?.closest('.air-listwrap')?.scrollIntoView({block:'start',behavior:lessMotion()?'auto':'smooth'});};
  const key=(c:Case):string|number=>sort==='成果'?c.name:sort==='类型'?mainForm(c).key:sort==='提报人'?c.owner:sort==='档位'?TIER_ORDER(c)*100+c.rank:sort==='得分'?-(c.score??-1):c.rank;
  const rows=sort==='名次'?list:[...list].sort((a,b)=>{const x=key(a),y=key(b);const v=typeof x==='string'?x.localeCompare(y as string,'zh'):(x as number)-(y as number);return desc?-v:v;});
  const sortBy=(k:ListSort)=>{if(sort===k){if(desc){setSort('名次');setDesc(false);}else setDesc(true);}else{setSort(k);setDesc(false);}};
@@ -169,7 +170,7 @@ export function CaseLibrary({role,initialTier='全部',period,onPeriod,onOpen,on
  const cardMotion=(id:string,n:number):'enter'|'new'|undefined=>prevIds===null?(n<12?'enter':undefined):prevIds.has(id)?undefined:'new';
  // 去掉单个条件：标签先淡出 140ms 再生效；减少动态效果时立即生效
  const [leaving,setLeaving]=useState('');
- const dropChip=(key:string,off:()=>void)=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches){off();return;}setLeaving(key);setTimeout(()=>{off();setLeaving('');},140);};
+ const dropChip=(key:string,off:()=>void)=>{if(lessMotion()){off();return;}setLeaving(key);setTimeout(()=>{off();setLeaving('');},140);};
  // 还没有任何一期公布结果：案例库是空的
  if(!cur)return <div className="air-page"><div className="air-collecting">
   <EmptyState icon={Inbox} title="案例库还没有成果">每期评审结果公布后，成果会出现在这里。<div className="air-collecting__actions"><button type="button" className="primary-button" onClick={onSubmit}><FileUp size={16} strokeWidth={1.75}/>提报成果</button></div></EmptyState>

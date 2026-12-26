@@ -1,5 +1,6 @@
 // 「成果评审」单项审核：打开先是只看，左边材料、右边分数和依据；点「修改」才能改，输入框在右边（窄屏在底部）。业务说明见 docs/business/AI成果共享.md。
 import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type KeyboardEvent as Keys,type MouseEvent as Mouse} from 'react';
+import {lessMotion} from '../motion';
 import {ArrowLeft,ArrowRight,Check,ChevronDown,ChevronLeft,ChevronRight,FileText,Image as ImageIcon,Paperclip,PenLine,Send as SendIcon,TriangleAlert,Undo2,UserRoundSearch,Users} from 'lucide-react';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {DiscardChangesDialog} from '../components/Interaction';
@@ -126,7 +127,7 @@ export function ReviewItem({row,rows,me,locked:shut,send,onDesk,onOpen,onStory,o
  const known=(source:string)=>source!==''&&source!==REVIEWER;
  const open=(source:string)=>{setPeek('');setTab('材料');setHit(source);requestAnimationFrame(()=>page.current?.querySelector('.rv-mat .is-hit')?.scrollIntoView({block:'nearest'}));};
  const pick=(key:string)=>{if(view||still||on===key)return;setOn(key);const source=now.why[key]?.source??'';if(known(source))setHit(source);};
- useEffect(()=>{if(on)root.current?.querySelector(`[data-part="${on}"]`)?.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});},[on,side]);
+ useEffect(()=>{if(on)root.current?.querySelector(`[data-part="${on}"]`)?.scrollIntoView({block:'nearest',behavior:lessMotion()?'auto':'smooth'});},[on,side]);
 
  // 点「修改」时的样子，「取消」就回到这里
  const [before,setBefore]=useState<State|null>(null);const [asking,setAsking]=useState<''|'cancel'|'restore'>('');

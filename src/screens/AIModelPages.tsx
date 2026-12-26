@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
+import {lessMotion} from '../motion';
 import {ArrowUp, ChevronLeft, ChevronRight, Plus, RefreshCw, X} from 'lucide-react';
 import type {AIConfig, AIModelSettings, AIPricingRule, AIRates} from '../api';
 import {BrandIcon, brandOf, modelVersion} from '../components/ModelBrand';
@@ -36,7 +37,7 @@ export function ModelCards({models, selected, disabled, onSelect, tags, closed}:
     if (list.current) resize.observe(list.current);
     return () => resize.disconnect();
   }, [measure, models.length]);
-  const move = (side: number) => list.current?.scrollBy({left: side * 234, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  const move = (side: number) => list.current?.scrollBy({left: side * 234, behavior: lessMotion() ? 'auto' : 'smooth'});
   return <div className="ai-models" data-left={edges.left || undefined} data-right={edges.right || undefined}>
     <div ref={list} role="group" aria-label="选择模型" onScroll={measure}>{models.map(model => <button key={model.id} type="button" className="ai-model" data-choice={many || undefined} data-picked={many && clicked && model.id === selected || undefined} aria-pressed={model.id === selected} data-closed={closed?.(model) || undefined} disabled={disabled} onClick={() => {setClicked(true); onSelect(model.id);}}>
       <span className="ai-model__logo"><i>{/^deepseek/i.test(model.name) ? <BrandIcon brand={model.name} size={LOGO}/> : model.name[0]}</i></span>

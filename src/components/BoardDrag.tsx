@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,type CSSProperties,type DragEvent,type ReactNode} from 'react';
+import {lessMotion} from '../motion';
 import {createPortal,flushSync} from 'react-dom';
 import type {LucideIcon} from 'lucide-react';
 import './BoardDrag.css';
@@ -11,7 +12,7 @@ type PreviewOptions={
 
 const landMs=220;
 const ease='cubic-bezier(0.23, 1, 0.32, 1)';
-const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still=()=>lessMotion();
 
 /** 改动前后位置不同的卡片从原来的地方滑过去，不跳；列表回到顶部这类大段移动不滑。看板根节点要带 data-drag-board。 */
 export function glide(board:Element|null|undefined,change:()=>void) {

@@ -1,4 +1,5 @@
 import {taskReminder} from './tasks/taskFilters';
+import {lessMotion} from './motion';
 import {useStaticJson} from './useStaticJson';
 import {ModuleAccess,lockedModules,mcpScopes,moduleAccess,workbenchAllowed} from './moduleAccess';
 import {pollVisible} from './pollVisible';
@@ -146,7 +147,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const setSearchOpen = useCallback((open: boolean) => {
     const apply = () => flushSync(() => { if (open) { setProfileOpen(false); setMobileOpen(false); } setGlobalSearchOpen(open); });
     const pill = document.querySelector<HTMLElement>(".sidebar-search");
-    if (searchOpenRef.current === open || !document.startViewTransition || mobileOpenRef.current || !pill?.offsetParent || matchMedia("(prefers-reduced-motion: reduce)").matches) { apply(); return; }
+    if (searchOpenRef.current === open || !document.startViewTransition || mobileOpenRef.current || !pill?.offsetParent || lessMotion()) { apply(); return; }
     const root = document.documentElement;
     const classes = ["search-morph", open ? "search-morph--open" : "search-morph--close"];
     root.classList.add(...classes);
@@ -365,7 +366,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       setContextClosing(false);
       contextCloseTimer.current = null;
     };
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+    if (lessMotion()) finish();
     else {setContextClosing(true);contextCloseTimer.current = window.setTimeout(finish, 220);}
   }, [contextOpen, section]);
 

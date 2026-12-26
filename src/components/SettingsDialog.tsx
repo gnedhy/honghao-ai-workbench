@@ -1,4 +1,5 @@
 import { setColorMode, useColorMode, type ColorMode } from "../colorMode";
+import { setMotion, useMotion, type Motion } from "../motion";
 import {useStaticJson} from '../useStaticJson';
 import { BrandIcon } from "./ModelBrand";
 import { BrandMark } from "./BrandMark";
@@ -650,6 +651,8 @@ function FontSizeSetting({ value, onChange }: { value: UiFontSize; onChange: (si
   </div>;
 }
 
+const MOTIONS: readonly Motion[] = ["standard", "less"];
+
 const COLOR_MODES: { id: ColorMode; label: string }[] = [{ id: "light", label: "浅色" }, { id: "dark", label: "深色" }, { id: "system", label: "跟随系统" }];
 
 /** 小画面画的是工作台缩略，不随当前外观变，所以颜色写死。依次为底、侧栏、深条、浅条、线 */
@@ -669,7 +672,8 @@ function LookPicture({ look: [base, side, strong, soft, line] }: { look: string[
 function AppearanceSetting() {
   const mode = useColorMode();
   const light = <LookPicture look={LOOKS.light}/>, dark = <LookPicture look={LOOKS.dark}/>;
-  return <div className="ui-look"><strong id="ui-look-title">外观</strong>
+  return <div className="ui-look"><header><strong id="ui-look-title">外观</strong>
+      <span>动效</span><SegmentedControl label="动效" value={useMotion()} options={MOTIONS} onChange={setMotion} renderOption={option => option === "less" ? "减弱" : "标准"}/></header>
     <div role="group" aria-labelledby="ui-look-title">{COLOR_MODES.map(({ id, label }) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => setColorMode(id)}>
       <svg viewBox="0 0 224 112" aria-hidden="true">{id !== "dark" && light}{id === "dark" ? dark : id === "system" && <g style={{ clipPath: "inset(0 0 0 50%)" }}>{dark}</g>}</svg>{label}</button>)}</div>
   </div>;

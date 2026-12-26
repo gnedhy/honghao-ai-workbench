@@ -1,4 +1,5 @@
 import { Check, X } from "lucide-react";
+import {lessMotion} from '../motion';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { AVATAR_COUNT, avatarUrl } from "./UserAvatar";
 import "./AvatarPicker.css";
@@ -31,7 +32,7 @@ export function AvatarDialog({ name, current, onPick, onClose }: { name: string;
 
   const close = () => {
     if (saving || closing) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onClose();
+    if (lessMotion()) return onClose();
     setClosing(true);
     window.setTimeout(onClose, 200);
   };
