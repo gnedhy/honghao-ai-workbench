@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "设备产出排名查询在上游声明设备过账记录禁止用于排名时，停止继续拉取明细和计算排名，返回部分覆盖结果并保留上游风险说明。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/business_tools.py"
+  ],
+  "permissions": "沿用原有 MES 只读访问授权，不新增工具、不改变用户权限边界。",
+  "data": "仅调整只读派生排名的前置判断；上游返回 machine_output_warning.allowed_for_ranking=false 时不生成排名，不改写上游数据。",
+  "lifecycle": "汇总或明细分页任一回执携带禁止排名标记即中止后续分页并返回 status=partial 与原因，附带 upstream_coverage.machine_output_warning。",
+  "exits": "上游未返回禁止排名标记时保持原排名、单位与同分并列逻辑不变。",
+  "compatibility": "无迁移、无配置变更。旧版上游不带 machine_output_warning 字段时行为不变。",
+  "recovery": "回退本提交并按原流程发布即可恢复旧排名逻辑，无数据库变更。",
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_device_ranking_honors_upstream_warning[True]",
+      "tests/test_mcp_business.py::test_device_ranking_honors_upstream_warning[False]",
+      "tests/test_mcp_business.py::test_device_ranking_preserves_units_ties_and_checks_upstream_aggregates",
+      "tests/test_mcp_business.py::test_missing_unit_truncation_and_upstream_failure_do_not_return_ranking",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}
