@@ -52,7 +52,7 @@ def test_browser_ai_project_ui_actual_consumers(controlled):
             if capped: warnings.warn(f'H05 frame wait capped {capped} time(s)')
             result = (output / 'driver-stdout.log').read_text(encoding='utf-8')
             evidence = json.loads(result)
-            assert len(evidence) == 8 and all(row['status'] == 'passed' for row in evidence)
+            assert len(evidence) == 9 and all(row['status'] == 'passed' for row in evidence)
             print(result)
         finally:
             compaction_release.write_text('release', encoding='ascii')

@@ -59,12 +59,12 @@
 }
 .wm-column-title { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .wm-column-title strong { font: var(--type-label-md); font-weight: 600; }
-.wm-stage-check { flex: none; color: rgb(var(--c-success)); }
-.wm-stage-mark { flex: none; width: 7px; height: 7px; border-radius: var(--radius-full); background: rgb(var(--c-outline)); }
-.wm-stage-mark.is-active { background: rgb(var(--c-success)); }
-.wm-stage-mark.is-attention { background: rgb(var(--c-warning)); }
+.wm-stage-check { flex: none; color: rgb(var(--c-stage-done)); }
+.wm-stage-mark { flex: none; width: 7px; height: 7px; border-radius: var(--radius-full); background: rgb(var(--c-stage-idle)); }
+.wm-stage-mark.is-active { background: rgb(var(--c-stage-active)); }
+.wm-stage-mark.is-attention { background: rgb(var(--c-stage-attention)); }
+.wm-stage-mark.is-review { background: rgb(var(--c-stage-review)); }
 .wm-column-count { min-width: var(--space-5); padding-inline: var(--space-1); border-radius: var(--radius-full); font: var(--type-mono-sm); font-variant-numeric: tabular-nums; text-align: center; color: rgb(var(--c-on-surface-variant)); transition: background-color var(--motion-fast) var(--ease-out); }
-.wm-column.is-target .wm-column-count { background: rgb(var(--c-surface-container-lowest)); }
 .wm-column-list { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; padding: var(--space-1); margin: calc(-1 * var(--space-1)); overflow-y: auto; overscroll-behavior: contain; }
 .wm-column-list > .drag-slot { flex: none; }
 /* 不超高的列不预留滚动条位置，卡片左右留白一致。 */
@@ -105,7 +105,7 @@
 /* 日历短条和未定日期卡片拖走时隐藏原件；看板卡片由 DragSlot 留灰块。 */
 .wm .wm-card.is-dragging, .wm .wm-event.is-dragging { opacity: 0; transition: none; animation: none; }
 
-.wm-card.is-landed, .wm-event.is-landed { animation: wm-landed 600ms var(--ease-out); }
+.wm-card-shell > .wm-card.is-landed, .wm-event.is-landed { animation: wm-landed 600ms var(--ease-out); }
 @keyframes wm-landed { from { background-color: rgb(var(--c-surface-container-high)); } }
 .wm-card-shell {
   position: relative;

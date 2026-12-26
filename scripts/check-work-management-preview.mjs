@@ -268,43 +268,40 @@ try {
   const targetColumn=page.locator('[data-stage="处理中"]');
   const grab=async card=>{const box=await card.boundingBox();await page.mouse.move(box.x+30,box.y+24);await page.mouse.down();await page.mouse.move(box.x+42,box.y+24,{steps:4});await page.locator('.drag-card').waitFor();return box;};
   const sourceBox=await grab(source),targetBox=await targetColumn.boundingBox();
-  const token=(name,alpha)=>page.evaluate(([key,value])=>{const probe=document.body.appendChild(document.createElement('i'));probe.style.color='rgb(var(--c-'+key+')'+(value?' / '+value:'')+')';const color=getComputedStyle(probe).color;probe.remove();return color;},[name,alpha]);
-  const primary=await token('primary'),tint=await token('primary-tint');
   const look=()=>page.evaluate(()=>{
     const size=el=>{const box=el.getBoundingClientRect();return [Math.round(box.width),Math.round(box.height)];};
-    const style=(el,...keys)=>keys.map(key=>getComputedStyle(el)[key]);
-    const card=document.querySelector('.drag-card'),slot=document.querySelector('.drag-slot.is-active'),label=card?.querySelector('.drag-card__label'),target=document.querySelector('.drop-column.is-target');
+    const card=document.querySelector('.drag-card'),slot=document.querySelector('.drag-slot.is-active'),label=card?.querySelector('.drag-card__label');
     return {card:size(card),slot:size(slot),matrix:new DOMMatrix(getComputedStyle(card).transform).b,hidden:getComputedStyle(slot.firstElementChild).opacity,cards:document.querySelectorAll('.drag-card').length,
-      label:label&&[label.textContent,size(label)[1]],outline:style(card,'outlineColor')[0],
-      target:target&&[target.dataset.stage,...style(target,'outlineStyle','outlineWidth','outlineColor','backgroundColor')],
-      open:[...document.querySelectorAll('.drop-column.is-open')].map(el=>el.dataset.stage+':'+el.querySelector('.drop-hint').textContent+':'+size(el.querySelector('.drop-hint'))[1]+':'+getComputedStyle(el).outlineStyle),
-      gap:[...document.querySelectorAll('.drop-hint.is-active')].map(el=>[el.textContent,size(el)[1]])};
+      label:label&&getComputedStyle(label).opacity==='1'?label.textContent:null,target:document.querySelector('.drop-column.is-target')?.dataset.stage??null,
+      columns:[...document.querySelectorAll('.wm-column')].map(el=>{const css=getComputedStyle(el);return [css.backgroundColor,css.borderColor,css.boxShadow,css.outlineStyle].join('|');}),
+      open:[...document.querySelectorAll('.drop-column.is-open')].map(el=>el.dataset.stage+':'+el.querySelector('.drop-hint').textContent+':'+size(el.querySelector('.drop-hint'))[1]),
+      gap:[...document.querySelectorAll('.drop-hint.is-active')].map(el=>size(el)[1])};
   });
-  await page.locator('.drop-column.is-open').first().waitFor();await page.waitForTimeout(220);
+  await page.locator('.drop-column.is-open').first().waitFor();await page.waitForTimeout(320);
   const lifted=await look();
   assert.deepEqual(lifted.card,[Math.round(sourceBox.width),Math.round(sourceBox.height)],'手里的卡片和原卡片一样大');
   assert.deepEqual(lifted.slot,lifted.card,'原位置留同样大小的灰块');
   assert.equal(lifted.matrix,0,'手里的卡片不倾斜');assert.equal(lifted.hidden,'0');assert.equal(lifted.cards,1);
-  assert.equal(lifted.label,null);assert.equal(lifted.target,null);assert.notEqual(lifted.outline,primary);
-  assert.deepEqual(lifted.open,['处理中:放过来开始:44:dashed','待跟进:放过来跟进:44:dashed','待验收:放过来提交:44:dashed','已完成:放过来完成:44:dashed']);
+  assert.equal(lifted.label,null);assert.equal(lifted.target,null);
+  assert.deepEqual(lifted.open,['处理中:放过来开始:28','待跟进:放过来跟进:28','待验收:放过来提交:28','已完成:放过来完成:28']);
   const header=targetColumn.locator('header'),headerTop=(await header.boundingBox()).y;
   await page.mouse.move(targetBox.x+60,targetBox.y+120,{steps:12});await page.mouse.move(targetBox.x+62,targetBox.y+120);
-  await page.locator('[data-stage="处理中"].is-target').waitFor();await page.waitForTimeout(220);
+  await page.locator('[data-stage="处理中"].is-target').waitFor();await page.waitForTimeout(320);
   const aimed=await look();
-  assert.deepEqual(aimed.label,['松开就开始',40]);assert.equal(aimed.outline,primary);assert.deepEqual(aimed.card,lifted.card,'变黄后卡片大小不变');
-  assert.deepEqual(aimed.target,['处理中','solid','2px',primary,tint]);assert.deepEqual(aimed.gap,[['',lifted.card[1]]],'提示换成一张卡片高的空位');
-  assert.equal(aimed.open.length,3,'没对准的列不变');assert.equal((await header.boundingBox()).y,headerTop,'边框变粗时列头不动');
-  // 移开、移出窗口：黄色和「松开…」消失；再按 Esc，全部拖动状态清掉。
-  const calm=async()=>{await page.waitForFunction(()=>!document.querySelector('.drop-column.is-target, .drag-card__label, .drop-hint.is-active'));};
+  assert.equal(aimed.label,'松开就开始');assert.deepEqual(aimed.card,[lifted.card[0],lifted.card[1]+28],'手里的卡片底部多一行写松手会发生什么');
+  assert.equal(aimed.target,'处理中');assert.deepEqual(aimed.columns,lifted.columns,'对准后列不变色、不抬起');assert.deepEqual(aimed.gap,[lifted.card[1]],'提示撑开成一张卡片高的凹槽');
+  assert.equal(aimed.open.length,3,'没对准的列不变');assert.equal((await header.boundingBox()).y,headerTop,'列头不动');
+  // 移开、移出窗口：凹槽和「松开…」收回；再按 Esc，卡片滑回原位，全部拖动状态清掉。
+  const calm=async()=>{await page.waitForFunction(()=>!document.querySelector('.drop-column.is-target, .drag-card.is-aimed, .drop-hint.is-active'));};
   await page.mouse.move(targetBox.x+60,targetBox.y-30,{steps:6});await calm();
-  await page.mouse.move(targetBox.x+60,targetBox.y+120,{steps:6});await page.mouse.move(targetBox.x+64,targetBox.y+125,{steps:2});await page.locator('.drag-card__label').waitFor();
+  await page.mouse.move(targetBox.x+60,targetBox.y+120,{steps:6});await page.mouse.move(targetBox.x+64,targetBox.y+125,{steps:2});await page.locator('.drag-card.is-aimed').waitFor();
   await page.mouse.move(-20,-20,{steps:3});await calm();
   await page.keyboard.press('Escape');await page.mouse.up();
   await page.locator('.drag-card').waitFor({state:'detached'});
-  assert.equal(await page.locator('.drop-hint, .drag-slot.is-active, .drop-column.is-open').count(),0,'取消拖动后清掉全部拖动状态');
+  await page.waitForFunction(()=>!document.querySelector('.drop-hint, .drag-slot.is-active, .drop-column.is-open'),null,{timeout:3000}).catch(()=>assert.fail('取消拖动后清掉全部拖动状态'));
   await grab(source);await page.mouse.move(-20,-20,{steps:6});await page.mouse.up();
   await page.locator('.drag-card').waitFor({state:'detached'});
-  assert.equal(await page.locator('.drop-hint, .drag-slot.is-active, .drop-column.is-open').count(),0,'拖出窗口松手后清掉全部拖动状态');
+  await page.waitForFunction(()=>!document.querySelector('.drop-hint, .drag-slot.is-active, .drop-column.is-open'),null,{timeout:3000}).catch(()=>assert.fail('拖出窗口松手后清掉全部拖动状态'));
   await source.dragTo(targetColumn.locator('header'));
   const order=()=>targetColumn.locator('.drag-slot').evaluateAll(slots=>slots.sort((a,b)=>a.offsetTop-b.offsetTop).map(slot=>slot.firstElementChild.dataset.workId));
   await page.waitForFunction(()=>document.querySelectorAll('[data-stage="处理中"] .drag-slot').length===3);
@@ -314,9 +311,9 @@ try {
   await grab(source);await page.mouse.move(last.x+42,last.y+last.height-4,{steps:14});await page.mouse.move(last.x+42,last.y+last.height+20,{steps:4});
   await page.waitForFunction(()=>{const slots=[...document.querySelectorAll('[data-stage="处理中"] .drag-slot')].sort((a,b)=>a.offsetTop-b.offsetTop);return slots.at(-1).classList.contains('is-active');});
   assert.equal(await targetColumn.locator('.drop-hint').count(),0,'同列换顺序不显示提示框');
-  assert.equal(await page.locator('.drag-slot.is-active.is-target').count(),1,'同列换顺序时空位变黄色虚线');
-  assert.equal(await page.locator('.drop-column.is-target, .drag-card__label').count(),0,'同列换顺序时整列不变黄、不写字');
-  await page.mouse.up();
+  assert.equal(await page.locator('.drag-slot.is-active.is-target').count(),1,'同列换顺序时空位变成凹槽');
+  assert.equal(await page.locator('.drop-column.is-target, .drag-card.is-aimed').count(),0,'同列换顺序时不写字');
+  await page.mouse.up();await page.locator('.drag-card').waitFor({state:'detached'});
   assert.deepEqual(await order(),['first','second','moving']);
   await page.reload();
   await source.waitFor();

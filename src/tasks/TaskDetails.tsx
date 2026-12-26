@@ -8,6 +8,7 @@ import type {useTaskRuns} from '../chat/useTaskRuns';
 import {useConversationExecution} from '../chat/useConversationExecution';
 import {taskLabel,taskStatusLabel,taskTitle,taskDate} from '../taskPresentation';
 import type {TaskItem} from '../types';
+import {unstartedInput} from './taskMoves';
 
 import MessageBody from '../chat/LazyMessageBody';
 export type TaskDetailAction='start'|'stop'|'progress'|'result';
@@ -37,7 +38,7 @@ export function TaskDetails({task,ownerId,projectTitle,conversationTitle,chatEna
     const controller=new AbortController();setInputError('');
     void fetchMessages(task.conversation_id,controller.signal,ownerId).then(rows=>{
       if(controller.signal.aborted)return;
-      const accepted=rows.find(row=>row.task_id===task.id&&row.role==='user'&&row.mode==='work'&&!row.execution_status);
+      const accepted=unstartedInput(rows,task);
       if(accepted)setInput(accepted.id);else setInputError('没有可开始的工作输入，请刷新任务。');
     }).catch(error=>{
       if(controller.signal.aborted)return;

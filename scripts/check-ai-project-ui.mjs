@@ -809,12 +809,12 @@ try{
     await column.locator('.task-card').last().waitFor();assert.equal(await column.locator('.task-card').count(),7);
     await page.setViewportSize({width:1702,height:1600});
     await settleAnimations(page);
-    const metrics=await column.evaluate(node=>{const css=getComputedStyle(node);return {height:node.clientHeight,scroll:node.scrollHeight,fill:Math.abs(node.closest('.board-column').getBoundingClientRect().bottom-document.querySelector('.task-panel-board').getBoundingClientRect().bottom),cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)};});
-    assert.ok(metrics.fill<1,'Task columns reach the board bottom, aligned with run history: '+JSON.stringify(metrics));assert.ok(metrics.cards.every(height=>Math.abs(height-metrics.cards[0])<.1),JSON.stringify(metrics));
+    const metrics=await column.evaluate(node=>{return {height:node.clientHeight,scroll:node.scrollHeight,fill:Math.abs(node.closest('.board-column').getBoundingClientRect().bottom-document.querySelector('.task-panel-board').getBoundingClientRect().bottom),cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)};});
+    assert.ok(metrics.fill<1,'Task columns reach the board bottom, aligned with run history: '+JSON.stringify(metrics));assert.ok(Math.max(...metrics.cards)<=130,'Cards fit their content and stay compact: '+JSON.stringify(metrics));
     const toplines=await column.locator('.task-card').evaluateAll(cards=>cards.map(card=>card.querySelector('h3').getBoundingClientRect().top-card.getBoundingClientRect().top));
     assert.ok(toplines.every(top=>Math.abs(top-toplines[0])<1),'Short and long task summaries must align at the same top inset');
-    await page.setViewportSize({width:1440,height:900});
-    assert.ok(await column.evaluate(node=>node.scrollHeight>node.clientHeight),'Seven cards overflow a 900px-tall column and scroll inside it');
+    await page.setViewportSize({width:1440,height:640});
+    assert.ok(await column.evaluate(node=>node.scrollHeight>node.clientHeight),'Seven cards overflow a 640px-tall column and scroll inside it');
     const pageTop=await page.locator('.task-panel-screen').evaluate(node=>node.scrollTop);
     const bounds=await column.boundingBox();await page.mouse.move(bounds.x+bounds.width/2,bounds.y+100);await page.mouse.wheel(0,600);
     await page.waitForFunction(()=>document.querySelector('.status-pending .column-list').scrollTop>0);
@@ -852,6 +852,45 @@ try{
     await taskDetail.getByRole('button',{name:'停止任务',exact:true}).click();
     await taskDetail.getByText('本次运行已停止，可以在会话中继续补充。',{exact:true}).waitFor();
     assert.equal(starts,1);await page.unroute('**/api/conversations/*/messages/*/execution');
+  });
+  await run('h05-task-panel-drag',1440,async({page,context,get,nav,origin})=>{
+    const add=async content=>{const reply=await context.request.post(origin+'api/conversation-submissions',{data:{title:content,mode:'work',content,submission_key:crypto.randomUUID()}});assert.equal(reply.status(),201);return (await reply.json()).task;};
+    const long=await add('LONG drag start and stop'),short=await add('Drag to accept');
+    const total=(await get('api/tasks')).length;
+    await page.reload();await nav('任务面板');
+    const board=page.locator('.task-panel-board'),card=task=>board.locator('.task-card').filter({hasText:task.objective});
+    const column=id=>board.locator('.board-column.status-'+id),inColumn=(task,id)=>column(id).locator('.task-card').filter({hasText:task.objective});
+    const drag=async(task,id)=>{await board.locator('.task-card[draggable="true"]').filter({hasText:task.objective}).dragTo(column(id).locator('header'));await page.locator('.drag-card').waitFor({state:'detached'});};
+    const until=async(check,what)=>{for(let left=100;!await check();left--){assert.ok(left,what);await page.waitForTimeout(200);}};
+    const status=(task,...wanted)=>until(async()=>wanted.includes((await get('api/tasks/'+task.id)).status),task.objective+' becomes '+wanted);
+    await card(long).waitFor();
+    // 放不进去：说明原因，不发请求，卡片回原位。
+    let writes=0;page.on('request',request=>{if(request.method()!=='GET'&&/conversations|tasks/.test(request.url()))writes++;});
+    await drag(long,'completed');await page.getByText('AI 做完、你验收通过后才算完成。',{exact:true}).waitFor();
+    assert.equal(writes,0);assert.equal(await inColumn(long,'pending').count(),1);
+    // 拿起、对准：提示和卡片底部的文字。
+    const box=await card(long).boundingBox(),to=await column('running').boundingBox();
+    await page.mouse.move(box.x+30,box.y+40);await page.mouse.down();await page.mouse.move(box.x+44,box.y+44,{steps:4});
+    await column('running').locator('.drop-hint').getByText('放过来开始',{exact:true}).waitFor();
+    assert.equal(await board.locator('.is-open').count(),1);assert.equal(await board.locator('.is-closed').count(),3);
+    await page.mouse.move(to.x+90,to.y+150,{steps:10});await page.mouse.move(to.x+92,to.y+150);
+    await page.locator('.drag-card.is-aimed .drag-card__label').getByText('松开就开始',{exact:true}).waitFor();await settleAnimations(page);
+    await page.screenshot({path:output+'/1440-task-drag-aimed.png'});
+    await page.mouse.up();await inColumn(long,'running').waitFor();await status(long,'running');
+    assert.equal(await page.getByRole('complementary',{name:'任务详情',exact:true}).isVisible(),false,'Dragging does not open the detail');
+    await drag(long,'review');await page.getByText('AI 做完后会自动移到「待验收」。',{exact:true}).waitFor();
+    await drag(long,'attention');await status(long,'stopped');await inColumn(long,'attention').getByText('已停止',{exact:true}).waitFor();
+    // 停下再继续：同一个任务、同一个会话，只多一句话和一次运行。
+    await drag(long,'running');await inColumn(long,'running').waitFor();
+    await until(async()=>(await get(`api/tasks/${long.id}/runs`)).length===2,'Resuming starts a second run');
+    const said=(await get(`api/conversations/${long.conversation_id}/messages`)).filter(row=>row.role==='user');
+    assert.deepEqual(said.map(row=>[row.content,row.task_id]),[[long.objective,long.id],['请从停下的地方继续。',long.id]]);
+    // 做完的拖到「已完成」就是验收通过。
+    await drag(short,'running');await status(short,'review');await inColumn(short,'review').waitFor();
+    await drag(short,'completed');await status(short,'completed');await inColumn(short,'completed').waitFor();
+    assert.ok((await get(`api/tasks/${short.id}/runs`)).at(-1).accepted_at);
+    await drag(short,'running');await page.getByText('已经验收通过。要接着做，打开任务点「延伸任务」。',{exact:true}).waitFor();
+    assert.equal((await get('api/tasks')).length,total,'Dragging never creates another task');
   });
   await run('h05-acceptance-busy-task-selection-and-actor',1440,async({page,context,get,nav,origin})=>{
     const created=await context.request.post(origin+'api/conversation-submissions',{data:{title:'H05 busy acceptance task',mode:'work',content:'H05 busy acceptance result',submission_key:crypto.randomUUID()}});assert.equal(created.status(),201);const receipt=await created.json();

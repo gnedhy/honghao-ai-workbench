@@ -35,9 +35,9 @@ export const reviewNote=(work:Work)=>work.ownerLeft?'负责人已离职或没有
 export function ownedByMe(work:Work,currentName:string,currentUser?:CurrentUser) {
  return currentUser&&work.ownerUserId?work.ownerUserId===currentUser.id:(work.owner||currentName)===currentName;
 }
-// 状态标记：圆点，已完成用对勾。待跟进和待验收共用橙点。
+// 状态标记：圆点，已完成用对勾；五个状态各用一色。
 export function StageMark({stage,size=16}:{stage:Stage;size?:number}) {
- return stage==='已完成'?<CircleCheck className="wm-stage-check" size={size} strokeWidth={1.75} aria-hidden="true"/>:<i className={'wm-stage-mark'+(stage==='处理中'?' is-active':stage==='待执行'?'':' is-attention')} aria-hidden="true"/>;
+ return stage==='已完成'?<CircleCheck className="wm-stage-check" size={size} strokeWidth={1.75} aria-hidden="true"/>:<i className={'wm-stage-mark'+(stage==='处理中'?' is-active':stage==='待执行'?'':stage==='待验收'?' is-review':' is-attention')} aria-hidden="true"/>;
 }
 export function OwnerAvatar({work,currentName,currentUser}:{work:Work;currentName:string;currentUser?:CurrentUser}) {
  const name=work.owner||currentName;

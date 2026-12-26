@@ -11,7 +11,8 @@ import {HeaderCreate,TopBar,type ScreenChromeProps} from '../components/TopBar';
 import {useTaskRuns} from '../chat/useTaskRuns';
 import {taskTitle} from '../taskPresentation';
 import {taskBoardGroups as groups} from '../tasks/taskBoardGroups';
-import {BoardColumn,TaskCard} from '../tasks/BoardColumn';
+import {TaskCard} from '../tasks/BoardColumn';
+import {TaskBoard} from '../tasks/TaskBoard';
 import {TaskDetails,type TaskDetailAction} from '../tasks/TaskDetails';
 import {TaskListRows,TaskRunRows} from '../tasks/TaskPanelRows';
 import {matchesTaskFilters,matchesTaskSearch} from '../tasks/taskFilters';
@@ -45,6 +46,8 @@ export function TaskBoardScreen({ownerId,tasks,projects,conversations,dataState,
     if(await onTaskInspect(task,runId))setDetailAction(kind?{taskId:task.id,kind}:null);
   };
   const selected=selectedTask;
+  // 拖动改了正打开的任务后，详情重新读取一次。
+  const [moved,setMoved]=useState(0);
   const projectNames=Object.fromEntries(projects.map(row=>[row.id,row.title]));
   const project=(id:string|null)=>id?projectNames[id]??'项目暂不可读':'未关联项目';
   const conversation=(task:TaskItem)=>conversations.find(row=>row.id===task.conversation_id)?.title??'会话暂不可读';
@@ -95,7 +98,7 @@ export function TaskBoardScreen({ownerId,tasks,projects,conversations,dataState,
         {visible.map(task=><TaskCard key={task.id} task={task} projectName={project(task.project_id)} ownerId={ownerId} chatEnabled={chatEnabled} onOpenTask={inspect} onOpenConversation={onTaskOpen} showStatus/>)}
         {!visible.length&&dataState==='ready'&&<EmptyState inline icon={ListTodo} title={filtering||statusFilter!=='all'?'没有符合条件的任务':'暂无任务'}/>}
       </div>}
-      {showTasks&&!mobile&&!list&&<div className="task-panel-board">{groups.map(group=><BoardColumn key={group.id} group={group} tasks={visible.filter(task=>matchesTaskFilters(task,group.statuses))} project={project} ownerId={ownerId} chatEnabled={chatEnabled} onOpenTask={inspect} onOpenConversation={onTaskOpen}/>)}</div>}
+      {showTasks&&!mobile&&!list&&<TaskBoard tasks={visible} project={project} ownerId={ownerId} chatEnabled={chatEnabled} onOpenTask={inspect} onOpenConversation={onTaskOpen} onTaskSaved={onTaskSaved} onDataRetry={onDataRetry} onAccessLost={onAccessLost} onMoved={task=>{if(task.id===selected?.id){history.reload();setMoved(value=>value+1);}}}/>}
       {showTasks&&!mobile&&list&&<TaskListRows tasks={visible} ownerId={ownerId} project={project} conversation={conversation} selectedId={chrome.contextOpen?selected?.id:undefined} emptyText={dataState==='ready'?(filtering?'没有匹配任务，请调整筛选。':'暂无任务'):null} onInspect={inspect} onOpenConversation={onTaskOpen} chatEnabled={chatEnabled}/>}
       {isHistory&&<>
         <div className="task-panel-history-choice" aria-busy={history.state==='loading'}>{tasks.length>0&&<><span>查看任务</span><WorkbenchOptionMenu label="选择运行记录任务" side="right" className="task-panel-menu task-panel-task-choice" value={historyTask?.id??''} display={historyTask?undefined:'选择任务'} options={[...tasks].reverse().map(task=>({value:task.id,label:taskTitle(task)}))} onSelect={id=>onSelectedTaskChange(tasks.find(task=>task.id===id)!)}/>{historyTask&&<small role="status">{history.state==='loading'?'正在读取…':`${runs.length} 次运行`}</small>}</>}{refresh}</div>
@@ -104,7 +107,7 @@ export function TaskBoardScreen({ownerId,tasks,projects,conversations,dataState,
         {(historyTask||dataState==='ready')&&<TaskRunRows runs={historyTask?runs:[]} selectedId={chrome.contextOpen?runId:undefined} emptyText={historyTask?(history.state==='ready'?'这项任务尚未运行。':null):tasks.length?'选择任务查看运行记录':'暂无运行记录'} onInspect={id=>historyTask&&void inspect(historyTask,undefined,id)}/>}
       </>}
     </section>
-    {chrome.contextOpen&&detailContainer&&selected&&createPortal(<TaskDetails key={selected.id} task={selected} ownerId={ownerId} projectTitle={project(selected.project_id)} conversationTitle={conversation(selected)}
+    {chrome.contextOpen&&detailContainer&&selected&&createPortal(<TaskDetails key={selected.id+'/'+moved} task={selected} ownerId={ownerId} projectTitle={project(selected.project_id)} conversationTitle={conversation(selected)}
       history={history} action={detailAction?.taskId===selected.id?detailAction:null} onActionHandled={()=>setDetailAction(current=>current?.taskId===selected.id?{...current,kind:'progress'}:current)} chatEnabled={chatEnabled} runId={runId} onRunChange={onRunChange} onTaskOpen={onTaskOpen} onTaskSaved={onTaskSaved} onDataRetry={onDataRetry} onAccessLost={onAccessLost}/>,detailContainer)}
   </main>;
 }

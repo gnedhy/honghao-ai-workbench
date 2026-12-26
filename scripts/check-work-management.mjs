@@ -250,6 +250,7 @@ try {
     // 列内换顺序
     const names=()=>column('待执行').locator('.wm-card-name').allTextContents();
     const before=await names(),third=await column('待执行').locator('.wm-card').nth(2).boundingBox();
+    await page.waitForFunction(()=>!document.querySelector('.drag-card')&&[...document.querySelectorAll('.drag-slot')].every(slot=>!slot.getAnimations().length));
     const reorder=saved();
     await column('待执行').locator('.wm-card').first().dragTo(column('待执行').locator('.wm-card').nth(2),{targetPosition:{x:40,y:third.height-6}});
     assert.equal((await reorder).status(),200);
