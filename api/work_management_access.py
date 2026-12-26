@@ -213,15 +213,20 @@ class Access:
     def superiors(self, department: str | None, owner: Person) -> list[Person]:
         """这个人在这个部门的任务，上一级是谁。同一级有几位都算。
 
-        先是带他的组长，再从本部门逐级往上找管这个部门的中层；中层没有、由高层直接带的部门，就是那位高层。
-        都没有时到高层：通讯录里登记了直属上级的只给那一位，没登记的范围内的高层都算。
+        先是带他的组长；没有组长、通讯录里登记的直属上级是高层的，就给那位高层，不看部门由谁负责。
+        再从本部门逐级往上找管这个部门的中层；中层没有、由高层直接带的部门，就是那位高层。
+        都没有时范围内的高层都算。调走以前留在旧部门的任务，只按旧部门找。
         """
         others = [person for person in self.people.values() if person.id != owner.id]
+        top = [person for person in others if person.level == EXECUTIVE and self.in_scope(person, department)]
+        direct = [person for person in top if person.id in self.bosses.get(owner.id, ())]
         if owner.level != EXECUTIVE:
             if not (owner.manages and self.covers(owner.roots, department)):
                 found = [person for person in others if owner.id in person.team and person.department == department]
                 if found:
                     return found
+            if direct and department == self.homes.get(owner.id):
+                return direct
             for node in self.chain(department):
                 # 自己管的这一层和下面，都不算上一级。
                 mine = owner.manages and self.covers(owner.roots, node)
@@ -229,8 +234,7 @@ class Access:
                 found = found or [person for person in others if person.level == EXECUTIVE and node in self.leads.get(person.id, ()) and self.in_scope(person, node)]
                 if found:
                     return found
-        top = [person for person in others if person.level == EXECUTIVE and self.in_scope(person, department)]
-        return [person for person in top if person.id in self.bosses.get(owner.id, ())] or top
+        return direct or top
 
     def in_charge(self, task: dict[str, Any]) -> list[Person]:
         # 停用了团队工作的、已离职的，按一线算。
