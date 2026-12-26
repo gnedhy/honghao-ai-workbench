@@ -15,7 +15,10 @@ async function scenario(name,fn){await fn();results.push({name,status:'passed'})
 try {
   await server.listen();
   browser=await chromium.launch();
-  const context=await browser.newContext({viewport:{width:1600,height:1000}});
+  // 线上是 http 地址，浏览器在那里不给 randomUUID；测试用的 127.0.0.1 会给，要去掉才和线上一样。
+  const newContext=async options=>{const made=await browser.newContext(options);
+    await made.addInitScript(()=>{delete Crypto.prototype.randomUUID;Object.defineProperty(window,'isSecureContext',{value:false,configurable:true});});return made;};
+  const context=await newContext({viewport:{width:1600,height:1000}});
   const page=await context.newPage();
   await page.goto(server.resolvedUrls.local[0]);
   await page.locator('input[autocomplete=username]').fill('test-admin');
@@ -293,7 +296,7 @@ try {
     const fill=await page.locator('.wm').evaluate(el=>({gaps:[...el.querySelectorAll('.wm-column')].map(node=>Math.round(el.getBoundingClientRect().bottom-parseFloat(getComputedStyle(el).paddingBottom)-node.getBoundingClientRect().bottom)),scrolls:el.scrollHeight>el.clientHeight+1}));
     assert.deepEqual(fill,{gaps:[0,0,0,0,0],scrolls:false},'看板五列到底');
     // 高层：全公司都看得到。别人的任务拖动改不了，在详情里改要写原因。
-    const guest=await browser.newContext({viewport:{width:1600,height:1000}}),viewer=await guest.newPage();
+    const guest=await newContext({viewport:{width:1600,height:1000}}),viewer=await guest.newPage();
     await signIn(viewer,'wm-viewer');await openTeamWork(viewer);
     await viewer.locator('.wm-card').first().waitFor();
     assert.equal(await viewer.locator('.wm-card').count(),await page.locator('.wm-card').count());
@@ -317,7 +320,7 @@ try {
     // 管理员是示例部的中层，编辑示例是一线：一线只看得到自己的，能提交验收，不能通过、退回、跳过验收，也不能指派。
     const url='/api/workbenches/workmanagement/state';
     const name=await page.evaluate(async()=>(await (await fetch('/api/me')).json()).display_name);
-    const guest=await browser.newContext({viewport:{width:1600,height:1000}}),editor=await guest.newPage();
+    const guest=await newContext({viewport:{width:1600,height:1000}}),editor=await guest.newPage();
     await signIn(editor,'wm-editor');await openTeamWork(editor);
     assert.equal(await editor.locator('.wm-card').count(),0,'一线看不到别人的任务');
     await editor.getByRole('button',{name:'新建任务'}).first().click();const detail=editor.getByRole('dialog');
