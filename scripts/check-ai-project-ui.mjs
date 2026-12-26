@@ -691,9 +691,8 @@ try{
     await settings.getByText('没有匹配的会话',{exact:true}).waitFor();
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('H05 renamed');
     await settings.getByRole('button',{name:'查看会话：H05 renamed pinned conversation',exact:true}).click();
-    // 电脑上左右并排，没有返回按钮；内容默认遮着，点了才读取
-    assert.equal(await settings.getByRole('region',{name:'会话内容',exact:true}).count(),0);await settings.getByRole('button',{name:'查看内容',exact:true}).click();
-    await settings.getByText('暂无会话内容',{exact:true}).waitFor();assert.equal(await settings.getByRole('button',{name:'返回会话列表',exact:true}).count(),0);
+    // 电脑上左右并排，没有返回按钮；空会话直接说明，不出现「显示内容」
+    await settings.getByText('暂无会话内容',{exact:true}).waitFor();assert.equal(await settings.getByRole('button',{name:'显示内容',exact:true}).count(),0);assert.equal(await settings.getByRole('button',{name:'返回会话列表',exact:true}).count(),0);
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('');
     assert.equal(await settings.getByText('回收站',{exact:true}).count(),0);
     assert.equal(await settings.locator('.segmented-control').count(),0);
