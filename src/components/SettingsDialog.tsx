@@ -1,5 +1,5 @@
 import { setColorMode, useColorMode, type ColorMode } from "../colorMode";
-import { setMotion, useMotion, type Motion } from "../motion";
+import { setMotion, useMotion } from "../motion";
 import {useStaticJson} from '../useStaticJson';
 import { BrandIcon } from "./ModelBrand";
 import { BrandMark } from "./BrandMark";
@@ -22,7 +22,7 @@ import { DirectoryBar, MemberPreview, PeopleDirectory, PersonHeading, WecomTag, 
 import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useMeasuredContent, useUnloadGuard } from "./Interaction";
 import { useSheetMode } from "./sheet";
 import { WorkDutyRow, WorkLevelMenu, hasWorkDuties, workRange } from "./WorkAccessRow";
-import { ArrowLeft, Archive, ChevronRight, CircleUserRound, ClipboardList, Info, KeyRound, Maximize, Minimize, Minus, PanelsTopLeft, PenLine, Server, ToggleRight, Waves, X } from "lucide-react";
+import { ArrowLeft, Archive, ChevronRight, CircleUserRound, ClipboardList, Info, KeyRound, Maximize, Minimize, PanelsTopLeft, PenLine, Server, ToggleRight, X } from "lucide-react";
 import { Fragment, Suspense, lazy, type ComponentType, type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchWorkDuties,
@@ -651,7 +651,6 @@ function FontSizeSetting({ value, onChange }: { value: UiFontSize; onChange: (si
   </div>;
 }
 
-const MOTIONS: readonly Motion[] = ["standard", "less"];
 
 const COLOR_MODES: { id: ColorMode; label: string }[] = [{ id: "light", label: "浅色" }, { id: "dark", label: "深色" }, { id: "system", label: "跟随系统" }];
 
@@ -670,10 +669,10 @@ function LookPicture({ look: [base, side, strong, soft, line] }: { look: string[
 }
 
 function AppearanceSetting() {
-  const mode = useColorMode(), motion = useMotion();
+  const mode = useColorMode(), moving = useMotion() !== "less";
   const light = <LookPicture look={LOOKS.light}/>, dark = <LookPicture look={LOOKS.dark}/>;
   return <div className="ui-look"><header><strong id="ui-look-title">外观</strong>
-      <SegmentedControl label="动效" value={motion} options={MOTIONS} onChange={option => setMotion(option === motion ? (motion === "less" ? "standard" : "less") : option)} renderOption={option => { const [name, Icon] = option === "less" ? ["动效：减弱", Minus] as const : ["动效：标准", Waves] as const; return <span title={name}><Icon size={16} strokeWidth={1.75} aria-hidden="true"/><span className="sr-only">{name}</span></span>; }}/></header>
+      <Switch aria-label="界面动画" aria-checked={moving} data-tooltip={`界面动画：${moving ? "开" : "关"}`} data-tooltip-tap="brief" onClick={() => setMotion(moving ? "less" : "standard")}/></header>
     <div role="group" aria-labelledby="ui-look-title">{COLOR_MODES.map(({ id, label }) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => setColorMode(id)}>
       <svg viewBox="0 0 224 112" aria-hidden="true">{id !== "dark" && light}{id === "dark" ? dark : id === "system" && <g style={{ clipPath: "inset(0 0 0 50%)" }}>{dark}</g>}</svg>{label}</button>)}</div>
   </div>;

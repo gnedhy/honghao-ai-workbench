@@ -986,8 +986,10 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 :root:not(.dark) .ui-look { --look-base: rgb(var(--c-surface-container-lowest)); --look-side: rgb(var(--c-surface-container-low)); }
 .ui-look strong { flex: 1; font: var(--type-label-lg); font-weight: 500; }
 .ui-look > header { display: flex; align-items: center; margin-block: calc(-1 * var(--space-1)); }
-.ui-look .segmented-control__item { min-width: 0; min-height: 0; padding: 0; }
-.ui-look .segmented-control__item > span { display: grid; width: var(--control-sm); height: var(--space-6); place-items: center; }
+/* 界面动画开关：开着时滑块拖着三层渐淡的影子，悬停时滑一遍 */
+.ui-look .settings-mode-switch[aria-checked=true] > span { box-shadow: -5px 0 0 -1px rgb(var(--c-surface-container-lowest) / .5), -10px 0 0 -2px rgb(var(--c-surface-container-lowest) / .3), -15px 0 0 -3px rgb(var(--c-surface-container-lowest) / .2); /* ds-allow: 滑块拖影，不是层级阴影 */ }
+@media (hover: hover) { .ui-look .settings-mode-switch[aria-checked=true]:hover > span { animation: look-trail var(--motion-spring) var(--ease-spring-snappy); } }
+@keyframes look-trail { from { transform: translateX(calc(-1 * var(--space-2))); box-shadow: none; } }
 .ui-look > div { display: grid; grid-template-columns: repeat(3, minmax(0, 224px)); justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3_5); }
 .ui-look > div button { display: grid; gap: 7px; /* ds-allow: 定稿数值 */ padding: 0; background: none; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-weight: 400; cursor: pointer; }
 .ui-look > div svg { width: 100%; border-radius: 10px; /* ds-allow: 定稿数值 */ outline: 1px solid rgb(var(--c-outline-field)); outline-offset: -1px; }
