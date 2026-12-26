@@ -1,0 +1,9 @@
+/* 设置页的页签：功能模块和 AI 配置共用 */
+.feature-tabs { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); border-bottom: 1px solid rgb(var(--c-outline-variant)); }
+.feature-tabs > :first-child { display: flex; align-self: flex-end; gap: var(--space-6); }
+.feature-tabs > :first-child > button { position: relative; min-height: calc(var(--control-md) + var(--space-1_5)); padding: 0; border: 0; background: transparent; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.feature-tabs > :first-child > button:hover { color: rgb(var(--c-on-surface)); }
+.feature-tabs > :first-child > [aria-selected="true"] { color: rgb(var(--c-on-surface)); font-weight: 600; }
+.feature-tabs > :first-child > [aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: rgb(var(--c-on-surface)); }
+.feature-tabs > :first-child > button:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: 2px; border-radius: var(--radius-sm); }
+@media (max-width: 767px) { .feature-tabs { flex-wrap: wrap; gap: 0 var(--space-4); } .feature-tabs > :first-child { gap: var(--space-4); } }

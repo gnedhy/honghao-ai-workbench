@@ -1009,16 +1009,16 @@ try{
       await settings.getByRole('tablist',{name:'AI 配置分类'}).waitFor();
       await settings.getByText('正在读取 AI 配置…',{exact:true}).waitFor();
     } finally {release();}
-    await settings.getByText('默认模型',{exact:true}).waitFor();
+    await settings.getByRole('heading',{name:'推理强度',exact:true}).waitFor();
     await settings.getByRole('button',{name:'常规设置',exact:true}).click();
     await ai.click();
-    await settings.getByText('默认模型',{exact:true}).waitFor();
+    await settings.getByRole('heading',{name:'推理强度',exact:true}).waitFor();
     assert.equal(reads,1);
     await settings.getByRole('tab',{name:'预算与用量',exact:true}).click();
-    const company=settings.getByLabel('预算上限（元）',{exact:true});await company.fill('123.123456789012');const old=await get('api/admin/ai-config');assert.equal((await context.request.put(origin+'api/admin/ai-config/budget',{data:{revision:old.budget.revision,value:old.budget.value}})).status(),200);
+    const openBudget=()=>settings.getByRole('button',{name:/^公司/}).click();await openBudget();const company=settings.getByLabel('公司每月预算（元）',{exact:true});await company.fill('123.123456789012');const old=await get('api/admin/ai-config');assert.equal((await context.request.put(origin+'api/admin/ai-config/budget',{data:{revision:old.budget.revision,value:old.budget.value}})).status(),200);
     const save=settings.getByRole('button',{name:'保存',exact:true});await save.click();await settings.getByRole('button',{name:'读取最新版本',exact:true}).waitFor();assert.equal(await company.inputValue(),'123.123456789012');await settings.getByRole('button',{name:'读取最新版本',exact:true}).click();assert.equal(await company.inputValue(),'123.123456789012');await save.click();await page.getByText('配置已保存。',{exact:true}).waitFor();assert.equal((await get('api/admin/ai-config')).budget.value.company_monthly_cny,'123.123456789012');
-    await company.fill('124');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await company.inputValue(),'124');await company.fill('123.123456789012');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await settings.getByRole('heading',{name:'当前运行',exact:true}).waitFor();assert.equal(await save.count(),0);await settings.getByRole('button',{name:'刷新状态'}).click();
-    await page.setViewportSize({width:390,height:844});assert.equal(await settings.locator('.ai-config__footer').count(),0);assert.ok(await settings.locator('#ai-config-panel').evaluate(node=>node.scrollWidth<=node.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const back=settings.getByRole('button',{name:'返回预算与用量',exact:true});await company.fill('124');await back.click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await company.inputValue(),'124');await company.fill('123.123456789012');await back.click();await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await settings.getByRole('heading',{name:'谁在用',exact:true}).waitFor();assert.equal(await save.count(),0);await settings.getByRole('button',{name:'刷新状态'}).click();
+    await page.setViewportSize({width:390,height:844});assert.equal(await settings.locator('.ai-save').count(),0);assert.ok(await settings.locator('#ai-config-panel').evaluate(node=>node.scrollWidth<=node.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   },'test-admin');
   console.log(JSON.stringify(evidence));
 }finally{await browser?.close();await server.close();}

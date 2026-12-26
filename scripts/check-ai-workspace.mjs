@@ -137,10 +137,7 @@ try {
     await page.locator('.profile-trigger').click();
     await page.getByRole('menuitem',{name:'系统设置'}).click();
     await page.getByRole('button',{name:'用户管理',exact:true}).click();
-    await page.getByRole('button',{name:'新建账号',exact:true}).click();
-    await page.getByLabel('姓名',{exact:true}).fill('H03 UI created');
-    await page.getByLabel('账号名',{exact:true}).fill('h03-ui-created');
-    await page.locator('.settings-dialog article').getByRole('button',{name:'功能模块',exact:true}).click();
+    await page.getByRole('button').filter({hasText:'h03-new'}).click();
     const permission=page.getByRole('switch',{name:'聊天使用权',exact:true});
     await permission.click();assert.equal(await permission.getAttribute('aria-checked'),'true');
     await page.getByRole('button',{name:'关闭设置',exact:true}).click();
@@ -156,9 +153,11 @@ try {
     const box=await permission.boundingBox();assert.ok(box && box.x>=0 && box.x+box.width<=390);
     await page.screenshot({path:output+'/390-ai-grant-editor.png',fullPage:true});
     await page.setViewportSize({width:1440,height:1000});
-    await page.getByRole('button',{name:'创建账号',exact:true}).click();
-    await page.locator('.admin-create-form').waitFor({state:'hidden'});
-    const account=(await get('api/users')).find(user=>user.username==='h03-ui-created');
+    await page.getByRole('button',{name:'保存授权',exact:true}).click();
+    const dialog=page.locator('dialog.access-confirm');await dialog.waitFor();
+    await dialog.getByRole('button',{name:'确定',exact:true}).click();
+    await page.locator('.admin-save-bar').waitFor({state:'hidden'});
+    const account=(await get('api/users')).find(user=>user.username==='h03-new');
     assert.equal(account.ai_enabled,true);
     await page.getByRole('button',{name:'关闭设置',exact:true}).click();
   });

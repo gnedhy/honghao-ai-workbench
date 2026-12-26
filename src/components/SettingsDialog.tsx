@@ -16,8 +16,8 @@ import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMe
 import { Switch } from "./Switch";
 import { toast } from "./Toaster";
 import { SegmentedControl } from "./SegmentedControl";
-import { DirectoryBar, JobTitle, MemberPreview, PeopleDirectory, WecomBadge, WecomBinding, type PersonRow } from "./DirectoryControls";
-import { DiscardChangesDialog, SettingsGroup, useFadingScrollbars, useExitTransition, useMeasuredContent, useUnloadGuard } from "./Interaction";
+import { DirectoryBar, MemberPreview, PeopleDirectory, PersonHeading, WecomBinding, type PersonRow } from "./DirectoryControls";
+import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useMeasuredContent, useUnloadGuard } from "./Interaction";
 import { useSheetMode } from "./sheet";
 import { WorkDutyRow, WorkLevelMenu, workRange } from "./WorkAccessRow";
 import { ArrowLeft, Archive, ChevronRight, ChevronLeft, Columns3, CircleUserRound, ClipboardList, Info, KeyRound, Maximize, Minimize, PanelsTopLeft, PenLine, Plus, ShieldCheck, Server, ToggleRight, TriangleAlert, X } from "lucide-react";
@@ -27,7 +27,6 @@ import {
   saveWorkDuties,
   type WorkDuties,
   createAIConfigReader,
-  createUser,
   fetchAdminModuleSettings,
   fetchPersonalProfile,
   fetchAuditEvents,
@@ -159,9 +158,6 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [adminModuleSettings, setAdminModuleSettings] = useState<AdminModuleSettings | null>(null);
-  const [newUserOpen, setNewUserOpen] = useState(false);
-  const emptyUser = () => ({ username: '', display_name: '', primary_department_id: null as string | null, additional_department_ids: [] as string[], password: '123456', is_system_admin: false, ai_enabled: false, disabled_workbenches: [] as WorkbenchId[], scope_levels: {} as Partial<Record<AccessScope, AccessLevel>> });
-  const [newUser, setNewUser] = useState(emptyUser);
   const [departments, setDepartments] = useState<OrganizationDepartment[]>([]);
   const [directory, setDirectory] = useState<DirectoryStatus | null>(null);
   const [userFilter, setUserFilter] = useState<UserFilter>("使用中");
@@ -245,13 +241,12 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const shortPath = (path: string) => roots.length === 1 && path.startsWith(roots[0].name + " / ") ? path.slice(roots[0].name.length + 3) : path;
   const jobs = new Map((directory?.members ?? []).map(member => [member.userid, member.job_title]));
   const jobOf = (user: ManagedUser) => user.wecom_userid ? jobs.get(user.wecom_userid) : null;
-  const memberRow = (member: DirectoryMember, labelled: boolean): PersonRow => ({ key: "m:" + member.userid, name: member.name, job: member.job_title, group: shortPath(member.department) || "未分配部门", search: member.userid, meta: labelled ? "未开通" : undefined });
+  const memberRow = (member: DirectoryMember, labelled: boolean): PersonRow => ({ key: "m:" + member.userid, name: member.name, avatar_id: null, job: member.job_title, group: shortPath(member.department) || "未分配部门", search: member.userid, meta: labelled ? "未开通" : undefined });
   const userRow = (user: ManagedUser, labelled: boolean): PersonRow => {
-    const granted = Object.values(user.scope_levels).filter(Boolean).length;
-    return { key: user.id, name: user.display_name, job: jobOf(user), search: user.username,
+    return { key: user.id, name: user.display_name, avatar_id: user.avatar_id, job: jobOf(user), search: user.username,
       group: user.is_active && !user.wecom_userid ? UNBOUND_GROUP : shortPath(departmentPath(departments, user.primary_department_id || null)) || "未分配部门",
       tag: user.is_system_admin ? "管理员" : undefined,
-      meta: !user.is_active ? (labelled ? "已停用" : user.left_directory ? "已离开通讯录" : "") : !user.is_system_admin && granted ? `${granted} 项授权` : "" };
+      meta: !user.is_active ? (labelled ? "已停用" : user.left_directory ? "已离开通讯录" : "") : "" };
   };
   const groupOrder = [UNBOUND_GROUP, ...departments.map(item => shortPath(departmentPath(departments, item.id))), "未分配部门"];
   const unboundFirst = (a: PersonRow, b: PersonRow) => Number(b.group === UNBOUND_GROUP) - Number(a.group === UNBOUND_GROUP);
@@ -265,15 +260,14 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
     requestLeave(() => { resetDrafts(); setUserFilter(filter); setSelectedMemberId(""); setSelectedUserId(key); setDetailOpen(true); });
   };
   const changeFilter = (filter: UserFilter) => requestLeave(() => { resetDrafts(); setUserFilter(filter); setSelectedMemberId(filter === "未开通" ? unopened[0]?.userid ?? "" : ""); setSelectedUserId(users.find(user => inFilter(user, filter))?.id ?? ""); setDetailOpen(false); });
-  const filterBar = <div className="directory-filter"><SegmentedControl label="账号筛选" value={activeFilter} options={userFilters} disabled={saving} renderOption={option => <>{option} <span className="directory-num">{filterCount(option)}</span></>} onChange={changeFilter} /></div>;
-  const scopesChanged = selectedUser && [...Object.keys(userScopeDraft),...Object.keys(selectedUser.scope_levels)].some(id => userScopeDraft[id as AccessScope] !== selectedUser.scope_levels[id as AccessScope]);
+  const filterBar = <div className="directory-filter"><SegmentedControl label="账号筛选" value={activeFilter} options={userFilters} disabled={saving} renderOption={option => <>{option} {filterCount(option)}</>} onChange={changeFilter} /></div>;
+  const scopesChanged = !selectedUser ? 0 : [...new Set([...Object.keys(userScopeDraft),...Object.keys(selectedUser.scope_levels)])].filter(id => userScopeDraft[id as AccessScope] !== selectedUser.scope_levels[id as AccessScope]).length;
   const pausesChanged = selectedPaused !== JSON.stringify(paused);
   const dutyChanged = savedDuty !== JSON.stringify(dutyDraft);
-  const accessDirty = Boolean(selectedUser) && (userAdminDraft !== selectedUser!.is_system_admin
-    || userAiDraft !== Boolean(selectedUser!.ai_enabled)
-    || pausesChanged || !!scopesChanged || dutyChanged);
-  const newUserDirty = newUserOpen && Boolean(newUser.username || newUser.display_name || newUser.primary_department_id || newUser.additional_department_ids.length || newUser.password !== '123456' || newUser.is_system_admin || newUser.ai_enabled || Object.keys(newUser.scope_levels).length);
-  const dirty = profileDirty || accessDirty || newUserDirty;
+  // 改了几项：保存条上写的数字，也用来判断有没有改动
+  const accessChanges = !selectedUser ? 0 : Number(userAdminDraft !== selectedUser.is_system_admin) + Number(userAiDraft !== Boolean(selectedUser.ai_enabled)) + Number(pausesChanged) + scopesChanged + Number(dutyChanged);
+  const accessDirty = accessChanges > 0;
+  const dirty = profileDirty || accessDirty;
   const closeProfile = () => { setProfileOpen(false); setProfileDirty(false); setProfileRevision(value => value + 1); };
   const resetDrafts = () => {
     setUserAdminDraft(selectedUser?.is_system_admin ?? false);
@@ -282,9 +276,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
     setUserScopeDraft(selectedUser?.scope_levels ?? {});
     setDutyDraft(JSON.parse(savedDuty));
     closeProfile();
-    setNewUser(emptyUser());
     setDepartmentEdit(null);
-    setNewUserOpen(false);
   };
   const requestLeave = async (action: () => void, changed = dirty, discard = resetDrafts) => {
     if (busy.current) return;
@@ -298,22 +290,6 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
     const [loadedDepartments, loadedUsers, loadedDirectory] = await Promise.all([fetchDepartments(), fetchUsers(), fetchDirectory()]);
     setDepartments(loadedDepartments); setUsers(loadedUsers); setDirectory(loadedDirectory);
     const me = loadedUsers.find(u => u.id === currentUser.id); if (me) onUserChanged(me);
-  };
-
-  const submitUser = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (busy.current) return;
-    busy.current = true; setSaving(true);
-    try {
-      const created = await createUser(newUser);
-      setUsers((current) => [...current, created]);
-      setNewUser(emptyUser());
-      setNewUserOpen(false);
-      setSelectedUserId(created.id);
-      showNotice("账号已创建");
-    } catch {
-      showNotice("账号信息有误或账号名已存在");
-    } finally { busy.current = false; setSaving(false); }
   };
 
   // 保存授权前先弹「确认权限」：按「我的账号」的列表预览改动，可选发企业微信通知。
@@ -399,13 +375,14 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
     <ChevronRight className="settings-nav-chevron" size={16} aria-hidden="true" />
   </button>;
 
+  const personOpen = tab === "accounts" && managed && detailOpen;
   return (
     <dialog inert={exit.closing} ref={modal} className="settings-dialog settings-dialog--admin" data-closing={exit.closing || undefined} data-roomy={roomy || undefined} aria-labelledby="settings-title"
       onKeyDown={event => { if (roomy && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setLogExpanded(false); } }}
       onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!pendingLeave) requestLeave(exit.close); }}
       onMouseDown={event => { if (event.target !== event.currentTarget) return;
       event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestLeave(exit.close); }}>
-        {phone ? <header>{stage === "detail" && <button className="icon-button settings-back" type="button" aria-label="返回设置分类" disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setStage("list"); })}><ArrowLeft size={18} /></button>}<div><h1 id="settings-title">{stage === "detail" ? navItems.find(item => item.id === tab)?.label ?? "系统设置" : "系统设置"}</h1></div>{closeButton}</header> : closeButton}
+        {phone ? <header>{stage === "detail" && <button className="icon-button settings-back" type="button" aria-label={personOpen ? "返回名单" : "返回设置分类"} disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); if (personOpen) setDetailOpen(false); else setStage("list"); })}><ArrowLeft size={18} /></button>}<div><h1 id="settings-title">{stage === "detail" ? navItems.find(item => item.id === tab)?.label ?? "系统设置" : "系统设置"}</h1></div>{closeButton}</header> : closeButton}
         <div className="settings-dialog__body" ref={scrollBody} data-stage={phone ? stage : undefined}>
           <nav aria-label="设置分类">
             {phone ? account : <h1 id="settings-title">系统设置</h1>}
@@ -433,11 +410,10 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
             {(tab === "features" || tab === "accounts" || tab === "audit") && loadState === "loading" && <WorkbenchLoading local title="正在读取管理数据…" />}
             {(tab === "features" || tab === "accounts" || tab === "audit") && loadState === "error" && <PageState error className="settings-state is-error">管理数据暂时无法读取，请稍后重试。</PageState>}
             {tab === "features" && loadState === "ready" && adminModuleSettings && <Suspense fallback={<WorkbenchLoading local title="正在读取功能模块…"/>}><FeatureSettings settings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice}/></Suspense>}
-            {tab === "accounts" && loadState === "ready" && <section className="admin-settings-section">
-              {directory?.configured && !newUserOpen ? <DirectoryBar status={directory} sync={syncDirectory} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onNotice={showNotice} onSynced={async () => { try { await refreshOrganization(); } catch { showNotice("通讯录已同步，列表刷新失败，请重新打开设置"); } }} /> : <><div className="admin-section-heading"><div><h2>用户管理</h2><p>{managed ? "人员和部门来自企业微信通讯录，在这里管理账号的访问与操作权限。" : "在一个入口管理账号资料、工作台访问与操作权限。"}</p></div><button className="secondary-button" type="button" disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setNewUserOpen(true); })}><Plus size={14} />{managed ? "新建本地账号" : "新建账号"}</button></div>
-              {directory && !newUserOpen && <DirectoryBar status={directory} sync={syncDirectory} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onNotice={showNotice} onSynced={async () => { try { await refreshOrganization(); } catch { showNotice("通讯录已同步，列表刷新失败，请重新打开设置"); } }} />}</>}
-              {newUserOpen && <form className="admin-create-form" onSubmit={submitUser}><fieldset className="admin-edit-fields" disabled={saving}><div className="admin-detail-heading"><h3>新建账号</h3><span className="admin-dirty">{newUserDirty ? "未保存" : "填写账号资料"}</span></div><div className="admin-form-grid"><label>姓名<input required maxLength={100} value={newUser.display_name} onChange={(event) => setNewUser({ ...newUser, display_name: event.target.value })} /></label><label>账号名<input required maxLength={100} pattern="[A-Za-z0-9._-]+" autoComplete="off" value={newUser.username} onChange={(event) => setNewUser({ ...newUser, username: event.target.value })} /></label><label>初始密码（默认 123456）<input required pattern="123456|.{12,1000}" title="使用默认初始密码，或设置至少12个字符的自定义密码" maxLength={1000} type="password" autoComplete="new-password" value={newUser.password} onChange={(event) => setNewUser({ ...newUser, password: event.target.value })} /></label></div>{managed ? <p className="admin-profile-form-note">这里新建的是用账号名和密码登录的本地账号，用于管理员或应急。员工从企业微信进入时会自动开通账号，不需要在这里新建。</p> : <MembershipFields departments={departments} value={newUser} onChange={membership => setNewUser({ ...newUser, ...membership })} disabled={saving} />}<AccountAccessEditor id="new-user-access" paused={newUser.disabled_workbenches} onPause={disabled_workbenches=>setNewUser(current=>({...current,disabled_workbenches}))} runtime={accessRuntime} dirty={newUserDirty} isSystemAdmin={newUser.is_system_admin} aiEnabled={newUser.ai_enabled} onAiChange={(ai_enabled) => setNewUser({ ...newUser, ai_enabled })} scopeLevels={newUser.scope_levels} onAdminChange={(is_system_admin) => setNewUser({ ...newUser, is_system_admin })} onScopeLevelChange={(scopeId, level) => setNewUser(current=>({ ...current, scope_levels: setScopeLevel(current.scope_levels, scopeId, level) }))} /><div className="admin-form-actions"><button type="button" className="secondary-button" onClick={resetDrafts}>取消</button><button type="submit" className="primary-button">{saving ? "正在创建…" : "创建账号"}</button></div></fieldset></form>}
-              {!newUserOpen && <div className="admin-split" data-view={managed ? (detailOpen ? "detail" : "list") : undefined}>
+            {tab === "accounts" && loadState === "ready" && <section className="admin-settings-section" data-person={personOpen || undefined}>
+              {!directory?.configured && <div className="admin-section-heading"><div><h2>用户管理</h2><p>{managed ? "人员和部门来自企业微信通讯录，在这里管理账号的访问与操作权限。" : "管理账号资料、工作台访问与操作权限。"}</p></div></div>}
+              {directory && <DirectoryBar status={directory} sync={syncDirectory} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onNotice={showNotice} onSynced={async () => { try { await refreshOrganization(); } catch { showNotice("通讯录已同步，列表刷新失败，请重新打开设置"); } }} />}
+              <div className="admin-split" data-view={managed ? (detailOpen ? "detail" : "list") : undefined}>
                 {managed ? <PeopleDirectory rows={personRows} searchRows={searchRows} order={groupOrder} selectedKey={activeFilter === "未开通" ? (selectedMember ? "m:" + selectedMember.userid : "") : selectedUserId} disabled={saving} toolbar={filterBar} emptyTitle={activeFilter === "未开通" ? "通讯录成员都已开通账号" : activeFilter === "已停用" ? "没有停用的账号" : "还没有开通的账号"} onSelect={selectPerson} />
                 : <OrganizationDirectory departments={departments} users={listedUsers} selectedId={departmentEdit ? '' : selectedUserId} disabled={saving}
                   toolbar={filterBar}
@@ -445,20 +421,24 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                   onDepartment={(id, parent) => requestLeave(() => { resetDrafts(); setDepartmentEdit({ id, parent }); })}
                   onDelete={id => requestLeave(() => { resetDrafts(); setDepartmentToDelete(id); })}
                   renderUser={user => <><span className="org-user-name"><strong title={user.display_name}>{user.display_name}</strong>{user.is_system_admin && <span className="org-person-tag" title="系统管理员">管理员</span>}</span><i data-active={user.is_active}>{user.is_active ? "启用" : "停用"}</i></>} />}
-                <div className="admin-detail-panel">{managed && <button className="secondary-button directory-back" type="button" onClick={() => requestLeave(() => { resetDrafts(); setDetailOpen(false); })}><ChevronLeft size={14} strokeWidth={1.75} />返回名单</button>}{selectedMember ? <MemberPreview key={selectedMember.userid} member={selectedMember} disabled={saving} open={() => openWecomAccount(selectedMember.userid)} onBusy={value => { busy.current = value; setSaving(value); }} onOpened={async opened => { setUsers(current => [...current.filter(user => user.id !== opened.id), opened]); setUserFilter("已开通"); setSelectedMemberId(""); setSelectedUserId(opened.id); setDetailOpen(true); showNotice("账号已开通，可以设置权限"); try { await refreshOrganization(); } catch { showNotice("账号已开通，列表刷新失败，请重新打开设置"); } }} /> : managed && activeFilter === "未开通" ? <EmptyState icon={CircleUserRound} className="settings-state" title={unopened.length ? "选择成员查看详情" : "通讯录成员都已开通账号"} /> : departmentEdit ? <DepartmentEditor key={(departmentEdit.id || "new") + ":" + departmentEdit.parent} departments={departments} {...departmentEdit} disabled={saving} onDirty={setProfileDirty} onSaving={value => { busy.current = value; setSaving(value); }} onCancel={resetDrafts} onSaved={async () => { resetDrafts(); showNotice("部门已保存"); try { await refreshOrganization(); } catch { showNotice("部门已保存，列表刷新失败，请重新打开设置"); } }} /> : selectedUser ? <>
-                  <div className="admin-detail-heading"><div className="admin-person-identity"><UserAvatar user={selectedUser} className="admin-user-mark admin-detail-avatar" /><div><h3 className="admin-person-name">{selectedUser.display_name}{managed && <JobTitle title={jobOf(selectedUser)} />}{managed && <WecomBadge user={selectedUser} />}{!profileOpen && !(managed && selectedUser.wecom_userid) && <button className="admin-edit-pencil" type="button" aria-label={managed ? "编辑姓名" : "编辑资料与部门"} title={managed ? "编辑姓名" : "编辑资料与部门"} disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setProfileOpen(true); })}><PenLine size={14} /></button>}</h3><p>@{selectedUser.username} · {departmentPath(departments, selectedUser.primary_department_id || null)}</p></div></div><div className="admin-detail-heading-actions"><span className="status-chip" data-active={selectedUser.is_active}>{selectedUser.is_active ? "使用中" : "已停用"}</span></div></div>
+                <div className="admin-detail-panel">{selectedMember ? <MemberPreview key={selectedMember.userid} member={selectedMember} department={shortPath(selectedMember.department)} disabled={saving} open={() => openWecomAccount(selectedMember.userid)} onBusy={value => { busy.current = value; setSaving(value); }} onOpened={async opened => { setUsers(current => [...current.filter(user => user.id !== opened.id), opened]); setUserFilter("已开通"); setSelectedMemberId(""); setSelectedUserId(opened.id); setDetailOpen(true); showNotice("账号已开通，可以设置权限"); try { await refreshOrganization(); } catch { showNotice("账号已开通，列表刷新失败，请重新打开设置"); } }} /> : managed && activeFilter === "未开通" ? <EmptyState icon={CircleUserRound} className="settings-state" title={unopened.length ? "选择成员查看详情" : "通讯录成员都已开通账号"} /> : departmentEdit ? <DepartmentEditor key={(departmentEdit.id || "new") + ":" + departmentEdit.parent} departments={departments} {...departmentEdit} disabled={saving} onDirty={setProfileDirty} onSaving={value => { busy.current = value; setSaving(value); }} onCancel={resetDrafts} onSaved={async () => { resetDrafts(); showNotice("部门已保存"); try { await refreshOrganization(); } catch { showNotice("部门已保存，列表刷新失败，请重新打开设置"); } }} /> : selectedUser ? <>
+                  <PersonHeading user={selectedUser} detail={[managed && jobOf(selectedUser), shortPath(departmentPath(departments, selectedUser.primary_department_id || null)) || "未分配部门"].filter(Boolean).join(" · ")} status={selectedUser.is_active ? undefined : "已停用"}>
+                    {!profileOpen && !(managed && selectedUser.wecom_userid) && <button className="admin-edit-pencil" type="button" aria-label={managed ? "编辑姓名" : "编辑资料与部门"} title={managed ? "编辑姓名" : "编辑资料与部门"} disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); setProfileOpen(true); })}><PenLine size={14} /></button>}
+                  </PersonHeading>
                   <div className="admin-user-scroll" key={selectedUser.id} tabIndex={0} role="region" aria-label="账号资料与访问权限">
                   {profileOpen && <UserProfileEditor managed={managed} departments={departments} key={selectedUser.id + ":" + profileRevision} user={selectedUser} disabled={saving} onDirty={setProfileDirty} onSaving={value => { busy.current = value; setSaving(value); }} onCancel={closeProfile} onSaved={updated => { setUsers(current => current.map(user => user.id === updated.id ? updated : user)); if (updated.id === currentUser.id) onUserChanged(updated); closeProfile(); showNotice("资料已保存"); }} />}
-                  {!profileOpen && <>{directory && managed && <WecomBinding key={selectedUser.id + ":wecom"} user={selectedUser} status={directory} bind={userid => bindWecomMember(selectedUser.id, userid)} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onChanged={wecomChanged} />}<h3 className="settings-section-label settings-permissions-title" id="account-access-title">访问权限 <AccessPolicyHelp /></h3>
-                  <fieldset aria-labelledby="account-access-title" className="admin-edit-fields admin-access-section" disabled={saving}>
-                    <AccountAccessEditor key={selectedUser.id} id="user-access" paused={paused} onPause={setPaused} runtime={accessRuntime} dirty={accessDirty} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id} userId={selectedUser.id} duties={workDuties} duty={dutyDraft} onDuty={setDutyDraft}>
-                    {accessDirty && <div className="admin-form-actions account-access-actions"><span className="admin-dirty">授权有未保存修改</span><button className="secondary-button" type="button" onClick={resetDrafts}>取消</button><button className="primary-button" type="button" onClick={() => setConfirmingAccess(accessPreview())}>保存授权</button></div>}
-                    </AccountAccessEditor>
+                  {!profileOpen && <>{directory && managed && <WecomBinding key={selectedUser.id + ":wecom"} user={selectedUser} status={directory} bind={userid => bindWecomMember(selectedUser.id, userid)} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onChanged={wecomChanged} />}
+                  <fieldset className="admin-edit-fields" disabled={saving}>
+                    <AccountAccessEditor key={selectedUser.id} paused={paused} onPause={setPaused} runtime={accessRuntime} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id} userId={selectedUser.id} duties={workDuties} duty={dutyDraft} onDuty={setDutyDraft} />
                   </fieldset>
-                  <h3 className="settings-section-label" id="account-status-title">账号状态</h3><section aria-labelledby="account-status-title" className="admin-account-status"><div><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用。" : selectedUser.is_active ? "停用后无法登录，已有会话立即失效。" : selectedUser.left_directory ? "成员已不在通讯录，同步时自动停用。数据和授权保留。" : "启用后可使用原有工作台与功能权限。"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" disabled={saving || selectedUser.id === currentUser.id} onClick={() => { if (selectedUser.is_active) setDisablingUser(true); else void toggleUserActive(); }}>{selectedUser.is_active ? "停用账号" : "启用账号"}</button></section></>}
+                  <h4 className="settings-section-label" id="account-status-title">账号</h4><section aria-labelledby="account-status-title" className="settings-card">
+                    <div className="settings-row"><div><strong>登录方式</strong><p>{[selectedUser.wecom_userid && "企业微信", selectedUser.source !== "wecom" && "账号名和密码"].filter(Boolean).join("、")} · {selectedUser.username}</p></div></div>
+                    <div className="settings-row"><div><strong>{selectedUser.is_active ? "停用账号" : "启用账号"}</strong><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用" : selectedUser.is_active ? "停用后立即退出登录，资料和权限保留" : selectedUser.left_directory ? "已不在通讯录，同步时自动停用。资料和权限保留" : "启用后恢复原有的权限"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" aria-label={selectedUser.is_active ? "停用账号" : "启用账号"} disabled={saving || selectedUser.id === currentUser.id} onClick={() => { if (selectedUser.is_active) setDisablingUser(true); else void toggleUserActive(); }}>{selectedUser.is_active ? "停用" : "启用"}</button></div>
+                  </section></>}
                   </div>
+                  {accessDirty && <div className="admin-save-bar"><span role="status">{accessChanges} 项权限未保存</span><button className="secondary-button" type="button" disabled={saving} onClick={resetDrafts}>取消</button><button className="primary-button" type="button" disabled={saving} onClick={() => setConfirmingAccess(accessPreview())}>保存授权</button></div>}
                 </> : <EmptyState icon={CircleUserRound} className="settings-state" title="选择账号查看详情"/>}</div>
-              </div>}
+              </div>
             </section>}
             {tab === "audit" && loadState === "ready" && <AuditLog events={auditEvents} />}
             {tab === "about" && <AboutSystem key={currentUser.id} ownerId={currentUser.id} connection={serviceConnection} phone={phone} roomy={roomy} onRoomy={setLogExpanded} />}
@@ -638,15 +618,12 @@ function UserProfileEditor({ departments, user, onSaved, onDirty, onSaving, onCa
 
 type AccessRuntime = Pick<SettingsDialogProps, "moduleStatuses" | "moduleRegistryState" | "workbenchStatuses" | "workbenchRegistryState">;
 
-function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmin, aiEnabled, onAiChange, scopeLevels, onAdminChange, onScopeLevelChange, disabledAdmin = false, children, userId, duties = null, duty = { departments: [], members: [] }, onDuty = () => {} }: {
-  userId?: string; duties?: WorkDuties | null; duty?: WorkDutyChoice; onDuty?: (choice: WorkDutyChoice) => void;
+function AccountAccessEditor({ runtime, paused, onPause, isSystemAdmin, aiEnabled, onAiChange, scopeLevels, onAdminChange, onScopeLevelChange, disabledAdmin = false, userId, duties, duty, onDuty }: {
+  userId: string; duties: WorkDuties | null; duty: WorkDutyChoice; onDuty: (choice: WorkDutyChoice) => void;
   paused: WorkbenchId[]; onPause: (ids: WorkbenchId[]) => void;
-  id: string; runtime: AccessRuntime; dirty: boolean; isSystemAdmin: boolean; aiEnabled: boolean; onAiChange: (value: boolean) => void; scopeLevels: Partial<Record<AccessScope, AccessLevel>>;
-  onAdminChange: (value: boolean) => void; onScopeLevelChange: (scopeId: AccessScope, level: AccessLevel | null) => void; disabledAdmin?: boolean; children?: ReactNode;
+  runtime: AccessRuntime; isSystemAdmin: boolean; aiEnabled: boolean; onAiChange: (value: boolean) => void; scopeLevels: Partial<Record<AccessScope, AccessLevel>>;
+  onAdminChange: (value: boolean) => void; onScopeLevelChange: (scopeId: AccessScope, level: AccessLevel | null) => void; disabledAdmin?: boolean;
 }) {
-  // 摘要用小标签写实际授权数；有未保存修改时跟一句提示
-  const countTag = (count: number) => <><span className="ui-meta-tag">已授权 {count}</span>{dirty && <small>未保存</small>}</>;
-  const summary = (scopes: AccessScope[], additional = 0) => countTag(scopes.filter(scope => scopeLevels[scope]).length + additional);
   const showKnowledge = runtime.moduleRegistryState === "ready" && runtime.moduleStatuses.some(item => item.id === "knowledge" && item.mode === "active");
   const enabled = (id: WorkbenchId) => !paused.includes(id) && (isSystemAdmin || !!scopeLevels[id]);
   // 面板走顶层（side），不然会被可折叠分组的 overflow 裁掉；AI成果共享的级别是业务角色：提报／评审／管理
@@ -685,7 +662,7 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     for (const item of [scope, ...below]) if (on !== !!scopeLevels[item]) onScopeLevelChange(item, on ? 2 : null);
     setBranches(current => ({ ...current, [scope]: on, ...(scope === 'plugins' && { mcp: on }) }));
   };
-  const aiRow = (scope:'chat'|keyof typeof aiScopes, children?: ReactNode, name?: string, partial?: string) => {
+  const aiRow = (scope:'chat'|keyof typeof aiScopes, children?: ReactNode, name?: string, included?: string) => {
     const label = name ?? (scope === 'chat' ? '聊天' : aiScopes[scope]);
     const service = scope === 'crm' || scope === 'mes';
     const checked = scope === 'chat' ? aiEnabled : !!scopeLevels[scope];
@@ -696,14 +673,17 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
     if (runtime.moduleRegistryState === 'ready' && !running && !checked) return null;
     const control = <Switch aria-label={label+'使用权'} aria-checked={checked}
       onClick={()=>scope==='chat'?onAiChange(!checked):scope==='plugins'||scope==='mcp'?cascade(scope,!checked):onScopeLevelChange(scope,checked?null:2)}/>;
-    const note = (status || (checked && partial)) && <small>{status || partial}</small>;
+    const note = (status || (included && !branches[scope as AccessScope])) && <small>{status || included}</small>;
     return children ? <PluginBranch label={label} {...branchProps(scope as AccessScope)} row={trigger => <div className="permission-toggle-row"><span>{trigger}{note}</span>{control}</div>}>{children}</PluginBranch>
       : <label key={scope} className="permission-toggle-row"><span>{label}{note}</span>{control}</label>;
   };
   const workbenchIds = (['airesults', 'workmanagement'] as const).filter(id => workbenchRow(id));
   const workbenchRows = workbenchIds.map(workbenchRow);
-  // 子项只开了一部分时，和「功能模块」页一样写开了几项
+  // 收起时写明里面开了哪几项，知识带上级别；展开后逐项都看得到，就不写
+  const listOf = (ids: AccessScope[]): string => ids.filter(scope => scopeLevels[scope] || scope === 'knowledge' && isSystemAdmin).map(scope => scope === 'library' ? '文件' : scope === 'knowledge' ? `知识（${isSystemAdmin ? '管理' : ACCESS_LEVELS.find(level => level.id === scopeLevels.knowledge)?.label}）`
+    : scope === 'mcp' ? '连接器' : aiScopes[scope as keyof typeof aiScopes]).join('、');
   const partOf = (ids: AccessScope[]) => { const on = ids.filter(scope => scopeLevels[scope]).length; return ids.length > 1 && on < ids.length ? `${on} / ${ids.length} 项已授权` : undefined; };
+  const mcpRows = mcpScopes.filter(scope => aiRow(scope));
   const pluginChildren = (['skills','mcp'] as const).filter(scope => aiRow(scope));
   // 知识和 AI成果共享一样：开关管有没有权限，打开后在开关左边选级别；系统管理员本来就能用，只显示级别说明
   const knowledgeRow = showKnowledge && <div className="permission-toggle-row"><span>知识<AccessRoleHelp matrix={ROLE_MATRICES.knowledge} current={isSystemAdmin ? "管理" : scopeLevels.knowledge ? ACCESS_LEVELS.find(level => level.id === scopeLevels.knowledge)?.label : undefined} /></span>{!isSystemAdmin && <div className="account-workbench-controls">{!!scopeLevels.knowledge && levelMenu("knowledge")}
@@ -714,38 +694,29 @@ function AccountAccessEditor({ id, runtime, paused, onPause, dirty, isSystemAdmi
   // 系统管理员本来就能用知识，只有文件要单独授权
   const libraryOnOf = (scope: AccessScope) => scope === 'knowledge' && isSystemAdmin || !!scopeLevels[scope];
   const libraryAllOn = libraryIds.length > 0 && libraryIds.every(libraryOnOf);
-  const libraryOn = libraryIds.filter(libraryOnOf).length;
   const libraryChangeable = libraryIds.filter(scope => !(scope === 'knowledge' && isSystemAdmin));
-  const libraryRow = libraryIds.length > 0 && <PluginBranch key="library" label="资料库" {...branchProps("library")} row={trigger => <div className="permission-toggle-row"><span>{trigger}{libraryOn > 0 && !libraryAllOn && <small>{libraryOn} / {libraryIds.length} 项已授权</small>}</span>
+  const libraryRow = libraryIds.length > 0 && <PluginBranch key="library" label="资料库" {...branchProps("library")} row={trigger => <div className="permission-toggle-row"><span>{trigger}{!branches.library && listOf(libraryIds) && <small>{listOf(libraryIds)}</small>}</span>
       {libraryChangeable.length > 0 && <Switch aria-label="资料库使用权" aria-checked={libraryAllOn} onClick={() => { branchProps("library").onOpen(!libraryAllOn); libraryChangeable.forEach(scope => libraryAllOn ? onScopeLevelChange(scope, null) : !scopeLevels[scope] && onScopeLevelChange(scope, 2)); }}/>}</div>}>
       {fileRow}{knowledgeRow}
     </PluginBranch>;
-  // 连接器按 MCP、CLI 分类，小标题下一行一个服务，没有服务时写在标题右侧；总开关一开全开、一关全关，只开一部分时写开了几项
-  const mcpRows = mcpScopes.filter(scope => aiRow(scope));
+  // 连接器按 MCP、CLI 分类，小标题下一行一个服务，没有服务时写在标题右侧；总开关一开全开、一关全关
   const connectorGroups = <>
-    <div className="access-connector-group" role="group" aria-label="MCP"><h4>MCP{!mcpRows.length && <small>还没有可用的服务</small>}</h4>{mcpRows.map(scope => aiRow(scope))}</div>
+    <div className="access-connector-group" role="group" aria-label="MCP"><h4>MCP{!mcpRows.length && <small>还没有可用的服务</small>}</h4>{mcpRows.length > 0 && <div className="plugin-children">{mcpRows.map(scope => aiRow(scope))}</div>}</div>
     <div className="access-connector-group" role="group" aria-label="CLI"><h4>CLI<small>还没有接入</small></h4></div>
   </>;
   const moduleRows = [aiRow('chat'), aiRow('tasks'), libraryRow, aiRow('plugins', <>
-          {aiRow('skills')}{aiRow('mcp', connectorGroups, undefined, partOf([...mcpRows]))}
-        </>, undefined, partOf([...pluginChildren]))].filter(Boolean);
-  return <fieldset className="scope-access-editor" data-admin={isSystemAdmin}>
-      <legend className="scope-access-help">访问权限</legend>
-      <label className="system-admin-option" data-selected={isSystemAdmin}><input type="checkbox" checked={isSystemAdmin} disabled={disabledAdmin} onChange={event => onAdminChange(event.target.checked)} /><span><strong>系统管理</strong><small>可管理账号、模块配置与审计。</small></span></label>
-      {moduleRows.length > 0 && <SettingsGroup id={id + "-modules"} title="功能模块" description="仅对当前账号生效。工作、资料库文件和插件需先授权聊天。" summary={summary(["tasks","library","plugins"], Number(aiEnabled) + Number(showKnowledge && !!scopeLevels.knowledge))}>
-        <div className="scope-access-list">{moduleRows.map((row, index) => <Fragment key={index}>{row}</Fragment>)}</div>
-      </SettingsGroup>}
-      {workbenchRows.length > 0 && <SettingsGroup id={id + "-workbenches"} title="工作台" summary={countTag(workbenchIds.filter(enabled).length)}>
-        <div className="scope-access-list">{workbenchRows}</div>
-      </SettingsGroup>}
-      {runtime.moduleRegistryState === "ready" && runtime.workbenchRegistryState === "ready" && !moduleRows.length && !workbenchRows.length && <p className="settings-availability-note">目前没有启用的功能模块或工作台；启用后可在这里按账号授权。</p>}
-      {(runtime.moduleRegistryState !== "ready" || runtime.workbenchRegistryState !== "ready") && <p role="status">模块状态{runtime.moduleRegistryState === "error" || runtime.workbenchRegistryState === "error" ? "读取失败" : "读取中"}，请稍后刷新。</p>}
-      {children}
-    </fieldset>;
-}
-
-function AccessPolicyHelp() {
-  return <button className="access-policy-help" type="button" aria-label="查看权限说明"><Info size={14} /><span role="tooltip"><strong>查看</strong><small>{ACCESS_LEVELS[0].summary}</small><strong>编辑</strong><small>{ACCESS_LEVELS[1].summary}</small><strong>管理</strong><small>{ACCESS_LEVELS[2].summary}</small><strong>系统</strong><small>可管理账号、系统配置和审计日志。</small></span></button>;
+          {aiRow('skills')}{aiRow('mcp', connectorGroups, undefined, listOf([...mcpRows]))}
+        </>, undefined, listOf([...pluginChildren]))].filter(Boolean);
+  const ready = runtime.moduleRegistryState === "ready" && runtime.workbenchRegistryState === "ready";
+  return <div className="scope-access-editor" role="group" aria-label="访问权限">
+      <div className="settings-card"><div className="settings-row"><div><strong>系统管理员</strong><p>可管理账号、功能模块和审计日志</p></div><Switch aria-label="系统管理员" aria-checked={isSystemAdmin} disabled={disabledAdmin} onClick={() => onAdminChange(!isSystemAdmin)} /></div></div>
+      {moduleRows.length > 0 && <section aria-label="功能"><h4 className="settings-section-label">功能</h4>
+        <div className="settings-card">{moduleRows.map((row, index) => <Fragment key={index}>{row}</Fragment>)}</div></section>}
+      {workbenchRows.length > 0 && <section aria-label="工作台"><h4 className="settings-section-label">工作台</h4>
+        <div className="settings-card">{workbenchRows}</div></section>}
+      {ready && !moduleRows.length && !workbenchRows.length && <p className="settings-availability-note">目前没有启用的功能模块或工作台；启用后可在这里按账号授权。</p>}
+      {!ready && <p role="status">模块状态{runtime.moduleRegistryState === "error" || runtime.workbenchRegistryState === "error" ? "读取失败" : "读取中"}，请稍后刷新。</p>}
+    </div>;
 }
 
 function FontSizeSetting({ value, onChange }: { value: UiFontSize; onChange: (size: UiFontSize) => void }) {

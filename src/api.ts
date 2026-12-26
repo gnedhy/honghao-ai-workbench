@@ -8,10 +8,14 @@ export type ServiceHealth = {
   environment: RuntimeEnvironment | null;
 };
 
+export type AIRates = {input: number | string; cache: number | string; output: number | string};
+/** periods 是北京时间工作日的高峰时段，按当天第几分钟计；空数组表示全天同价。official 等三项由服务器同步时写入。 */
+export type AIPricingRule = {auto: boolean; periods: number[][]; idle_ratio: string; official: (AIRates & {periods: number[][]; idle_ratio: string}) | null; synced_at: string | null; failed_at: string | null};
 export type AIModelSettings = {
+  pricing: Record<string, AIPricingRule>;
   default_model: string; default_effort: string; enabled_models: string[]; allowed_efforts: string[];
   validated_models?: string[];
-  prices: Record<string, {input: number | string; cache: number | string; output: number | string}>;
+  prices: Record<string, AIRates>;
 };
 export type AIBudgetSettings = {company_monthly_cny: number | string | null; user_monthly_cny: number | string | null; user_overrides: Record<string, number | string | null>};
 export type AIConcurrencySettings = {queue_timeout_seconds: number};
@@ -22,8 +26,8 @@ export type AIConfig = {[K in AIConfigSection]: {revision: number; value: AIConf
   model_capabilities: {id: string; name: string; validated: boolean; supports_images?: boolean; context_window: number; provider_max_output_tokens: number; output_tokens: number; auto_compact_tokens: number; efforts: string[]}[];
 };
 export type {AIAdminUsage, AIUsageTotals} from './types';
-type AIRunSummary = {id:string; owner_name:string; title:string|null; work:boolean; status:TaskItem['status']; phase:string; native_status:string|null; stop_requested:number; queued_at:string|null; started_at:string|null; ended_at:string|null};
-export type AIQueueState = {running:number; queued:number; waiting:number; items:AIRunSummary[]; recent:AIRunSummary[]};
+export type AIRunSummary = {id:string; owner_id:string; owner_name:string; title:string|null; work:boolean; status:TaskItem['status']; phase:string; native_status:string|null; stop_requested:number; queued_at:string|null; started_at:string|null; ended_at:string|null};
+export type AIQueueState = {running:number; queued:number; waiting:number; items:AIRunSummary[]; recent:AIRunSummary[]; hours:{at:string; total:number; failed:number}[]};
 export const fetchAdminAIConfig = (signal?: AbortSignal) => fetchJson<AIConfig>("/api/admin/ai-config", {signal});
 // This reader lives only as long as one administrator's settings dialog.
 export function createAIConfigReader() {
@@ -50,7 +54,8 @@ export const saveAdminAIConfig = <K extends AIConfigSection>(section: K, revisio
 export const saveAICredential = (key: string) => fetchJson<AIConfig['credential']>("/api/admin/ai-config/credential", workspaceJson('POST', {key}));
 export const testAIConnection = (model: string) => fetchJson<{ok: boolean; model: string}>("/api/admin/ai-config/test", workspaceJson('POST', {model}));
 export const fetchAdminAIUsage = (signal?: AbortSignal) => fetchJson<AIAdminUsage>("/api/admin/ai-usage", {signal});
-export const fetchAdminAIQueue = (signal?: AbortSignal) => fetchJson<AIQueueState>("/api/admin/ai-queue", {signal});
+export const fetchAdminAIQueue = (signal?: AbortSignal, recent = 5) => fetchJson<AIQueueState>(`/api/admin/ai-queue?recent=${recent}`, {signal});
+export const syncAIPrices = () => fetchJson<AIConfig['models'] & {synced: boolean; changed: boolean}>("/api/admin/ai-config/prices/sync", workspaceJson('POST', {}));
 
 export type ServiceConnection =
   | { state: "checking" }
@@ -208,19 +213,6 @@ export function updateAdminWorkbenchSetting(
 
 export function fetchUsers(): Promise<ManagedUser[]> {
   return fetchJson<ManagedUser[]>("/api/users");
-}
-
-export function createUser(input: {
-  username: string;
-  display_name: string;
-  primary_department_id: string | null;
-  additional_department_ids: string[];
-  password?: string;
-  is_system_admin: boolean;
-  ai_enabled?: boolean;
-  scope_levels: Partial<Record<AccessScope, AccessLevel>>;
-}): Promise<ManagedUser> {
-  return fetchJson<ManagedUser>("/api/users", workspaceJson('POST', input));
 }
 
 export function fetchDepartments(): Promise<import('./types').OrganizationDepartment[]> {

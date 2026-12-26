@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "系统设置的「用户管理」和「AI 配置」换新版面。用户管理：名单带头像和职位，权限按功能、工作台、账号分卡，团队工作与 AI成果共享用同一种行，去掉新建账号。AI 配置：分页签显示用量、模型计价和运行监控，模型价格每天从服务商公开价格页读取，也可手动设置高峰时段和空闲折扣。",
+  "modules": [
+    "chat",
+    "airesults",
+    "workmanagement"
+  ],
+  "files": [
+    "api/ai_control.py",
+    "api/ai_pricing.py",
+    "api/codex_runtime.py",
+    "api/main.py",
+    "src/api.ts",
+    "src/components/AIBudgetUsageTable.tsx",
+    "src/components/AIConfigSettings.css",
+    "src/components/AIConfigSettings.tsx",
+    "src/screens/AIModelPages.tsx",
+    "src/screens/AIRunPages.tsx",
+    "src/screens/AIUsagePages.tsx",
+    "src/components/DirectoryControls.css",
+    "src/components/DirectoryControls.tsx",
+    "src/components/FeatureSettings.css",
+    "src/components/FeatureSettings.tsx",
+    "src/components/Interaction.tsx",
+    "src/components/OrganizationControls.css",
+    "src/components/SettingsDialog.tsx",
+    "src/components/SettingsTabs.css",
+    "src/components/WorkAccessRow.tsx",
+    "src/components/aiConfigValues.ts",
+    "src/screens/AIRunList.tsx",
+    "src/styles.css",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/components/FeatureSettings.tsx",
+    "api/main.py"
+  ],
+  "permissions": "不变：两页和新增的读取价格接口都只限系统管理员；各模块级别、团队工作的三层范围仍由服务端判断。",
+  "data": "不改表结构，不涉及迁移。计价规则存进原有的模型设置；已发生的费用不重算。读取价格只访问公开页面，不发送任何业务数据。",
+  "lifecycle": "正式环境每天 8 点后读取一次价格，失败时每小时再试并沿用上次的价；新请求按当时的规则计费。",
+  "exits": "用户管理未保存时返回、换人、关闭仍先确认；手机从个人页返回名单。AI 配置有未保存修改时离开仍会提醒。",
+  "compatibility": "没有计价规则的旧设置按原来的高峰时段和半价处理；第一次读取时，价格和官方一致的模型改为自动，手动改过的保持手动。旧页面提交的设置仍可保存。",
+  "recovery": "退回上一版程序即可；设置里多出的计价规则旧版不读取。",
+  "verification": {
+    "api": [
+      "tests/test_ai_control.py::test_official_prices_follow_the_page_and_keep_the_last_price_on_failure",
+      "tests/test_ai_control.py::test_manual_prices_and_peak_periods_are_kept_apart_from_the_official_ones",
+      "tests/test_ai_control.py::test_official_page_is_parsed_strictly",
+      "tests/test_ai_control.py::test_admin_usage_is_grouped_by_day_and_model",
+      "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers",
+      "tests/test_work_management_ui.py::test_browser_work_management"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-workspace.mjs",
+        "id": "h03-account-ai-grant-with-exit-protection",
+        "apiTest": "tests/test_ai_workspace_ui.py::test_browser_ai_workspace_actual_consumers"
+      },
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "ai-config-budget-conflict-and-queue-draft",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      },
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-home-and-overview",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      }
+    ]
+  }
+}
