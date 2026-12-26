@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "成果评审：返回列表停在离开时的筛选、搜索和排序；窄屏「问 AI」让开底栏；佐证截图固定比例并可翻页；疑点只作提醒，不再要求确认，也不挡锁定结果。图片预览改版：同一处的图片连着看，滚轮和双指放大，点图片外退出，聊天和 AI成果共享共用。",
+  "modules": [
+    "airesults",
+    "chat"
+  ],
+  "files": [
+    "api/airesults_review.py",
+    "src/chat/ImagePreview.css",
+    "src/chat/ImagePreview.tsx",
+    "src/chat/imageLens.ts",
+    "src/chat/MessageBody.tsx",
+    "src/chat/WorkbenchChat.css",
+    "src/components/ImageStrip.tsx",
+    "src/workbenches/airesultsAward.tsx",
+    "src/workbenches/airesultsCases.tsx",
+    "src/workbenches/airesultsReply.tsx",
+    "src/workbenches/airesultsReview.css",
+    "src/workbenches/airesultsReview.tsx",
+    "src/workbenches/airesultsReviewItem.tsx",
+    "src/workbenches/airesultsReviewParts.tsx",
+    "src/workbenches/airesultsReviewRecord.tsx",
+    "src/workbenches/airesultsStory.tsx",
+    "src/workbenches/airesultsSubmit.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/AiresultsWorkbench.tsx",
+    "src/workbenches/airesultsCommon.tsx",
+    "src/styles.css"
+  ],
+  "permissions": "不变：图片仍由原来的附件接口按权限返回，预览只用页面上已经能看到的图片。",
+  "data": "不加迁移。airesults_review_records 里的 risk_ok 列保留不用，已有的值不动。",
+  "lifecycle": "列表的筛选、搜索和排序只在打开评审页期间留着；预览打开时定下这一组图片，关闭后不留状态。",
+  "exits": "放大时 Esc 或「恢复」回到原来的大小；没放大时 Esc、右上角 × 或点图片以外的地方退出预览。锁定结果仍要求审完、选定评审稿、有结果和案例介绍已确认。",
+  "compatibility": "旧页面提交的疑点确认会被忽略；锁定条件只放宽，不影响已锁定和已发布的期次。",
+  "recovery": "退回上一版即可；退回后，没确认过疑点的获奖成果要再确认才能锁定。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_review.py::test_review_from_first_pass_to_publish",
+      "tests/test_airesults_review.py::test_award_suggestion_and_sending_for_final_review",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-airesults.mjs",
+        "id": "member-lands-on-form-saves-draft-and-submits",
+        "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
+      }
+    ]
+  }
+}

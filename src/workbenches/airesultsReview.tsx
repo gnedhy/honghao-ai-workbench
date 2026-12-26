@@ -1,6 +1,6 @@
 // 「成果评审」：AI 初审、人工审核、选定评审稿、定奖、锁定结果。发布在提报管理的期次设置里。业务说明见 docs/business/AI成果共享.md。
 // 每个小项的名称和分值由接口下发，不写在前端代码里。
-import {lazy,Suspense,useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
+import {lazy,Suspense,useCallback,useEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {Check,ChevronRight,ClipboardCheck,Lock,Search,UserRoundPen} from 'lucide-react';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
@@ -16,7 +16,7 @@ import {airGet,airSend,loadAir,shortTime,useAir,TIER_NAMES} from './airesultsDat
 import {StoryEditor} from './airesultsStory';
 import {ReviewItem} from './airesultsReviewItem';
 import {Award,Sent} from './airesultsAward';
-import {RecordList,RecordPage} from './airesultsReviewRecord';
+import {RecordList,RecordPage,type RecordView} from './airesultsReviewRecord';
 import {errText,isReady,aiTotal,allDone,byMine,isWin,byAward,people,tierOf,Evidence,Marks,type Ready,type Rule,type Desk,type Send} from './airesultsReviewParts';
 
 // 期次设置在提报管理那一块里，点「去公布」时才下载
@@ -69,11 +69,16 @@ function FirstPass({desk,ready,onStart}:{desk:Desk;ready:Ready[];onStart:(submis
 
 /* ---------- 审核列表 ---------- */
 const FILTERS=['未完成','已完成','全部'] as const;
-function ReviewList({rows:all,fresh,onOpen}:{rows:Ready[];/** 没看过的回复，按提报编号。 */fresh:Map<string,NewsReply>;onOpen:(id:string)=>void}){
+/** 离开列表时的筛选和搜索，返回后接着用；点了侧栏的角标就重新开始。 */
+type ListView={asked:number;value:typeof FILTERS[number];at:string;query:string};
+function ReviewList({rows:all,fresh,view,asked,onOpen}:{rows:Ready[];view:RefObject<ListView|null>;asked:number;/** 没看过的回复，按提报编号。 */fresh:Map<string,NewsReply>;onOpen:(id:string)=>void}){
  // 审完的成果又来了回复时看全部，免得被筛掉；自己选过的筛选一直用，直到又来了这样的新回复
  const hidden=all.reduce((at,row)=>{const reply=row.review.reviewed_at?fresh.get(row.id):undefined;return reply&&reply.at>at?reply.at:at;},'');
- const [picked,setPicked]=useState<{value:typeof FILTERS[number];at:string}|null>(null),filter=picked&&picked.at>=hidden?picked.value:!hidden&&all.some(row=>!row.review.reviewed_at)?'未完成':'全部';
- const [query,setQuery]=useState('');
+ const todo=all.some(row=>!row.review.reviewed_at),[was]=useState(()=>view.current?.asked===asked?view.current:null);
+ // 停在「未完成」而回来时已经全部审完的，不留在空的一栏
+ const [picked,setPicked]=useState<{value:typeof FILTERS[number];at:string}|null>(was&&(was.value!=='未完成'||todo)?was:null),filter=picked&&picked.at>=hidden?picked.value:!hidden&&todo?'未完成':'全部';
+ const [query,setQuery]=useState(was?.query??'');
+ useEffect(()=>{view.current={asked,value:filter,at:hidden,query};});
  const rows=all.filter(row=>(filter==='全部'||(filter==='已完成')===Boolean(row.review.reviewed_at))&&(!query||(row.name+row.owner_name+row.owner_department).includes(query.trim()))).sort(byMine);
  const newer=rows.filter(row=>fresh.has(row.id)),rest=newer.length?rows.filter(row=>!fresh.has(row.id)):rows;
  useShown('replies',newer.length>0);
@@ -133,6 +138,7 @@ function PeriodReview({periodId,level,periods,onPeriod}:{periodId:string;level:n
  const [tab,setTab]=useState<Tab|''>('');const [record,setRecord]=useState<string|null>(null);const [line,setLine]=useState<string[]>([]);const [chosen,setChosen]=useState<string[]>([]);const [open,setOpen]=useState<string|null>(null);const [story,setStory]=useState<string|null>(null);
  const [staying,setStaying]=useState(0);const [asking,setAsking]=useState(false);const [settings,setSettings]=useState(false);const [busy,setBusy]=useState(false);
  const [again,setAgain]=useState<{row:Ready;done:(ok:boolean)=>void}|null>(null);
+ const listView=useRef<ListView|null>(null),recordView=useRef<RecordView|null>(null);
  const page=useRef<HTMLDivElement>(null),first=useRef<Tab|''>('');const asked=useAsked(),[heard,setHeard]=useState(asked);
  // 打开一项就算看过它的回复；停在那一项时又有人回，也算看过
  const news=useNews(),mineNews=news?.period===periodId?news:null,reading=mineNews?.replies.find(reply=>reply.id===open)?.at;
@@ -182,7 +188,7 @@ function PeriodReview({periodId,level,periods,onPeriod}:{periodId:string;level:n
    {!started?<section className="air-pcard rv-start"><span className="workbench-ai-orb" aria-hidden="true"/><div><h2>先让 AI 初审一遍</h2><p>{desk.ready?'AI 会看每项的说明、截图和能打开的附件，给出分数、依据和要核实的事。它不定奖，也不会通知提报人。':'还没有放入评分规则，放入后才能开始。'}</p></div>
      <button type="button" className="primary-button" disabled={!desk.ready||busy} onClick={begin}>开始初审</button></section>
     :<FirstPass desk={desk} ready={ready} onStart={submission=>void start(submission)}/>}
-   {ready.length>0&&(at0==='初审'?<ReviewList key={asked} rows={ready} fresh={new Map(mineNews?.replies.map(reply=>[reply.id,reply]))} onOpen={setOpen}/>:at0==='评审记录'||at0==='比稿'?<RecordList rows={ready} onPick={pick} onOpen={(id,ids)=>{setLine(ids);setRecord(id);}}/>:at0==='送审'?<Sent desk={desk} onSeen={setStaying} all={ready} admin={level>=4} onUnlock={()=>lock(false)} onPublish={()=>setSettings(true)} onOpen={setRecord} onStory={setStory}/>:<Award desk={desk} all={ready} admin={level>=4} send={send} onLock={lock} onOpen={setRecord} onStory={setStory}/>)}</>}
+   {ready.length>0&&(at0==='初审'?<ReviewList key={asked} asked={asked} view={listView} rows={ready} fresh={new Map(mineNews?.replies.map(reply=>[reply.id,reply]))} onOpen={setOpen}/>:at0==='评审记录'||at0==='比稿'?<RecordList view={recordView} rows={ready} onPick={pick} onOpen={(id,ids)=>{setLine(ids);setRecord(id);}}/>:at0==='送审'?<Sent desk={desk} onSeen={setStaying} all={ready} admin={level>=4} onUnlock={()=>lock(false)} onPublish={()=>setSettings(true)} onOpen={setRecord} onStory={setStory}/>:<Award desk={desk} all={ready} admin={level>=4} send={send} onLock={lock} onOpen={setRecord} onStory={setStory}/>)}</>}
   </div>}
   {asking&&<DiscardChangesDialog intent="primary" title="开始初审？" description={`AI 会逐项看完本期 ${desk.items.length} 项提报，完成一项就可以审核一项。`} cancelLabel="取消" confirmLabel={busy?'正在开始…':'开始初审'} disabled={busy} confirmDisabled={desk.candidates.length>0&&!chosen.length} onCancel={()=>setAsking(false)} onDiscard={()=>void start()}>
    {desk.candidates.length>0&&<><p className="rv-ask2">本期由谁评审？每人各审一份，之后还能调整。</p><PeoplePicker list={desk.candidates} value={chosen} onChange={setChosen}/></>}</DiscardChangesDialog>}

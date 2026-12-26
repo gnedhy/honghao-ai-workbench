@@ -198,7 +198,7 @@ function Editor({c,start,label,covers,action,onChange,onCancel,quiet,swap,onClos
   {asking==='restore'&&<DiscardChangesDialog title="恢复成打开时的内容？" description="这次改的文字、步骤和图标都会改回去，仍留在修改里。" cancelLabel="继续修改" confirmLabel="恢复" onCancel={()=>setAsking('')} onDiscard={restore}/>}
   {asking==='cancel'&&<DiscardChangesDialog title="放弃这次修改？" description="会回到打开时的内容，并退出修改。" cancelLabel="继续修改" confirmLabel="放弃修改" onCancel={()=>setAsking('')} onDiscard={()=>{setAsking('');onCancel();}}/>}
   {cover&&<CoverDialog kind={cover} done={covers.done} c={c} doc={doc} kinds={state.kinds} onClose={()=>setCover(null)} onDone={next=>{setCover(null);if(next.pain!==doc.pain||next.change!==doc.change||next.icon!==doc.icon)setDoc(d=>({...d,pain:next.pain,change:next.change,icon:next.icon}));}}/>}
-  {zoom&&<ImagePreview src={zoom} alt="截图" onClose={()=>setZoom('')}/>}</>;
+  {zoom&&<ImagePreview src={zoom} alt="截图" images={c.pics.map(p=>({src:p.src,alt:p.label}))} onClose={()=>setZoom('')}/>}</>;
 }
 
 /* ---------- 发布前：成果评审里 ---------- */
