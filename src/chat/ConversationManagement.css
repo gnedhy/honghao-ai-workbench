@@ -29,11 +29,12 @@
 .archive-detail > header p > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-tag { display: inline-flex; min-height: 20px; flex: none; align-items: center; gap: var(--space-1); padding: 0 var(--space-1_5); border-radius: var(--radius-sm); background: rgb(var(--c-surface-container-low)); }
 .archive-brief, .archive-brief > div { display: grid; gap: var(--space-2); }
-.archive-brief { padding: var(--space-5); overflow: auto; font: var(--type-body-sm); }
+.archive-brief { flex: 1; min-height: 0; align-content: start; padding: var(--space-5) var(--space-5) var(--space-2); overflow: auto; scrollbar-gutter: auto; font: var(--type-body-sm); }
 .archive-brief > div { padding: var(--space-4); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-low)); }
 .archive-brief p { margin: 0; color: rgb(var(--c-on-surface-variant)); }
 .archive-brief > span { padding: var(--space-2) var(--space-4); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); }
 .archive-detail > footer { display: grid; flex: none; padding: var(--space-3) var(--space-5); border-top: 1px solid rgb(var(--c-outline-variant)); }
+.archive-brief + footer { padding-top: 0; border-color: transparent; }
 .archive-messages { flex: 1; min-height: 0; padding: var(--space-4) var(--space-5); overflow: auto; overscroll-behavior: contain; }
 .archive-messages > .chat-turn, .archive-messages > .user-message { margin-top: 0; }
 .archive-messages > .chat-turn + * { margin-top: var(--space-4); }
