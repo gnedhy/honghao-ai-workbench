@@ -76,7 +76,7 @@ const replyTexts: [RegExp, [string | RegExp, string][]][] = [
     ['captionLayout: "dropdown",', 'captionLayout: "dropdown", locale: replyLocale,'],
     ['import { DayPicker, getDefaultClassNames } from "react-day-picker";', 'import { DayPicker, getDefaultClassNames } from "react-day-picker";\nimport { zhCN as replyLocale } from "react-day-picker/locale/zh-CN";'],
     ['resetLabel = "Reset", saveLabel = "Save Changes"', 'resetLabel = "还原", saveLabel = "保存修改"'], ['triggerAction("Save Changes"', 'triggerAction("保存修改"'],
-    ['"No data available"', '"暂无数据"'], ['"No data"', '"暂无数据"'], ['"Show less" : "Show more"', '"收起" : "展开"'], ['"All Photos"', '"全部图片"'],
+    ['`${items.length - visibleItems.length} more`', '`另外 ${items.length - visibleItems.length} 项`'], ['"No data available"', '"暂无数据"'], ['"No data"', '"暂无数据"'], ['"Show less" : "Show more"', '"收起" : "展开"'], ['"All Photos"', '"全部图片"'],
     ['"Copied to clipboard" : "Copy code"', '"已复制" : "复制代码"'], ['"Select an option"', '"请选择"'], ['"Invalid number"', '"请输入数字"'],
     [/(const numberTickFormatter = )[\s\S]*?(?=\nconst createAxisTickFormatter)/, '$1(value) => typeof value !== "number" ? String(value) : Math.abs(value) >= 1e8 ? Number((value / 1e8).toFixed(2)) + "亿" : Math.abs(value) >= 1e4 ? Number((value / 1e4).toFixed(2)) + "万" : String(Number(value.toFixed(2)));'],
     ['if (absValue < 1e5) return', 'if (absValue < 1e15) return'],

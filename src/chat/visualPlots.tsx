@@ -18,9 +18,9 @@ export function readDays(value:unknown):ReturnType<typeof readHeat> {
 export function Heat({data,unit}:{data:ReturnType<typeof readHeat>;unit?:string}) {
   const {columns,rows}=data,values=rows.flatMap(row=>row.values).filter(value=>value!==null),low=Math.min(...values),span=Math.max(...values)-low||1;
   if(!values.length||!columns.length)return null;
-  return <div className="rv-panel rv-heat"><div className="rv-heat__scroll"><table style={{'--rv-count':columns.length} as CSSProperties}><thead><tr><th/>{columns.map((name,index)=><th key={index} scope="col">{name}</th>)}</tr></thead>
-    <tbody>{rows.map((row,index)=><tr key={index}><th scope="row">{row.name}</th>{columns.map((_,at)=>{const value=row.values[at]??null;return <td key={at} data-empty={value===null||undefined} style={value===null?undefined:{'--rv-heat':(.07+(value-low)/span*.55).toFixed(3)} as CSSProperties}>{value===null?'':short(value)}</td>;})}</tr>)}</tbody></table></div>
-    <p className="rv-heat__key" aria-hidden="true">{format(low)}<i/>{format(low+(values.length>1?span:0))}{unit&&` ${unit}`}</p></div>;
+  return <div className="vz-panel vz-heat"><div className="vz-heat__scroll"><table style={{'--vz-count':columns.length} as CSSProperties}><thead><tr><th/>{columns.map((name,index)=><th key={index} scope="col">{name}</th>)}</tr></thead>
+    <tbody>{rows.map((row,index)=><tr key={index}><th scope="row">{row.name}</th>{columns.map((_,at)=>{const value=row.values[at]??null;return <td key={at} data-empty={value===null||undefined} style={value===null?undefined:{'--vz-heat':(.07+(value-low)/span*.55).toFixed(3)} as CSSProperties}>{value===null?'':short(value)}</td>;})}</tr>)}</tbody></table></div>
+    <p className="vz-heat__key" aria-hidden="true">{format(low)}<i/>{format(low+(values.length>1?span:0))}{unit&&` ${unit}`}</p></div>;
 }
 
 // 控制图：上下限、目标和中心画成横线，超出上下限的点标红
@@ -40,8 +40,8 @@ export function Control({data}:{data:ReturnType<typeof readControl>}) {
   const all=[...found,...marks.map(mark=>mark.value),...band.flatMap(item=>[item.top,item.bottom])],low=Math.min(...all),high=Math.max(...all);
   const ticks=scale(low>=0&&low/high<.4?0:low,high),floor=ticks[0],top=ticks[ticks.length-1],active=at!==null&&at<count?at:null;
   const left=Math.max(...ticks.map(tick=>wide(short(tick))))+10,right=Math.max(14,...marks.map(mark=>wide(`${mark.name} ${format(mark.value)}`)+10));
-  return <Fit height={PLOT} className="rv-control" label={[...marks.map(mark=>`${mark.name} ${format(mark.value)}`),...values.map((value,index)=>`${labels[index]??index+1} ${format(value)}${out.includes(index)?'（超限）':''}`)].join('；')}
-    legend={(out.length>0||band.length>1)&&<div className="rv-legend">{out.length>0&&<span data-kind="out"><i/>超出上下限 {out.length} 个</span>}{band.length>1&&<span data-kind="band"><i/>最低到最高</span>}</div>}>{width=>{
+  return <Fit height={PLOT} className="vz-control" label={[...marks.map(mark=>`${mark.name} ${format(mark.value)}`),...values.map((value,index)=>`${labels[index]??index+1} ${format(value)}${out.includes(index)?'（超限）':''}`)].join('；')}
+    legend={(out.length>0||band.length>1)&&<div className="vz-legend">{out.length>0&&<span data-kind="out"><i/>超出上下限 {out.length} 个</span>}{band.length>1&&<span data-kind="band"><i/>最低到最高</span>}</div>}>{width=>{
     const gap=(width-left-right)/(count-1),x=(index:number)=>left+index*gap,y=(value:number)=>HEAD+(top-value)/(top-floor||1)*(PLOT-HEAD-BASE);
     const every=Math.max(1,Math.ceil((Math.max(...labels.map(wide),0)+10)/gap));
     // 横线名称写在右侧，挨得太近时往下错开
@@ -49,17 +49,17 @@ export function Control({data}:{data:ReturnType<typeof readControl>}) {
     const runs:number[][]=[];values.forEach((value,index)=>{if(value===null)return;const run=runs[runs.length-1];if(run&&run[run.length-1]===index-1)run.push(index);else runs.push([index]);});
     const point=(event:PointerEvent<SVGSVGElement>)=>setAt(Math.min(count-1,Math.max(0,Math.round((event.clientX-event.currentTarget.getBoundingClientRect().left-left)/gap))));
     return <><svg width={width} height={PLOT} aria-hidden="true" onPointerMove={point} onPointerDown={point} onPointerLeave={()=>setAt(null)}>
-      {ticks.map(tick=><g key={tick}><line className="rv-grid" x1={left} x2={width-right} y1={y(tick)} y2={y(tick)}/><text x={left-8} y={y(tick)+4} textAnchor="end">{short(tick)}</text></g>)}
-      {band.length>1&&<polygon className="rv-band" points={[...band.map(item=>`${x(item.index)},${y(item.top)}`),...[...band].reverse().map(item=>`${x(item.index)},${y(item.bottom)}`)].join(' ')}/>}
-      {marks.map(mark=><line key={mark.name} className="rv-limit" data-kind={mark.kind} x1={left} x2={width-right} y1={y(mark.value)} y2={y(mark.value)}/>)}
+      {ticks.map(tick=><g key={tick}><line className="vz-grid" x1={left} x2={width-right} y1={y(tick)} y2={y(tick)}/><text x={left-8} y={y(tick)+4} textAnchor="end">{short(tick)}</text></g>)}
+      {band.length>1&&<polygon className="vz-band" points={[...band.map(item=>`${x(item.index)},${y(item.top)}`),...[...band].reverse().map(item=>`${x(item.index)},${y(item.bottom)}`)].join(' ')}/>}
+      {marks.map(mark=><line key={mark.name} className="vz-limit" data-kind={mark.kind} x1={left} x2={width-right} y1={y(mark.value)} y2={y(mark.value)}/>)}
       {names.map(mark=><text key={mark.name} x={width-right+8} y={mark.y+4}>{mark.name} {format(mark.value)}</text>)}
-      {active!==null&&<line className="rv-cursor" x1={x(active)} x2={x(active)} y1={HEAD} y2={PLOT-BASE}/>}
+      {active!==null&&<line className="vz-cursor" x1={x(active)} x2={x(active)} y1={HEAD} y2={PLOT-BASE}/>}
       {runs.map((run,index)=><polyline key={index} points={run.map(item=>`${x(item)},${y(values[item]!)}`).join(' ')}/>)}
       {values.map((value,index)=>value!==null&&(count<=40||out.includes(index)||index===active)&&<circle key={index} data-out={out.includes(index)||undefined} cx={x(index)} cy={y(value)} r={out.includes(index)||index===active?5:3.5}/>)}
       {/* 相邻的超限点只写一个数，免得叠在一起 */}
-      {out.filter((index,order)=>!order||(index-out[order-1])*gap>34).map(index=><text className="rv-strong" key={index} x={x(index)} y={data.lower!==null&&values[index]!<data.lower?y(values[index]!)+18:y(values[index]!)-9} textAnchor="middle">{format(values[index])}</text>)}
+      {out.filter((index,order)=>!order||(index-out[order-1])*gap>34).map(index=><text className="vz-strong" key={index} x={x(index)} y={data.lower!==null&&values[index]!<data.lower?y(values[index]!)+18:y(values[index]!)-9} textAnchor="middle">{format(values[index])}</text>)}
       {labels.map((label,index)=>index<count&&(count-1-index)%every===0&&<text key={index} x={x(index)} y={PLOT-4} textAnchor="middle">{label}</text>)}
-    </svg>{active!==null&&<div className="rv-tip" data-side={x(active)>width/2?'left':undefined} style={{left:x(active)}}><span>{labels[active]}</span><div><b>{format(values[active])}</b></div></div>}</>;
+    </svg>{active!==null&&<div className="vz-tip" data-side={x(active)>width/2?'left':undefined} style={{left:x(active)}}><span>{labels[active]}</span><div><b>{format(values[active])}</b></div></div>}</>;
   }}</Fit>;
 }
 
@@ -71,7 +71,7 @@ export const readFunnel=(items:unknown)=>{
 };
 export function Funnel({items,unit}:{items:unknown;unit?:string}) {
   const rows=readFunnel(items),max=Math.max(...rows.map(row=>row.value))||1,rates=rows.flatMap(row=>row.rate===null?[]:[row.rate]),worst=rates.length>1&&new Set(rates).size>1?Math.min(...rates):null;
-  return !rows.length?null:<div className="rv-panel rv-funnel">{rates.length>0&&<p>右侧为上一步转化率</p>}<ol>{rows.map((row,index)=><li key={index}><span>{row.name}</span><div><i style={{width:`${row.value/max*100}%`,opacity:1-index/rows.length*.55}}/></div><b>{format(row.value)}{unit&&<small>{unit}</small>}</b>
+  return !rows.length?null:<div className="vz-panel vz-funnel">{rates.length>0&&<p>右侧为上一步转化率</p>}<ol>{rows.map((row,index)=><li key={index}><span>{row.name}</span><div><i style={{width:`${row.value/max*100}%`,opacity:1-index/rows.length*.55}}/></div><b>{format(row.value)}{unit&&<small>{unit}</small>}</b>
     <em>{row.rate!==null&&<Chip tone={row.rate===worst?'warn':undefined}>{format(row.rate,1)}%</Chip>}</em></li>)}</ol></div>;
 }
 
@@ -91,18 +91,18 @@ export function Gantt({items,today}:{items:unknown;today:unknown}) {
   const first=step<DAY?Math.ceil(from/step)*step:Math.ceil(from/DAY)*DAY,ticks=Array.from({length:Math.max(0,Math.floor((to-first)/step)+1)},(_,index)=>first+index*step).filter(tick=>at(tick)<95);
   const now=readTime(today),line=now&&now.at+(now.day?DAY/2:0),shown=line!==null&&line>=from&&line<=to;
   const grid=<>{ticks.map(tick=><s key={tick} style={place(at(tick))}/>)}{shown&&<u style={place(at(line))}/>}</>;
-  return <div className="rv-panel rv-gantt">{(shown||rows.some(row=>row.to===null))&&<p>{[shown&&`虚线为${now!.day?'今天':'现在'}`,rows.some(row=>row.to===null)&&'菱形为时间点'].filter(Boolean).join(' · ')}</p>}
-    <div className="rv-gantt__axis" aria-hidden="true"><div>{ticks.map(tick=><span key={tick} data-first={at(tick)<4||undefined} style={place(at(tick))}>{step<DAY&&tick%DAY?clock(tick):date(tick)}</span>)}</div></div>
-    <ul>{rows.map((row,index)=><li key={index}><span>{row.name}<small>{row.period}</small></span><div>{grid}{row.to===null?<b style={place(at(row.from))}/>:<i data-tone={row.tone} data-part={row.progress!==null||undefined} style={{...place(at(row.from),at(row.to)),'--rv-done':`${clamp(row.progress??100)}%`} as CSSProperties}/>}</div>
+  return <div className="vz-panel vz-gantt">{(shown||rows.some(row=>row.to===null))&&<p>{[shown&&`虚线为${now!.day?'今天':'现在'}`,rows.some(row=>row.to===null)&&'菱形为时间点'].filter(Boolean).join(' · ')}</p>}
+    <div className="vz-gantt__axis" aria-hidden="true"><div>{ticks.map(tick=><span key={tick} data-first={at(tick)<4||undefined} style={place(at(tick))}>{step<DAY&&tick%DAY?clock(tick):date(tick)}</span>)}</div></div>
+    <ul>{rows.map((row,index)=><li key={index}><span>{row.name}<small>{row.period}</small></span><div>{grid}{row.to===null?<b style={place(at(row.from))}/>:<i data-tone={row.tone} data-part={row.progress!==null||undefined} style={{...place(at(row.from),at(row.to)),'--vz-done':`${clamp(row.progress??100)}%`} as CSSProperties}/>}</div>
       <em>{row.status?<Chip tone={row.tone}>{row.status}</Chip>:row.progress!==null?`${format(row.progress,0)}%`:row.span}</em></li>)}</ul></div>;
 }
 
 // 时间轴：行程、客户跟进记录
 export const readMoments=(items:unknown)=>records(items).map(item=>({time:text(item.time),title:text(item.title),detail:text(item.text),icon:text(item.icon),tone:known(item.tone),tags:array(item.tags).map(text).filter(Boolean)})).filter(item=>item.title);
-export const Tags=({items}:{items:string[]})=>!items.length?null:<div className="rv-tags">{items.map((tag,index)=><span key={index}>{tag}</span>)}</div>;
+export const Tags=({items}:{items:string[]})=>!items.length?null:<div className="vz-tags">{items.map((tag,index)=><span key={index}>{tag}</span>)}</div>;
 export function Moments({items,icon}:{items:unknown;icon:(name:string)=>ReactNode}) {
   const rows=readMoments(items);
-  return !rows.length?null:<ol className="rv-panel rv-moments">{rows.map((row,index)=><li key={index} data-tone={row.tone}><time>{row.time}</time><i data-icon={!!row.icon||undefined}>{row.icon?icon(row.icon):row.tone==='bad'||row.tone==='warn'?<TriangleAlert size={14} strokeWidth={1.75}/>:null}</i><div><b>{row.title}</b>{row.detail&&<p>{row.detail}</p>}<Tags items={row.tags}/></div></li>)}</ol>;
+  return !rows.length?null:<ol className="vz-panel vz-moments">{rows.map((row,index)=><li key={index} data-tone={row.tone}><time>{row.time}</time><i data-icon={!!row.icon||undefined}>{row.icon?icon(row.icon):row.tone==='bad'||row.tone==='warn'?<TriangleAlert size={14} strokeWidth={1.75}/>:null}</i><div><b>{row.title}</b>{row.detail&&<p>{row.detail}</p>}<Tags items={row.tags}/></div></li>)}</ol>;
 }
 
 // 前后对比：空心点是之前，实心点是之后
@@ -111,7 +111,7 @@ export function Shift({items,names,unit,rise}:{items:unknown;names:[string,strin
   const rows=readShift(items),values=rows.flatMap(row=>[row.before,row.after]);
   if(!rows.length)return null;
   const ticks=scale(Math.min(0,...values),Math.max(0,...values)),low=ticks[0],span=ticks[ticks.length-1]-low||1,at=(value:number)=>(value-low)/span*100;
-  return <div className="rv-panel rv-shift"><div className="rv-legend"><span data-kind="before"><i/>{names[0]}</span><span><i/>{names[1]}</span></div><ul>{rows.map((row,index)=>{
+  return <div className="vz-panel vz-shift"><div className="vz-legend"><span data-kind="before"><i/>{names[0]}</span><span><i/>{names[1]}</span></div><ul>{rows.map((row,index)=>{
     const gap=Number((row.after-row.before).toPrecision(12)),tone:Tone=gap&&(rise==='good'||rise==='bad')?((gap>0)===(rise==='good')?'good':'bad'):undefined;
     return <li key={index}><span>{row.name}</span><div><i style={place(at(Math.min(row.before,row.after)),at(Math.max(row.before,row.after)))}/><u data-kind="before" style={place(at(row.before))}/><u style={place(at(row.after))}/></div><b><small>{format(row.before)} → </small>{format(row.after)}{unit&&<small>{unit}</small>}</b><em><Chip tone={tone}>{gap===0?'持平':`${gap>0?'+':'−'}${format(Math.abs(gap))}`}</Chip></em></li>;})}</ul></div>;
 }
@@ -123,6 +123,6 @@ export const readCauses=(items:unknown)=>{
 };
 export function Causes({items,unit}:{items:unknown;unit?:string}) {
   const rows=readCauses(items),max=Math.max(...rows.map(row=>row.value))||1;
-  return !rows.length?null:<div className="rv-panel rv-causes"><p>右侧为累计占比</p><ul className="rv-rank">{rows.map((row,index)=><li key={index}><div className="rv-rank__head"><span>{row.name}</span><b>{format(row.value)}{unit&&<small>{unit}</small>}</b><em>{format(row.total,1)}%</em></div><Track value={row.value/max*100}/></li>)}</ul></div>;
+  return !rows.length?null:<div className="vz-panel vz-causes"><p>右侧为累计占比</p><ul className="vz-rank">{rows.map((row,index)=><li key={index}><div className="vz-rank__head"><span>{row.name}</span><b>{format(row.value)}{unit&&<small>{unit}</small>}</b><em>{format(row.total,1)}%</em></div><Track value={row.value/max*100}/></li>)}</ul></div>;
 }
 export const readStep=(value:unknown)=>{const more=records([value])[0]??{};return {time:text(more.time),tags:array(more.tags).map(text).filter(Boolean)};};
