@@ -2,14 +2,35 @@
   "schema": 1,
   "kind": "business",
   "summary": "查询个人年度业绩时，保留 CRM 的部门归属和编外人员记录，避免按企微通讯录重新分组。查询部门含下级业绩时会引导使用期间业绩工具。",
-  "modules": ["chat"],
-  "files": ["api/mcp_business.py","tests/test_directory.py"],
-  "consumers": ["api/business_tools.py"],
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/business_tools.py"
+  ],
   "permissions": "沿用原有 CRM 访问授权及上游权限，不增加工具。个人年度视图拒绝企微部门和职位参数。",
   "data": "仅调整只读查询，保留 CRM 原始部门筛选，不写回名单或单据。",
   "lifecycle": "收到查询后检查筛选类型，直接交付 CRM 年度个人业绩，不按企微名单二次统计。",
   "exits": "不兼容的筛选明确拒绝并提示期间业绩查询。",
   "compatibility": "其他视图和通讯录查询保留原行为，年度视图不再用企微部门替换 CRM 部门。",
   "recovery": "回退本提交并按原流程发布，无数据库迁移。",
-  "verification": {"api": ["tests/test_directory.py::test_performance_keeps_crm_department","tests/test_directory.py::test_customer_view_still_uses_directory"],"node":[],"browser":[]}
+  "verification": {
+    "api": [
+      "tests/test_directory.py::test_performance_keeps_crm_department",
+      "tests/test_directory.py::test_customer_view_still_uses_directory",
+      "tests/test_directory.py::test_performance_large_response_has_cursor_without_reclassification",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
 }

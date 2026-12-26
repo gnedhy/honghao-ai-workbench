@@ -327,12 +327,14 @@ try {
     // 管理员是示例部的中层，编辑示例是一线：一线只看得到自己的，能提交验收，不能通过、退回、跳过验收，也不能指派。
     const url='/api/workbenches/workmanagement/state';
     const name=await page.evaluate(async()=>(await (await fetch('/api/me')).json()).display_name);
-    const guest=await newContext({viewport:{width:1600,height:1000}}),editor=await guest.newPage();
+    // 节点日期按北京时间生成。让编辑会话和日历选日使用同一时区，避免 UTC 跨日误判。
+    const guest=await newContext({timezoneId:'Asia/Shanghai',viewport:{width:1600,height:1000}}),editor=await guest.newPage();
     await signIn(editor,'wm-editor');await openTeamWork(editor);
     assert.equal(await editor.locator('.wm-card').count(),0,'一线看不到别人的任务');
     await editor.getByRole('button',{name:'新建任务'}).first().click();const detail=editor.getByRole('dialog');
     assert.equal(await detail.locator('summary[aria-label="负责人"]').count(),0,'一线新建的就是自己的');
-    await detail.getByLabel('任务名称').fill('待审示例');await detail.locator('summary[aria-label="起止日期"]').click();if(new Date(Date.now()+3*864e5).getMonth()!==new Date().getMonth())await detail.getByRole('button',{name:'下个月'}).click();await detail.locator('[data-day="'+new Date(Date.now()+3*864e5).toLocaleDateString('en-CA')+'"]:visible').click();await editor.keyboard.press('Escape');
+    await detail.getByLabel('任务名称').fill('待审示例');await detail.locator('summary[aria-label="起止日期"]').click();const dueDay=await editor.evaluate(()=>{const now=new Date(),due=new Date(now);due.setDate(now.getDate()+3);return {next:due.getMonth()!==now.getMonth(),date:due.toLocaleDateString('en-CA')};});
+    if(dueDay.next)await detail.getByRole('button',{name:'下个月'}).click();await detail.locator('[data-day="'+dueDay.date+'"]:visible').click();await editor.keyboard.press('Escape');
     await detail.getByLabel('关键节点').fill('出初稿');await detail.getByLabel('关键节点').press('Enter');await detail.getByRole('button',{name:'创建任务',exact:true}).click();await detail.waitFor({state:'hidden'});
     const column=stage=>editor.locator('[data-stage="'+stage+'"]'),card=editor.locator('.wm-board .wm-card').filter({hasText:'待审示例'});
     await card.waitFor();let writes=0;editor.on('request',request=>{if(request.method()==='PUT')writes+=1;});
