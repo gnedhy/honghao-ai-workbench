@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "修复「全屏预览」放大缩小的过渡在正式版里不生效：打包会把 220ms 写成 .22s，改用已有的 exitTransitionDuration 换算时长。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/Drawer.tsx"
+  ],
+  "consumers": [
+    "src/chat/PlanCard.tsx",
+    "src/chat/Skills.tsx",
+    "src/chat/WorkspaceFiles.tsx",
+    "src/workbenches/airesultsDeck.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不变。",
+  "lifecycle": "先放大铺满页面，过渡结束后再请求系统全屏，顺序不变。",
+  "exits": "不变：退出全屏和关闭照旧。",
+  "compatibility": "关了界面动画或用键盘操作时仍直接切换。",
+  "recovery": "退回上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
