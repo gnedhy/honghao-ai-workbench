@@ -670,10 +670,10 @@ function LookPicture({ look: [base, side, strong, soft, line] }: { look: string[
 }
 
 function AppearanceSetting() {
-  const mode = useColorMode();
+  const mode = useColorMode(), motion = useMotion();
   const light = <LookPicture look={LOOKS.light}/>, dark = <LookPicture look={LOOKS.dark}/>;
   return <div className="ui-look"><header><strong id="ui-look-title">外观</strong>
-      <SegmentedControl label="动效" value={useMotion()} options={MOTIONS} onChange={setMotion} renderOption={option => { const [name, Icon] = option === "less" ? ["动效：减弱", Minus] as const : ["动效：标准", Waves] as const; return <span title={name}><Icon size={16} strokeWidth={1.75} aria-hidden="true"/><span className="sr-only">{name}</span></span>; }}/></header>
+      <SegmentedControl label="动效" value={motion} options={MOTIONS} onChange={option => setMotion(option === motion ? (motion === "less" ? "standard" : "less") : option)} renderOption={option => { const [name, Icon] = option === "less" ? ["动效：减弱", Minus] as const : ["动效：标准", Waves] as const; return <span title={name}><Icon size={16} strokeWidth={1.75} aria-hidden="true"/><span className="sr-only">{name}</span></span>; }}/></header>
     <div role="group" aria-labelledby="ui-look-title">{COLOR_MODES.map(({ id, label }) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => setColorMode(id)}>
       <svg viewBox="0 0 224 112" aria-hidden="true">{id !== "dark" && light}{id === "dark" ? dark : id === "system" && <g style={{ clipPath: "inset(0 0 0 50%)" }}>{dark}</g>}</svg>{label}</button>)}</div>
   </div>;
