@@ -1,7 +1,7 @@
 // 团队工作的「每周总结」：左边是 AI 按任务写的周报，能改、复制、定稿；右边是这一周到期的任务和往期周报。
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type KeyboardEvent,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {ArrowUp,CalendarDays,ChevronLeft,ChevronRight,Clock,Copy,FileText,ListTodo,Pencil,Square,Trash2} from 'lucide-react';
+import {ArrowUp,ChevronLeft,ChevronRight,Clock,Copy,FileText,Pencil,Square,Trash2} from 'lucide-react';
 import {editWorkManagementSentence,fetchWorkManagementReport,finalizeWorkManagementReport,saveWorkManagementSchedule,stopWorkManagementReport,writeWorkManagementReport,type WorkManagementReportState,type WorkManagementSchedule,type WorkManagementSentence} from '../api';
 import {DiscardChangesDialog} from '../components/Interaction';
 import {Switch} from '../components/Switch';
@@ -12,6 +12,7 @@ import {copyText} from '../copyText';
 import type {CurrentUser} from '../types';
 import {addDays,beijingDay,mondayOf,shortDate,weekdayOf} from './workManagementProgress';
 import {OwnerAvatar,ownedByMe,type Work} from './workManagementShared';
+import {EmptyRows,ReportEmpty} from './WorkManagementEmpty';
 
 const SECTIONS=[['progress','本周进展'],['issues','遇到的问题'],['plan','下周规划']] as const;
 const weekName=(week:string)=>shortDate(week)+' 至 '+shortDate(addDays(week,4));
@@ -162,8 +163,8 @@ export function WorkManagementWeekly({rows,currentName,currentUser,loaded,error,
  else if(!at)body=<EmptyState icon={FileText} title="你还没有所属部门，暂时没有每周总结"/>;
  else if(!written)body=running?<div className="wmr-writing"><Writing since={job!.started_at} text="正在写周报"/><p>可以先离开，写好后回来看。</p>{canEdit&&<button type="button" className="secondary-button" onClick={stop}>停止</button>}</div>
   :job?.state==='failed'?<PageState error className="wm-state" onRetry={canEdit?()=>void write().then(message=>message&&toast(message,{tone:'error'})):undefined}><p>周报没写成：{job.error}</p></PageState>
-  :!material?<EmptyState icon={ListTodo} title={unitName+(week===thisWeek?'本':'这一')+'周没有'+(parts.length?'自己的任务':'任务，写不出周报')}>{!parts.length&&<button type="button" className="secondary-button" onClick={onArrange}>去工作安排</button>}</EmptyState>
-  :<EmptyState icon={FileText} title={unitName+(week===thisWeek?'本周的周报还没写':'这一周的周报还没写')}>{canEdit&&<button type="button" className="secondary-button" disabled={sending} onClick={()=>void write().then(message=>message&&toast(message,{tone:'error'}))}><span className="workbench-ai-orb" aria-hidden="true"/>让 AI 写{week===thisWeek?'本周':'这周'}周报</button>}{nextAt&&week===thisWeek&&beijingDay(nextAt)<=addDays(week,6)&&<p className="wmr-next">{nextTime(nextAt)} 自动写{canEdit&&'，也可以现在写'}</p>}</EmptyState>;
+  :!material?<ReportEmpty title={unitName+'周报'} say={(week===thisWeek?'本周':'这一周')+(parts.length?'没有自己的任务':'还没有任务')} sections={parts.length?[]:SECTIONS.map(item=>item[1])}>{!parts.length&&<button type="button" className="secondary-button" onClick={onArrange}>去工作安排</button>}</ReportEmpty>
+  :<ReportEmpty title={unitName+'周报'} say={week===thisWeek?'本周的周报还没写':'这一周的周报还没写'} sections={SECTIONS.map(item=>item[1])}>{canEdit&&<button type="button" className="secondary-button" disabled={sending} onClick={()=>void write().then(message=>message&&toast(message,{tone:'error'}))}><span className="workbench-ai-orb" aria-hidden="true"/>让 AI 写{week===thisWeek?'本周':'这周'}周报</button>}{nextAt&&week===thisWeek&&beijingDay(nextAt)<=addDays(week,6)&&<p className="wmr-next">{nextTime(nextAt)} 自动写{canEdit&&'，也可以现在写'}</p>}</ReportEmpty>;
  else body=<div className={'wmr-paper'+(whole?' is-writing':'')}>
    <h2>{unitName}周报</h2>
    <p className="wmr-sub">{final?report!.finalized_name+' 定稿，'+moment(report!.finalized_at!):'AI 按本周的任务写好，'+moment(report!.generated_at!)}{!final&&!whole&&week===thisWeek&&nextAt&&' · 下次 '+nextTime(nextAt)+' 自动写'}
@@ -198,7 +199,7 @@ export function WorkManagementWeekly({rows,currentName,currentUser,loaded,error,
       {due.length||extra.length?<div className="wmr-tasks">
        {extra.length>0&&<section><h3>这一句还用到</h3>{extra.map(item=>{const task=byId.get(item.id);return task?taskRow(task):<div key={item.id} data-task={item.id} className={'wmr-task is-linked'+(item.gone?' is-gone':'')}><i className={item.stage==='已完成'?'is-done':undefined} aria-hidden="true"/><span className="wmr-task-name" title={item.title}>{item.title}</span><small>{item.gone?'已删除':item.stage}</small></div>;})}</section>}
        {days.map(date=><section key={date}><h3><b>{weekday(weekdayOf(date))}</b> {shortDate(date)}</h3>{due.filter(task=>task.due===date).map(taskRow)}</section>)}
-      </div>:<EmptyState compact icon={CalendarDays} title={(week===thisWeek?'本':'这一')+'周没有到期的任务'}/>}</>}
+      </div>:<><p className="wme-say">{(week===thisWeek?'本':'这一')+'周没有到期的任务'}</p><EmptyRows widths={[52,42]}/></>}</>}
    </DashboardPanel>
    <DashboardPanel className="wmr-panel wmr-past" aria-labelledby="wmr-past">
     <h2 id="wmr-past">往期周报</h2>

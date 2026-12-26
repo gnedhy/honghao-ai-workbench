@@ -32,6 +32,8 @@ function Root() {
     const focusPressed = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>("button:not(:disabled),summary") : null;
       if (!target || event.button !== 0 || target.closest("[inert]")) return;
+      // 可拖卡片的正文按钮要保留默认行为，拦了就拖不起来。
+      if (target.matches('[draggable="true"] > button')) return;
       event.preventDefault();
       if (target !== document.activeElement) target.focus({ preventScroll: true });
     };

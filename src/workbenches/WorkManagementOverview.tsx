@@ -7,15 +7,16 @@ import type {CurrentUser} from '../types';
 import {shortDate,teamProgress,weekdayOf,type Project,type ProjectRing} from './workManagementProgress';
 import {OwnerAvatar,ownedByMe,StageMark,type Work} from './workManagementShared';
 import {TODO_ICONS,TodoNote} from './workManagementTodo';
+import {OverviewEmpty} from './WorkManagementEmpty';
 import {LatePattern,TeamTrendChart} from './WorkManagementTrend';
 
 type Props={rows:Work[];projects:Project[];currentName:string;currentUser?:CurrentUser;loaded:boolean;error:string;onRetry:()=>void;
- onOpenTask:(task:Work)=>void;onCreate:()=>void;onArrange:()=>void;onCalendar:(date:string)=>void;onProjects:(projectId?:string)=>void};
-export function WorkManagementOverview({rows,projects,currentName,currentUser,loaded,error,onRetry,onOpenTask,onCreate,onArrange,onCalendar,onProjects}:Props) {
+ onOpenTask:(task:Work)=>void;onArrange:()=>void;onCalendar:(date:string)=>void;onProjects:(projectId?:string)=>void};
+export function WorkManagementOverview({rows,projects,currentName,currentUser,loaded,error,onRetry,onOpenTask,onArrange,onCalendar,onProjects}:Props) {
  const data=useMemo(()=>teamProgress(rows,projects),[rows,projects]);
  const [picked,setPicked]=useState('');
  if(!loaded)return error?<PageState error className="wm-state" onRetry={onRetry}><p>{error}</p></PageState>:<WorkbenchLoading local title="正在读取团队工作"/>;
- if(!rows.length)return <EmptyState icon={ListTodo} title="还没有任务"><button type="button" className="secondary-button" onClick={onCreate}>新建任务</button></EmptyState>;
+ if(!rows.length)return <OverviewEmpty/>;
  const {trend,todo,rings,nextWeek}=data;
  const avatar=(task:Work)=>!ownedByMe(task,currentName,currentUser)&&<OwnerAvatar work={task} currentName={currentName} currentUser={currentUser}/>;
  const day=nextWeek.days.find(item=>item.date===picked)??nextWeek.days.find(item=>item.tasks.length>0);
