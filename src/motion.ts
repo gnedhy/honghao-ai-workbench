@@ -30,7 +30,10 @@ function tune(rules:CSSRuleList){
 }
 const tuneSheet=(sheet:CSSStyleSheet|null)=>{try{if(sheet)tune(sheet.cssRules);}catch{/* 读不到的外部样式不处理 */}};
 function apply(){
+  const playing=new Set(document.getAnimations());
   for(const sheet of document.styleSheets)tuneSheet(sheet);
+  // 换规则会让已经打开的弹窗和页面重播入场动画，看着像闪了一下：新冒出来的直接到结束状态，一直循环的不动
+  for(const animation of document.getAnimations())if(!playing.has(animation)&&animation.effect?.getComputedTiming().endTime!==Infinity)animation.finish();
   listeners.forEach(listener=>listener());
 }
 export function setMotion(value:Motion){
