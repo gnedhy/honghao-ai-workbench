@@ -1306,7 +1306,7 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
     wb_resolve_count = sum(1 for it in ext_items if it["b"]["resource"] in ("resolve_product", "resolve_item", "crm_resolve_product"))
     # CACHE05 people 代理 + 部门视图 query_view 统计
     c05_wb = {}
-    for ttl in (300, 600):
+    for ttl in (60, 300, 600, 1800):
         d = run_single(LayerSpec("CACHE05", lambda it: it["b"]["resource"] == "people",
                                  lambda it, g: ("C05", it["subj"], it["b"]["params_digest"], g),
                                  float(ttl), sync_model["crm_org_gen_all"], True))
@@ -1434,6 +1434,12 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
         "CACHE03_standalone": c03,
         "CACHE01_workbench_tools_resource": c01_wb,
         "CACHE05_workbench_people_proxy": c05_wb,
+        "process_local_restart_clear_note": (
+            f"进程内缓存回放按 journal 可见重启记录清空：窗口内 CRM 清空事件 "
+            f"{sum(1 for t in restarts['crm'] if w_start <= t < w_end)} 次、MES "
+            f"{sum(1 for t in restarts['mes'] if w_start <= t < w_end)} 次；journal 自 2026-12-24 上午起可见，"
+            f"12-20～12-23 若有未留存的重启则进程内缓存清空次数被低估、process_local 命中率方向偏高估。"
+        ),
         "CACHE06_workbench_exact_proxy": c06_wb,
         "cache03_no_trace_id_bias_analysis": trace_bias,
         "tiers_S0_S1_S2_workbench": tiers,
