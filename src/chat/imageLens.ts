@@ -4,7 +4,8 @@ import {lessMotion} from '../motion';
 export function createLens(onZoom:(on:boolean)=>void){
  const now={k:1,x:0,y:0},to={k:1,x:0,y:0};let root:HTMLElement|null=null,img:HTMLImageElement|null=null,raf=0,last=0,on=false,sliding=false,max=6;
  const $=<T extends Element>(selector:string)=>root!.querySelector<T>(selector)!;
- const place=(done:boolean)=>{if(img)img.style.transform=done&&now.k===1?'':`translate(${now.x}px,${now.y}px) scale(${now.k})`;};
+ // 动的时候交给显卡缩放，停下来再按最终大小画清楚
+ const place=(done:boolean)=>{if(!img)return;img.style.willChange=done?'':'transform';img.style.transform=done&&now.k===1?'':`translate(${now.x}px,${now.y}px) scale(${now.k})`;};
  const drop=()=>{cancelAnimationFrame(raf);raf=0;Object.assign(now,{k:1,x:0,y:0});Object.assign(to,now);place(true);img=null;};
  // 图边最多拖回没放大时的边框处
  const hold=()=>{const w=img!.offsetWidth*(to.k-1)/2,h=img!.offsetHeight*(to.k-1)/2;to.x=Math.max(-w,Math.min(w,to.x));to.y=Math.max(-h,Math.min(h,to.y));};

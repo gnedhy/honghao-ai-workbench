@@ -1,4 +1,4 @@
-import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import {Minus,Plus,RotateCcw,X} from 'lucide-react';
 import {ImageStrip} from '../components/ImageStrip';
 import {useExitTransition} from '../components/Interaction';
@@ -25,6 +25,14 @@ export default function ImagePreview({src:first,alt:firstAlt,images=[],onMove,on
   const dialog=useRef<HTMLDialogElement>(null),stage=useRef<HTMLDivElement>(null);
   const fingers=useRef(new Map<number,{x:number;y:number}>()),press=useRef({x:0,y:0,blank:false,moved:false});
   const {closing,close}=useExitTransition(()=>{dialog.current?.close();onClose();});
+  // 先放完打开的动画，再由近到远一张张解码其他原图；一起解码会让开头卡住
+  const [start]=useState(at),[ready,setReady]=useState(()=>new Set([at]));
+  useEffect(()=>{
+    let live=true;const queue=group.map((_,n)=>n).filter(n=>n!==start).sort((a,b)=>Math.abs(a-start)-Math.abs(b-start));
+    const next=()=>{const n=queue.shift();if(!live||n===undefined)return;const image=new Image();image.referrerPolicy='no-referrer';image.src=group[n].src;
+      void image.decode().catch(()=>{}).then(()=>{if(live){setReady(old=>new Set(old).add(n));setTimeout(next,30);}});};
+    const timer=setTimeout(next,260);return()=>{live=false;clearTimeout(timer);};
+  },[group,start]);
   const many=group.length>1,flow=many&&box.w>=768;
   const show=(next:number)=>{if(next===at||closing||!group[next])return;lens.drop();setAt(next);onMove?.(group[next].src);};
   useLayoutEffect(()=>{
@@ -73,17 +81,17 @@ export default function ImagePreview({src:first,alt:firstAlt,images=[],onMove,on
     <button className="icon-button reply-image-preview__close" type="button" aria-label="关闭图片预览" title="关闭" disabled={closing} onClick={close}><X size={20} strokeWidth={1.75} aria-hidden="true"/></button>
     {many&&<span data-solid className="reply-image-preview__count" aria-live="polite">{at+1} / {group.length}</span>}
     <div ref={stage} inert={closing} role="region" aria-label="图片，滚轮缩放，放大后可拖动查看" tabIndex={0}>
-      {box.w>0&&group.map((item,n)=>{const d=n-at;if(Math.abs(d)>(flow?SIDE+1:1))return null;
+      {box.w>0&&group.map((item,n)=>{const d=n-at;if(Math.abs(d)>(flow?SIDE+1:1)||d&&!ready.has(n))return null;
         const {w,h,transform,opacity}=place(d,box,cur,fit(n),flow,zoomed);
         return <button key={n} type="button" className="reply-image-preview__card" data-on={!d||undefined} tabIndex={d?-1:0} aria-hidden={d&&!flow?true:undefined} aria-label={d?`看${item.alt}`:`放大${item.alt}`}
           style={{width:w,height:h,margin:`${-h/2}px 0 0 ${-w/2}px`,transform,opacity:sizes[n]===undefined?0:opacity,zIndex:SIDE+2-Math.abs(d),pointerEvents:opacity?undefined:'none'}}
           onClick={event=>{if(press.current.moved&&event.detail||zoomed)return;if(d)show(n);else if(event.detail)lens.aim(2.2,event.clientX,event.clientY);else lens.aim(2.2);}}>
           {sizes[n]===null?<p role="status">{many?'这张图片加载失败，可以看其他图片。':'图片加载失败，请关闭后重试。'}</p>
-            :<img src={item.src} alt={item.alt} draggable={false} referrerPolicy="no-referrer" onError={()=>setSizes(old=>({...old,[n]:null}))} onLoad={event=>{const {naturalWidth,naturalHeight}=event.currentTarget;setSizes(old=>({...old,[n]:{w:naturalWidth||1200,h:naturalHeight||900}}));}}/>}
+            :<img src={item.src} alt={item.alt} draggable={false} decoding="async" referrerPolicy="no-referrer" onError={()=>setSizes(old=>({...old,[n]:null}))} onLoad={event=>{const {naturalWidth,naturalHeight}=event.currentTarget;setSizes(old=>({...old,[n]:{w:naturalWidth||1200,h:naturalHeight||900}}));}}/>}
         </button>;})}
     </div>
     <div data-solid className="reply-image-preview__bar" hidden={!many&&!zoomed} style={{width:`min(${zoomed?384:Math.min(group.length*80+88,728)}px, 100% - 16px)`,height:zoomed?56:70}}>
-      {many&&<div inert={zoomed||closing}><ImageStrip images={group.map(item=>({src:item.src,label:item.alt}))} at={at} onPick={show} onStep={step=>show(at+step)}/></div>}
+      {many&&<div inert={zoomed||closing}><ImageStrip images={group.map((item,n)=>({src:ready.has(n)?item.src:undefined,label:item.alt}))} at={at} onPick={show} onStep={step=>show(at+step)}/></div>}
       <div data-zoom inert={!zoomed||closing} role="toolbar" aria-label="图片缩放">
         <button type="button" className="icon-button" aria-label="缩小" title="缩小" onClick={()=>lens.by(1/1.3)}><Minus size={18} strokeWidth={1.75} aria-hidden="true"/></button>
         <input className="ui-font-range" type="range" min={0} max={100} step="any" defaultValue={0} aria-label="图片缩放比例" onChange={event=>lens.slide(Number(event.target.value))} onPointerUp={lens.slid} onKeyUp={lens.slid} onBlur={lens.slid}/>

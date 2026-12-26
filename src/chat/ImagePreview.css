@@ -1,12 +1,13 @@
 dialog.reply-image-preview[open]{inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;overflow:hidden;touch-action:none;user-select:none;background:transparent;transition:opacity var(--motion-enter) var(--ease-out)}
-.reply-image-preview::backdrop{background:var(--scrim-photo,rgb(var(--c-on-surface) / .32));backdrop-filter:blur(10px);transition:opacity var(--motion-enter) var(--ease-out)}
+.reply-image-preview::backdrop{background:linear-gradient(var(--scrim-photo,rgb(var(--c-on-surface) / .32)) 0 0),rgb(var(--c-surface) / .94);transition:opacity var(--motion-enter) var(--ease-out)}
 .reply-image-preview>[role=region]{position:absolute;inset:calc(2 * var(--space-7)) 0 calc(94px + var(--safe-bottom));perspective:1600px;outline:0;transition:scale var(--motion-enter) var(--ease-out)}
 .reply-image-preview[data-zoomed]>[role=region]{cursor:grab}
 .reply-image-preview__card{position:absolute;top:50%;left:50%;padding:0;border:0;background:none;cursor:pointer;transition:.6s var(--ease-press-release);transition-property:width,height,margin,transform,opacity}
 .reply-image-preview__card[data-on]{cursor:zoom-in}
 .reply-image-preview[data-zoomed] .reply-image-preview__card{cursor:inherit}
-.reply-image-preview__card img{display:block;width:100%;height:100%;border-radius:var(--radius-sm);object-fit:cover;object-position:top;filter:brightness(.66);transition:filter .6s}
-.reply-image-preview__card[data-on] img{filter:none}
+.reply-image-preview__card img{display:block;width:100%;height:100%;border-radius:var(--radius-sm);object-fit:cover;object-position:top}
+.reply-image-preview__card:after{content:'';position:absolute;inset:0;border-radius:var(--radius-sm);background:rgb(var(--c-brand-ink-bottom));opacity:.34;transition:opacity .6s;pointer-events:none}
+.reply-image-preview__card[data-on]:after{opacity:0}
 .reply-image-preview .reply-image-preview__close{position:absolute;z-index:1;top:var(--space-3);right:var(--space-4);width:var(--control-lg);height:var(--control-lg);border-radius:var(--radius-full)}
 .reply-image-preview .reply-image-preview__close:not(:disabled){background:rgb(var(--c-surface-container-lowest));color:rgb(var(--c-on-surface));box-shadow:var(--shadow-overlay)}
 .dark .reply-image-preview .reply-image-preview__close:not(:disabled){background:rgb(var(--c-on-surface));color:rgb(var(--c-surface))}
