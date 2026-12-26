@@ -360,7 +360,9 @@ def test_query_performance_is_whitelisted_and_returned_as_is(monkeypatch):
     monkeypatch.setattr(mcp.business_summary, 'COUNT_FROM', 20)
     result = read('crm', 'query_performance', date_from='2026-12-01', date_to='2026-12-22')
     assert [name for name, _ in calls] == ['query_performance']
-    assert 'query_performance' in mcp.NATIVE['crm'] and mcp.AS_IS == ('query_performance',)
+    assert 'query_performance' in mcp.NATIVE['crm']
+    assert set(mcp.AS_IS) == {'query_performance', 'resolve_product', 'ask_metric', 'read_topic'}, \
+        '自带权威口径的工具全部原样返回，不重算统计'
     assert 'statistics' not in result and 'department' not in result, '自带权威统计的工具原样返回，不按通讯录重算'
     assert result['data']['data'] == rows
 

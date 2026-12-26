@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
@@ -20,8 +21,10 @@ from api.modules import effective_module_mode
 
 # Explicit allowlist. The upstream service credential can also access administrative tools,
 # so this allowlist is the first gate; the MCP server enforces its own permission layer beneath it.
-# 可配置化：HONGHAO_MCP_NATIVE_TOOLS 指向 JSON 文件（{"crm": ["..."], "mes": ["..."]}）覆盖默认名单，
-# 文件缺失/解析失败时回落默认名单并告警；未在文件中给出的来源沿用默认。MCP 新增工具不再需要改代码重发布。
+# 可配置化：HONGHAO_MCP_NATIVE_TOOLS 指向 JSON 文件（{"crm": ["..."], "mes": ["..."]}）覆盖默认名单。
+# 权限收紧原则（fail-closed）：未配置沿用内置默认；一旦显式配置，配置就是唯一事实——
+# 文件缺失、损坏或校验不通过时返回空名单（拒绝对应来源的查询）并记 ERROR，
+# 绝不回落默认名单，配置异常不能导致权限自动扩大。服务照常启动，其他功能不受影响。
 NATIVE_DEFAULT = {
     'crm': ('get_account_profile', 'get_customer_orders', 'list_scenes', 'ask_scene',
             'list_views', 'describe_view', 'query_view', 'query_performance',
@@ -31,27 +34,53 @@ NATIVE_DEFAULT = {
             'get_warehouse_efficiency', 'get_check_wait_time', 'get_item_catalog',
             'list_views', 'describe_view', 'query_view'),
 }
+# 禁止经配置放行的高风险工具：可执行任意 SQL / 自由聚合，超出“固定业务口径只读”的边界，
+# 只允许保留在 MCP 服务端自身的权限层后面（带 crm_/mes_ 前缀后同此禁止）。
+DENIED_TOOLS = frozenset({'query_table', 'aggregate_query', 'query_sql'})
+_TOOL_NAME = re.compile(r'[a-z][a-z0-9_]*\Z')
+
+
+def _closed_allowlist() -> dict:
+    """fail-closed：全部来源返回空名单，只保留 tools 目录查询本身。"""
+    return {scope: () for scope in NATIVE_DEFAULT}
 
 
 def _load_native_tools() -> dict:
     path = os.environ.get('HONGHAO_MCP_NATIVE_TOOLS', '').strip()
     if not path:
-        return NATIVE_DEFAULT
+        return dict(NATIVE_DEFAULT)
     try:
         with open(path, encoding='utf-8') as fh:
             data = json.load(fh)
-        if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):
-            raise ValueError('expected {"crm": [...], "mes": [...]}')
-        merged = {scope: tuple(str(t) for t in tools) for scope, tools in data.items()}
-        for scope, tools in NATIVE_DEFAULT.items():
-            merged.setdefault(scope, tools)
-        logging.warning('MCP native allowlist overridden by %s (crm=%d mes=%d tools)',
-                        path, len(merged.get('crm', ())), len(merged.get('mes', ())))
+        if not isinstance(data, dict):
+            raise ValueError('顶层应为 JSON 对象 {"crm": [...], "mes": [...]}')
+        if unknown := (data.keys() - NATIVE_DEFAULT.keys()):
+            raise ValueError(f'未知来源 {sorted(unknown)}，只支持 {sorted(NATIVE_DEFAULT)}')
+        merged = {}
+        for scope, tools in data.items():
+            if not isinstance(tools, list):
+                raise ValueError(f'{scope} 应为工具名字符串数组，得到 {type(tools).__name__}')
+            for name in tools:
+                if not isinstance(name, str) or not _TOOL_NAME.fullmatch(name):
+                    raise ValueError(f'{scope} 里的工具名 {name!r} 非法（应为小写字母开头的 [a-z0-9_]）')
+                if name in DENIED_TOOLS:
+                    raise ValueError(f'工具 {name} 属于自由 SQL 类高风险工具，禁止经配置放行')
+            dupes = sorted({n for n in tools if tools.count(n) > 1})
+            if dupes:
+                raise ValueError(f'{scope} 存在重复工具名 {dupes}')
+            merged[scope] = tuple(tools)
+        for scope in NATIVE_DEFAULT:
+            if scope not in data:
+                logging.warning('MCP native allowlist config %s 未声明来源 %r；该来源按 fail-closed 关闭',
+                                path, scope)
+                merged[scope] = ()
+        logging.warning('MCP native allowlist 生效自 %s（crm=%d 个工具，mes=%d 个工具；空数组=该来源已明确关闭）',
+                        path, len(merged['crm']), len(merged['mes']))
         return merged
     except (OSError, ValueError) as exc:
-        logging.warning('HONGHAO_MCP_NATIVE_TOOLS=%s unusable (%s); falling back to built-in allowlist',
-                        path, exc)
-        return NATIVE_DEFAULT
+        logging.error('HONGHAO_MCP_NATIVE_TOOLS=%s 配置异常（%s）；按权限收紧策略拒绝对应来源的 MCP 查询，'
+                      '请修复或删除该环境变量后重启服务', path, exc)
+        return _closed_allowlist()
 
 
 NATIVE = _load_native_tools()
@@ -93,8 +122,10 @@ READ_SECONDS = 25
 # 交给模型的明细体积（返回体积另有 60000 字节硬上限）
 SHOW_BYTES = 45000
 CATALOGS = ('tools', 'list_scenes', 'list_views', 'describe_view')
-# 这些资源自带权威的合计、名次与范围说明：程序不再重算统计，也不按通讯录重新归类部门
-AS_IS = ('query_performance',)
+# 这些资源自带权威的合计、名次与范围说明：程序不再重算统计，也不按通讯录重新归类部门。
+# 三个新 CRM 工具的口径与披露（coverage/consistency/future_dated/customer_filter 等）
+# 全部由 MCP 服务端权威给出，工作台原样透传，不得二次加工。
+AS_IS = ('query_performance', 'resolve_product', 'ask_metric', 'read_topic')
 
 
 def _dumps(value):
