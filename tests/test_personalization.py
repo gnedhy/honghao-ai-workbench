@@ -96,11 +96,11 @@ def test_native_memories_are_read_only_and_account_isolated(workspace, directory
     assert (root/'memory_summary.md').read_bytes().decode('utf-8')==rows[0]['content']
     enabled=store.snapshot(actor_id=actor,mode='chat')
     assert enabled['memory_refs'][0]['file']=='memory_summary.md' and 'memories' not in enabled
-    row=store.get(actor);store.update(actor,row['revision'],{'memory_enabled':False})
+    row=store.get(actor);store.update(actor,row['revision'],{'memory_enabled':False,'memory_use':False})
     disabled=store.snapshot(actor_id=actor,mode='chat')
     assert disabled['memory_refs']==[] and disabled['memory_epoch']>enabled['memory_epoch']
     assert store.memories(actor)['items']==rows
-    row=store.get(actor);store.update(actor,row['revision'],{'memory_enabled':True})
+    row=store.get(actor);store.update(actor,row['revision'],{'memory_enabled':True,'memory_use':True})
     assert store.snapshot(actor_id=actor,mode='chat')['memory_refs']==enabled['memory_refs']
 
 

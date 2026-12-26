@@ -1912,6 +1912,7 @@ dialog.settings-dialog:not([open]) { display: none; }
 .memory-updates > summary svg {margin-top:0;}
 .memory-updates ul {display:grid;gap:var(--space-2);margin:var(--space-1) 0 var(--space-2);padding:0 0 0 calc(14px + var(--space-2));list-style:none;}
 .memory-updates li {display:flex;align-items:center;gap:var(--space-3);}
+.past-chats li > button {padding:0;background:none;color:rgb(var(--c-on-surface));font:inherit;text-align:left;text-decoration:underline;text-underline-offset:2px;}
 .memory-updates li > span {color:rgb(var(--c-on-surface));flex:0 1 auto;min-width:0;overflow-wrap:anywhere;}
 .memory-updates li > :is(button,small) {flex:none;}
 

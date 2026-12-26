@@ -36,10 +36,12 @@ def test_native_context_policy_is_independent_of_run_budget(tmp_path):
     assert values['model_reasoning_effort'] == 'high'
     assert 'model_auto_compact_token_limit' not in values
     assert runtime.AUTO_COMPACT_TOKENS == 943718
-    for enabled in (False, True):
-        memories = tomllib.loads(runtime._configuration({**config, 'memory_enabled':enabled},tmp_path/'home',tmp_path/'cwd',9,None))['memories']
+    for enabled, used in ((False, False), (True, False), (False, True), (True, True)):
+        values = tomllib.loads(runtime._configuration({**config, 'memory_enabled':enabled, 'memory_use':used},tmp_path/'home',tmp_path/'cwd',9,None))
+        memories = values['memories']
+        assert values['features']['memories'] is (enabled or used)
         assert memories['version'] == 'v2' and memories['dual_write'] is False
-        assert memories['generate_memories'] is enabled and memories['use_memories'] is enabled
+        assert memories['generate_memories'] is enabled and memories['use_memories'] is used
     (tmp_path/'home/memories').mkdir(parents=True)
     legacy = tomllib.loads(runtime._configuration(config,tmp_path/'home',tmp_path/'cwd',9,None))['memories']
     assert legacy['version'] == 'v1' and legacy['dual_write'] is False
