@@ -66,7 +66,11 @@ def test_allowlist_empty_list_explicitly_closes_source(tmp_path, monkeypatch):
     '{"crm": ["ok", 123]}',            # 工具名不是字符串
     '{"crm": ["Ok-Tool"]}',            # 工具名格式非法
     '{"crm": ["query_view", "query_view"]}',  # 重复工具名
-    '{"crm": ["query_table"]}',        # 高风险工具禁放行
+    '{"crm": ["query_table"]}',        # 自由 SQL 类高风险工具禁放行
+    '{"crm": ["create_view"]}',        # 写入类工具名禁放行
+    '{"crm": ["update_score"]}',       # 写入类工具名禁放行
+    '{"crm": ["admin_settings"]}',     # 管理类工具名禁放行
+    '{"mes": ["exec_query"]}',         # 执行类工具名禁放行
     '{"crm": [], "erp": ["x"]}',       # 未知来源
     'not json at all',                 # 损坏的 JSON
 ])
@@ -88,6 +92,72 @@ def test_allowlist_missing_file_fails_closed(tmp_path, monkeypatch, caplog):
         loaded = mcp._load_native_tools()
     assert loaded == {scope: () for scope in mcp.NATIVE_DEFAULT}
     assert any(r.levelname == 'ERROR' for r in caplog.records)
+
+
+def test_all_default_tools_pass_config_validation(tmp_path, monkeypatch):
+    """内置默认名单全部工具名都能通过配置校验——防止写入/管理类片段规则误伤现有工具。"""
+    cfg = tmp_path / 'all.json'
+    cfg.write_text(json.dumps({'crm': list(mcp.NATIVE_DEFAULT['crm']),
+                               'mes': list(mcp.NATIVE_DEFAULT['mes'])},
+                              ensure_ascii=False), encoding='utf-8')
+    monkeypatch.setenv('HONGHAO_MCP_NATIVE_TOOLS', str(cfg))
+    assert mcp._load_native_tools() == mcp.NATIVE_DEFAULT
+
+
+def _close_all(monkeypatch):
+    """把运行态切到“来源已关闭”：NATIVE 空名单 + READS 按同一派生规则重算。"""
+    closed = {scope: () for scope in mcp.NATIVE_DEFAULT}
+    monkeypatch.setattr(mcp, 'NATIVE', closed)
+    monkeypatch.setattr(mcp, 'READS', mcp._derive_reads(closed))
+
+
+def test_closed_source_rejects_native_reads_at_read_layer(monkeypatch):
+    _close_all(monkeypatch)
+    for scope, resource in (('crm', 'query_view'), ('mes', 'query_view'),
+                            ('crm', 'resolve_product'), ('mes', 'get_mo_yield')):
+        with pytest.raises(mcp.McpReadError, match='未授权'):
+            asyncio.run(mcp.read(mcp.McpQuery(scope=scope, resource=resource)))
+
+
+def test_closed_source_rejects_derived_even_if_reads_stale(monkeypatch):
+    """派生工具不得绕过来源关闭：即使 READS 派生失同步（仍含 sample_counts），
+    read 层也按 NATIVE 实际状态拒绝。"""
+    _close_all(monkeypatch)
+    monkeypatch.setattr(mcp, 'READS', {'crm': ('sample_counts', 'people'), 'mes': ()})
+    with pytest.raises(mcp.McpReadError, match='未授权'):
+        asyncio.run(mcp.read(mcp.McpQuery(
+            scope='crm', resource='sample_counts',
+            arguments={'customer': '深圳锐鲨', 'date_from': '2026-11-01', 'date_to': '2026-11-30'})))
+
+
+def test_closed_source_tools_catalog_lists_nothing(monkeypatch):
+    """来源关闭后 tools 目录不再是错误，但只返回空列表：不泄露已关闭的工具，也不列派生工具。"""
+    _close_all(monkeypatch)
+    _bind_pass_through(monkeypatch)
+    body = json.loads(asyncio.run(mcp.read(mcp.McpQuery(scope='crm', resource='tools')))[0])['untrusted_business_data']
+    assert body['data'] == []
+
+
+class _FakeDirectory:
+    synced_at = '2026-12-26T08:00:00'
+
+    def search(self, **kwargs):
+        return [{'姓名': kwargs['name'], '部门': '销售部', '职位': '经理'}]
+
+
+def test_roster_independent_of_source_closure(monkeypatch):
+    """通讯录 people 的授权独立于 crm/mes 上游（数据来自企业微信通讯录同步，
+    不经过 MCP 上游）：来源关闭后仍可用——这是明确设计，不是遗漏。"""
+    _close_all(monkeypatch)
+    # validate 层放行 people
+    mcp.McpQuery(scope='crm', resource='people', arguments={'name': '张三'}).validate_read()
+    monkeypatch.setattr(mcp.wecom_directory, 'BASIS', {'basis': '通讯录同步'})
+    result, version = asyncio.run(mcp.read(
+        mcp.McpQuery(scope='crm', resource='people', arguments={'name': '张三'}),
+        directory=_FakeDirectory()))
+    body = json.loads(result)['untrusted_business_data']
+    assert body['data']['row_count'] == 1
+    assert body['data']['data'][0]['姓名'] == '张三'
 
 
 def _bind_pass_through(monkeypatch):

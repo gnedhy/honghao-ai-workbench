@@ -37,6 +37,12 @@ NATIVE_DEFAULT = {
 # 禁止经配置放行的高风险工具：可执行任意 SQL / 自由聚合，超出“固定业务口径只读”的边界，
 # 只允许保留在 MCP 服务端自身的权限层后面（带 crm_/mes_ 前缀后同此禁止）。
 DENIED_TOOLS = frozenset({'query_table', 'aggregate_query', 'query_sql'})
+# 写入/管理类工具名片段：工具名中出现即禁止经配置放行（fail-safe——未来上游新增的
+# 写入类、管理类工具不能仅凭管理员配置就开放给员工问答，必须先改代码明确其边界）。
+_RISKY_NAME = re.compile(
+    r'(?:^|_)(write|insert|update|delete|create|drop|alter|truncate|merge|upsert|exec|execute|'
+    r'admin|config|manage|grant|revoke|reset|deploy|publish|import|upload|'
+    r'permission|secret|token|credential)(?:_|$)')
 _TOOL_NAME = re.compile(r'[a-z][a-z0-9_]*\Z')
 
 
@@ -65,6 +71,9 @@ def _load_native_tools() -> dict:
                     raise ValueError(f'{scope} 里的工具名 {name!r} 非法（应为小写字母开头的 [a-z0-9_]）')
                 if name in DENIED_TOOLS:
                     raise ValueError(f'工具 {name} 属于自由 SQL 类高风险工具，禁止经配置放行')
+                if _RISKY_NAME.search(name):
+                    raise ValueError(f'工具 {name} 名字含写入/管理类片段（{_RISKY_NAME.pattern}），'
+                                     '禁止经配置放行；如确属只读工具，请先修改代码将其从限制中明确豁免')
             dupes = sorted({n for n in tools if tools.count(n) > 1})
             if dupes:
                 raise ValueError(f'{scope} 存在重复工具名 {dupes}')
@@ -97,8 +106,19 @@ BY_DEPARTMENT = {'crm': ('ask_scene', 'query_view'),
 PEOPLE_VIEWS = {'v_person_performance': 'user_department', 'v_bigcustomer_visit': 'visitor_department',
                 'v_bigcustomer_list': 'owner_department'}
 AMOUNTS = {'v_person_performance': 'performance_amount'}
-READS = {scope: (*resources, *(r for r, (s, _) in DERIVED.items() if s == scope), *((ROSTER,) if scope == 'crm' else ()))
-         for scope, resources in NATIVE.items()}
+def _derive_reads(native):
+    """由白名单派生各来源可读资源。派生工具（DERIVED）只在它依赖的全部上游原生工具
+    都在白名单内时才可读——来源关闭或名单收缩时，派生工具随之拒绝，不得绕过。
+    通讯录 people 的授权独立于 crm/mes 上游来源（数据来自企业微信通讯录同步，不经过
+    MCP 上游），因此即使来源关闭也保持可用；tools 目录同理，用于展示当前实际可用的资源。"""
+    return {scope: (*resources,
+                    *(r for r, (s, required) in DERIVED.items()
+                      if s == scope and set(required) <= set(resources)),
+                    *((ROSTER,) if scope == 'crm' else ()))
+            for scope, resources in native.items()}
+
+
+READS = _derive_reads(NATIVE)
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 # 只说明怎么调用和我们自己加的功能。业务口径、该用哪个视图由 MCP 服务自己的说明负责，不写在这里
 GUIDE = ('crm 是 CRM 客户与销售资料，mes 是 MES 生产记录。本轮第一次查 crm 或 mes 之前，先用该来源的 tools 读一次（arguments 留空）：'
@@ -726,6 +746,9 @@ def _roster(query, directory):
 async def read(query, directory=None, introduce=False):
     """introduce：本轮第一次查这个来源时，把服务自带的使用说明一起带回；每次都现读，不保存副本。"""
     query.validate_read()
+    # 派生工具依赖的上游原生工具不在白名单内时，在 read 层再次拒绝，不依赖 READS 派生是否同步
+    if query.resource in DERIVED and not set(DERIVED[query.resource][1]) <= set(NATIVE[query.scope]):
+        raise McpReadError('此服务未授权所选只读资源。')
     if query.resource == ROSTER:
         return _roster(query, directory)
     args, key, converted = _wanted(query, directory)
