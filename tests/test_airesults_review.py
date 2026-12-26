@@ -95,7 +95,7 @@ def test_review_from_first_pass_to_publish(settings, clock, model):
         clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
 
         # 开始初审会顺带开始评审；一项失败不影响其他项，只重试失败的。
-        model.answers = {"周报整理": answer(7, tier=0, potential=2, duplicate="2026-12-001"), "台账生成": answer(3, tier=0, potential=0, risk="数字对不上")}
+        model.answers = {"来料登记": answer(risk="文案没有人工核对"), "周报整理": answer(7, tier=0, potential=2, duplicate="2026-12-001"), "台账生成": answer(3, tier=0, potential=0, risk="数字对不上")}
         model.broken = {"周报整理"}
         started = reviewer.post(desk, json={})
         assert started.status_code == 200, started.text
@@ -150,7 +150,8 @@ def test_review_from_first_pass_to_publish(settings, clock, model):
         assert admin.put(f"{item}/{first}/story", json={"after_text": "登记自动完成", "confirmed": True}).status_code == 200
         assert reviewer.put(lock, json={"locked": True}).status_code == 403
         locked = admin.put(lock, json={"locked": True}).json()
-        assert locked["period"]["locked_at"] and locked["locked_by"] and all(check["ok"] for check in locked["checks"])
+        # 疑点只作提醒，不挡锁定。
+        assert locked["items"][0]["review"]["ai"]["risk"] and locked["period"]["locked_at"] and locked["locked_by"] and all(check["ok"] for check in locked["checks"])
 
         # 锁定后都不能改，解锁后又能改。
         assert reviewer.patch(f"{item}/{first}", json={"scores": {"result": 6}}).status_code == 409

@@ -107,7 +107,7 @@ export default function ReplyEntry({id,title='信息收集'}:{id:string;title?:s
  {filling&&<footer className="rp-foot"><div>{error&&<p className="rp-error" role="alert">{error}</p>}
   <div className="rp-act">{mine&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>{fill(mine);setEditing(false);setError('');}}>取消</button>}<button type="button" className="primary-button" disabled={!ready||busy||sending} onClick={()=>void submit()}>{busy?'正在提交…':sending?'正在上传…':'提交'}</button></div>
   <small>{page.test?'这是测试消息，提交后不会记录':!ready&&(note.trim()||files.length)?peer?'上面选一项，就可以提交了':'写一句回答，就可以提交了':'只有参与评审的人能看到你的回复'}</small></div></footer>}</div>
- {zoom&&<ImagePreview src={zoom} alt="补充材料" onClose={()=>setZoom('')}/>}
+ {zoom&&<ImagePreview src={zoom} alt="补充材料" images={files.flatMap(item=>{const src=item.image&&srcOf(item);return src?[{src,alt:item.name}]:[];})} onClose={()=>setZoom('')}/>}
  {mineOpen&&<Suspense fallback={null}><MinePreview {...mineOpen} readOnly onClose={()=>setMineOpen(null)} onEdit={()=>{}} onWithdraw={async()=>{}} onDelete={async()=>{}}/></Suspense>}
  {detail&&<Suspense fallback={null}><MinePreview reviewer m={detail.submission} state={detail} pictureUrl={key=>checkPictureUrl(id,key)} onClose={()=>setDetail(null)}/></Suspense>}</main>;
 }
