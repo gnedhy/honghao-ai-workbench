@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "kind": "presentation",
-  "summary": "常规设置的「外观」标题行右侧新增「动效」：标准或减弱，存在当前设备。",
+  "summary": "常规设置的「外观」标题行右侧新增图标切换器「动效」：标准或减弱，存在当前设备。",
   "modules": [
     "airesults",
     "chat",

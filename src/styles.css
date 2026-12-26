@@ -985,11 +985,12 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 /* 浅色界面里，浅色小画面用白底 */
 :root:not(.dark) .ui-look { --look-base: rgb(var(--c-surface-container-lowest)); --look-side: rgb(var(--c-surface-container-low)); }
 .ui-look strong { flex: 1; font: var(--type-label-lg); font-weight: 500; }
-.ui-look > header { display: flex; align-items: center; gap: var(--space-2); margin-block: calc(-1 * var(--space-1)); font: var(--type-label-sm); }
-.ui-look .segmented-control__item { min-width: 0; padding-inline: var(--space-3); font: var(--type-label-sm); }
+.ui-look > header { display: flex; align-items: center; margin-block: calc(-1 * var(--space-1)); }
+.ui-look .segmented-control__item { min-width: 0; min-height: 0; padding: 0; }
+.ui-look .segmented-control__item > span { display: grid; width: var(--control-sm); height: var(--space-6); place-items: center; }
 .ui-look > div { display: grid; grid-template-columns: repeat(3, minmax(0, 224px)); justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3_5); }
 .ui-look > div button { display: grid; gap: 7px; /* ds-allow: 定稿数值 */ padding: 0; background: none; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-weight: 400; cursor: pointer; }
-.ui-look svg { width: 100%; border-radius: 10px; /* ds-allow: 定稿数值 */ outline: 1px solid rgb(var(--c-outline-field)); outline-offset: -1px; }
+.ui-look > div svg { width: 100%; border-radius: 10px; /* ds-allow: 定稿数值 */ outline: 1px solid rgb(var(--c-outline-field)); outline-offset: -1px; }
 .ui-look [aria-pressed=true] { color: rgb(var(--c-on-surface)); font-weight: 500; }
 .ui-look [aria-pressed=true] svg { outline: 2px solid; outline-offset: -2px; }
 .settings-row > div:first-child:has(#ui-font-size-title) { flex: none; }
