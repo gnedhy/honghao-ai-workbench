@@ -131,7 +131,7 @@ def test_access_notice_endpoints(tmp_path, monkeypatch):
         assert len(fake.messages) == 2
         assert client.post(f"/api/users/{plain['id']}/access-notice", json=body).status_code == 409
         assert client.post("/api/users/00000000-0000-0000-0000-000000000000/access-notice", json=body).status_code == 404
-        assert any(event["action"] == "user.access_notice.sent" for event in client.get("/api/admin/audit-events").json())
+        assert any(event["action"] == "user.access_notice.sent" for event in client.get("/api/admin/audit-events").json()["items"])
 
         revised = client.post("/api/admin/access-notice/revise", json={**body, "ask": "标题也改一下"})
         assert revised.status_code == 200 and revised.json() == {"title": "改好的标题", "text": "改好的正文"}

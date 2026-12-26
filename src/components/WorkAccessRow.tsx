@@ -25,6 +25,7 @@ export function workRange({level,duties,userId,choice}:Props) {
   return parts.length?'管 '+parts.join('、')+source:'通讯录里看不出管谁，请在下面选';
 }
 /** 中层管哪些部门、哪些组员，高层看哪些范围；都不选就按通讯录识别。 */
+export const hasWorkDuties=({level,duties,userId}:Props)=>level>2&&!!userId&&!!duties?.people[userId];
 export function WorkDutyRow({level,duties,userId,choice,onChange}:Props&{onChange:(choice:WorkDutyChoice)=>void}) {
   const own=userId?duties?.people[userId]:undefined;
   if(level<3||!duties||!own)return null;
@@ -37,6 +38,6 @@ export function WorkDutyRow({level,duties,userId,choice,onChange}:Props&{onChang
     </WorkbenchOptionMenu></div>;
   };
   const mates=Object.entries(duties.people).filter(([id,person])=>id!==userId&&person.enabled&&own.department&&person.department===own.department).map(([id,person])=>({id,name:person.name,depth:0}));
-  return <div className="plugin-children" role="group" aria-label="团队工作范围">{row('departments',level===4?'看哪些范围':'管哪些部门',tree(null,0),level===4?own.range:own.leads,level===4?'全公司':'不选',namesOf(duties,choice.departments))}
-    {level===3&&row('members','管哪些组员',mates,own.followers,mates.length?'不选':'同部门没有可选的人',peopleOf(duties,choice.members))}</div>;
+  return <>{row('departments',level===4?'看哪些范围':'管哪些部门',tree(null,0),level===4?own.range:own.leads,level===4?'全公司':'不选',namesOf(duties,choice.departments))}
+    {level===3&&row('members','管哪些组员',mates,own.followers,mates.length?'不选':'同部门没有可选的人',peopleOf(duties,choice.members))}</>;
 }

@@ -36,7 +36,7 @@
     "workmanagement.assigned": "指派团队工作任务",
     "workmanagement.report_requested": "让 AI 写团队周报",
     "workmanagement.report_edited": "修改团队周报",
-    "workmanagement.report_finalized": "定稿或重新编辑团队周报",
+    "workmanagement.report_finalized": "定稿团队周报",
     "workmanagement.report_schedule_changed": "更改团队周报定时",
     "airesults.period.created": "新建 AI成果 期次",
     "airesults.period.updated": "修改 AI成果 期次设置",
@@ -66,7 +66,30 @@
     "airesults.final_reviewers.changed": "修改默认审核人",
     "airesults.period.locked": "锁定 AI成果 评审结果",
     "airesults.period.unlocked": "解锁 AI成果 评审结果",
-    "airesults.followup.reminded": "发 AI成果 催报提醒"
+    "airesults.followup.reminded": "发 AI成果 催报提醒",
+    "airesults.notice.tested": "测试发送 AI成果 通知",
+    "airesults.nudge.sent": "催交 AI成果 提报",
+    "workmanagement.report_reopened": "重新编辑团队周报",
+    "ai.config.saved": "修改 AI 配置",
+    "ai.credential.changed": "更换模型密钥",
+    "ai.connection.tested": "测试模型连接",
+    "knowledge.source.uploaded": "上传知识资料",
+    "knowledge.source.confirmed_safe": "确认知识资料安全",
+    "knowledge.version.created": "新建知识版本",
+    "identity.user.created": "创建账号",
+    "maintenance.user.deleted": "维护时删除账号",
+    "release.pilot.ai_access": "开通试用账号的 AI 权限",
+    "module.mode.pending": "更改功能模块（待重启生效）",
+    "research.account.configured": "设置研发工作台账号",
+    "procurement.prices.adjusted": "调整采购价格",
+    "procurement.price.adjusted": "调整采购价格",
+    "procurement.prices.submitted": "提交采购价格",
+    "procurement.import.confirmed": "确认导入采购数据",
+    "procurement.update.cancelled": "取消采购更新",
+    "procurement.update.risk_reviewed": "核对采购更新的风险",
+    "procurement.update.immediate": "立即生效采购更新",
+    "procurement.update.activated": "采购更新生效",
+    "procurement.update.published": "发布采购更新"
   },
   "categories": [
     {
@@ -90,6 +113,14 @@
       "label": "模块与工作台"
     },
     {
+      "value": "airesults",
+      "label": "AI成果共享"
+    },
+    {
+      "value": "workmanagement",
+      "label": "团队工作"
+    },
+    {
       "value": "other",
       "label": "其他"
     }
@@ -106,6 +137,39 @@
     "module": "功能模块",
     "workbench": "工作台",
     "period": "AI成果期次",
-    "submission": "AI成果提报"
+    "submission": "AI成果提报",
+    "task": "团队工作任务",
+    "project": "团队工作项目",
+    "ai_config": "AI 配置",
+    "procurement_update": "采购更新",
+    "procurement_import": "采购导入",
+    "procurement_issue": "采购更新",
+    "procurement_material": "采购物料",
+    "procurement_working_state": "采购价格"
+  },
+  "names": {
+    "workbench:airesults": "AI成果共享",
+    "workbench:workmanagement": "团队工作",
+    "workbench:management": "管理工作台",
+    "workbench:procurement": "采购工作台",
+    "workbench:research": "研发工作台",
+    "workbench:sales": "销售工作台",
+    "module:chat": "聊天",
+    "module:knowledge": "知识",
+    "module:automation": "自动化",
+    "module:workbench": "工作台",
+    "module:tasks": "工作与任务",
+    "module:library": "资料库",
+    "module:plugins": "插件",
+    "module:skills": "技能",
+    "module:mcp": "连接器",
+    "directory:wecom": "企业微信通讯录",
+    "directory:accounts": "通讯录",
+    "ai_config:models": "模型与单价",
+    "ai_config:budget": "预算",
+    "ai_config:concurrency": "同时运行数量",
+    "ai_config:deepseek": "DeepSeek",
+    "procurement_working_state:current": "采购价格",
+    "account:wecom:error": "企业微信登录"
   }
 }

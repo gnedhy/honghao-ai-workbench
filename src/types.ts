@@ -92,7 +92,11 @@ export type DirectoryStatus = {
 export type OrganizationDepartment = { id: string; name: string; parent_id: string | null };
 export type DepartmentMembership = { primary_department_id: string | null; additional_department_ids: string[] };
 
+export type AuditCategory = "security" | "accounts" | "permissions" | "modules" | "airesults" | "workmanagement" | "other";
+export type AuditPage = { items: AuditEvent[]; total: number; attention: number; actors: { id: string; name: string }[] };
 export type AuditEvent = {
+  category: AuditCategory;
+  attention: boolean;
   id: string;
   action: string;
   target_type: string;

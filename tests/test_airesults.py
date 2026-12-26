@@ -422,7 +422,7 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert fake.cards[2]["title"] == "AI成果共享 · 12 月期提报待补充" and fake.cards[2]["url"].endswith("/?go=ai-results-submit")
         assert [(item["owner_user_id"], item["reason"]) for item in done["skipped"]] == [(ids["liang"], "账号没有绑定企业微信成员"), (ids["li"], "没有待跟进的提报")]
         assert {owner["owner_name"]: owner["reminded_at"] for owner in done["owners"]} == {"萧二": "2026-12-10T02:00:00+00:00", "章三": "2026-12-10T02:00:00+00:00", "凌四": None}
-        assert any(row["action"] == "airesults.followup.reminded" for row in admin.get("/api/admin/audit-events").json())
+        assert any(row["action"] == "airesults.followup.reminded" for row in admin.get("/api/admin/audit-events").json()["items"])
 
         # 手动发提报提醒：可选通讯录里的部门（人数含下级部门）和成员；按选中的人和部门发卡片，或发给全员。
         nudge, recipients = f"{BASE}/periods/2026-12/nudge", f"{BASE}/periods/2026-12/recipients"
@@ -444,7 +444,7 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert admin.post(nudge, json={"everyone": True}).json()["everyone"]
         assert fake.sent[-1] == ("@all", "距离截止还有 10 天（12 月 20 日 23:59）。把你用 AI 做成的工具、方法和成果提报上来，点开直接进入申报表。")
         assert [(item["manual"], item["sent_at"]) for item in admin.get(f"{BASE}/periods").json()[0]["nudges"]] == [(True, "2026-12-10T02:00:00+00:00")] * 2
-        assert any(row["action"] == "airesults.nudge.sent" for row in admin.get("/api/admin/audit-events").json())
+        assert any(row["action"] == "airesults.nudge.sent" for row in admin.get("/api/admin/audit-events").json()["items"])
         fake.error = 60020
         assert "可信 IP" in admin.post(nudge, json={"everyone": True}).json()["detail"]
         fake.error = None
@@ -474,7 +474,7 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert admin.post(test, json={"kind": "publish", "title": "结果 {期次}", "text": "看看"}).status_code == 200
         assert (fake.cards[-1]["title"], fake.cards[-1]["url"], fake.cards[-1]["btntxt"]) == ("【测试】结果 12 月期", "http://testserver/?go=ai-results-awards", "查看")
         assert admin.get(f"{BASE}/periods").json()[0]["notify_sent"]["publish"] is None
-        assert any(row["action"] == "airesults.notice.tested" for row in admin.get("/api/admin/audit-events").json())
+        assert any(row["action"] == "airesults.notice.tested" for row in admin.get("/api/admin/audit-events").json()["items"])
 
         # 定时提报提醒：时间要在现在和截止之间；只换还没发的定时；到点发给全员，每条只发一次。
         assert admin.patch(period_url, json={"nudges": ["2026-12-09T09:00"]}).status_code == 422

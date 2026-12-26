@@ -365,6 +365,9 @@ try {
     await settings.locator('.work-duty-row').filter({hasText:'管哪些部门'}).waitFor();
     await settings.locator('.work-duty-row').filter({hasText:'管哪些组员'}).locator('summary').click();await settings.locator('[data-option]:visible').filter({hasText:'成员示例'}).click();await page.keyboard.press('Escape');
     await row.getByText('管 1 位组员 · 手动选择').waitFor();
+    // 默认展开，点名称收起，再点展开
+    const fold=row.getByRole('button',{name:'团队工作',exact:true});assert.equal(await fold.getAttribute('aria-expanded'),'true');
+    await fold.click();assert.equal(await fold.getAttribute('aria-expanded'),'false');await fold.click();
     const kept=page.waitForResponse(res=>res.url().endsWith('/api/users/'+editorId)&&res.request().method()==='PATCH');await settings.getByRole('button',{name:'保存授权',exact:true}).click();
     // 保存前先列出改了什么；层级没变、只改管哪些人时也要写出来。
     const confirm=page.getByRole('dialog',{name:/^确认权限/}),workRow=confirm.locator('li').filter({hasText:'团队工作'});await workRow.getByText('一线 → 中层',{exact:true}).waitFor();

@@ -1,5 +1,5 @@
 import type {WorkDuties} from "./types";
-import type { AIAdminUsage, AccessLevel, AccessScope, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditEvent, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
+import type { AIAdminUsage, AccessLevel, AccessScope, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditPage, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 
 export type ServiceHealth = {
   status: "ok";
@@ -261,8 +261,9 @@ export function openWecomAccount(userid: string): Promise<ManagedUser> {
   return fetchJson(`/api/admin/directory/members/${encodeURIComponent(userid)}/account`, workspaceJson('POST', {}));
 }
 
-export function fetchAuditEvents(): Promise<AuditEvent[]> {
-  return fetchJson<AuditEvent[]>("/api/admin/audit-events");
+export function fetchAuditEvents(query: { category: string; actor?: string; since?: string; hide_logins: boolean; attention_only: boolean; page: number; limit: number }, signal?: AbortSignal): Promise<AuditPage> {
+  const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
+  return fetchJson<AuditPage>(`/api/admin/audit-events?${params}`, { signal });
 }
 
 export function fetchMessages(conversationId: string, signal?: AbortSignal, actor?:string): Promise<ConversationMessage[]> {

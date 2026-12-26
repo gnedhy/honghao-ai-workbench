@@ -22,7 +22,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from starlette.datastructures import Headers
 from starlette.middleware.gzip import GZipMiddleware, GZipResponder
 from starlette.types import Message, Receive, Scope, Send
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from api.authorization import AuthorizationStore
 from api.feedback import FeedbackStore, create_feedback_router
@@ -273,6 +273,9 @@ class PasswordUpdate(BaseModel):
     new_password: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
     confirm_password: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 
+AuditCategory = Literal["security", "accounts", "permissions", "modules", "airesults", "workmanagement", "other"]
+
+
 class AuditEventResponse(BaseModel):
     id: str
     action: str
@@ -281,6 +284,20 @@ class AuditEventResponse(BaseModel):
     created_at: str
     actor_name: str | None
     target_name: str | None = None
+    category: AuditCategory
+    attention: bool
+
+
+class AuditActorResponse(BaseModel):
+    id: str
+    name: str
+
+
+class AuditPageResponse(BaseModel):
+    items: list[AuditEventResponse]
+    total: int
+    attention: int
+    actors: list[AuditActorResponse]
 
 
 ProjectIcon = Literal['folder','briefcase','flask','chart','code','book','lightbulb','palette','users','target','rocket','megaphone','cart','package','factory','truck','wrench','shield','graduation','calendar','mail','message','database','file','calculator','wallet','scale','heart','globe','leaf','star','zap']
@@ -1120,10 +1137,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         actor = require_system_admin(request)
         return notice_call(access_notice.revise, actor, body.title, body.text, body.ask)
 
-    @app.get("/api/admin/audit-events", response_model=list[AuditEventResponse])
-    def list_audit_events(request: Request) -> list[AuditEventResponse]:
+    @app.get("/api/admin/audit-events", response_model=AuditPageResponse)
+    def list_audit_events(request: Request, category: AuditCategory | Literal["all"] = "all", actor: str | None = None,
+                          since: AwareDatetime | None = None, hide_logins: bool = False, attention_only: bool = False,
+                          page: int = Query(1, ge=1, le=1_000_000), limit: int = Query(25, ge=1, le=100)) -> dict[str, Any]:
         require_system_admin(request)
-        return [AuditEventResponse(**event) for event in authorization.list_audit_events()]
+        return authorization.list_audit_events(category=category, actor=actor, since=since, hide_logins=hide_logins,
+                                               attention_only=attention_only, page=page, limit=limit)
 
     @app.get("/api/admin/module-settings", response_model=AdminModuleSettingsResponse)
     def get_admin_module_settings(request: Request) -> AdminModuleSettingsResponse:
