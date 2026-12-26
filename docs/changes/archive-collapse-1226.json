@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "已归档会话展开完整对话后，底部固定的按钮变成「收起内容」，点了回到概览；展开和收起有平滑过渡。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/ConversationManagement.css",
+    "src/chat/ConversationManagement.tsx"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不变：只看得到自己有权看的会话。",
+  "data": "不变：读取的接口和次数都一样，不另外生成摘要。",
+  "lifecycle": "点「收起内容」、换一条会话或再点一次标题，重新只显示大概。",
+  "exits": "不变：恢复和删除照旧。",
+  "compatibility": "不变。",
+  "recovery": "退回上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      },
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "ai-config-budget-conflict-and-queue-draft",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}
