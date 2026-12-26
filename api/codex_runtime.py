@@ -297,6 +297,8 @@ def _finish(db, run, status, reason=None):
         row['output'] = cleaned
         db.execute('UPDATE task_runs SET output=%s WHERE id=%s', (cleaned, run))
         _event(db, run, 'state', {'output': cleaned})
+    if chats := past_chats.cited(db, run, row['output']):
+        _event(db, run, 'state', {'chats': chats})
     if status != 'completed' and row['context_id']:
         db.execute('UPDATE ai_contexts SET reusable=0 WHERE id=%s', (row['context_id'],))
     if row['output']:
@@ -1633,7 +1635,7 @@ class CodexRuntime:
                         config['memory_enabled']=False
                         rpc.web_closed=True
                     if chats:
-                        with transaction(self.url,write=True) as db: _event(db,run['id'],'state',{'chats':chats})
+                        with transaction(self.url,write=True) as db: _event(db,run['id'],'state',chats)
                     rpc.send({'id':event['id'],'result':{'success':ok,'contentItems':[{'type':'inputText','text':result}]}})
                     continue
                 if method=='item/tool/call' and 'id' in event:

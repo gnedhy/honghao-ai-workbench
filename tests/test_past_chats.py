@@ -4,7 +4,8 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
-from api import past_chats
+from api import past_chats
+from api.codex_runtime import _event
 from api.postgres import transaction
 from tests.test_ai_runtime import controlled, endpoint, ended
 from tests.test_ai_workspace import login, submit
@@ -26,7 +27,10 @@ def test_search_reads_only_own_visible_chats(controlled):
     hidden, _ = chat(client, '归档里的回款')
     with transaction(settings.database_url, write=True) as db:
         db.execute('UPDATE conversations SET archived=true WHERE id=%s', (hidden,))
-    current, run = chat(client, 'H07_PAST ' + json.dumps({'words': ['回款', '账期']}, ensure_ascii=False), run=True)
+    # 只是搜到、回答里没提的不列；通读过的才列
+    _, run = chat(client, 'H07_PAST ' + json.dumps({'words': ['回款', '账期']}, ensure_ascii=False), run=True)
+    assert run['status'] == 'completed' and run['chats'] is None
+    current, run = chat(client, 'H07_PAST ' + json.dumps({'chat_id': old}), run=True)
     assert run['status'] == 'completed', run['stop_reason']
     assert [row['id'] for row in run['chats']] == [old]
     reply = next(row for row in client.get(f'/api/conversations/{current}/messages').json() if row['role'] == 'assistant')
@@ -36,13 +40,34 @@ def test_search_reads_only_own_visible_chats(controlled):
     look = lambda **arguments: past_chats.execute(settings.database_url, fake, arguments)
     ok, text, _, internal = look(words=['账期'])
     assert ok and '账期分组' in text and old in text and not internal
-    assert '账期分组' in look(chat_id=old)[1]
+    assert '账期分组' in look(chat_id=old)[1] and list(look(chat_id=old)[2]) == ['chats']
     assert look(chat_id=foreign)[:1] + look(chat_id=hidden)[:1] + look(chat_id=current)[:1] == (False, False, False)
-    assert look(words=['秘密口径'])[2] == [] and look(words=['100_'])[2] == []
-    assert [row['id'] for row in look(words=['100%'])[2]] == [old]
+    assert look(words=['秘密口径'])[2] == {} and look(words=['100_'])[2] == {}
+    assert [row['id'] for row in look(words=['100%'])[2]['chats_found']] == [old]
     assert look(words=['  '])[0] is False
 
 
+def test_common_words_alone_do_not_count(controlled):
+    settings, client, users, _ = controlled
+    login(client, 'alice'); actor = users[0]['id']
+    assert client.get('/api/personalization').status_code == 200
+    for number in range(9): chat(client, f'用 AI 写第 {number} 篇案例')
+    news, _ = chat(client, 'AI 行业新闻精选'); budget, _ = chat(client, '展会预算')
+    current, run = chat(client, '占位', run=True)
+    fake = {'id': run['id'], 'owner_id': actor, 'conversation_id': current}
+    look = lambda *words: past_chats.execute(settings.database_url, fake, {'words': list(words)})
+    ids = lambda *words: [row['id'] for row in look(*words)[2]['chats_found']]
+    assert ids('AI', '新闻') == [news] and '另有 9 次对话只碰上“AI”' in look('AI', '新闻')[1]
+    assert ids('预算', '新闻') == [news, budget] or ids('预算', '新闻') == [budget, news]  # 换着说的几个词都算
+    assert len(ids('AI')) == 8 and '另有' not in look('AI')[1]  # 只有常见词时照常列出
+    assert news not in ids('AI', '案例')
+    with transaction(settings.database_url, write=True) as db:
+        _event(db, run['id'], 'state', {'chats_found': [{'id': news, 'title': '新闻精选', 'date': '2026-12-26'}, {'id': budget, 'title': '展会预算', 'date': '2026-12-20'}]})
+        assert [row['id'] for row in past_chats.cited(db, run['id'], '来自《新闻精选》（2026-12-26）')] == [news]
+        _event(db, run['id'], 'state', {'chats': [{'id': news, 'title': '新闻精选', 'date': '2026-12-25'}]})
+        assert past_chats.cited(db, run['id'], '来自《新闻精选》') == []
+
+
 def test_switch_off_removes_the_tool(controlled):
     settings, client, users, _ = controlled
     row = client.get('/api/personalization').json()
@@ -67,11 +92,11 @@ def test_used_business_chat_carries_its_permission(controlled):
                    (query, actor, source['id'], Jsonb({'admin': False, 'departments': []})))
         db.execute('INSERT INTO ai_business_sources(run_id,query_id) VALUES(%s,%s)', (source['id'], query))
     # 没有工作台权限：搜不到，也不带来源
-    assert past_chats.execute(settings.database_url, fake, {'words': ['获奖案例']})[2] == []
+    assert past_chats.execute(settings.database_url, fake, {'words': ['获奖案例']})[2] == {}
     with transaction(settings.database_url, write=True) as db:
         db.execute("INSERT INTO identity_user_scopes(user_id,scope_id,access_level) VALUES(%s,'airesults',2) ON CONFLICT DO NOTHING", (actor,))
     ok, _, chats, internal = past_chats.execute(settings.database_url, fake, {'words': ['获奖案例']})
-    assert ok and internal and [row['id'] for row in chats] == [old]
+    assert ok and internal and [row['id'] for row in chats['chats_found']] == [old]
     assert client.get(f'/api/conversations/{current}/messages').status_code == 200
     with transaction(settings.database_url, write=True) as db:
         assert db.execute('SELECT 1 FROM ai_business_sources WHERE run_id=%s AND query_id=%s', (run['id'], query)).fetchone()
