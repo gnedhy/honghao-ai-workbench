@@ -358,7 +358,6 @@ try {
     // 用户管理：层级、说明、「管哪些部门」和「管哪些组员」；改完马上按新层级算。
     await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();const settings=page.getByRole('dialog',{name:'系统设置',exact:true});await settings.waitFor();
     await settings.getByRole('button',{name:/用户管理/}).first().click();await settings.getByText('编辑示例',{exact:true}).first().click();
-    const group=settings.getByRole('button',{name:/^工作台/}).last();if(await group.getAttribute('aria-expanded')!=='true')await group.click();
     const row=settings.locator('.permission-toggle-row').filter({hasText:'团队工作'}).first();
     await row.locator('.access-role-help__trigger').click();await page.getByText('当前权限：一线').waitFor();await page.keyboard.press('Escape');
     await row.locator('summary').click();await settings.locator('[data-option]:visible').filter({hasText:'中层'}).click();

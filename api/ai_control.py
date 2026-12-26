@@ -1,6 +1,6 @@
 """Administrator settings and account-owned request accounting around native Codex."""
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import os
 import re
@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from psycopg.types.json import Jsonb
 from api.database import _actor, _one, _rows, _revision, WorkspaceAccessError, WorkspaceConflictError
 from api.postgres import transaction
+from api import ai_pricing
 
 
 MODELS = ('deepseek-flash', 'deepseek-v4-pro')
@@ -58,18 +59,72 @@ _MOVING_HOLIDAYS = {
 _FIXED_HOLIDAYS = {'01-01', '05-01', '05-02', '10-01', '10-02', '10-03'}
 
 
-def _off_peak(at):
+PEAK_PERIODS = [[540, 720], [840, 1080]]
+_SERVER_PRICING = ('official', 'synced_at', 'failed_at')
+_SYNC_HOUR = 8
+
+
+def _off_peak(at, periods=PEAK_PERIODS):
+    """Peak periods are minutes of a Beijing weekday. Without periods the price is the same all day."""
+    if not periods:
+        return False
     local = at.astimezone(ZoneInfo('Asia/Shanghai'))
-    if local.weekday() >= 5 or not (9 <= local.hour < 12 or 14 <= local.hour < 18):
+    minute = local.hour * 60 + local.minute
+    if local.weekday() >= 5 or not any(start <= minute < end for start, end in periods):
         return True
     day = local.strftime('%m-%d')
     return day in _FIXED_HOLIDAYS or day in _MOVING_HOLIDAYS.get(local.year, ())
 
 
-def _request_rates(peak, at):
-    if _off_peak(at):
-        return {key: format(Decimal(rate) / 2, 'f') for key, rate in peak.items()}
+def _request_rates(peak, at, rule):
+    if _off_peak(at, rule['periods']):
+        return {key: format(Decimal(rate) * Decimal(rule['idle_ratio']), 'f') for key, rate in peak.items()}
     return peak
+
+
+def _pricing(value):
+    """Settings saved before price syncing existed have no rule: same peak hours, half price when idle, manual."""
+    rule = {'auto': False, 'periods': PEAK_PERIODS, 'idle_ratio': '0.5', 'official': None, 'synced_at': None, 'failed_at': None}
+    stored = value.get('pricing', {})
+    return {**value, 'pricing': {model: {**rule, **stored.get(model, {})} for model in MODELS}}
+
+
+def _pricing_rule(value, previous):
+    if not isinstance(value, dict) or not {'auto', 'periods', 'idle_ratio'} <= set(value) <= set(previous) or type(value['auto']) is not bool:
+        raise WorkspaceConflictError('计价规则不完整')
+    periods, last = value['periods'], -1
+    if not isinstance(periods, list) or len(periods) > 12:
+        raise WorkspaceConflictError('高峰时段无效')
+    for period in periods:
+        if not isinstance(period, list) or len(period) != 2:
+            raise WorkspaceConflictError('高峰时段无效')
+        start, end = _integer(period[0], 0, 1440), _integer(period[1], 0, 1440)
+        if start <= last or end <= start:
+            raise WorkspaceConflictError('高峰时段不能重叠，结束要晚于开始')
+        last = end
+    ratio = _money(value['idle_ratio'])
+    if not 0 < Decimal(ratio) <= 1:
+        raise WorkspaceConflictError('空闲折扣无效')
+    return {'auto': value['auto'], 'periods': periods, 'idle_ratio': ratio, **{key: previous[key] for key in _SERVER_PRICING}}
+
+
+def _follow_official(value):
+    """Automatic models always carry the last official price; editing them by hand is not possible."""
+    for model, rule in value['pricing'].items():
+        if rule['auto'] and rule['official']:
+            value['prices'][model] = {key: rule['official'][key] for key in ('input', 'cache', 'output')}
+            rule.update({key: rule['official'][key] for key in ('periods', 'idle_ratio')})
+    return value
+
+
+# One request's cost while it is still unsettled counts towards the budget as well.
+_SUMS = '''count(*) AS requests,
+    COALESCE(sum(cost_cny) FILTER(WHERE status='completed'),0)::text AS cost_cny,
+    COALESCE(sum(cost_cny) FILTER(WHERE status='pending'),0)::text AS pending_cny,
+    COALESCE(sum(input_tokens),0)::bigint AS input_tokens,
+    COALESCE(sum(cached_tokens),0)::bigint AS cached_tokens,
+    COALESCE(sum(output_tokens),0)::bigint AS output_tokens,
+    COALESCE(sum(COALESCE(input_tokens+output_tokens,reported_total_tokens)),0)::bigint AS total_tokens'''
 
 
 def _cost(prices, input_tokens, cached_tokens, output_tokens):
@@ -96,7 +151,8 @@ class AIControlStore:
                       for row in _rows(connection, 'SELECT section,revision,value,updated_at::text FROM ai_control_settings ORDER BY section')}
             # Older installations retain retired slot limits in the stored JSON.
             result['concurrency']['value'] = {'queue_timeout_seconds': result['concurrency']['value']['queue_timeout_seconds']}
-            result['models']['pricing_source'] = 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing/'
+            result['models']['value'] = _pricing(result['models']['value'])
+            result['models']['pricing_source'] = ai_pricing.SOURCE
             return result
 
     def _validate(self, db, section, value, previous):
@@ -112,6 +168,8 @@ class AIControlStore:
             if readonly in value and value[readonly] != previous[readonly]:
                 raise WorkspaceConflictError('验证状态只允许部署侧修改')
             value[readonly] = previous[readonly]
+            previous = _pricing(previous)
+            value.setdefault('pricing', previous['pricing'])
         if set(value) != set(previous):
             raise WorkspaceConflictError('配置字段不完整或包含未知字段')
         if section == 'models':
@@ -126,6 +184,10 @@ class AIControlStore:
             if not isinstance(value['prices'], dict) or set(value['prices']) != set(MODELS):
                 raise WorkspaceConflictError('模型价格不完整')
             value['prices'] = {model: _prices(prices) for model, prices in value['prices'].items()}
+            if not isinstance(value['pricing'], dict) or set(value['pricing']) != set(MODELS):
+                raise WorkspaceConflictError('计价规则不完整')
+            value['pricing'] = {model: _pricing_rule(rule, previous['pricing'][model]) for model, rule in value['pricing'].items()}
+            _follow_official(value)
         elif section == 'budget':
             for key in ('company_monthly_cny', 'user_monthly_cny'):
                 value[key] = _money(value[key], nullable=True)
@@ -148,6 +210,46 @@ class AIControlStore:
             normalized = self._validate(db, section, value, row['value'])
             db.execute('UPDATE ai_control_settings SET value=%s,revision=revision+1,updated_by=%s,updated_at=now() WHERE section=%s', (Jsonb(normalized), actor, section))
             return self.config(db)[section]
+
+    def price_sync_due(self):
+        """Daily at 08:00 Beijing time, then hourly until a failed read succeeds."""
+        now = datetime.now(ZoneInfo('Asia/Shanghai'))
+        due = now.replace(hour=_SYNC_HOUR, minute=0, second=0, microsecond=0)
+        due -= timedelta(days=now < due)
+        rules = self.config()['models']['value']['pricing'].values()
+        synced = [datetime.fromisoformat(rule['synced_at']) if rule['synced_at'] else None for rule in rules]
+        failed = [datetime.fromisoformat(rule['failed_at']) for rule in rules if rule['failed_at']]
+        if all(at and at >= due for at in synced):
+            return False
+        return not failed or now - max(failed) >= timedelta(hours=1)
+
+    def sync_prices(self, actor=None, *, fetch=ai_pricing.fetch):
+        """Store what the official page says. Only a changed price in use gets a new settings revision."""
+        if actor is not None:
+            with transaction(self.url) as db:
+                self._admin(db, actor)
+        try:
+            official = fetch(MODELS)
+        except ai_pricing.PriceSourceError:
+            official = None
+        at = datetime.now(ZoneInfo('Asia/Shanghai')).isoformat(timespec='seconds')
+        with transaction(self.url, write=True) as db:
+            row = _one(db, "SELECT * FROM ai_control_settings WHERE section='models' FOR UPDATE")
+            value = _pricing(row['value'])
+            before = {model: (value['prices'][model].copy(), rule['auto'], rule['periods'], rule['idle_ratio']) for model, rule in value['pricing'].items()}
+            for model, rule in value['pricing'].items():
+                if official is None:
+                    rule['failed_at'] = at
+                    continue
+                if rule['official'] is None and not rule['auto']:
+                    # First read: keep a hand-set price manual, follow the page when it was a copy of it all along.
+                    rule['auto'] = all(Decimal(value['prices'][model][key]) == Decimal(official[model][key]) for key in ('input', 'cache', 'output'))
+                rule.update(official=official[model], synced_at=at, failed_at=None)
+            _follow_official(value)
+            after = {model: (value['prices'][model], rule['auto'], rule['periods'], rule['idle_ratio']) for model, rule in value['pricing'].items()}
+            changed = before != after
+            db.execute("UPDATE ai_control_settings SET value=%s,revision=revision+%s WHERE section='models'", (Jsonb(value), int(changed)))
+            return {**self.config(db)['models'], 'synced': official is not None, 'changed': changed}
 
     def mark_model_validated(self, model):
         if model not in MODELS:
@@ -188,13 +290,7 @@ class AIControlStore:
     def _totals(self, db, actor=None):
         month, since, until = self._month()
         where, args = ('AND owner_id=%s', (actor,)) if actor is not None else ('', ())
-        row = _one(db, f'''SELECT count(*) AS requests,
-            COALESCE(sum(cost_cny) FILTER(WHERE status='completed'),0)::text AS cost_cny,
-            COALESCE(sum(cost_cny) FILTER(WHERE status='pending'),0)::text AS pending_cny,
-            COALESCE(sum(input_tokens),0)::bigint AS input_tokens,
-            COALESCE(sum(cached_tokens),0)::bigint AS cached_tokens,
-            COALESCE(sum(output_tokens),0)::bigint AS output_tokens,
-            COALESCE(sum(COALESCE(input_tokens+output_tokens,reported_total_tokens)),0)::bigint AS total_tokens
+        row = _one(db, f'''SELECT {_SUMS}
             FROM ai_request_usage WHERE created_at>=%s AND created_at<%s AND status!='void' {where}''', (since, until, *args))
         return row
 
@@ -239,7 +335,7 @@ class AIControlStore:
             price_revision = models['revision'] if price_revision is None else _integer(price_revision, 1, 2147483647)
             user = _one(db, '''SELECT u.display_name,COALESCE((SELECT d.name FROM organization_memberships m JOIN organization_departments d ON d.id=m.department_id WHERE m.user_id=u.id AND m.is_primary=1),u.department,'未分配部门') AS department FROM identity_users u WHERE u.id=%s''', (actor,))
             started = datetime.now(ZoneInfo('Asia/Shanghai'))
-            prices = _request_rates(peak_prices, started)
+            prices = _request_rates(peak_prices, started, models['value']['pricing'][model])
             request_id = str(uuid4())
             db.execute('''INSERT INTO ai_request_usage(id,owner_id,display_name,department,run_id,model,purpose,price_revision,prices,input_upper,output_upper,cost_cny,created_at)
                 VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''', (request_id, actor, user['display_name'], user['department'], run_id, model, purpose, price_revision, Jsonb(prices), input_upper, output_upper, _cost(prices, input_upper, 0, output_upper), started))
@@ -292,16 +388,15 @@ class AIControlStore:
                 identity = _one(db, 'SELECT display_name,department FROM ai_request_usage WHERE owner_id=%s ORDER BY created_at DESC,id DESC LIMIT 1', (owner,))
                 if identity is not None:
                     users.append({'owner_id': owner, **identity, **self._totals(db, owner), 'monthly_cny': budget['user_overrides'].get(owner, budget['user_monthly_cny'])})
-            departments = {}
+            groups = {'departments': [], 'models': [], 'days': []}
             if actor is None:
                 _, since, until = self._month()
-                departments = _rows(db, '''SELECT department,count(*) AS requests,
-                    COALESCE(sum(cost_cny) FILTER(WHERE status='completed'),0)::text AS cost_cny,
-                    COALESCE(sum(cost_cny) FILTER(WHERE status='pending'),0)::text AS pending_cny,
-                    COALESCE(sum(input_tokens),0)::bigint AS input_tokens,COALESCE(sum(cached_tokens),0)::bigint AS cached_tokens,
-                    COALESCE(sum(output_tokens),0)::bigint AS output_tokens,COALESCE(sum(COALESCE(input_tokens+output_tokens,reported_total_tokens)),0)::bigint AS total_tokens
-                    FROM ai_request_usage WHERE created_at>=%s AND created_at<%s AND status!='void' GROUP BY department ORDER BY department''', (since, until))
-            return {'month': self._month()[0], 'totals': self._totals(db, actor), 'users': users, 'departments': departments or [], 'quota': self._quota(db, actor) if actor else None}
+                for name, column in (('departments', 'department'), ('models', 'model'),
+                                     ('days', "extract(day FROM created_at AT TIME ZONE 'Asia/Shanghai')::int")):
+                    alias = {'departments': 'department', 'models': 'model', 'days': 'day'}[name]
+                    groups[name] = _rows(db, f'''SELECT {column} AS {alias},{_SUMS} FROM ai_request_usage
+                        WHERE created_at>=%s AND created_at<%s AND status!='void' GROUP BY 1 ORDER BY 1''', (since, until)) or []
+            return {'month': self._month()[0], 'totals': self._totals(db, actor), 'users': users, **groups, 'today': datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y-%m-%d'), 'quota': self._quota(db, actor) if actor else None}
 
     def _key_path(self, version, *, create=False):
         version = str(UUID(version))

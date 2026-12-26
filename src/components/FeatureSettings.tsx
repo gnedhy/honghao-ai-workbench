@@ -6,6 +6,7 @@ import { BrandMark } from "./BrandMark";
 import { LibraryIcon } from "./FileIcons";
 import { DiscardChangesDialog } from "./Interaction";
 import { Switch } from "./Switch";
+import "./SettingsTabs.css";
 import "./FeatureSettings.css";
 
 export type SettingId = ModuleId | WorkbenchId;

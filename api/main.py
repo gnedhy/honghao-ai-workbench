@@ -15,7 +15,7 @@ from typing import Annotated, Literal, cast
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -547,6 +547,19 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
         directory_task: asyncio.Task[None] | None = None
 
+        async def run_price_sync() -> None:
+            while True:
+                try:
+                    if await asyncio.to_thread(ai_runtime.control.price_sync_due):
+                        result = await asyncio.to_thread(ai_runtime.control.sync_prices)
+                        if result['changed']:
+                            await asyncio.to_thread(authorization.audit, 'ai.config.saved', actor_user_id=None, target_type='ai_config', target_id='models')
+                except (OSError, RuntimeError, ValueError, psycopg.Error):
+                    pass  # 读不到沿用上次的价，计算口径页会提示。
+                await asyncio.sleep(600)
+
+        price_task: asyncio.Task[None] | None = None
+
         async def run_airesults_notifications() -> None:
             # 启动后先把还没转过的分享 PPT 转好，第一次打开预览不用等
             await asyncio.to_thread(airesults.warm_deck_previews)
@@ -582,6 +595,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 if runtime_settings.workbench_modes["workmanagement"] == "active":
                     work_reports.recover()
                     reports_task = asyncio.create_task(run_weekly_reports())
+                if runtime_settings.environment == 'production' and runtime_settings.module_modes['chat'] == 'active':
+                    price_task = asyncio.create_task(run_price_sync())
                 if directory.config is not None:
                     directory_task = asyncio.create_task(run_directory_sync())
                     if runtime_settings.workbench_modes["airesults"] == "active":
@@ -593,7 +608,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             finally:
                 if getattr(app.state, 'database', None) is not None:
                     await asyncio.to_thread(ai_runtime.close)
-                for task in (directory_task, airesults_task, reports_task):
+                for task in (directory_task, airesults_task, reports_task, price_task):
                     if task is not None:
                         task.cancel()
                         with suppress(asyncio.CancelledError):
@@ -1538,6 +1553,14 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         ai_runtime.queue_wakeup.set()
         return saved
 
+    @app.post('/api/admin/ai-config/prices/sync')
+    def sync_ai_prices(request: Request):
+        actor = require_system_admin(request)
+        result = ai_runtime.control.sync_prices(actor['id'])
+        if result['changed']:
+            authorization.audit('ai.config.saved',actor_user_id=actor['id'],target_type='ai_config',target_id='models')
+        return result
+
     @app.post('/api/admin/ai-config/credential')
     def save_ai_credential(action: AICredentialUpdate, request: Request):
         actor = require_system_admin(request)
@@ -1558,8 +1581,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         return ai_runtime.control.usage()
 
     @app.get('/api/admin/ai-queue')
-    def admin_ai_queue(request: Request):
-        return ai_runtime.queue_status(require_system_admin(request)['id'])
+    def admin_ai_queue(request: Request, recent: Annotated[int, Query(ge=1, le=100)] = 5):
+        return ai_runtime.queue_status(require_system_admin(request)['id'], recent)
 
     @app.get('/api/conversations/{conversation_id}/status')
     def conversation_status(conversation_id: str, request: Request, response: Response):

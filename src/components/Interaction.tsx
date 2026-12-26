@@ -75,21 +75,6 @@ export function DiscardChangesDialog({ onCancel, onDiscard, title = "放弃未�
   </dialog>;
 }
 
-export function SettingsGroup({ id, title, description, summary, children, defaultOpen = false, icon }: { id: string; title: string; description?: string; summary: ReactNode; children: ReactNode; defaultOpen?: boolean; icon?: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const [instant, setInstant] = useState(false);
-  const { contentRef, height } = useMeasuredContent();
-  return <section className="module-settings settings-group" data-open={open} data-instant={instant} aria-labelledby={id + "-title"}>
-    <button type="button" id={id + "-title"} className="module-settings__heading settings-group-trigger" aria-label={title} aria-expanded={open} aria-controls={id + "-content"} onClick={event => { setInstant(event.detail === 0); setOpen(value => !value); }}>
-      <span className="settings-group-copy"><strong>{icon && <span className="settings-group-icon" aria-hidden="true">{icon}</span>}{title}</strong>{description && <span>{description}</span>}</span>
-      <span className="settings-group-summary">{summary}<ChevronRight size={16} /></span>
-    </button>
-    <div id={id + "-content"} className="settings-group-collapse" style={{ height: open ? height : 0 }} aria-hidden={!open} inert={!open}>
-      <div ref={contentRef}>{children}</div>
-    </div>
-  </section>;
-}
-
 export function useUnsavedChanges(dirty: boolean, busy: boolean, description: string, eventName?: string) {
   const [pending, setPending] = useState(false);
   const resolver = useRef<((value: boolean) => void) | null>(null);

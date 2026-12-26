@@ -1,6 +1,6 @@
 # 公共组件与交互约定
 
-管理员 AI 配置使用 `src/components/AIConfigSettings.tsx`，复用设置页卡片、菜单、确认弹窗和固定底部操作区；模型接入和预算分别保存，运行监控只读。用户模型选择的请求与权限保留在 `src/chat/ModelSelection.tsx`，通过 Composer 的 `modelControl` 插槽呈现（模型与推理强度合并，工作模式的上下文占用紧邻模型，聊天模式在右侧会话状态的「最近一轮」查看；新建工作在输入框下方提供项目、文件和插件，已有会话通过侧栏「… → 项目」调整归属），不把业务请求放入公共输入组件。当前隔离实现与验收见 [管理员 AI 配置](business/管理员AI配置.md)。
+管理员 AI 配置使用 `src/components/AIConfigSettings.tsx`，三个页签的内容在 `src/screens/` 的 `AIModelPages.tsx`、`AIUsagePages.tsx`、`AIRunPages.tsx`，页签样式 `SettingsTabs.css` 与「功能模块」共用；模型接入和预算分别保存，运行监控只读。用户模型选择的请求与权限保留在 `src/chat/ModelSelection.tsx`，通过 Composer 的 `modelControl` 插槽呈现（模型与推理强度合并，工作模式的上下文占用紧邻模型，聊天模式在右侧会话状态的「最近一轮」查看；新建工作在输入框下方提供项目、文件和插件，已有会话通过侧栏「… → 项目」调整归属），不把业务请求放入公共输入组件。当前隔离实现与验收见 [管理员 AI 配置](business/管理员AI配置.md)。
 
 视觉（颜色、字号、间距、圆角、阴影、图标尺寸）以 [设计系统](../design-system/README.md) 为准；本文件管实现入口、行为与动效。
 
@@ -35,9 +35,10 @@
 | 功能模块 | `src/components/FeatureSettings.tsx`、`FeatureSettings.css` → `SettingsDialog.tsx` | 仅管理员，按需加载；「功能」「工作台」两个页签，工作台从 `workbenchSettings` 读取，没有画面的用自己的图标。画面是 `aria-hidden` 的静态装饰。关闭前用 DiscardChangesDialog 说明会一起停用哪些；正式环境打开功能仍先进待启用确认 |
 | 任务详情侧栏 | `ContextSidebar.tsx` → `src/tasks/TaskDetails.tsx` | 保留原 320px 侧栏与窄屏规则；任务面板用 React portal 将已有详情放入同一侧栏；运行记录共用 `useTaskRuns`，开始／停止复用执行 Hook，阶段卡片展开进度／结果或进入同任务会话；真实消费者为分组卡片、列表任务与运行记录 |
 | 任务列表与运行记录展示 | `src/tasks/TaskPanelRows.tsx` | 复用任务面板的字号、状态图标、灰色表头及渐隐滚动；窄容器重排字段。请求、选择与详情出口仍在TaskBoardScreen；`previews/components/task-panel.html`以只读样例复用同一展示，不请求API或写入任务 |
-| 折叠与滚动 | `Interaction.tsx` → `SettingsGroup`、`useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
+| 折叠与滚动 | `Interaction.tsx` → `useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
 | 单选菜单、搜索单选与日期 | `src/components/WorkbenchMenus.tsx` | 普通单选、禁用状态、可选删除、搜索候选、日期区间；采购／研发看板、销售测算。部门树与多选继续使用 `OrganizationControls.tsx` |
-| 通讯录状态与成员绑定 | `src/components/DirectoryControls.tsx` | `DirectoryBar` 显示通讯录来源、同步结果和「立即同步」，含大批停用前的确认；同步中、同步完成显示在同一个按钮上。`WecomBinding` 只在未绑定账号上显示同名建议和成员搜索；`WecomBadge` 是已绑定账号姓名旁的标识。`PeopleDirectory` 是可搜索、按分组平铺的人员列表，`MemberPreview` 是未开通成员的说明与「现在开通」。请求由 SettingsDialog 通过 `sync`／`bind`／`open` 注入。通讯录接管后 `OrganizationDirectory` 以 `readOnly` 隐藏部门编辑并只显示有账号的部门 |
+| 通讯录状态与成员绑定 | `src/components/DirectoryControls.tsx` | `DirectoryBar` 显示通讯录来源、同步结果和「立即同步」，含大批停用前的确认；同步中、同步完成显示在同一个按钮上。`WecomBinding` 只在未绑定账号上显示同名建议和成员搜索；`PersonHeading` 是详情顶部的头像、姓名、职位和部门。`PeopleDirectory` 是可搜索、按分组平铺的人员列表，`MemberPreview` 是未开通成员的说明与「现在开通」。请求由 SettingsDialog 通过 `sync`／`bind`／`open` 注入。通讯录接管后 `OrganizationDirectory` 以 `readOnly` 隐藏部门编辑并只显示有账号的部门 |
+| 团队工作授权 | `src/components/WorkAccessRow.tsx` | `WorkLevelMenu` 选一线／中层／高层，`WorkDutyRow` 选管理范围，放进 `.plugin-children` 缩进；一线不渲染。只用于用户管理。 |
 | 账号头像 | `src/components/UserAvatar.tsx` | `UserAvatar` 有企业微信头像时显示图片，没有或加载失败时显示姓名首字；尺寸和圆角沿用传入的 className。侧栏、我的账号、用户管理账号详情共用。 |
 | 开关 | `src/components/Switch.tsx` | 受控选中、禁用、忙碌；设置、授权、配方自动换算。确认及提交由业务提供 |
 | 数字输入 | `src/components/DecimalInput.tsx` | 保留输入字符串、单位由外层展示；采购编辑、研发比例／投料、销售费用／系数。精度与校验不在组件内处理 |
@@ -127,7 +128,7 @@ H05闭环接入：ConversationUpdate公共类型由src/types.ts提供，src/api.
 
 ProjectDrawer 底部移除操作复用 admin-form-actions、DiscardChangesDialog 和项目 PATCH 保存／未知回执核对；日常项目消费者过滤 removed，历史来源消费者保留完整项目索引。
 
-个人账号的 AIUsageView 是只读展示组件，不发请求；ProfileDialog 持有本人统计读取／范围／取消与重试，权限范围和密码继续复用原组件。AI使用情况常显在我的权限范围上方，四项轻字号统计条、月份活动日历、窄屏两列及局部横滚；不使用SettingsGroup折叠该区域。统计范围复用WorkbenchOptionMenu，账号页局部640px宽；运行情况单列、说明分行，窄屏日历默认显示最近日期。同账号范围切换保留上一份结果并局部提示更新，数据绑定actor，账号变化隐藏；错误明确保留结果并可重试，不卸载统计造成弹窗收缩。权限行统一字号，防止项目AI工作区继承16px。
+个人账号的 AIUsageView 是只读展示组件，不发请求；ProfileDialog 持有本人统计读取／范围／取消与重试，权限范围和密码继续复用原组件。AI使用情况常显在我的权限范围上方，四项轻字号统计条、月份活动日历、窄屏两列及局部横滚；该区域不折叠。统计范围复用WorkbenchOptionMenu，账号页局部640px宽；运行情况单列、说明分行，窄屏日历默认显示最近日期。同账号范围切换保留上一份结果并局部提示更新，数据绑定actor，账号变化隐藏；错误明确保留结果并可重试，不卸载统计造成弹窗收缩。权限行统一字号，防止项目AI工作区继承16px。
 
 H05切换稳定性：TaskBoardScreen在原选择区提示读取，计数在页头、清除在固定工具栏；ConversationScreen／ConversationManagement同步过滤当前来源，预览重读保留正文并继续逐次鉴权。WorkbenchMenus选择关闭归还焦点使用preventScroll；设置／反馈内容切换不重复淡入，弹窗开启关闭动效不变。见[本轮记录](history/records/项目AI工作区-H05切换稳定性修复-2026-10-12.md)。
 

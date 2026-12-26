@@ -33,10 +33,10 @@ export function WorkDutyRow({level,duties,userId,choice,onChange}:Props&{onChang
     const chosen=choice[key],auto=found.length?'按通讯录识别':nothing;
     return <div className="permission-toggle-row work-duty-row"><span>{label}</span><WorkbenchOptionMenu label={label} side="right" value="" options={[]} onSelect={()=>{}} keepOpenOnContentChange display={chosen.length?display:auto}>
       <button type="button" data-option="auto" aria-pressed={!chosen.length} onClick={()=>onChange({...choice,[key]:[]})}>{auto}{!chosen.length&&<Check size={14}/>}</button>
-      {options.map(item=>{const on=chosen.includes(item.id);return <button type="button" key={item.id} data-option={item.id} aria-pressed={on} style={{paddingInlineStart:'calc(var(--space-2) + '+item.depth+' * var(--space-3))'}} onClick={()=>onChange({...choice,[key]:on?chosen.filter(id=>id!==item.id):[...chosen,item.id]})}>{item.name}{on&&<Check size={14}/>}</button>;})}
+      {options.map(item=>{const on=chosen.includes(item.id);return <button type="button" key={item.id} data-option={item.id} aria-pressed={on} style={item.depth?{paddingInlineStart:'calc(var(--space-2) + '+item.depth+' * var(--space-3))'}:undefined} onClick={()=>onChange({...choice,[key]:on?chosen.filter(id=>id!==item.id):[...chosen,item.id]})}>{item.name}{on&&<Check size={14}/>}</button>;})}
     </WorkbenchOptionMenu></div>;
   };
   const mates=Object.entries(duties.people).filter(([id,person])=>id!==userId&&person.enabled&&own.department&&person.department===own.department).map(([id,person])=>({id,name:person.name,depth:0}));
-  return <>{row('departments',level===4?'看哪些范围':'管哪些部门',tree(null,0),level===4?own.range:own.leads,level===4?'全公司':'不选',namesOf(duties,choice.departments))}
-    {level===3&&row('members','管哪些组员',mates,own.followers,mates.length?'不选':'同部门没有可选的人',peopleOf(duties,choice.members))}</>;
+  return <div className="plugin-children" role="group" aria-label="团队工作范围">{row('departments',level===4?'看哪些范围':'管哪些部门',tree(null,0),level===4?own.range:own.leads,level===4?'全公司':'不选',namesOf(duties,choice.departments))}
+    {level===3&&row('members','管哪些组员',mates,own.followers,mates.length?'不选':'同部门没有可选的人',peopleOf(duties,choice.members))}</div>;
 }
