@@ -15,7 +15,7 @@ import {kindOf} from './airesultsCommon';
 import {Dock,errText,type Quick} from './airesultsStoryCover';
 import {Follow,Glow,Light} from './airesultsStoryFloat';
 import {useSide} from './airesultsReviewItem';
-import {Evidence,Marks,byAward,byScore,isWin,people,scoreOf,tierOf,type Desk,type Rule,type Outcome,type Ready,type Send} from './airesultsReviewParts';
+import {BottomBar,Evidence,Marks,byAward,byScore,isWin,people,scoreOf,tierOf,type Desk,type Rule,type Outcome,type Ready,type Send} from './airesultsReviewParts';
 import {splitOf} from './airesultsReviewRecord';
 import {Layer,Notice,NoticePreview,RecipientPicker,TestDialog,useLeave,useLoad,type Recipients} from './airesultsSend';
 
@@ -148,7 +148,7 @@ export function Award({desk,all,admin,send,onLock,onOpen,onStory}:{desk:Desk;all
    <div className="rv-check__act">{unconfirmed.length>0&&<button type="button" className="secondary-button" onClick={()=>onStory([...unconfirmed].sort(byAward)[0].id)}>确认案例介绍</button>}
     {admin&&<button type="button" className="primary-button" disabled={thinking||desk.checks.some(check=>!check.ok)} onClick={()=>setSure(true)}><Lock size={16} strokeWidth={1.75} aria-hidden="true"/>锁定结果</button>}</div></section>}</>}
   <Glow root={root} keys={WORKING} active={thinking&&started}/></div>
-  {side&&<Follow root={root} anchor="" lane>{dock}</Follow>}{!side&&open&&<div className="rv-bottom">{dock}</div>}
+  {side&&<Follow root={root} anchor="" lane>{dock}</Follow>}{!side&&open&&<BottomBar>{dock}</BottomBar>}
   {sure&&<FinalDialog period={desk.period} onClose={()=>setSure(false)} onLock={(to,rule)=>onLock(true,to,rule)}/>}
   {ask&&<DiscardChangesDialog intent="primary" title={`破例定为${labels[ask.to]}`} cancelLabel="取消" confirmLabel="确认破例" confirmDisabled={!reason||!note.trim()}
    description={`《${ask.row.name}》${ask.row.review.final?.cap?`的证据目前只支持${TIER_NAMES[ask.row.review.final.cap]}`:'还没有同事使用的证据'}。选一个原因并写明理由，分数不变，只有评审人能看到。`}

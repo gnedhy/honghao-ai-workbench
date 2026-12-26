@@ -39,6 +39,7 @@
 | 单选菜单、搜索单选与日期 | `src/components/WorkbenchMenus.tsx` | 普通单选、禁用状态、可选删除、搜索候选、日期区间；采购／研发看板、销售测算。部门树与多选继续使用 `OrganizationControls.tsx` |
 | 通讯录状态与成员绑定 | `src/components/DirectoryControls.tsx` | `DirectoryBar` 显示通讯录来源、同步结果和「立即同步」，含大批停用前的确认；同步中、同步完成显示在同一个按钮上。`WecomBinding` 只在未绑定账号上显示同名建议和成员搜索；`PersonHeading` 是详情顶部的头像、姓名、职位和部门。`PeopleDirectory` 是可搜索、按分组平铺的人员列表，`MemberPreview` 是未开通成员的说明与「现在开通」。请求由 SettingsDialog 通过 `sync`／`bind`／`open` 注入。通讯录接管后 `OrganizationDirectory` 以 `readOnly` 隐藏部门编辑并只显示有账号的部门 |
 | 团队工作授权 | `src/components/WorkAccessRow.tsx` | `WorkLevelMenu` 选一线／中层／高层，`WorkDutyRow` 选管理范围，放进 `.plugin-children` 缩进；一线不渲染。只用于用户管理。 |
+| 图片预览 | `src/chat/ImagePreview.tsx`、`imageLens.ts`、`ImagePreview.css`；小图条 `src/components/ImageStrip.tsx` | 聊天回复图片和 AI成果共享各处截图共用。传 `images` 就能在同一处的图片之间切换，`onMove` 回告正在看哪张。宽度 768px 起中间一张正对、两侧倾斜排开，窄屏只显示一张、左右滑动；下方是小图条。滚轮、双指或点一下图片放大，小图条换成比例控制，「恢复」、Esc 或缩回 100% 还原；点图片以外、× 或没放大时按 Esc 退出。100% 指打开时的大小。`ImageStrip` 也用在成果评审的佐证截图下方，不传 `onStep` 时两端按钮只翻页 |
 | 账号头像 | `src/components/UserAvatar.tsx` | `UserAvatar` 有企业微信头像时显示图片，没有或加载失败时显示姓名首字；尺寸和圆角沿用传入的 className。侧栏、我的账号、用户管理账号详情共用。 |
 | 开关 | `src/components/Switch.tsx` | 受控选中、禁用、忙碌；设置、授权、配方自动换算。确认及提交由业务提供 |
 | 数字输入 | `src/components/DecimalInput.tsx` | 保留输入字符串、单位由外层展示；采购编辑、研发比例／投料、销售费用／系数。精度与校验不在组件内处理 |

@@ -55,6 +55,8 @@ export function MenuField({name,label,options,initial,onChange}:{name?:string;la
 }
 /** src：图片地址（显示缩略图，点开大图）；href：其他文件的下载地址。 */
 export type UpFile={name:string;size:string;src?:string;href?:string};
+/** 同一份提报里能放大看的图片。 */
+const picturesOf=(list:UpFile[])=>list.flatMap(f=>f.src?[{src:f.src,alt:f.name}]:[]);
 const upOf=(a:AirAttachment):UpFile=>({name:a.filename,size:fmtSize(a.size),src:a.image?attachmentUrl(a.id):undefined,href:a.image?undefined:attachmentUrl(a.id,true)});
 
 // 附件列表：图片显示缩略图，点开大图；其他文件点名称下载；可选移除按钮（表单里用）
@@ -221,7 +223,7 @@ export function MinePreview(props:PreviewProps){
    {own&&!readOnly&&<button type="button" className="primary-button" onClick={own.onEdit}><PenLine size={16} strokeWidth={1.75}/>{draft?'继续填写':'修改'}</button>}
   </div>
  </Drawer>
- {view?.src&&<ImagePreview src={view.src} alt={view.name} onClose={()=>setView(null)}/>}
+ {view?.src&&<ImagePreview src={view.src} alt={view.name} images={picturesOf(pictureUrl?m.attachments.map(a=>({...upOf(a),src:pictureUrl(a.id)})):[...files,...proofs])} onClose={()=>setView(null)}/>}
  {ask&&<DiscardChangesDialog title={ask==='delete'?'删除这份草稿？':'撤回这项提报？'}
   description={ask==='delete'?'删除后不能恢复，已上传的附件会一并删除。':'撤回后变回草稿，不参加评审；截止前可以修改后重新提交，提报编号不变。'}
   cancelLabel="取消" confirmLabel={busy?'正在处理…':ask==='delete'?'删除草稿':'撤回提报'} disabled={busy} onCancel={()=>setAsk(null)} onDiscard={()=>void confirm()}>
@@ -376,7 +378,7 @@ export function SubmissionForm({initial,period,state,owner,onCancel,onSaved,onWi
     </section>
     {error&&<Notice alert>{error}</Notice>}
    </fieldset>
-   {view?.src&&<ImagePreview src={view.src} alt={view.name} onClose={()=>setView(null)}/>}
+   {view?.src&&<ImagePreview src={view.src} alt={view.name} images={picturesOf([...files,...proofs].map(shownFile))} onClose={()=>setView(null)}/>}
    <FormFooter className="air-form-footer" status={<span className="air-muted air-savestate" role="status">{busy?busy:savedAt?<><span className="air-savestate__long">上次保存于 </span><span className="air-savestate__short">已保存 </span><span className="num">{shortTime(savedAt)}</span></>:'还没有保存'}</span>}>
     {wasSubmitted&&onWithdrawn&&<button type="button" className="air-danger-text" disabled={Boolean(busy)} onClick={()=>setAsk('withdraw')}>撤回提报</button>}
     <button type="button" className="air-quiet-text" data-air-back disabled={Boolean(busy)} onClick={()=>dirty.current?setAsk('cancel'):onCancel()}>取消</button>
