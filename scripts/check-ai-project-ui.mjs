@@ -966,9 +966,12 @@ try{
     await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');await settings.getByRole('button',{name:'常规设置',exact:true}).click();
     for(const name of ['AI 配置','功能模块','个性化'])assert.equal(await settings.getByRole('button',{name,exact:true}).count(),0);
     await settings.getByText('还没有记忆',{exact:true}).waitFor();await settings.getByText('正在用系统默认的指令',{exact:true}).waitFor();
-    const memory=settings.getByRole('switch',{name:'启用个人记忆',exact:true});await memory.waitFor();assert.equal(await memory.getAttribute('aria-checked'),'true');
-    await memory.click();await page.waitForFunction(async()=>!(await(await fetch('/api/personalization')).json()).memory_enabled);await memory.click();await page.waitForFunction(async()=>(await(await fetch('/api/personalization')).json()).memory_enabled);
-    await settings.getByRole('button',{name:'查看全部',exact:true}).click();const memories=page.getByRole('dialog',{name:'个人记忆',exact:true});await memories.getByText('暂无个人记忆',{exact:true}).waitFor();assert.ok(await memories.getByRole('button',{name:'清除全部记忆',exact:true}).isDisabled());await memories.getByRole('button',{name:'返回',exact:true}).click();
+    await settings.getByRole('button',{name:'管理个人记忆',exact:true}).click();const memories=page.getByRole('dialog',{name:'个人记忆',exact:true});
+    for(const [name,key] of [['从对话里记住','memory_enabled'],['回答时参考记忆','memory_use'],['参考以前的对话','history_search']]){
+      const one=memories.getByRole('switch',{name,exact:true});await one.waitFor();assert.equal(await one.getAttribute('aria-checked'),'true');
+      for(const on of [false,true]){await one.click();await page.waitForFunction(async([field,want])=>(await(await fetch('/api/personalization')).json())[field]===want,[key,on]);await memories.locator(`[role=switch][aria-label="${name}"][aria-checked="${on}"]:enabled`).waitFor();}
+    }
+    await memories.getByText('暂无个人记忆',{exact:true}).waitFor();for(const name of ['清除全部记忆','导出'])assert.ok(await memories.getByRole('button',{name,exact:true}).isDisabled());await memories.getByRole('button',{name:'返回',exact:true}).click();
     await settings.getByRole('button',{name:'编辑个人指令',exact:true}).click();const personal=page.getByRole('dialog',{name:'个人指令',exact:true});await personal.getByRole('button',{name:'编辑个人指令',exact:true}).click();
     const draft='# H07 saved rule\n\n- 使用简体中文。';await personal.getByLabel('个人指令内容',{exact:true}).fill(draft);await personal.getByRole('button',{name:'关闭个人指令',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await personal.getByLabel('个人指令内容',{exact:true}).inputValue(),draft);
     await personal.getByRole('button',{name:'保存',exact:true}).click();await personal.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();assert.equal((await get('api/personalization')).instructions,draft);await personal.getByRole('button',{name:'返回',exact:true}).click();await settings.locator('.personalization-preview').getByText('使用简体中文。',{exact:true}).waitFor();await settings.getByRole('button',{name:'关闭设置',exact:true}).click();

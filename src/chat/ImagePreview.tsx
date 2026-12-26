@@ -24,17 +24,18 @@ export default function ImagePreview({src:first,alt:firstAlt,images=[],onMove,on
   const [sizes,setSizes]=useState<Record<number,Size|null>>({});// null 是没加载出来
   const dialog=useRef<HTMLDialogElement>(null),stage=useRef<HTMLDivElement>(null);
   const fingers=useRef(new Map<number,{x:number;y:number}>()),press=useRef({x:0,y:0,blank:false,moved:false});
-  const {closing,close}=useExitTransition(()=>{dialog.current?.close();onClose();});
+  const {closing,close}=useExitTransition(()=>{dialog.current?.close();onClose();},'--motion-press-in');
   // 先放完打开的动画，再由近到远一张张解码其他原图；一起解码会让开头卡住
   const [start]=useState(at),[ready,setReady]=useState(()=>new Set([at]));
   useEffect(()=>{
     let live=true;const queue=group.map((_,n)=>n).filter(n=>n!==start).sort((a,b)=>Math.abs(a-start)-Math.abs(b-start));
     const next=()=>{const n=queue.shift();if(!live||n===undefined)return;const image=new Image();image.referrerPolicy='no-referrer';image.src=group[n].src;
       void image.decode().catch(()=>{}).then(()=>{if(live){setReady(old=>new Set(old).add(n));setTimeout(next,30);}});};
-    const timer=setTimeout(next,260);return()=>{live=false;clearTimeout(timer);};
+    const timer=setTimeout(next,180);return()=>{live=false;clearTimeout(timer);};
   },[group,start]);
+  const [fresh,setFresh]=useState(true);// 还没切换过：图片出现得快一点
   const many=group.length>1,flow=many&&box.w>=768;
-  const show=(next:number)=>{if(next===at||closing||!group[next])return;lens.drop();setAt(next);onMove?.(group[next].src);};
+  const show=(next:number)=>{if(next===at||closing||!group[next])return;lens.drop();setFresh(false);setAt(next);onMove?.(group[next].src);};
   useLayoutEffect(()=>{
     const element=dialog.current!,area=stage.current!,drop=lens.attach(element);
     element.showModal();area.focus({preventScroll:true});
@@ -69,7 +70,7 @@ export default function ImagePreview({src:first,alt:firstAlt,images=[],onMove,on
     if(event.type==='pointerup'&&Math.abs(x)>40&&Math.abs(x)>2*Math.abs(event.clientY-start.y))show(Math.max(0,Math.min(group.length-1,at-Math.sign(x)*(flow?Math.max(1,Math.round(Math.abs(x)/160)):1))));
   };
   const cur=fit(at);
-  return <dialog ref={dialog} aria-label="图片预览" className="reply-image-preview" data-closing={closing} data-zoomed={zoomed||undefined}
+  return <dialog ref={dialog} aria-label="图片预览" className="reply-image-preview" data-closing={closing} data-zoomed={zoomed||undefined} data-fresh={fresh||undefined}
     onCancel={event=>{event.preventDefault();if(zoomed)lens.aim(1);else close();}}
     onKeyDown={event=>{
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(zoomed)lens.aim(1);else close();return;}

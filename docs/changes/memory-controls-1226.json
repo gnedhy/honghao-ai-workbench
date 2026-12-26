@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "个人记忆拆成三个开关（从对话里记住、回答时参考记忆、参考以前的对话），可以导出；AI 能翻看本人以前的对话并列出是哪几次。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/database.py",
+    "api/main.py",
+    "api/migrations/postgresql/0079_memory_switches.sql",
+    "api/past_chats.py",
+    "api/personalization.py",
+    "src/api.ts",
+    "src/chat/PastChats.tsx",
+    "src/chat/onDemand.ts",
+    "src/chat/onDemandParts.ts",
+    "src/chat/useConversationExecution.ts",
+    "src/personalization/Personalization.css",
+    "src/personalization/Personalization.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "只查本人的、没归档的对话；业务或文件权限已失效的对话不出现。用到带业务来源的对话时，这次回复带上同样的来源，以后权限收回两边一起看不到，本轮也不再联网、不拿去整理记忆。",
+  "data": "迁移 0079 给 personalizations 加 memory_use、history_search 两列；原来关掉个人记忆的人，新开关也保持关闭。",
+  "lifecycle": "开关下一次提问生效；关掉“参考记忆”不清除内容。",
+  "exits": "不变。",
+  "compatibility": "升级前排队的运行沿用原来的总开关。",
+  "recovery": "先切回旧版本，再删两列和 79 号迁移记录。",
+  "verification": {
+    "api": [
+      "tests/test_past_chats.py::test_search_reads_only_own_visible_chats",
+      "tests/test_past_chats.py::test_used_business_chat_carries_its_permission"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

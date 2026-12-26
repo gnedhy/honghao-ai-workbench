@@ -393,6 +393,7 @@ class MessageResponse(BaseModel):
     execution_mode: Literal["default","plan","goal"] = "default"
     plan: str | None = None
     memories: list[dict] | None = None
+    chats: list[dict] | None = None
     execution_run_id: str | None = None
     accepted: bool = True
     file_ids: list[str] = Field(default_factory=list)

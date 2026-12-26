@@ -10,6 +10,7 @@ const part=<K extends keyof Parts>(name:K)=>lazy<Parts[K]>(()=>retry(load).then(
 export const ExecutionQuestion=part('ExecutionQuestion');
 export const MemoryUpdates=part('MemoryUpdates');
 export const MessageEdit=part('MessageEdit');
+export const PastChats=part('PastChats');
 export const PlanConfirm=part('PlanConfirm');
 // 页面空闲后先下载好，真正出现时不用等
 export const preloadParts=()=>{void load().catch(()=>{});};

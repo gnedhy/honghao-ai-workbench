@@ -65,6 +65,7 @@ export type ServiceConnection =
 export type ConversationExecution = {
   plan?:string|null;
   memories?:import('./types').MemoryUpdate[]|null;
+  chats?:import('./types').PastChat[]|null;
   execution_mode?:import("./types").ExecutionMode;
   question?:{id:string;can_remember?:boolean;questions:{id:string;header:string;question:string;options?:{label:string;description:string}[]|null}[]}|null;
   goal?:{objective:string;status:string}|null;
@@ -342,7 +343,7 @@ export function createConversationSubmission(
 }
 
 export const fetchPersonalization = (signal?:AbortSignal,actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceRead(signal, actor));
-export const updatePersonalization = (payload:{revision:number;memory_enabled?:boolean;instructions?:string},actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceJson('PATCH', payload, actor));
+export const updatePersonalization = (payload:{revision:number;memory_enabled?:boolean;memory_use?:boolean;history_search?:boolean;instructions?:string},actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceJson('PATCH', payload, actor));
 export const fetchProjectInstructions = (id:string,signal?:AbortSignal,actor?:string) => fetchJson<import('./types').ProjectInstructions>(`/api/projects/${encodeURIComponent(id)}/instructions`,workspaceRead(signal, actor));
 export const updateProjectInstructions = (id:string,payload:{revision:number;content:string|null},actor?:string) => fetchJson<import('./types').ProjectInstructions>(`/api/projects/${encodeURIComponent(id)}/instructions`,workspaceJson('PUT', payload, actor));
 export const fetchPersonalMemories = (signal?:AbortSignal,actor?:string) => fetchJson<{items:import('./types').PersonalMemory[]}>('/api/personalization/memories',workspaceRead(signal, actor));
