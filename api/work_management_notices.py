@@ -22,6 +22,19 @@ def _due(task: dict[str, Any]) -> str:
     return f"\n截止日期：{int(task['due'][5:7])} 月 {int(task['due'][8:10])} 日" if task["due"] else ""
 
 
+def _brief(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
+def _result(task: dict[str, Any]) -> str:
+    """提交时写的完成情况和附件个数。"""
+    done = task["submission"]
+    if done is None:
+        return ""
+    return (f"\n完成情况：{_brief(done.note, 60)}" if done.note.strip() else "") + (f"\n附件：{len(done.files)} 个" if done.files else "")
+
+
 def cards(access: Access, actor: Person, before: dict[str, Any] | None, after: dict[str, Any]) -> list[dict[str, Any]]:
     """一件任务的这次改动要发哪些卡片。操作的人自己不用收。"""
     old, new = before and before["stage"], after["stage"]
@@ -39,7 +52,7 @@ def cards(access: Access, actor: Person, before: dict[str, Any] | None, after: d
     if old == new:
         return found
     if new == "待验收":
-        add("submitted", access.reviewers(after), "请验收", f"{actor.name}提交了验收" + ("" if mine else f"\n负责人：{after['owner_name']}") + _due(after), "去验收")
+        add("submitted", access.reviewers(after), "请验收", f"{actor.name}提交了验收" + ("" if mine else f"\n负责人：{after['owner_name']}") + _due(after) + _result(after), "去验收")
         if not after["assigned"]:
             add("result", owner, "等待验收", f"{actor.name}把你的任务放到了「待验收」。")
     elif old == "待验收" and mine:
@@ -47,7 +60,7 @@ def cards(access: Access, actor: Person, before: dict[str, Any] | None, after: d
     elif new == "已完成":
         add("result", owner, "验收通过", f"{actor.name}通过了你的任务。")
     elif old in CLOSED:
-        add("result", owner, "已退回", f"{actor.name}退回了你的任务，现在是「{new}」。")
+        add("result", owner, "已退回", f"{actor.name}退回了你的任务，现在是「{new}」。" + (f"\n退回原因：{_brief(after['return_reason'], 100)}" if old == "待验收" and after["return_reason"] else ""))
     return found
 
 

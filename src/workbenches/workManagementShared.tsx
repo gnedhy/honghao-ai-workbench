@@ -1,25 +1,26 @@
 // 团队工作各页共用的任务类型、接口转换和小标记。
-import {CircleCheck} from 'lucide-react';
+import {CircleCheck, Flag} from 'lucide-react';
 import {UserAvatar} from '../components/UserAvatar';
-import type {WorkManagementApiProject,WorkManagementApiTask,WorkNotices} from '../api';
+import type {WorkManagementApiProject,WorkFile,WorkManagementApiTask,WorkNotices,WorkReview} from '../api';
 import type {CurrentUser} from '../types';
 import type {Project} from './workManagementProgress';
 
 // 与任务面板（src/tasks/taskBoardGroups.ts）同名同序。
 export const stages = ['待执行','处理中','待跟进','待验收','已完成'] as const;
 export type Stage = typeof stages[number];
-export type Sub = {id?:string; title:string; done:boolean; due:string};
+/** 节点：done 是已经做了的，due 是做的那天；没做的 due 是计划哪天做，可以不定。 */
+export type Sub = {id?:string; title:string; done:boolean; due:string; files?:WorkFile[]};
 export type Work = {id:string; title:string; stage:Stage; owner:string; ownerUserId?:string; start?:string; due:string; priority:string; tags:string; note:string; followUp?:string; subs:Sub[]; boardOrder?:number; unscheduledOrder?:number; revision?:number; projectId?:string; completedAt?:string;
- departmentId?:string; department?:string; canEdit?:boolean; canDelete?:boolean; needsReason?:boolean; editReason?:string; edited?:{by:string; changes:string[]; reason:string; at:string}; canAssign?:boolean; canReview?:boolean; canWithdraw?:boolean; reviewers?:string[]; unreachable?:string[]; ownerLeft?:boolean; needsOwner?:boolean; assigned?:{from:string; by:string; at:string}};
+ departmentId?:string; department?:string; canEdit?:boolean; canDelete?:boolean; needsReason?:boolean; editReason?:string; edited?:{by:string; changes:string[]; reason:string; at:string}; canAssign?:boolean; canReview?:boolean; canWithdraw?:boolean; canLog?:boolean; submission?:WorkReview; returned?:WorkReview; submit?:{note:string; files:string[]}; returnReason?:string; reviewers?:string[]; unreachable?:string[]; ownerLeft?:boolean; needsOwner?:boolean; assigned?:{from:string; by:string; at:string}};
 export const priorities=['重要且紧急','重要不紧急','紧急不重要','不重要不紧急'];
 export function priorityIndex(p:string){return p==='高'?0:p==='中'?1:p==='低'?3:Math.max(0,priorities.indexOf(p));}
 // 服务端任务与界面任务的互转：接口字段为 snake_case，界面上标签是顿号连接的字符串。
 export function fromApi(task:WorkManagementApiTask):Work {
  return {id:task.id,title:task.title,stage:(stages as readonly string[]).includes(task.stage)?task.stage as Stage:'待执行',owner:task.owner_name,ownerUserId:task.owner_user_id??undefined,
   start:task.start??undefined,due:task.due??'',priority:task.priority,tags:task.tags.join('、'),note:task.note,followUp:task.follow_up,
-  subs:task.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due??''})),
+  subs:task.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due??'',files:sub.files??[]})),
   boardOrder:task.board_order,unscheduledOrder:task.unscheduled_order??undefined,revision:task.revision,projectId:task.project_id??undefined,completedAt:task.completed_at??undefined,
-  departmentId:task.department_id??undefined,department:task.department,canEdit:task.can_edit,canDelete:task.can_delete,needsReason:task.needs_reason,edited:task.edited??undefined,canAssign:task.can_assign,canReview:task.can_review,canWithdraw:task.can_withdraw,reviewers:task.reviewers,unreachable:task.unreachable,ownerLeft:task.owner_left,needsOwner:task.needs_owner,assigned:task.assigned??undefined};
+  departmentId:task.department_id??undefined,department:task.department,canEdit:task.can_edit,canDelete:task.can_delete,needsReason:task.needs_reason,edited:task.edited??undefined,canAssign:task.can_assign,canReview:task.can_review,canWithdraw:task.can_withdraw,canLog:task.can_log,submission:task.submission??undefined,returned:task.returned??undefined,reviewers:task.reviewers,unreachable:task.unreachable,ownerLeft:task.owner_left,needsOwner:task.needs_owner,assigned:task.assigned??undefined};
 }
 // 本机预览没有权限信息，都当作可以。下面几条后台有同样的限制。
 export const mayEdit=(work:Work)=>work.canEdit!==false;
@@ -51,13 +52,23 @@ export const arrival:{taskId?:string;calendarDate?:string}={};
 /** 从企业微信卡片进来时，打开卡片说的那件。 */
 const landing=new URLSearchParams(location.search);
 if(landing.get('go')==='team-work')arrival.taskId=landing.get('task')||undefined;
-/** 提交验收和撤回前要先确认的内容；验收人自己动的不用确认。 */
-export function reviewAsk(work:Work,to:Stage,notices:WorkNotices):{title:string;text:string;action:string}|null {
+export function PriorityMark({priority}:{priority:string}) {
+ const index=priorityIndex(priority);
+ return <span className={'wm-priority wm-priority-'+index} title={priorities[index]} aria-label={priorities[index]}><Flag size={14} strokeWidth={1.75} fill={index===3?'none':'currentColor'} aria-hidden="true"/></span>;
+}
+/** 12月26日；不是今年的带上年份。 */
+export const dayText=(date:string)=>(date.slice(0,4)===String(new Date().getFullYear())?'':date.slice(0,4)+'年')+Number(date.slice(5,7))+'月'+Number(date.slice(8))+'日';
+/** 新的在前；没做的排在最上面。 */
+export const newestFirst=(subs:Sub[])=>subs.map((sub,index)=>({sub,index,at:sub.due||(sub.done?'':'9999')})).sort((a,b)=>b.at.localeCompare(a.at)||b.index-a.index);
+export type ReviewAsk={kind:'submit'|'return'|'withdraw'; title:string; text:string; action:string};
+/** 提交验收、退回和撤回前要先填写或确认的内容；验收人自己提交、通过的不用。 */
+export function reviewAsk(work:Work,to:Stage,notices:WorkNotices):ReviewAsk|null {
  const from=work.stage;
+ if(from==='待验收'&&to!=='待验收'&&to!=='已完成'&&work.canReview&&!work.submission?.mine)return {kind:'return',title:'退回任务',text:notices.result&&!work.ownerLeft?work.owner+'会收到企业微信消息和退回原因。':'',action:'退回'};
  if(from===to||work.canReview!==false||from!=='待验收'&&to!=='待验收')return null;
  const names=(work.reviewers??[]).join('、')||'上一级',lost=work.unreachable??[],reached=(work.reviewers??[]).filter(name=>!lost.includes(name)).join('、')||(lost.length?'':names);
  const tell=(on:boolean,what:string)=>!on?'':(reached?reached+what:'')+(lost.length?lost.join('、')+'没有绑定企业微信，收不到消息，请自己说一声。':'');
- if(to==='待验收')return !work.reviewers?.length&&work.revision?{title:'提交验收？',text:'还没有人能验收，请系统管理员在用户管理里设置。',action:'提交验收'}
-  :{title:'提交给'+names+'验收？',text:tell(notices.submitted,'会马上收到企业微信消息。')+'验收前可以撤回。',action:'提交验收'};
- return {title:'撤回验收？',text:'任务会放回「'+to+'」。'+tell(notices.withdrawn,'会收到撤回消息，不用再验收。'),action:'撤回'};
+ if(to==='待验收')return !work.reviewers?.length&&work.revision?{kind:'submit',title:'提交验收？',text:'还没有人能验收，请系统管理员在用户管理里设置。',action:'提交验收'}
+  :{kind:'submit',title:'提交给'+names+'验收？',text:tell(notices.submitted,'会马上收到企业微信消息。')+'验收前可以撤回。',action:'提交验收'};
+ return {kind:'withdraw',title:'撤回验收？',text:'任务会放回「'+to+'」。'+tell(notices.withdrawn,'会收到撤回消息，不用再验收。'),action:'撤回'};
 }

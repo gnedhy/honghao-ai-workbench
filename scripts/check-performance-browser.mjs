@@ -148,7 +148,7 @@ try {
     ready.push(await page.evaluate(() => window.perfReadyMs));
     assert.ok((await page.locator('.wm-card').first().innerText()).includes('W00000'));
     const code = 'W' + String(total - 1).padStart(5, '0');
-    await measureFilter(page, page.getByPlaceholder('搜索名称、负责人、标签'), code, '.wm-card', 1);
+    await measureFilter(page, page.getByPlaceholder('搜索名称、负责人、项目'), code, '.wm-card', 1);
     filtered.push(await page.evaluate(() => window.perfFilterMs));
     assert.equal(await page.locator('.wm-card').count(), 1); assert.ok((await page.locator('.wm-card').innerText()).includes(code));
   }, async page => {
