@@ -35,8 +35,11 @@ button.ai-row, .ai-link, .ai-budget > div > button { cursor: pointer; }
 .ai-models[data-left] { --ai-left: 100px; }
 .ai-models[data-right] { --ai-right: 100px; }
 .ai-models > div { mask-image: linear-gradient(to right, transparent, currentColor var(--ai-left, 0px) calc(100% - var(--ai-right, 0px)), transparent); }
-.ai-model { display: flex; width: 222px; height: 84px; flex: none; align-items: center; gap: var(--space-3); padding: 0 var(--space-3); border-radius: var(--radius-md); outline: 1px solid rgb(var(--c-outline-variant)); outline-offset: -1px; background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); text-align: left; cursor: pointer; }
-.ai-model[aria-pressed="true"] { outline: 2px solid rgb(var(--c-on-surface)); outline-offset: -2px; }
+.ai-model { display: flex; width: 222px; height: 84px; flex: none; align-items: center; gap: var(--space-3); padding: 0 var(--space-3); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); text-align: left; cursor: pointer; }
+.ai-model:not([data-choice]) { cursor: default; }
+/* 用 border 不用 outline：鼠标点击后全站会去掉 outline */
+.ai-model[data-picked] { border-color: rgb(var(--c-on-surface)); box-shadow: inset 0 0 0 1px rgb(var(--c-on-surface)); } /* ds-allow: 加粗边框，不是阴影 */
+@media (hover: hover) { .ai-model[data-choice]:hover { border-color: rgb(var(--c-on-surface)); box-shadow: inset 0 0 0 1px rgb(var(--c-on-surface)); } } /* ds-allow: 加粗边框，不是阴影 */
 .ai-model:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: 0; }
 .ai-model > span:last-child { min-width: 0; }
 .ai-model strong { display: block; overflow: hidden; margin-bottom: var(--space-1); font: var(--type-label-lg); text-overflow: ellipsis; white-space: nowrap; }
@@ -53,6 +56,12 @@ button.ai-row, .ai-link, .ai-budget > div > button { cursor: pointer; }
 
 /* 模型设置 */
 .ai-access > header { min-height: 58px; border-bottom: 1px solid rgb(var(--c-outline-variant)); }
+.ai-tagged { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1_5); }
+.ai-tag { display: inline-flex; align-items: center; padding: var(--space-0_5) var(--space-1_5); border-radius: var(--radius-sm); background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
+.ai-tag--mono { font: var(--type-mono-sm); }
+.ai-tag--ability { border: 1px solid rgb(var(--c-outline-variant)); background: none; }
+.ai-access > header > span { white-space: nowrap; }
+.ai-access > header > h3 { min-width: 0; padding: var(--space-2) 0; }
 .ai-access > header > .secondary-button { margin-left: var(--space-2); }
 .ai-access > .ai-row { width: calc(100% - 2 * var(--space-5)); margin: 0 var(--space-5); }
 .ai-access > .ai-effort { border-bottom: 1px solid rgb(var(--c-outline-variant)); }
@@ -74,7 +83,7 @@ button.ai-row, .ai-link, .ai-budget > div > button { cursor: pointer; }
 .ai-preview__composer { bottom: 0; display: flex; width: 286px; height: 46px; align-items: center; gap: var(--space-2_5); padding: 0 var(--space-2_5) 0 var(--space-3_5); border-radius: var(--radius-md) var(--radius-md) 0 0; }
 .ai-preview__composer > span { display: flex; gap: var(--space-1_5); margin-left: auto; padding: var(--space-1) var(--space-2); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-low)); }
 .ai-preview__composer b { color: rgb(var(--c-on-surface)); font-weight: 600; }
-.ai-preview__composer > i { display: grid; width: 26px; height: 26px; place-items: center; border-radius: var(--radius-default); background: rgb(var(--c-primary)); color: rgb(var(--c-on-primary)); } /* ds-allow: 预览里的按钮，只看不点 */
+.ai-preview__composer > i { display: grid; width: 26px; height: 26px; place-items: center; color: rgb(var(--c-on-surface-disabled)); } /* ds-allow: 预览里的箭头，只看不点，不做成按钮的样子 */
 
 /* 大数字和右侧几项 */
 .ai-hero { padding: var(--space-4) var(--space-5) var(--space-3_5); }

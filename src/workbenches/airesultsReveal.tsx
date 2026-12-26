@@ -1,6 +1,7 @@
 // 公布后第一次进来看到的获奖名单：LOGO 的两块积木扣合开场，三档、二档依次出现，一档以 LOGO 闪卡登场翻面，礼花齐放。
 // 时间线在 airesultsRevealMotion.ts。系统设置了减少动态效果时直接显示名单。业务说明见 docs/business/AI成果共享.md。
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
+import {lessMotion} from '../motion';
 import {RotateCcw} from 'lucide-react';
 import logoUrl from '../../design-system/assets/ai-xiaozu-mark.svg';
 import {UserAvatar} from '../components/UserAvatar';
@@ -10,7 +11,7 @@ import {drawLogo,drawTicks} from './airesultsRevealArt';
 import {playReveal} from './airesultsRevealMotion';
 import './airesultsReveal.css';
 
-const calm=()=>typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm=()=>lessMotion();
 const people=(c:Case)=>c.owner.split('、').filter(Boolean);
 const vars=(values:Record<string,string|number>)=>values as CSSProperties;
 /** 三档一行放几项：尽量排满，不留落单的一项。 */

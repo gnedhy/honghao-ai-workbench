@@ -1,4 +1,5 @@
 import {createPortal} from 'react-dom';
+import {lessMotion} from '../motion';
 import {SessionStatus,ProjectDetails,ProjectControl,useConnections,connectionAlert,type WorkInspectorControls} from '../chat/WorkInspector';
 import {useAnswerSourceCache} from '../chat/useAnswerSourceCache';
 import {useReplyContext} from '../chat/useHandoff';
@@ -41,7 +42,7 @@ import {toast} from '../components/Toaster';
 const loadSkills=()=>import('../chat/Skills');
 const Skills=lazy(loadSkills);
 const SkillPicker=lazy(()=>loadSkills().then(module=>({default:module.SkillPicker})));
-const scrollBehavior=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
+const scrollBehavior=()=>lessMotion()?'instant':'smooth';
 const contextTokens=(value:number)=>`${Number((value/1000).toPrecision(3))}K`;
 
 // 发送前把预设提示词胶囊换成完整提示词；附件胶囊只是占位，文件随 file_ids 发送，从正文去掉

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {lessMotion} from '../motion';
 import { createPortal, flushSync } from "react-dom";
 import { ArrowLeft, X } from "lucide-react";
 import { LibraryIcon } from './FileIcons';
@@ -71,7 +72,7 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   useLayoutEffect(() => {
     const element = dialog.current, from = resizing.current;
     resizing.current = null;
-    if (!element || !from || document.documentElement.dataset.inputModality === "keyboard" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!element || !from || document.documentElement.dataset.inputModality === "keyboard" || lessMotion()) return;
     const to = element.getBoundingClientRect(), style = getComputedStyle(element);
     if (Math.abs(to.width - from.width) + Math.abs(to.height - from.height) < 1) return;
     const size = (rect: DOMRect) => ({ width: `${rect.width}px`, height: `${rect.height}px`, maxWidth: "100%", maxHeight: "100dvh" });

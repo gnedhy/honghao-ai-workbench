@@ -351,11 +351,16 @@ export const clearPersonalMemories = (actor?:string) => fetchJson<void>('/api/pe
 
 // 团队工作（总经办日常任务）：看板与日历任务的整批读写；写入携带版本号，冲突时返回 409。
 export type WorkManagementApiSub = {id: string; title: string; done: boolean; due: string | null};
-export type WorkManagementApiTask = {id: string; title: string; stage: string; start: string | null; due: string | null; priority: string; tags: string[]; note: string; follow_up: string; owner_user_id: string | null; owner_name: string; board_order: number; unscheduled_order: number | null; revision: number; project_id: string | null; completed_at: string | null; subs: WorkManagementApiSub[]; department_id: string | null; department: string; can_edit: boolean; can_delete: boolean; needs_reason: boolean; edited: {by: string; changes: string[]; reason: string; at: string} | null; can_assign: boolean; can_review: boolean; reviewers: string[]; owner_left: boolean; needs_owner: boolean; assigned: {from: string; by: string; at: string} | null};
+export type WorkManagementApiTask = {id: string; title: string; stage: string; start: string | null; due: string | null; priority: string; tags: string[]; note: string; follow_up: string; owner_user_id: string | null; owner_name: string; board_order: number; unscheduled_order: number | null; revision: number; project_id: string | null; completed_at: string | null; subs: WorkManagementApiSub[]; department_id: string | null; department: string; can_edit: boolean; can_delete: boolean; needs_reason: boolean; edited: {by: string; changes: string[]; reason: string; at: string} | null; can_assign: boolean; can_review: boolean; can_withdraw: boolean; reviewers: string[]; unreachable: string[]; owner_left: boolean; needs_owner: boolean; assigned: {from: string; by: string; at: string} | null};
 export type WorkManagementApiProject = {id: string; name: string; owner_user_id: string | null; owner_name: string; owner_avatar_id: number | null; start: string; end: string; ended: boolean; revision: number; can_edit: boolean};
 export type WorkPerson = {id: string; name: string; department: string};
 /** people：能选作负责人的人，一线只有自己。 */
-export type WorkManagementState = {tasks: WorkManagementApiTask[]; projects: WorkManagementApiProject[]; level: number; people: WorkPerson[]};
+export type WorkManagementState = {tasks: WorkManagementApiTask[]; projects: WorkManagementApiProject[]; level: number; people: WorkPerson[]; notices: WorkNotices; notice?: {sent: string[]; failed: string[]} | null};
+/** 哪些改动会发企业微信；notice 是这次保存发给了谁、没送达谁。 */
+export type WorkNotices = Record<"submitted" | "withdrawn" | "result" | "assigned", boolean>;
+export type WorkNoticeSettings = {available: boolean; enabled: WorkNotices};
+export const fetchWorkNotices = () => fetchJson<WorkNoticeSettings>("/api/workbenches/workmanagement/notices");
+export const saveWorkNotices = (change: Partial<WorkNotices>) => fetchJson<WorkNoticeSettings>("/api/workbenches/workmanagement/notices", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(change)});
 export type {WorkDuties} from "./types";
 export const fetchWorkDuties = () => fetchJson<WorkDuties>("/api/workbenches/workmanagement/access");
 export const saveWorkDuties = (userId: string, choice: import("./types").WorkDutyChoice) => fetchJson<WorkDuties>("/api/workbenches/workmanagement/access/" + encodeURIComponent(userId), {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(choice)});

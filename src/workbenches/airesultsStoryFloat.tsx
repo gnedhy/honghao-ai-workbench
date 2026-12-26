@@ -1,7 +1,8 @@
 // 案例介绍编辑和成果评审共用：跟随的输入框，和 AI 正在改的边缘光。
 import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode,type RefObject} from 'react';
+import {lessMotion} from '../motion';
 
-const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm=()=>lessMotion();
 const WIDE='(min-width: 900px)';
 /** 详情页左边放得下输入框；放不下就留在底部。 */
 export function useWide(){

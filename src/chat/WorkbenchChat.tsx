@@ -1,4 +1,5 @@
 import {ArrowUpRight,ExternalLink,Maximize,Minimize,Minus,SquarePen} from 'lucide-react';
+import {lessMotion} from '../motion';
 import {useLayoutEffect,useRef,useState,type RefObject} from 'react';
 import {SegmentedControl} from '../components/SegmentedControl';
 import type {Conversation,WorkbenchId} from '../types';
@@ -20,7 +21,7 @@ export function useAssistantWindow(){
     const panel=host.current?.firstElementChild;
     const from=origin.current;
     origin.current=null;
-    if(!from||!panel||!view||view==='session'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(!from||!panel||!view||view==='session'||lessMotion())return;
     const closing=view==='closed';
     const bounds=panel.getBoundingClientRect();
     const to=closing?launcher.current?.getBoundingClientRect():bounds;

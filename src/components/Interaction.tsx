@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useId, type ReactNode } from "react";
+import {lessMotion} from '../motion';
 import { ChevronRight } from "lucide-react";
 
 export function useFadingScrollbars(container: { current: HTMLElement | null }) {
@@ -112,7 +113,7 @@ export function useUnloadGuard(dirty: boolean, busy?: {current: boolean}) {
 }
 
 export function exitTransitionDuration(token = "--motion-exit") {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+  if (lessMotion()) return 0;
   const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
   // Production CSS may shorten 140ms to .14s.
   const duration = parseFloat(value);

@@ -1,7 +1,8 @@
 import {Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
+import {lessMotion} from '../motion';
 import {ArrowUp, ChevronLeft, ChevronRight, Plus, RefreshCw, X} from 'lucide-react';
 import type {AIConfig, AIModelSettings, AIPricingRule, AIRates} from '../api';
-import {BrandIcon, brandOf} from '../components/ModelBrand';
+import {BrandIcon, brandOf, modelVersion} from '../components/ModelBrand';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {Switch} from '../components/Switch';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
@@ -13,10 +14,17 @@ const LOGO = 24; // ds-allow: 模型卡里的品牌标志，定稿 23px
 const rateLabels = {input: '输入', cache: '命中缓存的输入', output: '输出'} as const;
 const rateKeys = Object.keys(rateLabels) as (keyof AIRates)[];
 
+/** 员工在系统里用得到的能力：图片只有部分模型能看，其余是接入的模型都有的（联网由系统提供搜索）。 */
+const abilities = (model: Capability) => [...(model.supports_images ? ['图片理解'] : []), '联网搜索', '深度思考', '工具调用'];
+
 /** 一排模型卡：放不下时左右滑，两端用箭头按钮提示。 */
 export function ModelCards({models, selected, disabled, onSelect, tags, closed}: {closed?: (model: Capability) => boolean; models: Capability[]; selected: string; disabled: boolean; onSelect: (id: string) => void; tags: (model: Capability) => ReactNode}) {
   const list = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({left: false, right: false});
+  // 黑边只跟着点击走：刚打开时不标，只有一个模型时没得选，也不标
+  const [clicked, setClicked] = useState(false), many = models.length > 1;
+  // 卡片只写品牌；同一家有几个模型时写全名，才分得清
+  const label = (name: string) => models.filter(model => brandOf(model.name) === brandOf(name)).length > 1 ? name : brandOf(name);
   const measure = useCallback(() => {
     const node = list.current;
     if (!node) return;
@@ -29,11 +37,11 @@ export function ModelCards({models, selected, disabled, onSelect, tags, closed}:
     if (list.current) resize.observe(list.current);
     return () => resize.disconnect();
   }, [measure, models.length]);
-  const move = (side: number) => list.current?.scrollBy({left: side * 234, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  const move = (side: number) => list.current?.scrollBy({left: side * 234, behavior: lessMotion() ? 'auto' : 'smooth'});
   return <div className="ai-models" data-left={edges.left || undefined} data-right={edges.right || undefined}>
-    <div ref={list} role="group" aria-label="选择模型" onScroll={measure}>{models.map(model => <button key={model.id} type="button" className="ai-model" aria-pressed={model.id === selected} data-closed={closed?.(model) || undefined} disabled={disabled} onClick={() => onSelect(model.id)}>
+    <div ref={list} role="group" aria-label="选择模型" onScroll={measure}>{models.map(model => <button key={model.id} type="button" className="ai-model" data-choice={many || undefined} data-picked={many && clicked && model.id === selected || undefined} aria-pressed={model.id === selected} data-closed={closed?.(model) || undefined} disabled={disabled} onClick={() => {setClicked(true); onSelect(model.id);}}>
       <span className="ai-model__logo"><i>{/^deepseek/i.test(model.name) ? <BrandIcon brand={model.name} size={LOGO}/> : model.name[0]}</i></span>
-      <span><strong>{model.name}</strong><span className="ai-model__tags">{tags(model)}</span></span>
+      <span><strong>{label(model.name)}</strong><span className="ai-model__tags">{tags(model)}</span></span>
     </button>)}</div>
     {edges.left && <button type="button" className="ai-models__move" data-side="left" aria-label="往前看模型" onClick={() => move(-1)}><ChevronLeft size={18}/></button>}
     {edges.right && <button type="button" className="ai-models__move" data-side="right" aria-label="往后看模型" onClick={() => move(1)}><ChevronRight size={18}/></button>}
@@ -57,10 +65,10 @@ export function AccessPage({config, models, known, selected, saving, dirty, test
   return <>
     <ModelCards models={known} selected={model.id} disabled={saving} onSelect={onSelect} closed={item => !models.enabled_models.includes(item.id)} tags={item => <>
       {item.id === models.default_model && <b>默认</b>}
-      {!models.enabled_models.includes(item.id) ? <em>未开放</em> : item.supports_images && <span>能看图片</span>}
+      {!models.enabled_models.includes(item.id) ? <em>未开放</em> : item.supports_images && <span>图片理解</span>}
     </>}/>
     <section className="ai-card ai-access" aria-label={`${model.name} 设置`}>
-      <header><h3>{model.name}</h3><span id="ai-model-open">员工可用</span>
+      <header><h3 className="ai-tagged">{model.name}<span className="ai-tag ai-tag--mono">{modelVersion(model.id).replace(`${provider}-`, '')}</span>{abilities(model).map(name => <span className="ai-tag ai-tag--ability" key={name}>{name}</span>)}</h3><span id="ai-model-open">员工可用</span>
         <Switch aria-labelledby="ai-model-open" aria-checked={enabled} title={isDefault ? '默认模型一直开放' : undefined} disabled={saving || isDefault}
           onClick={() => onChange({...models, enabled_models: enabled ? models.enabled_models.filter(id => id !== model.id) : [...models.enabled_models, model.id]})}/>
         {!isDefault && <button type="button" className="secondary-button" disabled={saving} onClick={setDefault}>设为默认</button>}
@@ -84,7 +92,7 @@ export function AccessPage({config, models, known, selected, saving, dirty, test
           <div className="ai-preview__composer"><Plus size={16}/><span><b>{provider}</b>{effortName[models.default_effort]}</span><i><ArrowUp size={16}/></i></div>
         </div>
       </div>
-      <div className="ai-row"><div><h4>{provider} 连接</h4><p><i className="ai-dot" data-on={configured || undefined}/>{configured ? '密钥已配置，同一家的模型共用' : '还没有配置密钥'}</p></div>
+      <div className="ai-row"><div><h4 className="ai-tagged">{provider} 连接<span className="ai-tag"><i className="ai-dot" data-on={configured || undefined}/>{configured ? '已配置' : '未配置'}</span></h4></div>
         <button type="button" className="secondary-button" title={dirty ? '先保存修改再测试' : '会产生少量用量，计入预算'} disabled={!configured || dirty || saving} onClick={onTest}>{testing ? '测试中…' : '测试连接'}</button>
         <button type="button" className="secondary-button" disabled={saving} onClick={onKey}>{configured ? '更换密钥' : '填写密钥'}</button></div>
       <button type="button" className="ai-row" disabled={saving} onClick={onPricing}><div><h4>单价和模型说明</h4><p>{models.pricing[model.id]?.periods.length ? '高峰和空闲单价' : '单价'}、上下文长度</p></div><ChevronRight size={18}/></button>

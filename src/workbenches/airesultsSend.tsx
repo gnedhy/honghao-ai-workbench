@@ -1,5 +1,6 @@
 // 企业微信通知共用的部分：选收件人、卡片预览、测试发送，和叠在抽屉上面的一层弹窗。期次设置和成果评审的锁定弹窗都用它。
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {lessMotion} from '../motion';
 import {Check,CircleAlert,Search,Send,X} from 'lucide-react';
 import {EmptyState,FormFooter} from '../components/WorkbenchLayout';
 import {airGet,airWrite,type AirPeriod} from './airesultsData';
@@ -68,7 +69,7 @@ export function useLeave(done:()=>void):[boolean,()=>void]{
  const timer=useRef<number|undefined>(undefined);
  useEffect(()=>()=>window.clearTimeout(timer.current),[]);
  const leave=useCallback(()=>{
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches){done();return;}
+  if(lessMotion()){done();return;}
   setLeaving(true);timer.current=window.setTimeout(()=>{setLeaving(false);done();},LEAVE_MS);
  },[done]);
  return [leaving,leave];

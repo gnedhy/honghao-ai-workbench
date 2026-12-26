@@ -5,3 +5,11 @@
 .preview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-4) 0; }
 .component-preview input { width: 110px; padding: var(--space-1_5) var(--space-2); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); }
 .component-preview > section { margin-top: var(--space-5); }
+/* 台账表格示例：正式界面已不用，只留在预览页 */
+.preview-table-wrap { min-height: 0; flex: 1; overflow: auto; border-radius: var(--radius-md); }
+.preview-table { width: 100%; min-width: 690px; border-collapse: collapse; font: var(--type-label-sm); }
+.preview-table th { padding: var(--space-2) var(--space-3); color: rgb(var(--c-on-surface-variant)); background: rgb(var(--c-surface-container-low)); font: var(--type-label-sm); text-align: left; }
+.preview-table td { padding: var(--space-2_5) var(--space-3); border-top: 1px solid rgb(var(--c-outline-variant)); color: rgb(var(--c-on-surface-variant)); font: var(--type-mono-sm); font-variant-numeric: tabular-nums; }
+.preview-table td:first-child span:not(.ui-status-badge), .preview-table td:first-child strong { display: block; }
+.preview-table td:first-child span:not(.ui-status-badge) { margin-top: var(--space-0_5); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
+.preview-table td:first-child strong { color: rgb(var(--c-on-surface)); font-weight: 610; }

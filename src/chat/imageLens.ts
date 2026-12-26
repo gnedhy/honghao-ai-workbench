@@ -1,3 +1,4 @@
+import {lessMotion} from '../motion';
 /** 大图预览的放大：目标值立刻变，画面每帧追过去；比例和位置同步追，鼠标下的那一点不会漂。
  * root 里 [role=region] 是放图的区域，[data-on] img 是正在看的图，[data-zoom] 里是滑条和百分比。 */
 export function createLens(onZoom:(on:boolean)=>void){
@@ -12,7 +13,7 @@ export function createLens(onZoom:(on:boolean)=>void){
   const done=Math.abs(to.k-now.k)<.001&&Math.abs(to.x-now.x)<.2&&Math.abs(to.y-now.y)<.2;if(done)Object.assign(now,to);place(done);
   {const range=$<HTMLInputElement>('[data-zoom] input'),at=Math.log(now.k)/Math.log(max),text=`${Math.round(now.k*100)}%`;range.style.setProperty('--at',String(at));range.setAttribute('aria-valuetext',text);if(!sliding)range.value=String(at*100);$('[data-zoom] output').textContent=text;}
   raf=done?0:requestAnimationFrame(tick);};
- const run=()=>{if(matchMedia('(prefers-reduced-motion:reduce)').matches)Object.assign(now,to);if(!raf){last=performance.now();raf=requestAnimationFrame(tick);}};
+ const run=()=>{if(lessMotion())Object.assign(now,to);if(!raf){last=performance.now();raf=requestAnimationFrame(tick);}};
  const lens={
   attach:(element:HTMLElement)=>{root=element;return drop;},
   drop,

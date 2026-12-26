@@ -48,6 +48,7 @@ class Person:
     name: str
     level: int
     department: str | None
+    userid: str | None = None  # 企业微信成员，没绑定的收不到通知
     roots: set[str] = field(default_factory=set)  # 中层管的部门；高层只看的部门，空的是全公司
     team: set[str] = field(default_factory=set)  # 中层管的组员
 
@@ -82,7 +83,7 @@ class Access:
             if active:
                 self.active.add(user_id)
                 if not paused and (admin or (level or 0) >= MEMBER):
-                    self.people[user_id] = Person(user_id, name, max(level or 0, MEMBER), home)
+                    self.people[user_id] = Person(user_id, name, max(level or 0, MEMBER), home, userid)
         self.chosen: dict[str, set[str]] = {}
         for user_id, department in db.execute("SELECT user_id,department_id FROM work_management_duties"):
             if department in self.departments:
@@ -202,6 +203,10 @@ class Access:
 
     def can_assign(self, person: Person, task: dict[str, Any]) -> bool:
         return person.level >= MIDDLE and task["stage"] not in CLOSED and self.can_see(person, task)
+
+    def can_withdraw(self, person: Person, task: dict[str, Any]) -> bool:
+        """还没验收时，负责人自己可以撤回来。"""
+        return task["stage"] == "待验收" and task["owner_user_id"] == person.id
 
     def may_receive(self, person: Person, target: Person) -> bool:
         """能不能把任务指派给这个人；自己的任务总能归自己。"""

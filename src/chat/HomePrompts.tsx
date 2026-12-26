@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
+import {lessMotion} from '../motion';
 import {ArrowUpRight,RefreshCw} from 'lucide-react';
 import type {WorkbenchId} from '../types';
 import './homePrompts.css';
@@ -97,7 +98,7 @@ export default function HomePrompts({mode,scopes,mcp,disabled,onSelect}:{mode:'�
   const shuffle=()=>{
     window.clearTimeout(timer.current);
     setTurns(value=>value+1);
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){setPage(value=>value+1);return;}
+    if(lessMotion()){setPage(value=>value+1);return;}
     // 先让当前这批依次淡出，再换下一批依次浮现
     setLeaving(true);
     timer.current=window.setTimeout(()=>{setPage(value=>value+1);setLeaving(false);},EXIT_MS);
