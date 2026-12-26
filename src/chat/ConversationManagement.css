@@ -1,10 +1,10 @@
-/* 设置里的已归档会话（按需加载）：左右两张卡片各自滚动 */
+/* 设置里的已归档会话（按需加载）：左右两张卡片跟着内容变高，到头了各自滚动 */
 .archive-toolbar { display: flex; flex: none; min-height: calc(var(--control-md) + var(--space-1)); align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .archive-toolbar > .search-field { width: 300px; margin-right: auto; }
 .archive-count, .archive-notice, .archive-readonly { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .archive-panes { display: flex; flex: 1; min-height: 0; gap: var(--space-4); }
-.archive-list, .archive-detail { border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); }
-.archive-list { display: grid; width: 237px; flex: none; align-content: start; gap: var(--space-0_5); padding: var(--space-2); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto; }
+.archive-list, .archive-detail { align-self: flex-start; max-height: 100%; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); }
+.archive-list { display: grid; width: 237px; flex: none; gap: var(--space-0_5); padding: var(--space-2); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto; }
 .archive-row { position: relative; min-width: 0; border-radius: var(--radius-default); }
 .archive-row > button { width: 100%; min-height: calc(var(--control-md) + var(--space-1)); padding: 0 var(--space-2_5); overflow: hidden; border: 0; border-radius: inherit; background: transparent; color: rgb(var(--c-on-surface)); font: var(--type-label-sm); font-weight: 400; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .archive-row:hover > button, .archive-row > [aria-current] { background: rgb(var(--c-surface-container-low)); }
@@ -28,6 +28,11 @@
 .archive-detail > header p { display: flex; min-width: 0; align-items: center; gap: var(--space-2); margin: 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); font-variant-numeric: tabular-nums; }
 .archive-detail > header p > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-tag { display: inline-flex; min-height: 20px; flex: none; align-items: center; gap: var(--space-1); padding: 0 var(--space-1_5); border-radius: var(--radius-sm); background: rgb(var(--c-surface-container-low)); }
+.archive-brief, .archive-brief > div { display: grid; gap: var(--space-2); }
+.archive-brief { padding: var(--space-5); overflow: auto; font: var(--type-body-sm); }
+.archive-brief > div { padding: var(--space-4); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-low)); }
+.archive-brief p { margin: 0; color: rgb(var(--c-on-surface-variant)); }
+.archive-brief > span { padding: var(--space-2) var(--space-4); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); }
 .archive-messages { flex: 1; min-height: 0; padding: var(--space-4) var(--space-5); overflow: auto; overscroll-behavior: contain; }
 .archive-messages > .chat-turn, .archive-messages > .user-message { margin-top: 0; }
 .archive-messages > .chat-turn + * { margin-top: var(--space-4); }
