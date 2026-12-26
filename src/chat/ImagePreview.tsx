@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react
 import {Minus,Plus,RotateCcw,X} from 'lucide-react';
 import {ImageStrip} from '../components/ImageStrip';
 import {useExitTransition} from '../components/Interaction';
+import {flyIn,flyOut} from './imageFlight';
 import {createLens} from './imageLens';
 
 export type PreviewImage={src:string;alt:string};
@@ -24,14 +25,16 @@ export default function ImagePreview({src:first,alt:firstAlt,images=[],onMove,on
   const [sizes,setSizes]=useState<Record<number,Size|null>>({});// null 是没加载出来
   const dialog=useRef<HTMLDialogElement>(null),stage=useRef<HTMLDivElement>(null);
   const fingers=useRef(new Map<number,{x:number;y:number}>()),press=useRef({x:0,y:0,blank:false,moved:false});
-  const {closing,close}=useExitTransition(()=>{dialog.current?.close();onClose();},'--motion-press-in');
+  const {closing,close:leave}=useExitTransition(()=>{dialog.current?.close();onClose();},'--motion-press-out');
+  const card=()=>stage.current?.querySelector<HTMLElement>('[data-on]');
+  const close=()=>{const on=card();if(closing)return;if(on&&sizes[at])flyOut(on,group[at].src,dialog.current!,zoomed);leave();};
   // 先放完打开的动画，再由近到远一张张解码其他原图；一起解码会让开头卡住
   const [start]=useState(at),[ready,setReady]=useState(()=>new Set([at]));
   useEffect(()=>{
     let live=true;const queue=group.map((_,n)=>n).filter(n=>n!==start).sort((a,b)=>Math.abs(a-start)-Math.abs(b-start));
     const next=()=>{const n=queue.shift();if(!live||n===undefined)return;const image=new Image();image.referrerPolicy='no-referrer';image.src=group[n].src;
       void image.decode().catch(()=>{}).then(()=>{if(live){setReady(old=>new Set(old).add(n));setTimeout(next,30);}});};
-    const timer=setTimeout(next,180);return()=>{live=false;clearTimeout(timer);};
+    const timer=setTimeout(next,300);return()=>{live=false;clearTimeout(timer);};
   },[group,start]);
   const [fresh,setFresh]=useState(true);// 还没切换过：图片出现得快一点
   const many=group.length>1,flow=many&&box.w>=768;
@@ -50,6 +53,9 @@ export default function ImagePreview({src:first,alt:firstAlt,images=[],onMove,on
     element.addEventListener('wheel',wheel,{passive:false});
     return ()=>{element.removeEventListener('wheel',wheel);watch.disconnect();drop();element.close();};
   },[lens]);
+  // 原图尺寸知道了才进场，免得先按默认尺寸出现再变形
+  const known=box.w>0&&Boolean(sizes[start]),flown=useRef(false);
+  useLayoutEffect(()=>{const on=card();if(!known||flown.current||!on)return;flown.current=true;if(at===start)flyIn(on,group[at].src,dialog.current!);},[known,at,start,group]);
   const fit=(n:number):Size=>{const own=sizes[n]??{w:1200,h:900},k=Math.min(1,(flow?box.w*.6:box.w-32)/own.w,(box.h-(flow?24:0))/own.h);return {w:own.w*k,h:own.h*k};};
   const blank=(target:EventTarget)=>!(target as HTMLElement).closest('img,button,p,[data-solid]');
   const down=(event:PointerEvent)=>{

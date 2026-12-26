@@ -1340,6 +1340,8 @@ class ReviewDesk:
         return True
 
     def _review(self, submission_id: str, actor: str) -> None:
+        from api import airesults_gaps  # 那边要用这里的格式和报错，放到用的时候再引
+
         with transaction(self.url) as db:
             submission = self.store._submission(db, submission_id)
             version, prompt, items = db.execute("SELECT version,prompt,items FROM airesults_review_rules ORDER BY _order DESC LIMIT 1").fetchone()
@@ -1353,6 +1355,15 @@ class ReviewDesk:
                                  [{"type": "input_text", "text": listing}, {"type": "input_text", "text": f"下面是要评的这一项，编号 {submission['code']}。"}, *content],
                                  "review", score_schema(items, [material["label"] for material in materials], codes))
         ai = normalize(answer, items, materials, codes)
+        with transaction(self.url) as db:
+            fix = airesults_gaps.unit_fixer(db)
+        ai.update({key: fix(ai[key]) for key in ("risk", "reason", "verify")})
+        for score in ai["scores"].values():
+            score["why"] = fix(score["why"])
+        try:
+            ai.update(airesults_gaps.prepare(self.client, actor, prompt, submission, ai, items, fix))
+        except ReviewFailed:
+            log.warning("AI review has no gaps: %s", submission_id)  # 分数照用，点「开始核实」时再列
         story = None
         try:
             story = story_of(self.client.ask(actor, STORY_PROMPT, content, "story", STORY_SCHEMA), (submission["kinds"] or ["skill"])[0])

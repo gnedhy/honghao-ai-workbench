@@ -37,11 +37,14 @@ STORY = {"main_kind": "automation", "sub_kinds": ["skill", "automation"], "befor
 class FakeModel:
     def __init__(self):
         self.calls, self.answers, self.broken, self.award = [], {}, set(), {}
+        self.gaps, self.asks = None, []  # gaps 为空时当作没列成，评审照用初审写的那句
 
     def check(self, actor):
         return {}
 
     def ask(self, actor, instructions, content, name, schema):
+        if name == "gaps" and self.gaps is None:
+            raise review.ReviewFailed("模型现在太忙，稍后重试")
         self.calls.append((name, instructions, content, schema))
         text = "".join(part.get("text", "") for part in content)
         for title in self.broken:
@@ -51,6 +54,8 @@ class FakeModel:
             return STORY
         if name == "award":
             return self.award
+        if name in ("gaps", "asks"):
+            return {name: getattr(self, name)}
         return next((value for title, value in self.answers.items() if f"成果名称：{title}\n" in text), answer())
 
 

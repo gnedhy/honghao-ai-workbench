@@ -5,12 +5,16 @@ import {tierClass} from './airesultsCommon';
 import type {Story} from './airesultsStoryDoc';
 
 export type Verify='todo'|'used'|'unused';
+/** 一处证据缺口：要弄清什么、材料里缺什么、影响哪几个小项（tier 是档位）。 */
+export type Gap={what:string;lacks:string;affects:string[]};
+/** 回复以后这一件的说法；claimed 是只有提报人自己这么说。 */
+export type GapSaid={what:string;state:'proven'|'refuted'|'claimed'|'unclear';note:string};
 export type Outcome=''|'1'|'2'|'3'|'full'|'evidence'|'no';
 export type ScoreItem={key:string;axis:string;name:string;options:number[]};
 /** 一句依据和它出自哪份材料。 */
 export type Why={why:string;source:string};
 type Ai={scores:Record<string,Why&{value:number}>;materials:{label:string;attachment_id:string|null;opened:boolean}[];
- tier:number;potential:number;signals:string[];duplicate:string;risk:string;reason:string;verify:string};
+ tier:number;potential:number;signals:string[];duplicate:string;risk:string;reason:string;verify:string;/** 要核实的事，按重要程度排好；早先初审的没有，只有 verify 那一句。 */gaps?:Gap[]};
 /** 一位评审人对一项的评审；自己没审完时，别人的只有姓名和审没审完。 */
 export type Rec={id:string|null;/** 这份记录的编号，还没动过的为空。 */key:string;name:string;reviewed_at:string|null;scores?:Record<string,number>|null;edits?:Review['edits'];verify?:Verify;verify_note?:string;total?:number};
 /** 选定的那一份，也就是 AI小组评审稿，定奖和发布用它；key 是 ai 或记录编号。 */
@@ -22,7 +26,7 @@ export type Reply={name:string;department:string;own:boolean;/** 提报人本人
 /** 外层的分数、依据、核实和 reviewed_at 是当前评审人自己那份。 */
 export type Review={ai_status:'queued'|'running'|'done'|'failed';ai_error:string;items:ScoreItem[];ai:Ai|null;scores:Record<string,number>|null;/** 改过的依据和判断；AI 原来写的在 ai 里。 */edits:{why?:Record<string,Why>;reason?:string};
  verify:Verify;verify_note:string;reviewed_at:string|null;outcome:Outcome;exception_reason:string;exception_note:string;/** AI 建议的结果和理由，管理员改了结果也留着。 */suggest:Outcome;suggest_why:string;
- story:Story|null;story_confirmed_at:string|null;total:number;used:boolean;records:Rec[];checks:Check[];replies:Reply[];check_state:''|'queued'|'running'|'done'|'failed';/** AI 按回复判断的，先替评审人选好；todo 是看不出来。 */check_result:{verify:Verify;note:string}|null;/** 管理员选的那份；只有一位评审人时不用选，这里是空的。 */picked:string;final:Final|null};
+ story:Story|null;story_confirmed_at:string|null;total:number;used:boolean;records:Rec[];checks:Check[];replies:Reply[];check_state:''|'queued'|'running'|'done'|'failed';/** AI 按回复判断的，先替评审人选好；todo 是看不出来。 */check_result:{verify:Verify;note:string;gaps?:GapSaid[]}|null;/** 管理员选的那份；只有一位评审人时不用选，这里是空的。 */picked:string;final:Final|null};
 export type Row=AirSubmission&{review:Review|null};
 /** AI 初审已完成、可以审核的一项。 */
 export type Ready=AirSubmission&{review:Review&{ai:Ai;scores:Record<string,number>}};
