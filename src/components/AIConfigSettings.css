@@ -56,8 +56,12 @@ button.ai-row, .ai-link, .ai-budget > div > button { cursor: pointer; }
 
 /* 模型设置 */
 .ai-access > header { min-height: 58px; border-bottom: 1px solid rgb(var(--c-outline-variant)); }
-.ai-tag { display: inline-block; margin-left: var(--space-2); padding: var(--space-0_5) var(--space-1_5); border-radius: var(--radius-sm); background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); vertical-align: middle; }
+.ai-tagged { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1_5); }
+.ai-tag { display: inline-flex; align-items: center; padding: var(--space-0_5) var(--space-1_5); border-radius: var(--radius-sm); background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
 .ai-tag--mono { font: var(--type-mono-sm); }
+.ai-tag--ability { border: 1px solid rgb(var(--c-outline-variant)); background: none; }
+.ai-access > header > span { white-space: nowrap; }
+.ai-access > header > h3 { min-width: 0; padding: var(--space-2) 0; }
 .ai-access > header > .secondary-button { margin-left: var(--space-2); }
 .ai-access > .ai-row { width: calc(100% - 2 * var(--space-5)); margin: 0 var(--space-5); }
 .ai-access > .ai-effort { border-bottom: 1px solid rgb(var(--c-outline-variant)); }

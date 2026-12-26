@@ -13,6 +13,9 @@ const LOGO = 24; // ds-allow: 模型卡里的品牌标志，定稿 23px
 const rateLabels = {input: '输入', cache: '命中缓存的输入', output: '输出'} as const;
 const rateKeys = Object.keys(rateLabels) as (keyof AIRates)[];
 
+/** 员工在系统里用得到的能力：图片只有部分模型能看，其余是接入的模型都有的（联网由系统提供搜索）。 */
+const abilities = (model: Capability) => [...(model.supports_images ? ['图片理解'] : []), '联网搜索', '深度思考', '工具调用'];
+
 /** 一排模型卡：放不下时左右滑，两端用箭头按钮提示。 */
 export function ModelCards({models, selected, disabled, onSelect, tags, closed}: {closed?: (model: Capability) => boolean; models: Capability[]; selected: string; disabled: boolean; onSelect: (id: string) => void; tags: (model: Capability) => ReactNode}) {
   const list = useRef<HTMLDivElement>(null);
@@ -61,10 +64,10 @@ export function AccessPage({config, models, known, selected, saving, dirty, test
   return <>
     <ModelCards models={known} selected={model.id} disabled={saving} onSelect={onSelect} closed={item => !models.enabled_models.includes(item.id)} tags={item => <>
       {item.id === models.default_model && <b>默认</b>}
-      {!models.enabled_models.includes(item.id) ? <em>未开放</em> : item.supports_images && <span>能看图片</span>}
+      {!models.enabled_models.includes(item.id) ? <em>未开放</em> : item.supports_images && <span>图片理解</span>}
     </>}/>
     <section className="ai-card ai-access" aria-label={`${model.name} 设置`}>
-      <header><h3>{model.name}<span className="ai-tag ai-tag--mono">{modelVersion(model.id).replace(`${provider}-`, '')}</span></h3><span id="ai-model-open">员工可用</span>
+      <header><h3 className="ai-tagged">{model.name}<span className="ai-tag ai-tag--mono">{modelVersion(model.id).replace(`${provider}-`, '')}</span>{abilities(model).map(name => <span className="ai-tag ai-tag--ability" key={name}>{name}</span>)}</h3><span id="ai-model-open">员工可用</span>
         <Switch aria-labelledby="ai-model-open" aria-checked={enabled} title={isDefault ? '默认模型一直开放' : undefined} disabled={saving || isDefault}
           onClick={() => onChange({...models, enabled_models: enabled ? models.enabled_models.filter(id => id !== model.id) : [...models.enabled_models, model.id]})}/>
         {!isDefault && <button type="button" className="secondary-button" disabled={saving} onClick={setDefault}>设为默认</button>}
@@ -88,7 +91,7 @@ export function AccessPage({config, models, known, selected, saving, dirty, test
           <div className="ai-preview__composer"><Plus size={16}/><span><b>{provider}</b>{effortName[models.default_effort]}</span><i><ArrowUp size={16}/></i></div>
         </div>
       </div>
-      <div className="ai-row"><div><h4>{provider} 连接<span className="ai-tag"><i className="ai-dot" data-on={configured || undefined}/>{configured ? '已配置' : '未配置'}</span></h4></div>
+      <div className="ai-row"><div><h4 className="ai-tagged">{provider} 连接<span className="ai-tag"><i className="ai-dot" data-on={configured || undefined}/>{configured ? '已配置' : '未配置'}</span></h4></div>
         <button type="button" className="secondary-button" title={dirty ? '先保存修改再测试' : '会产生少量用量，计入预算'} disabled={!configured || dirty || saving} onClick={onTest}>{testing ? '测试中…' : '测试连接'}</button>
         <button type="button" className="secondary-button" disabled={saving} onClick={onKey}>{configured ? '更换密钥' : '填写密钥'}</button></div>
       <button type="button" className="ai-row" disabled={saving} onClick={onPricing}><div><h4>单价和模型说明</h4><p>{models.pricing[model.id]?.periods.length ? '高峰和空闲单价' : '单价'}、上下文长度</p></div><ChevronRight size={18}/></button>

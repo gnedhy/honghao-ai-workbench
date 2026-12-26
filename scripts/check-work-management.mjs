@@ -379,7 +379,11 @@ try {
     const row=settings.locator('.permission-toggle-row').filter({hasText:'团队工作'}).first();
     await row.locator('.access-role-help__trigger').click();await page.getByText('当前权限：一线').waitFor();await page.keyboard.press('Escape');
     await row.locator('summary').click();await settings.locator('[data-option]:visible').filter({hasText:'中层'}).click();
-    await settings.locator('.work-duty-row').filter({hasText:'管哪些部门'}).waitFor();
+    // 部门选择：第一项是按通讯录识别，选中后变成手动，再点第一项改回来。
+    const dept=settings.locator('.work-duty-row').filter({hasText:'管哪些部门'}),duty=page.locator('.duty-menu>div:popover-open');await dept.locator('summary').click();await duty.waitFor();
+    assert.equal(await duty.locator('[data-option]').first().getAttribute('data-option'),'auto');assert.equal(await duty.locator('[data-option="auto"]').getAttribute('aria-pressed'),'true');
+    const one=duty.locator('[data-option]').nth(1);await one.click();assert.equal(await one.getAttribute('aria-pressed'),'true');assert.equal(await duty.locator('[data-option="auto"]').getAttribute('aria-pressed'),'false');
+    await duty.locator('[data-option="auto"]').click();assert.equal(await one.getAttribute('aria-pressed'),'false');await page.keyboard.press('Escape');await duty.waitFor({state:'hidden'});
     await settings.locator('.work-duty-row').filter({hasText:'管哪些组员'}).locator('summary').click();await settings.locator('[data-option]:visible').filter({hasText:'成员示例'}).click();await page.keyboard.press('Escape');
     await row.getByText('管 1 位组员 · 手动选择').waitFor();
     // 默认展开，点名称收起，再点展开
