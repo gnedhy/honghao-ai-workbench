@@ -15,7 +15,7 @@
 ## 2. r2 安全与口径整改要点
 
 1. **子集命中率分子修正（P2-1）**：`hit_rate_on_cacheable_success_subset = hits_in_cacheable_subset / candidate_cacheable_success`，其中 `hits_in_cacheable_subset` 只统计「当前到达请求自身也属于可缓存子集」的命中。非成功/非豁免当前请求命中旧好结果的次数单列 `hits_on_non_cacheable_requests`（总 `hits = 子集内命中 + 非子集当前命中`）。`_unit_rate` 与 `assert_unit_interval_rates` 强制所有 `hit_rate*` 字段在 `[0,1]`。
-2. **浮点累加与跨机一致性**：耗时求和采用 `math.fsum` / 固定排序序列化，`json.dumps(..., sort_keys=True)` + UTF-8 LF `write_bytes`，跨 Python 3.10/3.12 与 Linux/Windows 输出逐字节一致。
+2. **浮点累加与跨机一致性**：`replay.py` 中所有浮点耗时、区间长度与均值求和统一使用 `math.fsum`（整数计数用 `sum`），并采用固定事件顺序与 `json.dumps(..., sort_keys=True)` + UTF-8 LF `write_bytes`，跨 Python 3.10/3.12 与 Linux/Windows 输出逐字节一致。
 3. **CACHE07 原型 P1 关闭**：
    - 日期参数保留原始字符串，非严格 `YYYY-MM-DD` 在网关直接不读不写直通上游；仅 `compare` 做 `strip().lower()`，仅 `item_kw`/`item_exact`/`like_pattern` 做 `strip()`；`defaults` 只由 `input_schema` 提取并做类型核对，参数字典键必须全为 `str`。
    - `scope_mode` 真正生效：`turn`（`turn_id` 必填非空且进 `key_material`）、`principal`（含 `principal_id`，同主体跨轮可共享 TTL）、`public_shared`（仅限 `tools/list`、`crm_read_topic` 白名单角色域）。

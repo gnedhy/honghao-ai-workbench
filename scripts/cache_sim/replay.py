@@ -78,17 +78,17 @@ def union_len(intervals: Iterable[tuple[float, float]]) -> float:
     ivs = sorted((float(a), float(b)) for a, b in intervals if b > a)
     if not ivs:
         return 0.0
-    total = 0.0
+    parts: list[float] = []
     cs, ce = ivs[0]
     for s, e in ivs[1:]:
         if s <= ce:
             if e > ce:
                 ce = e
         else:
-            total += ce - cs
+            parts.append(ce - cs)
             cs, ce = s, e
-    total += ce - cs
-    return total
+    parts.append(ce - cs)
+    return math.fsum(parts)
 
 
 def nonoverlap_after_subtract(a_intervals: Iterable[tuple[float, float]], b_intervals: Iterable[tuple[float, float]]) -> float:
@@ -107,7 +107,7 @@ def nonoverlap_after_subtract(a_intervals: Iterable[tuple[float, float]], b_inte
             mb[-1][1] = max(mb[-1][1], e)
         else:
             mb.append([s, e])
-    total = 0.0
+    parts: list[float] = []
     j = 0
     for s, e in ma:
         cur = s
@@ -117,14 +117,14 @@ def nonoverlap_after_subtract(a_intervals: Iterable[tuple[float, float]], b_inte
         while k < len(mb) and mb[k][0] < e:
             bs, be = mb[k]
             if bs > cur:
-                total += min(bs, e) - cur
+                parts.append(min(bs, e) - cur)
             cur = max(cur, be)
             if cur >= e:
                 break
             k += 1
         if cur < e:
-            total += e - cur
-    return total
+            parts.append(e - cur)
+    return math.fsum(parts)
 
 
 def percentile(sorted_vals: Sequence[float], q: float) -> float | None:
@@ -138,7 +138,7 @@ def stats_block(vals: Sequence[float]) -> dict[str, Any]:
     v = sorted(float(x) for x in vals)
     if not v:
         return {"n": 0, "mean": None, "p50": None, "p95": None, "p99": None, "max": None}
-    return {"n": len(v), "mean": r4(sum(v) / len(v), 2), "p50": percentile(v, 0.5),
+    return {"n": len(v), "mean": r4(math.fsum(v) / len(v), 2), "p50": percentile(v, 0.5),
             "p95": percentile(v, 0.95), "p99": percentile(v, 0.99), "max": r4(v[-1], 2)}
 
 
@@ -477,7 +477,9 @@ def run_online_replay(
 
     in_flight: dict[int, tuple[int, Any]] = {}
     reqs = cand_cacheable = hits = hits_in_subset = 0
-    avoided_calls = avoided_ms = avoided_wall_s = 0.0
+    avoided_calls_parts: list[float] = []
+    avoided_ms_parts: list[float] = []
+    avoided_wall_s_parts: list[float] = []
     stale_cross_gen_hits = cross_subject_hits = hits_changed_data_version = 0
     stale_write_dropped = uncacheable_not_written = writes = 0
     hit_intervals: list[tuple[float, float]] = []
@@ -518,9 +520,9 @@ def run_online_replay(
                     # 反事实节省按「本次命中请求自身在 S0 的真实上游执行次数/服务端耗时」计，
                     # 避免把写入者（尤其进程冷启动慢请求）的耗时反复乘到后续所有命中上。
                     m_calls, m_ms, _ = meta_fn(it)
-                    avoided_calls += m_calls
-                    avoided_ms += m_ms
-                    avoided_wall_s += max(0.0, (it["t_done"] - it["t0"]) - CACHE_LOOKUP_OVERHEAD_S)
+                    avoided_calls_parts.append(m_calls)
+                    avoided_ms_parts.append(m_ms)
+                    avoided_wall_s_parts.append(max(0.0, (it["t_done"] - it["t0"]) - CACHE_LOOKUP_OVERHEAD_S))
                     if gen_now != ent["gen"]:
                         stale_cross_gen_hits += 1
                     if ent["writer_subj"] is not None and ent["writer_subj"] != it.get("subj"):
@@ -560,10 +562,10 @@ def run_online_replay(
         "hit_rate_on_cacheable_success_subset": _unit_rate(hits_in_subset, cand_cacheable),
         "hits_in_cacheable_subset": hits_in_subset,
         "hits_on_non_cacheable_requests": hits - hits_in_subset,
-        "avoided_upstream_tool_executions": r4(avoided_calls, 2),
-        "avoided_server_exec_ms_sum": r4(avoided_ms, 2),
-        "avoided_server_exec_s_sum": r4(avoided_ms / 1000.0, 4),
-        "avoided_bq_wall_s_serial_sum": r4(avoided_wall_s, 4),
+        "avoided_upstream_tool_executions": r4(math.fsum(avoided_calls_parts), 2),
+        "avoided_server_exec_ms_sum": r4(math.fsum(avoided_ms_parts), 2),
+        "avoided_server_exec_s_sum": r4(math.fsum(avoided_ms_parts) / 1000.0, 4),
+        "avoided_bq_wall_s_serial_sum": r4(math.fsum(avoided_wall_s_parts), 4),
         "stale_hits_crossing_generation_bumps": stale_cross_gen_hits,
         "hits_with_different_data_version": hits_changed_data_version,
         "cross_subject_hits_count": cross_subject_hits,
@@ -602,9 +604,9 @@ def summarize_standalone(
         "cross_subject_hits_count": res["cross_subject_hits_count"],
         "stale_inflight_writes_dropped": res["stale_inflight_writes_dropped"],
         "uncacheable_responses_not_written": res["uncacheable_responses_not_written"],
-        "mean_all_requests_ms": r4(sum(all_ms) / len(all_ms), 2) if all_ms else None,
-        "mean_cacheable_success_ms": r4(sum(pool_ms) / len(pool_ms), 2) if pool_ms else None,
-        "naive_all_mean_over_success_mean_ratio": r4((sum(all_ms) / len(all_ms)) / (sum(pool_ms) / len(pool_ms)), 4) if all_ms and pool_ms else None,
+        "mean_all_requests_ms": r4(math.fsum(all_ms) / len(all_ms), 2) if all_ms else None,
+        "mean_cacheable_success_ms": r4(math.fsum(pool_ms) / len(pool_ms), 2) if pool_ms else None,
+        "naive_all_mean_over_success_mean_ratio": r4((math.fsum(all_ms) / len(all_ms)) / (math.fsum(pool_ms) / len(pool_ms)), 4) if all_ms and pool_ms else None,
         "note": note,
     }
     if extra:
@@ -786,7 +788,7 @@ def simulate_plane_m(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
         lat_cond[tool] = {
             "all_requests": stats_block(all_d), "biz_ok_success": stats_block(ok_d),
             "non_biz_ok_rejected_or_exc": stats_block(non_ok_d),
-            "mean_all_divided_by_mean_biz_ok": r4((sum(all_d) / len(all_d)) / (sum(ok_d) / len(ok_d)), 4) if all_d and ok_d else None,
+            "mean_all_divided_by_mean_biz_ok": r4((math.fsum(all_d) / len(all_d)) / (math.fsum(ok_d) / len(ok_d)), 4) if all_d and ok_d else None,
         }
 
     denominators = {
@@ -946,16 +948,16 @@ def _run_bq_pipeline(
     uniq_indices = [i for i in sorted(unique_hit_orders) if count_from <= items[i]["t0"] < count_to]
     uniq_items = [items[i] for i in uniq_indices]
     avoided_tc = sum(it["b"]["up_tc_total"] for it in uniq_items)
-    avoided_ms = sum(it["b"]["up_tc_ms_total"] for it in uniq_items)
+    avoided_ms = math.fsum(it["b"]["up_tc_ms_total"] for it in uniq_items)
     avoided_list_rpc = sum(it["b"]["up_tools_list_count"] for it in uniq_items if it["b"]["resource"] == "tools")
     avoided_tc_by_layer = {s.code: 0 for s in specs}
-    avoided_ms_by_layer = {s.code: 0.0 for s in specs}
+    avoided_ms_layer_parts: dict[str, list[float]] = {s.code: [] for s in specs}
     avoided_list_rpc_by_layer = {s.code: 0 for s in specs}
     for i in uniq_indices:
         lc = unique_hit_layer.get(i)
         if lc is not None:
             avoided_tc_by_layer[lc] += items[i]["b"]["up_tc_total"]
-            avoided_ms_by_layer[lc] += items[i]["b"]["up_tc_ms_total"]
+            avoided_ms_layer_parts[lc].append(items[i]["b"]["up_tc_ms_total"])
             if items[i]["b"]["resource"] == "tools":
                 avoided_list_rpc_by_layer[lc] += items[i]["b"]["up_tools_list_count"]
     return {
@@ -964,7 +966,7 @@ def _run_bq_pipeline(
         "unique_hits_total": len(uniq_items),
         "hits_by_winning_layer": layer_hits,
         "avoided_tc_by_winning_layer": avoided_tc_by_layer,
-        "avoided_ms_by_winning_layer": avoided_ms_by_layer,
+        "avoided_ms_by_winning_layer": {k: r4(math.fsum(v), 4) for k, v in avoided_ms_layer_parts.items()},
         "avoided_list_rpc_by_winning_layer": avoided_list_rpc_by_layer,
         "layer_writes_in_window": layer_writes,
         "stale_inflight_writes_dropped_by_layer": layer_stale_drop,
@@ -995,14 +997,14 @@ def _wall_clock_metrics(data: dict, items: Sequence[Mapping[str, Any]], hit_indi
         if it["b"]["scope"] in ("crm", "mes") and it["b"]["run_id"] in bq_by_run:
             bq_by_run[it["b"]["run_id"]].append(it)
 
-    e2e_sum = 0.0
-    fg_union_raw_sum = 0.0
-    fg_union_clip_sum = 0.0
-    pure_bq_before_sum = 0.0
-    pure_bq_after_sum = 0.0
-    bq_union_before_sum = 0.0
-    bq_union_after_sum = 0.0
-    serial_saved_sum = 0.0
+    e2e_parts: list[float] = []
+    fg_raw_parts: list[float] = []
+    fg_clip_parts: list[float] = []
+    pure_before_parts: list[float] = []
+    pure_after_parts: list[float] = []
+    bq_before_parts: list[float] = []
+    bq_after_parts: list[float] = []
+    serial_saved_parts: list[float] = []
 
     for rid in run_ids:
         r = runs_map[rid]
@@ -1010,11 +1012,11 @@ def _wall_clock_metrics(data: dict, items: Sequence[Mapping[str, Any]], hit_indi
         e = r["ended_at"] or max(x["t_done"] for x in bq_by_run[rid])
         if e <= s:
             continue
-        e2e_sum += (e - s)
+        e2e_parts.append(e - s)
         fg_raw = [(a, b) for a, b in fg_map.get(rid, []) if b > a]
         fg_clip = [(max(s, a), min(e, b)) for a, b in fg_raw if min(e, b) > max(s, a)]
-        fg_union_raw_sum += union_len(fg_raw)
-        fg_union_clip_sum += union_len(fg_clip)
+        fg_raw_parts.append(union_len(fg_raw))
+        fg_clip_parts.append(union_len(fg_clip))
 
         bq_before, bq_after = [], []
         for it in bq_by_run[rid]:
@@ -1023,14 +1025,20 @@ def _wall_clock_metrics(data: dict, items: Sequence[Mapping[str, Any]], hit_indi
             if it["b_id"] in hit_b_ids:
                 t1_eff = min(t1, t0 + CACHE_LOOKUP_OVERHEAD_S)
                 bq_after.append((t0, t1_eff))
-                serial_saved_sum += max(0.0, (t1 - t0) - (t1_eff - t0))
+                serial_saved_parts.append(max(0.0, (t1 - t0) - (t1_eff - t0)))
             else:
                 bq_after.append((t0, t1))
-        bq_union_before_sum += union_len(bq_before)
-        bq_union_after_sum += union_len(bq_after)
-        pure_bq_before_sum += nonoverlap_after_subtract(bq_before, fg_clip)
-        pure_bq_after_sum += nonoverlap_after_subtract(bq_after, fg_clip)
+        bq_before_parts.append(union_len(bq_before))
+        bq_after_parts.append(union_len(bq_after))
+        pure_before_parts.append(nonoverlap_after_subtract(bq_before, fg_clip))
+        pure_after_parts.append(nonoverlap_after_subtract(bq_after, fg_clip))
 
+    e2e_sum = math.fsum(e2e_parts)
+    fg_union_raw_sum = math.fsum(fg_raw_parts)
+    fg_union_clip_sum = math.fsum(fg_clip_parts)
+    pure_bq_before_sum = math.fsum(pure_before_parts)
+    pure_bq_after_sum = math.fsum(pure_after_parts)
+    serial_saved_sum = math.fsum(serial_saved_parts)
     wall_saved_nonoverlap = max(0.0, pure_bq_before_sum - pure_bq_after_sum)
     return {
         "runs_analyzed": len(run_ids),
@@ -1132,7 +1140,7 @@ def _fmt_wb_pipeline(res: dict, items: Sequence[Mapping[str, Any]], data: dict, 
     hit_idx = res["_hit_indices"]
     all_ext_tc_base = sum(it["b"]["up_tc_total"] for it in items
                           if w_start <= it["t0"] < w_end and it["b"]["scope"] in ("crm", "mes"))
-    all_ext_ms_base = sum(it["b"]["up_tc_ms_total"] for it in items
+    all_ext_ms_base = math.fsum(it["b"]["up_tc_ms_total"] for it in items
                           if w_start <= it["t0"] < w_end and it["b"]["scope"] in ("crm", "mes"))
     wc = _wall_clock_metrics(data, items, hit_idx, w_start, w_end)
     per_layer = {}
@@ -1211,11 +1219,11 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
         tids = {it["b_id"] for it in target_w}
         assert all(it["b_id"] in tids for it in sub_items)
         avoided_tc = sum(it["b"]["up_tc_total"] for it in sub_items)
-        avoided_ms = sum(it["b"]["up_tc_ms_total"] for it in sub_items)
+        avoided_ms = math.fsum(it["b"]["up_tc_ms_total"] for it in sub_items)
         # 条件耗时：命中 bq 的网关 dur_s 分布 vs 目标可缓存成功池 dur_s 分布
-        hit_wall_s = sum(max(0.0, it["t_done"] - it["t0"]) for it in sub_items)
-        pool_wall_s = sum(max(0.0, it["t_done"] - it["t0"]) for it in target_w if bq_cacheable(it["b"]))
-        all_wall_s = sum(max(0.0, it["t_done"] - it["t0"]) for it in target_w)
+        hit_wall_s = math.fsum(max(0.0, it["t_done"] - it["t0"]) for it in sub_items)
+        pool_wall_s = math.fsum(max(0.0, it["t_done"] - it["t0"]) for it in target_w if bq_cacheable(it["b"]))
+        all_wall_s = math.fsum(max(0.0, it["t_done"] - it["t0"]) for it in target_w)
         hits_in_subset = sum(1 for it in sub_items if bq_cacheable(it["b"]))
         d = {
             "requests_of_target_resource_in_window": cand_n,
@@ -1358,7 +1366,7 @@ def simulate_plane_w(data: dict, sync_model: dict, ns: dict, w_start: float, w_e
         )
         tl_durs_ms = [float(a["duration_ms"]) for a in data["audit"]
                       if w_start <= a["_t"] < w_end and a.get("method") == "tools/list" and biz_ok(a)]
-        mean_tl_ms = (sum(tl_durs_ms) / len(tl_durs_ms)) if tl_durs_ms else 0.0
+        mean_tl_ms = (math.fsum(tl_durs_ms) / len(tl_durs_ms)) if tl_durs_ms else 0.0
         d["mean_tools_list_duration_ms_all_scope_ref"] = r4(mean_tl_ms, 4)
         d["avoided_tools_list_rpc_server_ms_estimated"] = r4(
             d["avoided_session_tools_list_rpc_if_short_circuit_before_session"] * mean_tl_ms, 4
