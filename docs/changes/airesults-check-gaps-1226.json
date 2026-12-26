@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "成果评审的核实改为按事来：AI 对照评分规则列出最多三件要核实的事，分开写给提报人和同事的问题；收到回复后逐件说明是否证实，只有提报人自己说的单独标出；人名前的部门只认企业微信通讯录。",
+  "summary": "成果评审的核实改为按事来：AI 对照评分规则列出最多三件要核实的事，分开写给提报人和同事的问题；收到回复后逐件说明是否证实，只有提报人自己说的单独标出；核实结论由 AI 按回复写，有新回复就更新，评审人改过的不动；人名前的部门只认企业微信通讯录。大图预览从点开的那张小图放大出来，关闭时缩回原处；修改评审时先收起「问 AI」。",
   "modules": [
-    "airesults"
+    "airesults",
+    "chat"
   ],
   "files": [
     "api/airesults_check.py",
@@ -13,11 +14,16 @@
     "src/workbenches/airesultsReview.css",
     "src/workbenches/airesultsReviewItem.tsx",
     "src/workbenches/airesultsReviewParts.tsx",
-    "src/workbenches/airesultsSend.tsx"
+    "src/workbenches/airesultsSend.tsx",
+    "src/chat/ImagePreview.css",
+    "src/chat/ImagePreview.tsx",
+    "src/chat/imageFlight.ts"
   ],
   "consumers": [
     "src/App.tsx",
-    "src/screens/WorkbenchScreen.tsx"
+    "src/screens/WorkbenchScreen.tsx",
+    "src/chat/MessageBody.tsx",
+    "src/chat/visualCards.tsx"
   ],
   "permissions": "不变：本期评审人才能列、生成、试发和发出，核实页只有收件人能打开。",
   "data": "不改表结构。要核实的事和问题存在 airesults_reviews.ai 的 gaps、asks，逐件结果存在 check_result.gaps，每个收件人记自己收到的 ask。check_text、check_own_text 两列不再使用。发出接口改为 messages（每条各带问题和收件人）。",

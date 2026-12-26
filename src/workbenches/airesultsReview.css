@@ -415,6 +415,8 @@ textarea.rv-field { display: block; resize: none; field-sizing: content; }
 }
 @media (prefers-reduced-motion: reduce) { .rv-turn, .rv-turn__go, .rv-turn__go svg { transition: none; } .rv-turn__go:not(#_) { transform: none; } }
 .rv-lane { position: absolute; inset: 0 auto 0 calc(100% + var(--space-4)); width: 300px; }
+/* 「AI 修改」停在右边时，先收起右下角的「问 AI」，免得压在一起 */
+.workbench-chat-slot:has(.rv-item.has-side) > .workbench-chat-launcher { visibility: hidden; }
 .rv-follow.is-lane .rv-follow__in { animation: rv-lane-in var(--motion-spring) var(--ease-spring-snappy) backwards; }
 @keyframes rv-lane-in { from { opacity: 0; transform: translateX(48px); } }
 .rv-follow.is-lane .rv-follow__tip { right: auto; left: -5px; }

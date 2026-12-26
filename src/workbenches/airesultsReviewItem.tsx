@@ -212,7 +212,10 @@ export function ReviewItem({row,rows,me,locked:shut,send,onDesk,onOpen,onStory,o
  const extra=added(row);
  const step=now.verify!=='todo'&&!hint?['air-status--ok','已核实']:review.replies.length?['air-status--ok',<>已回复 <b className="num">{review.replies.length}</b> 人</>]:asked?['','已发出']:['air-status--warn','待核实'];
  const lost=[...new Set(review.checks.flatMap(check=>check.recipients.filter(to=>!to.ok).map(to=>to.name)))].join('、'),askable=!locked&&Boolean(onDesk);
- const tip=locked?'':hint?`AI 按回复写的，不对可以改${hint.verify==='unused'?'；没有人用时，获奖要管理员破例':''}`:now.verify==='unused'?'获奖要管理员破例':now.verify==='used'?'':review.check_state==='done'?review.check_result?.note||'从回复里还看不出来，请你来选':review.check_state==='failed'?'AI 没能看完回复，请你来选':'';
+ // 核实结论：AI 按收到的回复写，有新回复就更新；评审人在「修改」里改过的以评审人为准
+ const unsure=now.verify==='todo'&&review.check_result?.verify==='todo',closing=now.verify_note||(unsure?review.check_result?.note:'');
+ const ending=now.verify==='used'?['air-status--ok','确实在用']:now.verify==='unused'?['air-status--warn','没有人用']:unsure?['','还不能确定']:null;
+ const tip=locked?'':now.verify==='unused'?'获奖要管理员破例':review.check_state==='failed'?'AI 没能看完最新的回复，可以点「修改」自己写':!view||ending||closing?'':'核实后，AI 会在这里总结结论';
  const waiting=[...new Set(review.checks.flatMap(check=>check.recipients.filter(to=>to.ok&&!to.replied).map(to=>to.name)))].join('、');
  return <div className={'air-page rv-item'+(wide?' is-wide':'')+(flank?' has-flank':'')+(side?' has-side':'')} ref={page} onClick={e=>{if(on&&!busy&&!(e.target as Element).closest('[data-part],.rv-mat,.rv-dock,button,a'))setOn('');}}>
   <header className="rv-item__head"><div><button type="button" className="rv-back" data-air-back onClick={()=>fixed?fixed.back():onOpen(null)}><ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true"/>{fixed?'返回比稿':'返回列表'}</button><h1>{row.name}{!fixed&&<span className={'air-status air-status--'+(reviewed?'ok':'warn')}>{reviewed?'已审核':'未审核'}</span>}</h1>
@@ -236,10 +239,11 @@ export function ReviewItem({row,rows,me,locked:shut,send,onDesk,onOpen,onStory,o
           return label?<Source key={file.id} name={label} shot={file.image} onPeek={setPeek} onOpen={()=>open(label)}/>:<span key={file.id} className="rv-given__off">{file.image?<button type="button" onClick={()=>setZoom(checkFileUrl(row.id,file.id))}>{file.filename}</button>:<a href={checkFileUrl(row.id,file.id,true)} download={file.filename}>{file.filename}</a>}<small>AI 看着和成果无关，没有放进材料</small></span>;})}</div>}</>}</li>;})}
        {(waiting||lost)&&<li className="rv-reply is-waiting"><span>{waiting&&<>{waiting}<small>等回复</small></>}{lost&&<em>{lost}没有送达</em>}</span>{askable&&<button type="button" className="secondary-button air-small" disabled={busy} onClick={()=>setChecking(true)}>再次发送</button>}</li>}</ul>
       :<div className="rv-asked">{!ai.gaps&&<small>{ai.tier?'材料里已有同事使用的记录':'材料里没有看到同事使用的记录'}</small>}{askable&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>setChecking(true)}><SendIcon size={16} strokeWidth={1.75} aria-hidden="true"/>开始核实</button>}</div>}
-      <div className="rv-result"><div className="rv-result__row"><strong>核实结果</strong>
-       <div className="rv-picks" role="group" aria-label="核实结果">{VERIFY.map(([value,name])=><button key={value} type="button" aria-pressed={now.verify===value} disabled={still} title={now.verify===value&&!hint?'再点一次取消':undefined} onClick={()=>{void edit(hint?hint.verify===value?{verify:value,verify_note:now.verify_note}:{verify:value}:{verify:now.verify===value?'todo':value});pick('verify');}}><i aria-hidden="true"/><span>{name}</span></button>)}</div></div>
-      {locked?now.verify_note&&<p className="rv-why">核实记录：{now.verify_note}</p>:(now.verify!=='todo'||now.verify_note)&&<Note value={now.verify_note} disabled={still} onPick={()=>pick('verify')} onSave={note=>void edit({verify_note:note})}/>}
-      {reading?<span className="rv-reading" role="status"><span className="workbench-ai-orb is-busy" aria-hidden="true"/>AI 正在看回复…</span>:tip&&<small className="rv-result__then">{tip}</small>}
+      <div className="rv-result"><div className="rv-result__row"><strong>核实结论</strong>
+       {!view&&!locked?<div className="rv-picks" role="group" aria-label="核实结论">{VERIFY.map(([value,name])=><button key={value} type="button" aria-pressed={now.verify===value} disabled={still} title={now.verify===value&&!hint?'再点一次取消':undefined} onClick={()=>{void edit(hint?hint.verify===value?{verify:value,verify_note:now.verify_note}:{verify:value}:{verify:now.verify===value?'todo':value});pick('verify');}}><i aria-hidden="true"/><span>{name}</span></button>)}</div>
+        :!reading&&ending&&<span className={'air-status '+ending[0]}>{ending[1]}</span>}</div>
+      {!view&&!locked?<Note value={now.verify_note} disabled={still} onPick={()=>pick('verify')} onSave={note=>void edit({verify_note:note})}/>:!reading&&closing&&<p className="rv-text">{closing}</p>}
+      {reading?<span className="rv-reading" role="status"><span className="workbench-ai-orb is-busy" aria-hidden="true"/>AI 正在看回复，更新结论…</span>:tip&&<small className="rv-result__then">{tip}</small>}
       </div>{undo('verify')}</div></section>
     {axes.map(axis=>{const list=items.filter(item=>item.axis===axis);return <section key={axis} className="air-pcard rv-axis"><h3>{axis}<span className="air-pcard__tags"><span className="num"><b>{sum(list.map(item=>scoreOf(item.key)))}</b> / {sum(list.map(topOf))}</span></span></h3>
      {list.map(item=>{const {key}=item,value=scoreOf(key),first=ai.scores[key].value,was=marked(key)?round!.base.scores[key]:value,{why,source}=now.why[key];return <div key={key} {...part(key,'rv-line')}>
@@ -260,7 +264,7 @@ export function ReviewItem({row,rows,me,locked:shut,send,onDesk,onOpen,onStory,o
     {!locked&&<button key="edit" type="button" className="secondary-button" onClick={enter}><PenLine size={16} strokeWidth={1.75} aria-hidden="true"/>修改</button>}
     {!locked&&!reviewed&&<button key="next" type="button" className="primary-button" onClick={()=>void next()}><Check size={16} strokeWidth={1.75} aria-hidden="true"/>审核完成</button>}
     {!locked&&reviewed&&extra.length>0&&<button key="merge" type="button" className="primary-button" disabled={busy} onClick={()=>void merge()}><Check size={16} strokeWidth={1.75} aria-hidden="true"/>并入补充材料</button>}</>}</FormFooter></BottomBar>
-  {asking==='restore'&&<DiscardChangesDialog title="恢复成 AI 初审的内容？" description={`和初审不同的 ${changed.length} 处会改回去，包括分数、依据和关键证据。核实结果和核实记录不变。`} cancelLabel="继续修改" confirmLabel="恢复" onCancel={()=>setAsking('')} onDiscard={restore}/>}
+  {asking==='restore'&&<DiscardChangesDialog title="恢复成 AI 初审的内容？" description={`和初审不同的 ${changed.length} 处会改回去，包括分数、依据和关键证据。核实结论不变。`} cancelLabel="继续修改" confirmLabel="恢复" onCancel={()=>setAsking('')} onDiscard={restore}/>}
   {asking==='cancel'&&<DiscardChangesDialog title="放弃这次修改？" description={`这次改的 ${touched.length} 处会回到点「修改」之前的样子。`} cancelLabel="继续修改" confirmLabel="放弃修改" onCancel={()=>setAsking('')} onDiscard={drop}/>}
   {zoom&&<ImagePreview src={zoom} alt="截图" onClose={()=>setZoom('')}/>}
   {checking&&<CheckDialog row={row} onDesk={desk=>onDesk?.(desk)} draft={draft} onDraft={setDraft} onSent={desk=>onDesk?.(desk)} onClose={()=>setChecking(false)}/>}

@@ -188,6 +188,22 @@ def test_replies_are_judged_and_preselected(settings, clock, model, monkeypatch)
             li.post(asked, json={"answer": "using"})
             assert review_of()["check_state"] == want and answers == []
 
+        # 审核完成后又有回复，AI 写的结论跟着更新；评审人自己改过的不动。
+        def conclude(verify, note):
+            monkeypatch.setattr(model, "ask", lambda *args: {"verify": verify, "note": note, "gaps": []})
+            li.post(asked, json={"answer": "using"})
+            now = review_of()
+            return now["verify"], now["verify_note"]
+        conclude("used", "黎五在用")
+        mine = path.removesuffix("/check")
+        assert judge.patch(mine, json={"done": True, "verify": "used", "verify_note": "黎五在用"}).status_code == 200
+        assert conclude("used", "黎五每天在用") == ("used", "黎五每天在用")
+        assert conclude("todo", "说法对不上") == ("todo", "")
+        assert conclude("unused", "都没用过") == ("unused", "都没用过")
+        judge.patch(mine, json={"verify_note": "我当面问过，没有人用"})
+        assert conclude("used", "黎五在用") == ("unused", "我当面问过，没有人用")
+        judge.patch(mine, json={"done": False, "verify": "todo", "verify_note": ""})
+
         # 改了再填还是一条；模型没读成时不替人选，回复还在。
         def refuse(*args):
             raise review.ReviewFailed("模型现在太忙，稍后重试")
