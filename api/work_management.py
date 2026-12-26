@@ -4,18 +4,23 @@
 列表、写入、排序和删除统一在一个事务里完成，每次写入携带读取时的版本号，
 不一致时整批拒绝（409），由前端刷新后重试。
 任务进入「已完成」时由服务端记下完成时间，离开时清空；前端传来的完成时间不采用。
+节点是任务过程里一条条的进展，可以带附件；提交验收和退回各记一条，附件放在数据目录 team-work/ 下。
 三层权限的规则都在 work_management_access.py：只返回本人能看的任务，改、指派、验收逐件检查。
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from api.airesults import FILES_PER_ROLE, inspect_upload, receive_file, send_file
 from api.authorization import AuthorizationStore
 from api.postgres import transaction
 from api.wecom import WeComClient
@@ -27,7 +32,7 @@ STAGES = ("待执行", "处理中", "待跟进", "待验收", "已完成")
 PRIORITIES = ("重要且紧急", "重要不紧急", "紧急不重要", "不重要不紧急")
 DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 MAX_TASKS = 500
-FIELDS = {"title": "名称", "stage": "状态", "start": "开始日期", "due": "截止日期", "priority": "优先级", "tags": "标签", "note": "说明", "follow_up": "待跟进原因", "project_id": "所属项目"}
+FIELDS = {"title": "名称", "stage": "状态", "start": "开始日期", "due": "截止日期", "priority": "优先级", "tags": "标签", "note": "任务要求", "follow_up": "待跟进原因", "project_id": "所属项目"}
 
 
 class ConflictError(Exception):
@@ -58,9 +63,17 @@ def _clean_date(value: Any) -> str | None:
 
 class SubBody(BaseModel):
     id: str | None = Field(default=None, max_length=64)
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=2000)
     done: bool = False
+    # 完成的日期，或者计划哪天做。
     due: str | None = Field(default=None, max_length=10)
+    # 不带这个字段的旧页面保存时，附件不变。
+    files: list[str] | None = Field(default=None, max_length=FILES_PER_ROLE)
+
+
+class SubmissionBody(BaseModel):
+    note: str = Field(default="", max_length=5000)
+    files: list[str] = Field(default_factory=list, max_length=FILES_PER_ROLE)
 
 
 class KnownBody(BaseModel):
@@ -80,13 +93,16 @@ class TaskBody(BaseModel):
     follow_up: str = Field(default="", max_length=30)
     # 负责人的账号；不带时，新任务归自己，旧任务不变。
     owner_id: str | None = Field(default=None, max_length=64)
-    subs: list[SubBody] = Field(default_factory=list, max_length=50)
+    subs: list[SubBody] = Field(default_factory=list, max_length=1000)
     board_order: int = Field(default=0, ge=0)
     unscheduled_order: int | None = Field(default=None, ge=0)
     # 不带这个字段的旧页面保存时，保留任务原来的所属项目。
     project_id: str | None = Field(default=None, max_length=64)
     # 高层改别人的任务时必填。
     edit_reason: str = Field(default="", max_length=200)
+    # 提交验收时带上，可以不写；退回时原因必填。
+    submission: SubmissionBody | None = None
+    return_reason: str = Field(default="", max_length=1000)
 
 
 class ProjectBody(BaseModel):
@@ -127,8 +143,9 @@ class NoticesBody(BaseModel):
 
 
 class WorkManagementStore:
-    def __init__(self, url: str, wecom: WeComClient | None = None) -> None:
+    def __init__(self, url: str, data_dir: Path, wecom: WeComClient | None = None) -> None:
         self.url = url
+        self.root = data_dir / "team-work"
         self.wecom = wecom
 
     # ---- 通知设置 ----
@@ -199,11 +216,11 @@ class WorkManagementStore:
             "FROM work_management_tasks t ORDER BY t.board_order, t._order"
         ).fetchall()
         subs: dict[str, list[dict[str, Any]]] = {str(row[0]): [] for row in tasks}
-        for task_id, sub_id, title, done, due in db.execute(
-            "SELECT task_id,id,title,done,due_date FROM work_management_subtasks ORDER BY _order"
+        for task_id, sub_id, title, done, due, files in db.execute(
+            "SELECT task_id,id,title,done,due_date,files FROM work_management_subtasks ORDER BY _order"
         ):
             if task_id in subs:
-                subs[task_id].append({"id": str(sub_id), "title": str(title), "done": bool(done), "due": due})
+                subs[task_id].append({"id": str(sub_id), "title": str(title), "done": bool(done), "due": due, "files": list(files)})
         return [
             {
                 "id": str(row[0]), "title": str(row[1]), "stage": str(row[2]),
@@ -251,20 +268,33 @@ class WorkManagementStore:
         edits = {task_id: {"by": by, "changes": changes, "reason": reason, "at": at} for task_id, by, changes, reason, at in db.execute(
             "SELECT DISTINCT ON (task_id) task_id,by_name,changes,reason,created_at FROM work_management_edits WHERE task_id=ANY(%s) ORDER BY task_id,_order DESC",
             ([task["id"] for task in rows],)).fetchall()}
+        files: dict[str, dict[str, Any]] = {row[0]: {"id": row[0], "name": row[1], "image": row[2].startswith("image/"), "size": row[3]} for row in db.execute(
+            "SELECT id,filename,content_type,size FROM work_management_files WHERE task_id=ANY(%s)", ([task["id"] for task in rows],)).fetchall()}
+        listed = lambda ids: [files[key] for key in ids if key in files]
+        reviews: dict[str, dict[str, dict[str, Any]]] = {}
+        for task_id, kind, note, attached, by, mine, at in db.execute(
+                "SELECT task_id,kind,note,files,by_name,by_user_id=%s,created_at FROM work_management_reviews WHERE _order IN "
+                "(SELECT max(_order) FROM work_management_reviews WHERE task_id=ANY(%s) GROUP BY task_id,kind) ORDER BY _order", (person.id, [task["id"] for task in rows])).fetchall():
+            if kind == "submitted":  # 重新提交以后，上次的退回就过去了
+                reviews.setdefault(task_id, {}).pop("returned", None)
+            reviews.setdefault(task_id, {})[kind] = {"note": note, "files": listed(attached), "by": by, "mine": bool(mine), "at": at}
         tasks = []
         for task in rows:
             left, reviewers, department = access.owner_left(task), access.reviewers(task), access.department_of(task)
             open_ = task["stage"] != "已完成"
+            review = reviews.get(task["id"], {})
             tasks.append({
-                **{key: value for key, value in task.items() if key != "created_by"}, "department_id": department, "department": access.name(department),
+                **{key: value for key, value in task.items() if key != "created_by"}, "subs": [{**sub, "files": listed(sub["files"])} for sub in task["subs"]],
+                "submission": review.get("submitted"), "returned": review.get("returned") if task["stage"] not in CLOSED else None, "department_id": department, "department": access.name(department),
                 "can_edit": access.can_edit(person, task), "needs_reason": access.needs_reason(person, task), "can_delete": access.can_delete(person, task),
                 "edited": edits.get(task["id"]), "can_assign": access.can_assign(person, task), "can_review": person in reviewers,
-                "can_withdraw": access.can_withdraw(person, task),
+                "can_withdraw": access.can_withdraw(person, task), "can_log": access.own(person, task) and task["stage"] not in CLOSED,
                 "reviewers": [item.name for item in reviewers], "unreachable": [item.name for item in reviewers if not item.userid], "owner_left": left and open_, "assigned": last.get(task["id"]),
                 # 负责人离职后，提醒离这个部门最近的上一级重新指派。
                 "needs_owner": left and open_ and person in access.in_charge(task) and access.can_assign(person, task),
             })
-        people = [{"id": item.id, "name": item.name, "department": access.name(item.department)} for item in access.people.values() if access.may_receive(person, item)]
+        people = [{"id": item.id, "name": item.name, "department": access.name(item.department),
+                   "reviewers": [boss.name for boss in access.superiors(item.department, item)]} for item in access.people.values() if access.may_receive(person, item)]
         projects = self._seen_projects(access, person, self._projects(db), rows)
         # 实际会不会发：开关打开，并且配置了企业微信。
         notices = {kind: enabled and self.wecom is not None for kind, enabled in enabled_kinds(db).items()}
@@ -299,17 +329,16 @@ class WorkManagementStore:
         for sub in body.subs:
             sub_title = sub.title.strip()
             if not sub_title:
-                raise ValueError(f"{label}存在没有名称的子任务。")
-            sub_due = _clean_date(sub.due)
-            if due and sub_due and sub_due > due:
-                raise ValueError(f"{label}的子任务截止不得晚于主任务截止。")
-            subs.append({"id": sub.id, "title": sub_title, "done": sub.done, "due": sub_due})
+                raise ValueError(f"{label}有一条节点没有写内容。")
+            subs.append({"id": sub.id, "title": sub_title, "done": sub.done, "due": _clean_date(sub.due),
+                         "files": None if sub.files is None else list(dict.fromkeys(sub.files))})
         return {"id": body.id, "title": title, "stage": body.stage, "start": start,
                 "due": due, "priority": body.priority, "tags": tags, "note": body.note,
                 # 原因只属于待跟进，移到其他阶段即清除。
                 "follow_up": body.follow_up.strip() if body.stage == "待跟进" else "", "owner_id": body.owner_id or None,
                 "subs": subs, "board_order": body.board_order, "unscheduled_order": body.unscheduled_order,
-                "project_id": body.project_id or None, "keep_project": "project_id" not in body.model_fields_set, "edit_reason": body.edit_reason.strip()}
+                "project_id": body.project_id or None, "keep_project": "project_id" not in body.model_fields_set, "edit_reason": body.edit_reason.strip(),
+                "submission": body.submission, "return_reason": body.return_reason.strip()}
 
     @staticmethod
     def _target(access: Access, person: Person, owner_id: str | None) -> Person:
@@ -349,6 +378,8 @@ class WorkManagementStore:
 
     def _plan(self, access: Access, person: Person, item: dict[str, Any], stored: dict[str, Any] | None) -> dict[str, Any] | None:
         """按权限检查一件任务的改动，返回要写入的内容；没有改动时返回空。"""
+        attached = {sub["id"]: sub["files"] for sub in stored["subs"]} if stored else {}
+        item["subs"] = [{**sub, "files": attached.get(sub["id"], []) if sub["files"] is None else sub["files"]} for sub in item["subs"]]
         if stored is None:
             owner = self._target(access, person, item["owner_id"])
             created = {**item, "owner_user_id": owner.id, "owner_name": owner.name, "department_id": owner.department, "created_by": person.id,
@@ -383,12 +414,18 @@ class WorkManagementStore:
             owner = self._target(access, person, item["owner_id"])
             planned.update(owner_user_id=owner.id, owner_name=owner.name, department_id=owner.department)
         self._guard(access, person, stored, planned)
+        if not subs and not access.own(person, stored):
+            raise PermissionError(f"「{stored['title']}」的节点由负责人和新建的人记。")
+        if not subs and stored["stage"] in CLOSED and item["stage"] in CLOSED:
+            raise PermissionError("已提交验收，退回或撤回后才能再改节点。")
+        if stored["stage"] == "待验收" and item["stage"] not in CLOSED and not access.can_withdraw(person, stored) and not item["return_reason"]:
+            planned["unexplained"] = True
         # 指派、通过和退回不用写原因；高层改别人的内容，或把状态改到别处，都要写。
         reviewing = moved and (stored["stage"] == "待验收" or item["stage"] == "已完成")
         if reasoned and (content or moved and not reviewing):
             if not item["edit_reason"]:
                 raise ValueError(f"「{stored['title']}」不是你的任务，请填写修改原因。")
-            planned["changes"] = [label for key, label in FIELDS.items() if not same(key) and not (key == "stage" and reviewing)] + ([] if subs else ["子任务"])
+            planned["changes"] = [label for key, label in FIELDS.items() if not same(key) and not (key == "stage" and reviewing)]
         return planned
 
     def _write_task(self, db, item: dict[str, Any], stored: dict[str, Any] | None, person: Person, now: str) -> None:
@@ -412,10 +449,22 @@ class WorkManagementStore:
         if item.get("changes"):
             db.execute("INSERT INTO work_management_edits (task_id,by_user_id,by_name,changes,reason,created_at) VALUES (%s,%s,%s,%s,%s,%s)",
                        (item["id"], person.id, person.name, item["changes"], item["edit_reason"], now))
+        if item.get("unexplained") and db.execute("SELECT by_user_id FROM work_management_reviews WHERE task_id=%s AND kind='submitted' ORDER BY _order DESC LIMIT 1", (item["id"],)).fetchone() != (person.id,):
+            raise ValueError(f"请填写「{item['title']}」的退回原因。")  # 自己放进待验收的，拿出来不用写
+        submission, before = item["submission"] or SubmissionBody(), stored and stored["stage"]
+        wanted = {key for sub in item["subs"] for key in sub["files"]} | set(submission.files)
+        if wanted and wanted - {row[0] for row in db.execute("SELECT id FROM work_management_files WHERE task_id=%s", (item["id"],)).fetchall()}:
+            raise ValueError(f"「{item['title']}」有附件已不存在，请重新添加。")
+        # 通过以后又退回到待验收的（撤销通过），不算新的提交。
+        record = ("submitted", submission.note.strip(), submission.files) if item["stage"] == "待验收" and before not in CLOSED else \
+            ("returned", item["return_reason"], []) if before == "待验收" and item["stage"] not in CLOSED and item["return_reason"] and person.id != stored["owner_user_id"] else None
+        if record:
+            db.execute("INSERT INTO work_management_reviews (task_id,kind,note,files,by_user_id,by_name,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                       (item["id"], *record, person.id, person.name, now))
         db.execute("DELETE FROM work_management_subtasks WHERE task_id=%s", (item["id"],))
         db.cursor().executemany(
-            "INSERT INTO work_management_subtasks (id,task_id,title,done,due_date) VALUES (%s,%s,%s,%s,%s)",
-            [(sub["id"] or str(uuid.uuid4()), item["id"], sub["title"], sub["done"], sub["due"])
+            "INSERT INTO work_management_subtasks (id,task_id,title,done,due_date,files) VALUES (%s,%s,%s,%s,%s,%s)",
+            [(sub["id"] or str(uuid.uuid4()), item["id"], sub["title"], sub["done"], sub["due"], sub["files"])
              for sub in item["subs"]],
         )
 
@@ -437,7 +486,8 @@ class WorkManagementStore:
             if conflicts:
                 raise ConflictError(conflicts, self._visible(access, person, rows))
             planned = [(plan, stored.get(item["id"])) for item in incoming if (plan := self._plan(access, person, item, stored.get(item["id"])))]
-            removed = []
+            removed: list[str] = []
+            dropped: list[str] = []  # 随任务一起删掉的附件
             for task_id in known.keys() - set(ids):
                 task = stored.get(task_id)
                 if task is None:
@@ -445,6 +495,7 @@ class WorkManagementStore:
                 if not access.can_delete(person, task):
                     raise PermissionError(f"「{task['title']}」不是你的任务，不能删除。" if access.can_see(person, task) else "有一件任务不在你能看到的范围里，请刷新后重试。")
                 self._guard(access, person, task, None)
+                dropped += [row[0] for row in db.execute("SELECT id FROM work_management_files WHERE task_id=%s", (task_id,)).fetchall()]
                 db.execute("DELETE FROM work_management_tasks WHERE id=%s", (task_id,))
                 removed.append(task_id)
             seen = {project["id"] for project in self._seen_projects(access, person, self._projects(db), self._visible(access, person, rows))}
@@ -464,8 +515,54 @@ class WorkManagementStore:
             enabled = enabled_kinds(db)
             found = [card for plan, old in planned for card in cards(access, person, old, plan) if enabled[card["kind"]]]
             result = self._state(db, access, person)
+        for file_id in dropped:
+            (self.root / file_id).unlink(missing_ok=True)
         # 存好以后再发，企业微信慢或出错都不影响任务。
         return {**result, "notice": deliver(self.wecom, found) if self.wecom and found else None}
+
+    # ---- 附件：先传，保存节点或提交验收时再带上编号 ----
+
+    def add_file(self, user: dict[str, Any], task_id: str, filename: str, raw: bytes) -> dict[str, Any]:
+        name, content_type = inspect_upload(filename, raw, "file")
+        file_id, now = str(uuid.uuid4()), _now()
+        path, stale = self.root / file_id, []
+        try:
+            with transaction(self.url, write=True) as db:
+                access = Access(db)
+                person = access.person(user)
+                task = next((item for item in self._rows(db) if item["id"] == task_id), None)
+                if task is None or not access.can_see(person, task):
+                    raise PermissionError("这件任务已经删除，或者不在你能看到的范围里。")
+                if task["stage"] in CLOSED:
+                    raise PermissionError("已提交验收，退回或撤回后才能再加附件。")
+                # 传了没用上的，过一天清掉。
+                stale = [row[0] for row in db.execute(
+                    "DELETE FROM work_management_files f WHERE f.task_id=%s AND f.created_at<%s "
+                    "AND NOT EXISTS (SELECT 1 FROM work_management_subtasks s WHERE s.task_id=f.task_id AND f.id=ANY(s.files)) "
+                    "AND NOT EXISTS (SELECT 1 FROM work_management_reviews r WHERE r.task_id=f.task_id AND f.id=ANY(r.files)) RETURNING f.id",
+                    (task_id, _text(now - timedelta(days=1)))).fetchall()]
+                self.root.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(raw)
+                db.execute("INSERT INTO work_management_files (id,task_id,filename,content_type,size,sha256,uploaded_by,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                           (file_id, task_id, name, content_type, len(raw), hashlib.sha256(raw).hexdigest(), user["id"], _text(now)))
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        for old in stale:
+            (self.root / old).unlink(missing_ok=True)
+        return {"id": file_id, "name": name, "image": content_type.startswith("image/"), "size": len(raw)}
+
+    def open_file(self, user: dict[str, Any], file_id: str) -> tuple[dict[str, Any], Path]:
+        """看得到任务的人都能看附件。"""
+        with transaction(self.url) as db:
+            access = Access(db)
+            person = access.person(user)
+            row = db.execute("SELECT f.filename,f.content_type,t.owner_user_id,t.created_by,t.department_id FROM work_management_files f "
+                             "JOIN work_management_tasks t ON t.id=f.task_id WHERE f.id=%s", (file_id,)).fetchone()
+        path = self.root / file_id
+        if row is None or not access.can_see(person, {"owner_user_id": row[2], "created_by": row[3], "department_id": row[4]}) or not path.is_file():
+            raise PermissionError("附件已经删除，或者不在你能看到的范围里。")
+        return {"filename": row[0], "content_type": row[1]}, path
 
     def save_project(self, user: dict[str, Any], body: ProjectBody, project_id: str | None = None) -> dict[str, Any]:
         """新建或修改项目；「结束项目」只记下时间，任务不动。"""
@@ -543,6 +640,15 @@ def create_work_management_router(store: WorkManagementStore, settings) -> APIRo
     @router.put("/state")
     def save(request: Request, body: SaveBody):
         return run(store.save, actor(request), body)
+
+    @router.put("/tasks/{task_id:path}/files", status_code=201)
+    async def add_file(request: Request, task_id: str, filename: str):
+        user = actor(request)
+        return await asyncio.to_thread(run, store.add_file, user, task_id, filename, await receive_file(request))
+
+    @router.get("/files/{file_id}")
+    def open_file(request: Request, file_id: uuid.UUID, download: bool = False):
+        return send_file(*run(store.open_file, actor(request), str(file_id)), download)
 
     @router.get("/access")
     def duties(request: Request):

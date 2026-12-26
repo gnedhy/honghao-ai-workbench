@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 const browser = await chromium.launch({headless:true});
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage();page.setDefaultTimeout(12000);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(process.env.WORK_MANAGEMENT_PREVIEW_URL || 'http://127.0.0.1:5178/work-management.html');
@@ -24,25 +24,19 @@ try {
   const boardBefore=await page.locator('.wm-board').boundingBox();
   await page.getByRole('button',{name:'新建任务'}).click();
   const boardAfter=await page.locator('.wm-board').boundingBox();
-  assert.equal(boardAfter.width,boardBefore.width,'打开详情栏不改变看板宽度');
+  assert.equal(boardAfter.width,boardBefore.width,'打开弹窗不改变看板宽度');
   await page.getByLabel('任务名称').fill('验收工作');
-  await page.getByLabel('新子任务').fill('核对');
-  await page.getByLabel('新子任务').press('Enter');
-  await page.getByLabel('子任务名称').fill('核对');
-  await page.getByLabel('新子任务').fill('整理');
-  await page.getByLabel('新子任务').press('Enter');
-  await page.getByRole('button',{name:'上移子任务'}).nth(1).click();
-  assert.deepEqual(await page.getByLabel('子任务名称').evaluateAll(inputs=>inputs.map(input=>input.value)),['整理','核对']);
-  await page.locator('.wm-sub-grip').first().dragTo(page.locator('.wm-sub').nth(1));
-  assert.deepEqual(await page.getByLabel('子任务名称').evaluateAll(inputs=>inputs.map(input=>input.value)),['核对','整理']);
+  await page.getByLabel('关键节点').fill('核对');
+  await page.getByLabel('关键节点').press('Enter');
+  await page.getByLabel('关键节点').fill('整理');
+  await page.getByLabel('关键节点').press('Enter');
+  assert.deepEqual(await page.locator('.wm-nodes li > span:first-of-type').allTextContents(),['核对','整理']);
   const now=new Date();
   const prefix=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-';
-  await page.getByLabel('截止日期',{exact:true}).fill(prefix+'01');
+  await page.locator('summary[aria-label="起止日期"]').click();await page.locator('[data-day="'+prefix+'01"]:visible').click();await page.keyboard.press('Escape');
   await page.getByLabel('优先级').click();
     await page.locator('button[data-option="重要且紧急"]').click();
-  await page.getByLabel('新增项目标签').fill('验收项目');
-  await page.getByLabel('新增项目标签').press('Enter');
-  await page.getByRole('button',{name:'保存',exact:true}).click();
+  await page.getByRole('button',{name:'创建任务',exact:true}).click();
   const card=page.locator('.wm-card').filter({hasText:'验收工作'});
   await card.waitFor();
   await card.dragTo(page.locator('.wm-column').nth(1).locator('header'));
@@ -51,8 +45,8 @@ try {
   const destination=page.locator('.wm-week > section').filter({has:page.getByRole('button',{name:'在 '+prefix+'02 新建'})});
   await page.locator('.wm-event').filter({hasText:'验收工作'}).dragTo(destination);
   await page.locator('.wm-event').filter({hasText:'验收工作'}).click();
-  assert.equal(await page.getByLabel('截止日期',{exact:true}).inputValue(),prefix+'02');
-  await page.getByRole('button',{name:'取消'}).click();
+  assert.match(await page.locator('summary[aria-label="起止日期"]').innerText(),/月2日截止/);
+  await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'});
   await page.getByRole('button',{name:/^未定日期/}).click();
   await page.getByRole('complementary',{name:'未定日期'}).waitFor();
   await page.reload();
@@ -67,10 +61,10 @@ try {
     await page.reload();
     await page.locator('.wm-board').waitFor();
     await page.locator('.wm-filter summary').click();
-    await page.locator('.wm-filter-row').filter({hasText:'项目标签'}).click();
-    await page.getByLabel('搜索项目标签').fill('仓储');
+    await page.locator('.wm-filter-row').filter({hasText:'项目'}).click();
+    await page.getByLabel('搜索项目').fill('仓储');
     assert.equal(await page.locator('.wm-filter-check').count(),1);
-    await page.getByLabel('搜索项目标签').fill('');
+    await page.getByLabel('搜索项目').fill('');
     await page.locator('.wm-filter-check').filter({hasText:'仓储改造'}).click();
     await page.locator('.wm-filter-check').filter({hasText:'内部平台'}).click();
     await page.locator('.wm-filter[open] .wm-filter-check').filter({hasText:'内部平台'}).waitFor();
@@ -94,7 +88,7 @@ try {
       await page.locator('.wm-filter[open]').waitFor({state:'detached'});
     }
   }
-  // 独立预览内构造同日七项，验证自适应日期格、溢出列表和覆盖式侧栏。
+  // 独立预览内构造同日七项，验证自适应日期格、溢出列表和居中弹窗。
   await page.evaluate(date=>{
     const tasks=Array.from({length:7},(_,index)=>({id:`overflow-${index}`,title:`同日事项 ${index+1}`,stage:'待执行',owner:'测试人员',start:index===0?date.slice(0,-2)+'09':date,due:date,priority:'中',tags:'验收项目',note:'',subs:[]}));
     tasks.push({id:'unscheduled',title:'待安排事项',stage:'待执行',owner:'测试人员',start:'',due:'',priority:'中',tags:'',note:'',subs:[]});
@@ -146,8 +140,8 @@ try {
     await list.waitFor();
     assert.equal(await list.locator('.wm-day-task').count(),7);
     const after=await calendar.boundingBox();
-    assert.equal(after.width,before.width,'打开侧栏不改变日历宽度');
-    assert.equal(after.height,before.height,'打开侧栏不改变日历高度');
+    assert.equal(after.width,before.width,'打开弹窗不改变日历宽度');
+    assert.equal(after.height,before.height,'打开弹窗不改变日历高度');
     await list.getByRole('button',{name:/同日事项 7/}).click();
     const detail=page.getByRole('dialog',{name:'任务详情'});
     await detail.waitFor();
@@ -165,7 +159,7 @@ try {
     const calendarTop=()=>calendar.evaluate(el=>el.getBoundingClientRect().top-el.closest('.wm').getBoundingClientRect().top);
     const calendarBeforeFilter=await calendarTop();
     await page.locator('.wm-filter summary').click();
-    await page.locator('.wm-filter-row').filter({hasText:'项目标签'}).click();
+    await page.locator('.wm-filter-row').filter({hasText:'项目'}).click();
     await page.locator('.wm-filter-check').filter({hasText:'验收项目'}).click();
     await page.keyboard.press('Escape');
     const raisedDates=await page.locator('.is-project-day').evaluateAll(cells=>cells.map(cell=>cell.getAttribute('data-date')));
@@ -210,10 +204,13 @@ try {
   await page.getByRole('dialog',{name:'当天事项'}).getByRole('button',{name:/待安排事项/}).click();
   const edited=page.getByRole('dialog',{name:'任务详情'});
   await edited.getByLabel('任务名称').fill('未保存修改');
-  await edited.getByRole('button',{name:'取消'}).click();
+  await edited.getByRole('button',{name:'取消',exact:true}).click();
+  assert.equal(await edited.getByLabel('任务名称').inputValue(),'待安排事项','取消只还原改动，不关闭');
+  await edited.getByLabel('任务名称').fill('未保存修改');
+  await edited.getByRole('button',{name:'返回当天事项'}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'继续编辑'}).click();
   assert.equal(await edited.getByLabel('任务名称').inputValue(),'未保存修改');
-  await edited.getByRole('button',{name:'取消'}).click();
+  await edited.getByRole('button',{name:'返回当天事项'}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'放弃修改'}).click();
   await page.getByRole('dialog',{name:'当天事项'}).getByRole('button',{name:/待安排事项/}).waitFor();
   await page.getByRole('dialog',{name:'当天事项'}).getByRole('button',{name:'关闭详情'}).click();
@@ -325,7 +322,7 @@ try {
   await source.click();
   const boardDetail=page.getByRole('dialog',{name:'任务详情'});
   await boardDetail.getByLabel('任务名称').waitFor();
-  await boardDetail.getByRole('button',{name:'取消'}).click();
+  await boardDetail.getByRole('button',{name:'关闭详情'}).click();
   await boardDetail.waitFor({state:'hidden'});
   // 今天用浅灰圆角底加粗，筛选前后不变。
   await page.evaluate(({today,other})=>{
@@ -345,7 +342,7 @@ try {
   assert.equal(await page.getByLabel('搜索任务').inputValue(),'今日事项','切换视图保留搜索和筛选');
   assert.equal(await page.locator('.wm-board .wm-card').count(),1);
   assert.deepEqual(errors,[],'交互过程不应产生页面异常');
-  console.log('PASS 团队工作创建、子任务、拖动改状态与排序、本地保存、日历、未定日期、当天事项和覆盖式侧栏');
+  console.log('PASS 团队工作创建、节点、拖动改状态与排序、本地保存、日历、未定日期、当天事项和居中弹窗');
 } finally {
   await browser.close();
 }

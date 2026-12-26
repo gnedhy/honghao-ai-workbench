@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "团队工作：新建和详情改成居中弹窗，按先看什么先填什么重排；子任务改成节点，随手记每天的进展和附件；提交验收可以写完成情况，退回必须写原因；看板、筛选和日历按项目，不再显示标签。",
+  "modules": [
+    "workmanagement"
+  ],
+  "files": [
+    "api/main.py",
+    "api/migrations/postgresql/0080_work_management_nodes.sql",
+    "api/operations.py",
+    "api/work_management.py",
+    "api/work_management_notices.py",
+    "src/api.ts",
+    "src/workbenches/WorkManagementPeople.tsx",
+    "src/workbenches/WorkManagementTask.tsx",
+    "src/workbenches/WorkManagementWorkbench.tsx",
+    "src/workbenches/workManagement.css",
+    "src/workbenches/workManagementDates.tsx",
+    "src/workbenches/workManagementFiles.tsx",
+    "src/workbenches/workManagementShared.tsx",
+    "src/workbenches/workManagementTask.css"
+  ],
+  "consumers": [
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/workbenches/workManagementPreview.tsx"
+  ],
+  "permissions": "看任务的范围不变；能看到任务的人都能看它的节点、完成情况、退回原因和附件。节点和附件只有负责人和新建的人能写，待验收和已完成时不能写；退回仍只有验收人能做，新增必须填写原因。都由服务端判断。",
+  "data": "迁移 0080：原来的子任务直接当节点用，标题上限放宽到 2000 字并可带附件；新增 work_management_files 和 work_management_reviews，存附件信息、每次提交和退回。附件内容放在数据目录的 team-work，随备份一起保存。标签照旧保存，界面不显示。",
+  "lifecycle": "附件选好就上传，保存时才和任务连上；没用上的一天后清掉。删除任务时节点、附件和记录一起删除。提交和退回的企业微信卡片带上完成情况摘要、附件数量或退回原因；记节点不发通知。",
+  "exits": "弹窗点外面、按 Escape 或点叉关闭，没保存的先问；从当天事项点进来的可以返回。提交和退回的弹窗取消后任务不动，没存成时写的内容还在。",
+  "compatibility": "没刷新的旧页面保存任务时不会清掉节点的附件；旧页面退回任务会提示要写原因，刷新后可以填写。独立预览不能传附件。",
+  "recovery": "先备份，再按 0080 文件头的说明回滚并删除 80 号迁移记录，然后退回上一版程序；附件、完成情况和退回原因会丢失，任务和节点文字保留。",
+  "verification": {
+    "api": [
+      "tests/test_work_management.py::test_nodes_keep_progress_and_files",
+      "tests/test_work_management.py::test_submission_and_return_reason_reach_both_sides",
+      "tests/test_work_management_ui.py::test_browser_work_management"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-board-calendar-local-edit",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      },
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-levels",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      }
+    ]
+  }
+}

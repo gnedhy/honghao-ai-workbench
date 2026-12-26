@@ -545,7 +545,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     ai_runtime = CodexRuntime(runtime_settings)
     directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
     airesults = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
-    work_management = WorkManagementStore(runtime_settings.database_url, directory.client)
+    work_management = WorkManagementStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
     model_client = ModelClient(ai_runtime)
     review_desk = ReviewDesk(airesults, model_client)
     work_reports = ReportStore(work_management, model_client, identities.get_user)

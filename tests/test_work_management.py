@@ -127,10 +127,10 @@ def test_save_roundtrip_and_validation(tmp_path):
         assert [sub["title"] for sub in stored["subs"]] == ["写初稿", "核对数据"]
         assert stored["subs"][0]["due"] == "2026-12-23" and stored["subs"][1]["due"] is None
         assert stored["revision"] == 1
-        # 校验：日期格式、开始晚于截止、子任务晚于主任务、空名称、未知状态与优先级。
+        # 校验：日期格式、开始晚于截止、空名称、未知状态与优先级。节点可以晚于截止，到期后还能接着记。
         assert save(editor, [task(start="2026/12/21")]).status_code == 422
         assert save(editor, [task(start="2026-12-26", due="2026-12-25")]).status_code == 422
-        assert save(editor, [task(due="2026-12-25", subs=[{"title": "超期", "done": False, "due": "2026-12-26"}])]).status_code == 422
+        assert save(editor, [task(id="late", due="2026-12-25", subs=[{"title": "收尾", "done": True, "due": "2026-12-26"}])]).status_code == 200
         assert save(editor, [task(title="  ")]).status_code == 422
         assert save(editor, [task(stage="已取消")]).status_code == 422
         assert save(editor, [task(priority="高")]).status_code == 422
@@ -291,6 +291,9 @@ def change(client, reader, key="wm-1", **over):
     """在最新内容上改几项再存；reader 用来取最新版本。"""
     now = view(reader, key)
     body = {name: now[name] for name in ("id", "title", "stage", "start", "due", "priority", "tags", "note", "subs", "board_order", "unscheduled_order", "follow_up", "project_id")}
+    body["subs"] = [{name: sub[name] for name in ("id", "title", "done", "due")} for sub in body["subs"]]  # 和旧页面一样不带附件
+    if now["stage"] == "待验收" and over.get("stage") == "处理中":
+        over = {"return_reason": "数量没写全", **over}
     return save(client, [{**body, **over}], [{"id": key, "revision": now["revision"]}])
 
 
@@ -719,3 +722,74 @@ def test_without_wecom_nothing_is_promised(company):
     _, admin, people = company
     assert admin.get(f"{BASE}/notices").json()["available"] is False
     assert not any(people["worker"].get(f"{BASE}/state").json()["notices"].values())
+
+
+def attach(client, name="盘点表.txt", raw="A 区 12 箱".encode(), key="wm-1"):
+    return client.put(f"{BASE}/tasks/{key}/files", params={"filename": name}, content=raw)
+
+
+def test_nodes_keep_progress_and_files(company):
+    config, _, people = company
+    worker, group, peer = people["worker"], people["group"], people["peer"]
+    save(worker, [task()])
+    sent = attach(worker)
+    assert sent.status_code == 201 and (sent.json()["name"], sent.json()["image"]) == ("盘点表.txt", False)
+    file_id = sent.json()["id"]
+    assert attach(worker, "程序.exe").status_code == 422 and attach(peer).status_code == 403
+    nodes = [{"title": "A 区清点完", "done": True, "due": "2026-12-24", "files": [file_id]}, {"title": "B 区清点", "done": False, "due": "2026-12-26"}]
+    assert change(worker, worker, subs=nodes).status_code == 200
+    seen = view(group)["subs"]
+    assert [(sub["title"], sub["done"], sub["due"], [item["name"] for item in sub["files"]]) for sub in seen] == [
+        ("A 区清点完", True, "2026-12-24", ["盘点表.txt"]), ("B 区清点", False, "2026-12-26", [])]
+    # 旧页面保存时不带附件，附件还在；别的任务的附件不能拿来用。
+    assert change(worker, worker, note="补充").status_code == 200 and view(worker)["subs"][0]["files"][0]["id"] == file_id
+    assert save(worker, [task(id="wm-2", subs=[{"title": "借用", "files": [file_id]}])]).status_code == 422
+    # 看得到任务的人能下载，看不到的不能；附件随快照备份。
+    got = group.get(f"{BASE}/files/{file_id}")
+    assert got.status_code == 200 and got.content == "A 区 12 箱".encode() and got.headers["content-disposition"].startswith("attachment")
+    assert peer.get(f"{BASE}/files/{file_id}").status_code == 403
+    from api.operations import _snapshot_sources
+    path = config.data_dir / "team-work" / file_id
+    assert path in _snapshot_sources(config)
+    # 待验收时不能再改节点、加附件。
+    assert change(worker, worker, stage="待验收").status_code == 200
+    assert change(worker, worker, subs=[]).status_code == 403 and attach(worker).status_code == 403
+    assert change(group, worker, stage="处理中").status_code == 200 and change(worker, worker, subs=nodes[1:]).status_code == 200
+    # 没用上的附件过一天再清；任务删掉时一起删。
+    assert path.is_file()
+    with transaction(config.database_url, write=True) as db:
+        db.execute("UPDATE work_management_files SET created_at='2026-01-01' WHERE id=%s", (file_id,))
+    fresh = attach(worker).json()["id"]
+    assert not path.exists() and (path.parent / fresh).is_file()
+    assert save(worker, [], [{"id": "wm-1", "revision": view(worker)["revision"]}]).status_code == 200
+    assert not (path.parent / fresh).exists()
+
+
+def test_submission_and_return_reason_reach_both_sides(wecom_messages, company):
+    config, _, people = company
+    worker, group = people["worker"], people["group"]
+    bind(config, people, "worker", "group")
+    save(worker, [task()])
+    assert view(worker)["submission"] is None and view(worker)["returned"] is None
+    file_id = attach(worker).json()["id"]
+    assert change(worker, worker, stage="待验收", submission={"note": "两个区都盘完了，差异 5 项。", "files": [file_id]}).status_code == 200
+    done = view(group)["submission"]
+    assert (done["note"], done["by"], [item["id"] for item in done["files"]]) == ("两个区都盘完了，差异 5 项。", "worker", [file_id])
+    assert wecom_messages.cards[-1][2] == "worker提交了验收<br>截止日期：12 月 25 日<br>完成情况：两个区都盘完了，差异 5 项。<br>附件：1 个"
+    # 退回必须写原因；负责人自己撤回不用写。
+    assert change(group, worker, stage="处理中", return_reason=" ").status_code == 422
+    assert change(group, worker, stage="处理中", return_reason="B 区少了 3 个货位").status_code == 200
+    seen = view(worker)
+    assert (seen["returned"]["note"], seen["returned"]["by"], seen["submission"]["note"]) == ("B 区少了 3 个货位", "group", "两个区都盘完了，差异 5 项。")
+    assert wecom_messages.cards[-1][2].endswith("退回原因：B 区少了 3 个货位")
+    # 重新提交后不再算退回；撤回以后也不回到退回状态。以前的几次都留着。
+    assert change(worker, worker, stage="待验收", submission={"note": "补齐了", "files": [file_id]}).status_code == 200
+    assert view(worker)["returned"] is None and view(worker)["submission"]["note"] == "补齐了"
+    assert change(worker, worker, stage="处理中", return_reason="").status_code == 200
+    # 验收人自己放进待验收的，拿出来不用写原因。
+    assert change(group, worker, stage="待验收").status_code == 200
+    assert view(group)["submission"]["mine"] is True and view(worker)["submission"]["mine"] is False
+    assert change(group, worker, stage="处理中", return_reason="").status_code == 200
+    assert view(worker)["returned"] is None
+    with transaction(config.database_url) as db:
+        assert [row[0] for row in db.execute("SELECT kind FROM work_management_reviews ORDER BY _order")] == ["submitted", "returned", "submitted", "submitted"]
