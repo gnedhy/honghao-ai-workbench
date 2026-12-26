@@ -20,7 +20,7 @@ export type AccessLevel = 2 | 3 | 4;
 export type AccessScope = "airesults" | "workmanagement" | "knowledge" | "tasks" | "library" | "plugins" | "skills" | "mcp" | "crm" | "mes";
 
 export type AIUsageTotals = {cost_cny: number | string; input_tokens: number; cached_tokens: number; output_tokens: number; total_tokens: number; pending_cny: number | string; requests: number};
-export type AIAdminUsage = {month: string; totals: AIUsageTotals; users: (AIUsageTotals & {owner_id: string; display_name: string; department: string; monthly_cny: number | string | null})[]; departments: (AIUsageTotals & {department: string})[]};
+export type AIAdminUsage = {month: string; totals: AIUsageTotals; users: (AIUsageTotals & {owner_id: string; display_name: string; department: string; monthly_cny: number | string | null})[]; departments: (AIUsageTotals & {department: string})[]; models: (AIUsageTotals & {model: string})[]; days: (AIUsageTotals & {day: number})[]; today: string};
 
 export type CurrentUser = {
   id: string;
@@ -92,7 +92,11 @@ export type DirectoryStatus = {
 export type OrganizationDepartment = { id: string; name: string; parent_id: string | null };
 export type DepartmentMembership = { primary_department_id: string | null; additional_department_ids: string[] };
 
+export type AuditCategory = "security" | "accounts" | "permissions" | "modules" | "airesults" | "workmanagement" | "other";
+export type AuditPage = { items: AuditEvent[]; total: number; attention: number; actors: { id: string; name: string }[] };
 export type AuditEvent = {
+  category: AuditCategory;
+  attention: boolean;
   id: string;
   action: string;
   target_type: string;
@@ -170,6 +174,8 @@ export type ConversationMessage = {
   plan?:string|null;
   /** 这次回复真正写入的个人记忆；active 为 false 表示已撤销、被替换或清除 */
   memories?:MemoryUpdate[]|null;
+  /** 这次回复翻看过的以前对话 */
+  chats?:PastChat[]|null;
   execution_run_id?:string|null;
   file_ids?:string[];
   run_id?: string | null;
@@ -234,7 +240,8 @@ export type TaskItem = {
 
 export type AiresultsPage = "overview" | "cases" | "submit" | "manage" | "review";
 export const AIRESULTS_PAGE_LABELS: Record<AiresultsPage,string> = {overview:"概览",cases:"案例库",submit:"我的提报",manage:"提报管理",review:"成果评审"};
-export type PersonalizationSettings = {revision:number; memory_enabled:boolean; instructions:string; /** 没写过个人指令，正在用系统默认的一份 */ instructions_default:boolean; updated_at:string|null; memory_count:number; legacy_memory_count:number};
+export type PersonalizationSettings = {revision:number; /** 从对话里记住 */ memory_enabled:boolean; /** 回答时参考记忆 */ memory_use:boolean; /** 参考以前的对话 */ history_search:boolean; instructions:string; /** 没写过个人指令，正在用系统默认的一份 */ instructions_default:boolean; updated_at:string|null; memory_count:number; legacy_memory_count:number};
 export type ProjectInstructions = {revision:number; content:string|null; updated_at:string|null; source:'project'|'personal'; effective_content:string};
+export type PastChat = {id:string; title:string; date:string};
 export type MemoryUpdate = {id:string; text:string; removed?:boolean; active?:boolean};
 export type PersonalMemory = {id:string; content:string; revision:number; updated_at:string; source_conversation_id:string|null; source_title:string|null};

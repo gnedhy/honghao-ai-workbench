@@ -1,6 +1,10 @@
+import json
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from api import wecom
 from api.main import create_app
 from api.postgres import transaction
 from api.settings import Settings
@@ -92,6 +96,22 @@ def test_switched_off_accounts_stay_out(tmp_path):
         # 三层之外的级别不收。
         for scopes in ({"workmanagement": 5}, {"workmanagement": 1}, {"knowledge": 5}, {"airesults": 6}):
             assert admin.post("/api/users", json={"username": "bad", "display_name": "bad", "scope_levels": scopes}).status_code == 422
+
+
+def test_audit_records_which_task_was_saved(tmp_path):
+    with authenticated_client(settings(tmp_path)) as admin:
+        editor = member(admin, settings(tmp_path), "editor", 2, "李编辑")
+
+        def latest():
+            return admin.get("/api/admin/audit-events", params={"category": "workmanagement"}).json()["items"][0]
+
+        assert save(editor, [task()]).status_code == 200
+        assert (latest()["target_type"], latest()["target_id"], latest()["target_name"]) == ("task", "wm-1", "提交周报")
+        assert save(editor, [task(id="wm-2", title="第二件"), task(id="wm-3", title="第三件")]).status_code == 200
+        assert (latest()["target_type"], latest()["target_name"]) == ("workbench", None)
+        body = {"name": "仓储改造", "start": "2026-12-07", "end": "2026-12-31"}
+        assert editor.post(f"{BASE}/projects", json=body).status_code in (200, 201)
+        assert (latest()["target_type"], latest()["target_name"]) == ("project", "仓储改造")
 
 
 def test_save_roundtrip_and_validation(tmp_path):
@@ -349,10 +369,13 @@ def test_every_task_is_reviewed_one_level_up(company):
         client = people[owner]
         assert save(client, [task(id=owner)]).status_code == 200
         assert view(client, owner)["reviewers"] == reviewers
-        # 自己不能跳过，提交后自己不能改状态、不能删，内容还能改。
+        # 自己不能跳过，提交后自己不能通过、不能删，内容还能改。
         assert change(client, client, owner, stage="已完成").status_code == 403
         assert change(client, client, owner, stage="待验收").status_code == 200
-        assert change(client, client, owner, stage="处理中").status_code == 403
+        # 没验收前自己能撤回，撤回后要重新提交。
+        assert view(client, owner)["can_withdraw"]
+        assert change(client, client, owner, stage="处理中").status_code == 200
+        assert change(client, client, owner, stage="待验收").status_code == 200
         assert save(client, [], [{"id": owner, "revision": view(client, owner)["revision"]}]).status_code == 403
         assert change(client, client, owner, note="补充").status_code == 200
         for name, person in people.items():
@@ -506,6 +529,40 @@ def test_directory_fills_in_who_manages_what(company):
     assert view(people["center"], "center")["reviewers"] == ["chief"]
 
 
+def test_direct_superior_comes_before_the_department_head(company):
+    config, admin, people = company
+    office = staff(admin, config, "office", 3, "总经办", "总经办")
+    helper = staff(admin, config, "helper", 2, "总经办")
+    aide = staff(admin, config, "aide", 4, "总经办")
+    for client, name in ((office, "office"), (helper, "helper"), (aide, "aide")):
+        save(client, [task(id=name)])
+    ids = {name: user_id(client) for name, client in (*people.items(), ("office", office), ("helper", helper), ("aide", aide))}
+    reviewers = lambda client, name: view(client, name)["reviewers"]
+    number = {name: index for index, name in enumerate(DEPARTMENTS, start=1)}
+
+    def directory(rows):
+        with transaction(config.database_url, write=True) as db:
+            db.execute("DELETE FROM work_management_duties")
+            db.execute("DELETE FROM wecom_members")
+            for name, (leads, superior) in rows.items():
+                db.execute("INSERT INTO wecom_members (userid,name,leader_department_ids,direct_leader_userids,job_title) VALUES (%s,%s,%s,%s,'')", (name, name, [number[item] for item in leads], [superior] if superior else []))
+                db.execute("UPDATE identity_users SET wecom_userid=%s WHERE id=%s", (name, ids[name]))
+
+    # 总经办由 chief 负责，直属上级是另一位高层 aide：给 aide；aide 自己的给 chief。
+    directory({"chief": (["总经办"], None), "aide": ([], "chief"), "office": ([], "aide"), "helper": ([], "aide"), "leader": (["市场部"], "center"), "worker": ([], "aide")})
+    assert (reviewers(office, "office"), reviewers(helper, "helper"), reviewers(aide, "aide")) == (["aide"], ["aide"], ["chief"])
+    # 有中层负责人的部门也一样；直属上级是中层的，照旧按部门找。
+    save(people["worker"], [task(id="worker")])
+    assert reviewers(people["worker"], "worker") == ["aide"]
+    directory({"chief": (["总经办"], None), "office": ([], None), "leader": (["市场部"], "center"), "worker": ([], "center")})
+    assert (reviewers(office, "office"), reviewers(people["worker"], "worker")) == (["chief"], ["leader"])
+    # 调走以前留在旧部门的任务，只按旧部门找。
+    directory({"leader": (["市场部"], "center"), "aide": ([], None), "worker": ([], "aide")})
+    with transaction(config.database_url, write=True) as db:
+        db.execute("UPDATE organization_memberships SET department_id=%s WHERE user_id=%s", ("总经办", ids["worker"]))
+    assert reviewers(people["worker"], "worker") == ["leader"]
+
+
 def test_defaults_come_from_titles_and_the_directory(tmp_path):
     """打开团队工作时，层级、管哪些部门和组员、看哪些范围先按通讯录带出来。"""
     config = settings(tmp_path)
@@ -557,3 +614,108 @@ def test_admins_count_by_their_chosen_level(company):
     assert view(admin)["can_review"]
     assert change(admin, people["worker"], stage="已完成").status_code == 200
     assert admin.get("/api/me").json()["scope_levels"]["workmanagement"] == 3
+
+
+class Messages:
+    """只记下发了什么的企业微信。"""
+
+    def __init__(self):
+        self.cards, self.invalid, self.down = [], "", False
+
+    def __call__(self, request):
+        if request.url.path == "/cgi-bin/gettoken":
+            return httpx.Response(200, json={"errcode": 0, "access_token": "token", "expires_in": 7200})
+        if request.url.path != "/cgi-bin/message/send":
+            return httpx.Response(200, json={"errcode": 60011})  # 启动时的通讯录同步，这里用不到
+        if self.down:
+            raise httpx.ConnectError("down")
+        body = json.loads(request.content)
+        self.cards.append((body["touser"], body["textcard"]["title"], body["textcard"]["description"], body["textcard"]["url"]))
+        return httpx.Response(200, json={"errcode": 0, "invaliduser": self.invalid})
+
+    def take(self):
+        found, self.cards = [card[:2] for card in self.cards], []
+        return found
+
+
+@pytest.fixture
+def wecom_messages(monkeypatch):
+    fake = Messages()
+    monkeypatch.setattr(wecom, "TRANSPORT", httpx.MockTransport(fake))
+    for name, value in {"CORP_ID": "corp", "AGENT_ID": "1000002", "SECRET": "app-secret"}.items():
+        monkeypatch.setenv("HONGHAO_WECOM_" + name, value)
+    monkeypatch.setenv("HONGHAO_PUBLIC_URL", "https://ai.example.com")
+    return fake
+
+
+def bind(config, people, *names):
+    with transaction(config.database_url, write=True) as db:
+        for name in names:
+            db.execute("UPDATE identity_users SET wecom_userid=%s WHERE id=%s", ("wx-" + name, user_id(people[name])))
+
+
+def test_review_steps_are_sent_to_the_other_side(wecom_messages, company):
+    config, _, people = company
+    worker, group = people["worker"], people["group"]
+    bind(config, people, "worker", "group")
+    assert save(worker, [task(id="a/b")]).json()["notice"] is None
+    sent = change(worker, worker, "a/b", stage="待验收").json()
+    assert sent["notice"] == {"sent": ["group"], "failed": []}
+    assert wecom_messages.cards == [("wx-group", "请验收：提交周报", "worker提交了验收<br>截止日期：12 月 25 日", "https://ai.example.com/?go=team-work&task=a%2Fb")]
+    wecom_messages.take()
+    # 只改内容不发；撤回告诉验收人；退回和通过告诉负责人。
+    assert change(worker, worker, "a/b", note="补充").json()["notice"] is None
+    change(worker, worker, "a/b", stage="处理中")
+    change(worker, worker, "a/b", stage="待验收")
+    change(group, worker, "a/b", stage="处理中")
+    change(worker, worker, "a/b", stage="待验收")
+    change(group, worker, "a/b", stage="已完成")
+    submitted = ("wx-group", "请验收：提交周报")
+    assert wecom_messages.take() == [("wx-group", "已撤回：提交周报"), submitted, ("wx-worker", "已退回：提交周报"), submitted, ("wx-worker", "验收通过：提交周报")]
+
+
+def test_assigning_tells_the_new_owner(wecom_messages, company):
+    config, _, people = company
+    bind(config, people, "worker", "group")
+    group, ids = people["group"], {name: user_id(people[name]) for name in ("worker", "peer")}
+    assert save(group, [task(owner_id=ids["worker"])]).json()["notice"] == {"sent": ["worker"], "failed": []}
+    assert wecom_messages.take() == [("wx-worker", "新任务：提交周报")]
+    # 没绑定企业微信的发不到，要说出是谁。
+    assert change(group, group, owner_id=ids["peer"]).json()["notice"] == {"sent": [], "failed": ["peer"]}
+    assert wecom_messages.take() == []
+
+
+def test_failed_messages_never_block_the_task(wecom_messages, company):
+    config, _, people = company
+    worker = people["worker"]
+    save(worker, [task()])
+    assert view(worker)["unreachable"] == ["group"]
+    bind(config, people, "group")
+    assert view(worker)["unreachable"] == []
+    wecom_messages.invalid = "WX-GROUP"
+    assert change(worker, worker, stage="待验收").json()["notice"] == {"sent": [], "failed": ["group"]}
+    wecom_messages.down = True
+    done = change(worker, worker, stage="处理中")
+    assert done.status_code == 200 and done.json()["notice"] == {"sent": [], "failed": ["group"]}
+    assert view(worker)["stage"] == "处理中"
+
+
+def test_admins_switch_notices_off(wecom_messages, company):
+    config, admin, people = company
+    worker = people["worker"]
+    bind(config, people, "group")
+    assert people["chief"].get(f"{BASE}/notices").status_code == 403
+    assert people["chief"].put(f"{BASE}/notices", json={"submitted": False}).status_code == 403
+    assert admin.get(f"{BASE}/notices").json() == {"available": True, "enabled": dict.fromkeys(("submitted", "withdrawn", "result", "assigned"), True)}
+    assert admin.put(f"{BASE}/notices", json={"submitted": False}).json()["enabled"]["submitted"] is False
+    save(worker, [task()])
+    assert change(worker, worker, stage="待验收").json()["notice"] is None
+    assert worker.get(f"{BASE}/state").json()["notices"] == {"submitted": False, "withdrawn": True, "result": True, "assigned": True}
+    change(worker, worker, stage="处理中")
+    assert wecom_messages.take() == [("wx-group", "已撤回：提交周报")]
+
+
+def test_without_wecom_nothing_is_promised(company):
+    _, admin, people = company
+    assert admin.get(f"{BASE}/notices").json()["available"] is False
+    assert not any(people["worker"].get(f"{BASE}/state").json()["notices"].values())

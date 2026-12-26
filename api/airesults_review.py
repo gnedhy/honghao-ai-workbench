@@ -49,7 +49,7 @@ VERIFY = ("todo", "used", "unused")
 REASONS = ("管理方式的改变", "有潜力，可以推广", "部门负责人带头", "新手做出成果", "契合公司重点", "适合当培训案例")
 STORY_TEXTS = ("before_text", "after_text", "effect_text", "method_text")
 COLUMNS = ("submission_id", "ai_status", "ai_error", "items", "ai", "picked", "outcome", "exception_reason", "exception_note", "suggest", "suggest_why", "story", "story_confirmed_at", "check_state", "check_result")
-RECORD = ("scores", "edits", "verify", "verify_note", "risk_ok", "reviewed_at")  # 一位评审人对一项的评审
+RECORD = ("scores", "edits", "verify", "verify_note", "reviewed_at")  # 一位评审人对一项的评审
 CHECK = ("text", "own", "recipients", "sent_at", "sent_name")  # 一次发给同事的核实
 REPLY = ("userid", "name", "department", "department_ids", "own", "answer", "note", "replied_at")  # 同事的回复
 FILE = ("id", "filename", "size", "place", "about", "opened")  # 同事附的材料
@@ -141,7 +141,7 @@ AWARD_FORMAT = """
 - 名额：{quotas}。这是上限，可以空着，不凑数。
 - 同一位提报人（联名的每个人都算）最多一项获奖，选更值得的那一项，其余的写 no。
 - 「证据最高支持」是能定到的最高档；写着「不能定档」的不能获奖，写 evidence。
-- 够格但名额用完了的写 full。疑似重复的几项最多选一项；有疑点没处理的，在 why 里说清楚。
+- 够格但名额用完了的写 full。疑似重复的几项最多选一项；有疑点的，在 why 里说清楚。
 - why 是一句话理由，40 字以内，说看重什么或差在哪，不提分值和规则。
 - reason 和 note 只在破例时写，平时写空字符串。
 """
@@ -644,7 +644,7 @@ def draft_of(row: dict[str, Any]) -> dict[str, Any] | None:
         return None
     base = {**row, **{key: chosen[key] for key in ("scores", "edits", "verify", "verify_note")}}
     return {"key": pick, "name": chosen["name"], "total": total(base), "scores": base["scores"], "reason": written(base)[1], "verify": base["verify"], "verify_note": base["verify_note"],
-            "used": used(base), "cap": cap(base), "risk_ok": any(record["risk_ok"] for record in records)}
+            "used": used(base), "cap": cap(base)}
 
 
 def needs_exception(final: dict[str, Any], outcome: str) -> bool:
@@ -674,7 +674,7 @@ def _award_text(rows: list[dict[str, Any]]) -> str:
             "code": row["code"], "成果": row["name"], "提报人": row["owner_name"], "部门": row["owner_department"], "总分": final["total"],
             "各项": {item["name"]: f"{final['scores'][item['key']]}/{max(item['options'])}" for item in row["items"]}, "关键证据": final["reason"],
             "有没有人用": "有" if final["used"] else "没有或没核实", "核实记录": final["verify_note"], "证据最高支持": OUTCOMES[str(final["cap"])] if final["cap"] else "不能定档",
-            "提示": ai.get("signals") or [], "疑似重复": ai.get("duplicate") or "", "疑点": "" if final["risk_ok"] else ai.get("risk") or "",
+            "提示": ai.get("signals") or [], "疑似重复": ai.get("duplicate") or "", "疑点": ai.get("risk") or "",
             "现在的结果": {"outcome": row["outcome"], "why": row["suggest_why"], "reason": row["exception_reason"], "note": row["exception_note"]}}, ensure_ascii=False))
     return "【本期成果】\n" + "\n".join(lines)
 
@@ -739,14 +739,12 @@ def checks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     who = "（" + "、".join(f"{name} {count} 项" for name, count in waiting.items()) + "）" if waiting else ""
     undecided = sum(1 for row in rows if not row["outcome"])
     won = [row for row in rows if row["outcome"] in AWARDS]
-    risky = sum(1 for row in won if row["ai"] and row["ai"]["risk"] and not (finals[row["submission_id"]] or {}).get("risk_ok"))
     unexplained = sum(1 for row in won if (final := finals[row["submission_id"]]) and needs_exception(final, row["outcome"]) and not row["exception_note"])
     unconfirmed = sum(1 for row in won if not row["story_confirmed_at"])
     over = [OUTCOMES[tier] for tier, quota in QUOTAS.items() if sum(1 for row in won if row["outcome"] == tier) > quota]
     found = [("reviewed", bool(rows) and not left, f"还有 {left} 项没审完{who}" if left else "评审人都审完了" if rows else "本期没有提报"),
              ("picked", bool(rows) and not left and not unpicked, f"还有 {unpicked} 项没选定评审稿" if unpicked else "审完后选定评审稿" if left or not rows else "每项都选定了评审稿"),
              ("decided", bool(rows) and not undecided, f"还有 {undecided} 项没定结果" if undecided else "每项都有结果"),
-             ("risk", not risky, f"获奖成果里有 {risky} 项疑点没处理" if risky else "获奖成果没有未处理的疑点"),
              ("story", not unconfirmed, f"还有 {unconfirmed} 项获奖成果的案例介绍没确认" if unconfirmed else "获奖成果的案例介绍已确认")]
     if unexplained:
         found.append(("exception", False, f"有 {unexplained} 项获奖成果的证据不够，要写破例原因"))
@@ -769,7 +767,7 @@ def _reviews(db, where: str, params: tuple, *, lock: bool = False) -> list[dict[
         saved = {record[0]: record for record in kept.get(row["submission_id"], []) if record[0]}
         gone = [record for record in kept.get(row["submission_id"], []) if not record[0] and record[-1]]
         given = {key: score["value"] for key, score in row["ai"]["scores"].items()} if row["ai"] else None
-        fresh = dict(zip(("key", *RECORD), ("", given, {}, "todo", "", False, None)))
+        fresh = dict(zip(("key", *RECORD), ("", given, {}, "todo", "", None)))
         row["records"] = [{**person, **(dict(zip(("key", *RECORD), saved[person["id"]][2:])) if person["id"] in saved else fresh)} for person in people[period_id]]
         row["records"] += [{"id": None, "name": record[1], **dict(zip(("key", *RECORD), record[2:]))} for record in gone]
         row["checks"], row["replies"] = [], []
@@ -809,7 +807,7 @@ def shown(row: dict[str, Any], user_id: str) -> dict[str, Any]:
     mine = next((record for record in row["records"] if record["id"] == user_id), None)
     final, hidden = draft_of(row), bool(mine and not mine["reviewed_at"])
     own = mine or {"scores": {key: score["value"] for key, score in row["ai"]["scores"].items()} if row["ai"] else None,
-                   "edits": {}, "verify": "todo", "verify_note": "", "risk_ok": False, "reviewed_at": None}
+                   "edits": {}, "verify": "todo", "verify_note": "", "reviewed_at": None}
     records = [{"id": record["id"], "key": record["key"], "name": record["name"], "reviewed_at": record["reviewed_at"],
                 **({} if hidden and record is not mine else {key: record[key] for key in RECORD} | {"total": total(record)})} for record in row["records"]]
     return {**{key: row[key] for key in COLUMNS}, **{key: own[key] for key in RECORD}, "total": total(own), "used": used({**own, "ai": row["ai"]}),
@@ -983,7 +981,7 @@ class ReviewDesk:
         with transaction(self.url, write=True) as db:
             row, period_id = self._open(db, submission_id)
             review = self._mine(row, user)
-            values = {key: changes[key] for key in ("verify", "verify_note", "risk_ok") if key in changes}
+            values = {key: changes[key] for key in ("verify", "verify_note") if key in changes}
             if changes.get("scores"):
                 options = {item["key"]: item["options"] for item in review["items"]}
                 if any(value not in options.get(key, ()) for key, value in changes["scores"].items()):
@@ -1005,7 +1003,7 @@ class ReviewDesk:
             self._record(db, user, review, values)
             if changes.get("done"):
                 self._merge(db, user, row)
-            if row["picked"] and row["picked"] == review["key"] and changes.keys() - {"risk_ok", "done"}:  # 选定的那份又改了内容，要重新选
+            if row["picked"] and row["picked"] == review["key"] and changes.keys() - {"done"}:  # 选定的那份又改了内容，要重新选
                 self._save(db, submission_id, {"picked": "", "picked_at": None, "picked_by": None, **UNDECIDED})
             return self._desk(db, period_id, user)
 
@@ -1342,6 +1340,8 @@ class ReviewDesk:
         return True
 
     def _review(self, submission_id: str, actor: str) -> None:
+        from api import airesults_gaps  # 那边要用这里的格式和报错，放到用的时候再引
+
         with transaction(self.url) as db:
             submission = self.store._submission(db, submission_id)
             version, prompt, items = db.execute("SELECT version,prompt,items FROM airesults_review_rules ORDER BY _order DESC LIMIT 1").fetchone()
@@ -1355,6 +1355,15 @@ class ReviewDesk:
                                  [{"type": "input_text", "text": listing}, {"type": "input_text", "text": f"下面是要评的这一项，编号 {submission['code']}。"}, *content],
                                  "review", score_schema(items, [material["label"] for material in materials], codes))
         ai = normalize(answer, items, materials, codes)
+        with transaction(self.url) as db:
+            fix = airesults_gaps.unit_fixer(db)
+        ai.update({key: fix(ai[key]) for key in ("risk", "reason", "verify")})
+        for score in ai["scores"].values():
+            score["why"] = fix(score["why"])
+        try:
+            ai.update(airesults_gaps.prepare(self.client, actor, prompt, submission, ai, items, fix))
+        except ReviewFailed:
+            log.warning("AI review has no gaps: %s", submission_id)  # 分数照用，点「开始核实」时再列
         story = None
         try:
             story = story_of(self.client.ask(actor, STORY_PROMPT, content, "story", STORY_SCHEMA), (submission["kinds"] or ["skill"])[0])
@@ -1376,7 +1385,6 @@ class EditBody(BaseModel):
     reason: str | None = Field(default=None, max_length=2000)
     verify: Literal["todo", "used", "unused"] | None = None
     verify_note: str | None = Field(default=None, max_length=1000)
-    risk_ok: bool | None = None
     done: bool | None = None
 
 

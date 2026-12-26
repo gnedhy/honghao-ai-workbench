@@ -1,5 +1,5 @@
 import type {WorkDuties} from "./types";
-import type { AIAdminUsage, AccessLevel, AccessScope, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditEvent, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
+import type { AIAdminUsage, AccessLevel, AccessScope, AdminModuleSetting, AdminModuleSettings, AdminWorkbenchSetting, AuditPage, Conversation, ConversationMessage, CurrentUser, ConversationUpdate, ManagedUser, ModuleMode, ModuleStatus, Project, RuntimeEnvironment, ModuleId, TaskItem, WorkbenchId, WorkbenchStatus } from "./types";
 
 export type ServiceHealth = {
   status: "ok";
@@ -8,10 +8,14 @@ export type ServiceHealth = {
   environment: RuntimeEnvironment | null;
 };
 
+export type AIRates = {input: number | string; cache: number | string; output: number | string};
+/** periods 是北京时间工作日的高峰时段，按当天第几分钟计；空数组表示全天同价。official 等三项由服务器同步时写入。 */
+export type AIPricingRule = {auto: boolean; periods: number[][]; idle_ratio: string; official: (AIRates & {periods: number[][]; idle_ratio: string}) | null; synced_at: string | null; failed_at: string | null};
 export type AIModelSettings = {
+  pricing: Record<string, AIPricingRule>;
   default_model: string; default_effort: string; enabled_models: string[]; allowed_efforts: string[];
   validated_models?: string[];
-  prices: Record<string, {input: number | string; cache: number | string; output: number | string}>;
+  prices: Record<string, AIRates>;
 };
 export type AIBudgetSettings = {company_monthly_cny: number | string | null; user_monthly_cny: number | string | null; user_overrides: Record<string, number | string | null>};
 export type AIConcurrencySettings = {queue_timeout_seconds: number};
@@ -22,8 +26,8 @@ export type AIConfig = {[K in AIConfigSection]: {revision: number; value: AIConf
   model_capabilities: {id: string; name: string; validated: boolean; supports_images?: boolean; context_window: number; provider_max_output_tokens: number; output_tokens: number; auto_compact_tokens: number; efforts: string[]}[];
 };
 export type {AIAdminUsage, AIUsageTotals} from './types';
-type AIRunSummary = {id:string; owner_name:string; title:string|null; work:boolean; status:TaskItem['status']; phase:string; native_status:string|null; stop_requested:number; queued_at:string|null; started_at:string|null; ended_at:string|null};
-export type AIQueueState = {running:number; queued:number; waiting:number; items:AIRunSummary[]; recent:AIRunSummary[]};
+export type AIRunSummary = {id:string; owner_id:string; owner_name:string; title:string|null; work:boolean; status:TaskItem['status']; phase:string; native_status:string|null; stop_requested:number; queued_at:string|null; started_at:string|null; ended_at:string|null};
+export type AIQueueState = {running:number; queued:number; waiting:number; items:AIRunSummary[]; recent:AIRunSummary[]; hours:{at:string; total:number; failed:number}[]};
 export const fetchAdminAIConfig = (signal?: AbortSignal) => fetchJson<AIConfig>("/api/admin/ai-config", {signal});
 // This reader lives only as long as one administrator's settings dialog.
 export function createAIConfigReader() {
@@ -50,7 +54,8 @@ export const saveAdminAIConfig = <K extends AIConfigSection>(section: K, revisio
 export const saveAICredential = (key: string) => fetchJson<AIConfig['credential']>("/api/admin/ai-config/credential", workspaceJson('POST', {key}));
 export const testAIConnection = (model: string) => fetchJson<{ok: boolean; model: string}>("/api/admin/ai-config/test", workspaceJson('POST', {model}));
 export const fetchAdminAIUsage = (signal?: AbortSignal) => fetchJson<AIAdminUsage>("/api/admin/ai-usage", {signal});
-export const fetchAdminAIQueue = (signal?: AbortSignal) => fetchJson<AIQueueState>("/api/admin/ai-queue", {signal});
+export const fetchAdminAIQueue = (signal?: AbortSignal, recent = 5) => fetchJson<AIQueueState>(`/api/admin/ai-queue?recent=${recent}`, {signal});
+export const syncAIPrices = () => fetchJson<AIConfig['models'] & {synced: boolean; changed: boolean}>("/api/admin/ai-config/prices/sync", workspaceJson('POST', {}));
 
 export type ServiceConnection =
   | { state: "checking" }
@@ -60,6 +65,7 @@ export type ServiceConnection =
 export type ConversationExecution = {
   plan?:string|null;
   memories?:import('./types').MemoryUpdate[]|null;
+  chats?:import('./types').PastChat[]|null;
   execution_mode?:import("./types").ExecutionMode;
   question?:{id:string;can_remember?:boolean;questions:{id:string;header:string;question:string;options?:{label:string;description:string}[]|null}[]}|null;
   goal?:{objective:string;status:string}|null;
@@ -210,19 +216,6 @@ export function fetchUsers(): Promise<ManagedUser[]> {
   return fetchJson<ManagedUser[]>("/api/users");
 }
 
-export function createUser(input: {
-  username: string;
-  display_name: string;
-  primary_department_id: string | null;
-  additional_department_ids: string[];
-  password?: string;
-  is_system_admin: boolean;
-  ai_enabled?: boolean;
-  scope_levels: Partial<Record<AccessScope, AccessLevel>>;
-}): Promise<ManagedUser> {
-  return fetchJson<ManagedUser>("/api/users", workspaceJson('POST', input));
-}
-
 export function fetchDepartments(): Promise<import('./types').OrganizationDepartment[]> {
   return fetchJson('/api/departments');
 }
@@ -269,8 +262,9 @@ export function openWecomAccount(userid: string): Promise<ManagedUser> {
   return fetchJson(`/api/admin/directory/members/${encodeURIComponent(userid)}/account`, workspaceJson('POST', {}));
 }
 
-export function fetchAuditEvents(): Promise<AuditEvent[]> {
-  return fetchJson<AuditEvent[]>("/api/admin/audit-events");
+export function fetchAuditEvents(query: { category: string; actor?: string; since?: string; hide_logins: boolean; attention_only: boolean; page: number; limit: number }, signal?: AbortSignal): Promise<AuditPage> {
+  const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
+  return fetchJson<AuditPage>(`/api/admin/audit-events?${params}`, { signal });
 }
 
 export function fetchMessages(conversationId: string, signal?: AbortSignal, actor?:string): Promise<ConversationMessage[]> {
@@ -349,7 +343,7 @@ export function createConversationSubmission(
 }
 
 export const fetchPersonalization = (signal?:AbortSignal,actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceRead(signal, actor));
-export const updatePersonalization = (payload:{revision:number;memory_enabled?:boolean;instructions?:string},actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceJson('PATCH', payload, actor));
+export const updatePersonalization = (payload:{revision:number;memory_enabled?:boolean;memory_use?:boolean;history_search?:boolean;instructions?:string},actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceJson('PATCH', payload, actor));
 export const fetchProjectInstructions = (id:string,signal?:AbortSignal,actor?:string) => fetchJson<import('./types').ProjectInstructions>(`/api/projects/${encodeURIComponent(id)}/instructions`,workspaceRead(signal, actor));
 export const updateProjectInstructions = (id:string,payload:{revision:number;content:string|null},actor?:string) => fetchJson<import('./types').ProjectInstructions>(`/api/projects/${encodeURIComponent(id)}/instructions`,workspaceJson('PUT', payload, actor));
 export const fetchPersonalMemories = (signal?:AbortSignal,actor?:string) => fetchJson<{items:import('./types').PersonalMemory[]}>('/api/personalization/memories',workspaceRead(signal, actor));
@@ -358,11 +352,16 @@ export const clearPersonalMemories = (actor?:string) => fetchJson<void>('/api/pe
 
 // 团队工作（总经办日常任务）：看板与日历任务的整批读写；写入携带版本号，冲突时返回 409。
 export type WorkManagementApiSub = {id: string; title: string; done: boolean; due: string | null};
-export type WorkManagementApiTask = {id: string; title: string; stage: string; start: string | null; due: string | null; priority: string; tags: string[]; note: string; follow_up: string; owner_user_id: string | null; owner_name: string; board_order: number; unscheduled_order: number | null; revision: number; project_id: string | null; completed_at: string | null; subs: WorkManagementApiSub[]; department_id: string | null; department: string; can_edit: boolean; can_delete: boolean; needs_reason: boolean; edited: {by: string; changes: string[]; reason: string; at: string} | null; can_assign: boolean; can_review: boolean; reviewers: string[]; owner_left: boolean; needs_owner: boolean; assigned: {from: string; by: string; at: string} | null};
+export type WorkManagementApiTask = {id: string; title: string; stage: string; start: string | null; due: string | null; priority: string; tags: string[]; note: string; follow_up: string; owner_user_id: string | null; owner_name: string; board_order: number; unscheduled_order: number | null; revision: number; project_id: string | null; completed_at: string | null; subs: WorkManagementApiSub[]; department_id: string | null; department: string; can_edit: boolean; can_delete: boolean; needs_reason: boolean; edited: {by: string; changes: string[]; reason: string; at: string} | null; can_assign: boolean; can_review: boolean; can_withdraw: boolean; reviewers: string[]; unreachable: string[]; owner_left: boolean; needs_owner: boolean; assigned: {from: string; by: string; at: string} | null};
 export type WorkManagementApiProject = {id: string; name: string; owner_user_id: string | null; owner_name: string; owner_avatar_id: number | null; start: string; end: string; ended: boolean; revision: number; can_edit: boolean};
 export type WorkPerson = {id: string; name: string; department: string};
 /** people：能选作负责人的人，一线只有自己。 */
-export type WorkManagementState = {tasks: WorkManagementApiTask[]; projects: WorkManagementApiProject[]; level: number; people: WorkPerson[]};
+export type WorkManagementState = {tasks: WorkManagementApiTask[]; projects: WorkManagementApiProject[]; level: number; people: WorkPerson[]; notices: WorkNotices; notice?: {sent: string[]; failed: string[]} | null};
+/** 哪些改动会发企业微信；notice 是这次保存发给了谁、没送达谁。 */
+export type WorkNotices = Record<"submitted" | "withdrawn" | "result" | "assigned", boolean>;
+export type WorkNoticeSettings = {available: boolean; enabled: WorkNotices};
+export const fetchWorkNotices = () => fetchJson<WorkNoticeSettings>("/api/workbenches/workmanagement/notices");
+export const saveWorkNotices = (change: Partial<WorkNotices>) => fetchJson<WorkNoticeSettings>("/api/workbenches/workmanagement/notices", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(change)});
 export type {WorkDuties} from "./types";
 export const fetchWorkDuties = () => fetchJson<WorkDuties>("/api/workbenches/workmanagement/access");
 export const saveWorkDuties = (userId: string, choice: import("./types").WorkDutyChoice) => fetchJson<WorkDuties>("/api/workbenches/workmanagement/access/" + encodeURIComponent(userId), {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(choice)});

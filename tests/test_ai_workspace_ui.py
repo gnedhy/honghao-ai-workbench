@@ -19,6 +19,7 @@ def test_browser_ai_workspace_actual_consumers(tmp_path):
         for username in ('h03-alice','h03-bob'):
             IdentityStore(settings.database_url).create_user(username=username,display_name=username,
                 department=None,password=TEST_ADMIN_PASSWORD,ai_enabled=True, scope_levels={'tasks':2, 'library':2, 'plugins':2, 'skills':2})
+        IdentityStore(settings.database_url).create_user(username='h03-new',display_name='h03-new',department=None,password=TEST_ADMIN_PASSWORD)
         listener.bind(('127.0.0.1',0)); listener.listen()
         server = uvicorn.Server(uvicorn.Config(client.app,log_level='error',lifespan='off'))
         thread = Thread(target=lambda:server.run(sockets=[listener]),daemon=True); thread.start()

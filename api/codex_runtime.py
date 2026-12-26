@@ -39,7 +39,7 @@ from api.file_delivery import requested_files, fulfilled
 from api.ai_control import AIControlStore, MODEL_OUTPUT_WINDOW
 from api.authorization import AuthorizationStore
 from api.modules import effective_module_mode
-from api import run_notes
+from api import past_chats, run_notes
 from api.reply_visuals import CHAT_ASK_INSTRUCTIONS, VISUAL_INSTRUCTIONS, WORK_ASK_INSTRUCTIONS, WORK_VISUAL_INSTRUCTIONS
 
 VERSION = '0.179.0'
@@ -60,7 +60,7 @@ MODEL_STREAM_IDLE_SECONDS = 45
 AUTO_COMPACT_TOKENS = MODEL_CONTEXT_WINDOW * 9 // 10
 PUBLIC_COLUMNS += f", {AUTO_COMPACT_TOKENS} AS configured_auto_compact_tokens"
 PUBLIC_COLUMNS += ",file_snapshot,queued_at,model_config_snapshot->>'model' AS model,COALESCE(model_config_snapshot->>'selected_effort',model_config_snapshot->>'effort') AS effort,(model_config_snapshot->>'revision')::int AS model_config_revision"
-PUBLIC_COLUMNS += ",COALESCE(model_config_snapshot->>'execution_mode','default') AS execution_mode,(SELECT e.payload->>'plan' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'plan' ORDER BY e.seq DESC LIMIT 1) AS plan,(SELECT e.payload->'question' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'question' ORDER BY e.seq DESC LIMIT 1) AS question,(SELECT jsonb_agg(e.payload->'memory' ORDER BY e.seq) FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'memory') AS memories,(SELECT e.payload->'goal' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'goal' ORDER BY e.seq DESC LIMIT 1) AS goal"
+PUBLIC_COLUMNS += ",COALESCE(model_config_snapshot->>'execution_mode','default') AS execution_mode,(SELECT e.payload->>'plan' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'plan' ORDER BY e.seq DESC LIMIT 1) AS plan,(SELECT e.payload->'question' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'question' ORDER BY e.seq DESC LIMIT 1) AS question,(SELECT jsonb_agg(e.payload->'memory' ORDER BY e.seq) FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'memory') AS memories,(SELECT jsonb_agg(DISTINCT c) FROM ai_run_events e,jsonb_array_elements(e.payload->'chats') c WHERE e.run_id=task_runs.id AND e.payload ? 'chats') AS chats,(SELECT e.payload->'goal' FROM ai_run_events e WHERE e.run_id=task_runs.id AND e.payload ? 'goal' ORDER BY e.seq DESC LIMIT 1) AS goal"
 FILE_TOOLS = ('shell_command','exec_command','write_stdin','apply_patch')
 MODEL_REQUEST_BYTES = 67108864
 # requests 和 output_tokens 只为兼容已有的安装配置保留，不再限制请求次数和压缩摘要长度；seconds 是单次工具调用的时限，不限制整轮。
@@ -297,6 +297,8 @@ def _finish(db, run, status, reason=None):
         row['output'] = cleaned
         db.execute('UPDATE task_runs SET output=%s WHERE id=%s', (cleaned, run))
         _event(db, run, 'state', {'output': cleaned})
+    if chats := past_chats.cited(db, run, row['output']):
+        _event(db, run, 'state', {'chats': chats})
     if status != 'completed' and row['context_id']:
         db.execute('UPDATE ai_contexts SET reusable=0 WHERE id=%s', (row['context_id'],))
     if row['output']:
@@ -451,7 +453,7 @@ class CodexRuntime:
                     with transaction(self.url, write=True) as db:
                         _finish(db, row['id'], 'failed', 'runtime_failed')
 
-    def queue_status(self, viewer=None):
+    def queue_status(self, viewer=None, recent_limit=5):
         with transaction(self.url) as db:
             counts = dict(db.execute("SELECT status,count(*) FROM task_runs WHERE ended_at IS NULL GROUP BY status"))
             columns = """SELECT r.id,r.owner_id,u.display_name AS owner_name,r.status,r.phase,r.stop_requested,
@@ -461,9 +463,17 @@ class CodexRuntime:
                                     WHERE e.run_id=r.id AND e.payload ? 'native_status' ORDER BY e.seq DESC LIMIT 1
                                 ) END AS native_status
                          FROM task_runs r JOIN identity_users u ON u.id=r.owner_id """
-            items = _rows(db, columns + 'WHERE r.ended_at IS NULL ORDER BY r._order LIMIT 30') if counts else []
-            recent = [] if counts else _rows(db, columns + 'WHERE r.ended_at IS NOT NULL ORDER BY r.ended_at DESC,r._order DESC LIMIT 5')
-            rows = items or recent
+            items = _rows(db, columns + 'WHERE r.ended_at IS NULL ORDER BY r._order LIMIT 200') if counts else []
+            recent = _rows(db, columns + 'WHERE r.ended_at IS NOT NULL ORDER BY r.ended_at DESC,r._order DESC LIMIT %s', (recent_limit,))
+            rows = items + recent
+            # The current Beijing hour and the 23 before it, by the time a run was sent.
+            first = datetime.now(timezone(timedelta(hours=8))).replace(minute=0, second=0, microsecond=0) - timedelta(hours=23)
+            sent = {at: (total, failed) for at, total, failed in db.execute("""SELECT date_trunc('hour',at),count(*),count(*) FILTER(WHERE status IN ('failed','blocked'))
+                FROM (SELECT COALESCE(queued_at,started_at)::timestamptz AS at,status FROM task_runs) runs WHERE at>=%s GROUP BY 1""", (first,))}
+            hours = []
+            for at in (first + timedelta(hours=index) for index in range(24)):
+                total, failed = sent.get(at, (0, 0))
+                hours.append({'at': at.isoformat(), 'total': total, 'failed': failed})
             # Monitoring grants operating metadata only. Reuse conversation and business visibility for names.
             owned = {row['conversation_id'] for row in rows if row['owner_id'] == viewer and row['conversation_id']}
             titles = {}
@@ -472,7 +482,7 @@ class CodexRuntime:
                 titles = dict(db.execute('SELECT id,title FROM conversations WHERE owner_id=%s AND id=ANY(%s)', (viewer,list(visible))))
             for row in rows:
                 row['title'] = titles.get(row.pop('conversation_id'))
-        return {'running':counts.get('running',0), 'queued':counts.get('queued',0), 'waiting':counts.get('waiting',0), 'items':items, 'recent':recent}
+        return {'running':counts.get('running',0), 'queued':counts.get('queued',0), 'waiting':counts.get('waiting',0), 'items':items, 'recent':recent, 'hours':hours}
 
     def test_connection(self, actor, model):
         config = self._config()
@@ -560,7 +570,7 @@ class CodexRuntime:
         _require(hashlib.sha256(json.dumps(catalog, sort_keys=True, separators=(',', ':')).encode()).hexdigest() == CATALOG_HASH, 'runtime_version')
         config["mcp_tools"] = business_tools.mcp_business.enabled(self.settings)
         config['business_tools']=config["mcp_tools"] or self.settings.module_modes['workbench']=='active' and self.settings.workbench_modes.get(business_tools.AIRESULTS)=='active'
-        config['fingerprint'] = hashlib.sha256(json.dumps({k: str(v) for k, v in config.items() if k != 'key_file'} | {'web_tool_names':web_tools.NAMES,'business_tools':business_tools.definitions(config['mcp_tools']),'chat_tools':_mode_tools({**config,'file_work':False}),'memory_tool':REMEMBER_TOOL}, sort_keys=True).encode()).hexdigest()
+        config['fingerprint'] = hashlib.sha256(json.dumps({k: str(v) for k, v in config.items() if k != 'key_file'} | {'web_tool_names':web_tools.NAMES,'business_tools':business_tools.definitions(config['mcp_tools']),'chat_tools':_mode_tools({**config,'file_work':False}),'memory_tool':REMEMBER_TOOL,'history_tool':past_chats.TOOL}, sort_keys=True).encode()).hexdigest()
         return config
 
     def inspect_configuration(self):
@@ -575,6 +585,14 @@ class CodexRuntime:
         if self.failure:
             reason = 'runtime_recovery'
         return {'status': 'blocked' if reason else 'configured', 'version': VERSION, 'reason': reason}, key_file
+
+    def web_configuration(self):
+        """开着联网时返回运行配置，供回答完成后给图片卡片找图；没开返回 None。"""
+        try:
+            config = self._config(diagnostic=True)
+        except (RuntimeBlocked, OSError, ValueError, TypeError, KeyError):
+            return None
+        return config if config.get('web_tools') else None
 
     def status(self):
         if self.failure:
@@ -665,7 +683,7 @@ class CodexRuntime:
                 snapshot['file_context'] = file_context
                 snapshot['skills'] = self.skills.freeze(db,actor,project_id,selected_skills,source['mode']) if 'skills' in features else []
                 scopes = business_tools.available_scopes(self.settings,db,actor) if config.get('business_tools') else []
-                fingerprint = hashlib.sha256(json.dumps(['native-file-work-v2', config['fingerprint'], scopes, source['mode'], source['task_id'], project_id, project['revision'] if project else None, snapshot['instruction_source'], snapshot['instruction_revision'], *([snapshot['personal_instruction_sha256']] if snapshot.get('personal_instructions') else []), *([snapshot['instruction_sha256']] if snapshot['instruction_source'] == 'personal' and not snapshot['instruction_path'] else []), snapshot['memory_epoch'], [(s['id'],s['revision'],s['sha256']) for s in snapshot['skills']], choice['model'], choice['execution_mode']]).encode()).hexdigest()
+                fingerprint = hashlib.sha256(json.dumps(['native-file-work-v2', config['fingerprint'], scopes, source['mode'], source['task_id'], project_id, project['revision'] if project else None, snapshot['instruction_source'], snapshot['instruction_revision'], *([] if snapshot['history_search'] else ['no-past-chats']), *([snapshot['personal_instruction_sha256']] if snapshot.get('personal_instructions') else []), *([snapshot['instruction_sha256']] if snapshot['instruction_source'] == 'personal' and not snapshot['instruction_path'] else []), snapshot['memory_epoch'], [(s['id'],s['revision'],s['sha256']) for s in snapshot['skills']], choice['model'], choice['execution_mode']]).encode()).hexdigest()
                 context = _one(db, 'SELECT * FROM ai_contexts WHERE owner_id=%s AND conversation_id=%s AND task_id IS NOT DISTINCT FROM %s ORDER BY _order DESC LIMIT 1', (actor, conversation, source['task_id']))
                 fork = None
                 if context and context['fingerprint'].startswith('fork:') and not context['thread_id']:
@@ -1183,7 +1201,7 @@ class CodexRuntime:
 
     def _allow_text_agents(self, db, run, config, business_history):
         # The native text-only pilot is explicitly opted into by the deployment.
-        if not config.get('text_subagents') or run['task_id'] or business_history or config['memory_enabled']:
+        if not config.get('text_subagents') or run['task_id'] or business_history or config['memory_enabled'] or config.get('memory_use'):
             return False
         snapshot = run.get('personalization_snapshot') or {}
         if run.get('file_snapshot') or snapshot.get('file_context') or snapshot.get('skills'):
@@ -1261,8 +1279,11 @@ class CodexRuntime:
                 file_prompt += '\nThe file library is disabled for this user. Answer in the conversation. Do not create deliverables under outputs/.'
             if file_prompt: prompt+='\n\n'+file_prompt
             snapshot = run.get('personalization_snapshot') or {}
+            # 记（memory_enabled）和用（memory_use）是两个开关；升级前排队的运行没有后两项，沿用原来的总开关
+            memory_use = snapshot.get('memory_use', snapshot.get('memory_enabled'))
+            memory_allowed = library_access and not snapshot.get('file_context')
             config = {**config,'file_work':file_work,'publish_files':library_access,'native_owner':owner,'native_home':view_home,
-                      'memory_enabled':bool(library_access and not snapshot.get('file_context') and snapshot.get('memory_enabled'))}
+                      'memory_enabled':bool(memory_allowed and snapshot.get('memory_enabled')),'memory_use':bool(memory_allowed and memory_use)}
             question = native_sources.public_question(objective).strip()
             choice = run.get('model_config_snapshot') or {}
             image_intent = public_images.explicitly_requests(question)
@@ -1289,7 +1310,7 @@ class CodexRuntime:
                 config['business_scopes'] = business_tools.available_scopes(self.settings,db,run['owner_id']) if config.get('business_tools') else []
                 config['business_tools'] = bool(config['business_scopes'])
                 if has_business_history or re.search(r'(?<![a-z])(?:MCP|CRM|MES)(?![a-z])|客户情况|来样|寄样', objective, re.I):
-                    config.update(memory_enabled=False,web_tools=False)
+                    config.update(memory_enabled=False,memory_use=False,web_tools=False)
                 choice = run.get('model_config_snapshot') or {}
                 if snapshot.get('file_context') or run['file_snapshot'] or native_sources.PRIVATE_OR_OFFLINE.search(native_sources.public_question(objective)):
                     config['web_tools'] = False
@@ -1320,10 +1341,11 @@ class CodexRuntime:
                                '"paragraphs":["..."],"table":[["field","value"],["...","..."]]}]}. Optional subtitle, summary, footer. '
                                'It verifies the ZIP and document XML before printing "Verified DOCX". After success, deliver the report immediately. '
                                'Use actual authorized source values. If required data is missing, report that honestly.')
-            if config['execution_mode']=='plan': config['memory_enabled']=False
+            if config['execution_mode']=='plan': config.update(memory_enabled=False,memory_use=False)
             # 用户要求记住的习惯：查业务数据的会话也带上；写入只在用户明确要求时，由 remember 完成
-            config['memory_notes'] = self.personalization.note_lines(run['owner_id']) if snapshot.get('memory_enabled') else []
+            config['memory_notes'] = self.personalization.note_lines(run['owner_id']) if memory_use else []
             config['remember'] = bool(snapshot.get('memory_enabled') and config['execution_mode']!='plan' and not config['text_agents'])
+            config['history'] = bool(snapshot.get('history_search') and not config['text_agents'])
             key = self.control.read_key(choice.get('key_version'), fallback=choice.get('legacy_key_file',config['key_file']))
             # 每次运行用随发布包带的 DeepSeek 官方模型目录（api/codex_models.json，原样保存）。
             # 工作模式按官方设置用 Code Mode：模型写一段脚本，在里面组合调用命令、改文件等工具。
@@ -1366,9 +1388,9 @@ class CodexRuntime:
             rpc.allow_web_tools=bool(config.get('web_tools') and not config.get('public_search'))
             rpc.allow_business_tools=bool(config.get('business_tools'))
             rpc.web_closed=False
-            dynamic_tools=([tool for tool in web_tools.TOOLS if file_work or tool['name'] in CHAT_WEB_TOOLS] if rpc.allow_web_tools else [])+(business_tools.definitions(config.get('mcp_tools'),config['business_scopes']) if rpc.allow_business_tools else [])+([REMEMBER_TOOL] if config['remember'] else [])
+            dynamic_tools=([tool for tool in web_tools.TOOLS if file_work or tool['name'] in CHAT_WEB_TOOLS] if rpc.allow_web_tools else [])+(business_tools.definitions(config.get('mcp_tools'),config['business_scopes']) if rpc.allow_business_tools else [])+([REMEMBER_TOOL] if config['remember'] else [])+([past_chats.TOOL] if config['history'] else [])
             rpc.allow_questions=file_work
-            rpc.allow_memory=config['remember']
+            rpc.allow_memory=config['remember'] or config['history']
             rpc.coalesce_output=not file_work or bool(config.get('public_search'))
             rpc.call('initialize', {'clientInfo': {'name': 'honghao_workbench', 'version': '1'}, 'capabilities': {'experimentalApi': True}}, deadline)
             rpc.send({'method': 'initialized', 'params': {}})
@@ -1610,6 +1632,20 @@ class CodexRuntime:
                     ok,result=self._remember(run,config,params.get('arguments'))
                     rpc.send({'id':event['id'],'result':{'success':ok,'contentItems':[{'type':'inputText','text':result}]}})
                     continue
+                if method=='item/tool/call' and 'id' in event and params.get('tool')==past_chats.NAME and not params.get('namespace'):
+                    _require(config['history'],'tool_unavailable')
+                    flush_preamble()
+                    ok,result,chats,internal=past_chats.execute(self.url,run,params.get('arguments'))
+                    if internal:
+                        # 翻到的对话含业务数据或文件：和直接查业务数据一样，本轮不再联网，也不拿去整理记忆
+                        if config['memory_enabled']:
+                            rpc.call('thread/memoryMode/set',{'threadId':thread,'mode':'disabled'},deadline)
+                        config['memory_enabled']=False
+                        rpc.web_closed=True
+                    if chats:
+                        with transaction(self.url,write=True) as db: _event(db,run['id'],'state',chats)
+                    rpc.send({'id':event['id'],'result':{'success':ok,'contentItems':[{'type':'inputText','text':result}]}})
+                    continue
                 if method=='item/tool/call' and 'id' in event:
                     business=params.get('tool') in business_tools.NAMES
                     _require((rpc.allow_business_tools if business else rpc.allow_web_tools) and params.get('tool') in (business_tools.NAMES if business else web_tools.NAMES) and not params.get('namespace'),'tool_unavailable')
@@ -1747,7 +1783,7 @@ class CodexRuntime:
                     append_answer(writing_item, delta)
                 elif method in ('item/started', 'item/completed'):
                     item_type=params.get('item',{}).get('type')
-                    _require(item_type not in ('mcpToolCall','webSearch') and (item_type!='dynamicToolCall' or (config['remember'] and params.get('item',{}).get('tool')==REMEMBER_TOOL['name']) or (rpc.allow_web_tools and params.get('item',{}).get('tool') in web_tools.NAMES) or (rpc.allow_business_tools and params.get('item',{}).get('tool') in business_tools.NAMES)) and (config.get('file_work') or item_type not in ('commandExecution','fileChange')), 'tool_unavailable')
+                    _require(item_type not in ('mcpToolCall','webSearch') and (item_type!='dynamicToolCall' or (config['remember'] and params.get('item',{}).get('tool')==REMEMBER_TOOL['name']) or (config['history'] and params.get('item',{}).get('tool')==past_chats.NAME) or (rpc.allow_web_tools and params.get('item',{}).get('tool') in web_tools.NAMES) or (rpc.allow_business_tools and params.get('item',{}).get('tool') in business_tools.NAMES)) and (config.get('file_work') or item_type not in ('commandExecution','fileChange')), 'tool_unavailable')
                     item=params.get('item',{})
                     if item_type in ('commandExecution','fileChange'):
                         flush_preamble()
@@ -2258,7 +2294,7 @@ if sys.argv[4]=="plan":
                             native_skill_setup=file_work and config.get('skills_enabled') and text.startswith('<skills_instructions>')
                             if item['role']=='developer' and not native_skill_setup and (text.startswith('## Memory') or config.get('execution_mode') not in ('plan','goal')):
                                 with transaction(controller.url,connection=guard_db) as db:
-                                    active_memory=db.execute('SELECT memory_enabled,memory_epoch FROM personalizations WHERE owner_id=%s',(run['owner_id'],)).fetchone()
+                                    active_memory=db.execute('SELECT memory_use,memory_epoch FROM personalizations WHERE owner_id=%s',(run['owner_id'],)).fetchone()
                                 snapshot=run.get('personalization_snapshot') or {}
                                 if not text.startswith('## Memory') or not active_memory or not active_memory[0] or active_memory[1]!=snapshot.get('memory_epoch'):
                                     continue
@@ -2280,6 +2316,7 @@ if sys.argv[4]=="plan":
                         if config.get('remember') and root_response:
                             body['instructions'] += '\n' + REMEMBER_INSTRUCTIONS + ('' if file_work else '\n' + REMEMBER_FORM_INSTRUCTIONS)
                         body['instructions'] += memory_note_instructions(config.get('memory_notes'))
+                        if config.get('history') and root_response: body['instructions'] += '\n' + past_chats.INSTRUCTIONS
                     if not memory_request and not config.get('public_search') and config.get('business_tools'):
                         guide = GUIDE_NOTICE + BUSINESS_LOOKUP + ' ' + BUSINESS_INSTRUCTIONS
                         if 'business_scopes' in config:
@@ -2604,6 +2641,7 @@ def _mode_tools(config):
     web=web_tools.NAMES if config.get('web_tools') and config.get('file_work') else CHAT_WEB_TOOLS if config.get('web_tools') and not config.get('public_search') else ()
     web+=business_tools.NAMES if config.get('business_tools') else ()
     web+=(REMEMBER_TOOL['name'],) if config.get('remember') else ()
+    web+=(past_chats.NAME,) if config.get('history') else ()
     if not config.get('file_work'):return web
     # Code Mode 下模型只看到 exec（运行脚本）和 wait，其余工具在脚本里调用，权限仍由 Harness 的沙箱和动态工具检查把关
     if config.get('code_mode'):
@@ -2614,6 +2652,7 @@ def _mode_tools(config):
 
 
 def _configuration(config, home, cwd, port, config_path):
+    memory = bool(config.get('memory_enabled') or config.get('memory_use'))
     quote = lambda value: json.dumps(str(value))
     filesystem = {':minimal': 'read', str(cwd): 'read', str(config['binary'].parent): 'read',
                   str(Path(sys.executable).parent): 'read', str(config['key_file']): 'deny',
@@ -2626,7 +2665,7 @@ def _configuration(config, home, cwd, port, config_path):
         if (cwd/'work'/'word_report.py').is_file():
             filesystem[str(cwd/'work'/'word_report.py')]='read'
         filesystem[str(cwd/'outputs')]='read' if config.get('execution_mode')=='plan' or not config.get('publish_files',True) else 'write'
-    if config.get('native_owner') and config.get('memory_enabled'):
+    if config.get('native_owner') and memory:
         filesystem[str(home/native_memory_directory(config['native_owner']).name)]='read'
     filesystem_toml = '\n'.join(f'{quote(path)} = {quote(access)}' for path, access in filesystem.items())
     return f'''model = {quote(config.get("model","deepseek-flash"))}
@@ -2656,12 +2695,12 @@ set = {{ PATH = "/usr/local/bin:/usr/bin:/bin", HOME = {quote(cwd)}, LANG = "C.U
 [features]
 default_mode_request_user_input = {str(bool(config.get('file_work'))).lower()}
 goals = {str(config.get("execution_mode")=="goal").lower()}
-shell_tool = {str(bool(config.get("memory_enabled") or config.get("file_work"))).lower()}
+shell_tool = {str(bool(memory or config.get("file_work"))).lower()}
 unified_exec = false
 apps = false
 plugins = false
 multi_agent_v2 = {str(bool(config.get('text_agents'))).lower()}
-memories = {str(bool(config.get("memory_enabled"))).lower()}
+memories = {str(memory).lower()}
 skip_host_skill_discovery = true
 [agents]
 enabled = {str(bool(config.get('text_agents'))).lower()}
@@ -2670,7 +2709,7 @@ enabled = {str(bool(config.get('text_agents'))).lower()}
 version = {quote('v1' if native_memory_directory(config.get('native_owner', home)).name == 'memories' else 'v2')}
 dual_write = false
 generate_memories = {str(bool(config.get("memory_enabled"))).lower()}
-use_memories = {str(bool(config.get("memory_enabled"))).lower()}
+use_memories = {str(bool(config.get("memory_use"))).lower()}
 extract_model = {quote(config.get("model","deepseek-flash"))}
 consolidation_model = {quote(config.get("model","deepseek-flash"))}
 max_rollouts_per_startup = 1

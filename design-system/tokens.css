@@ -43,6 +43,21 @@
   --c-ai-container: 244 244 253; /* #F4F4FD */
   --c-on-ai-container: 82 78 194; /* #524EC2 */
   --c-ai-border: 220 222 249; /* #DCDEF9 */
+  --c-stage-idle: 138 143 156; /* #8A8F9C */
+  --c-stage-idle-container: 236 237 241; /* #ECEDF1 */
+  --c-on-stage-idle-container: 75 79 92; /* #4B4F5C */
+  --c-stage-active: 76 130 195; /* #4C82C3 */
+  --c-stage-active-container: 225 235 248; /* #E1EBF8 */
+  --c-on-stage-active-container: 39 86 143; /* #27568F */
+  --c-stage-attention: 208 138 62; /* #D08A3E */
+  --c-stage-attention-container: 249 234 214; /* #F9EAD6 */
+  --c-on-stage-attention-container: 135 72 15; /* #87480F */
+  --c-stage-review: 138 116 204; /* #8A74CC */
+  --c-stage-review-container: 235 230 248; /* #EBE6F8 */
+  --c-on-stage-review-container: 92 71 155; /* #5C479B */
+  --c-stage-done: 63 155 114; /* #3F9B72 */
+  --c-stage-done-container: 221 240 230; /* #DDF0E6 */
+  --c-on-stage-done-container: 31 103 72; /* #1F6748 */
   --c-chart-1: 234 179 8; /* #EAB308 */
   --c-chart-2: 63 63 70; /* #3F3F46 */
   --c-chart-3: 161 161 170; /* #A1A1AA */
@@ -200,6 +215,21 @@
   --c-ai-container: 28 28 61; /* #1C1C3D */
   --c-on-ai-container: 196 198 247; /* #C4C6F7 */
   --c-ai-border: 51 52 107; /* #33346B */
+  --c-stage-idle: 142 147 159; /* #8E939F */
+  --c-stage-idle-container: 58 60 68; /* #3A3C44 */
+  --c-on-stage-idle-container: 201 204 214; /* #C9CCD6 */
+  --c-stage-active: 111 163 224; /* #6FA3E0 */
+  --c-stage-active-container: 31 53 80; /* #1F3550 */
+  --c-on-stage-active-container: 181 208 242; /* #B5D0F2 */
+  --c-stage-attention: 221 160 90; /* #DDA05A */
+  --c-stage-attention-container: 70 49 27; /* #46311B */
+  --c-on-stage-attention-container: 242 205 157; /* #F2CD9D */
+  --c-stage-review: 164 145 224; /* #A491E0 */
+  --c-stage-review-container: 53 45 82; /* #352D52 */
+  --c-on-stage-review-container: 207 195 243; /* #CFC3F3 */
+  --c-stage-done: 93 181 142; /* #5DB58E */
+  --c-stage-done-container: 29 63 49; /* #1D3F31 */
+  --c-on-stage-done-container: 175 221 198; /* #AFDDC6 */
   --c-chart-1: 250 204 21; /* #FACC15 */
   --c-chart-2: 212 212 216; /* #D4D4D8 */
   --c-chart-3: 113 113 122; /* #71717A */

@@ -1,6 +1,7 @@
 // 案例介绍编辑：就在同事看到的成果详情页上改。点一处选中，手动改、换图标或删除；底部输入框用一句话让 AI 改，选了几处就只改那几处。
 // 发布前的改动自动存草稿，获奖的几项要逐一确认；发布以后在案例库同一个页面改，点「保存」才生效。
 import {useEffect,useLayoutEffect,useRef,useState,type ComponentProps,type FocusEvent,type KeyboardEvent,type MouseEvent,type ReactNode} from 'react';
+import {lessMotion} from '../motion';
 import {ArrowRight,Check,ChevronRight,Lightbulb,PenLine,Plus,Presentation,Shapes,Trash2,TriangleAlert,Trophy,Undo2,UserRound,UsersRound} from 'lucide-react';
 import {Drawer} from '../components/Drawer';
 import {DiscardChangesDialog,useUnloadGuard} from '../components/Interaction';
@@ -66,7 +67,7 @@ function Editor({c,start,label,covers,action,onChange,onCancel,quiet,swap,onClos
  // AI 改哪里：选中的几处；没选但正在手动改一处时，就是那一处
  const writingKey=editing.replace('image:','step:'),aim=picked.length?picked:writingKey&&exists(writingKey)?[writingKey]:[];
  const show=(at?:Element|null)=>{const body=at?.closest('[class*=drawerBody]');if(!at||!body)return;const a=at.getBoundingClientRect(),b=body.getBoundingClientRect(),floor=wide?b.bottom:root.current?.querySelector('.rv-dock')?.getBoundingClientRect().top??b.bottom,seen=Math.min(a.bottom,floor)-Math.max(a.top,b.top);
-  if(seen<Math.min(a.height,b.height)*.6)at.scrollIntoView({block:a.height>b.height*.7?'start':'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});};
+  if(seen<Math.min(a.height,b.height)*.6)at.scrollIntoView({block:a.height>b.height*.7?'start':'center',behavior:lessMotion()?'auto':'smooth'});};
  const stopper=useRef<AbortController|null>(null);useEffect(()=>()=>stopper.current?.abort(),[]);
  const send=async(ask:string)=>{const stop=new AbortController();stopper.current=stop;setWorking(aim);if(aim.length)show(root.current?.querySelector(`[data-part="${aim.at(-1)}"],[data-card="${aim.at(-1)}"]`));setBusy(true);setError('');setEditing('');setGone(null);
   try{const {next,round}=await reviseDoc(c.id,doc,aim.length?aim:WHOLE,ask,stop.signal);setDoc(next);setOn(aim);carry.current=aim.length>0;setLast(round);
@@ -197,7 +198,7 @@ function Editor({c,start,label,covers,action,onChange,onCancel,quiet,swap,onClos
   {asking==='restore'&&<DiscardChangesDialog title="恢复成打开时的内容？" description="这次改的文字、步骤和图标都会改回去，仍留在修改里。" cancelLabel="继续修改" confirmLabel="恢复" onCancel={()=>setAsking('')} onDiscard={restore}/>}
   {asking==='cancel'&&<DiscardChangesDialog title="放弃这次修改？" description="会回到打开时的内容，并退出修改。" cancelLabel="继续修改" confirmLabel="放弃修改" onCancel={()=>setAsking('')} onDiscard={()=>{setAsking('');onCancel();}}/>}
   {cover&&<CoverDialog kind={cover} done={covers.done} c={c} doc={doc} kinds={state.kinds} onClose={()=>setCover(null)} onDone={next=>{setCover(null);if(next.pain!==doc.pain||next.change!==doc.change||next.icon!==doc.icon)setDoc(d=>({...d,pain:next.pain,change:next.change,icon:next.icon}));}}/>}
-  {zoom&&<ImagePreview src={zoom} alt="截图" onClose={()=>setZoom('')}/>}</>;
+  {zoom&&<ImagePreview src={zoom} alt="截图" images={c.pics.map(p=>({src:p.src,alt:p.label}))} onClose={()=>setZoom('')}/>}</>;
 }
 
 /* ---------- 发布前：成果评审里 ---------- */

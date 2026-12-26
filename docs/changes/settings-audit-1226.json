@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "系统设置的审计日志可以翻看全部记录，新增 AI成果共享、团队工作两个分类和时间筛选，并写出成果、期次、任务的名称；用户管理里团队工作的范围可以收起，企业微信、管理员和登录方式改用小标签。",
+  "modules": [
+    "airesults",
+    "workmanagement"
+  ],
+  "files": [
+    "api/authorization.py",
+    "api/main.py",
+    "api/work_management.py",
+    "src/api.ts",
+    "src/types.ts",
+    "src/screens/AuditLog.tsx",
+    "src/components/DirectoryControls.css",
+    "src/components/DirectoryControls.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/WorkAccessRow.tsx",
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "api/main.py"
+  ],
+  "permissions": "不变：审计日志仍只限系统管理员读取，团队工作的层级和范围仍由服务端判断。",
+  "data": "不改表结构，不涉及迁移。日志仍只存编号，名称读取时现查；以后只改一件团队工作任务或项目时，日志记下它的编号，不记名称和内容。",
+  "lifecycle": "以前的记录全部保留并可翻看；对象已删除时显示类型，不显示名称。",
+  "exits": "改筛选后回到第 1 页、列表回到顶部；离开审计日志页时停止未完成的读取。",
+  "compatibility": "审计日志接口由列表改为分页结果。更新前打开的旧页面点开审计日志需要刷新一次，其他页面不受影响。",
+  "recovery": "退回上一版程序即可；新记下的任务和项目编号，旧版显示为类型加编号。",
+  "verification": {
+    "api": [
+      "tests/test_authorization.py::test_audit_log_pages_filters_and_resolves_names",
+      "tests/test_work_management.py::test_audit_records_which_task_was_saved",
+      "tests/test_work_management_ui.py::test_browser_work_management"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-home-and-overview",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      }
+    ]
+  }
+}

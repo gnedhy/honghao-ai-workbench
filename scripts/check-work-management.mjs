@@ -15,7 +15,10 @@ async function scenario(name,fn){await fn();results.push({name,status:'passed'})
 try {
   await server.listen();
   browser=await chromium.launch();
-  const context=await browser.newContext({viewport:{width:1600,height:1000}});
+  // 线上是 http 地址，浏览器在那里不给 randomUUID；测试用的 127.0.0.1 会给，要去掉才和线上一样。
+  const newContext=async options=>{const made=await browser.newContext(options);
+    await made.addInitScript(()=>{delete Crypto.prototype.randomUUID;Object.defineProperty(window,'isSecureContext',{value:false,configurable:true});});return made;};
+  const context=await newContext({viewport:{width:1600,height:1000}});
   const page=await context.newPage();
   await page.goto(server.resolvedUrls.local[0]);
   await page.locator('input[autocomplete=username]').fill('test-admin');
@@ -247,6 +250,7 @@ try {
     // 列内换顺序
     const names=()=>column('待执行').locator('.wm-card-name').allTextContents();
     const before=await names(),third=await column('待执行').locator('.wm-card').nth(2).boundingBox();
+    await page.waitForFunction(()=>!document.querySelector('.drag-card')&&[...document.querySelectorAll('.drag-slot')].every(slot=>!slot.getAnimations().length));
     const reorder=saved();
     await column('待执行').locator('.wm-card').first().dragTo(column('待执行').locator('.wm-card').nth(2),{targetPosition:{x:40,y:third.height-6}});
     assert.equal((await reorder).status(),200);
@@ -293,7 +297,7 @@ try {
     const fill=await page.locator('.wm').evaluate(el=>({gaps:[...el.querySelectorAll('.wm-column')].map(node=>Math.round(el.getBoundingClientRect().bottom-parseFloat(getComputedStyle(el).paddingBottom)-node.getBoundingClientRect().bottom)),scrolls:el.scrollHeight>el.clientHeight+1}));
     assert.deepEqual(fill,{gaps:[0,0,0,0,0],scrolls:false},'看板五列到底');
     // 高层：全公司都看得到。别人的任务拖动改不了，在详情里改要写原因。
-    const guest=await browser.newContext({viewport:{width:1600,height:1000}}),viewer=await guest.newPage();
+    const guest=await newContext({viewport:{width:1600,height:1000}}),viewer=await guest.newPage();
     await signIn(viewer,'wm-viewer');await openTeamWork(viewer);
     await viewer.locator('.wm-card').first().waitFor();
     assert.equal(await viewer.locator('.wm-card').count(),await page.locator('.wm-card').count());
@@ -317,7 +321,7 @@ try {
     // 管理员是示例部的中层，编辑示例是一线：一线只看得到自己的，能提交验收，不能通过、退回、跳过验收，也不能指派。
     const url='/api/workbenches/workmanagement/state';
     const name=await page.evaluate(async()=>(await (await fetch('/api/me')).json()).display_name);
-    const guest=await browser.newContext({viewport:{width:1600,height:1000}}),editor=await guest.newPage();
+    const guest=await newContext({viewport:{width:1600,height:1000}}),editor=await guest.newPage();
     await signIn(editor,'wm-editor');await openTeamWork(editor);
     assert.equal(await editor.locator('.wm-card').count(),0,'一线看不到别人的任务');
     await editor.getByRole('button',{name:'新建任务'}).first().click();const detail=editor.getByRole('dialog');
@@ -327,14 +331,31 @@ try {
     await card.waitFor();let writes=0;editor.on('request',request=>{if(request.method()==='PUT')writes+=1;});
     await card.dragTo(column('已完成').locator('header'));await editor.getByText('先移到「待验收」，由'+name+'通过后才算完成。').waitFor();
     assert.equal(writes,0);
-    await card.dragTo(column('待验收').locator('header'));await editor.getByText('已移至待验收。').waitFor();
-    assert.equal(await editor.locator('.ui-toast:not([data-closing])').filter({hasText:'已移至待验收'}).getByRole('button',{name:'撤销',exact:true}).count(),0,'提交后不能自己撤回');
-    await card.dragTo(column('处理中').locator('header'));await editor.getByText('已提交验收，等'+name+'通过或退回。').waitFor();
-    assert.equal(writes,1);assert.equal(await editor.locator('.wm-review').count(),0);
+    const ask=editor.getByRole('alertdialog');
+    await card.dragTo(column('待验收').locator('header'));await ask.getByText('提交给'+name+'验收？').waitFor();assert.match(await ask.innerText(),/待审示例[\s\S]*验收前可以撤回/);
+    await ask.getByRole('button',{name:'取消',exact:true}).click();await column('待执行').locator('.wm-card').filter({hasText:'待审示例'}).waitFor();assert.equal(writes,0,'取消后不保存，卡片还在原来的列');
+    const submit=async()=>{await card.dragTo(column('待验收').locator('header'));await ask.getByRole('button',{name:'提交验收',exact:true}).click();await column('待验收').locator('.wm-card').filter({hasText:'待审示例'}).waitFor();};
+    await submit();await editor.getByText('已移至待验收。').waitFor();
+    assert.equal(await editor.locator('.ui-toast:not([data-closing])').filter({hasText:'已移至待验收'}).getByRole('button',{name:'撤销',exact:true}).count(),0,'提交后不给直接撤销，撤回要先确认');
+    await card.dragTo(column('已完成').locator('header'));await editor.getByText('已提交验收，等'+name+'通过或退回。').waitFor();assert.equal(writes,1);
+    assert.equal(await card.locator('.wm-review button').allTextContents().then(names=>names.join()),'撤回');
+    // 自己拖回来、点「撤回」、在详情里改状态，都先确认。
+    await card.dragTo(column('处理中').locator('header'));await ask.getByText('任务会放回「处理中」。').waitFor();await ask.getByRole('button',{name:'撤回',exact:true}).click();await column('处理中').locator('.wm-card').filter({hasText:'待审示例'}).waitFor();
+    await submit();await card.hover();await card.getByRole('button',{name:'撤回：待审示例'}).click();await ask.getByRole('button',{name:'撤回',exact:true}).click();await column('处理中').locator('.wm-card').filter({hasText:'待审示例'}).waitFor();
+    await card.click();await detail.waitFor();await detail.locator('summary[aria-label="状态"]').click();await detail.locator('[data-option="待验收"]:visible').click();await detail.getByRole('button',{name:'保存',exact:true}).click();
+    await ask.getByRole('button',{name:'提交验收',exact:true}).click();await detail.waitFor({state:'hidden'});await column('待验收').locator('.wm-card').filter({hasText:'待审示例'}).waitFor();assert.equal(writes,5);
+    assert.equal(await editor.getByRole('button',{name:'通知',exact:true}).count(),0,'通知设置只给系统管理员');
     await card.click();await detail.waitFor();
     assert.equal(await detail.getByRole('button',{name:'删除'}).count(),0);
-    assert.equal(await detail.locator('summary[aria-label="状态"]').getAttribute('aria-disabled'),'true');
+    await detail.locator('summary[aria-label="状态"]').click();assert.equal(await detail.locator('[data-option="已完成"]:visible').count(),0,'自己不能通过');await editor.keyboard.press('Escape');
     await editor.keyboard.press('Escape');await detail.waitFor({state:'hidden'});
+    // 从通知卡片进来：直接打开那件任务；看不到的说明原因。
+    const id=await editor.evaluate(async target=>(await (await fetch(target)).json()).tasks[0].id,url),from=editor.url();
+    await editor.goto(from.split('?')[0]+'?go=team-work&task='+id);await detail.waitFor();assert.equal(await detail.getByLabel('任务名称').inputValue(),'待审示例');
+    await editor.goto(from.split('?')[0]+'?go=team-work&task=gone');await editor.getByText('这件任务已经删除，或者不在你能看到的范围里。').waitFor();await editor.goto(from);
+    // 通知设置：管理员在工作安排右上角打开；没有配置企业微信时不能改。
+    await openTeamWork();await page.getByRole('button',{name:'通知',exact:true}).click();const bell=page.getByRole('dialog',{name:'企业微信通知'});await bell.getByText('还没有配置企业微信，现在不会发送。').waitFor();
+    assert.equal(await bell.getByRole('switch').count(),4);assert.equal(await page.evaluate(()=>{const [a,b]=[document.querySelector('.wmr-timer-text'),document.querySelector('.header-create')].map(el=>el.getBoundingClientRect());return a.right<b.left&&Math.abs(a.top+a.height/2-b.top-b.height/2)<=1;}),true,'「通知」和「新建任务」并排');assert.equal(await bell.getByRole('switch',{disabled:false}).count(),0);await page.keyboard.press('Escape');await bell.waitFor({state:'hidden'});
     // 「等你验收」只给上一级；概览和首页一致。
     const overview=async target=>{await target.reload();await openTeamWork(target);await target.getByRole('group',{name:'团队工作'}).getByRole('button',{name:'概览'}).click();await target.locator('.wmo-chart .wmt svg').waitFor();
       const count=Number((await target.locator('.wmo-panel').filter({has:target.getByRole('heading',{name:'今天要处理'})}).innerText()).match(/(\d+) 件/)?.[1]??0);
@@ -355,13 +376,19 @@ try {
     // 用户管理：层级、说明、「管哪些部门」和「管哪些组员」；改完马上按新层级算。
     await page.locator('.profile-trigger').click();await page.getByRole('menuitem',{name:/系统设置/}).click();const settings=page.getByRole('dialog',{name:'系统设置',exact:true});await settings.waitFor();
     await settings.getByRole('button',{name:/用户管理/}).first().click();await settings.getByText('编辑示例',{exact:true}).first().click();
-    const group=settings.getByRole('button',{name:/^工作台/}).last();if(await group.getAttribute('aria-expanded')!=='true')await group.click();
     const row=settings.locator('.permission-toggle-row').filter({hasText:'团队工作'}).first();
     await row.locator('.access-role-help__trigger').click();await page.getByText('当前权限：一线').waitFor();await page.keyboard.press('Escape');
     await row.locator('summary').click();await settings.locator('[data-option]:visible').filter({hasText:'中层'}).click();
-    await settings.locator('.work-duty-row').filter({hasText:'管哪些部门'}).waitFor();
+    // 部门选择：第一项是按通讯录识别，选中后变成手动，再点第一项改回来。
+    const dept=settings.locator('.work-duty-row').filter({hasText:'管哪些部门'}),duty=page.locator('.duty-menu>div:popover-open');await dept.locator('summary').click();await duty.waitFor();
+    assert.equal(await duty.locator('[data-option]').first().getAttribute('data-option'),'auto');assert.equal(await duty.locator('[data-option="auto"]').getAttribute('aria-pressed'),'true');
+    const one=duty.locator('[data-option]').nth(1);await one.click();assert.equal(await one.getAttribute('aria-pressed'),'true');assert.equal(await duty.locator('[data-option="auto"]').getAttribute('aria-pressed'),'false');
+    await duty.locator('[data-option="auto"]').click();assert.equal(await one.getAttribute('aria-pressed'),'false');await page.keyboard.press('Escape');await duty.waitFor({state:'hidden'});
     await settings.locator('.work-duty-row').filter({hasText:'管哪些组员'}).locator('summary').click();await settings.locator('[data-option]:visible').filter({hasText:'成员示例'}).click();await page.keyboard.press('Escape');
     await row.getByText('管 1 位组员 · 手动选择').waitFor();
+    // 默认展开，点名称收起，再点展开
+    const fold=row.getByRole('button',{name:'团队工作',exact:true});assert.equal(await fold.getAttribute('aria-expanded'),'true');
+    await fold.click();assert.equal(await fold.getAttribute('aria-expanded'),'false');await fold.click();
     const kept=page.waitForResponse(res=>res.url().endsWith('/api/users/'+editorId)&&res.request().method()==='PATCH');await settings.getByRole('button',{name:'保存授权',exact:true}).click();
     // 保存前先列出改了什么；层级没变、只改管哪些人时也要写出来。
     const confirm=page.getByRole('dialog',{name:/^确认权限/}),workRow=confirm.locator('li').filter({hasText:'团队工作'});await workRow.getByText('一线 → 中层',{exact:true}).waitFor();

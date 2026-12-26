@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {lessMotion} from '../motion';
 import type {ConversationMessage} from '../types';
 import {messageText} from './messagePresentation';
 import {replyPreview} from './replyPreview';
@@ -23,7 +24,7 @@ export function ConversationMap({inputs,replyOf,current,onJump}:{
   const step=useCallback((now:number)=>{
     const m=motion.current,nav=rail.current,sheet=canvas.current,pen=sheet?.getContext('2d'),box=card.current,inner=body.current;m.frame=0;
     if(!nav||!sheet||!pen||!box||!inner)return;
-    const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still=lessMotion();
     const dt=m.last?Math.min(now-m.last,50):16;m.last=now;
     const ease=(from:number,to:number,time:number)=>still||Math.abs(to-from)<.004?to:from+(to-from)*(1-Math.exp(-dt/time));
     const buttons=nav.children as HTMLCollectionOf<HTMLElement>,first=buttons[0],size=first?.offsetHeight??0;

@@ -252,3 +252,96 @@ def test_private_versioned_keys_legacy_fallback_and_link_rejection(control, tmp_
         store.key_path('../../outside')
     with pytest.raises(WorkspaceConflictError):
         store.replace_key('sk-secret\nnew-line', admin)
+
+
+OFFICIAL = {'deepseek-flash': {'input': '2', 'cache': '0.04', 'output': '8', 'idle_ratio': '0.5', 'periods': [[540, 720], [840, 1080]]},
+            'deepseek-v4-pro': {'input': '9', 'cache': '0.3', 'output': '27', 'idle_ratio': '0.5', 'periods': [[540, 720], [840, 1080]]}}
+
+
+def test_official_prices_follow_the_page_and_keep_the_last_price_on_failure(control, monkeypatch):
+    from api import ai_control, ai_pricing
+    store, (admin, alice, _) = control
+    clock = lambda at: monkeypatch.setattr(ai_control.datetime, 'instant', datetime.fromisoformat(at))
+    with pytest.raises(WorkspaceAccessError):
+        store.sync_prices(alice, fetch=lambda _: OFFICIAL)
+    assert store.price_sync_due()
+    first = store.sync_prices(fetch=lambda _: OFFICIAL)
+    rule = first['value']['pricing']['deepseek-flash']
+    assert first['synced'] and rule['auto'] and rule['synced_at'] and not store.price_sync_due()
+    revision = store.config()['models']['revision']
+    # An unchanged page must not invalidate an administrator's open draft.
+    assert not store.sync_prices(fetch=lambda _: OFFICIAL)['changed'] and store.config()['models']['revision'] == revision
+    clock('2026-11-26T07:59:00+08:00')
+    assert not store.price_sync_due()
+    clock('2026-11-26T08:00:00+08:00')
+    assert store.price_sync_due()
+
+    def broken(_):
+        raise ai_pricing.PriceSourceError('network')
+    failed = store.sync_prices(fetch=broken)
+    assert not failed['synced'] and not failed['changed'] and not store.price_sync_due()
+    assert failed['value']['prices']['deepseek-flash']['output'] == '8' and failed['value']['pricing']['deepseek-flash']['failed_at']
+    clock('2026-11-26T09:00:00+08:00')
+    assert store.price_sync_due()
+    dearer = {**OFFICIAL, 'deepseek-flash': {**OFFICIAL['deepseek-flash'], 'output': '10', 'periods': []}}
+    assert store.sync_prices(admin, fetch=lambda _: dearer)['changed']
+    settle(store, begin(store, alice), input_tokens=0, output_tokens=1000)
+    assert Decimal(store.usage(alice)['totals']['cost_cny']) == Decimal('0.01')
+
+
+def test_manual_prices_and_peak_periods_are_kept_apart_from_the_official_ones(control, monkeypatch):
+    from api import ai_control
+    store, (admin, alice, _) = control
+    value = store.config()['models']['value']
+    prices = {**value['prices'], 'deepseek-flash': {'input': '3', 'cache': '1', 'output': '6'}}
+    save(store, admin, 'models', prices=prices)
+    synced = store.sync_prices(fetch=lambda _: OFFICIAL)['value']
+    assert not synced['pricing']['deepseek-flash']['auto'] and synced['prices']['deepseek-flash']['input'] == '3'
+    assert synced['pricing']['deepseek-v4-pro']['auto']
+    rules = synced['pricing']
+    flash = rules['deepseek-flash']
+    for periods in ([[720, 540]], [[540, 720], [700, 800]], [[0, 1441]], [[1]], 'all'):
+        with pytest.raises(WorkspaceConflictError):
+            save(store, admin, 'models', pricing={**rules, 'deepseek-flash': {**flash, 'periods': periods}})
+    # Sync results are the server's; a submitted copy is ignored.
+    forged = {**flash, 'periods': [], 'official': None, 'synced_at': None}
+    saved = save(store, admin, 'models', pricing={**rules, 'deepseek-flash': forged})['value']['pricing']['deepseek-flash']
+    assert saved['periods'] == [] and saved['official'] and saved['synced_at']
+    monkeypatch.setattr(ai_control.datetime, 'instant', datetime.fromisoformat('2026-11-28T10:00:00+08:00'))
+    settle(store, begin(store, alice), input_tokens=0, output_tokens=1000)
+    assert Decimal(store.usage(alice)['totals']['cost_cny']) == Decimal('0.006')
+    automatic = save(store, admin, 'models', pricing={**store.config()['models']['value']['pricing'], 'deepseek-flash': {**saved, 'auto': True}})['value']
+    assert automatic['prices']['deepseek-flash'] == {'input': '2', 'cache': '0.04', 'output': '8'}
+    assert automatic['pricing']['deepseek-flash']['periods'] == [[540, 720], [840, 1080]]
+
+
+def test_official_page_is_parsed_strictly():
+    from api.ai_pricing import PriceSourceError, parse
+    rate = lambda name, idle, peak: f'<tr><td rowspan="2">{name}</td><td>空闲时段</td>{idle}</tr><tr><td>高峰时段</td>{peak}</tr>'
+    cells = lambda *amounts: ''.join(f'<td>{amount}元</td>' for amount in amounts)
+    head = '<tr><td colspan="3">模型</td><td>deepseek-flash<sup>(1)</sup></td><td>deepseek-v4-pro</td></tr><tr><td colspan="3">上下文长度</td><td colspan="2">1M</td></tr>'
+    rows = (rate('百万tokens输入<br>（缓存命中）', cells('0.02', '0.15'), cells('0.04', '0.30')).replace('<tr>', '<tr><td rowspan="6">价格<sup>(2)</sup></td>', 1)
+            + rate('百万tokens输入<br>（缓存未命中）', cells('1', '4.5'), cells('2', '9.0')) + rate('百万tokens输出', cells('4', '13.5'), cells('8', '27.0')))
+    note = '<p>北京时间周一至周五（不含中国法定节假日）9:00 - 12:00、14:00 - 18:00 为高峰时段；其余时段均为空闲时段。</p>'
+    models = tuple(OFFICIAL)
+    assert parse(f'<table>{head}{rows}</table>{note}', models) == OFFICIAL
+    flat = head + ''.join(f'<tr><td colspan="3">百万tokens{name}</td>{cells(price, price)}</tr>' for name, price in (('输入（缓存命中）', '0.1'), ('输入（缓存未命中）', '1'), ('输出', '2')))
+    assert parse(f'<table>{flat}</table>', models)['deepseek-flash'] == {'input': '1', 'cache': '0.1', 'output': '2', 'idle_ratio': '1', 'periods': []}
+    for broken in (f'<table>{head}{rows}</table>', f'<table>{head}</table>{note}', f'<table>{head}{rows.replace("4元", "五元")}</table>{note}',
+                   f'<table>{head}{rows.replace("<td>1元", "<td>1.5元")}</table>{note}', '<p>维护中</p>'):
+        with pytest.raises(PriceSourceError):
+            parse(broken, models)
+
+
+def test_admin_usage_is_grouped_by_day_and_model(control, monkeypatch):
+    from api import ai_control
+    store, (_, alice, bob) = control
+    monkeypatch.setattr(ai_control.datetime, 'instant', datetime.fromisoformat('2026-11-23T23:59:00+08:00'))
+    settle(store, begin(store, alice), cached_tokens=0)
+    monkeypatch.setattr(ai_control.datetime, 'instant', datetime.fromisoformat('2026-11-25T00:01:00+08:00'))
+    settle(store, begin(store, bob), cached_tokens=0)
+    usage = store.usage()
+    assert usage['today'] == '2026-11-25' and [row['day'] for row in usage['days']] == [23, 25]
+    assert sum(Decimal(row['cost_cny']) for row in usage['days']) == Decimal(usage['totals']['cost_cny'])
+    assert [(row['model'], row['requests'], row['total_tokens']) for row in usage['models']] == [('deepseek-flash', 2, 4000)]
+    assert store.usage(alice)['days'] == []

@@ -72,6 +72,7 @@ AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，�
 
 | 版本 | 上线日期 | 主要内容 |
 | --- | --- | --- |
+| [1.0.9](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.9) | 2026‑12‑25 | 系统设置换新版面，授权前先确认，有新回复会提醒 |
 | [1.0.8](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.8) | 2026‑12‑24 | AI成果共享可以在系统里评审，图表回复可以转成图片发出去 |
 | [1.0.7](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.7) | 2026‑12‑23 | 查指定时间段、部门的销售业绩，文字回答也能接着问 |
 | [1.0.6](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.6) | 2026‑12‑22 | AI 显示思考过程，自己判断要不要联网，图表种类更多 |

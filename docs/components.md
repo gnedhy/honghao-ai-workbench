@@ -1,6 +1,6 @@
 # 公共组件与交互约定
 
-管理员 AI 配置使用 `src/components/AIConfigSettings.tsx`，复用设置页卡片、菜单、确认弹窗和固定底部操作区；模型接入和预算分别保存，运行监控只读。用户模型选择的请求与权限保留在 `src/chat/ModelSelection.tsx`，通过 Composer 的 `modelControl` 插槽呈现（模型与推理强度合并，工作模式的上下文占用紧邻模型，聊天模式在右侧会话状态的「最近一轮」查看；新建工作在输入框下方提供项目、文件和插件，已有会话通过侧栏「… → 项目」调整归属），不把业务请求放入公共输入组件。当前隔离实现与验收见 [管理员 AI 配置](business/管理员AI配置.md)。
+管理员 AI 配置使用 `src/components/AIConfigSettings.tsx`，三个页签的内容在 `src/screens/` 的 `AIModelPages.tsx`、`AIUsagePages.tsx`、`AIRunPages.tsx`，页签样式 `SettingsTabs.css` 与「功能模块」共用；模型接入和预算分别保存，运行监控只读。用户模型选择的请求与权限保留在 `src/chat/ModelSelection.tsx`，通过 Composer 的 `modelControl` 插槽呈现（模型与推理强度合并，工作模式的上下文占用紧邻模型，聊天模式在右侧会话状态的「最近一轮」查看；新建工作在输入框下方提供项目、文件和插件，已有会话通过侧栏「… → 项目」调整归属），不把业务请求放入公共输入组件。当前隔离实现与验收见 [管理员 AI 配置](business/管理员AI配置.md)。
 
 视觉（颜色、字号、间距、圆角、阴影、图标尺寸）以 [设计系统](../design-system/README.md) 为准；本文件管实现入口、行为与动效。
 
@@ -29,15 +29,18 @@
 | 分段选择 | `SegmentedControl.tsx` | 值、选项、可访问名称及整体 disabled 由业务提供；按选项数量等宽排版，指示底跟随当前项；聊天意图、任务面板、知识库和自动化现有消费者 |
 | 抽屉 | `src/components/Drawer.tsx` | 标题、宽度、正文、关闭前检查；`backLabel` 显示标题左侧返回箭头，可用 `onBack` 注入上层配方导航，未提供时关闭子层。返回与关闭共用 busy／关闭前检查和完整退出动效；下层原生抽屉打开时隐藏上层抽屉及遮罩，退出后恢复，上层保持挂载以保留状态，退出下层后按现有抽屉节奏滑入；`panel` 配合 `dock={false}` 使用覆盖式侧栏，工作管理详情与当天事项列表使用该模式，主内容布局保持稳定。研发详情／编辑、采购版本／本轮记录、销售参数／历史 |
 | 个性化与指令 | `src/personalization/Personalization.tsx` | 常规设置第二张卡（开关、编辑按钮和两行预览，预览文字由 `previewText.ts` 去掉 Markdown 标记）、ProjectDrawer 项目入口；复用 Drawer、Switch、DiscardChangesDialog 和安全 MessageBody。指令 Markdown 默认阅读、显式编辑；原生记忆只读查看两个汇总文件、在个人记忆抽屉底部确认后整体清除；用户要求记住的内容逐条列出，可撤销。回复里的「已更新记忆」用 `src/chat/MemoryUpdates.tsx`，固定跟在过程后面。用户消息用 `src/chat/UserMessage.tsx`：浅灰背景，悬停（触屏点一下）才出现发送时间、从这里新开会话、修改和复制；修改只对聊天的最后一条提问开放，发送后替换原回复。共用 settings-dialog 居中外框、内部滚动和固定操作区，外框 clip 防止聚焦卷走标题；版本冲突保留指令草稿。 |
-| 已归档会话 | `src/chat/ConversationManagement.tsx`、`ConversationManagement.css` → `SettingsDialog.tsx` | 左边标题、右边直接显示内容，默认打开第一条；恢复或删除后自动打开相邻一条，迟到的旧请求不覆盖新内容。恢复、单删、全部删除（可中途停止）和两种删除确认沿用；手机为列表、内容两步。复用安全 Markdown 预览、workspace owner／revision 更新和 busy 出口；Sidebar 归档入口指向同页 |
+| 已归档会话 | `src/chat/ConversationManagement.tsx`、`ConversationManagement.css` → `SettingsDialog.tsx` | 左边标题、右边默认只露大概（第一个问题和回复开头一张灰卡片，后面最多列 4 个问题），卡片高度跟着内容走，点「显示内容」看全部，底部固定的同一个按钮变成「收起内容」，回到大概；高度平滑伸缩、内容淡入，关了界面动画就直接切换，换一条会话也会收起；默认选中第一条；恢复或删除后自动打开相邻一条，迟到的旧请求不覆盖新内容。恢复、单删、全部删除（可中途停止）和两种删除确认沿用；手机为列表、内容两步。复用安全 Markdown 预览、workspace owner／revision 更新和 busy 出口；Sidebar 归档入口指向同页 |
 | 关于系统与更新日志 | `src/components/SettingsDialog.tsx` → `Changelog.tsx` | 关于页挂载后按需加载日志，保留全部日期和正文；固定列表外框、内部滚动，退出忽略迟到结果，加载失败可重新加载页面。桌面可把日志放大到整个窗口（`data-roomy`），再点或按 Esc 先收回，保留滚动位置，焦点回到放大按钮。桌面与390px消费者验证见H06组合验收。 |
-| 外观设置 | `src/colorMode.ts`、`index.html` → `SettingsDialog.tsx` | 常规设置第一张卡最上面的「外观」：浅色、深色、跟随系统三张小画面卡，默认浅色，只存当前设备；切换 `html.dark`，`index.html` 里有同规则脚本防止打开时闪白，两处一起改。固定黑底的画面（登录页、获奖封面、海报、共享会）和提示气泡在 `.dark` 下单独指定反色 token；弹窗遮罩用 `--scrim-*`，不用文字色调透明。获奖揭晓页固定浅色。 |
+| 外观设置 | `src/colorMode.ts`、`index.html` → `SettingsDialog.tsx` | 常规设置第一张卡最上面的「外观」：浅色、深色、跟随系统三张小画面卡，默认浅色，只存当前设备；标题右侧是「界面动画」两格切换器（不写字：兔子是开、乌龟是关，点哪一格都切到另一边，悬停和点击后由提示框说明；`data-tooltip-tap="brief"` 点完自己收起），存取在 `src/motion.ts`；切换 `html.dark`，`index.html` 里有同规则脚本防止打开时闪白，两处一起改。固定黑底的画面（登录页、获奖封面、海报、共享会）和提示气泡在 `.dark` 下单独指定反色 token；弹窗遮罩用 `--scrim-*`，不用文字色调透明。获奖揭晓页固定浅色。 |
 | 功能模块 | `src/components/FeatureSettings.tsx`、`FeatureSettings.css` → `SettingsDialog.tsx` | 仅管理员，按需加载；「功能」「工作台」两个页签，工作台从 `workbenchSettings` 读取，没有画面的用自己的图标。画面是 `aria-hidden` 的静态装饰。关闭前用 DiscardChangesDialog 说明会一起停用哪些；正式环境打开功能仍先进待启用确认 |
 | 任务详情侧栏 | `ContextSidebar.tsx` → `src/tasks/TaskDetails.tsx` | 保留原 320px 侧栏与窄屏规则；任务面板用 React portal 将已有详情放入同一侧栏；运行记录共用 `useTaskRuns`，开始／停止复用执行 Hook，阶段卡片展开进度／结果或进入同任务会话；真实消费者为分组卡片、列表任务与运行记录 |
 | 任务列表与运行记录展示 | `src/tasks/TaskPanelRows.tsx` | 复用任务面板的字号、状态图标、灰色表头及渐隐滚动；窄容器重排字段。请求、选择与详情出口仍在TaskBoardScreen；`previews/components/task-panel.html`以只读样例复用同一展示，不请求API或写入任务 |
-| 折叠与滚动 | `Interaction.tsx` → `SettingsGroup`、`useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
+| 折叠与滚动 | `Interaction.tsx` → `useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
 | 单选菜单、搜索单选与日期 | `src/components/WorkbenchMenus.tsx` | 普通单选、禁用状态、可选删除、搜索候选、日期区间；采购／研发看板、销售测算。部门树与多选继续使用 `OrganizationControls.tsx` |
-| 通讯录状态与成员绑定 | `src/components/DirectoryControls.tsx` | `DirectoryBar` 显示通讯录来源、同步结果和「立即同步」，含大批停用前的确认；同步中、同步完成显示在同一个按钮上。`WecomBinding` 只在未绑定账号上显示同名建议和成员搜索；`WecomBadge` 是已绑定账号姓名旁的标识。`PeopleDirectory` 是可搜索、按分组平铺的人员列表，`MemberPreview` 是未开通成员的说明与「现在开通」。请求由 SettingsDialog 通过 `sync`／`bind`／`open` 注入。通讯录接管后 `OrganizationDirectory` 以 `readOnly` 隐藏部门编辑并只显示有账号的部门 |
+| 通讯录状态与成员绑定 | `src/components/DirectoryControls.tsx` | `DirectoryBar` 显示通讯录来源、同步结果和「立即同步」，含大批停用前的确认；同步中、同步完成显示在同一个按钮上。`WecomBinding` 只在未绑定账号上显示同名建议和成员搜索；`PersonHeading` 是详情顶部的头像、姓名、职位和部门。`PeopleDirectory` 是可搜索、按分组平铺的人员列表，`MemberPreview` 是未开通成员的说明与「现在开通」。请求由 SettingsDialog 通过 `sync`／`bind`／`open` 注入。通讯录接管后 `OrganizationDirectory` 以 `readOnly` 隐藏部门编辑并只显示有账号的部门 |
+| 团队工作授权 | `src/components/WorkAccessRow.tsx` | `WorkLevelMenu` 选一线／中层／高层，`WorkDutyRow` 选管理范围，放进 `.plugin-children` 缩进；一线不渲染。只用于用户管理。 |
+| 图片预览 | `src/chat/ImagePreview.tsx`、`imageLens.ts`、`ImagePreview.css`；小图条 `src/components/ImageStrip.tsx` | 聊天回复图片和 AI成果共享各处截图共用。传 `images` 就能在同一处的图片之间切换，`onMove` 回告正在看哪张。宽度 768px 起中间一张正对、两侧倾斜排开，窄屏只显示一张、左右滑动；下方是小图条。滚轮、双指或点一下图片放大，小图条换成比例控制，「恢复」、Esc 或缩回 100% 还原；点图片以外、× 或没放大时按 Esc 退出。100% 指打开时的大小。`ImageStrip` 也用在成果评审的佐证截图下方，不传 `onStep` 时两端按钮只翻页 |
+| 回复里的看板与图片卡片 | `src/chat/visualBoard.tsx`、`salesBoard.tsx`、`boardData.ts`、`visualCards.tsx`、`ReplyPanels.css` → `ReplyVisual.tsx`；接口 `api/reply_panels.py` | 模型写 `SalesBoard`、`Board`、`Cards`，页面绘制。`SalesBoard` 的数字由服务器按时段查询，模型不写数字；换时段原地更新，其余时段后台先查好，没查好的在菜单里转圈。看板用「全屏」代替「生成图片」：16:9 画布，内容多就翻页，手机竖屏自动横转。图片由服务器代取，只找回答里写着的名称；读过内部业务数据的回答不联网找图；找不到图放图标 |
 | 账号头像 | `src/components/UserAvatar.tsx` | `UserAvatar` 有企业微信头像时显示图片，没有或加载失败时显示姓名首字；尺寸和圆角沿用传入的 className。侧栏、我的账号、用户管理账号详情共用。 |
 | 开关 | `src/components/Switch.tsx` | 受控选中、禁用、忙碌；设置、授权、配方自动换算。确认及提交由业务提供 |
 | 数字输入 | `src/components/DecimalInput.tsx` | 保留输入字符串、单位由外层展示；采购编辑、研发比例／投料、销售费用／系数。精度与校验不在组件内处理 |
@@ -58,6 +61,7 @@
 | 排行翻页 | `src/components/useMoverPaging.tsx` | 悬停、键盘、详情打开、后台和减少动态效果时暂停；采购／研发排行 |
 | 数值／页面状态 | `PriceMovement.tsx`、`WorkbenchLayout.tsx` → `PageState`、`WorkbenchLoading` | 涨跌与无对比展示；错误与重试分开，不把失败当空数据 |
 | 空集合／筛选无结果 | `WorkbenchLayout.tsx` → `EmptyState`；`WorkbenchSurface.module.css` | 三种：默认大号（页面主区、卡片主体，40px 线条图标、标题 label-md 深色、说明 body-sm、最多一个操作，最小高 `--empty-min-h` 180）；`compact` 小号（表格空数据、次要卡片，24px 图标、一句话，最小高 `--empty-min-h-sm` 120），两者都在区块里居中；`inline` 行内（下拉、搜索结果的「无结果」，靠左、无图标）。筛选导致的空结果配「清除筛选」次按钮。 |
+| 审计日志 | `src/screens/AuditLog.tsx` | 分类、人员、时间、需留意和翻页都由 `/api/admin/audit-events` 处理；文案在 `auditLabels.json`，日志只存编号，成果、期次、任务和项目名读取时现查 |
 | 授权组合 | `src/components/ActivationGrants.tsx` | 采购／研发同界面，独立业务 scope；保留确认、权限查询和审计逻辑 |
 | 历史查找与分段展示 | `HistoryBrowser.tsx` | 原料行情、研发成本、销售报价详情复用日期范围与搜索样式；服务端分页使用 `PagedHistoryBrowser`，业务层提供当前页、总数、查询与加载/失败状态，控件不发请求；原 `HistoryBrowser` 保留已在内存的小型记录展示。权限、排序、读取版本失效和展开由业务层负责 |
 | 悬停说明 | `HelpHint.tsx` | 特殊取价依据、采购与研发表头说明；悬停显示完整说明，键盘焦点提供可访问描述，普通取价不显示重复说明 |
@@ -127,11 +131,11 @@ H05闭环接入：ConversationUpdate公共类型由src/types.ts提供，src/api.
 
 ProjectDrawer 底部移除操作复用 admin-form-actions、DiscardChangesDialog 和项目 PATCH 保存／未知回执核对；日常项目消费者过滤 removed，历史来源消费者保留完整项目索引。
 
-个人账号的 AIUsageView 是只读展示组件，不发请求；ProfileDialog 持有本人统计读取／范围／取消与重试，权限范围和密码继续复用原组件。AI使用情况常显在我的权限范围上方，四项轻字号统计条、月份活动日历、窄屏两列及局部横滚；不使用SettingsGroup折叠该区域。统计范围复用WorkbenchOptionMenu，账号页局部640px宽；运行情况单列、说明分行，窄屏日历默认显示最近日期。同账号范围切换保留上一份结果并局部提示更新，数据绑定actor，账号变化隐藏；错误明确保留结果并可重试，不卸载统计造成弹窗收缩。权限行统一字号，防止项目AI工作区继承16px。
+个人账号的 AIUsageView 是只读展示组件，不发请求；ProfileDialog 持有本人统计读取／范围／取消与重试，权限范围和密码继续复用原组件。AI使用情况常显在我的权限范围上方，四项轻字号统计条、月份活动日历、窄屏两列及局部横滚；该区域不折叠。统计范围复用WorkbenchOptionMenu，账号页局部640px宽；运行情况单列、说明分行，窄屏日历默认显示最近日期。同账号范围切换保留上一份结果并局部提示更新，数据绑定actor，账号变化隐藏；错误明确保留结果并可重试，不卸载统计造成弹窗收缩。权限行统一字号，防止项目AI工作区继承16px。
 
 H05切换稳定性：TaskBoardScreen在原选择区提示读取，计数在页头、清除在固定工具栏；ConversationScreen／ConversationManagement同步过滤当前来源，预览重读保留正文并继续逐次鉴权。WorkbenchMenus选择关闭归还焦点使用preventScroll；设置／反馈内容切换不重复淡入，弹窗开启关闭动效不变。见[本轮记录](history/records/项目AI工作区-H05切换稳定性修复-2026-10-12.md)。
 
-运行任务选择复用 WorkbenchOptionMenu 的 side/right 原生顶层弹层和视口避让，公共表面样式支持固定定位，避免 app-main 裁切；PriceDateRangeMenu 打开时限制横向位置，覆盖采购、研发、销售消费者。工作台目录未首次确认前保持 loading，不将尚未读取视为空集合。实际消费者检查及未覆盖项见[菜单与工作台检查](history/records/工作台切换与菜单裁切修复-2026-10-12.md)。
+运行任务选择复用 WorkbenchOptionMenu 的 side/right 原生顶层弹层和视口避让，公共表面样式支持固定定位，避免 app-main 裁切。工作台目录未首次确认前保持 loading，不将尚未读取视为空集合。实际消费者检查及未覆盖项见[菜单与工作台检查](history/records/工作台切换与菜单裁切修复-2026-10-12.md)。
 
 团队工作的多选筛选复用 WorkbenchOptionMenu 的 `keepOpenOnContentChange`，勾选、取消勾选和切换筛选类别时保持弹层打开，并在内容变化后重新定位。点击弹层外部或按 Escape 仍可关闭。
 

@@ -1,15 +1,14 @@
 // 「成果评审」的评审记录：每位评审人一份，和 AI 初审放在一起对比，选定一份作为 AI小组评审稿。评审页和案例详情共用。业务说明见 docs/business/AI成果共享.md。
-import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type CSSProperties,type ReactNode,type RefObject} from 'react';
 import {ArrowDown,ArrowLeft,ArrowUp,Check,ChevronLeft,ChevronRight,ClipboardList,FileText,PenLine,Users} from 'lucide-react';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {EmptyState,FormFooter} from '../components/WorkbenchLayout';
 import {DiscardChangesDialog} from '../components/Interaction';
 import {toast} from '../components/Toaster';
-import ImagePreview from '../chat/ImagePreview';
 import {airGet,shortTime,useAir,TIER_NAMES} from './airesultsData';
 import {tierClass} from './airesultsCommon';
 import {Materials,ReviewItem} from './airesultsReviewItem';
-import type {Ready,Rec,Review} from './airesultsReviewParts';
+import {BottomBar,type Ready,type Rec,type Review} from './airesultsReviewParts';
 import './airesultsReview.css';
 
 const SAID={todo:'没有核实',used:'确实在用',unused:'没有人用'};
@@ -51,14 +50,14 @@ export function Compare({review,picked,onPick}:{review:Review;picked?:string;onP
 }
 
 /** 把选定的那一份铺到外层，用打分页的样子只读地看。 */
-const asPicked=(row:Ready):Ready=>{const {review}=row,{key,total,used,verify,risk_ok}=review.final!,rec=review.records.find(x=>x.key===key);
+const asPicked=(row:Ready):Ready=>{const {review}=row,{key,total,used,verify}=review.final!,rec=review.records.find(x=>x.key===key);
  const scores=rec?.scores??Object.fromEntries(Object.entries(review.ai.scores).map(([item,given])=>[item,given.value]));
- return {...row,review:{...review,scores,edits:rec?.edits??{},verify,verify_note:rec?.verify_note??'',risk_ok,total,used,reviewed_at:rec?.reviewed_at??review.reviewed_at}};};
+ return {...row,review:{...review,scores,edits:rec?.edits??{},verify,verify_note:rec?.verify_note??'',total,used,reviewed_at:rec?.reviewed_at??review.reviewed_at}};};
 const nothing=async()=>false;
 
 /** 一项的评审记录：对比和材料切换着看；在这里选定评审稿，内容回到各人自己那份里改。 */
 export function RecordPage({row,rows,onOpen,onPick,onMine,onStory}:{row:Ready;rows:Ready[];onOpen:(id:string|null)=>void;onPick?:Pick;/** 打开自己那份，不是评审人就没有。 */onMine?:()=>void;onStory?:()=>void}){
- const {state:air}=useAir();const [tab,setTab]=useState<'对比'|'材料'>('对比');const [zoom,setZoom]=useState('');const page=useRef<HTMLDivElement>(null);
+ const {state:air}=useAir();const [tab,setTab]=useState<'对比'|'材料'>('对比');const page=useRef<HTMLDivElement>(null);
  // 选了先放在页面上，点「保存」才算；没保存就离开时先问一句
  const [draft,setDraft]=useState<string|null>(null);const [busy,setBusy]=useState(false);const [ask,setAsk]=useState<{go:()=>void}|null>(null);
  const saved=row.review.final?.key??'',dirty=draft!==null&&draft!==saved,leave=(go:()=>void)=>{if(dirty)setAsk({go});else go();};
@@ -73,14 +72,13 @@ export function RecordPage({row,rows,onOpen,onPick,onMine,onStory}:{row:Ready;ro
    <SegmentedControl value={tab} options={['对比','材料'] as const} onChange={setTab} label="查看内容"/></header>
   {tab==='对比'?<><Compare review={row.review} picked={draft??undefined} onPick={onPick&&!busy?setDraft:undefined}/>
    {onStory&&<button type="button" className="air-pptlink" onClick={()=>leave(onStory)}><FileText size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>案例介绍</strong><small>{row.review.story_confirmed_at?'已确认':'同事在案例库看到的内容'}</small></span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button>}</>
-   :<div className="rv-mat is-flat"><Materials row={row} hit="" peek="" onZoom={setZoom}/></div>}
-  <div className="rv-bottom"><FormFooter className="rv-foot" status={<span className="rv-pager"><button type="button" className="icon-button" aria-label="上一项" title="上一项" disabled={busy||pos<=0} onClick={()=>leave(()=>onOpen(rows[pos-1].id))}><ChevronLeft size={18} strokeWidth={1.75} aria-hidden="true"/></button><span className="num">{pos+1} / {rows.length}</span>
+   :<div className="rv-mat is-flat"><Materials row={row} hit="" peek=""/></div>}
+  <BottomBar><FormFooter className="rv-foot" status={<span className="rv-pager"><button type="button" className="icon-button" aria-label="上一项" title="上一项" disabled={busy||pos<=0} onClick={()=>leave(()=>onOpen(rows[pos-1].id))}><ChevronLeft size={18} strokeWidth={1.75} aria-hidden="true"/></button><span className="num">{pos+1} / {rows.length}</span>
     <button type="button" className="icon-button" aria-label="下一项" title="下一项" disabled={busy||pos===rows.length-1} onClick={()=>leave(()=>onOpen(rows[pos+1].id))}><ChevronRight size={18} strokeWidth={1.75} aria-hidden="true"/></button></span>}>
    {dirty?<><button key="cancel" type="button" className="secondary-button" disabled={busy} onClick={()=>setDraft(null)}>取消</button><button key="save" type="button" className="primary-button" disabled={busy} onClick={()=>void save()}><Check size={16} strokeWidth={1.75} aria-hidden="true"/>{busy?'正在保存…':'保存'}</button></>
     :saved?<><button key="list" type="button" className="secondary-button" onClick={()=>onOpen(null)}>返回列表</button><button key="detail" type="button" className="secondary-button" onClick={()=>setDetail(true)}><ClipboardList size={16} strokeWidth={1.75} aria-hidden="true"/>评分详情</button></>
-    :onMine&&<button type="button" className="secondary-button" onClick={onMine}><PenLine size={16} strokeWidth={1.75} aria-hidden="true"/>{row.review.reviewed_at?'打开我的评审':'去审核'}</button>}</FormFooter></div>
+    :onMine&&<button type="button" className="secondary-button" onClick={onMine}><PenLine size={16} strokeWidth={1.75} aria-hidden="true"/>{row.review.reviewed_at?'打开我的评审':'去审核'}</button>}</FormFooter></BottomBar>
   {ask&&<DiscardChangesDialog title="这次选择还没保存" description="离开后保持原来的选定，不会改动。" cancelLabel="继续选" confirmLabel="不保存" onCancel={()=>setAsk(null)} onDiscard={()=>{const {go}=ask;setAsk(null);setDraft(null);go();}}/>}
-  {zoom&&<ImagePreview src={zoom} alt="截图" onClose={()=>setZoom('')}/>}
  </div>;
 }
 
@@ -88,9 +86,13 @@ export function RecordPage({row,rows,onOpen,onPick,onMine,onStory}:{row:Ready;ro
 const totals=(row:Ready)=>row.review.records.filter(rec=>rec.reviewed_at&&seen(rec)).map(rec=>rec.total!);
 const gapOf=(row:Ready)=>{const list=totals(row);return list.length>1?Math.max(...list)-Math.min(...list):-1;};
 const ORDERS=['分数','分差'] as const,FILTERS=['未完成','已完成','全部'] as const;
-export function RecordList({rows:all,onOpen,onPick}:{rows:Ready[];onOpen:(id:string,order:string[])=>void;onPick?:Pick}){
- const many=all.some(row=>row.review.records.length>1);const [order,setOrder]=useState<{by:typeof ORDERS[number];up:boolean}>({by:many?'分差':'分数',up:false});
- const [filter,setFilter]=useState<typeof FILTERS[number]>(()=>onPick&&all.some(row=>!row.review.final)?'未完成':'全部');
+/** 离开列表时的筛选和排序，返回后接着用。 */
+export type RecordView={filter?:typeof FILTERS[number];order:{by:typeof ORDERS[number];up:boolean}};
+export function RecordList({rows:all,view,onOpen,onPick}:{rows:Ready[];view:RefObject<RecordView|null>;onOpen:(id:string,order:string[])=>void;onPick?:Pick}){
+ const many=all.some(row=>row.review.records.length>1);const [order,setOrder]=useState<RecordView['order']>(()=>view.current?.order??{by:many?'分差':'分数',up:false});
+ const [filter,setFilter]=useState<typeof FILTERS[number]>(()=>{const todo=onPick&&all.some(row=>!row.review.final),was=onPick&&view.current?.filter;return was&&(was!=='未完成'||todo)?was:todo?'未完成':'全部';});
+ // 还不能选定时没有筛选，不记
+ useEffect(()=>{view.current={filter:onPick?filter:view.current?.filter,order};});
  // 刚选完的先留在原处，换筛选或排序时才移走，选错了马上能改
  const [kept,setKept]=useState<string[]>([]);const line=useRef<string[]>([]);
  const score=(row:Ready)=>row.review.final?.total??Math.max(aiSum(row.review),...totals(row)),fits=(row:Ready)=>filter==='全部'||(filter==='已完成')===Boolean(row.review.final)||kept.includes(row.id);

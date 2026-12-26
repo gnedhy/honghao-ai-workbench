@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "图片预览打开和关闭更快：图片淡入由 600ms 改为 160ms，其他图片提前加载，关闭由 120ms 改为 90ms；左右切换不变。",
+  "modules": [
+    "airesults",
+    "chat"
+  ],
+  "files": [
+    "src/chat/ImagePreview.css",
+    "src/chat/ImagePreview.tsx"
+  ],
+  "consumers": [
+    "src/main.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不变，没有迁移。",
+  "lifecycle": "关闭预览后停止解码其余图片。",
+  "exits": "不变。",
+  "compatibility": "操作方式和图片位置不变。",
+  "recovery": "回退前端版本。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

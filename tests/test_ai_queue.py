@@ -26,6 +26,7 @@ def test_admin_settings_are_private_revisioned_and_credentials_never_return(cont
     assert client.get('/api/admin/ai-config').status_code==403
     assert client.get('/api/admin/ai-usage').status_code==403
     assert client.get('/api/admin/ai-queue').status_code==403
+    assert client.post('/api/admin/ai-config/prices/sync').status_code==403
     catalog=client.get('/api/me/ai-models').json()
     assert catalog['default_effort']=='high' and catalog['models'][0]['id']=='deepseek-flash'
     login(client,'test-admin')
@@ -82,6 +83,9 @@ def test_parallel_runs_per_owner_and_across_users(controlled,monkeypatch):
     assert not any(row['is_running'] for row in client.get('/api/conversations').json())
     others = controller.queue_status(users[0]['id'])
     assert len(others['recent']) == 5
+    assert len(controller.queue_status(recent_limit=100)['recent']) == 6
+    assert len(others['hours']) == 24 and sum(hour['total'] for hour in others['hours']) == 6
+    assert not any(hour['failed'] for hour in others['hours'])
     assert all(row['ended_at'] and row['status'] == 'completed' for row in others['recent'])
     assert all(row['title'] == ('Parallel' if row['owner_id'] == users[0]['id'] else None) for row in others['recent'])
     login(client,'test-admin')

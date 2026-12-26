@@ -691,8 +691,8 @@ try{
     await settings.getByText('没有匹配的会话',{exact:true}).waitFor();
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('H05 renamed');
     await settings.getByRole('button',{name:'查看会话：H05 renamed pinned conversation',exact:true}).click();
-    // 电脑上左右并排：内容直接显示在右边，没有返回按钮
-    await settings.getByText('暂无会话内容',{exact:true}).waitFor();assert.equal(await settings.getByRole('button',{name:'返回会话列表',exact:true}).count(),0);
+    // 电脑上左右并排，没有返回按钮；空会话直接说明，不出现「显示内容」
+    await settings.getByText('暂无会话内容',{exact:true}).waitFor();assert.equal(await settings.getByRole('button',{name:'显示内容',exact:true}).count(),0);assert.equal(await settings.getByRole('button',{name:'返回会话列表',exact:true}).count(),0);
     await settings.getByLabel('搜索会话名称',{exact:true}).fill('');
     assert.equal(await settings.getByText('回收站',{exact:true}).count(),0);
     assert.equal(await settings.locator('.segmented-control').count(),0);
@@ -809,12 +809,12 @@ try{
     await column.locator('.task-card').last().waitFor();assert.equal(await column.locator('.task-card').count(),7);
     await page.setViewportSize({width:1702,height:1600});
     await settleAnimations(page);
-    const metrics=await column.evaluate(node=>{const css=getComputedStyle(node);return {height:node.clientHeight,scroll:node.scrollHeight,fill:Math.abs(node.closest('.board-column').getBoundingClientRect().bottom-document.querySelector('.task-panel-board').getBoundingClientRect().bottom),cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)};});
-    assert.ok(metrics.fill<1,'Task columns reach the board bottom, aligned with run history: '+JSON.stringify(metrics));assert.ok(metrics.cards.every(height=>Math.abs(height-metrics.cards[0])<.1),JSON.stringify(metrics));
+    const metrics=await column.evaluate(node=>{return {height:node.clientHeight,scroll:node.scrollHeight,fill:Math.abs(node.closest('.board-column').getBoundingClientRect().bottom-document.querySelector('.task-panel-board').getBoundingClientRect().bottom),cards:[...node.querySelectorAll('.task-card')].map(card=>card.getBoundingClientRect().height)};});
+    assert.ok(metrics.fill<1,'Task columns reach the board bottom, aligned with run history: '+JSON.stringify(metrics));assert.ok(Math.max(...metrics.cards)<=130,'Cards fit their content and stay compact: '+JSON.stringify(metrics));
     const toplines=await column.locator('.task-card').evaluateAll(cards=>cards.map(card=>card.querySelector('h3').getBoundingClientRect().top-card.getBoundingClientRect().top));
     assert.ok(toplines.every(top=>Math.abs(top-toplines[0])<1),'Short and long task summaries must align at the same top inset');
-    await page.setViewportSize({width:1440,height:900});
-    assert.ok(await column.evaluate(node=>node.scrollHeight>node.clientHeight),'Seven cards overflow a 900px-tall column and scroll inside it');
+    await page.setViewportSize({width:1440,height:640});
+    assert.ok(await column.evaluate(node=>node.scrollHeight>node.clientHeight),'Seven cards overflow a 640px-tall column and scroll inside it');
     const pageTop=await page.locator('.task-panel-screen').evaluate(node=>node.scrollTop);
     const bounds=await column.boundingBox();await page.mouse.move(bounds.x+bounds.width/2,bounds.y+100);await page.mouse.wheel(0,600);
     await page.waitForFunction(()=>document.querySelector('.status-pending .column-list').scrollTop>0);
@@ -852,6 +852,45 @@ try{
     await taskDetail.getByRole('button',{name:'停止任务',exact:true}).click();
     await taskDetail.getByText('本次运行已停止，可以在会话中继续补充。',{exact:true}).waitFor();
     assert.equal(starts,1);await page.unroute('**/api/conversations/*/messages/*/execution');
+  });
+  await run('h05-task-panel-drag',1440,async({page,context,get,nav,origin})=>{
+    const add=async content=>{const reply=await context.request.post(origin+'api/conversation-submissions',{data:{title:content,mode:'work',content,submission_key:crypto.randomUUID()}});assert.equal(reply.status(),201);return (await reply.json()).task;};
+    const long=await add('LONG drag start and stop'),short=await add('Drag to accept');
+    const total=(await get('api/tasks')).length;
+    await page.reload();await nav('任务面板');
+    const board=page.locator('.task-panel-board'),card=task=>board.locator('.task-card').filter({hasText:task.objective});
+    const column=id=>board.locator('.board-column.status-'+id),inColumn=(task,id)=>column(id).locator('.task-card').filter({hasText:task.objective});
+    const drag=async(task,id)=>{await board.locator('.task-card[draggable="true"]').filter({hasText:task.objective}).dragTo(column(id).locator('header'));await page.locator('.drag-card').waitFor({state:'detached'});};
+    const until=async(check,what)=>{for(let left=100;!await check();left--){assert.ok(left,what);await page.waitForTimeout(200);}};
+    const status=(task,...wanted)=>until(async()=>wanted.includes((await get('api/tasks/'+task.id)).status),task.objective+' becomes '+wanted);
+    await card(long).waitFor();
+    // 放不进去：说明原因，不发请求，卡片回原位。
+    let writes=0;page.on('request',request=>{if(request.method()!=='GET'&&/conversations|tasks/.test(request.url()))writes++;});
+    await drag(long,'completed');await page.getByText('AI 做完、你验收通过后才算完成。',{exact:true}).waitFor();
+    assert.equal(writes,0);assert.equal(await inColumn(long,'pending').count(),1);
+    // 拿起、对准：提示和卡片底部的文字。
+    const box=await card(long).boundingBox(),to=await column('running').boundingBox();
+    await page.mouse.move(box.x+30,box.y+40);await page.mouse.down();await page.mouse.move(box.x+44,box.y+44,{steps:4});
+    await column('running').locator('.drop-hint').getByText('放过来开始',{exact:true}).waitFor();
+    assert.equal(await board.locator('.is-open').count(),1);assert.equal(await board.locator('.is-closed').count(),3);
+    await page.mouse.move(to.x+90,to.y+150,{steps:10});await page.mouse.move(to.x+92,to.y+150);
+    await page.locator('.drag-card.is-aimed .drag-card__label').getByText('松开就开始',{exact:true}).waitFor();await settleAnimations(page);
+    await page.screenshot({path:output+'/1440-task-drag-aimed.png'});
+    await page.mouse.up();await inColumn(long,'running').waitFor();await status(long,'running');
+    assert.equal(await page.getByRole('complementary',{name:'任务详情',exact:true}).isVisible(),false,'Dragging does not open the detail');
+    await drag(long,'review');await page.getByText('AI 做完后会自动移到「待验收」。',{exact:true}).waitFor();
+    await drag(long,'attention');await status(long,'stopped');await inColumn(long,'attention').getByText('已停止',{exact:true}).waitFor();
+    // 停下再继续：同一个任务、同一个会话，只多一句话和一次运行。
+    await drag(long,'running');await inColumn(long,'running').waitFor();
+    await until(async()=>(await get(`api/tasks/${long.id}/runs`)).length===2,'Resuming starts a second run');
+    const said=(await get(`api/conversations/${long.conversation_id}/messages`)).filter(row=>row.role==='user');
+    assert.deepEqual(said.map(row=>[row.content,row.task_id]),[[long.objective,long.id],['请从停下的地方继续。',long.id]]);
+    // 做完的拖到「已完成」就是验收通过。
+    await drag(short,'running');await status(short,'review');await inColumn(short,'review').waitFor();
+    await drag(short,'completed');await status(short,'completed');await inColumn(short,'completed').waitFor();
+    assert.ok((await get(`api/tasks/${short.id}/runs`)).at(-1).accepted_at);
+    await drag(short,'running');await page.getByText('已经验收通过。要接着做，打开任务点「延伸任务」。',{exact:true}).waitFor();
+    assert.equal((await get('api/tasks')).length,total,'Dragging never creates another task');
   });
   await run('h05-acceptance-busy-task-selection-and-actor',1440,async({page,context,get,nav,origin})=>{
     const created=await context.request.post(origin+'api/conversation-submissions',{data:{title:'H05 busy acceptance task',mode:'work',content:'H05 busy acceptance result',submission_key:crypto.randomUUID()}});assert.equal(created.status(),201);const receipt=await created.json();
@@ -927,9 +966,12 @@ try{
     await page.getByRole('dialog',{name:'系统设置',exact:true}).waitFor();const settings=page.locator('dialog.settings-dialog');await settings.getByRole('button',{name:'常规设置',exact:true}).click();
     for(const name of ['AI 配置','功能模块','个性化'])assert.equal(await settings.getByRole('button',{name,exact:true}).count(),0);
     await settings.getByText('还没有记忆',{exact:true}).waitFor();await settings.getByText('正在用系统默认的指令',{exact:true}).waitFor();
-    const memory=settings.getByRole('switch',{name:'启用个人记忆',exact:true});await memory.waitFor();assert.equal(await memory.getAttribute('aria-checked'),'true');
-    await memory.click();await page.waitForFunction(async()=>!(await(await fetch('/api/personalization')).json()).memory_enabled);await memory.click();await page.waitForFunction(async()=>(await(await fetch('/api/personalization')).json()).memory_enabled);
-    await settings.getByRole('button',{name:'查看全部',exact:true}).click();const memories=page.getByRole('dialog',{name:'个人记忆',exact:true});await memories.getByText('暂无个人记忆',{exact:true}).waitFor();assert.ok(await memories.getByRole('button',{name:'清除全部记忆',exact:true}).isDisabled());await memories.getByRole('button',{name:'返回',exact:true}).click();
+    await settings.getByRole('button',{name:'管理个人记忆',exact:true}).click();const memories=page.getByRole('dialog',{name:'个人记忆',exact:true});
+    for(const [name,key] of [['从对话里记住','memory_enabled'],['回答时参考记忆','memory_use'],['参考以前的对话','history_search']]){
+      const one=memories.getByRole('switch',{name,exact:true});await one.waitFor();assert.equal(await one.getAttribute('aria-checked'),'true');
+      for(const on of [false,true]){await one.click();await page.waitForFunction(async([field,want])=>(await(await fetch('/api/personalization')).json())[field]===want,[key,on]);await memories.locator(`[role=switch][aria-label="${name}"][aria-checked="${on}"]:enabled`).waitFor();}
+    }
+    await memories.getByText('暂无个人记忆',{exact:true}).waitFor();for(const name of ['清除全部记忆','导出'])assert.ok(await memories.getByRole('button',{name,exact:true}).isDisabled());await memories.getByRole('button',{name:'返回',exact:true}).click();
     await settings.getByRole('button',{name:'编辑个人指令',exact:true}).click();const personal=page.getByRole('dialog',{name:'个人指令',exact:true});await personal.getByRole('button',{name:'编辑个人指令',exact:true}).click();
     const draft='# H07 saved rule\n\n- 使用简体中文。';await personal.getByLabel('个人指令内容',{exact:true}).fill(draft);await personal.getByRole('button',{name:'关闭个人指令',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await personal.getByLabel('个人指令内容',{exact:true}).inputValue(),draft);
     await personal.getByRole('button',{name:'保存',exact:true}).click();await personal.getByRole('heading',{name:'H07 saved rule',exact:true}).waitFor();assert.equal((await get('api/personalization')).instructions,draft);await personal.getByRole('button',{name:'返回',exact:true}).click();await settings.locator('.personalization-preview').getByText('使用简体中文。',{exact:true}).waitFor();await settings.getByRole('button',{name:'关闭设置',exact:true}).click();
@@ -970,16 +1012,16 @@ try{
       await settings.getByRole('tablist',{name:'AI 配置分类'}).waitFor();
       await settings.getByText('正在读取 AI 配置…',{exact:true}).waitFor();
     } finally {release();}
-    await settings.getByText('默认模型',{exact:true}).waitFor();
+    await settings.getByRole('heading',{name:'推理强度',exact:true}).waitFor();
     await settings.getByRole('button',{name:'常规设置',exact:true}).click();
     await ai.click();
-    await settings.getByText('默认模型',{exact:true}).waitFor();
+    await settings.getByRole('heading',{name:'推理强度',exact:true}).waitFor();
     assert.equal(reads,1);
     await settings.getByRole('tab',{name:'预算与用量',exact:true}).click();
-    const company=settings.getByLabel('预算上限（元）',{exact:true});await company.fill('123.123456789012');const old=await get('api/admin/ai-config');assert.equal((await context.request.put(origin+'api/admin/ai-config/budget',{data:{revision:old.budget.revision,value:old.budget.value}})).status(),200);
+    const openBudget=()=>settings.getByRole('button',{name:/^公司/}).click();await openBudget();const company=settings.getByLabel('公司每月预算（元）',{exact:true});await company.fill('123.123456789012');const old=await get('api/admin/ai-config');assert.equal((await context.request.put(origin+'api/admin/ai-config/budget',{data:{revision:old.budget.revision,value:old.budget.value}})).status(),200);
     const save=settings.getByRole('button',{name:'保存',exact:true});await save.click();await settings.getByRole('button',{name:'读取最新版本',exact:true}).waitFor();assert.equal(await company.inputValue(),'123.123456789012');await settings.getByRole('button',{name:'读取最新版本',exact:true}).click();assert.equal(await company.inputValue(),'123.123456789012');await save.click();await page.getByText('配置已保存。',{exact:true}).waitFor();assert.equal((await get('api/admin/ai-config')).budget.value.company_monthly_cny,'123.123456789012');
-    await company.fill('124');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await company.inputValue(),'124');await company.fill('123.123456789012');await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await settings.getByRole('heading',{name:'当前运行',exact:true}).waitFor();assert.equal(await save.count(),0);await settings.getByRole('button',{name:'刷新状态'}).click();
-    await page.setViewportSize({width:390,height:844});assert.equal(await settings.locator('.ai-config__footer').count(),0);assert.ok(await settings.locator('#ai-config-panel').evaluate(node=>node.scrollWidth<=node.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const back=settings.getByRole('button',{name:'返回预算与用量',exact:true});await company.fill('124');await back.click();await page.getByRole('button',{name:'继续编辑',exact:true}).click();assert.equal(await company.inputValue(),'124');await company.fill('123.123456789012');await back.click();await settings.getByRole('tab',{name:'运行监控',exact:true}).click();await settings.getByRole('heading',{name:'谁在用',exact:true}).waitFor();assert.equal(await save.count(),0);await settings.getByRole('button',{name:'刷新状态'}).click();
+    await page.setViewportSize({width:390,height:844});assert.equal(await settings.locator('.ai-save').count(),0);assert.ok(await settings.locator('#ai-config-panel').evaluate(node=>node.scrollWidth<=node.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   },'test-admin');
   console.log(JSON.stringify(evidence));
 }finally{await browser?.close();await server.close();}

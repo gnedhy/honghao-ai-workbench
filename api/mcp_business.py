@@ -743,6 +743,31 @@ def _roster(query, directory):
         'basis': wecom_directory.BASIS, **({} if people else {'note': '当前通讯录里没有符合条件的人，可能已离职，或姓名写法不同。'}), 'directory_synced_at': directory.synced_at, 'data': data}}, ensure_ascii=False), version
 
 
+async def performance(queries):
+    """按给定参数连查几次期间业绩，供回复里的看板用；顺序与参数一致，少一份都算没查成。"""
+    config = mcp_connections.configured_servers().get('honghao-crm')
+    if not config:
+        raise McpReadError('此 MCP 服务尚未配置。')
+    found = []
+    try:
+        # 每个连接有时限，分批查；一批一起发
+        for pos in range(0, len(queries), 6):
+            async with mcp_connections.service_session(config) as session:
+                await session.initialize()
+                tools = {t.name.removeprefix('crm_'): t async for t in mcp_connections.list_tools(session) if t.name == 'crm_query_performance'}
+                reader = Reader(session, tools)
+                rows = await asyncio.gather(*(reader.call('query_performance', query) for query in queries[pos:pos + 6]), return_exceptions=True)
+            for row in rows:
+                if isinstance(row, BaseException):
+                    raise row
+                if not isinstance(row, dict):
+                    raise McpReadError('上游响应异常，本次读取未完成。')
+            found += rows
+    except Exception as exc:
+        raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。')) from None
+    return found
+
+
 async def read(query, directory=None, introduce=False):
     """introduce：本轮第一次查这个来源时，把服务自带的使用说明一起带回；每次都现读，不保存副本。"""
     query.validate_read()

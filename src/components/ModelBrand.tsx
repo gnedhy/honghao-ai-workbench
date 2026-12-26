@@ -1,5 +1,5 @@
 // 模型品牌：输入框按钮只写品牌名，设置页写官方完整版本名；DeepSeek 单色图标取自 @lobehub/icons（MIT）
-// 版本名按 DeepSeek API 文档的「模型版本」核对（2026-12-16：deepseek-flash → V4.1-Flash-1214），官方更新后同步这里
+// 版本名按 DeepSeek API 文档的「模型版本」核对（2026-12-26：deepseek-flash → V4.1-Flash-1214），官方更新后同步这里
 const VERSIONS:Record<string,string>={'deepseek-flash':'DeepSeek-V4.1-Flash-1214','deepseek-v4-pro':'DeepSeek-V4-Pro-0813'};
 export const modelVersion=(id:string)=>VERSIONS[id]??id;
 export const brandOf=(name:string)=>name.split(/[\s-]+/)[0]||name;

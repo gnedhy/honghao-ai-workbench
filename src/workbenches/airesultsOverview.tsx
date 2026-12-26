@@ -1,5 +1,6 @@
 // 由设计预览 previews/ai-results/main.tsx 迁入；数据来自 airesultsData 的 useAir()。
 import {Fragment,useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {lessMotion} from '../motion';
 import {Pause,Play,Presentation,ClipboardCheck,Megaphone,ArrowRight,CalendarDays,ChevronLeft,Clock,ChevronRight,ClipboardList,MessageSquareReply,FileText,FileUp,Inbox,Library,PenLine,Settings,Trophy,Upload,Users,ChevronDown} from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
@@ -367,7 +368,7 @@ export function ShareCarousel({items,shareDone,onOpen,meta}:{items:Case[];shareD
  const [box,bw]=useWidth(720);
  const per=bw<520?1:bw<760?2:bw<1000?3:5, pages=Math.max(1,Math.ceil(items.length/per));
  const [page,setPage]=useState(0);
- const reduce=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const reduce=lessMotion();
  const prev=useRetiring(page);
  useEffect(()=>{if(page>=pages)setPage(0);},[page,pages]);
  // 不自动翻页：上面的获奖名单已在自动轮播，两处同时动会抢注意力；这里只手动翻页
@@ -387,7 +388,7 @@ export const AWARD_PAGE=5, AWARD_DWELL=5000;
 export function AwardStage({items,reviewer,onOpen}:{items:Case[];reviewer:boolean;onOpen:(c:Case)=>void}){
  const [at,setI]=useState(0);
  const [paused,setPaused]=useState(false);
- const reduce=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const reduce=lessMotion();
  const [held,setHeld]=useState(reduce);
  const [honorRef,onScreen]=useInView<HTMLDivElement>();
  // 名单变短（换期次、数据刷新）时回到范围内

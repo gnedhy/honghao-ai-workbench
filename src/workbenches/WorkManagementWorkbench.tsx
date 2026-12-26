@@ -2,17 +2,18 @@ import {createPortal} from 'react-dom';
 import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent} from 'react';
 import {CalendarClock, CalendarDays, Columns3, Plus, ChevronLeft, ChevronRight, X, ListFilter, UserRound, Tag, Clock, CircleDot, GripVertical, ChevronUp, ChevronDown, Check, CircleCheck, Inbox, SearchX, CalendarOff, Undo2, Play, RotateCcw, Pause, ClipboardCheck, type LucideIcon} from 'lucide-react';
 import {Drawer} from '../components/Drawer';
-import {DragCardLabel,DragSlot,DropHint,dropColumnClass,useDragCard} from '../components/BoardDrag';
+import {type DropTone,DragCardLabel,DragSlot,DropHint,dropColumnClass,glide,useDragCard} from '../components/BoardDrag';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {SearchField} from '../components/SearchField';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {EmptyState, FormFooter, PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
 import {DiscardChangesDialog, useFadingScrollbars, useUnsavedChanges} from '../components/Interaction';
 import {HeaderCreate} from '../components/TopBar';
+import {createClientId} from '../clientId';
 import {dismissToast, toast} from '../components/Toaster';
-import {fetchWorkManagementState, saveWorkManagementState, type WorkManagementState, type WorkPerson} from '../api';
+import {fetchWorkManagementState, saveWorkManagementState, type WorkManagementState, type WorkNotices, type WorkPerson} from '../api';
 import type {CurrentUser,WorkManagementPage} from '../types';
-import {arrival,fromApi,mayDrag,mayEdit,mayMove,OwnerAvatar,ownedByMe,priorities,priorityIndex,projectFromApi,reviewNote,StageMark,stages,type Stage,type Work} from './workManagementShared';
+import {arrival,fromApi,mayDrag,mayEdit,mayMove,OwnerAvatar,ownedByMe,priorities,priorityIndex,projectFromApi,reviewAsk,reviewNote,StageMark,stages,type Stage,type Work} from './workManagementShared';
 import {addDays,beijingDay,mondayOf,shortDate,type Project} from './workManagementProgress';
 import {PersonMenu} from './WorkManagementPeople';
 import './workbenchNav.css';
@@ -22,6 +23,7 @@ import './workManagementTrend.css';
 import './workManagementOverview.css';
 import './workManagementProjects.css';
 import './workManagementWeekly.css';
+import './workManagementEmpty.css';
 
 function stageClass(s:Stage) {return ({'待执行':'wm-neutral','处理中':'wm-neutral','待跟进':'wm-warning','待验收':'wm-warning','已完成':'wm-success'})[s];}
 type Insertion = {anchorId:string|null; placement:'before'|'after'};
@@ -61,17 +63,18 @@ function reorderAt(column:HTMLElement,dragId:string,cardTop:number):Insertion {
  const next=others.find(({slot})=>cardTop<origin+slot.offsetTop-(own.offsetTop<slot.offsetTop?space:0)+slot.offsetHeight/2);
  return next?{anchorId:next.id,placement:'before'}:{anchorId:others.at(-1)!.id,placement:'after'};
 }
-type DropAction={hint:string;release:string;icon:LucideIcon};
-// hint 写在能放的列里，release 写在手里卡片的顶部。
-function dropAction(from:Stage,to:Stage):DropAction {
- if(to==='待执行')return {hint:'放回待执行',release:'松开放回',icon:Undo2};
- if(to==='待跟进')return {hint:'放过来跟进',release:'松开标为待跟进',icon:Pause};
- if(to==='待验收')return {hint:'放过来提交',release:'松开提交验收',icon:ClipboardCheck};
- if(to==='已完成')return from==='待验收'?{hint:'放过来通过',release:'松开验收通过',icon:CircleCheck}:{hint:'放过来完成',release:'松开标为完成',icon:CircleCheck};
- if(from==='待跟进')return {hint:'放回来继续',release:'松开继续处理',icon:Play};
- if(from==='待验收')return {hint:'放回来撤销',release:'松开撤销',icon:Undo2};
- if(from==='已完成')return {hint:'放回来重做',release:'松开重新打开',icon:RotateCcw};
- return {hint:'放过来开始',release:'松开就开始',icon:Play};
+type DropAction={hint:string;release:string;icon:LucideIcon;tone:DropTone};
+// hint 是拿起后写在能放的列里的，release 是对准后写在手里卡片底部的。
+function dropAction(work:Work,to:Stage):DropAction {
+ const from=work.stage;
+ if(from==='待验收'&&to!=='已完成')return work.canReview===false?{hint:'放过来撤回',release:'松开撤回验收',icon:Undo2,tone:'idle'}:{hint:'放过来退回',release:'松开退回',icon:Undo2,tone:'idle'};
+ if(to==='待执行')return {hint:'放回待执行',release:'松开放回',icon:Undo2,tone:'idle'};
+ if(to==='待跟进')return {hint:'放过来跟进',release:'松开标为待跟进',icon:Pause,tone:'attention'};
+ if(to==='待验收')return {hint:'放过来提交',release:'松开提交验收',icon:ClipboardCheck,tone:'review'};
+ if(to==='已完成')return from==='待验收'?{hint:'放过来通过',release:'松开验收通过',icon:CircleCheck,tone:'done'}:{hint:'放过来完成',release:'松开标为完成',icon:CircleCheck,tone:'done'};
+ if(from==='待跟进')return {hint:'放回来继续',release:'松开继续处理',icon:Play,tone:'active'};
+ if(from==='已完成')return {hint:'放回来重做',release:'松开重新打开',icon:RotateCcw,tone:'active'};
+ return {hint:'放过来开始',release:'松开就开始',icon:Play,tone:'active'};
 }
 const viewKey='honghao-team-work-view';
 type View='看板'|'日历';
@@ -131,7 +134,7 @@ function AutoNote({value,onChange}:{value:string;onChange:(v:string)=>void}) {
 }
 const key = 'ai-work-management-preview-v1';
 function day(d:Date) { return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
-function blank(due=''):Work {return {id:crypto.randomUUID(),title:'',stage:'待执行',owner:'',due,priority:'重要不紧急',tags:'',note:'',subs:[]};}
+function blank(due=''):Work {return {id:createClientId(),title:'',stage:'待执行',owner:'',due,priority:'重要不紧急',tags:'',note:'',subs:[]};}
 function sampleWorks():Work[] {
  const items: [string,string,string,string][] = [
   ['仓库盘点流程现场调研','2026-12-21','高','到示例仓库旁听盘点流程，记录现有表单和交接节点；当天整理调研纪要，列出可自动化的环节。'],
@@ -160,6 +163,7 @@ type Props={currentName?:string; embedded?:boolean; currentUser?:CurrentUser; ac
 const Overview=lazy(()=>import('./WorkManagementOverview').then(module=>({default:module.WorkManagementOverview})));
 const Projects=lazy(()=>import('./WorkManagementProjects').then(module=>({default:module.WorkManagementProjects})));
 const Weekly=lazy(()=>import('./WorkManagementWeekly').then(module=>({default:module.WorkManagementWeekly})));
+const Notices=lazy(()=>import('./WorkManagementNotices').then(module=>({default:module.WorkManagementNotices})));
 const Home=lazy(()=>import('./WorkManagementHome').then(module=>({default:module.WorkManagementHome})));
 // 四页共用这个入口。任务的读取、详情和保存只有一份，各页只换中间的内容。
 export function WorkManagementWorkbench({view='full',page='arrange',onEnter,...props}:Props) {
@@ -172,6 +176,10 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  const [projects,setProjects]=useState<Project[]>([]);
  const [projectFocus,setProjectFocus]=useState<string>();
  const [people,setPeople]=useState<WorkPerson[]>([]);
+ const [notices,setNotices]=useState<WorkNotices>({submitted:false,withdrawn:false,result:false,assigned:false});
+ // 提交验收、撤回前先问一次；确认后才真正保存。
+ const [asking,setAsking]=useState<{work:Work;to:Stage;go:()=>void}|null>(null);
+ const told=useRef<WorkManagementState['notice']>(null);
  const [remoteError,setRemoteError]=useState('');
  const [loaded,setLoaded]=useState(!remote);
  const [view,setViewState]=useState<View>(savedView);
@@ -195,11 +203,11 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  const [dragId,setDragId]=useState<string|null>(null);
  const [boardDrop,setBoardDrop]=useState<BoardDrop|null>(null);
  const [dragHeight,setDragHeight]=useState(0);
- const [heldCard,setHeldCard]=useState<HTMLElement|null>(null);
  const dragging=useRef<{id:string;offsetY:number}|null>(null);
  const dragFrame=useRef(0);
  const justDragged=useRef(false);
- const {start:startCard,stop:stopCard}=useDragCard();
+ const [heldCard,setHeldCard]=useState<HTMLElement|null>(null);
+ const {start:startCard,stop:stopCard,land:landCard,landing}=useDragCard();
  const [saving,setSaving]=useState(false);
  const [dropDate,setDropDate]=useState<string|null>(null);
  const [newSub,setNewSub]=useState('');
@@ -220,7 +228,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  const movable=!saving;
  const rowsRef=useRef(rows);
  useLayoutEffect(()=>{rowsRef.current=rows;},[rows]);
- const applyState=useCallback((state:WorkManagementState)=>{setRows(state.tasks.map(fromApi));setProjects(state.projects.map(projectFromApi));setPeople(state.people);},[]);
+ const applyState=useCallback((state:WorkManagementState)=>{setRows(state.tasks.map(fromApi));setProjects(state.projects.map(projectFromApi));setPeople(state.people);setNotices(state.notices);},[]);
  const reload=useCallback(()=>{
   if(!remote)return;
   setRemoteError('');
@@ -248,7 +256,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   return saveWorkManagementState(next.map(toApi),known).then(state=>{
    revision.current++;
    if(undoToast.current!==null){dismissToast(undoToast.current);undoToast.current=null;}
-   applyState(state);setRemoteError('');setError('');
+   applyState(state);told.current=state.notice;setRemoteError('');setError('');
    return true;
   }).catch(async (error:{status?:number;message:string})=>{
    if(error.status===409) {
@@ -260,6 +268,11 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
    }
    return false;
   });
+ }
+ /** 保存后的提示，带上企业微信发给了谁、没送达谁。 */
+ function announce(message:string,options:Parameters<typeof toast>[1]={}) {
+  const {sent=[],failed=[]}=told.current??{};told.current=null;
+  return toast(message+(sent.length?'已用企业微信通知'+sent.join('、')+'。':'')+(failed.length?'企业微信没有送达'+failed.join('、')+'，请自己说一声。':''),failed.length?{...options,tone:'info'}:options);
  }
  async function commitChange(next:Work[],message:string,id:string) {
   if(saving)return false;
@@ -273,8 +286,8 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   const savedRevision=revision.current;
   setLandedId(id);window.clearTimeout(flashTimer.current);flashTimer.current=window.setTimeout(()=>setLandedId(null),600);
   // 撤销后的状态自己没权限改回去的，不给撤销。
-  const undoable=next.every(row=>{const old=previous.find(item=>item.id===row.id);return !old||mayMove({...old,stage:row.stage},old.stage);});
-  undoToast.current=toast(message,!undoable?{}:{action:{label:'撤销',onClick:async()=>{
+  const undoable=next.every(row=>{const old=previous.find(item=>item.id===row.id);return !old||!reviewAsk(old,row.stage,notices)&&mayMove({...old,stage:row.stage},old.stage);});
+  undoToast.current=announce(message,!undoable?{}:{action:{label:'撤销',onClick:async()=>{
    if(revision.current!==savedRevision)return;
    if(await persist(previous)){setLandedId(null);toast('已撤销操作。');}
   }}});
@@ -292,7 +305,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   const slot=field==='title'?'title':field==='start'||field==='due'?'dates':field==='subs'?'subs':field==='editReason'?'reason':null;
   if(slot)setFieldErrors(errors=>errors[slot]?{...errors,[slot]:undefined}:errors);
  }
- async function save(close:()=>void) {
+ async function save(close:()=>void,asked=false) {
   if(!edit)return;
   const errors={
    title:edit.title.trim()?undefined:'请填写任务名称。',
@@ -302,8 +315,9 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   };
   setFieldErrors(errors);
   if(errors.title||errors.dates||errors.subs||errors.reason){setError('');if(errors.reason)requestAnimationFrame(()=>document.querySelector<HTMLElement>('.wm-form [aria-label="修改原因"]')?.focus());return;}
+  if(!asked&&remote&&stageBase&&reviewAsk(stageBase,edit.stage,notices)){setAsking({work:{...stageBase,title:edit.title.trim()},to:edit.stage,go:()=>void save(close,true)});return;}
   const item={...edit,title:edit.title.trim(),tags:[...new Set([...tagsOf(edit),newTag.trim()].filter(Boolean))].join('、'),subs:newSub.trim()?[...edit.subs,{title:newSub.trim(),done:false,due:''}]:edit.subs};
-  if(await persist([...rows.filter(r=>r.id!==item.id),item])){allowClose.current=true;toast('任务已保存。');close();}
+  if(await persist([...rows.filter(r=>r.id!==item.id),item])){allowClose.current=true;announce('任务已保存。');close();}
  }
  /** 打开日历并翻到某天所在的周；不改用户记住的看板或日历。 */
  const showCalendar=useCallback((date:string)=>{setViewState('日历');setMonth(new Date(Number(date.slice(0,4)),Number(date.slice(5,7))-1,1));setCalendarFocus(date);},[]);
@@ -311,7 +325,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  useEffect(()=>{
   if(!loaded||!arrival.taskId)return;
   const task=rows.find(row=>row.id===arrival.taskId);arrival.taskId=undefined;
-  if(task)open(task);
+  if(task)open(task);else toast('这件任务已经删除，或者不在你能看到的范围里。',{tone:'info'});
  });
  useEffect(()=>{
   if(!calendarFocus||page!=='arrange'||!loaded)return;
@@ -332,9 +346,9 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  function boardCard(work:Work) {
   const tags=tagsOf(work),done=work.subs.filter(sub=>sub.done).length;
   const waiting=work.stage==='待跟进'&&work.followUp,urgent=priorityIndex(work.priority)===0&&work.stage!=='已完成';
-  const reviewable=movable&&work.canReview!==false&&work.stage==='待验收',draggable=movable&&(mayDrag(work)||work.canReview===true);
-  return <article data-work-id={work.id} role="button" tabIndex={0} aria-label={work.title} className={'wm-card'+(landedId===work.id?' is-landed':'')+(reviewable?' has-review':'')} draggable={draggable}
-   onDragStart={event=>startDrag(event,work)} onDragEnd={finishDrag} onClick={()=>open(work)}
+  const reviewable=movable&&work.canReview!==false&&work.stage==='待验收',withdrawable=movable&&work.canWithdraw===true&&!work.canReview,draggable=movable&&(mayDrag(work)||work.canReview===true);
+  return <article data-work-id={work.id} role="button" tabIndex={0} aria-label={work.title} className={'wm-card'+(landedId===work.id?' is-landed':'')+(reviewable||withdrawable?' has-review':'')} draggable={draggable}
+   onDragStart={event=>startDrag(event,work)} onDragEnd={endBoardDrag} onClick={()=>open(work)}
    onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();open(work);}}}>
    {(tags.length>0||waiting||urgent)&&<span className="wm-card-top">
     {tags.length>0&&<span className="wm-card-tags"><span className="ui-meta-tag" title={tags.join('、')}><span>{tags[0]}</span></span>{tags.length>1&&<small title={tags.join('、')}>+{tags.length-1}</small>}</span>}
@@ -345,7 +359,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
    <span className="wm-card-bottom">
     <span className={'wm-due'+(isOverdue(work)?' is-overdue':work.due?'':' is-unset')}>{isOverdue(work)?<CalendarClock size={14} strokeWidth={1.75} aria-hidden="true"/>:<CalendarDays size={14} strokeWidth={1.75} aria-hidden="true"/>}{work.due?work.due.slice(5).replace('-','/'):'未定日期'}</span>
     {!ownedByMe(work,currentName,currentUser)&&<OwnerAvatar work={work} currentName={currentName} currentUser={currentUser}/>}
-    {reviewable&&<span className="wm-review">{([['退回','处理中'],['通过','已完成']] as const).map(([label,stage])=><button key={label} type="button" className="secondary-button" aria-label={label+'：'+work.title} onClick={event=>{event.stopPropagation();void moveToStage(work.id,stage);}}>{label}</button>)}</span>}
+    {(reviewable||withdrawable)&&<span className="wm-review">{(withdrawable?[['撤回','处理中']] as const:[['退回','处理中'],['通过','已完成']] as const).map(([label,stage])=><button key={label} type="button" className="secondary-button" aria-label={label+'：'+work.title} onClick={event=>{event.stopPropagation();askToStage(work,stage);}}>{label}</button>)}</span>}
    </span>
    {work.subs.length>0&&<span className="wm-progress"><span><i style={{width:done/work.subs.length*100+'%'}}/></span><small>{done}/{work.subs.length}</small></span>}
   </article>;
@@ -389,6 +403,9 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   const first=rows.filter(row=>row.stage===stage&&row.id!==id).sort(compareBoardWork)[0];
   return move(id,{stage,anchorId:first?.id??null,placement:'before'});
  }
+ function askToStage(work:Work,stage:Stage) {
+  if(remote&&reviewAsk(work,stage,notices))setAsking({work,to:stage,go:()=>void moveToStage(work.id,stage)});else void moveToStage(work.id,stage);
+ }
  async function unscheduleAt(id:string,target:Insertion) {
   const item=rows.find(row=>row.id===id);
   if(!item)return;
@@ -430,20 +447,29 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   window.setTimeout(()=>{justDragged.current=false;},0);
   setDragId(null);setHeldCard(null);setBoardDrop(null);setDropDate(null);setUnscheduledTarget(null);setCalendarPreview(null);
  },[stopCard]);
- // 拖动途中列表刷新或卡片消失时，原卡片可能收不到结束事件，这里统一清掉。
- useEffect(()=>{if(dragging.current)finishDrag();},[rows,finishDrag]);
+ // 拖动途中列表刷新或卡片消失时，原卡片可能收不到结束事件，这里统一清掉；正滑向落点的让它滑完。
+ useEffect(()=>{if(dragging.current&&!landing())finishDrag();},[rows,finishDrag,landing]);
+ // 没放成时，看板卡片滑回原位再收起。
+ function endBoardDrag() {
+  window.setTimeout(()=>{justDragged.current=false;},0);
+  if(!landing())landCard(homeSlot(),finishDrag);
+ }
  useEffect(()=>()=>cancelAnimationFrame(dragFrame.current),[]);
  function boardTarget(stage:Stage,column:HTMLElement,pointerY:number):BoardDrop|null {
   const current=dragging.current,item=current&&rows.find(row=>row.id===current.id);
   if(!current||!item||!mayMove(item,stage))return null;
   return item.stage===stage?{stage,...reorderAt(column,current.id,pointerY-current.offsetY)}:{stage,anchorId:null,placement:'before'};
  }
+ const homeSlot=()=>rootRef.current?.querySelector('.drag-slot.is-active');
  function dropOnBoard(stage:Stage,column:HTMLElement,pointerY:number) {
   const id=dragging.current?.id,target=boardTarget(stage,column,pointerY);
   const item=rows.find(row=>row.id===id),crossed=Boolean(item&&item.stage!==stage);
-  finishDrag();
-  if(item&&!mayMove(item,stage))toast(item.stage==='待验收'||stage==='已完成'||item.ownerLeft?reviewNote(item):'这不是你的任务，打开后填写修改原因才能改。');
-  if(id&&target)void(crossed?moveToStage(id,stage):move(id,target));
+  if(item&&!mayMove(item,stage))toast(item.stage==='待验收'||stage==='已完成'||item.ownerLeft?reviewNote(item):'这不是你的任务，打开后填写修改原因才能改。',{tone:'info'});
+  // 要先确认的，卡片滑回原位等着。
+  landCard(id&&target&&crossed&&!(remote&&item&&reviewAsk(item,stage,notices))?column.querySelector('.drop-hint'):homeSlot(),()=>{
+   finishDrag();
+   if(id&&target){if(crossed)askToStage(item!,stage);else void move(id,target);}
+  });
  }
  function changeMonth(direction:-1|0|1) {
   const next=direction===0?new Date():new Date(month.getFullYear(),month.getMonth()+direction,1);
@@ -494,6 +520,8 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  const contentOf=(work:Work)=>JSON.stringify([work.title,work.note,work.start||'',work.due,work.priority,work.tags,work.projectId??'',work.followUp??'',work.subs]);
  const asksReason=Boolean(edit&&editStored?.needsReason&&(newTag.trim()||newSub.trim()||contentOf(edit)!==contentOf(editStored)||edit.stage!==editStored.stage&&editStored.stage!=='待验收'&&edit.stage!=='已完成'));
  const submitted=editStored&&(editStored.stage==='待验收'||editStored.stage==='已完成');
+ const ask=asking&&reviewAsk(asking.work,asking.to,notices);
+ const askDialog=asking&&ask&&<DiscardChangesDialog intent="primary" title={ask.title} description={<><strong>{asking.work.title}</strong><br/>{ask.text}</>} cancelLabel="取消" confirmLabel={ask.action} onCancel={()=>setAsking(null)} onDiscard={()=>{setAsking(null);asking.go();}}/>;
  const detailDrawer=edit&&<Drawer panel dock={false} backLabel={dayDetails?"返回当天事项":undefined} title="任务详情" beforeClose={()=>allowClose.current||leave.request()} className="wm-drawer" onClose={()=>{setEdit(null);setError("");}}>{close=><form className="wm-form" onSubmit={e=>{e.preventDefault();save(close);}}>
  <section className="wm-detail-head panel-card"><div className="wm-badges"><span className={'ui-status-badge wm-pill '+stageClass(edit.stage)}>{edit.stage}</span>{edit.priority==='高'&&edit.stage!=='已完成'&&<span className="ui-status-badge wm-pill wm-error">高优先</span>}</div>
  <div className="wm-title-field"><span className="wm-field-label" aria-hidden="true">任务名称<em>*</em></span>
@@ -536,16 +564,16 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   {fieldErrors.reason&&<small id="wm-reason-error" className="wm-field-error" role="alert">{fieldErrors.reason}</small>}</section>
  :editStored?.needsReason&&<p className="wm-notice">这不是你的任务。指派和验收可以直接做，改内容要写原因。</p>}
  <FormFooter status={null}>{editStored&&editStored.canDelete!==false&&own&&(editStored.stage!=='待验收'||editStored.canReview!==false)&&<button type="button" className="secondary-button wm-delete" onClick={()=>setConfirmDelete(true)}>删除</button>}<button type="button" className="secondary-button" onClick={close}>取消</button><button className="primary-button" type="submit">保存</button></FormFooter>
- {leave.confirmation}
+ {leave.confirmation}{askDialog}
  {confirmDelete&&<DiscardChangesDialog title="删除这项任务？" description={'「'+(edit.title.trim()||'未命名任务')+'」及其子任务将被删除，删除后无法恢复。'} cancelLabel="取消" confirmLabel="删除" disabled={deleting}
   onCancel={()=>setConfirmDelete(false)} onDiscard={async()=>{setDeleting(true);const done=await persist(rows.filter(r=>r.id!==edit.id));setDeleting(false);setConfirmDelete(false);if(done){allowClose.current=true;toast('任务已删除。');close();}}}/>}
  </form>}</Drawer>;
  return <section ref={rootRef} className={'wm'+(embedded&&page==='arrange'&&view==='看板'?' is-board':'')} aria-label="团队工作">
  {calendarPreview&&previewWork&&createPortal(calendarCard(previewWork),calendarPreview)}
- {actionSlot&&loaded&&(page==='overview'||page==='arrange')&&createPortal(<HeaderCreate label="新建任务" onClick={()=>open(blank())}/>,actionSlot)}
+ {actionSlot&&loaded&&(page==='overview'||page==='arrange')&&createPortal(<div className="wmr-head-end">{page==='arrange'&&currentUser?.is_system_admin&&<Suspense fallback={null}><Notices onSaved={reload}/></Suspense>}<HeaderCreate label="新建任务" onClick={()=>open(blank())}/></div>,actionSlot)}
  {!embedded&&<header className="wm-head"><div><h1>团队工作</h1><p className="wm-notice">预览数据保存在当前浏览器，仅供本机验证。</p></div><HeaderCreate label="新建任务" onClick={()=>open(blank())}/></header>}
  {page==='overview'&&<Suspense fallback={<WorkbenchLoading local title="正在加载概览"/>}><Overview rows={rows} projects={projects} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} onRetry={reload}
-  onOpenTask={open} onCreate={()=>open(blank())} onArrange={()=>onPageChange?.('arrange')} onCalendar={date=>{showCalendar(date);onPageChange?.('arrange');}} onProjects={id=>{setProjectFocus(id);onPageChange?.('projects');}}/></Suspense>}
+  onOpenTask={open} onArrange={()=>onPageChange?.('arrange')} onCalendar={date=>{showCalendar(date);onPageChange?.('arrange');}} onProjects={id=>{setProjectFocus(id);onPageChange?.('projects');}}/></Suspense>}
  {page==='projects'&&<Suspense fallback={<WorkbenchLoading local skeleton="list" title="正在加载项目进度"/>}><Projects rows={rows} projects={projects} people={people} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} focusId={projectFocus} actionSlot={actionSlot} onRetry={reload} onOpenTask={open}
   onState={state=>{revision.current++;applyState(state);}}/></Suspense>}
  {page==='weekly'&&<Suspense fallback={<WorkbenchLoading local skeleton="text" title="正在加载每周总结"/>}><Weekly rows={rows} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} actionSlot={actionSlot} onRetry={reload} onOpenTask={open} onArrange={()=>onPageChange?.('arrange')}/></Suspense>}
@@ -566,11 +594,11 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  </div>
  {remote&&!loaded?(remoteError?<PageState error className="wm-state" onRetry={reload}><p>{remoteError}</p></PageState>:<WorkbenchLoading local title="正在读取团队工作"/>):
   noMatch?<EmptyState icon={SearchX} title="没有符合条件的任务">当前条件下没有任务，调整搜索或筛选后再看。<div className="wm-empty-actions"><button type="button" className="secondary-button" onClick={clearAll}>清除筛选</button></div></EmptyState>:
-  view==='看板'?<div className="wm-board">{stages.map(s=>{
+  view==='看板'?<div className="wm-board" data-drag-board="">{heldCard&&boardDrag&&<DragCardLabel card={heldCard} action={boardDrop&&boardDrop.stage!==boardDrag.stage?dropAction(boardDrag,boardDrop.stage):null}/>}{stages.map(s=>{
    const cards=filtered.filter(r=>r.stage===s);
    const over=boardDrop?.stage===s;
    const receiving=Boolean(boardDrag&&boardDrag.stage!==s&&mayMove(boardDrag,s));
-   const action=boardDrag&&receiving?dropAction(boardDrag.stage,s):null;
+   const action=boardDrag&&receiving?dropAction(boardDrag,s):null;
    let reordering=false;
    // 列内换顺序时只改显示次序，不挪动正在拖的卡片节点。
    let shown=cards.map(r=>r.id);
@@ -579,7 +607,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
     shown.splice(shown.indexOf(boardDrop.anchorId)+Number(boardDrop.placement==='after'),0,boardDrag.id);
     reordering=shown.some((id,index)=>id!==cards[index].id);
    }
-   return <section key={s} data-stage={s} className={'wm-column'+dropColumnClass(receiving?over?'target':'open':null)}
+   return <section key={s} data-stage={s} className={'wm-column'+dropColumnClass(receiving?over?'target':'open':boardDrag&&boardDrag.stage!==s?'closed':null)}
     onDragEnter={e=>{if(dragging.current){e.preventDefault();e.dataTransfer.dropEffect='move';}}}
     onDragOver={e=>{
      const target=boardTarget(s,e.currentTarget,e.clientY);
@@ -587,13 +615,14 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
      if(dragging.current)e.preventDefault();
      if(!target)return;
      e.dataTransfer.dropEffect='move';
-     setBoardDrop(previous=>previous?.stage===target.stage&&previous.anchorId===target.anchorId&&previous.placement===target.placement?previous:target);
+     if(landing()||boardDrop?.stage===target.stage&&boardDrop.anchorId===target.anchorId&&boardDrop.placement===target.placement)return;
+     // 同列换顺序时其他卡片滑开；换列由凹槽撑开。
+     if(target.anchorId)glide(e.currentTarget,()=>setBoardDrop(target));else setBoardDrop(target);
     }}
-    onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setBoardDrop(previous=>previous?.stage===s?null:previous);}}
+    onDragLeave={e=>{if(!landing()&&!e.currentTarget.contains(e.relatedTarget as Node))setBoardDrop(previous=>previous?.stage===s?null:previous);}}
     onDrop={e=>{e.preventDefault();dropOnBoard(s,e.currentTarget,e.clientY);}}>
     <header><span className="wm-column-title"><StageMark stage={s}/><strong>{s}</strong></span><span className="wm-column-count">{cards.length}</span></header>
-    {action&&<DropHint icon={action.icon} label={action.hint} active={over} height={dragHeight}/>}
-    {action&&over&&heldCard&&<DragCardLabel card={heldCard} icon={action.icon} label={action.release}/>}
+    {action&&<DropHint icon={action.icon} hint={action.hint} active={over} height={dragHeight}/>}
     {cards.length===0&&!receiving&&<EmptyState compact icon={Inbox} className="wm-column-empty" title={'暂无'+s+'任务'}/>}
     {cards.length>0&&<div className="wm-column-list fading-scrollbar" role="region" aria-label={s+'任务列表'} tabIndex={0}>
      {cards.map(r=><DragSlot key={r.id} active={dragId===r.id} target={reordering} style={{order:shown.indexOf(r.id)}}>{boardCard(r)}</DragSlot>)}
@@ -650,6 +679,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   </div>
   {detailDrawer}
  </Drawer>:detailDrawer}
+ {!edit&&askDialog}
 
  </section>;
 }

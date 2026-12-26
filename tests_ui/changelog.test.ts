@@ -51,7 +51,7 @@ test('changelog resolves distinct PR authors in one request', () => {
   assert.ok(author(207) && author(206));
   assert.notEqual(author(207), author(206));
   assert.deepEqual(authorIds([{...day,groups:[]}, {...day,groups:[
-    {title:'one',items:[],by:'a'}, {title:'two',items:[],by:'b'},
+    {title:'one',items:[],by:'a'}, {title:'two',items:[],by:'b',dev:'c'},
     {title:'three',items:[],by:'a'}, {title:'unknown',items:[]},
-  ]}]), ['a','b']);
+  ]}]), ['a','b','c']);
 });

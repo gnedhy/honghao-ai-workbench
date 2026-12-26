@@ -119,7 +119,6 @@ try{
    await page.getByRole('menuitem',{name:/系统设置/}).click();
    await page.getByRole('button',{name:'用户管理',exact:true}).click();
    await page.getByRole('button').filter({hasText:'W8 合成查看者'}).click();
-   await page.locator('.scope-access-editor').getByRole('button',{name:'工作台',exact:true}).click();
    const access=page.locator('.permission-toggle-row').filter({has:page.getByRole('switch',{name:'AI成果共享使用权',exact:true})});
    const level=access.locator('summary[aria-label="业务权限"]');
    await level.click();
@@ -137,7 +136,7 @@ try{
    await page.getByRole('button',{name:'启用账号',exact:true}).click();
    await page.getByText('账号已启用',{exact:true}).waitFor();
    assert.equal(await level.innerText(),'评审');
-   await page.getByText('授权有未保存修改',{exact:true}).waitFor();
+   await page.locator('.admin-save-bar').getByText(/项权限未保存$/).waitFor();
    await page.keyboard.press('Escape');
    await cancel(page);
    assert.equal(await level.innerText(),'评审');
@@ -213,7 +212,6 @@ try{
    await page.getByRole('menuitem',{name:/系统设置/}).click();
    await page.getByRole('button',{name:'用户管理',exact:true}).click();
    await page.getByRole('button').filter({hasText:'W8 合成查看者'}).click();
-   await page.locator('.scope-access-editor').getByRole('button',{name:'工作台',exact:true}).click();
    const access=page.locator('.permission-toggle-row').filter({has:page.getByRole('switch',{name:'AI成果共享使用权',exact:true})});
    await access.locator('summary[aria-label="业务权限"]').click();
    await access.getByRole('button',{name:'评审',exact:true}).click();

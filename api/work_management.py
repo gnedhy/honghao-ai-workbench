@@ -18,7 +18,9 @@ from pydantic import BaseModel, Field
 
 from api.authorization import AuthorizationStore
 from api.postgres import transaction
+from api.wecom import WeComClient
 from api.work_management_access import CLOSED, EXECUTIVE, MIDDLE, SCOPE, Access, Person
+from api.work_management_notices import KINDS, cards, deliver, enabled_kinds
 
 # 与任务面板（src/tasks/taskBoardGroups.ts）同名同序。
 STAGES = ("待执行", "处理中", "待跟进", "待验收", "已完成")
@@ -115,16 +117,43 @@ class DutyBody(BaseModel):
     members: list[str] = Field(default_factory=list, max_length=500)
 
 
+class NoticesBody(BaseModel):
+    """企业微信通知的开关，只带要改的。"""
+
+    submitted: bool | None = None
+    withdrawn: bool | None = None
+    result: bool | None = None
+    assigned: bool | None = None
+
+
 class WorkManagementStore:
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, wecom: WeComClient | None = None) -> None:
         self.url = url
+        self.wecom = wecom
+
+    # ---- 通知设置 ----
+
+    def notices(self, user: dict[str, Any]) -> dict[str, Any]:
+        self._admin(user, "只有系统管理员能设置团队工作的通知。")
+        with transaction(self.url) as db:
+            return {"available": self.wecom is not None, "enabled": enabled_kinds(db)}
+
+    def set_notices(self, user: dict[str, Any], body: NoticesBody) -> dict[str, Any]:
+        self._admin(user, "只有系统管理员能设置团队工作的通知。")
+        wanted = {kind: getattr(body, kind) for kind in KINDS if getattr(body, kind) is not None}
+        with transaction(self.url, write=True) as db:
+            for kind, enabled in wanted.items():
+                db.execute("INSERT INTO work_management_notices (kind,enabled) VALUES (%s,%s) ON CONFLICT (kind) DO UPDATE SET enabled=excluded.enabled", (kind, enabled))
+            if wanted:
+                AuthorizationStore(self.url).audit("workmanagement.notices_changed", actor_user_id=user["id"], target_type="workbench", target_id=SCOPE, connection=db)
+        return self.notices(user)
 
     # ---- 用户管理里的「管哪里」 ----
 
     @staticmethod
-    def _admin(user: dict[str, Any]) -> None:
+    def _admin(user: dict[str, Any], message: str = "只有系统管理员能设置团队工作的权限。") -> None:
         if not user["is_system_admin"]:
-            raise PermissionError("只有系统管理员能设置团队工作的权限。")
+            raise PermissionError(message)
 
     def duties(self, user: dict[str, Any]) -> dict[str, Any]:
         """每个账号选过的部门和组员、通讯录识别到的部门，和建议的层级。"""
@@ -230,13 +259,16 @@ class WorkManagementStore:
                 **{key: value for key, value in task.items() if key != "created_by"}, "department_id": department, "department": access.name(department),
                 "can_edit": access.can_edit(person, task), "needs_reason": access.needs_reason(person, task), "can_delete": access.can_delete(person, task),
                 "edited": edits.get(task["id"]), "can_assign": access.can_assign(person, task), "can_review": person in reviewers,
-                "reviewers": [item.name for item in reviewers], "owner_left": left and open_, "assigned": last.get(task["id"]),
+                "can_withdraw": access.can_withdraw(person, task),
+                "reviewers": [item.name for item in reviewers], "unreachable": [item.name for item in reviewers if not item.userid], "owner_left": left and open_, "assigned": last.get(task["id"]),
                 # 负责人离职后，提醒离这个部门最近的上一级重新指派。
                 "needs_owner": left and open_ and person in access.in_charge(task) and access.can_assign(person, task),
             })
         people = [{"id": item.id, "name": item.name, "department": access.name(item.department)} for item in access.people.values() if access.may_receive(person, item)]
         projects = self._seen_projects(access, person, self._projects(db), rows)
-        return {"tasks": tasks, "level": person.level, "people": people, "projects": [
+        # 实际会不会发：开关打开，并且配置了企业微信。
+        notices = {kind: enabled and self.wecom is not None for kind, enabled in enabled_kinds(db).items()}
+        return {"tasks": tasks, "level": person.level, "people": people, "notices": notices, "projects": [
             {**{key: value for key, value in project.items() if key != "created_by"}, "can_edit": self._edits_project(access, person, project)} for project in projects]}
 
     def state(self, user: dict[str, Any]) -> dict[str, Any]:
@@ -298,7 +330,7 @@ class WorkManagementStore:
         return "、".join(item.name for item in people)
 
     def _guard(self, access: Access, person: Person, before: dict[str, Any] | None, after: dict[str, Any] | None) -> None:
-        """进入「已完成」、动「待验收」的状态或删掉它，都只有上一级能做。after 为空表示删除；两边都带负责人和部门。"""
+        """进入「已完成」、动「待验收」的状态或删掉它，都只有上一级能做；负责人自己可以把没验收的撤回来。after 为空表示删除；两边都带负责人和部门。"""
         old, new = before and before["stage"], after and after["stage"]
         if old == new or (old != "待验收" and new not in CLOSED):
             return
@@ -308,7 +340,7 @@ class WorkManagementStore:
                 raise PermissionError("负责人已离职或没有账号，重新指派后才能提交验收。")
             return
         reviewers = access.reviewers(task)
-        if person in reviewers:
+        if person in reviewers or before and after and new != "已完成" and access.can_withdraw(person, before):
             return
         if old == "待验收":
             raise PermissionError(f"任务在待验收，只有{self._names(reviewers) or '上一级'}能{'改状态' if after else '删除'}。")
@@ -337,7 +369,7 @@ class WorkManagementStore:
         if not (content or moved or assigned or not ordered):
             return None
         reasoned = access.needs_reason(person, stored)
-        planned = {**item, "owner_user_id": stored["owner_user_id"], "owner_name": stored["owner_name"], "department_id": access.department_of(stored),
+        planned = {**item, "only_order": not (content or moved or assigned), "owner_user_id": stored["owner_user_id"], "owner_name": stored["owner_name"], "department_id": access.department_of(stored),
                    "created_by": stored["created_by"], "assigned": assigned}
         if reasoned:
             if not (content or moved or assigned):
@@ -405,6 +437,7 @@ class WorkManagementStore:
             if conflicts:
                 raise ConflictError(conflicts, self._visible(access, person, rows))
             planned = [(plan, stored.get(item["id"])) for item in incoming if (plan := self._plan(access, person, item, stored.get(item["id"])))]
+            removed = []
             for task_id in known.keys() - set(ids):
                 task = stored.get(task_id)
                 if task is None:
@@ -413,6 +446,7 @@ class WorkManagementStore:
                     raise PermissionError(f"「{task['title']}」不是你的任务，不能删除。" if access.can_see(person, task) else "有一件任务不在你能看到的范围里，请刷新后重试。")
                 self._guard(access, person, task, None)
                 db.execute("DELETE FROM work_management_tasks WHERE id=%s", (task_id,))
+                removed.append(task_id)
             seen = {project["id"] for project in self._seen_projects(access, person, self._projects(db), self._visible(access, person, rows))}
             for plan, old in planned:
                 if plan["project_id"] and plan["project_id"] not in seen and not (old and old["project_id"] == plan["project_id"]):
@@ -421,11 +455,17 @@ class WorkManagementStore:
                 if plan["assigned"]:
                     AuthorizationStore(self.url).audit("workmanagement.assigned", actor_user_id=user["id"], target_type="account",
                                                        target_id=plan["owner_user_id"], connection=db)
+            # 只动了一件任务就记下它的编号，日志里能看到是哪件；一次改了几件或只调了顺序，仍记工作台。
+            changed = [plan["id"] for plan, _ in planned if not plan.get("only_order")] + removed
             AuthorizationStore(self.url).audit(
-                "workmanagement.saved", actor_user_id=user["id"], target_type="workbench",
-                target_id=SCOPE, connection=db,
+                "workmanagement.saved", actor_user_id=user["id"], target_type="task" if len(changed) == 1 else "workbench",
+                target_id=changed[0] if len(changed) == 1 else SCOPE, connection=db,
             )
-            return self._state(db, access, person)
+            enabled = enabled_kinds(db)
+            found = [card for plan, old in planned for card in cards(access, person, old, plan) if enabled[card["kind"]]]
+            result = self._state(db, access, person)
+        # 存好以后再发，企业微信慢或出错都不影响任务。
+        return {**result, "notice": deliver(self.wecom, found) if self.wecom and found else None}
 
     def save_project(self, user: dict[str, Any], body: ProjectBody, project_id: str | None = None) -> dict[str, Any]:
         """新建或修改项目；「结束项目」只记下时间，任务不动。"""
@@ -469,8 +509,8 @@ class WorkManagementStore:
                      (stored[1] or now) if body.ended else None, user["id"], now, project_id),
                 )
             AuthorizationStore(self.url).audit(
-                "workmanagement.project_saved", actor_user_id=user["id"], target_type="workbench",
-                target_id=SCOPE, connection=db,
+                "workmanagement.project_saved", actor_user_id=user["id"], target_type="project",
+                target_id=project_id, connection=db,
             )
             return self._state(db, access, person)
 
@@ -511,6 +551,14 @@ def create_work_management_router(store: WorkManagementStore, settings) -> APIRo
     @router.put("/access/{user_id}")
     def set_duties(request: Request, user_id: str, body: DutyBody):
         return run(store.set_duties, actor(request), user_id, body)
+
+    @router.get("/notices")
+    def notices(request: Request):
+        return run(store.notices, actor(request))
+
+    @router.put("/notices")
+    def set_notices(request: Request, body: NoticesBody):
+        return run(store.set_notices, actor(request), body)
 
     @router.post("/projects", status_code=201)
     def create_project(request: Request, body: ProjectBody):

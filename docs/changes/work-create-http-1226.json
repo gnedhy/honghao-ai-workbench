@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "团队工作在 http 地址下点「新建任务」没反应：任务编号改用项目里 http 也能用的 createClientId 生成。",
+  "modules": ["workmanagement"],
+  "files": ["src/workbenches/WorkManagementWorkbench.tsx"],
+  "consumers": ["src/workbenches/WorkbenchModuleSlot.tsx"],
+  "permissions": "不涉及权限。",
+  "data": "任务编号仍是同样格式的 UUID，已有任务不变。",
+  "lifecycle": "不涉及。",
+  "exits": "没有新增的界面状态。",
+  "compatibility": "https 和 http 地址都能新建。",
+  "recovery": "退回上一版程序即可，没有数据要还原。",
+  "verification": {
+    "api": ["tests/test_work_management_ui.py::test_browser_work_management"],
+    "node": [],
+    "browser": [
+      {"file": "scripts/check-work-management.mjs", "id": "work-management-board-calendar-local-edit", "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"}
+    ]
+  }
+}

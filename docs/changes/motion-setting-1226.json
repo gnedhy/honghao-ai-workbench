@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "常规设置的「外观」标题行右侧新增图标切换器「动效」：标准或减弱，存在当前设备。",
+  "modules": [
+    "airesults",
+    "chat",
+    "workmanagement"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/chat/ConversationMap.tsx",
+    "src/chat/HomePrompts.tsx",
+    "src/chat/WorkbenchChat.tsx",
+    "src/chat/imageLens.ts",
+    "src/components/AvatarPicker.tsx",
+    "src/components/BoardDrag.tsx",
+    "src/components/Drawer.tsx",
+    "src/components/Interaction.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/WorkbenchMenus.tsx",
+    "src/components/WorkbenchSurface.module.css",
+    "src/motion.ts",
+    "src/screens/AIModelPages.tsx",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css",
+    "src/workbenches/airesultsCases.tsx",
+    "src/workbenches/airesultsOverview.tsx",
+    "src/workbenches/airesultsReveal.tsx",
+    "src/workbenches/airesultsReviewItem.tsx",
+    "src/workbenches/airesultsSend.tsx",
+    "src/workbenches/airesultsStory.tsx",
+    "src/workbenches/airesultsStoryFloat.tsx"
+  ],
+  "consumers": [
+    "src/main.tsx"
+  ],
+  "permissions": "不变：每个人只改自己这台设备上的显示。",
+  "data": "只在浏览器里存一个选项，不涉及数据库和接口。",
+  "lifecycle": "选了马上生效，各页面后加载的样式也一起处理；没选过时跟随系统的「减少动态效果」。",
+  "exits": "不变。",
+  "compatibility": "沿用已有的减弱样式，没有新写一套；没选过的人和原来完全一样。",
+  "recovery": "退回上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

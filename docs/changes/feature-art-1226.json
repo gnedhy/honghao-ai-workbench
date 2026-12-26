@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "系统设置：团队工作的卡片补上预览画面；预览画面里的发送箭头改成浅灰，不再像能点的按钮；AI 配置的模型卡片只在悬停或点击后显示黑边，只有一个模型时不显示，卡片只写品牌名，下面的标题写型号并用小标签标出官方版本号和能力（图片理解、联网搜索等），连接是否配置改成标题旁的状态标签；用户管理里选部门和组员的菜单加上搜索，部门按层级展开，第一项统一为「按通讯录识别」。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/FeatureSettings.css",
+    "src/components/FeatureSettings.tsx",
+    "src/components/AIConfigSettings.css",
+    "src/screens/AIModelPages.tsx",
+    "src/components/ModelBrand.tsx",
+    "src/components/WorkAccessRow.tsx",
+    "src/components/DirectoryControls.css"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx"
+  ],
+  "permissions": "不变：这几页仍只有系统管理员能看到，管哪些部门的规则和保存方式不变；选了上级部门时不再重复勾下属部门。",
+  "data": "不变：画面是固定的装饰内容，文字和头像都是虚构的。",
+  "lifecycle": "只在打开这两页时显示；重新打开后模型卡片回到没有黑边的样子。",
+  "exits": "不变。",
+  "compatibility": "关闭的工作台画面照旧变灰；以后新增、没配画面的工作台仍显示自己的图标。",
+  "recovery": "退回上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}
