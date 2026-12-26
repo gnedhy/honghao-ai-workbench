@@ -104,7 +104,7 @@ def test_chat_model_decides_to_search_the_web(native_app_server, monkeypatch):
     run = ended(client, path)
     assert (run['status'], run['output']) == ('completed', answer), run['stop_reason']
     assert searched == [('web_search', '合成材料 熔点')]
-    assert [tool['name'] for tool in sent[0]['tools']] == ['web_search', 'web_fetch', 'remember']
+    assert [tool['name'] for tool in sent[0]['tools']] == ['web_search', 'web_fetch', 'remember', 'past_chats']
     assert runtime.CHAT_WEB_INSTRUCTIONS in sent[0]['instructions']
     assert any(item.get('type') == 'function_call_output' and '熔点约 120 度' in str(item.get('output')) for item in sent[1]['input'])
     # 两次请求的指令和工具清单一致，后一次的输入以前一次为开头：模型端缓存可以命中
