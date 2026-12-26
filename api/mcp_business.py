@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import time
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
@@ -17,15 +18,43 @@ from api import business_summary, directory as wecom_directory, mcp_connections
 from api.modules import effective_module_mode
 
 
-# Explicit allowlist. The upstream service credential can also access administrative tables.
-NATIVE = {
+# Explicit allowlist. The upstream service credential can also access administrative tools,
+# so this allowlist is the first gate; the MCP server enforces its own permission layer beneath it.
+# 可配置化：HONGHAO_MCP_NATIVE_TOOLS 指向 JSON 文件（{"crm": ["..."], "mes": ["..."]}）覆盖默认名单，
+# 文件缺失/解析失败时回落默认名单并告警；未在文件中给出的来源沿用默认。MCP 新增工具不再需要改代码重发布。
+NATIVE_DEFAULT = {
     'crm': ('get_account_profile', 'get_customer_orders', 'list_scenes', 'ask_scene',
-            'list_views', 'describe_view', 'query_view', 'query_performance'),
+            'list_views', 'describe_view', 'query_view', 'query_performance',
+            'resolve_product', 'ask_metric', 'read_topic'),
     'mes': ('get_running_mos', 'get_mo_status', 'get_production_summary', 'get_mo_yield',
             'get_machine_output', 'get_qms_adjustment', 'get_mo_time_chain',
             'get_warehouse_efficiency', 'get_check_wait_time', 'get_item_catalog',
             'list_views', 'describe_view', 'query_view'),
 }
+
+
+def _load_native_tools() -> dict:
+    path = os.environ.get('HONGHAO_MCP_NATIVE_TOOLS', '').strip()
+    if not path:
+        return NATIVE_DEFAULT
+    try:
+        with open(path, encoding='utf-8') as fh:
+            data = json.load(fh)
+        if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):
+            raise ValueError('expected {"crm": [...], "mes": [...]}')
+        merged = {scope: tuple(str(t) for t in tools) for scope, tools in data.items()}
+        for scope, tools in NATIVE_DEFAULT.items():
+            merged.setdefault(scope, tools)
+        logging.warning('MCP native allowlist overridden by %s (crm=%d mes=%d tools)',
+                        path, len(merged.get('crm', ())), len(merged.get('mes', ())))
+        return merged
+    except (OSError, ValueError) as exc:
+        logging.warning('HONGHAO_MCP_NATIVE_TOOLS=%s unusable (%s); falling back to built-in allowlist',
+                        path, exc)
+        return NATIVE_DEFAULT
+
+
+NATIVE = _load_native_tools()
 DERIVED = {
     'sample_counts': ('crm', ('get_account_profile', 'list_scenes', 'ask_scene')),
     'machine_output_ranking': ('mes', ('get_machine_output', 'get_mo_time_chain', 'get_item_catalog')),
