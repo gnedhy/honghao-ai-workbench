@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {actionMessage,cleanProps,onlyFollowUps,safeLink,segments,toCopy} from '../src/chat/visualBlocks.ts';
+import {readFileSync,readdirSync} from 'node:fs';
+import {actionMessage,cleanProps,hasBoard,onlyFollowUps,safeLink,segments,toCopy} from '../src/chat/visualBlocks.ts';
 import {loadingText} from '../src/chat/messagePresentation.ts';
 
 const reply='合计 24 万元。\n```visual forest\nroot = Card([a])\na = CardHeader("本月费用")\n```';
@@ -39,4 +40,19 @@ test('a block with only follow-up buttons is told apart from a visual and never 
   for(const part of ['','root = ','root = Card([','root = Card([next])\nnext = FollowUpBlock([FollowUpItem("缩短',source])assert.ok(onlyFollowUps(part),part);
   for(const part of ['root = Card([a])\na = CardHeader("费用")','root = Card([kpis, next])\nkpis = Kpis([','root = "文字"'])assert.ok(!onlyFollowUps(part),part);
   assert.equal(toCopy('译文。\n```visual ocean\n'+source+'\n```',()=>'不该出现'),'译文。');
+});
+test('chart class names are not used by any other page',()=>{
+  // 页面样式按需加载且不卸载：重名时，先打开过的页面会改乱聊天里的图表
+  const names=(file:string)=>new Set(readFileSync(new URL('../src/'+file,import.meta.url),'utf8').replace(/\/\*[\s\S]*?\*\//g,'').match(/\.[a-z][\w-]*(?=[^{}]*\{)/g));
+  const own=[...names('chat/ReplyVisual.css'),...names('chat/ReplyPanels.css')].filter(name=>name.startsWith('.vz-'));
+  assert.ok(own.length>40);
+  const others=readdirSync(new URL('../src/',import.meta.url),{recursive:true,encoding:'utf8'}).map(file=>file.replaceAll('\\','/')).filter(file=>file.endsWith('.css')&&!/^chat\/Reply(?:Visual|Image|Panels)\.css$/.test(file));
+  for(const file of others){const used=names(file);assert.deepEqual(own.filter(name=>used.has(name)),[],file);}
+});
+test('only a real board swaps the image button for full screen',()=>{
+  const block=(line:string)=>segments('```visual ocean\nroot = Card([a])\na = '+line+'\n```');
+  assert.equal(hasBoard(block('SalesBoard("month")')),true);
+  assert.equal(hasBoard(block('Board("今日发货", "day", [])')),true);
+  assert.equal(hasBoard(block('TextContent("Board( 是看板")')),false);
+  assert.equal(hasBoard(block('Dashboard("x")')),false);
 });
