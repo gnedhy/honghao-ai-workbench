@@ -1,5 +1,5 @@
 import {Suspense,useContext,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,Search,Archive,BriefcaseBusiness,MessageCircle,RefreshCw,Trash2,Undo2} from 'lucide-react';
+import {ArrowLeft,Search,Archive,BriefcaseBusiness,Eye,MessageCircle,RefreshCw,Trash2,Undo2} from 'lucide-react';
 import {fetchMessages,type ConversationUpdate} from '../api';
 import type {Conversation,ConversationMessage,Project} from '../types';
 import {ModuleAccess} from '../moduleAccess';
@@ -21,10 +21,21 @@ export type ConversationManagementProps={
 };
 const dayText=(value:string)=>{const date=new Date(value);return `${date.getFullYear()===new Date().getFullYear()?'':`${date.getFullYear()}年`}${date.getMonth()+1}月${date.getDate()}日`;};
 
-/** 已归档会话：电脑上左边标题、右边内容；手机上先列表、再内容。 */
+/** 没点「查看内容」时垫在后面的淡淡一段对话：右边是提问，左边是回复；中间让给按钮 */
+const BUBBLE='rgb(var(--c-surface-container-high))',REPLY='rgb(var(--c-surface-container))';
+const ASKS=[[232,40,48],[312,230,40],[272,522,40],[200,676,48],[296,872,40]];
+const LINES=[[112,300],[134,392],[156,356],[178,190],[296,340],[318,392],[340,230],[588,372],[610,392],[632,248],[750,320],[772,392],[794,360],[816,160]];
+// 画得比窗格更高，按宽度铺满，两边不会被裁
+const COVER=<svg viewBox="0 0 480 960" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs><radialGradient id="archive-fade" gradientUnits="userSpaceOnUse" cx="240" cy="480" r="300"><stop offset=".2" stopColor="black"/><stop offset="1" stopColor="white"/></radialGradient><mask id="archive-mask"><rect width="480" height="960" fill="url(#archive-fade)"/></mask></defs>
+  <g mask="url(#archive-mask)"><g fill={BUBBLE}>{ASKS.map(([x,y,height])=><rect key={y} x={x} y={y} width={456-x} height={height} rx="16"/>)}</g>
+    <g fill={REPLY}>{LINES.map(([y,width])=><rect key={y} x="24" y={y} width={width} height="10" rx="5"/>)}<rect x="24" y="374" width="220" height="68" rx="12"/></g></g>
+</svg>;
+
+/** 已归档会话：电脑上左边标题、右边内容；手机上先列表、再内容。内容默认遮着，点「查看内容」才读取。 */
 export default function ConversationManagement({ownerId,conversations,projects,state,onUpdate,onDelete,onRetry,onAccessLost,onBusy}:ConversationManagementProps){
   const phone=useSheetMode();const access=useContext(ModuleAccess);
-  const [query,setQuery]=useState('');const [selected,setSelected]=useState<string|null>(null);const [opened,setOpened]=useState(false);
+  const [query,setQuery]=useState('');const [selected,setSelected]=useState<string|null>(null);const [opened,setOpened]=useState(false);const [viewing,setViewing]=useState<string|null>(null);const content=useRef<HTMLDivElement>(null);
   const [deleting,setDeleting]=useState<string|null>(null);const [saving,setSaving]=useState(false);
   const busy=useRef(false);const heading=useRef<HTMLHeadingElement>(null);const list=useRef<HTMLDivElement>(null);
   const [clearing,setClearing]=useState<Conversation[]|null>(null);const [progress,setProgress]=useState<{done:number;total:number}|null>(null);
@@ -42,20 +53,23 @@ export default function ConversationManagement({ownerId,conversations,projects,s
   const currentId=current?.id??null;
   // 全部删除时列表逐条变短，等删完再读内容，不为中间每一条都发请求
   const showing=progress||phone&&!opened?null:currentId;
+  // 换一条会话就重新遮上，不自动读内容
+  const reading=showing&&showing===viewing?showing:null;
   useEffect(()=>{if(index>=0)place.current=index;else setSelected(currentId);},[index,currentId]);
-  const previewMessages=messages.filter(message=>message.conversation_id===showing);
+  const previewMessages=messages.filter(message=>message.conversation_id===reading);
   const meta=(row:Conversation)=>[projects.find(project=>project.id===row.project_id)?.title,row.last_message_at&&dayText(row.last_message_at)].filter(Boolean).join(' · ');
   useEffect(()=>{if(phone&&opened)heading.current?.focus({preventScroll:true});},[phone,opened]);
   useEffect(()=>{
-    if(!showing)return;
+    if(!reading)return;
     const controller=new AbortController();setReadState('loading');
-    void fetchMessages(showing,controller.signal,ownerId).then(values=>{
+    void fetchMessages(reading,controller.signal,ownerId).then(values=>{
       if(!controller.signal.aborted){setMessages(values);setReadState('ready');}
     }).catch(reason=>{if(!controller.signal.aborted){if(onAccessLost(reason))setMessages([]);setReadState('error');}});
     return()=>controller.abort();
-  },[showing,ownerId,readRevision,onAccessLost]);
+  },[reading,ownerId,readRevision,onAccessLost]);
+  useEffect(()=>{if(reading)content.current?.focus({preventScroll:true});},[reading]);
   useEffect(()=>{stop.current=false;return()=>{stop.current=true;};},[]);
-  const open=(row:Conversation)=>{setSelected(row.id);setOpened(true);setNotice('');setError('');};
+  const open=(row:Conversation)=>{if(row.id!==currentId)setViewing(null);setSelected(row.id);setOpened(true);setNotice('');setError('');};
   // 操作的那一行消失后，焦点落到现在打开的标题上，键盘可以接着用
   const refocus=()=>window.setTimeout(()=>{if(document.activeElement===document.body||document.activeElement?.tagName==='DIALOG')list.current?.querySelector<HTMLElement>('[aria-current]')?.focus();});
   const change=async(row:Conversation,permanent=false)=>{
@@ -93,14 +107,15 @@ export default function ConversationManagement({ownerId,conversations,projects,s
       {current.owner_id===ownerId?<><button className="secondary-button" type="button" aria-label="恢复会话" disabled={saving} onClick={()=>void change(current)}><Undo2 size={16} aria-hidden="true"/>恢复</button>
         <button className="icon-button" type="button" aria-label="删除会话" data-tooltip="删除" disabled={saving} onClick={()=>setDeleting(current.id)}><Trash2 size={16}/></button></>:<span className="archive-readonly">只读</span>}
     </header>
-    <div className="archive-messages fading-scrollbar" key={current.id} tabIndex={0} role="region" aria-label="会话内容" aria-busy={readState==='loading'}>
+    {!reading?<div className="archive-cover">{COVER}<button className="secondary-button" type="button" onClick={()=>setViewing(current.id)}><Eye size={16} strokeWidth={1.75} aria-hidden="true"/>查看内容</button></div>
+    :<div className="archive-messages fading-scrollbar" key={current.id} ref={content} tabIndex={0} role="region" aria-label="会话内容" aria-busy={readState==='loading'}>
       {readState==='loading'&&!previewMessages.length&&<WorkbenchLoading local skeleton="text" title="正在读取会话内容…"/>}
       {readState==='error'&&<PageState error className="settings-state is-error" onRetry={()=>setReadRevision(value=>value+1)}>内容读取失败，请重试。</PageState>}
       {readState==='ready'&&!previewMessages.length&&<EmptyState icon={Archive} className="settings-state" title="暂无会话内容"/>}
       {previewMessages.map(message=>message.role==='assistant'||message.role==='tool'
         ?<div className="chat-turn chat-turn--assistant" key={message.id}><Suspense fallback={<p>{loadingText(message.content)}</p>}><MessageBody content={message.content} sentAt={message.created_at}>{files(message)}</MessageBody></Suspense></div>
         :<UserMessage key={message.id} text={messageText(message)} sentAt={message.created_at}>{files(message)}</UserMessage>)}
-    </div>
+    </div>}
   </section>;
   const emptyTitle=query.trim()?'没有匹配的会话':'暂无已归档会话';
   return <section className="settings-page conversation-management" aria-label="已归档会话">
