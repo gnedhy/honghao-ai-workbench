@@ -30,7 +30,7 @@ function AskBlock({block,data,busy,writing,none,onChange,onWrite}:{block:Block;d
   <div className="air-field"><div className="rv-check__box" data-busy={writing||undefined}><textarea ref={box} rows={1} maxLength={LIMIT} aria-label={NAMES[to]+'的话'} value={writing?'':text} disabled={writing||busy} placeholder={writing?'':'写下想问的话'} onChange={e=>onChange({text:e.target.value})}/>
     {writing&&<span className="rv-check__wait" role="status"><span className="workbench-ai-orb is-busy" aria-hidden="true"/>AI 正在写…</span>}</div>
    {none&&<p className="air-field__hint" role="status">{text?'能问的都问过了，可以用现在这句，或者自己改。':'没有别的要问了，想问什么可以自己写。'}</p>}
-   {!owner&&<p className="air-field__hint">同事先选“在用、用过、没用过”，再回答这句。</p>}</div></section>;
+  </div></section>;
 }
 
 export function CheckDialog({row,draft,onDraft,onDesk,onSent,onClose}:{row:Ready;draft:CheckDraft;onDraft:(draft:CheckDraft)=>void;/** 补列了要核实的事，换上新的评审数据。 */onDesk:(desk:Desk)=>void;onSent:(desk:Desk)=>void;onClose:()=>void}){
