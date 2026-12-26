@@ -586,6 +586,14 @@ class CodexRuntime:
             reason = 'runtime_recovery'
         return {'status': 'blocked' if reason else 'configured', 'version': VERSION, 'reason': reason}, key_file
 
+    def web_configuration(self):
+        """开着联网时返回运行配置，供回答完成后给图片卡片找图；没开返回 None。"""
+        try:
+            config = self._config(diagnostic=True)
+        except (RuntimeBlocked, OSError, ValueError, TypeError, KeyError):
+            return None
+        return config if config.get('web_tools') else None
+
     def status(self):
         if self.failure:
             return {'status': 'blocked', 'version': VERSION, 'reason': 'runtime_recovery'}

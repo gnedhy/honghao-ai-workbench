@@ -2,7 +2,7 @@
 .reply-image-card { position: fixed; top: 0; left: -99999px; box-sizing: border-box; width: 680px; color-scheme: light; padding: var(--space-7) var(--space-7) var(--space-5); background: rgb(var(--c-surface-container-lowest)); color: rgb(var(--c-on-surface)); font: var(--type-body-md); pointer-events: none; }
 /* Safari 转图时会把阴影画成灰块，只留描边 */
 .reply-image-card :is(*, ::before, ::after) { box-shadow: none !important; animation: none !important; transition: none !important; }
-.reply-image-card .rv-metrics > div + div { border-left: 1px solid rgb(var(--c-outline-variant)); }
+.reply-image-card .vz-metrics > div + div { border-left: 1px solid rgb(var(--c-outline-variant)); }
 .reply-image-card__question { margin: 0 0 var(--space-4); font: var(--type-headline-sm); white-space: pre-line; overflow-wrap: anywhere; }
 .reply-image-card pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply-image-card footer { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-5); padding-top: var(--space-3_5); border-top: 1px solid rgb(var(--c-outline-variant)); color: rgb(var(--c-on-surface-faint)); font: var(--type-caption); }

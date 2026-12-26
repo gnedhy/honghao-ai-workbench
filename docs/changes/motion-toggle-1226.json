@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "「动效」切换器改名「界面动画」：兔子是开、乌龟是关，点哪一格都切到另一边，悬停和点击后用提示框说明；切换时已打开的弹窗和页面不再重播入场动画。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/components/SettingsDialog.tsx",
+    "src/components/Tooltip.tsx",
+    "src/motion.ts"
+  ],
+  "consumers": [
+    "src/main.tsx"
+  ],
+  "permissions": "不变：每个人只改自己这台设备上的显示。",
+  "data": "只在浏览器里存一个选项，不涉及数据库和接口。",
+  "lifecycle": "点了马上生效；提示框新增 data-tooltip-tap=\"brief\"：点完报一下结果，1.6 秒后自己收起，其余提示不变。",
+  "exits": "不变。",
+  "compatibility": "沿用原来的存储键和取值，选过的人不受影响。",
+  "recovery": "退回上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

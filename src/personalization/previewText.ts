@@ -1,5 +1,5 @@
-/** 设置里的两行预览：去掉标题行和 Markdown 标记，只留正文，原来一条占一行，取前两条。 */
-export function previewLines(source: string): string[] {
+/** 设置里的两行预览：去掉标题行和 Markdown 标记，只留正文，原来一条占一行，默认取前两条。 */
+export function previewLines(source: string, count = 2): string[] {
   return source
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .split(/\r?\n/)
@@ -13,5 +13,5 @@ export function previewLines(source: string): string[] {
       .replace(/\s*\|\s*/g, ' ')
       .trim())
     .filter(Boolean)
-    .slice(0, 2);
+    .slice(0, count);
 }

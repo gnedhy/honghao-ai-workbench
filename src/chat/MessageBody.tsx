@@ -1,5 +1,5 @@
 import {lazy,memo,Suspense,useCallback,useContext,useEffect,useMemo,useState,type ReactNode} from 'react';
-import {CheckCircle2,GitBranch,Image as ImageIcon,ListPlus,RotateCw} from 'lucide-react';
+import {CheckCircle2,GitBranch,Image as ImageIcon,ListPlus,Maximize,RotateCw} from 'lucide-react';
 import Markdown from 'react-markdown';
 import {markdownPlugins} from './markdownPlugins';
 
@@ -10,15 +10,15 @@ import AnswerEvidence from './AnswerEvidence';
 import type {WorkbenchId} from '../types';
 
 import ImagePreview,{type PreviewImage} from './ImagePreview';
-import {allowedImage,hasPicture,onlyFollowUps,segments,toCopy} from './visualBlocks';
+import {allowedImage,hasBoard,hasPicture,onlyFollowUps,segments,toCopy} from './visualBlocks';
 import {toast} from '../components/Toaster';
 import {retry} from './retry';
 import {PlanCard,type PlanView} from './PlanCard';
 import {besidesPlan} from './plans';
-import {outputPath,ReplyFilesContext,ReplyFilesSetter,type ReplyFiles} from './replyFiles';
+import {outputPath,ReplyMessage,ReplyFilesContext,ReplyFilesSetter,type ReplyFiles} from './replyFiles';
 
 // 组件库较大，第一次出现可视化回复时才加载
-let toMarkdown:((source:string)=>string)|null=null;
+let toMarkdown:((source:string,message?:string)=>string)|null=null;
 // 开发模式下 OpenUI 会自动从公网加载调试工具，还会拦截 Esc；先占住它的开关
 if(import.meta.env.DEV)(globalThis as Record<symbol,unknown>)[Symbol.for('openui.devtools.autoMount')]=true;
 export const loadVisual=()=>retry(()=>import('./ReplyVisual')).then(module=>{toMarkdown=module.toMarkdown;return module;});
@@ -66,11 +66,12 @@ export default memo(function MessageBody({content,plan,pending=false,children,me
   const besides=plan?besidesPlan(content,plan.text):null;
   const shown=besides??content;
   const parts=useMemo(()=>segments(shown),[shown]);
+  const from=useMemo(()=>({id:messageId,pending}),[messageId,pending]);
   const markdown=(text:string)=><Markdown remarkPlugins={markdownPlugins} components={components}>{text}</Markdown>;
   // 开始生成时就先取组件库，等图表内容到达时不用再等下载
   useEffect(()=>{if(pending)void loadVisual().catch(()=>{});},[pending]);
-  const text=(followUp:typeof onFollowUp|null=onFollowUp)=><div className="message-body__text">{parts.map((part,index)=>part.kind==='text'?<Markdown key={index} remarkPlugins={markdownPlugins} components={components}>{part.text}</Markdown>
-      :onlyFollowUps(part.source)&&(pending||!followUp)?null:<Suspense key={index} fallback={onlyFollowUps(part.source)?null:<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:followUp??undefined}/></Suspense>)}</div>;
+  const text=(followUp:typeof onFollowUp|null=onFollowUp)=><ReplyMessage value={from}><div className="message-body__text">{parts.map((part,index)=>part.kind==='text'?<Markdown key={index} remarkPlugins={markdownPlugins} components={components}>{part.text}</Markdown>
+      :onlyFollowUps(part.source)&&(pending||!followUp)?null:<Suspense key={index} fallback={onlyFollowUps(part.source)?null:<p className="message-body__visual-state" role="status">图表正在加载…</p>}><ReplyVisual theme={part.theme} source={part.source} live={pending} onFollowUp={pending?undefined:followUp??undefined}/></Suspense>)}</div></ReplyMessage>;
   return <div className="message-body">
     <ReplyFilesContext value={files}>{text()}{plan&&besides!==null&&<PlanCard plan={plan} render={markdown}/>}</ReplyFilesContext>
     {preview&&<ImagePreview {...preview} onClose={()=>setPreview(null)}/>}
@@ -78,8 +79,8 @@ export default memo(function MessageBody({content,plan,pending=false,children,me
     <ReplyFilesSetter value={setFiles}>{children}</ReplyFilesSetter>
     {!pending&&<div className="message-body__actions">
       {evidence&&messageId&&<AnswerEvidence messageId={messageId} onAccessLost={onAccessLost} onOpenSource={onOpenSource}/>}
-      <CopyButton label="复制回复" text={()=>toCopy(content,toMarkdown)}/>
-      {question!==undefined&&hasPicture(parts)&&<button className="icon-button message-body__copy reply-image-action" type="button" aria-label="生成图片" data-tooltip="生成图片" onClick={()=>setPicture(true)}><ImageIcon size={14}/></button>}
+      <CopyButton label="复制回复" text={()=>toCopy(content,toMarkdown&&(source=>toMarkdown!(source,messageId)))}/>
+      {hasBoard(parts)?<button className="icon-button message-body__copy" type="button" aria-label="全屏查看" data-tooltip="全屏查看" onClick={event=>event.currentTarget.closest('.message-body')?.querySelector('.vz-board')?.dispatchEvent(new Event('board-full'))}><Maximize size={14}/></button>:question!==undefined&&hasPicture(parts)&&<button className="icon-button message-body__copy reply-image-action" type="button" aria-label="生成图片" data-tooltip="生成图片" onClick={()=>setPicture(true)}><ImageIcon size={14}/></button>}
       {messageId&&<AnswerFeedback key={messageId} messageId={messageId} initial={rating}/>}
       {onRegenerate&&<button className="icon-button message-body__copy" type="button" aria-label="重新生成" data-tooltip="重新生成这条回复" disabled={actionBusy} onClick={onRegenerate}><RotateCw size={14}/></button>}
       {onBranch&&<button className="icon-button message-body__copy" type="button" aria-label="从这里新开会话" data-tooltip="从这里新开会话" disabled={actionBusy} onClick={onBranch}><GitBranch size={14}/></button>}

@@ -44,13 +44,17 @@ export function TooltipLayer() {
     const over = (event: PointerEvent) => { if (event.pointerType === "touch") return; const node = target(event); if (node && node !== trigger.current) show(node); else if (!node) hide(); };
     const focus = (event: FocusEvent) => { const node = target(event); if (node && document.documentElement.dataset.inputModality !== "pointer") show(node); };
     const blur = (event: FocusEvent) => { if (target(event) === trigger.current) hide(); };
-    // 触屏没有悬停：纯说明图标（data-tooltip-tap）点一下就显示，点别处收起。
+    // 触屏没有悬停：纯说明图标（data-tooltip-tap）点一下就显示，点别处收起；写 "brief" 的（无文字的开关）点完报一下结果，自己收起。
     const tap = (event: MouseEvent) => {
       const node = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tooltip-tap]") : null;
       if (!node) return;
       window.clearTimeout(timer.current);
-      const next = place(node); if (!next) return;
-      trigger.current = node; setClosing(false); setTip(next);
+      // 等页面更新完再取说明：方向键切换时，点击那一刻说明还是旧的
+      timer.current = window.setTimeout(() => {
+        const next = place(node); if (!next) return;
+        trigger.current = node; setClosing(false); setTip(next);
+        if (node.dataset.tooltipTap === "brief") timer.current = window.setTimeout(hide, 1600);
+      });
     };
     const key = (event: KeyboardEvent) => { if (event.key === "Escape") hide(); };
     document.addEventListener("pointerover", over);
