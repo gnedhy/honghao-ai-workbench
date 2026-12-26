@@ -328,6 +328,8 @@ class Reader:
         # These specific audited reads filter inclusive Beijing business dates.
         # Splitting disjoint dates is safe even when this upstream has no cursor.
         page = await self.call(resource, {**args, 'date_from': start.isoformat(), 'date_to': end.isoformat()}, internal=True)
+        if resource == 'get_machine_output':
+            _check_machine_ranking(page)
         status = _coverage(page)['status']
         if status in ('empty', 'complete'):
             return page['data']
@@ -416,8 +418,16 @@ async def _map_exact(reader, keys, tool, arg, id_field, value_field):
     return mapping
 
 
+def _check_machine_ranking(page):
+    warning = page.get('machine_output_warning') if isinstance(page, dict) else None
+    if isinstance(warning, dict) and warning.get('allowed_for_ranking') is False:
+        raise Incomplete('上游明确禁止使用设备过账记录生成实际产量排名。',
+                         {'machine_output_warning': warning})
+
+
 async def _ranking(reader, args, start, end):
     summary = await reader.call('get_machine_output', {**args, 'summary': True}, internal=True)
+    _check_machine_ranking(summary)
     totals = {}
     for row in _complete(summary):
         machine = _string(row.get('machine_no'))
