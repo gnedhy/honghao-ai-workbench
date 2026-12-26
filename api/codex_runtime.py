@@ -451,7 +451,7 @@ class CodexRuntime:
                     with transaction(self.url, write=True) as db:
                         _finish(db, row['id'], 'failed', 'runtime_failed')
 
-    def queue_status(self, viewer=None):
+    def queue_status(self, viewer=None, recent_limit=5):
         with transaction(self.url) as db:
             counts = dict(db.execute("SELECT status,count(*) FROM task_runs WHERE ended_at IS NULL GROUP BY status"))
             columns = """SELECT r.id,r.owner_id,u.display_name AS owner_name,r.status,r.phase,r.stop_requested,
@@ -461,9 +461,17 @@ class CodexRuntime:
                                     WHERE e.run_id=r.id AND e.payload ? 'native_status' ORDER BY e.seq DESC LIMIT 1
                                 ) END AS native_status
                          FROM task_runs r JOIN identity_users u ON u.id=r.owner_id """
-            items = _rows(db, columns + 'WHERE r.ended_at IS NULL ORDER BY r._order LIMIT 30') if counts else []
-            recent = [] if counts else _rows(db, columns + 'WHERE r.ended_at IS NOT NULL ORDER BY r.ended_at DESC,r._order DESC LIMIT 5')
-            rows = items or recent
+            items = _rows(db, columns + 'WHERE r.ended_at IS NULL ORDER BY r._order LIMIT 200') if counts else []
+            recent = _rows(db, columns + 'WHERE r.ended_at IS NOT NULL ORDER BY r.ended_at DESC,r._order DESC LIMIT %s', (recent_limit,))
+            rows = items + recent
+            # The current Beijing hour and the 23 before it, by the time a run was sent.
+            first = datetime.now(timezone(timedelta(hours=8))).replace(minute=0, second=0, microsecond=0) - timedelta(hours=23)
+            sent = {at: (total, failed) for at, total, failed in db.execute("""SELECT date_trunc('hour',at),count(*),count(*) FILTER(WHERE status IN ('failed','blocked'))
+                FROM (SELECT COALESCE(queued_at,started_at)::timestamptz AS at,status FROM task_runs) runs WHERE at>=%s GROUP BY 1""", (first,))}
+            hours = []
+            for at in (first + timedelta(hours=index) for index in range(24)):
+                total, failed = sent.get(at, (0, 0))
+                hours.append({'at': at.isoformat(), 'total': total, 'failed': failed})
             # Monitoring grants operating metadata only. Reuse conversation and business visibility for names.
             owned = {row['conversation_id'] for row in rows if row['owner_id'] == viewer and row['conversation_id']}
             titles = {}
@@ -472,7 +480,7 @@ class CodexRuntime:
                 titles = dict(db.execute('SELECT id,title FROM conversations WHERE owner_id=%s AND id=ANY(%s)', (viewer,list(visible))))
             for row in rows:
                 row['title'] = titles.get(row.pop('conversation_id'))
-        return {'running':counts.get('running',0), 'queued':counts.get('queued',0), 'waiting':counts.get('waiting',0), 'items':items, 'recent':recent}
+        return {'running':counts.get('running',0), 'queued':counts.get('queued',0), 'waiting':counts.get('waiting',0), 'items':items, 'recent':recent, 'hours':hours}
 
     def test_connection(self, actor, model):
         config = self._config()
