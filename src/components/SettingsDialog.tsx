@@ -668,11 +668,14 @@ function LookPicture({ look: [base, side, strong, soft, line] }: { look: string[
     <rect x="68.5" y="80.5" width="141" height="17" rx="5.5" fill="none" stroke={soft}/><rect x="76" y="87.5" width="38" height="3" rx="1.5" fill={soft}/><rect x="195" y="84" width="10" height="10" rx="3" fill={strong}/></>;
 }
 
+/** 界面动画的两格：拖着影子的小球是开，静止的小球是关；点哪一格都切到另一边 */
+const MOVING = ["开", "关"] as const;
 function AppearanceSetting() {
   const mode = useColorMode(), moving = useMotion() !== "less";
   const light = <LookPicture look={LOOKS.light}/>, dark = <LookPicture look={LOOKS.dark}/>;
   return <div className="ui-look"><header><strong id="ui-look-title">外观</strong>
-      <Switch aria-label="界面动画" aria-checked={moving} data-tooltip={`界面动画：${moving ? "开" : "关"}`} data-tooltip-tap="brief" onClick={() => setMotion(moving ? "less" : "standard")}/></header>
+      <span data-tooltip={`界面动画：${moving ? "开" : "关"}`} data-tooltip-tap="brief"><SegmentedControl label="界面动画" value={moving ? "开" : "关"} options={MOVING} onChange={() => setMotion(moving ? "less" : "standard")}
+        renderOption={option => <span><svg width="20" height="16" viewBox="0 0 20 16" fill="currentColor" aria-hidden="true">{option === "开" ? <><circle cx="4" cy="8" r="2.500" opacity=".2"/><circle cx="7.500" cy="8" r="3.500" opacity=".35"/><circle cx="13.500" cy="8" r="5"/></> : <circle cx="10" cy="8" r="5"/>}</svg><span className="sr-only">{option}</span></span>}/></span></header>
     <div role="group" aria-labelledby="ui-look-title">{COLOR_MODES.map(({ id, label }) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => setColorMode(id)}>
       <svg viewBox="0 0 224 112" aria-hidden="true">{id !== "dark" && light}{id === "dark" ? dark : id === "system" && <g style={{ clipPath: "inset(0 0 0 50%)" }}>{dark}</g>}</svg>{label}</button>)}</div>
   </div>;
