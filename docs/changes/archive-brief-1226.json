@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "已归档会话右侧默认只列第一个问题、回复开头和后面最多 4 个问题，点「显示内容」看完整对话；左右两张卡片跟着内容变高。用方向键切换「界面动画」时，提示不再显示成相反的状态。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "docs/components.md",
+    "scripts/check-ai-project-ui.mjs",
+    "src/chat/ConversationManagement.css",
+    "src/chat/ConversationManagement.tsx",
+    "src/components/Tooltip.tsx",
+    "src/components/changelog.json",
+    "src/personalization/previewText.ts"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/main.tsx"
+  ],
+  "permissions": "不变：只看得到自己有权看的会话。",
+  "data": "不变：读取的接口和次数都一样，不另外生成摘要。",
+  "lifecycle": "换一条会话或再点一次标题，重新只显示大概。",
+  "exits": "不变：恢复和删除照旧。",
+  "compatibility": "previewLines 多一个可选的条数，默认仍是两条，原来的用法不受影响。",
+  "recovery": "退回上一版前端即可。",
+  "verification": {
+    "api": [
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-changelog-expands-and-escape-steps-back",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      },
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "ai-config-budget-conflict-and-queue-draft",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      }
+    ]
+  }
+}

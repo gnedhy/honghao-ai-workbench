@@ -49,9 +49,12 @@ export function TooltipLayer() {
       const node = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tooltip-tap]") : null;
       if (!node) return;
       window.clearTimeout(timer.current);
-      const next = place(node); if (!next) return;
-      trigger.current = node; setClosing(false); setTip(next);
-      if (node.dataset.tooltipTap === "brief") timer.current = window.setTimeout(hide, 1600);
+      // 等页面更新完再取说明：方向键切换时，点击那一刻说明还是旧的
+      timer.current = window.setTimeout(() => {
+        const next = place(node); if (!next) return;
+        trigger.current = node; setClosing(false); setTip(next);
+        if (node.dataset.tooltipTap === "brief") timer.current = window.setTimeout(hide, 1600);
+      });
     };
     const key = (event: KeyboardEvent) => { if (event.key === "Escape") hide(); };
     document.addEventListener("pointerover", over);
