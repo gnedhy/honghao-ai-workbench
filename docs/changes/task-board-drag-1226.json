@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "任务面板接上和团队工作看板同一套拖动：开始、停止、继续和验收；拖动效果改为卡片让位、露出凹槽，手里的卡片底部写明松手后的结果；任务五个状态各用一色；团队工作概览和每周总结的空白页重新排版。",
+  "modules": [
+    "workmanagement",
+    "tasks"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/components/BoardDrag.css",
+    "src/components/BoardDrag.tsx",
+    "src/main.tsx",
+    "src/screens/TaskBoardScreen.tsx",
+    "src/styles.css",
+    "src/tasks/BoardColumn.tsx",
+    "src/tasks/TaskBoard.tsx",
+    "src/tasks/TaskDetails.tsx",
+    "src/tasks/taskMoves.ts",
+    "src/workbenches/WorkManagementEmpty.tsx",
+    "src/workbenches/WorkManagementOverview.tsx",
+    "src/workbenches/WorkManagementWeekly.tsx",
+    "src/workbenches/WorkManagementWorkbench.tsx",
+    "src/workbenches/workManagement.css",
+    "src/workbenches/workManagementEmpty.css",
+    "src/workbenches/workManagementShared.tsx"
+  ],
+  "consumers": [
+    "src/screens/TaskBoardScreen.tsx",
+    "src/workbenches/WorkbenchModuleSlot.tsx"
+  ],
+  "permissions": "不改权限。任务面板的拖动沿用原有的开始、停止、发消息和验收接口，由服务端判断；只读任务不能拖。团队工作仍按原来的三层权限。",
+  "data": "不改数据结构。拖动已停止的任务会在原会话里多一条「请从停下的地方继续。」；上次已提交但没启动成功的消息直接接着执行，不重复发。",
+  "lifecycle": "松手后卡片先放到目标列，列表状态跟上后以服务端为准；操作失败时提示并重新读取。 任务面板页改为按需下载，登录后空闲时预先下好；下载失败时在原位提示刷新。",
+  "exits": "没有新增需要确认的离开。放不进去的拖法不发请求，卡片回到原位。",
+  "compatibility": "原来的按钮和详情操作都保留；不能拖动的设备仍可点按钮。",
+  "recovery": "退回上一版程序即可，没有数据要还原。",
+  "verification": {
+    "api": [
+      "tests/test_work_management_ui.py::test_browser_work_management",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-project-ui.mjs",
+        "id": "h05-task-panel-drag",
+        "apiTest": "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+      },
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-board-calendar-local-edit",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      },
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-home-and-overview",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      },
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-weekly",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      }
+    ]
+  }
+}
