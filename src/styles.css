@@ -770,6 +770,12 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 .conversation-entry--user:has(> .run-activity) { margin-bottom: var(--space-3); }
 .message-body { min-width: 0; }
 .message-body__text { overflow-wrap: anywhere; line-height: 1.6; }
+/* 汉字和英文、数字之间自动留空，只影响显示，复制的文字不变；代码保持原样。
+   苹果内核（只有它支持 hanging-punctuation）实测会叠字、丢小数点，先不开 */
+@supports not (hanging-punctuation: first) {
+  .message-body__text { text-autospace: normal; }
+  .message-body__text :is(pre,code) { text-autospace: no-autospace; }
+}
 /* 晚一点才出现：已经下载过时不闪 */
 .message-body__text .message-body__visual-state { color: rgb(var(--c-on-surface-variant)); animation: reduced-fade-in 150ms ease-out 400ms backwards; }
 .message-body__text > :first-child { margin-top: 0; }
