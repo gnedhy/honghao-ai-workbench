@@ -174,6 +174,7 @@ class CurrentUserResponse(BaseModel):
     ai_enabled: bool = False
     scope_levels: dict[AccessScope, AccessLevel]
     avatar_id: int | None = None
+    is_ai: bool = False
 
 
 class AvatarUpdate(BaseModel):
@@ -259,6 +260,7 @@ class MembershipUpdate(BaseModel):
 
 class AdminProfileUpdate(ProfileUpdate):
     membership: MembershipUpdate | None = None
+    is_ai: bool | None = None
 
 
 class DepartmentUpdate(BaseModel):
@@ -913,12 +915,16 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         with transaction(runtime_settings.database_url, write=True):
             actor = require_system_admin(request)
             target = identities.get_user(user_id)
-            if update.membership is not None:
+            if update.is_ai and target is not None and target["wecom_userid"]:
+                raise HTTPException(status_code=409, detail="已绑定企业微信的账号不能设为 AI 账号")
+            # AI 账号不在通讯录里，部门由管理员指定。
+            is_ai = update.is_ai if update.is_ai is not None else bool(target and target["is_ai"])
+            if update.membership is not None and not is_ai:
                 require_manual_directory()
             if target is not None and target["wecom_userid"] and update.display_name != target["display_name"]:
                 raise HTTPException(status_code=409, detail="姓名来自企业微信通讯录，请在企业微信里修改")
             try:
-                user = identities.update_profile(user_id, actor_id=actor["id"], display_name=update.display_name, department=update.department or None, membership=update.membership.model_dump() if update.membership is not None else None)
+                user = identities.update_profile(user_id, actor_id=actor["id"], display_name=update.display_name, department=update.department or None, membership=update.membership.model_dump() if update.membership is not None else None, is_ai=update.is_ai)
             except PermissionError as error:
                 raise HTTPException(status_code=403, detail="Administrator required") from error
             except ValueError as error:

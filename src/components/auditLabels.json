@@ -9,6 +9,7 @@
     "user.access_notice.sent": "发送权限更新通知",
     "user.profile.updated": "修改用户资料",
     "user.departments.updated": "调整人员部门归属",
+    "user.ai_account.updated": "设置 AI 账号",
     "department.created": "新增部门",
     "department.updated": "调整部门",
     "department.deleted": "删除部门",
