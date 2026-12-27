@@ -6,6 +6,7 @@
     "workmanagement"
   ],
   "files": [
+    "api/main.py",
     "src/App.tsx",
     "src/api.ts",
     "src/main.tsx",
