@@ -9,7 +9,7 @@ from api.main import create_app
 from api.postgres import transaction
 from api.settings import Settings
 from api.workbenches import default_workbench_modes
-from tests.helpers import authenticated_client
+from tests.helpers import authenticated_client, open_session
 
 BASE = "/api/workbenches/workmanagement"
 
@@ -29,10 +29,10 @@ def task(**overrides):
 
 def member(admin, config, username, level, name=None):
     scopes = {"workmanagement": level} if level else {}
-    created = admin.post("/api/users", json={"username": username, "display_name": name or username, "password": "Member-Password-2026", "scope_levels": scopes})
+    created = admin.post("/api/users", json={"username": username, "display_name": name or username, "scope_levels": scopes})
     assert created.status_code == 201, created.text
     client = TestClient(create_app(config))
-    assert client.post("/api/login", json={"username": username, "password": "Member-Password-2026"}).status_code == 200
+    open_session(client, config, username)
     return client
 
 
@@ -90,7 +90,7 @@ def test_switched_off_accounts_stay_out(tmp_path):
     with authenticated_client(config) as admin:
         outsider, paused = member(admin, config, "nobody", 0), member(admin, config, "paused", 4)
         assert admin.patch(f"/api/users/{user_id(paused)}", json={"disabled_workbenches": ["workmanagement"]}).status_code == 200
-        assert paused.post("/api/login", json={"username": "paused", "password": "Member-Password-2026"}).status_code == 200  # 改权限会退出登录
+        open_session(paused, config, "paused")  # 改权限会退出登录
         for client in (outsider, paused):
             assert client.get(f"{BASE}/state").status_code == save(client, [task()]).status_code == 403
         # 三层之外的级别不收。
@@ -406,7 +406,7 @@ def test_missing_levels_go_further_up(company):
 
     def level(name, value):
         assert admin.patch(f"/api/users/{ids[name]}", json={"scope_levels": {"workmanagement": value}}).status_code == 200
-        assert people[name].post("/api/login", json={"username": name, "password": "Member-Password-2026"}).status_code == 200  # 改权限会退出登录
+        open_session(people[name], config, name)  # 改权限会退出登录
 
     # 小组没人管，找部门的；部门也没有，找中心的；都没有，到高层。
     for gone, found in (("group", "leader"), ("leader", "center"), ("center", "chief")):
@@ -599,7 +599,7 @@ def test_defaults_come_from_titles_and_the_directory(tmp_path):
         departments(config)
         ids = {}
         for name in roster:
-            ids[name] = admin.post("/api/users", json={"username": name, "display_name": name, "password": "Member-Password-2026", "scope_levels": {"workmanagement": 2}}).json()["id"]
+            ids[name] = admin.post("/api/users", json={"username": name, "display_name": name, "scope_levels": {"workmanagement": 2}}).json()["id"]
         with transaction(config.database_url, write=True) as db:
             for name, (title, home, leads, superior) in roster.items():
                 db.execute("INSERT INTO wecom_members (userid,name,department_ids,main_department_id,leader_department_ids,direct_leader_userids,job_title) VALUES (%s,%s,%s,%s,%s,%s,%s)",
