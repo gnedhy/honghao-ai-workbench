@@ -321,7 +321,14 @@ class Reader:
         if 'offset' not in fields:
             return await self._split_dates(name, args, page)
         rows, pages, last, stopped = list(page['data']), 1, page, None
+        # 年度榜保留原始行，不预取已超出展示预算的后续页。
+        raw_rank = name == 'query_view' and str(args.get('view_name', '')).strip() == 'v_person_performance'
+        shown_bytes = 0
         while last.get('has_more') and type(last.get('next_offset')) is int:
+            if raw_rank:
+                shown_bytes += sum(len(_dumps(row).encode()) + 2 for row in last['data'])
+                if shown_bytes >= SHOW_BYTES:
+                    break
             stopped = self._full(len(rows))
             if stopped:
                 break

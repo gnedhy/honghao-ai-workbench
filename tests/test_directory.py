@@ -252,3 +252,26 @@ def test_performance_large_response_has_cursor_without_reclassification(monkeypa
     assert body['data'] == rows[:body['next_offset']]
     assert found['coverage']['status'] == 'partial'
     assert 'statistics' not in found and 'department' not in found
+
+
+def test_annual_rank_avoids_prefetch_beyond_display_budget(monkeypatch, listed):
+    rows = [dict(owner_id=str(i), user_department='五部编外人员', sales_owner='同名者',
+                 doc_year=2026, performance_amount=100) for i in range(700)]
+
+    def fetch(_, args):
+        start = args.get('offset', 0)
+        end = min(start + 100, len(rows))
+        return page(rows[start:end], total_count=len(rows), offset=start,
+                    next_offset=end if end < len(rows) else None, has_more=end < len(rows))
+
+    calls = bind(monkeypatch, 'crm', {'query_view': ('view_name', 'offset', 'limit')}, fetch)
+    result, args = [], {'view_name': 'v_person_performance'}
+    for _ in range(12):
+        body = read(listed, 'query_view', **args)['data']
+        result.extend(body['data'])
+        if not body.get('has_more'):
+            break
+        args['offset'] = body['next_offset']
+    assert result == rows
+    offsets = [a.get('offset', 0) for _, a in calls]
+    assert offsets == sorted(set(offsets)) and len(offsets) < 11
