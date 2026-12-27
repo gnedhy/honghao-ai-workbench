@@ -107,6 +107,44 @@ def test_current_system_admin_cannot_remove_own_system_access(tmp_path: Path) ->
     assert response.status_code == 422
 
 
+def test_only_the_owner_hands_out_admin_rights(tmp_path: Path) -> None:
+    settings = Settings.from_data_dir(tmp_path / "owner")
+    with authenticated_client(settings) as owner, TestClient(create_app(settings)) as other:
+        store = IdentityStore(settings.database_url)
+        password = "Second-Admin-Password-2026"
+        # 最早的管理员是主管理员，后来的都不是。
+        assert owner.get("/api/me").json()["is_owner"]
+        second = owner.post("/api/users", json={"username": "second", "display_name": "管理员乙", "password": password, "is_system_admin": True}).json()
+        third = owner.post("/api/users", json={"username": "third", "display_name": "管理员丙", "password": password, "is_system_admin": True}).json()
+        staff = owner.post("/api/users", json={"username": "staff", "display_name": "同事", "password": password}).json()
+        assert second["is_system_admin"] and not second["is_owner"]
+        assert other.post("/api/login", json={"username": "second", "password": password}).status_code == 200
+        me = owner.get("/api/me").json()["id"]
+        change = lambda client, user_id, **data: client.patch(f"/api/users/{user_id}", json=data).status_code
+        # 其他管理员不能给出、收回管理员权限，不能停用主管理员，也不能靠新建绕过去。
+        assert change(other, staff["id"], is_system_admin=True) == 403
+        assert change(other, third["id"], is_system_admin=False) == 403
+        assert change(other, me, is_system_admin=False) == 403
+        assert change(other, me, is_active=False) == 403
+        assert change(other, me, is_active=True) == 403
+        assert other.post("/api/users", json={"username": "fourth", "display_name": "管理员丁", "password": password, "is_system_admin": True}).status_code == 403
+        # 谁都不能改自己的。
+        assert change(other, second["id"], is_system_admin=False) == 422
+        assert change(owner, me, is_system_admin=False) == 422
+        # 其他管理员照常管理普通账号。
+        assert change(other, staff["id"], is_active=False) == 200
+        assert change(other, staff["id"], is_active=True, scope_levels={"airesults": 2}) == 200
+        # 其他管理员可以停用管理员，重新启用只由主管理员操作。
+        assert change(other, third["id"], is_active=False) == 200
+        assert change(other, third["id"], is_active=True) == 403
+        assert change(owner, third["id"], is_active=True) == 200
+        # 主管理员可以收回和给出。
+        assert change(owner, third["id"], is_system_admin=False) == 200
+        assert change(owner, staff["id"], is_system_admin=True) == 200
+        assert change(owner, second["id"], is_active=False) == 200
+        assert [user["username"] for user in store.list_users() if user["is_owner"]] == ["test-admin"]
+
+
 def test_current_system_admin_cannot_resave_own_access_and_keeps_session(tmp_path: Path) -> None:
     settings = Settings.from_data_dir(tmp_path / "data")
 
@@ -272,10 +310,10 @@ def test_workbench_switches_pause_only_the_target_and_restore_its_level(tmp_path
     with authenticated_client(settings) as admin, TestClient(create_app(settings)) as employee:
         actor = admin.get("/api/me").json()
         base = admin.get("/api/admin/module-settings").json()
-        entry = admin.post("/api/users", json={"username":"buyer", "display_name":"Buyer", "ai_enabled":True,
+        entry = admin.post("/api/users", json={"username":"buyer", "display_name":"Buyer", "password":"Member-Password-2026", "ai_enabled":True,
                                                "scope_levels":{"airesults":3}}).json()
         def login():
-            assert employee.post("/api/login", json={"username":"buyer","password":"123456"}).status_code == 200
+            assert employee.post("/api/login", json={"username":"buyer","password":"Member-Password-2026"}).status_code == 200
         login()
         for client, target in ((admin, actor), (employee, entry)):
             path = "/api/users/" + target["id"]

@@ -434,9 +434,12 @@ class DirectoryStore:
     def bind(self, account_id: str, userid: str | None, *, actor_id: str) -> dict[str, Any] | None:
         with transaction(self.url, write=True) as db:
             organization.require_admin(db, actor_id)
-            row = db.execute("SELECT source,wecom_userid FROM identity_users WHERE id=%s FOR UPDATE", (account_id,)).fetchone()
+            row = db.execute("SELECT source,wecom_userid,access_level FROM identity_users WHERE id=%s FOR UPDATE", (account_id,)).fetchone()
             if row is None:
                 return None
+            # 换绑等于把这个管理员账号交给别人登录。
+            if row[2] == 5 and account_id != actor_id and not db.execute("SELECT is_owner FROM identity_users WHERE id=%s", (actor_id,)).fetchone()[0]:
+                raise PermissionError("只有主管理员能调整其他管理员账号的企业微信绑定")
             if userid is None:
                 if row[0] == "wecom":
                     raise ValueError("从企业微信开通的账号不能解除绑定，不再使用时请停用")

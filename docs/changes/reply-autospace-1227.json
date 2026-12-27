@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "聊天回复里汉字和英文、数字之间自动留空，代码保持原样；苹果内核实测会叠字、丢小数点，先不开。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/styles.css"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx"
+  ],
+  "permissions": "只改显示，权限不变。",
+  "data": "不改数据，复制的文字不变。",
+  "lifecycle": "不改会话流程。",
+  "exits": "入口不变。",
+  "compatibility": "不支持 text-autospace 的浏览器和苹果内核显示不变。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
