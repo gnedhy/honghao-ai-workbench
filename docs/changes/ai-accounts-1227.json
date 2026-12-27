@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "账号可标记为 AI 使用：用户管理和我的账号在名字后显示「AI」；部门由管理员指定，通讯录同步后保留；不作团队工作验收人，也不计入部门统计。",
+  "modules": [
+    "management",
+    "workmanagement"
+  ],
+  "files": [
+    "api/identity.py",
+    "api/main.py",
+    "api/migrations/postgresql/0081_ai_accounts.sql",
+    "api/wecom.py",
+    "api/work_management_access.py",
+    "src/components/DirectoryControls.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/components/ProfileDialog.tsx",
+    "api/work_management.py"
+  ],
+  "permissions": "只有系统管理员能设置或取消 AI 标记，操作写入审计日志；标记本身不增减任何功能权限。",
+  "data": "迁移 0081 给 identity_users 增加 is_ai（默认 false），并约束 AI 账号不能绑定企业微信成员；已有账号不受影响。",
+  "lifecycle": "标记长期有效，直到管理员取消；每次通讯录同步后把 AI 账号放回原部门，部门已撤销的不放回。",
+  "exits": "取消标记后按普通未绑定账号处理，部门在下次通讯录同步时清除。",
+  "compatibility": "接口新增字段 is_ai，旧页面忽略即可；真人账号的部门仍只跟通讯录走。",
+  "recovery": "回退程序前先执行 ALTER TABLE identity_users DROP COLUMN is_ai 并删除 0081 的迁移记录。",
+  "verification": {
+    "api": [
+      "tests/test_wecom_directory.py::test_ai_account_keeps_its_department_through_syncs",
+      "tests/test_work_management.py::test_ai_accounts_never_review_or_count_in_a_department",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-account-toggle-keeps-unsaved-permissions",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

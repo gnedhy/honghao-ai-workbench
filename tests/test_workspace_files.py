@@ -360,6 +360,7 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
         '0075_work_management_reviewer.sql', '0076_work_management_access.sql', '0077_work_management_tiers.sql',
         '0078_work_management_notices.sql', '0079_memory_switches.sql',
         '0080_work_management_nodes.sql',
+        '0081_ai_accounts.sql',
     ]
     formal = tmp_path / 'formal-twenty-two'
     formal.mkdir()
