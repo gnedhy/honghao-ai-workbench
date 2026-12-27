@@ -52,6 +52,7 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path,monkeypatch) -
         "departments": [{"id": login.json()["primary_department_id"], "name": "总经办", "is_primary": True}],
         "is_system_admin": True,
         "disabled_workbenches": [],
+        "is_ai": False,
         "ai_enabled": True,
         "scope_levels": dict.fromkeys(AI_SCOPES, 2),
         "avatar_id": login.json()["avatar_id"],

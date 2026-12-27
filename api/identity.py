@@ -227,7 +227,7 @@ class IdentityStore:
                 AuthorizationStore(self.url).audit('password.reset', actor_user_id=actor_id, target_type='account', target_id=user_id, connection=connection)
         return len(user_ids)
 
-    def update_profile(self, user_id: str, *, actor_id: str, display_name: str | None = None, department: str | None = None, membership: dict | None = None) -> dict[str, Any] | None:
+    def update_profile(self, user_id: str, *, actor_id: str, display_name: str | None = None, department: str | None = None, membership: dict | None = None, is_ai: bool | None = None) -> dict[str, Any] | None:
         with transaction(self.url, write=True) as connection:
 
             actor = connection.execute("SELECT 1 FROM identity_users WHERE id=%s AND is_active=1 AND (access_level=5 OR id=%s)", (actor_id, user_id)).fetchone()
@@ -238,6 +238,10 @@ class IdentityStore:
                 return None
             if department is not None and department != existing[0]:
                 raise ValueError('部门归属请由管理员通过部门选择调整')
+            if is_ai is not None:
+                organization.require_admin(connection, actor_id)
+                connection.execute('UPDATE identity_users SET is_ai=%s WHERE id=%s', (is_ai, user_id))
+                AuthorizationStore(self.url).audit('user.ai_account.updated', actor_user_id=actor_id, target_type='account', target_id=user_id, connection=connection)
             if membership is not None:
                 organization.require_admin(connection, actor_id)
                 organization.assign(connection, user_id, membership['primary_department_id'], membership['additional_department_ids'])
@@ -272,7 +276,7 @@ class IdentityStore:
     def get_user(self, user_id: str) -> dict[str, Any] | None:
         with transaction(self.url) as connection:
             row = connection.execute(
-                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at, avatar_id FROM identity_users WHERE id = %s",
+                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at, avatar_id, is_ai FROM identity_users WHERE id = %s",
                 (user_id,),
             ).fetchone()
             if row is None:
@@ -303,6 +307,7 @@ class IdentityStore:
             "wecom_userid": row[10],
             "left_directory": row[11] is not None,
             "avatar_id": row[12],
+            "is_ai": row[13],
         }
 
     def set_avatar(self, user_id: str, avatar_id: int | None = None) -> dict[str, Any] | None:

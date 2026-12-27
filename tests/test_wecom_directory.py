@@ -175,6 +175,37 @@ def test_sync_binding_login_and_departure(tmp_path, fake):
         assert client.post("/api/login", json={"username": "test-admin", "password": TEST_ADMIN_PASSWORD}).status_code == 200
 
 
+def test_ai_account_keeps_its_department_through_syncs(tmp_path, fake):
+    settings = Settings.from_data_dir(tmp_path / "wecom")
+    with authenticated_client(settings) as client:
+        store = IdentityStore(settings.database_url)
+        helper = store.create_user(username="helper", display_name="助手", department=None, password="Helper-Password-2026")
+        person = store.create_user(username="person", display_name="同事", department=None, password="Person-Password-2026")
+        assert client.post("/api/admin/directory/sync", json={}).status_code == 200
+        department = next(d["id"] for d in client.get("/api/departments").json() if d["name"] == "研发部")
+        place = {"primary_department_id": department}
+        profile = lambda user, **data: client.patch(f"/api/users/{user['id']}/profile", json={"display_name": user["display_name"], **data})
+        # 只有 AI 账号能由管理员指定部门，真人照旧跟通讯录走。
+        assert profile(person, membership=place).status_code == 409
+        done = profile(helper, is_ai=True, membership=place)
+        assert done.status_code == 200, done.text
+        assert done.json()["is_ai"] and done.json()["department"] == "研发部" and not done.json()["is_system_admin"]
+        assert client.put(f"/api/users/{helper['id']}/wecom", json={"userid": "zhang"}).status_code == 422
+        assert client.post("/api/admin/directory/sync", json={}).status_code == 200
+        kept = store.get_user(helper["id"])
+        assert (kept["department"], kept["primary_department_id"], kept["is_ai"]) == ("研发部", department, True)
+        assert not store.get_user(person["id"])["is_ai"]
+        # 部门在通讯录里撤销后不再保留。
+        fake.departments = fake.departments[:1]
+        for user in fake.users.values():
+            user.update(department=[1], main_department=1)
+        assert client.post("/api/admin/directory/sync", json={}).status_code == 200
+        assert store.get_user(helper["id"])["department"] is None
+        # 已绑定企业微信的真人不能设为 AI 账号。
+        assert client.put(f"/api/users/{person['id']}/wecom", json={"userid": "zhang"}).status_code == 200
+        assert profile({**person, "display_name": "章三"}, is_ai=True).status_code == 409
+
+
 def test_admin_opens_member_account_before_first_login(tmp_path, fake):
     settings = Settings.from_data_dir(tmp_path / "wecom")
     with authenticated_client(settings) as client:

@@ -433,6 +433,22 @@ def test_missing_levels_go_further_up(company):
     assert reviewers("chief") == ["stranger"]
 
 
+def test_ai_accounts_never_review_or_count_in_a_department(company):
+    config, admin, people = company
+    robot = staff(admin, config, "robot", 4, "市场部")
+    save(people["worker"], [task(id="ai-review")])
+    save(people["chief"], [task(id="chief-own")])
+    before = view(people["chief"], "chief-own")["reviewers"]
+    assert "robot" in before
+    with transaction(config.database_url, write=True) as db:
+        db.execute("UPDATE identity_users SET is_ai=true WHERE username='robot'")
+    assert "robot" not in view(people["chief"], "chief-own")["reviewers"]
+    assert "robot" not in view(people["worker"], "ai-review")["reviewers"]
+    from api.work_management_access import Access
+    with transaction(config.database_url) as db:
+        assert user_id(robot) not in Access(db).homes
+
+
 def test_only_superiors_assign(company):
     config, _, people = company
     ids = {name: user_id(client) for name, client in people.items()}

@@ -371,6 +371,8 @@ class DirectoryStore:
             active_bound = sum(1 for row in bound if row[3])
             if not confirm and len(leaving) >= CONFIRM_DISABLE_MIN and len(leaving) > active_bound * CONFIRM_DISABLE_RATIO:
                 raise SyncNeedsConfirmation([row[2] for row in leaving])
+            # AI 账号的部门由管理员指定，同步后放回原处；部门已撤销的不放回。
+            ai_homes = db.execute("SELECT m.user_id,m.department_id FROM organization_memberships m JOIN identity_users u ON u.id=m.user_id WHERE u.is_ai AND m.is_primary=1").fetchall()
             # 整表替换：部门只是描述信息，不带业务授权。
             db.execute("DELETE FROM organization_memberships")
             db.execute("DELETE FROM organization_departments")
@@ -396,6 +398,10 @@ class DirectoryStore:
             db.cursor().executemany("INSERT INTO wecom_members (userid,name,department_ids,main_department_id,job_title,leader_department_ids,direct_leader_userids) VALUES (%s,%s,%s,%s,%s,%s,%s)",
                                     [(m["userid"], m["name"][:100], m["department_ids"], m["main_department_id"], m["job_title"], m["leader_department_ids"], m["direct_leader_userids"]) for m in members])
             db.execute("UPDATE identity_users SET department=NULL WHERE wecom_userid IS NULL AND department IS NOT NULL")
+            kept = {department_key(row["id"]) for row in departments}
+            for account_id, department_id in ai_homes:
+                if department_id in kept:
+                    organization.assign(db, account_id, department_id, [])
             restored = 0
             for account_id, userid, _, is_active, disabled_at in bound:
                 member = by_userid.get(userid)
@@ -438,6 +444,8 @@ class DirectoryStore:
                 organization.assign(db, account_id, None, [])
                 action = "user.wecom.unbound"
             else:
+                if db.execute("SELECT is_ai FROM identity_users WHERE id=%s", (account_id,)).fetchone()[0]:
+                    raise ValueError("AI 账号不能绑定企业微信成员")
                 member = db.execute("SELECT userid,name,department_ids,main_department_id FROM wecom_members WHERE userid=%s", (userid,)).fetchone()
                 if member is None:
                     raise ValueError("通讯录里没有这名成员，请先同步通讯录")

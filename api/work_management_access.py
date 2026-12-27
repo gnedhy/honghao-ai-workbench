@@ -70,12 +70,16 @@ class Access:
         self.people: dict[str, Person] = {}  # 在用、并且开通了团队工作的账号
         self.homes: dict[str, str] = {}  # 所有账号的主部门
         self.active: set[str] = set()
+        self.ai: set[str] = set()  # AI 使用的账号：不算哪个部门的人，也不当验收人
         members: dict[str, str] = {}
         titles: dict[str, str] = {}
-        for user_id, name, active, admin, paused, level, home, userid in db.execute(
-            "SELECT u.id,u.display_name,u.is_active,u.access_level=5,%s=ANY(u.disabled_workbenches),s.access_level,m.department_id,u.wecom_userid "
+        for user_id, name, active, admin, paused, level, home, userid, is_ai in db.execute(
+            "SELECT u.id,u.display_name,u.is_active,u.access_level=5,%s=ANY(u.disabled_workbenches),s.access_level,m.department_id,u.wecom_userid,u.is_ai "
             "FROM identity_users u LEFT JOIN identity_user_scopes s ON s.user_id=u.id AND s.scope_id=%s "
             "LEFT JOIN organization_memberships m ON m.user_id=u.id AND m.is_primary=1 ORDER BY u.display_name,u._order", (SCOPE, SCOPE)):
+            if is_ai:
+                self.ai.add(user_id)
+                home = None
             if home:
                 self.homes[user_id] = home
             if userid:
@@ -222,7 +226,7 @@ class Access:
         再从本部门逐级往上找管这个部门的中层；中层没有、由高层直接带的部门，就是那位高层。
         都没有时范围内的高层都算。调走以前留在旧部门的任务，只按旧部门找。
         """
-        others = [person for person in self.people.values() if person.id != owner.id]
+        others = [person for person in self.people.values() if person.id != owner.id and person.id not in self.ai]
         top = [person for person in others if person.level == EXECUTIVE and self.in_scope(person, department)]
         direct = [person for person in top if person.id in self.bosses.get(owner.id, ())]
         if owner.level != EXECUTIVE:
