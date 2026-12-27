@@ -719,7 +719,7 @@ async def read(query, directory=None, introduce=False):
                 data = [{'name': name, 'description': t.description, 'parameters': t.input_schema} for name, t in tools.items()]
                 if directory is not None:
                     field = {'department': {'type': 'string', 'description': '部门名称，按企业微信通讯录当前名单筛选人员，含子部门。v_person_performance 不支持此筛选'},
-                             'job_title': {'type': 'string', 'description': '职位，按通讯录筛选人员；部门经理、负责人填“部门负责人”'}}
+                             'job_title': {'type': 'string', 'description': '职位，按通讯录筛选人员；部门经理、负责人填“部门负责人”。v_person_performance 不支持此筛选'}}
                     data = [{**t, 'parameters': {**t['parameters'], 'properties': {**t['parameters'].get('properties', {}), **field}}}
                             if t['name'] in BY_DEPARTMENT[query.scope] else t for t in data]
                 if directory is not None and query.scope == 'crm':
