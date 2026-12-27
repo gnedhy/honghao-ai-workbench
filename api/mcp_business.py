@@ -500,8 +500,8 @@ async def _map_exact(reader, keys, tool, arg, id_field, value_field):
 
 def _check_machine_ranking(page):
     warning = page.get('machine_output_warning') if isinstance(page, dict) else None
-    if isinstance(warning, dict) and warning.get('allowed_for_ranking') is False:
-        raise Incomplete('上游明确禁止使用设备过账记录生成实际产量排名。',
+    if not isinstance(warning, dict) or warning.get('allowed_for_ranking') is not True:
+        raise Incomplete('上游未明确允许排名，禁止使用设备过账记录生成实际产量排名。',
                          {'machine_output_warning': warning})
 
 

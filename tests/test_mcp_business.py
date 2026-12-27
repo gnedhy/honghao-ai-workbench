@@ -154,10 +154,14 @@ def test_unresolved_customer_and_no_records_are_distinct(monkeypatch, profiles, 
     assert d['status'] == status and 'incoming' not in d and len(calls) == 1
 
 
+def allowed_machine_page(rows, **kwargs):
+    return page(rows, machine_output_warning={'allowed_for_ranking': True}, **kwargs)
+
+
 def test_missing_unit_truncation_and_upstream_failure_do_not_return_ranking(monkeypatch):
     def output(resource, args):
         if resource == 'get_machine_output':
-            return page([{'machine_no': 'M1', 'mo_no': 'O1', 'completed_qty': '1.20'}])
+            return allowed_machine_page([{'machine_no': 'M1', 'mo_no': 'O1', 'completed_qty': '1.20'}])
         if resource == 'get_mo_time_chain':
             return page([{'mo_no': 'O1', 'item_no': 'I1'}])
         return page([{'item_no': 'I1', 'unit': ''}])
@@ -166,10 +170,10 @@ def test_missing_unit_truncation_and_upstream_failure_do_not_return_ranking(monk
     result = read('mes', 'machine_output_ranking', **PERIOD)
     assert result['coverage']['status'] == 'partial' and 'rankings' not in result['data']
     for problem in (page([], truncated=True), {'data': []}, {'data': [], 'row_count': 1, 'truncated': False}):
-        bind(monkeypatch, 'mes', MES, lambda *_: problem)
+        bind(monkeypatch, 'mes', MES, lambda *_: {**problem, 'machine_output_warning': {'allowed_for_ranking': True}})
         result = read('mes', 'machine_output_ranking', **PERIOD)
         assert result['data']['status'] == 'partial' and 'rankings' not in result['data']
-    bind(monkeypatch, 'mes', MES, lambda *_: page([]))
+    bind(monkeypatch, 'mes', MES, lambda *_: allowed_machine_page([]))
     assert read('mes', 'machine_output_ranking', **PERIOD)['data']['status'] == 'empty'
     for err, reason in (({'code': 403}, '权限'), ('internal private detail', '查询失败')):
         bind(monkeypatch, 'mes', MES, lambda *_: {'error': err})
@@ -186,7 +190,7 @@ def test_device_ranking_honors_upstream_warning(monkeypatch, blocked_summary):
         assert resource == 'get_machine_output'
         if args['summary'] == blocked_summary:
             return page([], machine_output_warning=warning)
-        return page([{'machine_no': 'M1', 'completed_qty': 1}])
+        return allowed_machine_page([{'machine_no': 'M1', 'completed_qty': 1}])
 
     calls = bind(monkeypatch, 'mes', MES, handle)
     result = read('mes', 'machine_output_ranking', **PERIOD)['data']
@@ -196,22 +200,13 @@ def test_device_ranking_honors_upstream_warning(monkeypatch, blocked_summary):
     assert len(calls) == (1 if blocked_summary else 2)
 
 
-def test_device_ranking_allowed_or_missing_warning_keeps_ranking(monkeypatch):
-    # 上游允许排名（allowed_for_ranking=True）或未提供该字段时，不得误拦截既有排名。
-    for with_warning in ('missing', True):
-        def handle(resource, args):
-            if resource == 'get_machine_output':
-                rows = [{'machine_no': 'M1', 'completed_qty': '5'}] if args['summary'] else [
-                    {'machine_no': 'M1', 'mo_no': 'W1', 'completed_qty': '5'}]
-                meta = {} if with_warning == 'missing' else {'machine_output_warning': {'allowed_for_ranking': True, 'message': '允许排名'}}
-                return page(rows, **meta)
-            if resource == 'get_mo_time_chain':
-                return page([{'mo_no': args['mo_no'], 'item_no': 'I1'}])
-            return page([{'item_no': 'I1', 'unit': 'kg'}])
-        bind(monkeypatch, 'mes', MES, handle)
-        d = read('mes', 'machine_output_ranking', **PERIOD)['data']
-        assert d['status'] == 'complete' and d['device_count'] == 1
-        assert d['rankings'] == [{'unit': 'kg', 'devices': [{'rank': 1, 'machine_no': 'M1', 'completed_qty': '5'}]}]
+def test_device_ranking_requires_explicit_permission(monkeypatch):
+    for warning in (None, {}, "true", {"allowed_for_ranking": 1}, {"allowed_for_ranking": "true"}):
+        meta = {} if warning is None else {"machine_output_warning": warning}
+        calls = bind(monkeypatch, "mes", MES, lambda *_: page([], **meta))
+        data = read("mes", "machine_output_ranking", **PERIOD)["data"]
+        assert data["status"] == "partial" and "rankings" not in data
+        assert len(calls) == 1
 
 
 def test_non_machine_resource_warning_does_not_block_ranking(monkeypatch):
@@ -220,7 +215,7 @@ def test_non_machine_resource_warning_does_not_block_ranking(monkeypatch):
 
     def handle(resource, args):
         if resource == 'get_machine_output':
-            return page([{'machine_no': 'M1', 'completed_qty': '5'}] if args['summary'] else [
+            return allowed_machine_page([{'machine_no': 'M1', 'completed_qty': '5'}] if args['summary'] else [
                 {'machine_no': 'M1', 'mo_no': 'W1', 'completed_qty': '5'}])
         if resource == 'get_mo_time_chain':
             return page([{'mo_no': args['mo_no'], 'item_no': 'I1'}], machine_output_warning=noise)
@@ -243,7 +238,7 @@ def test_device_ranking_preserves_units_ties_and_checks_upstream_aggregates(monk
 
     def output(resource, args):
         if resource == 'get_machine_output':
-            return page(summary if args['summary'] else rows)
+            return allowed_machine_page(summary if args['summary'] else rows)
         if resource == 'get_mo_time_chain':
             return page([{'mo_no': args['mo_no'], 'item_no': args['mo_no']}])
         return page([{'item_no': args['item_kw'], 'unit': units[args['item_kw']]}])
