@@ -111,6 +111,9 @@ def test_admin_writes_recheck_revocation_before_mutation(tmp_path, monkeypatch, 
             with original_transaction(url, write=write) as connection:
                 yield connection
 
+        # 主管理员不能被收回权限，这里按其他管理员测。
+        with original_transaction(settings.database_url, write=True) as connection:
+            connection.execute("UPDATE identity_users SET is_owner=false WHERE id=%s", (admin["id"],))
         monkeypatch.setattr(main, "transaction", delayed_write)
         if operation == "profile":
             method, url, payload = client.patch, f'/api/users/{admin["id"]}/profile', {"display_name": "撤权后修改"}
