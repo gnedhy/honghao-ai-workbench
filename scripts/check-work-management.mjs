@@ -418,5 +418,50 @@ try {
     await confirm.getByRole('button',{name:'返回',exact:true}).click();await confirm.waitFor({state:'detached'});
     await guest.close();
   });
+  await scenario('work-management-beijing-day-utc',async()=>{
+    // UTC 2026-12-26 16:30 是北京时间 2026-12-27 00:30：浏览器 UTC 日期比北京业务日早一天。
+    const utcContext=await newContext({viewport:{width:1600,height:1000},timezoneId:'UTC'});
+    try {
+      const fixedAt=new Date('2026-12-26T16:30:00Z').valueOf();
+      await utcContext.addInitScript(value=>{
+        const RealDate=Date;
+        const FixedDate=class extends RealDate{constructor(...args){super(...(args.length?args:[value]));}static now(){return value;}};
+        Object.defineProperty(FixedDate,'name',{value:'Date'});
+        window.Date=FixedDate;
+      },fixedAt);
+      const utcPage=await utcContext.newPage();
+      await signIn(utcPage,'wm-editor');
+      await openTeamWork(utcPage);
+      await utcPage.evaluate(async()=>{
+        const url='/api/workbenches/workmanagement/state';
+        const me=(await (await fetch('/api/me')).json()).id;
+        const base={stage:'待执行',start:'2026-12-26',priority:'重要不紧急',tags:[],note:'',owner_id:me,project_id:null,board_order:0,unscheduled_order:null};
+        const added=[
+          {...base,id:'utc-bj-today',title:'跨日今日到期卡',due:'2026-12-27',board_order:91,subs:[{id:'utc-sub-today',title:'北京零点后的节点',done:true,due:'2026-12-27',files:[]}]},
+          {...base,id:'utc-bj-yesterday',title:'跨日昨日到期卡',due:'2026-12-26',board_order:92,subs:[{id:'utc-sub-yesterday',title:'北京昨天的节点',done:true,due:'2026-12-26',files:[]}]},
+        ];
+        const res=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({known:[],tasks:added})});
+        if(!res.ok)throw new Error('seed UTC tasks failed: '+res.status+' '+await res.text());
+      });
+      await utcPage.reload();
+      await openTeamWork(utcPage);
+      const todayCard=utcPage.locator('.wm-board .wm-card').filter({hasText:'跨日今日到期卡'});
+      const ydayCard=utcPage.locator('.wm-board .wm-card').filter({hasText:'跨日昨日到期卡'});
+      await todayCard.waitFor();await ydayCard.waitFor();
+      const clockInfo=await utcPage.evaluate(()=>({iso:new Date().toISOString(),bj:new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Shanghai'})}));
+      assert.equal(clockInfo.iso.slice(0,10),'2026-12-26');assert.equal(clockInfo.bj,'2026-12-27');
+      assert.equal(await todayCard.locator('.wm-latest time').textContent(),'今天');
+      assert.equal(await ydayCard.locator('.wm-latest time').textContent(),'昨天');
+      assert.equal(await todayCard.locator('.wm-due.is-overdue').count(),0);
+      assert.equal(await ydayCard.locator('.wm-due.is-overdue').count(),1);
+      await utcPage.locator('.wm-filter summary').click();
+      await utcPage.locator('.wm-filter-preset[data-option="preset-逾期"]').click();
+      await utcPage.locator('.wm-filter summary').click();
+      await todayCard.waitFor({state:'detached'});
+      assert.equal(await ydayCard.count(),1);
+    } finally {
+      await utcContext.close();
+    }
+  });
   console.log(JSON.stringify(results));
 } finally {if(browser)await browser.close();await server.close();}
