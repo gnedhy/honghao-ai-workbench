@@ -105,7 +105,8 @@ def test_browser_work_management(tmp_path, monkeypatch):
                 {"name": "work-management-projects", "status": "passed"},
                 {"name": "work-management-weekly", "status": "passed"},
                 {"name": "work-management-board-calendar-local-edit", "status": "passed"},
-                {"name": "work-management-levels", "status": "passed"}]
+                {"name": "work-management-levels", "status": "passed"},
+                {"name": "work-management-beijing-day-utc", "status": "passed"}]
         finally:
             server.should_exit = True
             thread.join(timeout=10)

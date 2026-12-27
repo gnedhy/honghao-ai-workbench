@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {beijingDay, projectSummary, teamProgress, timeBar, trendTicks, type ProgressTask, type Project} from "../src/workbenches/workManagementProgress.ts";
+import {beijingDay, dueGroup, isTaskOverdue, latestDueLabel, matchesDueFilter, projectSummary, teamProgress, timeBar, trendTicks, type ProgressTask, type Project} from "../src/workbenches/workManagementProgress.ts";
 
 const now = new Date("2026-12-25T07:00:00Z");
 const project = (id: string, end: string, ended = false): Project => ({id, name: id, owner: "", start: "2026-12-01", end, ended, revision: 1});
@@ -75,4 +75,42 @@ test("the chart's top tick is the next multiple of five", () => {
   assert.deepEqual(trendTicks(16), [0, 5, 10, 15, 20]);
   assert.deepEqual(trendTicks(43), [0, 10, 20, 30, 45]);
   assert.ok(trendTicks(9999).length <= 9);
+});
+
+test("UTC browser moments near midnight use the Beijing business day for labels, overdue and due filters", () => {
+  // 浏览器在 UTC 时区：此刻 UTC 日期是 12-26，北京时间已经是 12-27 00:30。
+  const moment = new Date("2026-12-26T16:30:00.000Z");
+  assert.equal(moment.getUTCFullYear() + "-" + String(moment.getUTCMonth() + 1).padStart(2, "0") + "-" + String(moment.getUTCDate()).padStart(2, "0"), "2026-12-26");
+  assert.equal(beijingDay(moment), "2026-12-27");
+  assert.equal(latestDueLabel("2026-12-27", moment), "今天");
+  assert.equal(latestDueLabel("2026-12-26", moment), "昨天");
+  assert.equal(latestDueLabel("2026-12-25", moment), "12/25");
+  assert.equal(isTaskOverdue(task({due: "2026-12-27"}), moment), false);
+  assert.equal(isTaskOverdue(task({due: "2026-12-26"}), moment), true);
+  assert.equal(isTaskOverdue(done("2026-12-26"), moment), false);
+  assert.equal(dueGroup("2026-12-26", moment), "逾期");
+  assert.equal(dueGroup("2026-12-27", moment), "今天到期");
+  assert.equal(dueGroup("2026-12-28", moment), "明天到期");
+  assert.equal(dueGroup("2027-01-03", moment), "未来 7 天");
+  assert.equal(dueGroup("2027-01-04", moment), "未来 30 天");
+  assert.equal(dueGroup("2027-01-26", moment), "未来 30 天");
+  assert.equal(dueGroup("2027-01-27", moment), "更晚");
+  // 北京 2026-12-27 是周日，本周一到周日是 2026-12-21..2026-12-27，下周一是 2026-12-28。
+  assert.equal(matchesDueFilter("2026-12-21", ["本周到期"], moment), true);
+  assert.equal(matchesDueFilter("2026-12-27", ["本周到期"], moment), true);
+  assert.equal(matchesDueFilter("2026-12-28", ["本周到期"], moment), false);
+  assert.equal(matchesDueFilter("2026-12-26", ["逾期"], moment), true);
+  assert.equal(matchesDueFilter("2026-12-27", ["逾期"], moment), false);
+  assert.equal(matchesDueFilter("", ["逾期"], moment), false);
+});
+
+test("UTC offset timezones still agree on the same Beijing business day across month boundary", () => {
+  // UTC 2026-12-31 16:30 = 北京 2027-01-01 00:30。
+  const moment = new Date("2026-12-31T16:30:00.000Z");
+  assert.equal(beijingDay(moment), "2027-01-01");
+  assert.equal(latestDueLabel("2027-01-01", moment), "今天");
+  assert.equal(latestDueLabel("2026-12-31", moment), "昨天");
+  assert.equal(isTaskOverdue(task({due: "2026-12-31"}), moment), true);
+  assert.equal(isTaskOverdue(task({due: "2027-01-01"}), moment), false);
+  assert.equal(dueGroup("2027-01-01", moment), "今天到期");
 });
