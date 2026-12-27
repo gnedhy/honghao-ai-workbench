@@ -258,8 +258,9 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const pausesChanged = selectedPaused !== JSON.stringify(paused);
   const dutyChanged = savedDuty !== JSON.stringify(dutyDraft);
   // 改了几项：保存条上写的数字，也用来判断有没有改动
-  // 其他管理员的账号只有主管理员能停用、启用或换绑，后台同样拦截。
+  // 其他管理员的账号只有主管理员能换绑、重新启用；主管理员不能被他人停用。后台同样拦截。
   const adminLocked = Boolean(selectedUser?.is_system_admin && selectedUser.id !== currentUser.id && !currentUser.is_owner);
+  const activeLocked = adminLocked && (selectedUser?.is_owner || !selectedUser?.is_active);
   const accessChanges = !selectedUser ? 0 : Number(userAdminDraft !== selectedUser.is_system_admin) + Number(userAiDraft !== Boolean(selectedUser.ai_enabled)) + Number(pausesChanged) + scopesChanged + Number(dutyChanged);
   const accessDirty = accessChanges > 0;
   const dirty = profileDirty || accessDirty;
@@ -430,7 +431,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                   </fieldset>
                   <h4 className="settings-section-label" id="account-status-title">账号</h4><section aria-labelledby="account-status-title" className="settings-card">
                     <div className="settings-row"><div><strong>登录方式</strong></div><div className="login-methods">{selectedUser.wecom_userid && <WecomTag userid={selectedUser.wecom_userid} />}{selectedUser.source !== "wecom" && <span className="ui-meta-tag" title="用账号名和密码登录"><KeyRound size={14} strokeWidth={1.75} aria-hidden="true" /><span>账号 {selectedUser.username}</span></span>}</div></div>
-                    <div className="settings-row"><div><strong>{selectedUser.is_active ? "停用账号" : "启用账号"}</strong><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用" : adminLocked ? "管理员账号由主管理员停用或启用" : selectedUser.is_active ? "停用后立即退出登录，资料和权限保留" : selectedUser.left_directory ? "已不在通讯录，同步时自动停用。资料和权限保留" : "启用后恢复原有的权限"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" aria-label={selectedUser.is_active ? "停用账号" : "启用账号"} disabled={saving || selectedUser.id === currentUser.id || adminLocked} onClick={() => { if (selectedUser.is_active) setDisablingUser(true); else void toggleUserActive(); }}>{selectedUser.is_active ? "停用" : "启用"}</button></div>
+                    <div className="settings-row"><div><strong>{selectedUser.is_active ? "停用账号" : "启用账号"}</strong><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用" : activeLocked ? (selectedUser.is_active ? "主管理员账号不可停用" : "管理员账号只能由主管理员启用") : adminLocked ? "停用后立即退出登录，只有主管理员能重新启用" : selectedUser.is_active ? "停用后立即退出登录，资料和权限保留" : selectedUser.left_directory ? "已不在通讯录，同步时自动停用。资料和权限保留" : "启用后恢复原有的权限"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" aria-label={selectedUser.is_active ? "停用账号" : "启用账号"} disabled={saving || selectedUser.id === currentUser.id || activeLocked} onClick={() => { if (selectedUser.is_active) setDisablingUser(true); else void toggleUserActive(); }}>{selectedUser.is_active ? "停用" : "启用"}</button></div>
                   </section></>}
                   </div>
                   {accessDirty && <div className="admin-save-bar"><span role="status">{accessChanges} 项权限未保存</span><button className="secondary-button" type="button" disabled={saving} onClick={resetDrafts}>取消</button><button className="primary-button" type="button" disabled={saving} onClick={() => setConfirmingAccess(accessPreview())}>保存授权</button></div>}

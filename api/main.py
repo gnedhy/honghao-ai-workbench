@@ -676,7 +676,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     def require_owner(actor: dict) -> None:
         if not actor["is_owner"]:
-            raise HTTPException(status_code=403, detail="只有主管理员能分配系统管理员，或停用、启用管理员账号")
+            raise HTTPException(status_code=403, detail="只有主管理员能分配系统管理员、重新启用管理员账号，主管理员账号不能由他人停用")
 
     def require_feature(module_id: ModuleId, user: dict) -> None:
         if effective_module_mode(runtime_settings.module_modes, module_id) == "off":
@@ -1101,8 +1101,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
             if update.is_system_admin is not None:
                 require_owner(actor)
-            # 停用、启用管理员账号等于收回、给出管理员权限。
-            if update.is_active is not None and (target := identities.get_user(user_id)) and target["is_system_admin"]:
+            # 管理员之间可以停用；主管理员不能被他人停用，重新启用管理员等于给回权限，只由主管理员操作。
+            if update.is_active is not None and (target := identities.get_user(user_id)) and (
+                target["is_owner"] or (update.is_active and target["is_system_admin"])
+            ):
                 require_owner(actor)
             try:
                 user = identities.update_user(

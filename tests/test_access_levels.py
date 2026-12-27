@@ -121,12 +121,12 @@ def test_only_the_owner_hands_out_admin_rights(tmp_path: Path) -> None:
         assert other.post("/api/login", json={"username": "second", "password": password}).status_code == 200
         me = owner.get("/api/me").json()["id"]
         change = lambda client, user_id, **data: client.patch(f"/api/users/{user_id}", json=data).status_code
-        # 其他管理员不能给出、收回管理员权限，也不能靠新建、停用或启用绕过去。
+        # 其他管理员不能给出、收回管理员权限，不能停用主管理员，也不能靠新建绕过去。
         assert change(other, staff["id"], is_system_admin=True) == 403
         assert change(other, third["id"], is_system_admin=False) == 403
         assert change(other, me, is_system_admin=False) == 403
         assert change(other, me, is_active=False) == 403
-        assert change(other, third["id"], is_active=False) == 403
+        assert change(other, me, is_active=True) == 403
         assert other.post("/api/users", json={"username": "fourth", "display_name": "管理员丁", "password": password, "is_system_admin": True}).status_code == 403
         # 谁都不能改自己的。
         assert change(other, second["id"], is_system_admin=False) == 422
@@ -134,6 +134,10 @@ def test_only_the_owner_hands_out_admin_rights(tmp_path: Path) -> None:
         # 其他管理员照常管理普通账号。
         assert change(other, staff["id"], is_active=False) == 200
         assert change(other, staff["id"], is_active=True, scope_levels={"airesults": 2}) == 200
+        # 其他管理员可以停用管理员，重新启用只由主管理员操作。
+        assert change(other, third["id"], is_active=False) == 200
+        assert change(other, third["id"], is_active=True) == 403
+        assert change(owner, third["id"], is_active=True) == 200
         # 主管理员可以收回和给出。
         assert change(owner, third["id"], is_system_admin=False) == 200
         assert change(owner, staff["id"], is_system_admin=True) == 200
