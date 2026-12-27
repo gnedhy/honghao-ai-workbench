@@ -204,6 +204,8 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  // 换页时在后台刷新一次，旧内容先留着。
  useEffect(()=>{reload();},[reload,page]);
  useEffect(()=>{if(page!=='projects')setProjectFocus(undefined);},[page]);
+ // 各页共用外层滚动区，换页从头看起。
+ useEffect(()=>{rootRef.current?.parentElement?.scrollTo(0,0);},[page]);
  useEffect(()=>{const timer=window.setTimeout(()=>void taskModule().catch(()=>{/* 打开时再下载 */}),1500);return()=>window.clearTimeout(timer);},[]);
  useEffect(()=>()=>{if(undoToast.current!==null)dismissToast(undoToast.current);window.clearTimeout(flashTimer.current);},[]);
  // before：保存失败时恢复到的列表；先显示结果再保存的操作会传入改动前的列表。

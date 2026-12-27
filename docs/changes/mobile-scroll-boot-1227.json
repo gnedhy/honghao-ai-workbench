@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "团队工作各页比屏幕长时可以往下滑；打开系统时服务状态只查一遍，并和登录信息同时读取。",
+  "modules": [
+    "workmanagement"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/api.ts",
+    "src/main.tsx",
+    "src/workbenches/WorkManagementWorkbench.tsx",
+    "src/workbenches/workManagement.css"
+  ],
+  "consumers": [
+    "src/screens/WorkbenchScreen.tsx"
+  ],
+  "permissions": "权限不变。",
+  "data": "不改数据和接口。",
+  "lifecycle": "打开时已查过服务状态就直接读取模块；没查到时仍按原来的次数重试。",
+  "exits": "入口不变。",
+  "compatibility": "电脑上团队工作内容超出窗口高度时同样可以滚动。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_work_management_ui.py::test_browser_work_management"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
