@@ -178,6 +178,60 @@ def test_missing_unit_truncation_and_upstream_failure_do_not_return_ranking(monk
         assert 'private' not in str(exc.value)
 
 
+@pytest.mark.parametrize('blocked_summary', [True, False])
+def test_device_ranking_honors_upstream_warning(monkeypatch, blocked_summary):
+    warning = {'allowed_for_ranking': False, 'message': '仅限过账记录'}
+
+    def handle(resource, args):
+        assert resource == 'get_machine_output'
+        if args['summary'] == blocked_summary:
+            return page([], machine_output_warning=warning)
+        return page([{'machine_no': 'M1', 'completed_qty': 1}])
+
+    calls = bind(monkeypatch, 'mes', MES, handle)
+    result = read('mes', 'machine_output_ranking', **PERIOD)['data']
+    assert result['status'] == 'partial' and 'rankings' not in result
+    assert '禁止' in result['reason']
+    assert result['upstream_coverage']['machine_output_warning'] == warning
+    assert len(calls) == (1 if blocked_summary else 2)
+
+
+def test_device_ranking_allowed_or_missing_warning_keeps_ranking(monkeypatch):
+    # 上游允许排名（allowed_for_ranking=True）或未提供该字段时，不得误拦截既有排名。
+    for with_warning in ('missing', True):
+        def handle(resource, args):
+            if resource == 'get_machine_output':
+                rows = [{'machine_no': 'M1', 'completed_qty': '5'}] if args['summary'] else [
+                    {'machine_no': 'M1', 'mo_no': 'W1', 'completed_qty': '5'}]
+                meta = {} if with_warning == 'missing' else {'machine_output_warning': {'allowed_for_ranking': True, 'message': '允许排名'}}
+                return page(rows, **meta)
+            if resource == 'get_mo_time_chain':
+                return page([{'mo_no': args['mo_no'], 'item_no': 'I1'}])
+            return page([{'item_no': 'I1', 'unit': 'kg'}])
+        bind(monkeypatch, 'mes', MES, handle)
+        d = read('mes', 'machine_output_ranking', **PERIOD)['data']
+        assert d['status'] == 'complete' and d['device_count'] == 1
+        assert d['rankings'] == [{'unit': 'kg', 'devices': [{'rank': 1, 'machine_no': 'M1', 'completed_qty': '5'}]}]
+
+
+def test_non_machine_resource_warning_does_not_block_ranking(monkeypatch):
+    # 非机台资源即使回执里带同名字段（含 allowed_for_ranking=False），也不属于设备过账口径警示，不拦截机台排名。
+    noise = {'allowed_for_ranking': False, 'message': '非机台资源携带的同名字段不应触发拦截'}
+
+    def handle(resource, args):
+        if resource == 'get_machine_output':
+            return page([{'machine_no': 'M1', 'completed_qty': '5'}] if args['summary'] else [
+                {'machine_no': 'M1', 'mo_no': 'W1', 'completed_qty': '5'}])
+        if resource == 'get_mo_time_chain':
+            return page([{'mo_no': args['mo_no'], 'item_no': 'I1'}], machine_output_warning=noise)
+        return page([{'item_no': 'I1', 'unit': 'kg'}], machine_output_warning=noise)
+
+    bind(monkeypatch, 'mes', MES, handle)
+    d = read('mes', 'machine_output_ranking', **PERIOD)['data']
+    assert d['status'] == 'complete' and d['rankings'][0]['devices'][0]['machine_no'] == 'M1'
+    assert 'machine_output_warning' not in d.get('upstream_coverage', {})
+
+
 def test_device_ranking_preserves_units_ties_and_checks_upstream_aggregates(monkeypatch):
     rows = [
         {'machine_no': 'A', 'mo_no': 'W1', 'completed_qty': '2.1'},
