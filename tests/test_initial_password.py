@@ -2,7 +2,11 @@
 import pytest
 from datetime import UTC, datetime, timedelta
 
+from fastapi.testclient import TestClient
+
+from api.cli import main as cli
 from api.identity import IdentityStore, LoginRefused, _hash_password
+from api.main import create_app
 from api.postgres import transaction
 from api.settings import Settings
 from tests.helpers import TEST_ADMIN_PASSWORD, authenticated_client
@@ -82,3 +86,44 @@ def test_repeated_wrong_passwords_pause_password_login(tmp_path):
             db.execute('UPDATE identity_password_failures SET attempted_at=%s WHERE user_id=%s', ((datetime.now(UTC) - timedelta(minutes=16)).isoformat(), user['id']))
         assert send('Right-Password-2026') == 200
         assert client.get('/openapi.json').headers['content-type'].split(';')[0] != 'application/json' or client.get('/openapi.json').status_code == 404
+
+
+def test_owner_issues_a_temporary_password(tmp_path):
+    settings = Settings.from_data_dir(tmp_path)
+    with authenticated_client(settings) as owner, TestClient(create_app(settings)) as other:
+        store = IdentityStore(settings.database_url)
+        password = 'Second-Admin-Password-2026'
+        me = owner.get('/api/me').json()
+        second = store.create_user(username='second', display_name='管理员乙', department=None, password=password, is_system_admin=True)
+        issue = lambda client, user: client.post(f"/api/users/{user['id']}/temporary-password")
+        login = lambda value, **extra: other.post('/api/login', json={'username': 'second', 'password': value, **extra}).status_code
+        assert login(password) == 200
+        # 其他管理员不能重设任何人的密码，主管理员也不在这里重设自己的。
+        assert issue(other, me).status_code == issue(other, second).status_code == 403
+        assert issue(owner, me).status_code == 422
+        for n in range(5):
+            login(f'wrong-{n}')
+        response = issue(owner, second)
+        assert response.status_code == 200 and response.headers['cache-control'] == 'no-store'
+        temporary = response.json()['temporary_password']
+        assert other.get('/api/me').status_code == 401  # 已有的登录退出
+        assert login(password) == 401
+        assert login(temporary) == 428  # 之前输错的次数一并清掉
+        with transaction(settings.database_url, write=True) as db:
+            db.execute('UPDATE identity_users SET temporary_password_expires_at=%s WHERE id=%s', ((datetime.now(UTC) - timedelta(minutes=1)).isoformat(), second['id']))
+        assert login(temporary) == login(temporary, new_password='Renewed-Password-2026') == 403
+        temporary = issue(owner, second).json()['temporary_password']
+        assert login(temporary, new_password='Renewed-Password-2026') == 200
+        assert login('Renewed-Password-2026') == 200
+        assert owner.patch(f"/api/users/{second['id']}", json={'is_active': False}).status_code == 200
+        assert issue(owner, second).status_code == 409
+
+
+def test_reset_password_command(tmp_path, capsys):
+    settings = Settings.from_data_dir(tmp_path)
+    with authenticated_client(settings) as client:
+        assert cli(['reset-password', 'nobody'], settings=settings) == 1
+        assert cli(['reset-password', 'test-admin'], settings=settings) == 0
+        temporary = capsys.readouterr().out.split('临时密码：')[1].split()[0]
+        assert client.get('/api/me').status_code == 401
+        assert client.post('/api/login', json={'username': 'test-admin', 'password': temporary}).status_code == 428

@@ -230,6 +230,33 @@ def test_password_login_is_for_admins_and_ai_accounts(tmp_path, fake):
         assert other.post("/api/me/password", json={"current_password": password, "new_password": password + "x", "confirm_password": password + "x"}).status_code == 403
 
 
+def test_wecom_session_resets_password_without_the_old_one(tmp_path, fake):
+    settings = Settings.from_data_dir(tmp_path / "wecom")
+    with authenticated_client(settings) as owner, TestClient(create_app(settings)) as phone, TestClient(create_app(settings)) as web:
+        store = IdentityStore(settings.database_url)
+        assert owner.post("/api/admin/directory/sync", json={}).status_code == 200
+        old, new = "Second-Admin-Password-2026", "Renewed-Password-2026"
+        second = store.create_user(username="second", display_name="管理员乙", department=None, password=old, is_system_admin=True)
+        assert owner.put(f"/api/users/{second['id']}/wecom", json={"userid": "zhang"}).status_code == 200
+        reset = lambda client, value=new, again=None: client.post("/api/me/password/reset", json={"new_password": value, "confirm_password": again or value}).status_code
+        login = lambda value: web.post("/api/login", json={"username": "second", "password": value}).status_code
+        # 用密码登录的不能跳过原密码。
+        assert login(old) == 200
+        assert web.get("/api/me/profile").json()["password_reset"] is False
+        assert reset(web) == 403
+        assert wecom_login(phone, fake, "zhang").status_code == 303
+        assert phone.get("/api/me/profile").json()["password_reset"] is True
+        assert reset(phone, "short") == reset(phone, new, new + "x") == 422
+        assert reset(phone) == 204
+        assert phone.get("/api/me").status_code == 200
+        assert web.get("/api/me").status_code == 401
+        assert login(old) == 401 and login(new) == 200
+        # 普通员工没有密码，也不能借这个入口设一个。
+        assert wecom_login(phone, fake, "xiao@hh").status_code == 303
+        assert phone.get("/api/me/profile").json()["password_reset"] is False
+        assert reset(phone) == 403
+
+
 def test_manual_disable_survives_sync(tmp_path, fake):
     settings = Settings.from_data_dir(tmp_path / "wecom")
     with authenticated_client(settings) as admin:
