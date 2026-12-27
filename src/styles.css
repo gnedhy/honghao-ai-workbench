@@ -1111,6 +1111,7 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 .personal-profile__password-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; min-height: var(--control-md); padding: var(--space-2) 0; background: transparent; cursor: pointer; }
 .personal-profile__security-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .personal-profile__security-row > .personal-profile__password-toggle { width: auto; gap: var(--space-1_5); }
+.personal-profile__security-row > .is-danger { margin-inline-start: auto; }
 .personal-profile__security-row > .is-danger:not(:disabled) { color: rgb(var(--c-error)); }
 .personal-profile__security-row > .is-danger:disabled { color: rgb(var(--c-outline)); }
 .personal-profile__password-toggle > span { display: flex; align-items: center; gap: var(--space-2_5); }

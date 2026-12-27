@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "系统管理员只由主管理员分配：最早的系统管理员为主管理员，其他管理员不能给出或收回管理员权限；不能操作的开关统一变淡。",
+  "summary": "系统管理员只由主管理员分配：最早的系统管理员为主管理员，其他管理员不能给出或收回管理员权限；不能操作的开关统一变淡。账号密码登录只留给系统管理员和 AI 账号（接入企业微信后），增加输错限制、12 位下限和首次登录设定新密码；手动停用的账号同步时不恢复；接口说明页不公开。",
   "modules": [
     "workmanagement"
   ],
@@ -10,7 +10,12 @@
     "api/main.py",
     "api/migrations/postgresql/0082_owner_admin.sql",
     "api/wecom.py",
+    "src/api.ts",
+    "src/components/ProfileDialog.tsx",
     "src/components/SettingsDialog.tsx",
+    "src/main.tsx",
+    "src/screens/LoginScreen.tsx",
+    "src/screens/NewPasswordForm.tsx",
     "src/styles.css",
     "src/types.ts"
   ],
@@ -18,16 +23,20 @@
     "src/components/SettingsDialog.tsx",
     "src/components/Switch.tsx"
   ],
-  "permissions": "只有主管理员能设置或取消系统管理员、新建管理员账号、重新启用管理员账号、调整其他管理员的企业微信绑定；任何人都不能改自己的管理员权限。其他管理员可以停用除主管理员外的管理员账号，对普通账号的管理不变。",
-  "data": "迁移 0082 给 identity_users 增加 is_owner，把最早的系统管理员设为主管理员；约束主管理员必须是系统管理员且最多一位。",
+  "permissions": "只有主管理员能设置或取消系统管理员、新建管理员账号、重新启用管理员账号、调整其他管理员的企业微信绑定；任何人都不能改自己的管理员权限。其他管理员可以停用除主管理员外的管理员账号，对普通账号的管理不变。接入企业微信后，普通账号不能用密码登录，也不能修改密码。",
+  "data": "迁移 0082 给 identity_users 增加 is_owner，把最早的系统管理员设为主管理员；约束主管理员必须是系统管理员且最多一位。并增加 must_change_password，标记须先设定新密码的账号；输错次数沿用 identity_password_failures。",
   "lifecycle": "主管理员长期有效；全新安装时第一个创建的系统管理员自动成为主管理员。",
   "exits": "更换主管理员由运维在数据库里调整，页面不提供入口。",
-  "compatibility": "接口新增字段 is_owner，旧页面忽略即可；旧页面上其他管理员的相关操作会被后台拒绝。",
-  "recovery": "回退程序前先执行 ALTER TABLE identity_users DROP COLUMN is_owner 并删除 0082 的迁移记录。",
+  "compatibility": "接口新增字段 is_owner，旧页面忽略即可；旧页面上其他管理员的相关操作会被后台拒绝。登录接口新增可选的 new_password，并可能返回 403、422、428、429；旧页面显示为登录失败，刷新后可用。",
+  "recovery": "回退程序前先执行 ALTER TABLE identity_users DROP COLUMN is_owner, DROP COLUMN must_change_password，并删除 0082 的迁移记录。",
   "verification": {
     "api": [
       "tests/test_access_levels.py::test_only_the_owner_hands_out_admin_rights",
       "tests/test_wecom_directory.py::test_only_the_owner_rebinds_other_admins",
+      "tests/test_initial_password.py::test_temporary_password_only_sets_a_new_one",
+      "tests/test_initial_password.py::test_repeated_wrong_passwords_pause_password_login",
+      "tests/test_wecom_directory.py::test_password_login_is_for_admins_and_ai_accounts",
+      "tests/test_wecom_directory.py::test_manual_disable_survives_sync",
       "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
     ],
     "node": [],

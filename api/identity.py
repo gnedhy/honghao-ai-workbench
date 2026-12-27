@@ -59,6 +59,24 @@ class DuplicateIdentityError(Exception):
     pass
 
 
+class LoginRefused(Exception):
+    """密码登录被拒绝，reason：limited 输错太多次，closed 这个账号不能用密码登录，new_password 须先设定新密码，invalid 新密码不合要求。"""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+PASSWORD_MIN_LENGTH = 12
+PASSWORD_FAILURE_LIMIT = 5
+PASSWORD_FAILURE_WINDOW = timedelta(minutes=15)
+
+
+def _recent_failures(connection: psycopg.Connection, user_id: str) -> int:
+    since = (datetime.now(UTC) - PASSWORD_FAILURE_WINDOW).isoformat()
+    return connection.execute("SELECT count(*) FROM identity_password_failures WHERE user_id=%s AND attempted_at>%s", (user_id, since)).fetchone()[0]
+
+
 class IdentityStore:
     def __init__(self, url: str) -> None:
         self.url = url
@@ -77,6 +95,7 @@ class IdentityStore:
         disabled_workbenches: list[str] | None = None,
         primary_department_id: str | None = None,
         additional_department_ids: list[str] | None = None,
+        must_change_password: bool = False,
     ) -> dict[str, Any]:
         normalized_scopes = _validate_scope_levels(scope_levels or {})
         customized = is_system_admin and (ai_enabled is not None or scope_levels is not None)
@@ -90,8 +109,8 @@ class IdentityStore:
             with transaction(self.url, write=True) as connection:
 
                 connection.execute(
-                    "INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches, avatar_id, is_owner) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s, %s AND NOT EXISTS (SELECT 1 FROM identity_users WHERE is_owner))",
-                    (user_id, username, display_name, department, salt, password_hash, 5 if is_system_admin else 1, created_at, int(bool(ai_enabled)), customized, sorted(set(disabled_workbenches or [])), random_avatar(), is_system_admin),
+                    "INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches, avatar_id, must_change_password, is_owner) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s, %s, %s AND NOT EXISTS (SELECT 1 FROM identity_users WHERE is_owner))",
+                    (user_id, username, display_name, department, salt, password_hash, 5 if is_system_admin else 1, created_at, int(bool(ai_enabled)), customized, sorted(set(disabled_workbenches or [])), random_avatar(), must_change_password, is_system_admin),
                 )
                 connection.cursor().executemany(
                     "INSERT INTO identity_user_scopes (user_id, scope_id, access_level) VALUES (%s, %s, %s)",
@@ -128,19 +147,39 @@ class IdentityStore:
             for row in rows if str(row[0]) not in dict(RETIRED_ROLES)
         ]
 
-    def login(self, username: str, password: str, ttl_seconds: int) -> tuple[dict[str, Any], str] | None:
+    def login(self, username: str, password: str, ttl_seconds: int, *, staff_use_wecom: bool = False,
+              new_password: str | None = None) -> tuple[dict[str, Any], str] | None:
+        """staff_use_wecom：员工从企业微信进入时，只有系统管理员和 AI 账号能用密码登录。"""
         with transaction(self.url) as connection:
             row = connection.execute(
-                "SELECT id, password_salt, password_hash, is_active FROM identity_users WHERE translate(username,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz') = translate(%s,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')",
+                "SELECT id, password_salt, password_hash, is_active, access_level=5 OR is_ai, must_change_password FROM identity_users WHERE translate(username,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz') = translate(%s,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')",
                 (username,),
             ).fetchone()
         if row is None:
             _hash_password(password, bytes(16))
             return None
+        user_id = str(row[0])
         if not hmac.compare_digest(_hash_password(password, bytes(row[1])), bytes(row[2])):
+            now = datetime.now(UTC)
+            with transaction(self.url, write=True) as connection:
+                connection.execute("DELETE FROM identity_password_failures WHERE user_id=%s AND attempted_at<=%s", (user_id, (now - PASSWORD_FAILURE_WINDOW).isoformat()))
+                limited = _recent_failures(connection, user_id) >= PASSWORD_FAILURE_LIMIT
+                if not limited:
+                    connection.execute("INSERT INTO identity_password_failures (user_id,attempted_at) VALUES (%s,%s)", (user_id, now.isoformat()))
+            if limited:
+                raise LoginRefused("limited")
             return None
         if not bool(row[3]):
             return None
+        with transaction(self.url) as connection:
+            if _recent_failures(connection, user_id) >= PASSWORD_FAILURE_LIMIT:
+                raise LoginRefused("limited")
+        if staff_use_wecom and not row[4]:
+            raise LoginRefused("closed")
+        if bool(row[5]) != (new_password is not None):
+            raise LoginRefused("new_password" if row[5] else "invalid")
+        if new_password is not None and (not PASSWORD_MIN_LENGTH <= len(new_password) <= 1000 or new_password == password):
+            raise LoginRefused("invalid")
 
         token = secrets.token_urlsafe(32)
         token_hash = _hash_session_token(token)
@@ -152,10 +191,19 @@ class IdentityStore:
 
             valid = connection.execute(
                 "SELECT 1 FROM identity_users WHERE id=%s AND password_hash=%s AND password_salt=%s AND is_active=1",
-                (str(row[0]), row[2], row[1]),
+                (user_id, row[2], row[1]),
             ).fetchone()
             if valid is None:
                 return None
+            # 同时发来的多次猜测也按次数算，超过后猜对也不放行。
+            if _recent_failures(connection, user_id) >= PASSWORD_FAILURE_LIMIT:
+                raise LoginRefused("limited")
+            connection.execute("DELETE FROM identity_password_failures WHERE user_id=%s", (user_id,))
+            if new_password is not None:
+                salt = os.urandom(16)
+                connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=false WHERE id=%s", (salt, _hash_password(new_password, salt), user_id))
+                connection.execute("DELETE FROM identity_sessions WHERE user_id=%s", (user_id,))
+                AuthorizationStore(self.url).audit("password.changed", actor_user_id=user_id, target_type="account", target_id=user_id, connection=connection)
             connection.execute(
                 "INSERT INTO identity_sessions (token_hash, user_id, created_at, expires_at) VALUES (%s, %s, %s, %s)",
                 (token_hash, str(row[0]), created_at.isoformat(), expires_at.isoformat()),
@@ -179,7 +227,7 @@ class IdentityStore:
         return token
 
     def change_password(self, user_id: str, token: str, current: str, new: str, confirm: str) -> str:
-        if not 1 <= len(new) <= 1000 or new != confirm:
+        if not PASSWORD_MIN_LENGTH <= len(new) <= 1000 or new != confirm:
             return "invalid"
         now = datetime.now(UTC)
         with transaction(self.url, write=True) as connection:
@@ -202,7 +250,7 @@ class IdentityStore:
                 connection.execute("DELETE FROM identity_password_failures WHERE user_id=%s", (user_id,))
             if result == "changed":
                 salt = os.urandom(16)
-                connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s WHERE id=%s", (salt, _hash_password(new, salt), user_id))
+                connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=false WHERE id=%s", (salt, _hash_password(new, salt), user_id))
                 connection.execute("DELETE FROM identity_sessions WHERE user_id=%s", (user_id,))
             AuthorizationStore(self.url).audit("password." + result, actor_user_id=user_id, target_type="account", target_id=user_id, connection=connection)
             return result
@@ -221,7 +269,7 @@ class IdentityStore:
                     raise ValueError('从企业微信开通的账号只能从企业微信进入，不设密码')
             for user_id in user_ids:
                 salt = os.urandom(16)
-                connection.execute('UPDATE identity_users SET password_salt=%s,password_hash=%s WHERE id=%s', (salt, _hash_password(INITIAL_ACCOUNT_PASSWORD, salt), user_id))
+                connection.execute('UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=true WHERE id=%s', (salt, _hash_password(INITIAL_ACCOUNT_PASSWORD, salt), user_id))
                 connection.execute('DELETE FROM identity_sessions WHERE user_id=%s', (user_id,))
                 connection.execute('DELETE FROM identity_password_failures WHERE user_id=%s', (user_id,))
                 AuthorizationStore(self.url).audit('password.reset', actor_user_id=actor_id, target_type='account', target_id=user_id, connection=connection)
@@ -241,6 +289,9 @@ class IdentityStore:
             if is_ai is not None:
                 organization.require_admin(connection, actor_id)
                 connection.execute('UPDATE identity_users SET is_ai=%s WHERE id=%s', (is_ai, user_id))
+                if not is_ai:
+                    # 不再是 AI 账号就可能不能用密码登录，已有的登录一并退出。
+                    connection.execute('DELETE FROM identity_sessions WHERE user_id=%s', (user_id,))
                 AuthorizationStore(self.url).audit('user.ai_account.updated', actor_user_id=actor_id, target_type='account', target_id=user_id, connection=connection)
             if membership is not None:
                 organization.require_admin(connection, actor_id)
@@ -387,7 +438,8 @@ class IdentityStore:
                 )
             if is_active is not None:
                 connection.execute(
-                    "UPDATE identity_users SET is_active = %s WHERE id = %s",
+                    # 离开通讯录的标记由同步另外写；手动停用的不带标记，同步时不会自动恢复。
+                    "UPDATE identity_users SET is_active = %s, wecom_disabled_at = NULL WHERE id = %s",
                     (int(is_active), user_id),
                 )
             if disabled_workbenches is not None:

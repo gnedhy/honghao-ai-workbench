@@ -1,5 +1,5 @@
 import { ArrowRight, CircleAlert, Eye, EyeOff, MessageCircle, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { fetchWecomLogin } from "../api";
 import "../components/DirectoryControls.css";
 
@@ -14,10 +14,14 @@ import { BootScreen, finishBoot } from "../components/BootScreen";
 import { BrandMark } from "../components/BrandMark";
 import type { RuntimeEnvironment } from "../types";
 
+const NewPasswordForm = lazy(() => import("./NewPasswordForm"));
+const wrongPassword = "用户名或密码不正确，或账号已停用。";
+
 type LoginScreenProps = {
   environment: RuntimeEnvironment | null;
   notice?: string;
-  onLogin: (username: string, password: string) => Promise<boolean>;
+  /** 登录成功返回 null，失败返回状态码和说明。 */
+  onLogin: (username: string, password: string, newPassword?: string) => Promise<{ status?: number; message: string } | null>;
 };
 
 export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) {
@@ -25,7 +29,8 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
+  const [renewing, setRenewing] = useState(false);
   const inWecom = /wxwork/i.test(navigator.userAgent);
   const [wecomError] = useState(() => wecomErrors[new URLSearchParams(window.location.search).get("login_error") ?? ""] ?? "");
   const [wecomEnabled, setWecomEnabled] = useState<boolean>();
@@ -48,10 +53,11 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
     event.preventDefault();
     if (environment === null || !username.trim() || !password || submitting) return;
     setSubmitting(true);
-    setError(false);
-    const succeeded = await onLogin(username.trim(), password);
+    setError("");
+    const failure = await onLogin(username.trim(), password);
     setSubmitting(false);
-    if (!succeeded) setError(true);
+    if (failure?.status === 428) setRenewing(true);
+    else if (failure) setError(failure.status === 403 || failure.status === 429 ? failure.message : wrongPassword);
   };
 
   if (waiting) return <BootScreen />;
@@ -59,7 +65,9 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
     <main className="login-screen">
       <header className="login-masthead"><strong>AI小组</strong><span>企业智能运营工作台</span></header>
       <section className="login-card" aria-label="登录 AI小组">
-        <div className="login-brand"><BrandMark /><h1>登录 AI小组</h1>{environment === "test" && <span className="environment-badge">测试</span>}</div>
+        <div className="login-brand"><BrandMark /><h1>{renewing ? "设定新密码" : "登录 AI小组"}</h1>{environment === "test" && <span className="environment-badge">测试</span>}</div>
+        {renewing ? <Suspense fallback={null}><NewPasswordForm current={password} onBack={() => { setPassword(""); setRenewing(false); }}
+          onSubmit={async next => { const failure = await onLogin(username.trim(), password, next); return !failure ? "" : failure.status === 422 || failure.status === 429 ? failure.message : "没有保存成功，请返回登录后重试。"; }} /></Suspense> : <>
         {notice && <p className="login-help" role="status">{notice}</p>}
         {wecomError ? <div className="login-wecom" role="alert"><CircleAlert size={18} strokeWidth={1.75} /><p>{wecomError}</p></div> : wecomEnabled && !inWecom && <>
           <div className="login-wecom"><MessageCircle size={18} strokeWidth={1.75} /><strong>员工从企业微信打开</strong><small className="personal-profile__role">无需密码</small></div>
@@ -76,10 +84,11 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
               </button>
             </div>
           </div>
-          {environment === null ? <p className="login-error" role="alert">请检查服务启动状态后刷新页面。</p> : error && <p className="login-error" role="alert">用户名或密码不正确，或账号已停用。</p>}
+          {environment === null ? <p className="login-error" role="alert">请检查服务启动状态后刷新页面。</p> : error && <p className="login-error" role="alert">{error}</p>}
           <button className="primary-button" type="submit" disabled={environment === null || !username.trim() || !password || submitting}><span>{environment === null ? "服务未就绪" : submitting ? "正在登录" : "登录"}</span><ArrowRight size={16} strokeWidth={1.75} /></button>
         </form>
         <p className="login-help"><UserRound size={14} strokeWidth={1.75} />账号由管理员分配</p>
+        </>}
       </section>
     </main>
   );

@@ -60,13 +60,13 @@ function Root() {
 
   if (user === undefined || environment === undefined) return <BootScreen />;
   if (user === null) {
-    return <LoginScreen environment={environment} notice={loginNotice} onLogin={async (username, password) => {
+    return <LoginScreen environment={environment} notice={loginNotice} onLogin={async (username, password, newPassword) => {
       try {
-        setUser(await login(username, password));
+        setUser(await login(username, password, newPassword));
         setLoginNotice("");
-        return true;
-      } catch {
-        return false;
+        return null;
+      } catch (failure) {
+        return failure as Error & { status?: number };
       }
     }} />;
   }

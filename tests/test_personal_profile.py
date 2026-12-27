@@ -248,8 +248,8 @@ def test_in_flight_old_password_login_cannot_restore_session(account, monkeypatc
         finally:
             resume.set()
         assert pending.result() is None
-def test_weak_password_is_advisory_not_blocking(account):
+def test_new_password_needs_twelve_characters(account):
     _, client, store, _, buyer, _ = account
     sign_in(client)
-    assert change(client, new_password="123456", confirm_password="123456").status_code == 200
-    assert store.login(buyer["username"], "123456", 300)
+    assert change(client, new_password="123456", confirm_password="123456").status_code == 422
+    assert store.login(buyer["username"], OLD, 300)

@@ -206,6 +206,47 @@ def test_ai_account_keeps_its_department_through_syncs(tmp_path, fake):
         assert profile({**person, "display_name": "章三"}, is_ai=True).status_code == 409
 
 
+def test_password_login_is_for_admins_and_ai_accounts(tmp_path, fake):
+    settings = Settings.from_data_dir(tmp_path / "wecom")
+    with authenticated_client(settings) as admin, TestClient(create_app(settings)) as other:
+        store = IdentityStore(settings.database_url)
+        password = "Person-Password-2026"
+        me = admin.get("/api/me").json()
+        staff = store.create_user(username="staff", display_name="同事", department=None, password=password)
+        robot = store.create_user(username="robot", display_name="助手", department=None, password=password)
+        store.update_profile(robot["id"], actor_id=me["id"], is_ai=True)
+        login = lambda name, value=password: other.post("/api/login", json={"username": name, "password": value}).status_code
+        assert login("staff", "wrong") == 401
+        assert login("staff") == 403
+        assert other.get("/api/me").status_code == 401
+        assert login("robot") == 200
+        assert other.get("/api/me/profile").json()["password_login"]
+        store.update_profile(robot["id"], actor_id=me["id"], is_ai=False)
+        assert other.get("/api/me").status_code == 401
+        # 从企业微信进来的员工：资料页不显示、接口也不接受修改密码。
+        other.cookies.set("honghao_session", store.create_session(staff["id"], 300), path="/api")
+        assert other.get("/api/me/profile").json()["password_login"] is False
+        assert other.post("/api/me/password", json={"current_password": password, "new_password": password + "x", "confirm_password": password + "x"}).status_code == 403
+
+
+def test_manual_disable_survives_sync(tmp_path, fake):
+    settings = Settings.from_data_dir(tmp_path / "wecom")
+    with authenticated_client(settings) as admin:
+        store = IdentityStore(settings.database_url)
+        sync = lambda: admin.post("/api/admin/directory/sync", json={"confirm": True}).status_code
+        assert sync() == 200
+        user = store.create_user(username="person", display_name="同事", department=None, password="Person-Password-2026")
+        assert admin.put(f"/api/users/{user['id']}/wecom", json={"userid": "zhang"}).status_code == 200
+        active = lambda: store.get_user(user["id"])["is_active"]
+        member = fake.users.pop("zhang")
+        assert sync() == 200 and not active()
+        # 离开后被手动启用、又被手动停用：回到通讯录也不自动恢复。
+        assert admin.patch(f"/api/users/{user['id']}", json={"is_active": True}).status_code == 200
+        assert admin.patch(f"/api/users/{user['id']}", json={"is_active": False}).status_code == 200
+        fake.users["zhang"] = member
+        assert sync() == 200 and not active()
+
+
 def test_only_the_owner_rebinds_other_admins(tmp_path, fake):
     settings = Settings.from_data_dir(tmp_path / "wecom")
     with authenticated_client(settings) as owner, TestClient(create_app(settings)) as other:

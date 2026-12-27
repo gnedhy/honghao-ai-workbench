@@ -138,8 +138,8 @@ export function fetchCurrentUser(signal?: AbortSignal): Promise<CurrentUser> {
   return fetchJson<CurrentUser>("/api/me", { signal });
 }
 
-export function login(username: string, password: string): Promise<CurrentUser> {
-  return fetchJson<CurrentUser>("/api/login", workspaceJson('POST', { username, password }));
+export function login(username: string, password: string, new_password?: string): Promise<CurrentUser> {
+  return fetchJson<CurrentUser>("/api/login", workspaceJson('POST', { username, password, new_password }));
 }
 
 export async function logout(): Promise<void> {
