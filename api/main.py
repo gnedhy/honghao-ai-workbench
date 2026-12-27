@@ -67,7 +67,7 @@ from api.work_management_reports import ReportStore, create_reports_router
 from api.access_notice import ASK_LIMIT, TEXT_LIMIT, TITLE_LIMIT, AccessNotice, NoticeUnavailable
 
 
-API_VERSION = "1.1.1"
+API_VERSION = "1.1.2"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
 
