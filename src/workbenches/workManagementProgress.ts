@@ -17,6 +17,30 @@ export const mondayOf = (date: string) => addDays(date, -weekdayOf(date));
 export const shortDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 /** 「重要且紧急」和「紧急不重要」算紧急；「高」是旧数据的写法。 */
 export const isUrgent = (task: {priority: string}) => ["重要且紧急", "紧急不重要", "高"].includes(task.priority);
+
+/** 截止时间筛选分组：今天、本周等边界统一按北京时间业务日。 */
+export function dueGroup(due: string, now: Date = new Date()): string {
+  if (!due) return '无日期';
+  const today = beijingDay(now);
+  if (due < today) return '逾期';
+  if (due === today) return '今天到期';
+  if (due === addDays(today, 1)) return '明天到期';
+  if (due <= addDays(today, 7)) return '未来 7 天';
+  return due <= addDays(today, 30) ? '未来 30 天' : '更晚';
+}
+export function matchesDueFilter(due: string, choices: string[], now: Date = new Date()): boolean {
+  if (!choices.length || choices.includes(dueGroup(due, now))) return true;
+  if (!due || !choices.includes('本周到期')) return false;
+  const monday = mondayOf(beijingDay(now));
+  return monday <= due && due <= addDays(monday, 6);
+}
+export const isTaskOverdue = (task: {stage: string; due?: string}, now: Date = new Date()) =>
+  Boolean(task.due) && task.stage !== '已完成' && task.due! < beijingDay(now);
+/** 卡片最近完成节点的日期标签：今天、昨天按北京时间业务日判断。 */
+export function latestDueLabel(due: string, now: Date = new Date()): string {
+  const today = beijingDay(now);
+  return due === today ? '今天' : due === addDays(today, -1) ? '昨天' : shortDate(due);
+}
 const isDone = (task: ProgressTask) => task.stage === "已完成";
 
 const TODO_ORDER: TodoKind[] = ["assign", "overdue", "today", "review"];

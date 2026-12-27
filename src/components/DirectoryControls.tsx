@@ -105,7 +105,7 @@ export function WecomTag({ userid }: { userid: string }) {
   return <span className="ui-meta-tag" title={`企业微信成员 ${userid}`}><Link2 size={14} strokeWidth={1.75} aria-hidden="true" />企业微信</span>;
 }
 
-export type PersonRow = { key: string; name: string; avatar_id?: number | null; job?: string | null; group: string; tag?: string; meta?: string; search?: string };
+export type PersonRow = { key: string; name: string; avatar_id?: number | null; job?: string | null; group: string; tags?: string[]; meta?: string; search?: string };
 
 const PATH_SEPARATOR = " / ";
 type PeopleNode = { path: string; name: string; children: PeopleNode[]; people: PersonRow[]; count: number };
@@ -163,7 +163,7 @@ export function PeopleDirectory({ rows, searchRows, order, selectedKey, disabled
     return [...result];
   }, [rows, searchRows, text]);
   const person = (item: PersonRow) => <button key={item.key} type="button" className={`admin-list-row ${selectedKey === item.key ? "is-active" : ""}`} aria-pressed={selectedKey === item.key} disabled={disabled} onClick={() => { setQuery(""); onSelect(item.key); }}>
-    <UserAvatar user={{ id: item.key, display_name: item.name, avatar_id: item.avatar_id }} className="admin-user-mark" /><span><strong title={item.name}>{item.name}</strong>{item.job && <small title={item.job}>{item.job}</small>}</span>{item.tag && <i className="ui-meta-tag">{item.tag}</i>}{item.meta && <i>{item.meta}</i>}
+    <UserAvatar user={{ id: item.key, display_name: item.name, avatar_id: item.avatar_id }} className="admin-user-mark" /><span><strong title={item.name}>{item.name}</strong>{item.job && <small title={item.job}>{item.job}</small>}</span>{item.tags?.map(tag => <i className="ui-meta-tag" key={tag}>{tag}</i>)}{item.meta && <i>{item.meta}</i>}
   </button>;
   const branch = (item: PeopleNode, level: number, only: boolean): ReactNode => {
     const expanded = only || opened.has(item.path);

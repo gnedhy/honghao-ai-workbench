@@ -35,6 +35,8 @@ export type CurrentUser = {
   disabled_workbenches?: WorkbenchId[];
   scope_levels: Partial<Record<AccessScope, AccessLevel>>;
   avatar_id?: number | null;
+  /** AI 使用的账号，名字后显示「AI」。 */
+  is_ai?: boolean;
 };
 
 export type PersonalProfile = CurrentUser & { running_modules: ModuleId[] };

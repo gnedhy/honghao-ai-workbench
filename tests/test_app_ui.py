@@ -36,6 +36,8 @@ def test_browser_app_static_entry_and_feedback(ready, request):
                            password=TEST_ADMIN_PASSWORD, scope_levels={'airesults': 2})
     identities.create_user(username='w8-none', display_name='W8 合成无权限', department=None,
                            password=TEST_ADMIN_PASSWORD)
+    with transaction(settings.database_url, write=True) as db:
+        db.execute("UPDATE identity_users SET is_ai=true WHERE username='w8-none'")
     with transaction(settings.database_url) as db:
         before = _table_evidence(db)
     with socket.socket() as listener:

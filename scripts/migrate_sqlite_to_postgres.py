@@ -28,7 +28,7 @@ POST_SQLITE_COLUMNS = {
     'procurement_saved_changes': {'source_purchaser'},
     'procurement_imports': {'inventory_payload'},
     'procurement_price_batches': {'inventory_snapshot'},
-    'identity_users': {'ai_enabled', 'admin_ai_customized', 'disabled_workbenches', 'wecom_userid', 'source', 'wecom_disabled_at'},
+    'identity_users': {'ai_enabled', 'admin_ai_customized', 'disabled_workbenches', 'wecom_userid', 'source', 'wecom_disabled_at', 'is_ai'},
     'organization_departments': {'wecom_id'},
     'projects': {'owner_id','revision','creation_key','creation_title','icon','color','creation_icon','creation_color','removed'},
     'conversations': {'owner_id','revision','pinned','archived'},
