@@ -6,6 +6,7 @@
     "workmanagement"
   ],
   "files": [
+    "api/main.py",
     "src/workbenches/WorkManagementWorkbench.tsx",
     "src/workbenches/workManagementProgress.ts"
   ],
