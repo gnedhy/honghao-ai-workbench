@@ -755,6 +755,8 @@ def _roster(query, directory):
 
 async def performance(queries):
     """按给定参数连查几次期间业绩，供回复里的看板用；顺序与参数一致，少一份都算没查成。"""
+    if 'query_performance' not in NATIVE.get('crm', ()):
+        raise McpReadError('当前未开放期间业绩查询。')
     config = mcp_connections.configured_servers().get('honghao-crm')
     if not config:
         raise McpReadError('此 MCP 服务尚未配置。')

@@ -421,3 +421,15 @@ def test_query_performance_is_whitelisted_and_returned_as_is(monkeypatch):
     assert result['data']['data'] == rows
 
 
+
+
+def test_dashboard_checks_performance_allowlist_before_connecting(monkeypatch):
+    calls = bind(monkeypatch, 'crm', {'query_performance': ()}, lambda *_: page([]))
+    with monkeypatch.context() as disabled:
+        disabled.setattr(mcp, 'NATIVE', {'crm': ()})
+        disabled.setattr(mcp.mcp_connections, 'service_session', lambda _: pytest.fail('unexpected session'))
+        with pytest.raises(mcp.McpReadError, match='未开放'):
+            asyncio.run(mcp.performance([{}]))
+    assert not calls
+    assert asyncio.run(mcp.performance([{}])) == [page([])]
+    assert calls == [('query_performance', {})]
