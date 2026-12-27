@@ -37,6 +37,8 @@ export type CurrentUser = {
   avatar_id?: number | null;
   /** AI 使用的账号，名字后显示「AI」。 */
   is_ai?: boolean;
+  /** 主管理员：只有这一位能分配系统管理员。 */
+  is_owner?: boolean;
 };
 
 export type PersonalProfile = CurrentUser & { running_modules: ModuleId[] };

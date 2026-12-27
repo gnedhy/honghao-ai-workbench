@@ -53,6 +53,7 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path,monkeypatch) -
         "is_system_admin": True,
         "disabled_workbenches": [],
         "is_ai": False,
+        "is_owner": True,
         "ai_enabled": True,
         "scope_levels": dict.fromkeys(AI_SCOPES, 2),
         "avatar_id": login.json()["avatar_id"],

@@ -175,6 +175,8 @@ class CurrentUserResponse(BaseModel):
     scope_levels: dict[AccessScope, AccessLevel]
     avatar_id: int | None = None
     is_ai: bool = False
+    # 主管理员：只有这一位能分配系统管理员。
+    is_owner: bool = False
 
 
 class AvatarUpdate(BaseModel):
@@ -672,6 +674,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             raise HTTPException(status_code=403, detail="System administrator required")
         return user
 
+    def require_owner(actor: dict) -> None:
+        if not actor["is_owner"]:
+            raise HTTPException(status_code=403, detail="只有主管理员能分配系统管理员，或停用、启用管理员账号")
+
     def require_feature(module_id: ModuleId, user: dict) -> None:
         if effective_module_mode(runtime_settings.module_modes, module_id) == "off":
             raise HTTPException(status_code=404, detail="Module not available")
@@ -945,6 +951,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     def create_user(user: UserCreate, request: Request) -> UserResponse:
         with transaction(runtime_settings.database_url, write=True):
             actor = require_system_admin(request)
+            if user.is_system_admin:
+                require_owner(actor)
             if user.primary_department_id or user.additional_department_ids or user.department:
                 require_manual_directory()
             try:
@@ -1091,6 +1099,11 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             if editing_self and (update.is_active is not None or update.is_system_admin is not None
                                  or (update.scope_levels is not None and set(update.scope_levels) - set(ADMIN_SCOPES))):
                 raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
+            if update.is_system_admin is not None:
+                require_owner(actor)
+            # 停用、启用管理员账号等于收回、给出管理员权限。
+            if update.is_active is not None and (target := identities.get_user(user_id)) and target["is_system_admin"]:
+                require_owner(actor)
             try:
                 user = identities.update_user(
                     user_id,

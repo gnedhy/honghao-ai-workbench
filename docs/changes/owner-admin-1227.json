@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "系统管理员只由主管理员分配：最早的系统管理员为主管理员，其他管理员不能给出或收回管理员权限；不能操作的开关统一变淡。",
+  "modules": [
+    "workmanagement"
+  ],
+  "files": [
+    "api/identity.py",
+    "api/main.py",
+    "api/migrations/postgresql/0082_owner_admin.sql",
+    "api/wecom.py",
+    "src/components/SettingsDialog.tsx",
+    "src/styles.css",
+    "src/types.ts"
+  ],
+  "consumers": [
+    "src/components/SettingsDialog.tsx",
+    "src/components/Switch.tsx"
+  ],
+  "permissions": "只有主管理员能设置或取消系统管理员、新建管理员账号、停用或启用管理员账号、调整其他管理员的企业微信绑定；任何人都不能改自己的管理员权限。其他管理员对普通账号的管理不变。",
+  "data": "迁移 0082 给 identity_users 增加 is_owner，把最早的系统管理员设为主管理员；约束主管理员必须是系统管理员且最多一位。",
+  "lifecycle": "主管理员长期有效；全新安装时第一个创建的系统管理员自动成为主管理员。",
+  "exits": "更换主管理员由运维在数据库里调整，页面不提供入口。",
+  "compatibility": "接口新增字段 is_owner，旧页面忽略即可；旧页面上其他管理员的相关操作会被后台拒绝。",
+  "recovery": "回退程序前先执行 ALTER TABLE identity_users DROP COLUMN is_owner 并删除 0082 的迁移记录。",
+  "verification": {
+    "api": [
+      "tests/test_access_levels.py::test_only_the_owner_hands_out_admin_rights",
+      "tests/test_wecom_directory.py::test_only_the_owner_rebinds_other_admins",
+      "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-app.mjs",
+        "id": "settings-account-toggle-keeps-unsaved-permissions",
+        "apiTest": "tests/test_app_ui.py::test_browser_app_static_entry_and_feedback"
+      }
+    ]
+  }
+}

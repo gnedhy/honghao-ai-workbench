@@ -206,6 +206,19 @@ def test_ai_account_keeps_its_department_through_syncs(tmp_path, fake):
         assert profile({**person, "display_name": "章三"}, is_ai=True).status_code == 409
 
 
+def test_only_the_owner_rebinds_other_admins(tmp_path, fake):
+    settings = Settings.from_data_dir(tmp_path / "wecom")
+    with authenticated_client(settings) as owner, TestClient(create_app(settings)) as other:
+        assert owner.post("/api/admin/directory/sync", json={}).status_code == 200
+        create = lambda name: IdentityStore(settings.database_url).create_user(username=name, display_name=name, department=None, password="Second-Admin-Password-2026", is_system_admin=True)
+        second, third = create("second"), create("third")
+        assert other.post("/api/login", json={"username": "second", "password": "Second-Admin-Password-2026"}).status_code == 200
+        bind = lambda client, user: client.put(f"/api/users/{user['id']}/wecom", json={"userid": "zhang"}).status_code
+        assert bind(other, third) == 403
+        assert bind(other, owner.get("/api/me").json()) == 403
+        assert bind(owner, third) == 200
+
+
 def test_admin_opens_member_account_before_first_login(tmp_path, fake):
     settings = Settings.from_data_dir(tmp_path / "wecom")
     with authenticated_client(settings) as client:

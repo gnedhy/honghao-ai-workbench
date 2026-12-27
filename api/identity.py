@@ -90,8 +90,8 @@ class IdentityStore:
             with transaction(self.url, write=True) as connection:
 
                 connection.execute(
-                    "INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches, avatar_id) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s)",
-                    (user_id, username, display_name, department, salt, password_hash, 5 if is_system_admin else 1, created_at, int(bool(ai_enabled)), customized, sorted(set(disabled_workbenches or [])), random_avatar()),
+                    "INSERT INTO identity_users (id, username, display_name, department, password_salt, password_hash, is_active, access_level, created_at, ai_enabled, admin_ai_customized, disabled_workbenches, avatar_id, is_owner) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s, %s AND NOT EXISTS (SELECT 1 FROM identity_users WHERE is_owner))",
+                    (user_id, username, display_name, department, salt, password_hash, 5 if is_system_admin else 1, created_at, int(bool(ai_enabled)), customized, sorted(set(disabled_workbenches or [])), random_avatar(), is_system_admin),
                 )
                 connection.cursor().executemany(
                     "INSERT INTO identity_user_scopes (user_id, scope_id, access_level) VALUES (%s, %s, %s)",
@@ -276,7 +276,7 @@ class IdentityStore:
     def get_user(self, user_id: str) -> dict[str, Any] | None:
         with transaction(self.url) as connection:
             row = connection.execute(
-                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at, avatar_id, is_ai FROM identity_users WHERE id = %s",
+                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at, avatar_id, is_ai, is_owner FROM identity_users WHERE id = %s",
                 (user_id,),
             ).fetchone()
             if row is None:
@@ -308,6 +308,7 @@ class IdentityStore:
             "left_directory": row[11] is not None,
             "avatar_id": row[12],
             "is_ai": row[13],
+            "is_owner": row[14],
         }
 
     def set_avatar(self, user_id: str, avatar_id: int | None = None) -> dict[str, Any] | None:
