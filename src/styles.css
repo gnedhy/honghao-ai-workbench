@@ -121,6 +121,10 @@ html[data-font-size="5"] { --ui-font-offset: 3px; }
 .login-card form > .primary-button { width: 100%; height: var(--control-lg); margin-top: var(--space-2); }
 .login-help, .login-error { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 .login-card > .login-help:last-child { display: flex; align-items: center; justify-content: center; gap: var(--space-1_5); margin: var(--space-5) 0 0; }
+.login-forgot__entry { display: block; margin: var(--space-3) auto 0; padding: var(--space-1) var(--space-2); background: transparent; color: rgb(var(--c-on-surface)); font: var(--type-label-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.login-forgot { display: grid; gap: var(--space-5); }
+.login-forgot h2 { margin: 0 0 var(--space-1); font: var(--type-label-lg); }
+.login-forgot p { margin: 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 .login-error { margin: 0; color: rgb(var(--c-on-error-container)); }
 
 .settings-dialog::backdrop{ background: var(--scrim-heavy); }
@@ -766,6 +770,12 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 .conversation-entry--user:has(> .run-activity) { margin-bottom: var(--space-3); }
 .message-body { min-width: 0; }
 .message-body__text { overflow-wrap: anywhere; line-height: 1.6; }
+/* 汉字和英文、数字之间自动留空，只影响显示，复制的文字不变；代码保持原样。
+   苹果内核（只有它支持 hanging-punctuation）实测会叠字、丢小数点，先不开 */
+@supports not (hanging-punctuation: first) {
+  .message-body__text { text-autospace: normal; }
+  .message-body__text :is(pre,code) { text-autospace: no-autospace; }
+}
 /* 晚一点才出现：已经下载过时不闪 */
 .message-body__text .message-body__visual-state { color: rgb(var(--c-on-surface-variant)); animation: reduced-fade-in 150ms ease-out 400ms backwards; }
 .message-body__text > :first-child { margin-top: 0; }
@@ -980,6 +990,8 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 .settings-row strong { display: block; font: var(--type-label-lg); font-weight: 500; }
 .settings-row p { margin: var(--space-0_5) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-weight: 400; }
 .settings-row > button { flex: none; }
+.temporary-password { display: block; margin-bottom: var(--space-6); padding: var(--space-3); border-radius: var(--radius-default); background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface)); font: var(--type-title-md); font-family: ui-monospace, Consolas, monospace; text-align: center; user-select: all; }
+.temporary-password__error { display: block; margin-bottom: var(--space-4); }
 /* 外观：三张小画面，画面本身的颜色固定，见 SettingsDialog.tsx */
 .ui-look { padding: calc(var(--space-4) + 2px) 0 var(--space-4); border-bottom: 1px solid rgb(var(--c-outline-variant)); }
 /* 浅色界面里，浅色小画面用白底 */
@@ -1111,6 +1123,7 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 .personal-profile__password-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; min-height: var(--control-md); padding: var(--space-2) 0; background: transparent; cursor: pointer; }
 .personal-profile__security-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .personal-profile__security-row > .personal-profile__password-toggle { width: auto; gap: var(--space-1_5); }
+.personal-profile__security-row > .is-danger { margin-inline-start: auto; }
 .personal-profile__security-row > .is-danger:not(:disabled) { color: rgb(var(--c-error)); }
 .personal-profile__security-row > .is-danger:disabled { color: rgb(var(--c-outline)); }
 .personal-profile__password-toggle > span { display: flex; align-items: center; gap: var(--space-2_5); }
@@ -1251,6 +1264,8 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 .settings-dialog .settings-mode-switch::before { box-shadow: inset 0 0 0 1px rgb(var(--c-outline-control) / .45); /* ds-allow: 只留描边 */ }
 .settings-dialog .settings-mode-switch > span, .settings-dialog .settings-mode-switch[aria-checked="true"]::before { box-shadow: none; }
 
+/* 不能点的开关变淡；正在保存的那个不变，保存时短暂禁用的其他开关延迟一点，避免闪。 */
+.settings-mode-switch:disabled:not([aria-busy="true"])::before { opacity: .32; transition-delay: var(--motion-fast); }
 .settings-mode-switch:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: var(--space-0_5); }
 @media (max-width: 767px), (pointer: coarse) {
   .settings-mode-switch { width: calc(var(--control-lg) + var(--space-1)); height: calc(var(--control-lg) + var(--space-1)); }
@@ -1579,7 +1594,7 @@ input:focus-visible:where(html:not([data-input-modality="pointer"]) *),textarea:
 html[data-input-modality="pointer"] :focus{outline:none!important;}
 
 /* Shared interaction motion; business state never waits for these transitions. */
-.settings-mode-switch::before { transition: background-color var(--motion-fast) var(--ease-out); }
+.settings-mode-switch::before { transition: background-color var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
 .settings-mode-switch > span { transition: transform var(--motion-spring) var(--ease-spring-snappy); }
 .settings-dialog[data-closing="true"] {
   animation: none !important; opacity: 0; transform: scale(.98); transition: opacity var(--motion-exit) var(--ease-out), transform var(--motion-exit) var(--ease-out); pointer-events: none;

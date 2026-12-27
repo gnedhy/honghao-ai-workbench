@@ -37,9 +37,11 @@ export type CurrentUser = {
   avatar_id?: number | null;
   /** AI 使用的账号，名字后显示「AI」。 */
   is_ai?: boolean;
+  /** 主管理员：只有这一位能分配系统管理员。 */
+  is_owner?: boolean;
 };
 
-export type PersonalProfile = CurrentUser & { running_modules: ModuleId[] };
+export type PersonalProfile = CurrentUser & { running_modules: ModuleId[]; password_login?: boolean; password_reset?: boolean };
 export type AIUsage = {
   cost_cny?:string;pending_cny?:string;accounting_since?:string|null;
   executions:number;chats:number;work:number;tokens:number;active_days:number;accepted_tasks:number;

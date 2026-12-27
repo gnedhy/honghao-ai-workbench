@@ -16,6 +16,7 @@ import { workbenches, workbenchSettings, workbenchLabels } from "../workbenchReg
 import {EmptyState, PageState, WorkbenchLoading} from "./WorkbenchLayout";
 import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMenus";
 import { Switch } from "./Switch";
+import { TemporaryPassword } from "./TemporaryPassword";
 import { toast } from "./Toaster";
 import { SegmentedControl } from "./SegmentedControl";
 import { DirectoryBar, MemberPreview, PeopleDirectory, PersonHeading, WecomTag, WecomBinding, type PersonRow } from "./DirectoryControls";
@@ -42,6 +43,7 @@ import {
   deleteDepartment,
   updateAdminModuleSetting,
   updateAdminWorkbenchSetting,
+  issueTemporaryPassword,
   updateUser,
   updateUserProfile,
   sendAccessNotice,
@@ -258,6 +260,9 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   const pausesChanged = selectedPaused !== JSON.stringify(paused);
   const dutyChanged = savedDuty !== JSON.stringify(dutyDraft);
   // 改了几项：保存条上写的数字，也用来判断有没有改动
+  // 其他管理员的账号只有主管理员能换绑、重新启用；主管理员不能被他人停用。后台同样拦截。
+  const adminLocked = Boolean(selectedUser?.is_system_admin && selectedUser.id !== currentUser.id && !currentUser.is_owner);
+  const activeLocked = adminLocked && (selectedUser?.is_owner || !selectedUser?.is_active);
   const accessChanges = !selectedUser ? 0 : Number(userAdminDraft !== selectedUser.is_system_admin) + Number(userAiDraft !== Boolean(selectedUser.ai_enabled)) + Number(pausesChanged) + scopesChanged + Number(dutyChanged);
   const accessDirty = accessChanges > 0;
   const dirty = profileDirty || accessDirty;
@@ -389,7 +394,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
             {departmentToDelete && <DiscardChangesDialog title="删除部门？" description={<>将删除“{departments.find(d => d.id === departmentToDelete)?.name}”。仅可删除没有人员或子部门的空部门。{departmentError && <span role="alert" className="login-error">{departmentError}</span>}</>} cancelLabel="取消" confirmLabel="删除部门" disabled={saving} onCancel={() => { if (!busy.current) { setDepartmentToDelete(null); setDepartmentError(""); } }} onDiscard={async () => { if (busy.current) return; busy.current = true; setSaving(true); setDepartmentError(""); try { await deleteDepartment(departmentToDelete); setDepartmentToDelete(null); showNotice("部门已删除"); try { await refreshOrganization(); } catch { showNotice("部门已删除，列表刷新失败，请重新打开设置"); } } catch (error) { setDepartmentError(error instanceof Error ? error.message : "删除失败，请重试"); } finally { busy.current = false; setSaving(false); } }} />}
             {confirmingAccess && selectedUser && <AccessConfirmDialog key={selectedUser.id} user={selectedUser} department={departmentPath(departments, selectedUser.primary_department_id || null)} items={confirmingAccess.items} marks={confirmingAccess.marks} selfBound={Boolean(users.find(user => user.id === currentUser.id)?.wecom_userid)} onTest={testAccessNotice} onRevise={reviseAccessNotice} onCancel={() => setConfirmingAccess(null)} onConfirm={saveUserAccess} />}
             {disablingUser && selectedUser && <DiscardChangesDialog title="停用这个账号？" cancelLabel="取消" confirmLabel="停用账号" disabled={saving} onCancel={() => setDisablingUser(false)} onDiscard={() => { void toggleUserActive().then(() => setDisablingUser(false)); }}
-              description={<><span className="settings-disable-person"><UserAvatar user={selectedUser} className="admin-user-mark"/><span><strong>{selectedUser.display_name}</strong><small>{departmentPath(departments, selectedUser.primary_department_id || null) || "未分配部门"}</small></span></span>会立即退出登录，正在运行的 AI 任务也会停止。<br/>资料和权限都保留，之后可以重新启用。</>} />}
+              description={<><span className="settings-disable-person"><UserAvatar user={selectedUser} className="admin-user-mark"/><span><strong>{selectedUser.display_name}</strong><small>{departmentPath(departments, selectedUser.primary_department_id || null) || "未分配部门"}</small></span></span>会立即退出登录，正在运行的 AI 任务也会停止。<br/>资料和权限都保留，{adminLocked ? "之后只有主管理员能重新启用" : "之后可以重新启用"}。</>} />}
             {pendingLeave && <DiscardChangesDialog onCancel={() => setPendingLeave(null)} onDiscard={() => { const action = pendingLeave; setPendingLeave(null); action(); }} />}
             {tab === "general" && <section className="settings-general">
               <h2>常规设置</h2>
@@ -422,13 +427,14 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                   </PersonHeading>
                   <div className="admin-user-scroll" key={selectedUser.id} tabIndex={0} role="region" aria-label="账号资料与访问权限">
                   {profileOpen && <UserProfileEditor managed={managed && !selectedUser.is_ai} departments={departments} key={selectedUser.id + ":" + profileRevision} user={selectedUser} disabled={saving} onDirty={setProfileDirty} onSaving={value => { busy.current = value; setSaving(value); }} onCancel={closeProfile} onSaved={updated => { setUsers(current => current.map(user => user.id === updated.id ? updated : user)); if (updated.id === currentUser.id) onUserChanged(updated); closeProfile(); showNotice("资料已保存"); }} />}
-                  {!profileOpen && <>{directory && managed && !selectedUser.is_ai && <WecomBinding key={selectedUser.id + ":wecom"} user={selectedUser} status={directory} bind={userid => bindWecomMember(selectedUser.id, userid)} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onChanged={wecomChanged} />}
+                  {!profileOpen && <>{directory && managed && !selectedUser.is_ai && <WecomBinding key={selectedUser.id + ":wecom"} user={selectedUser} status={directory} bind={userid => bindWecomMember(selectedUser.id, userid)} disabled={saving || adminLocked} onBusy={value => { busy.current = value; setSaving(value); }} onChanged={wecomChanged} />}
                   <fieldset className="admin-edit-fields" disabled={saving}>
-                    <AccountAccessEditor key={selectedUser.id} paused={paused} onPause={setPaused} runtime={accessRuntime} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id} userId={selectedUser.id} duties={workDuties} duty={dutyDraft} onDuty={setDutyDraft} />
+                    <AccountAccessEditor key={selectedUser.id} paused={paused} onPause={setPaused} runtime={accessRuntime} isSystemAdmin={userAdminDraft} aiEnabled={userAiDraft} onAiChange={setUserAiDraft} scopeLevels={userScopeDraft} onAdminChange={setUserAdminDraft} onScopeLevelChange={(scopeId, level) => setUserScopeDraft(current => setScopeLevel(current, scopeId, level))} disabledAdmin={selectedUser.id === currentUser.id || !currentUser.is_owner} userId={selectedUser.id} duties={workDuties} duty={dutyDraft} onDuty={setDutyDraft} />
                   </fieldset>
                   <h4 className="settings-section-label" id="account-status-title">账号</h4><section aria-labelledby="account-status-title" className="settings-card">
-                    <div className="settings-row"><div><strong>登录方式</strong></div><div className="login-methods">{selectedUser.wecom_userid && <WecomTag userid={selectedUser.wecom_userid} />}{selectedUser.source !== "wecom" && <span className="ui-meta-tag" title="用账号名和密码登录"><KeyRound size={14} strokeWidth={1.75} aria-hidden="true" /><span>账号 {selectedUser.username}</span></span>}</div></div>
-                    <div className="settings-row"><div><strong>{selectedUser.is_active ? "停用账号" : "启用账号"}</strong><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用" : selectedUser.is_active ? "停用后立即退出登录，资料和权限保留" : selectedUser.left_directory ? "已不在通讯录，同步时自动停用。资料和权限保留" : "启用后恢复原有的权限"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" aria-label={selectedUser.is_active ? "停用账号" : "启用账号"} disabled={saving || selectedUser.id === currentUser.id} onClick={() => { if (selectedUser.is_active) setDisablingUser(true); else void toggleUserActive(); }}>{selectedUser.is_active ? "停用" : "启用"}</button></div>
+                    <div className="settings-row"><div><strong>登录方式</strong></div><div className="login-methods">{selectedUser.wecom_userid && <WecomTag userid={selectedUser.wecom_userid} />}{(directory?.configured ? selectedUser.is_system_admin || selectedUser.is_ai : selectedUser.source !== "wecom") && <span className="ui-meta-tag" title="用账号名和密码登录"><KeyRound size={14} strokeWidth={1.75} aria-hidden="true" /><span>账号 {selectedUser.username}</span></span>}{directory?.configured && !selectedUser.wecom_userid && !selectedUser.is_system_admin && !selectedUser.is_ai && <span className="ui-meta-tag">绑定企业微信后才能登录</span>}</div></div>
+                    {currentUser.is_owner && selectedUser.id !== currentUser.id && selectedUser.is_active && (!directory?.configured || selectedUser.is_system_admin || selectedUser.is_ai) && <TemporaryPassword key={selectedUser.id} user={selectedUser} disabled={saving} issue={() => issueTemporaryPassword(selectedUser.id)} />}
+                    <div className="settings-row"><div><strong>{selectedUser.is_active ? "停用账号" : "启用账号"}</strong><p>{selectedUser.id === currentUser.id ? "当前登录账号不可停用" : activeLocked ? (selectedUser.is_active ? "主管理员账号不可停用" : "管理员账号只能由主管理员启用") : adminLocked ? "停用后立即退出登录，只有主管理员能重新启用" : selectedUser.is_active ? "停用后立即退出登录，资料和权限保留" : selectedUser.left_directory ? "已不在通讯录，同步时自动停用。资料和权限保留" : "启用后恢复原有的权限"}</p></div><button className={selectedUser.is_active ? "secondary-button account-disable-button" : "secondary-button"} type="button" aria-label={selectedUser.is_active ? "停用账号" : "启用账号"} disabled={saving || selectedUser.id === currentUser.id || activeLocked} onClick={() => { if (selectedUser.is_active) setDisablingUser(true); else void toggleUserActive(); }}>{selectedUser.is_active ? "停用" : "启用"}</button></div>
                   </section></>}
                   </div>
                   {accessDirty && <div className="admin-save-bar"><span role="status">{accessChanges} 项权限未保存</span><button className="secondary-button" type="button" disabled={saving} onClick={resetDrafts}>取消</button><button className="primary-button" type="button" disabled={saving} onClick={() => setConfirmingAccess(accessPreview())}>保存授权</button></div>}

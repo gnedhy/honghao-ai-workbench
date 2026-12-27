@@ -15,7 +15,7 @@ from api.cli import main as cli
 from api.main import create_app
 from api.settings import Settings
 from api.workbenches import default_workbench_modes
-from tests.helpers import authenticated_client
+from tests.helpers import authenticated_client, open_session
 from tests.test_wecom_directory import FakeWeCom, wecom_login
 
 BASE = "/api/workbenches/airesults"
@@ -46,7 +46,7 @@ def member(admin, settings, username, level, name=None):
     created = admin.post("/api/users", json={"username": username, "display_name": name or username, "scope_levels": {"airesults": level} if level else {}})
     assert created.status_code == 201, created.text
     client = TestClient(create_app(settings))
-    assert client.post("/api/login", json={"username": username, "password": "123456"}).status_code == 200
+    open_session(client, settings, username)
     return client
 
 

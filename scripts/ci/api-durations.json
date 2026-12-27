@@ -315,7 +315,7 @@
     "tests.test_personal_profile::test_self_profile_is_read_only_for_users_and_admin": 1.0,
     "tests.test_personal_profile::test_self_profile_rejects_extra_identity_permission_and_password_fields": 0.9,
     "tests.test_personal_profile::test_self_profile_rejects_logged_out_and_disabled_accounts": 0.9,
-    "tests.test_personal_profile::test_weak_password_is_advisory_not_blocking": 1.4,
+    "tests.test_personal_profile::test_new_password_needs_twelve_characters": 1.4,
     "tests.test_personal_profile::test_wrong_password_limit_is_account_wide_persistent_and_expires": 1.3,
     "tests.test_personalization::test_legacy_memories_retained_without_new_injection_and_usage_kept": 1.6,
     "tests.test_personalization::test_native_initialization_documents_are_not_saved_memories": 0.6,

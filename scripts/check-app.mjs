@@ -120,6 +120,7 @@ try{
    await page.getByRole('button',{name:'用户管理',exact:true}).click();
    await page.getByRole('button').filter({hasText:'W8 合成无权限'}).getByText('AI',{exact:true}).waitFor();
    await page.getByRole('button').filter({hasText:'W8 合成查看者'}).click();
+   assert.equal(await page.getByRole('switch',{name:'系统管理员',exact:true}).isEnabled(),true);
    const access=page.locator('.permission-toggle-row').filter({has:page.getByRole('switch',{name:'AI成果共享使用权',exact:true})});
    const level=access.locator('summary[aria-label="业务权限"]');
    await level.click();

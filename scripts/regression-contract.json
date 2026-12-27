@@ -154,7 +154,7 @@
     "tests/test_personal_profile.py::test_wrong_password_limit_is_account_wide_persistent_and_expires",
     "tests/test_personal_profile.py::test_concurrent_password_changes_have_one_winner",
     "tests/test_personal_profile.py::test_in_flight_old_password_login_cannot_restore_session",
-    "tests/test_personal_profile.py::test_weak_password_is_advisory_not_blocking",
+    "tests/test_personal_profile.py::test_new_password_needs_twelve_characters",
     "tests/test_postgres_configuration.py::test_postgres_requires_an_explicit_target_without_leaking_input[]",
     "tests/test_postgres_configuration.py::test_postgres_requires_an_explicit_target_without_leaking_input[sqlite:///local.db]",
     "tests/test_postgres_configuration.py::test_postgres_requires_an_explicit_target_without_leaking_input[postgresql:///db]",
@@ -7492,6 +7492,19 @@
         {
           "kind": "api",
           "id": "tests/test_ai_runtime.py::test_large_context_storage_does_not_block_the_next_turn"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_personal_profile.py::test_weak_password_is_advisory_not_blocking"
+      },
+      "reason": "新密码改为至少 12 位，不再只作提醒（2026-12-27 确认）；替代用例保护短密码被拒绝、原密码仍可用。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_personal_profile.py::test_new_password_needs_twelve_characters"
         }
       ]
     }
