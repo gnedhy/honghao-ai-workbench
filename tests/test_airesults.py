@@ -46,7 +46,8 @@ def member(admin, settings, username, level, name=None):
     created = admin.post("/api/users", json={"username": username, "display_name": name or username, "scope_levels": {"airesults": level} if level else {}})
     assert created.status_code == 201, created.text
     client = TestClient(create_app(settings))
-    assert client.post("/api/login", json={"username": username, "password": "123456"}).status_code == 200
+    # 接入企业微信后普通账号不用密码登录，直接建立会话。
+    client.cookies.set("honghao_session", IdentityStore(settings.database_url).create_session(created.json()["id"], 3600), path="/api")
     return client
 
 

@@ -199,8 +199,8 @@ def test_wrong_password_limit_is_account_wide_persistent_and_expires(account):
     settings, client, store, _, buyer, _ = account
     sign_in(client)
     for _ in range(5):
-        assert change(client, current_password="wrong-current").status_code == 400
         sign_in(client)  # New sessions cannot bypass the account limit.
+        assert change(client, current_password="wrong-current").status_code == 400
     assert change(client).status_code == 429
     token = client.cookies.get(SESSION_COOKIE_NAME)
     assert IdentityStore(settings.database_url).change_password(buyer["id"], token, OLD, NEW, NEW) == "limited"

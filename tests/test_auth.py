@@ -362,7 +362,7 @@ def test_personal_ai_grants_leave_other_accounts_and_admin_controls_intact(tmp_p
     settings = Settings.from_data_dir(tmp_path, module_modes=modes)
     with authenticated_client(settings) as client:
         admin = client.get("/api/me").json()
-        other = client.post("/api/users", json={"username": "second", "display_name": "Second",
+        other = client.post("/api/users", json={"username": "second", "display_name": "Second", "password": "Member-Password-2026",
                                                 "is_system_admin": True}).json()
         target = "/api/users/" + admin["id"]
         baseline = client.get("/api/admin/module-settings").json()
@@ -384,7 +384,7 @@ def test_personal_ai_grants_leave_other_accounts_and_admin_controls_intact(tmp_p
         assert client.get("/api/me").json() == admin
         assert client.get("/api/admin/module-settings").json() == baseline
         assert next(user for user in client.get("/api/users").json() if user["id"] == other["id"]) == other
-        login = client.post("/api/login", json={"username": "second", "password": "123456"})
+        login = client.post("/api/login", json={"username": "second", "password": "Member-Password-2026"})
         assert login.status_code == 200
         assert login.json() == {k: v for k, v in other.items() if k not in ("is_active", "source", "wecom_userid", "left_directory")}
         assert {x["name"] for x in client.get("/api/mcp-connections").json()} == {"CRM","MES"}

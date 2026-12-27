@@ -224,6 +224,7 @@ def test_password_login_is_for_admins_and_ai_accounts(tmp_path, fake):
         store.update_profile(robot["id"], actor_id=me["id"], is_ai=False)
         assert other.get("/api/me").status_code == 401
         # 从企业微信进来的员工：资料页不显示、接口也不接受修改密码。
+        other.cookies.clear()
         other.cookies.set("honghao_session", store.create_session(staff["id"], 300), path="/api")
         assert other.get("/api/me/profile").json()["password_login"] is False
         assert other.post("/api/me/password", json={"current_password": password, "new_password": password + "x", "confirm_password": password + "x"}).status_code == 403

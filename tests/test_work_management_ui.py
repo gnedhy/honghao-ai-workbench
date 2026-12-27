@@ -71,7 +71,7 @@ def test_browser_work_management(tmp_path, monkeypatch):
         # 管理员在主流程里是示例部的中层，任务由成员负责；另有一位一线、一位高层。
         people = {}
         for username, name, level in (("wm-member", "成员示例", 2), ("wm-editor", "编辑示例", 2), ("wm-viewer", "高层示例", 4)):
-            created = client.post("/api/users", json={"username": username, "display_name": name, "scope_levels": {"workmanagement": level}})
+            created = client.post("/api/users", json={"username": username, "display_name": name, "password": "Member-Password-2026", "scope_levels": {"workmanagement": level}})
             assert created.status_code == 201, created.text
             people[name] = created.json()["id"]
         me = client.get("/api/me").json()["id"]
@@ -96,7 +96,7 @@ def test_browser_work_management(tmp_path, monkeypatch):
             result = subprocess.run(
                 ["node", "scripts/check-work-management.mjs"],
                 env={**os.environ, "WM_TEST_API": f"http://127.0.0.1:{listener.getsockname()[1]}",
-                     "WM_TEST_PASSWORD": TEST_ADMIN_PASSWORD, "WM_TEST_VIEWER_PASSWORD": "123456"},
+                     "WM_TEST_PASSWORD": TEST_ADMIN_PASSWORD, "WM_TEST_VIEWER_PASSWORD": "Member-Password-2026"},
                 capture_output=True, text=True, encoding="utf-8", timeout=240,
             )
             assert result.returncode == 0, result.stderr

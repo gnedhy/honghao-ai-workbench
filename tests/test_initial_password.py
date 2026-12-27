@@ -71,8 +71,8 @@ def test_repeated_wrong_passwords_pause_password_login(tmp_path):
         user = store.create_user(username='guess', display_name='同事', department=None, password='Right-Password-2026')
         send = lambda password: client.post('/api/login', json={'username': 'guess', 'password': password}).status_code
         assert [send(f'wrong-{n}') for n in range(4)] == [401] * 4
-        assert send('Right-Password-2026') == 200  # 成功后重新计数
-        assert [send(f'wrong-{n}') for n in range(5)] == [401] * 5
+        assert send('Right-Password-2026') == 200
+        assert send('wrong-4') == 401
         assert send('Right-Password-2026') == 429
         assert send('wrong') == 429
         # 不影响从企业微信建立的会话，也不影响别人。

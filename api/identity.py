@@ -198,7 +198,6 @@ class IdentityStore:
             # 同时发来的多次猜测也按次数算，超过后猜对也不放行。
             if _recent_failures(connection, user_id) >= PASSWORD_FAILURE_LIMIT:
                 raise LoginRefused("limited")
-            connection.execute("DELETE FROM identity_password_failures WHERE user_id=%s", (user_id,))
             if new_password is not None:
                 salt = os.urandom(16)
                 connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=false WHERE id=%s", (salt, _hash_password(new_password, salt), user_id))

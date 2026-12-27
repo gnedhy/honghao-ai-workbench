@@ -310,10 +310,10 @@ def test_workbench_switches_pause_only_the_target_and_restore_its_level(tmp_path
     with authenticated_client(settings) as admin, TestClient(create_app(settings)) as employee:
         actor = admin.get("/api/me").json()
         base = admin.get("/api/admin/module-settings").json()
-        entry = admin.post("/api/users", json={"username":"buyer", "display_name":"Buyer", "ai_enabled":True,
+        entry = admin.post("/api/users", json={"username":"buyer", "display_name":"Buyer", "password":"Member-Password-2026", "ai_enabled":True,
                                                "scope_levels":{"airesults":3}}).json()
         def login():
-            assert employee.post("/api/login", json={"username":"buyer","password":"123456"}).status_code == 200
+            assert employee.post("/api/login", json={"username":"buyer","password":"Member-Password-2026"}).status_code == 200
         login()
         for client, target in ((admin, actor), (employee, entry)):
             path = "/api/users/" + target["id"]
