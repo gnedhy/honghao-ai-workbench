@@ -3,7 +3,6 @@
   "kind": "business",
   "summary": "账号可标记为 AI 使用：用户管理和我的账号在名字后显示「AI」；部门由管理员指定，通讯录同步后保留；不作团队工作验收人，也不计入部门统计。",
   "modules": [
-    "management",
     "workmanagement"
   ],
   "files": [
