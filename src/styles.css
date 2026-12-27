@@ -984,7 +984,8 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 .settings-row strong { display: block; font: var(--type-label-lg); font-weight: 500; }
 .settings-row p { margin: var(--space-0_5) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-weight: 400; }
 .settings-row > button { flex: none; }
-.temporary-password { color: rgb(var(--c-on-surface)); font: var(--type-label-lg); font-family: ui-monospace, Consolas, monospace; user-select: all; }
+.temporary-password { display: block; margin-bottom: var(--space-6); padding: var(--space-3); border-radius: var(--radius-default); background: rgb(var(--c-surface-container)); color: rgb(var(--c-on-surface)); font: var(--type-title-md); font-family: ui-monospace, Consolas, monospace; text-align: center; user-select: all; }
+.temporary-password__error { display: block; margin-bottom: var(--space-4); }
 /* 外观：三张小画面，画面本身的颜色固定，见 SettingsDialog.tsx */
 .ui-look { padding: calc(var(--space-4) + 2px) 0 var(--space-4); border-bottom: 1px solid rgb(var(--c-outline-variant)); }
 /* 浅色界面里，浅色小画面用白底 */
