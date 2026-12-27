@@ -41,7 +41,7 @@ export type CurrentUser = {
   is_owner?: boolean;
 };
 
-export type PersonalProfile = CurrentUser & { running_modules: ModuleId[]; password_login?: boolean };
+export type PersonalProfile = CurrentUser & { running_modules: ModuleId[]; password_login?: boolean; password_reset?: boolean };
 export type AIUsage = {
   cost_cny?:string;pending_cny?:string;accounting_since?:string|null;
   executions:number;chats:number;work:number;tokens:number;active_days:number;accepted_tasks:number;

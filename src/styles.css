@@ -121,6 +121,10 @@ html[data-font-size="5"] { --ui-font-offset: 3px; }
 .login-card form > .primary-button { width: 100%; height: var(--control-lg); margin-top: var(--space-2); }
 .login-help, .login-error { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 .login-card > .login-help:last-child { display: flex; align-items: center; justify-content: center; gap: var(--space-1_5); margin: var(--space-5) 0 0; }
+.login-forgot__entry { display: block; margin: var(--space-3) auto 0; padding: var(--space-1) var(--space-2); background: transparent; color: rgb(var(--c-on-surface)); font: var(--type-label-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.login-forgot { display: grid; gap: var(--space-5); }
+.login-forgot h2 { margin: 0 0 var(--space-1); font: var(--type-label-lg); }
+.login-forgot p { margin: 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 .login-error { margin: 0; color: rgb(var(--c-on-error-container)); }
 
 .settings-dialog::backdrop{ background: var(--scrim-heavy); }
@@ -980,6 +984,7 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 .settings-row strong { display: block; font: var(--type-label-lg); font-weight: 500; }
 .settings-row p { margin: var(--space-0_5) 0 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); font-weight: 400; }
 .settings-row > button { flex: none; }
+.temporary-password { color: rgb(var(--c-on-surface)); font: var(--type-label-lg); font-family: ui-monospace, Consolas, monospace; user-select: all; }
 /* 外观：三张小画面，画面本身的颜色固定，见 SettingsDialog.tsx */
 .ui-look { padding: calc(var(--space-4) + 2px) 0 var(--space-4); border-bottom: 1px solid rgb(var(--c-outline-variant)); }
 /* 浅色界面里，浅色小画面用白底 */

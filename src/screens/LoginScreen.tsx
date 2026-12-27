@@ -15,6 +15,7 @@ import { BrandMark } from "../components/BrandMark";
 import type { RuntimeEnvironment } from "../types";
 
 const NewPasswordForm = lazy(() => import("./NewPasswordForm"));
+const ForgotPassword = lazy(() => import("./NewPasswordForm").then(module => ({ default: module.ForgotPassword })));
 const loginFailed = "用户名或密码不正确，或账号已停用。";
 
 type LoginScreenProps = {
@@ -31,6 +32,8 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [renewing, setRenewing] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [misses, setMisses] = useState(0);
   const inWecom = /wxwork/i.test(navigator.userAgent);
   const [wecomError] = useState(() => wecomErrors[new URLSearchParams(window.location.search).get("login_error") ?? ""] ?? "");
   const [wecomEnabled, setWecomEnabled] = useState<boolean>();
@@ -57,7 +60,10 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
     const failure = await onLogin(username.trim(), password);
     setSubmitting(false);
     if (failure?.status === 428) setRenewing(true);
-    else if (failure) setError(failure.status === 403 || failure.status === 429 ? failure.message : loginFailed);
+    else if (failure) {
+      if (failure.status === 401) setMisses(count => count + 1);
+      setError(failure.status === 403 || failure.status === 429 ? failure.message : loginFailed);
+    }
   };
 
   if (waiting) return <BootScreen />;
@@ -65,9 +71,9 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
     <main className="login-screen">
       <header className="login-masthead"><strong>AI小组</strong><span>企业智能运营工作台</span></header>
       <section className="login-card" aria-label="登录 AI小组">
-        <div className="login-brand"><BrandMark /><h1>{renewing ? "设定新密码" : "登录 AI小组"}</h1>{environment === "test" && <span className="environment-badge">测试</span>}</div>
+        <div className="login-brand"><BrandMark /><h1>{renewing ? "设定新密码" : forgot ? "忘记密码" : "登录 AI小组"}</h1>{environment === "test" && <span className="environment-badge">测试</span>}</div>
         {renewing ? <Suspense fallback={null}><NewPasswordForm current={password} onBack={() => { setPassword(""); setRenewing(false); }}
-          onSubmit={async next => { const failure = await onLogin(username.trim(), password, next); return !failure ? "" : failure.status === 422 || failure.status === 429 ? failure.message : "没有保存成功，请返回登录后重试。"; }} /></Suspense> : <>
+          onSubmit={async next => { const failure = await onLogin(username.trim(), password, next); return !failure ? "" : failure.status === 422 || failure.status === 429 ? failure.message : "没有保存成功，请返回登录后重试。"; }} /></Suspense> : forgot ? <Suspense fallback={null}><ForgotPassword wecom={Boolean(wecomEnabled)} onBack={() => { setForgot(false); setMisses(0); setError(""); }} /></Suspense> : <>
         {notice && <p className="login-help" role="status">{notice}</p>}
         {wecomError ? <div className="login-wecom" role="alert"><CircleAlert size={18} strokeWidth={1.75} /><p>{wecomError}</p></div> : wecomEnabled && !inWecom && <>
           <div className="login-wecom"><MessageCircle size={18} strokeWidth={1.75} /><strong>员工从企业微信打开</strong><small className="personal-profile__role">无需密码</small></div>
@@ -87,6 +93,8 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
           {environment === null ? <p className="login-error" role="alert">请检查服务启动状态后刷新页面。</p> : error && <p className="login-error" role="alert">{error}</p>}
           <button className="primary-button" type="submit" disabled={environment === null || !username.trim() || !password || submitting}><span>{environment === null ? "服务未就绪" : submitting ? "正在登录" : "登录"}</span><ArrowRight size={16} strokeWidth={1.75} /></button>
         </form>
+        {misses >= 3 && <p className="login-help" role="status">已输错 {misses} 次，累计 5 次会暂停 15 分钟。{wecomEnabled ? "可以从企业微信重设密码，或联系主管理员。" : "可以联系主管理员。"}</p>}
+        <button className="login-forgot__entry" type="button" onClick={() => setForgot(true)}>忘记密码？</button>
         <p className="login-help"><UserRound size={14} strokeWidth={1.75} />账号由管理员分配</p>
         </>}
       </section>

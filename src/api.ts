@@ -171,6 +171,16 @@ export function changeMyPassword(input: { current_password: string; new_password
   return fetchJson("/api/me/password", workspaceJson('POST', input));
 }
 
+/** 从企业微信进入时可用：不填原密码，当前登录保留。 */
+export function resetMyPassword(input: { new_password: string; confirm_password: string }): Promise<void> {
+  return fetchJson("/api/me/password/reset", workspaceJson('POST', input));
+}
+
+/** 主管理员给别人生成临时密码，只返回这一次。 */
+export function issueTemporaryPassword(userId: string): Promise<{ temporary_password: string; expires_at: string }> {
+  return fetchJson(`/api/users/${userId}/temporary-password`, workspaceJson('POST', {}));
+}
+
 export function updateMyAvatar(avatar_id: number): Promise<import('./types').CurrentUser> {
   return fetchJson("/api/me/avatar", workspaceJson('PATCH', { avatar_id }));
 }

@@ -60,7 +60,7 @@ class DuplicateIdentityError(Exception):
 
 
 class LoginRefused(Exception):
-    """密码登录被拒绝，reason：limited 输错太多次，closed 这个账号不能用密码登录，new_password 须先设定新密码，invalid 新密码不合要求。"""
+    """密码登录被拒绝，reason：limited 输错太多次，closed 这个账号不能用密码登录，new_password 须先设定新密码，expired 临时密码过期，invalid 新密码不合要求。"""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
@@ -70,6 +70,9 @@ class LoginRefused(Exception):
 PASSWORD_MIN_LENGTH = 12
 PASSWORD_FAILURE_LIMIT = 5
 PASSWORD_FAILURE_WINDOW = timedelta(minutes=15)
+TEMPORARY_PASSWORD_TTL = timedelta(hours=24)
+# 去掉容易看错的字符，便于口头或手工转告。
+_TEMPORARY_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
 def _recent_failures(connection: psycopg.Connection, user_id: str) -> int:
@@ -152,7 +155,7 @@ class IdentityStore:
         """staff_use_wecom：员工从企业微信进入时，只有系统管理员和 AI 账号能用密码登录。"""
         with transaction(self.url) as connection:
             row = connection.execute(
-                "SELECT id, password_salt, password_hash, is_active, access_level=5 OR is_ai, must_change_password FROM identity_users WHERE translate(username,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz') = translate(%s,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')",
+                "SELECT id, password_salt, password_hash, is_active, access_level=5 OR is_ai, must_change_password, temporary_password_expires_at FROM identity_users WHERE translate(username,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz') = translate(%s,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')",
                 (username,),
             ).fetchone()
         if row is None:
@@ -176,6 +179,8 @@ class IdentityStore:
                 raise LoginRefused("limited")
         if staff_use_wecom and not row[4]:
             raise LoginRefused("closed")
+        if row[5] and row[6] is not None and str(row[6]) <= datetime.now(UTC).isoformat():
+            raise LoginRefused("expired")
         if bool(row[5]) != (new_password is not None):
             raise LoginRefused("new_password" if row[5] else "invalid")
         if new_password is not None and (not PASSWORD_MIN_LENGTH <= len(new_password) <= 1000 or new_password == password):
@@ -200,7 +205,7 @@ class IdentityStore:
                 raise LoginRefused("limited")
             if new_password is not None:
                 salt = os.urandom(16)
-                connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=false WHERE id=%s", (salt, _hash_password(new_password, salt), user_id))
+                connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=false,temporary_password_expires_at=NULL WHERE id=%s", (salt, _hash_password(new_password, salt), user_id))
                 connection.execute("DELETE FROM identity_sessions WHERE user_id=%s", (user_id,))
                 AuthorizationStore(self.url).audit("password.changed", actor_user_id=user_id, target_type="account", target_id=user_id, connection=connection)
             connection.execute(
@@ -212,7 +217,7 @@ class IdentityStore:
             return None
         return user, token
 
-    def create_session(self, user_id: str, ttl_seconds: int) -> str | None:
+    def create_session(self, user_id: str, ttl_seconds: int, *, via_wecom: bool = False) -> str | None:
         """为已通过企业微信确认身份的在用账号建立会话。"""
         token = secrets.token_urlsafe(32)
         created_at = datetime.now(UTC)
@@ -220,10 +225,45 @@ class IdentityStore:
             if connection.execute("SELECT 1 FROM identity_users WHERE id=%s AND is_active=1", (user_id,)).fetchone() is None:
                 return None
             connection.execute(
-                "INSERT INTO identity_sessions (token_hash, user_id, created_at, expires_at) VALUES (%s, %s, %s, %s)",
-                (_hash_session_token(token), user_id, created_at.isoformat(), (created_at + timedelta(seconds=ttl_seconds)).isoformat()),
+                "INSERT INTO identity_sessions (token_hash, user_id, created_at, expires_at, via_wecom) VALUES (%s, %s, %s, %s, %s)",
+                (_hash_session_token(token), user_id, created_at.isoformat(), (created_at + timedelta(seconds=ttl_seconds)).isoformat(), via_wecom),
             )
         return token
+
+    def session_via_wecom(self, token: str) -> bool:
+        with transaction(self.url) as connection:
+            row = connection.execute("SELECT via_wecom FROM identity_sessions WHERE token_hash=%s", (_hash_session_token(token),)).fetchone()
+        return bool(row and row[0])
+
+    def reset_own_password(self, user_id: str, token: str, new: str) -> bool:
+        """从企业微信进入的本人不填原密码重设密码：留下当前登录，其余退出。"""
+        if not PASSWORD_MIN_LENGTH <= len(new) <= 1000:
+            raise ValueError("新密码长度不合要求")
+        salt = os.urandom(16)
+        with transaction(self.url, write=True) as connection:
+            token_hash = _hash_session_token(token)
+            if connection.execute("SELECT 1 FROM identity_sessions s JOIN identity_users u ON u.id=s.user_id WHERE s.token_hash=%s AND s.user_id=%s AND s.via_wecom AND s.expires_at>%s AND u.is_active=1",
+                                  (token_hash, user_id, datetime.now(UTC).isoformat())).fetchone() is None:
+                return False
+            connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=false,temporary_password_expires_at=NULL WHERE id=%s", (salt, _hash_password(new, salt), user_id))
+            connection.execute("DELETE FROM identity_sessions WHERE user_id=%s AND token_hash<>%s", (user_id, token_hash))
+            connection.execute("DELETE FROM identity_password_failures WHERE user_id=%s", (user_id,))
+            AuthorizationStore(self.url).audit("password.changed", actor_user_id=user_id, target_type="account", target_id=user_id, connection=connection)
+        return True
+
+    def issue_temporary_password(self, user_id: str, *, actor_id: str | None) -> tuple[str, str] | None:
+        """生成临时密码并退出已有登录；密码只在返回值里出现一次，24 小时内有效，登录时必须换成新密码。"""
+        temporary = "-".join("".join(secrets.choice(_TEMPORARY_ALPHABET) for _ in range(4)) for _ in range(4))
+        expires_at = (datetime.now(UTC) + TEMPORARY_PASSWORD_TTL).isoformat()
+        salt = os.urandom(16)
+        with transaction(self.url, write=True) as connection:
+            if connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=true,temporary_password_expires_at=%s WHERE id=%s AND is_active=1 RETURNING id",
+                                  (salt, _hash_password(temporary, salt), expires_at, user_id)).fetchone() is None:
+                return None
+            connection.execute("DELETE FROM identity_sessions WHERE user_id=%s", (user_id,))
+            connection.execute("DELETE FROM identity_password_failures WHERE user_id=%s", (user_id,))
+            AuthorizationStore(self.url).audit("password.reset", actor_user_id=actor_id, target_type="account", target_id=user_id, connection=connection)
+        return temporary, expires_at
 
     def change_password(self, user_id: str, token: str, current: str, new: str, confirm: str) -> str:
         if not PASSWORD_MIN_LENGTH <= len(new) <= 1000 or new != confirm:
@@ -249,7 +289,7 @@ class IdentityStore:
                 connection.execute("DELETE FROM identity_password_failures WHERE user_id=%s", (user_id,))
             if result == "changed":
                 salt = os.urandom(16)
-                connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=false WHERE id=%s", (salt, _hash_password(new, salt), user_id))
+                connection.execute("UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=false,temporary_password_expires_at=NULL WHERE id=%s", (salt, _hash_password(new, salt), user_id))
                 connection.execute("DELETE FROM identity_sessions WHERE user_id=%s", (user_id,))
             AuthorizationStore(self.url).audit("password." + result, actor_user_id=user_id, target_type="account", target_id=user_id, connection=connection)
             return result
@@ -268,7 +308,7 @@ class IdentityStore:
                     raise ValueError('从企业微信开通的账号只能从企业微信进入，不设密码')
             for user_id in user_ids:
                 salt = os.urandom(16)
-                connection.execute('UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=true WHERE id=%s', (salt, _hash_password(INITIAL_ACCOUNT_PASSWORD, salt), user_id))
+                connection.execute('UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=true,temporary_password_expires_at=NULL WHERE id=%s', (salt, _hash_password(INITIAL_ACCOUNT_PASSWORD, salt), user_id))
                 connection.execute('DELETE FROM identity_sessions WHERE user_id=%s', (user_id,))
                 connection.execute('DELETE FROM identity_password_failures WHERE user_id=%s', (user_id,))
                 AuthorizationStore(self.url).audit('password.reset', actor_user_id=actor_id, target_type='account', target_id=user_id, connection=connection)

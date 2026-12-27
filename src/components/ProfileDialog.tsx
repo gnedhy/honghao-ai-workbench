@@ -4,10 +4,12 @@ import { AvatarDialog } from "./AvatarPicker";
 import {WorkbenchLoading} from './WorkbenchLayout';
 import { Check, ChevronRight, Pencil, Eye, EyeOff, KeyRound, LoaderCircle, LogOut, X } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
-import { changeMyPassword, fetchPersonalProfile, fetchAIUsage, updateMyAvatar } from "../api";
+import { resetMyPassword, changeMyPassword, fetchPersonalProfile, fetchAIUsage, updateMyAvatar } from "../api";
 import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useUnloadGuard } from "./Interaction";
 import type { AIUsage, CurrentUser, PersonalProfile } from "../types";
 import { AccessList, accessItems } from "./AccessList";
+import { NewPasswordFields, newPasswordReady } from "./NewPasswordFields";
+import { toast } from "./Toaster";
 import {AIUsageView} from './AIUsageView';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
 
@@ -89,6 +91,19 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
     exit.close();
   };
 
+  const reset = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (busy.current || !newPasswordReady(passwords.new_password, passwords.confirm_password)) return;
+    busy.current = true; setSubmitting(true); setError("");
+    try {
+      await resetMyPassword({ new_password: passwords.new_password, confirm_password: passwords.confirm_password });
+      setPasswords({ current_password: "", new_password: "", confirm_password: "" });
+      setExpanded(false);
+      toast("密码已重设，网页登录请用新密码");
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "密码重设失败，请重试。"); }
+    finally { busy.current = false; setSubmitting(false); }
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy.current) return;
@@ -140,16 +155,21 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
           })()}
         </section>
         <section className="personal-profile__security" aria-label="账号安全">
-          <div className="personal-profile__security-row">{profile.password_login !== false && <button className="personal-profile__password-toggle" type="button" aria-expanded={expanded} aria-controls="profile-password-form" disabled={submitting} onClick={(event) => { setInstant(event.detail === 0); setExpanded(!expanded); }}><span><KeyRound size={16} />修改密码</span><ChevronRight size={16} /></button>}
+          <div className="personal-profile__security-row">{profile.password_login !== false && <button className="personal-profile__password-toggle" type="button" aria-expanded={expanded} aria-controls="profile-password-form" disabled={submitting} onClick={(event) => { setInstant(event.detail === 0); setExpanded(!expanded); }}><span><KeyRound size={16} />{profile.password_reset ? "重设密码" : "修改密码"}</span><ChevronRight size={16} /></button>}
             <button className="secondary-button is-danger" type="button" data-tooltip={inWecom ? "当前是企业微信登录，无需退出" : undefined} aria-describedby={inWecom ? "login-method" : undefined} disabled={submitting || inWecom} onClick={() => void onLogout()}><LogOut size={16} aria-hidden="true" />退出登录</button></div>
           {profile.password_login !== false && <div className="personal-profile__collapse" data-open={expanded} data-instant={instant} aria-hidden={!expanded} inert={!expanded}><div>
-            <form id="profile-password-form" className="personal-profile__password-form" onSubmit={submit} aria-busy={submitting}>
+            {profile.password_reset ? <form id="profile-password-form" className="personal-profile__password-form" onSubmit={reset} aria-busy={submitting}>
+              <p className="personal-profile__hint">你是从企业微信进来的，不用填原密码。新密码用于网页登录，登录名是 {profile.username}。</p>
+              <NewPasswordFields password={passwords.new_password} confirm={passwords.confirm_password} onPassword={value => { setPasswords({ ...passwords, new_password: value }); setError(""); }} onConfirm={value => setPasswords({ ...passwords, confirm_password: value })} disabled={submitting} />
+              {error && <p className="login-error" role="alert">{error}</p>}
+              <div className="admin-form-actions"><button className="primary-button" type="submit" disabled={submitting || !newPasswordReady(passwords.new_password, passwords.confirm_password)}>{submitting ? "正在保存…" : "保存新密码"}</button></div>
+            </form> : <form id="profile-password-form" className="personal-profile__password-form" onSubmit={submit} aria-busy={submitting}>
               <label>当前密码<PasswordInput label="当前密码" autoComplete="current-password" required maxLength={1000} disabled={submitting} value={passwords.current_password} onChange={(event) => setPasswords({ ...passwords, current_password: event.target.value })} /></label>
               <label>新密码<PasswordInput label="新密码" autoComplete="new-password" aria-describedby={passwords.new_password ? "password-strength" : undefined} required maxLength={1000} disabled={submitting} value={passwords.new_password} onChange={(event) => { setPasswords({ ...passwords, new_password: event.target.value }); setError(""); }} />{passwords.new_password && <span id="password-strength" className="password-strength" data-strength={strength} role="status"><span className="password-strength-line"><span className="password-strength-bars" aria-hidden="true">{[1, 2, 3].map(segment => <span key={segment} data-active={segment <= (strength === "较高" ? 3 : strength === "一般" ? 2 : 1)} />)}</span><span>安全性{strength}</span></span><span className="password-advice">{passwords.new_password.length < 12 ? "至少 12 位" : "仅供参考，不影响保存"}</span></span>}</label>
               <label>确认新密码<PasswordInput label="确认新密码" autoComplete="new-password" aria-describedby={passwords.confirm_password ? "password-match" : undefined} aria-invalid={!!passwords.confirm_password && passwords.new_password !== passwords.confirm_password} required maxLength={1000} disabled={submitting} value={passwords.confirm_password} onChange={(event) => { setPasswords({ ...passwords, confirm_password: event.target.value }); setError(""); }} />{passwords.confirm_password && <span id="password-match" className="password-advice" data-match={passwords.new_password === passwords.confirm_password} role="status">{passwords.new_password === passwords.confirm_password ? <><Check size={14} aria-hidden="true" />两次密码一致</> : "两次密码不一致，请核对"}</span>}</label>
               {error && <p className="login-error" role="alert">{error}</p>}
               <div className="admin-form-actions"><button className="primary-button" type="submit" disabled={submitting}>{submitting ? "正在修改…" : "修改密码并重新登录"}</button></div>
-            </form>
+            </form>}
           </div></div>}
         </section>
         </div>
