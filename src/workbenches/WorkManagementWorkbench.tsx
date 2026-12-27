@@ -14,7 +14,7 @@ import {dismissToast, toast} from '../components/Toaster';
 import {fetchWorkManagementState, saveWorkManagementState, type WorkManagementState, type WorkNotices, type WorkPerson} from '../api';
 import type {CurrentUser,WorkManagementPage} from '../types';
 import {arrival,fromApi,mayDrag,mayMove,newestFirst,OwnerAvatar,ownedByMe,priorities,priorityIndex,PriorityMark,projectFromApi,reviewAsk,reviewNote,StageMark,stages,type Stage,type Sub,type Work} from './workManagementShared';
-import {addDays,mondayOf,shortDate,type Project} from './workManagementProgress';
+import {beijingDay,isTaskOverdue,latestDueLabel,matchesDueFilter,type Project} from './workManagementProgress';
 import './workbenchNav.css';
 // 各页的样式放在一起下载，比每页一个小文件总体积小。
 import './workManagement.css';
@@ -78,14 +78,6 @@ function dropAction(work:Work,to:Stage):DropAction {
 const viewKey='honghao-team-work-view';
 type View='看板'|'日历';
 function savedView():View {try {return localStorage.getItem(viewKey)==='日历'?'日历':'看板';} catch {return '看板';}}
-function DueGroup(due:string){if(!due)return '无日期';const today=day(new Date());if(due<today)return '逾期';if(due===today)return '今天到期';const next=new Date();next.setDate(next.getDate()+1);if(due===day(next))return '明天到期';next.setDate(next.getDate()+6);if(due<=day(next))return '未来 7 天';next.setDate(next.getDate()+23);return due<=day(next)?'未来 30 天':'更晚';}
-function matchesDue(due:string,choices:string[]) {
- if(!choices.length||choices.includes(DueGroup(due)))return true;
- if(!due||!choices.includes('本周到期'))return false;
- const monday=new Date();monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
- const sunday=new Date(monday);sunday.setDate(sunday.getDate()+6);
- return day(monday)<=due&&due<=day(sunday);
-}
 function FilterMenu({filters,setFilters,options,currentName}:{filters:Filters;setFilters:(f:Filters)=>void;options:Record<FilterKey,string[]>;currentName:string}) {
  const [dim,setDim]=useState<FilterKey|null>(null);
  const [projectSearch,setProjectSearch]=useState('');
@@ -110,7 +102,9 @@ function FilterMenu({filters,setFilters,options,currentName}:{filters:Filters;se
  </WorkbenchOptionMenu>;
 }
 const key = 'ai-work-management-preview-v1';
-function day(d:Date) { return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
+// 业务日统一按北京时间日历日；日历格子按本地月初构造，格子日期另用 gridDay 取。
+function day(d:Date) { return beijingDay(d); }
+function gridDay(d:Date) { return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
 function blank(due=''):Work {return {id:createClientId(),title:'',stage:'待执行',owner:'',due,priority:'重要不紧急',tags:'',note:'',subs:[]};}
 function sampleWorks():Work[] {
  const items: [string,string,string,string][] = [
@@ -135,7 +129,6 @@ function toApi(work:Work) {
   subs:work.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due||null,files:sub.files?.map(file=>file.id)??[]})),submission:work.submit??null,return_reason:work.returnReason??'',
   board_order:work.boardOrder??0,unscheduled_order:work.unscheduledOrder??null};
 }
-function isOverdue(work:Work) {return Boolean(work.due)&&work.stage!=='已完成'&&work.due<day(new Date());}
 type Props={currentName?:string; embedded?:boolean; currentUser?:CurrentUser; actionSlot?:HTMLElement|null; view?:'preview'|'full'; page?:WorkManagementPage; onPageChange?:(page:WorkManagementPage)=>void; onEnter?:()=>void};
 const Overview=lazy(()=>import('./WorkManagementOverview').then(module=>({default:module.WorkManagementOverview})));
 const Projects=lazy(()=>import('./WorkManagementProjects').then(module=>({default:module.WorkManagementProjects})));
@@ -165,7 +158,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  const [loaded,setLoaded]=useState(!remote);
  const [view,setViewState]=useState<View>(savedView);
  function setView(next:View) {setViewState(next);try {localStorage.setItem(viewKey,next);} catch {/* 存储不可用时只在本次有效 */}}
- const [month,setMonth]=useState(()=>new Date(new Date().getFullYear(),new Date().getMonth(),1));
+ const [month,setMonth]=useState(()=>{const [y,m]=day(new Date()).split('-').map(Number);return new Date(y,m-1,1);});
  const first=new Date(month.getFullYear(),month.getMonth(),1);
  const daysInMonth=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
  // 日历从周一开始：月初前补齐到周一。
@@ -286,8 +279,8 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  const projectName=(work:Work)=>projects.find(project=>project.id===work.projectId)?.name??'';
  const scopeRows=rows.filter(r=>view!=='看板'||!boardMonth||(!r.due&&!r.start)||((r.start||r.due).slice(0,7)<=boardMonth&&(r.due||r.start||'').slice(0,7)>=boardMonth));
  const options:Record<FilterKey,string[]>={owner:[...new Set(scopeRows.map(r=>r.owner||currentName))].sort(),project:[...new Set(scopeRows.map(projectName).filter(Boolean))].sort(),due:['逾期','今天到期','明天到期','本周到期','未来 7 天','未来 30 天','更晚','无日期'],stage:[...stages]};
- const months=[...new Set([day(month).slice(0,7),...rows.flatMap(r=>[r.start?.slice(0,7),r.due?.slice(0,7)].filter((v):v is string=>Boolean(v)))])].sort().reverse();
- const filtered=rows.filter(r=>(view!=='看板'||!boardMonth||(!r.due&&!r.start)||((r.start||r.due).slice(0,7)<=boardMonth&&(r.due||r.start||'').slice(0,7)>=boardMonth))&&(!filters.project.length||filters.project.includes(projectName(r)))&&(!filters.stage.length||filters.stage.includes(r.stage))&&(!filters.owner.length||filters.owner.includes(r.owner||currentName))&&matchesDue(r.due,filters.due)&&[r.title,r.owner,projectName(r),r.note].join(' ').toLowerCase().includes(query.toLowerCase())).sort(view==='看板'?compareBoardWork:compareWorkPriority);
+ const months=[...new Set([gridDay(month).slice(0,7),...rows.flatMap(r=>[r.start?.slice(0,7),r.due?.slice(0,7)].filter((v):v is string=>Boolean(v)))])].sort().reverse();
+ const filtered=rows.filter(r=>(view!=='看板'||!boardMonth||(!r.due&&!r.start)||((r.start||r.due).slice(0,7)<=boardMonth&&(r.due||r.start||'').slice(0,7)>=boardMonth))&&(!filters.project.length||filters.project.includes(projectName(r)))&&(!filters.stage.length||filters.stage.includes(r.stage))&&(!filters.owner.length||filters.owner.includes(r.owner||currentName))&&matchesDueFilter(r.due,filters.due)&&[r.title,r.owner,projectName(r),r.note].join(' ').toLowerCase().includes(query.toLowerCase())).sort(view==='看板'?compareBoardWork:compareWorkPriority);
  const compareUnscheduled=(a:Work,b:Work)=>
   (a.unscheduledOrder??Infinity)-(b.unscheduledOrder??Infinity)||compareWorkPriority(a,b);
  const unscheduled=filtered.filter(r=>!r.due).sort(compareUnscheduled);
@@ -297,7 +290,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  function clearAll(){setQuery('');setFilters(emptyFilters());setBoardMonth('');}
  const previewWork=calendarPreview?rows.find(r=>r.id===dragId):undefined;
  function boardCard(work:Work) {
-  const project=projectName(work),latest=newestFirst(work.subs).find(({sub})=>sub.done)?.sub,today=day(new Date());
+  const project=projectName(work),latest=newestFirst(work.subs).find(({sub})=>sub.done)?.sub;
   const waiting=work.stage==='待跟进'&&work.followUp,urgent=priorityIndex(work.priority)===0&&work.stage!=='已完成';
   const reviewable=movable&&work.canReview!==false&&work.stage==='待验收',withdrawable=movable&&work.canWithdraw===true&&!work.canReview,draggable=movable&&(mayDrag(work)||work.canReview===true);
   return <article data-work-id={work.id} role="button" tabIndex={0} aria-label={work.title} className={'wm-card'+(landedId===work.id?' is-landed':'')+(reviewable||withdrawable?' has-review':'')} draggable={draggable}
@@ -311,11 +304,11 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
    </span>}
    <strong className="wm-card-name" title={work.title}>{work.title}</strong>
    <span className="wm-card-bottom">
-    <span className={'wm-due'+(isOverdue(work)?' is-overdue':work.due?'':' is-unset')}>{isOverdue(work)?<CalendarClock size={14} strokeWidth={1.75} aria-hidden="true"/>:<CalendarDays size={14} strokeWidth={1.75} aria-hidden="true"/>}{work.due?work.due.slice(5).replace('-','/'):'未定日期'}</span>
+    <span className={'wm-due'+(isTaskOverdue(work)?' is-overdue':work.due?'':' is-unset')}>{isTaskOverdue(work)?<CalendarClock size={14} strokeWidth={1.75} aria-hidden="true"/>:<CalendarDays size={14} strokeWidth={1.75} aria-hidden="true"/>}{work.due?work.due.slice(5).replace('-','/'):'未定日期'}</span>
     {!ownedByMe(work,currentName,currentUser)&&<OwnerAvatar work={work} currentName={currentName} currentUser={currentUser}/>}
     {(reviewable||withdrawable)&&<span className="wm-review">{(withdrawable?[['撤回','处理中']] as const:[['退回','处理中'],['通过','已完成']] as const).map(([label,stage])=><button key={label} type="button" className="secondary-button" aria-label={label+'：'+work.title} onClick={event=>{event.stopPropagation();askToStage(work,stage);}}>{label}</button>)}</span>}
    </span>
-   {latest&&<span className="wm-latest" title={latest.title}><span>{latest.title}</span>{latest.due&&<time>{latest.due===today?'今天':latest.due===addDays(today,-1)?'昨天':shortDate(latest.due)}</time>}</span>}
+   {latest&&<span className="wm-latest" title={latest.title}><span>{latest.title}</span>{latest.due&&<time>{latestDueLabel(latest.due)}</time>}</span>}
   </article>;
  }
  function calendarCard(work:Work) {
@@ -431,12 +424,12 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   });
  }
  function changeMonth(direction:-1|0|1) {
-  const next=direction===0?new Date():new Date(month.getFullYear(),month.getMonth()+direction,1);
-  setMonth(new Date(next.getFullYear(),next.getMonth(),1));
+  if(direction===0){const [y,m]=day(new Date()).split('-').map(Number);setMonth(new Date(y,m-1,1));return;}
+  setMonth(new Date(month.getFullYear(),month.getMonth()+direction,1));
  }
  const boardDrag=view==='看板'?rows.find(row=>row.id===dragId):undefined;
  function calendarWeek(week:Date[]) {
-  const dailyProjects=week.map(date=>timelines.filter(t=>t.start<=day(date)&&day(date)<=t.end).map(t=>t.name));
+  const dailyProjects=week.map(date=>timelines.filter(t=>t.start<=gridDay(date)&&gridDay(date)<=t.end).map(t=>t.name));
   const raisedGroups:{first:number;last:number}[]=[];
   dailyProjects.forEach((projects,index)=>{
    if(!projects.length)return;
@@ -444,9 +437,9 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
    if(previous&&previous.last===index-1)previous.last=index;
    else raisedGroups.push({first:index,last:index});
   });
-  return <div className="wm-week" key={day(week[0])}>
+  return <div className="wm-week" key={gridDay(week[0])}>
    {week.map((d,i)=>{
-    const date=day(d);
+    const date=gridDay(d);
     const daily=filtered.filter(r=>r.due===date);
     const projects=dailyProjects[i];
     const isToday=date===day(new Date());
@@ -458,7 +451,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
      onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDropDate(null);}}
      onDrop={e=>{e.preventDefault();const id=dragging.current?.id;finishDrag();if(id)void schedule(id,date);}}>
      <div className="wm-day-head"><button type="button" className={'wm-day-number'+(isToday?' wm-today':'')} aria-current={isToday?'date':undefined} aria-label={'查看 '+date+' 事项'} onClick={()=>setDayDetails(date)}>{d.getDate()}</button><button type="button" className="wm-day-add" aria-label={'在 '+date+' 新建'} onClick={()=>open(blank(date))}><Plus size={14} strokeWidth={1.75}/>新建</button></div>
-     {visible.map(r=><article data-work-id={r.id} role="button" tabIndex={0} key={r.id} title={r.title} className={'wm-event'+(daily.length>2?' is-single':'')+(r.stage==='已完成'?' is-done':isOverdue(r)?' is-overdue':'')+(dragId===r.id?' is-dragging':'')+(landedId===r.id?' is-landed':'')} draggable={movable&&mayDrag(r)}
+     {visible.map(r=><article data-work-id={r.id} role="button" tabIndex={0} key={r.id} title={r.title} className={'wm-event'+(daily.length>2?' is-single':'')+(r.stage==='已完成'?' is-done':isTaskOverdue(r)?' is-overdue':'')+(dragId===r.id?' is-dragging':'')+(landedId===r.id?' is-landed':'')} draggable={movable&&mayDrag(r)}
       onDragStart={e=>startDrag(e,r)} onDragEnd={finishDrag} onClick={()=>open(r)}
       onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(r);}}}><StageMark stage={r.stage} size={14}/><span>{r.title}</span></article>)}
      {daily.length>2&&<button type="button" className="wm-day-more" aria-label={date+' 查看当天全部事项'} onClick={()=>setDayDetails(date)}>还有 {daily.length-2} 项</button>}

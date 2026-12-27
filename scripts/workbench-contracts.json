@@ -120,6 +120,11 @@
           "file": "scripts/check-work-management.mjs",
           "id": "work-management-levels",
           "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+        },
+        {
+          "file": "scripts/check-work-management.mjs",
+          "id": "work-management-beijing-day-utc",
+          "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
         }
       ]
     }
