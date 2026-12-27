@@ -15,7 +15,7 @@ import { BrandMark } from "../components/BrandMark";
 import type { RuntimeEnvironment } from "../types";
 
 const NewPasswordForm = lazy(() => import("./NewPasswordForm"));
-const wrongPassword = "用户名或密码不正确，或账号已停用。";
+const loginFailed = "用户名或密码不正确，或账号已停用。";
 
 type LoginScreenProps = {
   environment: RuntimeEnvironment | null;
@@ -57,7 +57,7 @@ export function LoginScreen({ environment, notice, onLogin }: LoginScreenProps) 
     const failure = await onLogin(username.trim(), password);
     setSubmitting(false);
     if (failure?.status === 428) setRenewing(true);
-    else if (failure) setError(failure.status === 403 || failure.status === 429 ? failure.message : wrongPassword);
+    else if (failure) setError(failure.status === 403 || failure.status === 429 ? failure.message : loginFailed);
   };
 
   if (waiting) return <BootScreen />;
