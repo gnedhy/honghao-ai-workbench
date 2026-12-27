@@ -31,7 +31,7 @@ from api.mcp_connections import create_mcp_router
 from api.workspace_skills import create_skills_router
 from api.personalization import create_personalization_router
 from api.database import Database, SubmissionConflictError, WorkspaceAccessError, WorkspaceNotFoundError, WorkspaceConflictError
-from api.identity import ADMIN_SCOPES, AVATAR_COUNT, DuplicateIdentityError, IdentityStore, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
+from api.identity import ADMIN_SCOPES, AVATAR_COUNT, DuplicateIdentityError, IdentityStore, LoginRefused, PASSWORD_MIN_LENGTH, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
 from api import wecom
 from api.knowledge import InvalidKnowledgeSourceError, KnowledgeStore
 from api.modules import (
@@ -153,8 +153,11 @@ def activation_record(update: ModuleSettingUpdate, actor_id: str, previous: dict
 
 
 class LoginRequest(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
     username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     password: Annotated[str, StringConstraints(min_length=1, max_length=1_000)]
+    # 只在初始密码或重设后的密码第一次登录时带上。
+    new_password: Annotated[str, StringConstraints(min_length=1, max_length=1_000)] | None = None
 
 
 AccessLevel = Literal[2, 3, 4]
@@ -175,6 +178,8 @@ class CurrentUserResponse(BaseModel):
     scope_levels: dict[AccessScope, AccessLevel]
     avatar_id: int | None = None
     is_ai: bool = False
+    # 主管理员：只有这一位能分配系统管理员。
+    is_owner: bool = False
 
 
 class AvatarUpdate(BaseModel):
@@ -244,6 +249,10 @@ class AccessNoticeRevise(AccessNoticeBody):
 class ProfileResponse(CurrentUserResponse):
     # 系统里没关掉的模块，不按本人权限过滤：资料页据此逐项标明「已开通／未开通」。
     running_modules: list[ModuleId] = Field(default_factory=list)
+    # 能否用账号名和密码登录；不能的不显示修改密码。
+    password_login: bool = True
+    # 从企业微信进入的，可以不填原密码重设。
+    password_reset: bool = False
 
 
 class ProfileUpdate(BaseModel):
@@ -267,6 +276,12 @@ class DepartmentUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     parent_id: str | None = None
+
+
+class PasswordReset(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    new_password: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+    confirm_password: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 
 
 class PasswordUpdate(BaseModel):
@@ -634,7 +649,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                         with suppress(asyncio.CancelledError):
                             await task
 
-    app = FastAPI(title="AI小组 API", version=API_VERSION, lifespan=lifespan)
+    # 接口说明页不公开。
+    app = FastAPI(title="AI小组 API", version=API_VERSION, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(JsonCompression, minimum_size=1000, compresslevel=6)
 
     @app.exception_handler(RuntimeBlocked)
@@ -671,6 +687,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         if not user["is_system_admin"]:
             raise HTTPException(status_code=403, detail="System administrator required")
         return user
+
+    def require_owner(actor: dict) -> None:
+        if not actor["is_owner"]:
+            raise HTTPException(status_code=403, detail="只有主管理员能分配系统管理员、重新启用管理员账号，主管理员账号不能由他人停用")
 
     def require_feature(module_id: ModuleId, user: dict) -> None:
         if effective_module_mode(runtime_settings.module_modes, module_id) == "off":
@@ -775,13 +795,33 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             return JSONResponse(status_code=503, content=response.model_dump())
         return response
 
+    def password_login_allowed(user: dict) -> bool:
+        # 员工从企业微信进入后，密码登录只留给系统管理员和 AI 账号；没接企业微信时大家都用密码。
+        return directory.config is None or user["is_system_admin"] or user["is_ai"]
+
+    login_refusals = {
+        "limited": (429, "密码错误次数过多，请 15 分钟后再试；从企业微信进入不受影响"),
+        "closed": (403, "你的账号请从企业微信工作台进入"),
+        "new_password": (428, "请先设定新密码"),
+        "expired": (403, "临时密码已过期，请联系主管理员重新生成"),
+        "invalid": (422, f"新密码至少 {PASSWORD_MIN_LENGTH} 位，且不能与当前密码相同"),
+    }
+
     @app.post("/api/login", response_model=CurrentUserResponse)
     def login(credentials: LoginRequest, response: Response) -> CurrentUserResponse:
-        authenticated = identities.login(
-            credentials.username,
-            credentials.password,
-            runtime_settings.session_ttl_seconds,
-        )
+        try:
+            authenticated = identities.login(
+                credentials.username,
+                credentials.password,
+                runtime_settings.session_ttl_seconds,
+                staff_use_wecom=directory.config is not None,
+                new_password=credentials.new_password,
+            )
+        except LoginRefused as refused:
+            if refused.reason in ("limited", "closed", "expired"):
+                authorization.audit("login.failed", actor_user_id=None, target_type="account", target_id=credentials.username)
+            status, message = login_refusals[refused.reason]
+            raise HTTPException(status_code=status, detail=message) from refused
         if authenticated is None:
             authorization.audit(
                 "login.failed",
@@ -849,7 +889,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             if userid is None:
                 raise wecom.LoginDenied("not_member")
             user = directory.account_for_login(userid)
-            token = identities.create_session(user["id"], runtime_settings.session_ttl_seconds)
+            token = identities.create_session(user["id"], runtime_settings.session_ttl_seconds, via_wecom=True)
             if token is None:
                 raise wecom.LoginDenied("disabled")
         except wecom.LoginDenied as denied:
@@ -883,7 +923,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.get("/api/me/profile", response_model=ProfileResponse)
     def me_profile(request: Request) -> ProfileResponse:
         running = [module_id for module_id in MODULE_IDS if effective_module_mode(runtime_settings.module_modes, module_id) != "off"]
-        return ProfileResponse(**current_user(request), running_modules=running)
+        user = current_user(request)
+        return ProfileResponse(**user, running_modules=running, password_login=password_login_allowed(user),
+                               password_reset=password_login_allowed(user) and identities.session_via_wecom(request.cookies.get(SESSION_COOKIE_NAME, "")))
 
     @app.get('/api/me/ai-usage')
     def me_ai_usage(request: Request, period: Literal['7','30','all']='30'):
@@ -902,13 +944,45 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     @app.post("/api/me/password")
     def me_password(update: PasswordUpdate, request: Request, response: Response) -> dict[str, str]:
-        result = identities.change_password(current_user(request)["id"], request.cookies.get(SESSION_COOKIE_NAME, ""), update.current_password, update.new_password, update.confirm_password)
-        errors = {"invalid": (422, "两次新密码须一致，不可为空且不能超过 1000 个字符"), "expired": (401, "登录状态已变化，请重新登录"), "wrong": (400, "当前密码不正确"), "same": (422, "新密码不能与当前密码相同"), "limited": (429, "当前密码错误次数过多，请在 15 分钟后重试")}
+        user = current_user(request)
+        if not password_login_allowed(user):
+            raise HTTPException(status_code=403, detail="你的账号从企业微信进入，不使用密码")
+        result = identities.change_password(user["id"], request.cookies.get(SESSION_COOKIE_NAME, ""), update.current_password, update.new_password, update.confirm_password)
+        errors = {"invalid": (422, f"两次新密码须一致，至少 {PASSWORD_MIN_LENGTH} 位"), "expired": (401, "登录状态已变化，请重新登录"), "wrong": (400, "当前密码不正确"), "same": (422, "新密码不能与当前密码相同"), "limited": (429, "当前密码错误次数过多，请在 15 分钟后重试")}
         if result in errors:
             status, message = errors[result]
             raise HTTPException(status_code=status, detail=message)
         response.delete_cookie(SESSION_COOKIE_NAME, path="/api", httponly=True, samesite="strict")
         return {"message": "密码已修改，所有登录会话已退出，请重新登录。"}
+
+    @app.post("/api/me/password/reset", status_code=204)
+    def me_password_reset(update: PasswordReset, request: Request) -> None:
+        user = current_user(request)
+        if not password_login_allowed(user):
+            raise HTTPException(status_code=403, detail="你的账号从企业微信进入，不使用密码")
+        if update.new_password != update.confirm_password or len(update.new_password) < PASSWORD_MIN_LENGTH:
+            raise HTTPException(status_code=422, detail=f"两次新密码须一致，至少 {PASSWORD_MIN_LENGTH} 位")
+        if not identities.reset_own_password(user["id"], request.cookies.get(SESSION_COOKIE_NAME, ""), update.new_password):
+            raise HTTPException(status_code=403, detail="请从企业微信重新打开后再重设密码")
+
+    @app.post("/api/users/{user_id}/temporary-password")
+    def temporary_password(user_id: str, request: Request, response: Response) -> dict[str, str]:
+        with transaction(runtime_settings.database_url, write=True):
+            actor = require_system_admin(request)
+            if not actor["is_owner"]:
+                raise HTTPException(status_code=403, detail="只有主管理员能重设别人的密码")
+            if user_id == actor["id"]:
+                raise HTTPException(status_code=422, detail="自己的密码请在“我的账号”里修改")
+            target = identities.get_user(user_id)
+            if target is None:
+                raise HTTPException(status_code=404, detail="User not found")
+            if not password_login_allowed(target):
+                raise HTTPException(status_code=409, detail="这个账号从企业微信进入，不使用密码")
+            issued = identities.issue_temporary_password(user_id, actor_id=actor["id"])
+            if issued is None:
+                raise HTTPException(status_code=409, detail="账号已停用，请先启用")
+        response.headers["Cache-Control"] = "no-store"
+        return {"temporary_password": issued[0], "expires_at": issued[1]}
 
     @app.patch("/api/users/{user_id}/profile", response_model=UserResponse)
     def update_profile(user_id: str, update: AdminProfileUpdate, request: Request) -> UserResponse:
@@ -945,6 +1019,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     def create_user(user: UserCreate, request: Request) -> UserResponse:
         with transaction(runtime_settings.database_url, write=True):
             actor = require_system_admin(request)
+            if user.is_system_admin:
+                require_owner(actor)
             if user.primary_department_id or user.additional_department_ids or user.department:
                 require_manual_directory()
             try:
@@ -959,6 +1035,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     disabled_workbenches=user.disabled_workbenches,
                     primary_department_id=user.primary_department_id,
                     additional_department_ids=user.additional_department_ids,
+                    must_change_password=user.password == INITIAL_ACCOUNT_PASSWORD,
                 )
             except DuplicateIdentityError as error:
                 raise HTTPException(status_code=409, detail="User already exists") from error
@@ -1091,6 +1168,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             if editing_self and (update.is_active is not None or update.is_system_admin is not None
                                  or (update.scope_levels is not None and set(update.scope_levels) - set(ADMIN_SCOPES))):
                 raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
+            if update.is_system_admin is not None:
+                require_owner(actor)
+            # 管理员之间可以停用；主管理员不能被他人停用，重新启用管理员等于给回权限，只由主管理员操作。
+            if update.is_active is not None and (target := identities.get_user(user_id)) and (
+                target["is_owner"] or (update.is_active and target["is_system_admin"])
+            ):
+                require_owner(actor)
             try:
                 user = identities.update_user(
                     user_id,
@@ -1840,7 +1924,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
 
 def create_unready_app(static_dir: Path | None = None) -> FastAPI:
-    app = FastAPI(title="AI小组 API", version=API_VERSION)
+    app = FastAPI(title="AI小组 API", version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:

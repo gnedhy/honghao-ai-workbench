@@ -111,6 +111,9 @@ def test_admin_writes_recheck_revocation_before_mutation(tmp_path, monkeypatch, 
             with original_transaction(url, write=write) as connection:
                 yield connection
 
+        # 主管理员不能被收回权限，这里按其他管理员测。
+        with original_transaction(settings.database_url, write=True) as connection:
+            connection.execute("UPDATE identity_users SET is_owner=false WHERE id=%s", (admin["id"],))
         monkeypatch.setattr(main, "transaction", delayed_write)
         if operation == "profile":
             method, url, payload = client.patch, f'/api/users/{admin["id"]}/profile', {"display_name": "撤权后修改"}
@@ -196,8 +199,8 @@ def test_wrong_password_limit_is_account_wide_persistent_and_expires(account):
     settings, client, store, _, buyer, _ = account
     sign_in(client)
     for _ in range(5):
-        assert change(client, current_password="wrong-current").status_code == 400
         sign_in(client)  # New sessions cannot bypass the account limit.
+        assert change(client, current_password="wrong-current").status_code == 400
     assert change(client).status_code == 429
     token = client.cookies.get(SESSION_COOKIE_NAME)
     assert IdentityStore(settings.database_url).change_password(buyer["id"], token, OLD, NEW, NEW) == "limited"
@@ -245,8 +248,8 @@ def test_in_flight_old_password_login_cannot_restore_session(account, monkeypatc
         finally:
             resume.set()
         assert pending.result() is None
-def test_weak_password_is_advisory_not_blocking(account):
+def test_new_password_needs_twelve_characters(account):
     _, client, store, _, buyer, _ = account
     sign_in(client)
-    assert change(client, new_password="123456", confirm_password="123456").status_code == 200
-    assert store.login(buyer["username"], "123456", 300)
+    assert change(client, new_password="123456", confirm_password="123456").status_code == 422
+    assert store.login(buyer["username"], OLD, 300)

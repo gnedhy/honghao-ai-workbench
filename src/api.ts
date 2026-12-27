@@ -138,8 +138,8 @@ export function fetchCurrentUser(signal?: AbortSignal): Promise<CurrentUser> {
   return fetchJson<CurrentUser>("/api/me", { signal });
 }
 
-export function login(username: string, password: string): Promise<CurrentUser> {
-  return fetchJson<CurrentUser>("/api/login", workspaceJson('POST', { username, password }));
+export function login(username: string, password: string, new_password?: string): Promise<CurrentUser> {
+  return fetchJson<CurrentUser>("/api/login", workspaceJson('POST', { username, password, new_password }));
 }
 
 export async function logout(): Promise<void> {
@@ -169,6 +169,16 @@ export function fetchPersonalProfile(signal?: AbortSignal): Promise<import("./ty
 
 export function changeMyPassword(input: { current_password: string; new_password: string; confirm_password: string }): Promise<{ message: string }> {
   return fetchJson("/api/me/password", workspaceJson('POST', input));
+}
+
+/** 从企业微信进入时可用：不填原密码，当前登录保留。 */
+export function resetMyPassword(input: { new_password: string; confirm_password: string }): Promise<void> {
+  return fetchJson("/api/me/password/reset", workspaceJson('POST', input));
+}
+
+/** 主管理员给别人生成临时密码，只返回这一次。 */
+export function issueTemporaryPassword(userId: string): Promise<{ temporary_password: string; expires_at: string }> {
+  return fetchJson(`/api/users/${userId}/temporary-password`, workspaceJson('POST', {}));
 }
 
 export function updateMyAvatar(avatar_id: number): Promise<import('./types').CurrentUser> {

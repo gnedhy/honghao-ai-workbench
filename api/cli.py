@@ -20,6 +20,8 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
     parser = argparse.ArgumentParser(prog="python -m api.cli")
     subcommands = parser.add_subparsers(dest="command", required=True)
     subcommands.add_parser("create-admin", help="交互创建本地系统管理员")
+    reset = subcommands.add_parser("reset-password", help="给账号生成临时密码，用于主管理员自己进不去时")
+    reset.add_argument("username")
     subcommands.add_parser("migrate", help="使用迁移账号显式迁移 PostgreSQL 结构")
     backup = subcommands.add_parser("backup", help="创建完整数据快照")
     backup.add_argument("--destination", type=Path)
@@ -94,6 +96,17 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             if not args.apply:
                 print("以上为预检，未写入数据；确认后加 --apply 执行。")
+            return 0
+        if args.command == "reset-password":
+            identities = IdentityStore(runtime_settings.database_url)
+            target = next((user for user in identities.list_users() if user["username"].lower() == args.username.lower()), None)
+            if target is None:
+                raise ValueError("没有这个账号")
+            issued = identities.issue_temporary_password(target["id"], actor_id=None)
+            if issued is None:
+                raise ValueError("账号已停用")
+            print(f"{target['display_name']} 的临时密码：{issued[0]}")
+            print("只显示这一次，24 小时内有效；登录后须先设定新密码。已有的登录都已退出。")
             return 0
         if args.command == "airesults-import":
             from api.airesults import AiResultsStore

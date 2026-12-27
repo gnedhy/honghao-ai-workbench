@@ -11,7 +11,7 @@ from api.airesults_review import ModelClient, ReviewFailed
 from api.identity import IdentityStore
 from api.main import create_app
 from api.settings import Settings
-from tests.helpers import authenticated_client
+from tests.helpers import authenticated_client, open_session
 from tests.test_wecom_directory import FakeWeCom
 
 
@@ -143,7 +143,7 @@ def test_access_notice_endpoints(tmp_path, monkeypatch):
         assert store.get_user(staff["id"])["scope_levels"] == before
 
     with TestClient(create_app(settings)) as staff_client:
-        assert staff_client.post("/api/login", json={"username": "lisi", "password": "Staff-Password-2026"}).status_code == 200
+        open_session(staff_client, settings, "lisi")
         assert staff_client.post("/api/admin/access-notice/test", json=body).status_code == 403
         assert staff_client.post(f"/api/users/{staff['id']}/access-notice", json=body).status_code == 403
         assert staff_client.post("/api/admin/access-notice/revise", json={**body, "ask": "短一点"}).status_code == 403
