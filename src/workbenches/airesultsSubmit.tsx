@@ -9,6 +9,7 @@ import {EmptyState,FormFooter} from '../components/WorkbenchLayout';
 import {DiscardChangesDialog} from '../components/Interaction';
 import './airesults.css';
 import {Case,tierClass,LIB_FORMS,kindOf,SCORE_AXES,STAGE_META} from './airesultsCommon';
+import {useBackStep} from '../components/backStep';
 import {useAir,loadAir,isOpen,stageOf,shortTime,daysLeft,attachmentUrl,TIER_NAMES,createSubmission,updateSubmission,submitSubmission,withdrawSubmission,deleteSubmission,
  uploadAttachment,removeAttachment,type AirAttachment,type AirFields,type AirPeriod,type AirState,type AirSubmission,type PreviewSubmission} from './airesultsData';
 
@@ -293,6 +294,8 @@ export function SubmissionForm({initial,period,state,owner,onCancel,onSaved,onWi
  const [error,setError]=useState('');
  const [ask,setAsk]=useState<'cancel'|'withdraw'|null>(null);
  const [savedAt,setSavedAt]=useState(initial?.updated_at??'');
+ useBackStep(true,()=>{if(!busy)leaveForm();});
+ const leaveForm=()=>dirty.current?setAsk('cancel'):onCancel();
  const formRef=useRef<HTMLFormElement>(null);
  const savedId=useRef(initial?.id??null);
  const removed=useRef<AirAttachment[]>([]);
@@ -381,7 +384,7 @@ export function SubmissionForm({initial,period,state,owner,onCancel,onSaved,onWi
    {view?.src&&<ImagePreview src={view.src} alt={view.name} images={picturesOf([...files,...proofs].map(shownFile))} onClose={()=>setView(null)}/>}
    <FormFooter className="air-form-footer" status={<span className="air-muted air-savestate" role="status">{busy?busy:savedAt?<><span className="air-savestate__long">上次保存于 </span><span className="air-savestate__short">已保存 </span><span className="num">{shortTime(savedAt)}</span></>:'还没有保存'}</span>}>
     {wasSubmitted&&onWithdrawn&&<button type="button" className="air-danger-text" disabled={Boolean(busy)} onClick={()=>setAsk('withdraw')}>撤回提报</button>}
-    <button type="button" className="air-quiet-text" data-air-back disabled={Boolean(busy)} onClick={()=>dirty.current?setAsk('cancel'):onCancel()}>取消</button>
+    <button type="button" className="air-quiet-text" data-air-back disabled={Boolean(busy)} onClick={leaveForm}>取消</button>
     {!wasSubmitted&&<button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={()=>void save(false)}>存草稿</button>}
     <button type="submit" className="primary-button" disabled={Boolean(busy)}><Send size={16} strokeWidth={1.75}/>{wasSubmitted?'保存修改':'提交'}</button>
    </FormFooter>

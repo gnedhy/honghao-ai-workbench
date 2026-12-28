@@ -6,6 +6,7 @@ import {BrandMark} from '../components/BrandMark';
 import {InPicture} from './replyFiles';
 import {useExitTransition} from '../components/Interaction';
 import './ReplyImage.css';
+import { openModal } from "../components/backStep";
 
 const pause=(time:number)=>new Promise(resolve=>window.setTimeout(resolve,time));
 /** 图表组件按需加载、画线分几步完成：内容连续几次不再变化才算排好 */
@@ -80,7 +81,7 @@ export default function ReplyImage({question,date,children,onClose,title:heading
   const [failed,setFailed]=useState(false),[turn,setTurn]=useState(0);
   const {closing,close}=useExitTransition(onClose);
   const touch=matchMedia('(pointer: coarse)').matches;
-  useLayoutEffect(()=>{const element=dialog.current!;element.showModal();return()=>element.close();},[]);
+  useLayoutEffect(()=>{const element=dialog.current!;openModal(element);return()=>element.close();},[]);
   useEffect(()=>{
     let live=true;
     draw(card.current!,()=>live).then(result=>{if(live&&result)setImage(result);}).catch(()=>{if(live)setFailed(true);});

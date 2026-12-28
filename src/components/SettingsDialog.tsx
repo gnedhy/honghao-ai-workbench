@@ -72,6 +72,7 @@ import type {ConversationManagementProps} from '../chat/ConversationManagement';
 import type {SettingId} from './FeatureSettings';
 import {retry} from '../chat/retry';
 import {onDemand} from './onDemand';
+import { openModal, useBackStep } from "./backStep";
 
 // 这两页打开时才下载；一直下载不到时在原位说明，不影响其他设置
 const settingsPage = <P extends object>(load: () => Promise<{ default: ComponentType<P> }>, title: string) => onDemand(() => retry(load).then(module => module.default, () => (() => <PageState error className="settings-state is-error">页面没有加载成功，请刷新后重试。</PageState>) as ComponentType<P>), <WorkbenchLoading local title={title}/>);
@@ -138,7 +139,7 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   useEffect(() => {
     const element = modal.current;
     const previous = previousFocus.current;
-    element?.showModal();
+    if (element) openModal(element);
     return () => {
       element?.close();
       let target=previous;
@@ -375,13 +376,16 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
   </button>;
 
   const personOpen = tab === "accounts" && managed && detailOpen;
+  const goBack = () => { if (!saving) void requestLeave(() => { resetDrafts(); if (personOpen) setDetailOpen(false); else setStage("list"); }); };
+  useBackStep(phone && stage === "detail", goBack);
+  useBackStep(phone && stage === "detail" && personOpen, goBack);
   return (
     <dialog inert={exit.closing} ref={modal} className="settings-dialog settings-dialog--admin" data-closing={exit.closing || undefined} data-roomy={roomy || undefined} aria-labelledby="settings-title"
       onKeyDown={event => { if (roomy && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setLogExpanded(false); } }}
       onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!pendingLeave) requestLeave(exit.close); }}
       onMouseDown={event => { if (event.target !== event.currentTarget) return;
       event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestLeave(exit.close); }}>
-        {phone ? <header>{stage === "detail" && <button className="icon-button settings-back" type="button" aria-label={personOpen ? "返回名单" : "返回设置分类"} disabled={saving} onClick={() => requestLeave(() => { resetDrafts(); if (personOpen) setDetailOpen(false); else setStage("list"); })}><ArrowLeft size={18} /></button>}<div><h1 id="settings-title">{stage === "detail" ? navItems.find(item => item.id === tab)?.label ?? "系统设置" : "系统设置"}</h1></div>{closeButton}</header> : closeButton}
+        {phone ? <header>{stage === "detail" && <button className="icon-button settings-back" type="button" aria-label={personOpen ? "返回名单" : "返回设置分类"} disabled={saving} onClick={goBack}><ArrowLeft size={18} /></button>}<div><h1 id="settings-title">{stage === "detail" ? navItems.find(item => item.id === tab)?.label ?? "系统设置" : "系统设置"}</h1></div>{closeButton}</header> : closeButton}
         <div className="settings-dialog__body" ref={scrollBody} data-stage={phone ? stage : undefined}>
           <nav aria-label="设置分类">
             {phone ? account : <h1 id="settings-title">系统设置</h1>}

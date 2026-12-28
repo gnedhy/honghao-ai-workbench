@@ -13,7 +13,7 @@ import "./FeatureSettings.css";
 export type SettingId = ModuleId | WorkbenchId;
 type Setting = { can_change?: boolean; current_mode: ModuleMode; pending_mode: ModuleMode };
 
-const LABELS: Partial<Record<SettingId, string>> = { chat: "新聊天", tasks: "任务面板", plugins: "插件", skills: "技能", mcp: "连接器", library: "文件和成果", knowledge: "知识", workbench: "工作台总开关", ...workbenchLabels };
+const LABELS: Partial<Record<SettingId, string>> = { chat: "新聊天", tasks: "任务面板", plugins: "插件", skills: "技能", mcp: "连接器", library: "文件和成果", knowledge: "知识", ...workbenchLabels };
 const PLUGIN_CHILDREN: SettingId[] = ["skills", "mcp"];
 const LIBRARY_ITEMS: SettingId[] = ["library", "knowledge"];
 const modeLabel = (mode: ModuleMode) => mode === "active" ? "启用" : mode === "prototype" ? "原型" : "关闭";
@@ -23,7 +23,6 @@ const CLOSING: Partial<Record<SettingId, string>> = {
   chat: `服务重启后，所有人都用不了聊天和工作。插件（技能、连接器）、资料库的文件和成果会一起停用。${KEPT}`,
   tasks: `服务重启后，所有人都用不了任务面板和工作模式，普通聊天不受影响。${KEPT}`,
   plugins: `服务重启后，所有人都用不了。技能、连接器会一起停用，它们各自的开关保留。${KEPT}`,
-  workbench: `服务重启后，所有人都用不了。${workbenchSettings.map(item => item.label).join("、")}会一起停用，各工作台的开关保留。${KEPT}`,
 };
 
 /** 功能模块：只有系统管理员能看到。保存后写入待生效设置，服务重启才真正开关。 */
@@ -104,7 +103,7 @@ export default function FeatureSettings({ settings, onModeChange, onNotice }: {
     return [changed ? `待重启 · 当前${modeLabel(item.current_mode)}` : item.pending_mode === "prototype" ? "原型" : "",
       id === "plugins" && item.pending_mode !== "off" ? partial(PLUGIN_CHILDREN) : ""].filter(Boolean).join(" · ");
   };
-  const toggleOf = (id: SettingId) => <Switch aria-label={id === "workbench" ? "工作台总开关" : `${LABELS[id]}启用`} aria-checked={isOn(id)}
+  const toggleOf = (id: SettingId) => <Switch aria-label={`${LABELS[id]}启用`} aria-checked={isOn(id)}
     disabled={saving || !settingOf(id)?.can_change || (PLUGIN_CHILDREN.includes(id) && !pluginsReady)} onClick={() => toggle(id)}/>;
   const dim = (id: SettingId) => !isOn(id) || (PLUGIN_CHILDREN.includes(id) && !pluginsReady) || undefined;
   const card = (id: SettingId, art: ReactNode, note?: string) => <div className="feature-card" data-off={dim(id)} key={id}>{art}
@@ -126,7 +125,6 @@ export default function FeatureSettings({ settings, onModeChange, onNotice }: {
     <p className="feature-settings__note">影响所有人，服务重启后生效。{waiting > 0 && <span role="status">{waiting} 项设置待重启生效</span>}</p>
     <div className="feature-tabs">
       <div role="tablist" aria-label="功能模块分类" ref={tabs} onKeyDown={moveTab}>{pages.map(page => <button key={page.id} type="button" role="tab" id={`${panel}-${page.id}`} aria-selected={tab === page.id} aria-controls={panel} tabIndex={tab === page.id ? 0 : -1} onClick={() => setTab(page.id)}>{page.label}</button>)}</div>
-      {tab === "workbenches" && settingOf("workbench") && <div className="feature-tabs__master"><span className="feature-status">{status("workbench")}</span><strong>工作台总开关</strong>{toggleOf("workbench")}</div>}
     </div>
     <div className="settings-page__scroll fading-scrollbar" role="tabpanel" id={panel} aria-labelledby={`${panel}-${tab}`} tabIndex={0}>
       {tab === "modules" ? <div className="feature-grid">

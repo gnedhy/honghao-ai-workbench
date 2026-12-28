@@ -1,3 +1,4 @@
+import {useBackStep} from "./backStep";
 import {useEffect, useRef, useState} from 'react';
 import {ArrowLeft, RefreshCw} from 'lucide-react';
 import {type createAIConfigReader, fetchAdminAIQueue, fetchAdminAIUsage, saveAdminAIConfig, saveAICredential, syncAIPrices, testAIConnection, type AIAdminUsage, type AIConfig, type AIConfigValues, type AIModelSettings, type AIQueueState} from '../api';
@@ -96,6 +97,7 @@ export function AIConfigSettings({reader, users, onBusy, onGuardChange}: {reader
     setPage(nextPage); setView(nextView);
     body.current?.scrollTo({top: 0});
   };
+  useBackStep(Boolean(view), () => void open(page));
   const change = (next: Partial<Draft>) => {setError(null); setDraft(current => current && {...current, ...next});};
   const run = async (action: () => Promise<void>, failed = (text: string) => setError({text, stale: true})) => {
     if (writing.current) return;

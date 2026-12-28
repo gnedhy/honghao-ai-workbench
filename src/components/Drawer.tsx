@@ -4,6 +4,7 @@ import { ArrowLeft, X } from "lucide-react";
 import { LibraryIcon } from './FileIcons';
 import { exitTransitionDuration, useExitTransition } from "./Interaction";
 import { useSheetDrag, useSheetMode } from "./sheet";
+import { openModal } from "./backStep";
 import styles from "./WorkbenchSurface.module.css";
 import "./DrawerPanel.css";
 
@@ -40,11 +41,11 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
       if (shell) { shell.dataset.sidePanels = String(Number(shell.dataset.sidePanels ?? 0) + 1); shell.classList.add("has-side-panel"); }
     } else if (element && appear.current) {
       element.dataset.still = "";
-      element.showModal();
+      openModal(element);
       // 先按不带过渡算一次样式，再放开，之后关闭和拖动照常有动画。
       void getComputedStyle(element).transform; void getComputedStyle(element, "::backdrop").opacity;
       delete element.dataset.still;
-    } else element?.showModal();
+    } else if (element) openModal(element);
     return () => {
       element?.close();
       if (shell) {
@@ -94,7 +95,7 @@ export function Drawer({ title, label, titleAction, children, onClose, onBack, r
   const heading = <div>{label && <span>{label}</span>}<div className={styles.drawerTitle}><h2>{title}</h2>{expandable && <button type="button" className="icon-button preview-expand" aria-label={expanded ? "退出全屏" : "全屏预览"} data-tooltip={expanded ? "退出全屏" : "全屏预览"} aria-pressed={expanded} onClick={toggleFullscreen}><LibraryIcon name={expanded?'minimize':'maximize'} size={16}/></button>}{titleAction}</div></div>;
   const content = <>
     {sheet && <div className={styles.sheetGrip} {...drag}><span aria-hidden="true"/></div>}
-    <header inert={closing} className={styles.drawerHeader} {...(sheet ? drag : {})}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" aria-label={backLabel} data-tooltip={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={18}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} data-tooltip={closeLabel} disabled={busy || closing} onClick={() => void close()}>{closeIcon ? <LibraryIcon name={closeIcon} size={18}/> : <X size={18}/>}</button></header>
+    <header inert={closing} className={styles.drawerHeader} {...(sheet ? drag : {})}>{backLabel ? <div className={styles.drawerHeadingWithBack}><button className="icon-button" type="button" data-step-back aria-label={backLabel} data-tooltip={backLabel} disabled={busy || closing} onClick={() => void close(onBack)}><ArrowLeft size={18}/></button>{heading}</div> : heading}<button autoFocus className="icon-button" type="button" aria-label={closeLabel} data-tooltip={closeLabel} disabled={busy || closing} onClick={() => void close()}>{closeIcon ? <LibraryIcon name={closeIcon} size={18}/> : <X size={18}/>}</button></header>
     <div inert={closing} className={`${styles.drawerBody} ${bodyClassName}`}>{typeof children === "function" ? children(() => void close()) : children}</div>
   </>;
   const view = <dialog ref={dialog} className={`${styles.drawer} ${styles.drawerDialog} ${panel ? "drawer-panel" : ""} ${docked ? "drawer-panel--docked" : ""} ${className} ${closing ? styles.closing : ""}`} data-sheet={sheet || undefined} aria-label={title}

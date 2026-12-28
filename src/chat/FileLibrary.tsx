@@ -10,6 +10,7 @@ import {ViewButtons,LibraryIcon} from '../components/FileIcons';
 import {FileVersions,fileError,listFileVersions,type FileVersion,type useWorkspaceFiles} from './WorkspaceFiles';
 import {fetchJson,workspaceRead} from '../api';
 import type {Project} from '../types';
+import {useBackStep} from '../components/backStep';
 
 type Kind=FileVersion['kind'];
 const kinds=['original','artifact'] as const;
@@ -35,6 +36,7 @@ export default function FileLibrary({owner,projects,upload,workEnabled,onUse,onA
     setDirs(previous=>({...previous,[category]:id}));
     if(category===kind)setQuery('');
   }
+  useBackStep(Boolean(folder),()=>enter(kind,null));
   const preference='file-library-view/'+owner;
   const [list,setList]=useState(()=>{try{return localStorage.getItem(preference)==='list';}catch{return false;}});
   function view(next:boolean){setList(next);try{localStorage.setItem(preference,next?'list':'tiles');}catch{/* optional preference */}}

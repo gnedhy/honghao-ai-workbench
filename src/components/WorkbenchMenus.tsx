@@ -4,6 +4,7 @@ import {List,  Check, ChevronRight, Search, Trash2 } from "lucide-react";
 import styles from "./WorkbenchSurface.module.css";
 import { compareCodes } from "../codeOrder";
 import { useSheetDrag, useSheetMode } from "./sheet";
+import { useBackStep } from "./backStep";
 
 function closeMenu(element: HTMLDetailsElement | null, focus = false) {
   if (!element) return;
@@ -128,6 +129,8 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
   const layer=Boolean(side)||sheet;
   const popup=()=>menu.current?.querySelector<HTMLDivElement>(':scope > div')??null;
   const drag=useSheetDrag(popup,()=>{if(menu.current)menu.current.open=false;});
+  const [opened,setOpened]=useState(false);
+  useBackStep(opened&&sheet,()=>closeMenu(menu.current));
   const expand=(option:MenuOption,button:HTMLButtonElement)=>{
     trigger.current=button;
     const box=button.parentElement!.getBoundingClientRect();
@@ -177,6 +180,7 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onDelete,
   return <details ref={menu} className={`${styles.columnMenu} ${styles.personMenu} ${className}`}
     onToggle={event => {
       if(!event.currentTarget.open)setBranch(null);
+      setOpened(event.currentTarget.open);
       if(layer){
         const panel=event.currentTarget.querySelector<HTMLDivElement>(':scope > div');
         if(!event.currentTarget.open){if(panel?.matches(':popover-open'))panel.hidePopover();return;}

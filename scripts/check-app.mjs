@@ -165,10 +165,7 @@ try{
    await plugins.click();await page.getByText('1 项设置待重启生效',{exact:true}).waitFor();
    assert.equal(await page.getByRole('alertdialog').count(),0);assert.deepEqual([await pending('plugins'),await pending('skills')],['off','active']);
    await page.getByRole('tab',{name:'工作台',exact:true}).click();
-   await page.getByRole('switch',{name:'AI成果共享启用',exact:true}).waitFor();
-   await page.getByRole('switch',{name:'工作台总开关',exact:true}).click();
-   const all=page.getByRole('alertdialog',{name:'关闭「工作台总开关」？',exact:true});assert.match(await all.textContent(),/AI成果共享、团队工作会一起停用/);
-   await all.getByRole('button',{name:'取消',exact:true}).click();assert.equal(await pending('workbench'),'active');
+   await page.getByRole('switch',{name:'AI成果共享启用',exact:true}).waitFor();assert.equal(await page.getByRole('switch').count(),2);
  });
  await scenario('settings-color-mode-stays-on-this-device-and-follows-system','',async({page})=>{
    const dark=()=>page.evaluate(()=>document.documentElement.classList.contains('dark'));
@@ -240,13 +237,15 @@ try{
    await dialog.getByRole('textbox',{name:'通知标题',exact:true}).fill('W8 改过的标题');
    // 不写要求也能让 AI 改：只发标题和正文，改完不显示提示。
    const asks=[];await page.route('**/access-notice/revise',async route=>{const body=route.request().postDataJSON();asks.push(body);await route.fulfill({json:{title:body.title,text:'W8 按标题改好的正文'}});});
-   await dialog.getByRole('button',{name:'AI 修改',exact:true}).click();await dialog.getByRole('button',{name:'让 AI 修改',exact:true}).click();
+   // 弹窗高度还在变时按钮会移动，等停稳再点。
+   const still=()=>page.waitForFunction(()=>!document.querySelector('.access-confirm').getAnimations({subtree:true}).some(item=>item instanceof CSSTransition));
+   await still();await dialog.getByRole('button',{name:'AI 修改',exact:true}).click();await dialog.getByRole('button',{name:'让 AI 修改',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('.access-notice__edit textarea')?.value==='W8 按标题改好的正文');
    assert.equal(asks.length,1);assert.equal(asks[0].title,'W8 改过的标题');assert.equal(asks[0].ask,'');
    assert.equal(await dialog.locator('.access-notice__note').count(),0);await keep.click();
    await dialog.getByText('W8 改过的标题',{exact:true}).waitFor();
    assert.equal(patches(),0);assert.deepEqual(notices,[]);
-   await confirm.click();await dialog.waitFor({state:'detached'});
+   await still();await confirm.click();await dialog.waitFor({state:'detached'});
    assert.equal(patches(),1);assert.equal(notices.length,1);
    assert.equal(notices[0].path,`/api/users/${viewer.id}/access-notice`);assert.equal(notices[0].body.title,'W8 改过的标题');
    assert.equal((await get('/api/users')).find(user=>user.id===viewer.id).scope_levels.airesults,3);
@@ -257,19 +256,21 @@ try{
    await page.getByRole('menuitem',{name:'我的账号',exact:true}).click();
    await page.getByRole('button',{name:'更换头像',exact:true}).click();
    const chooser=page.getByRole('dialog',{name:'更换头像'});
+   // 初始头像是随机的，碰巧就是 37 时换一个选。
+   const pick=(await page.locator('.personal-profile__identity img').getAttribute('src')).endsWith('/037.webp')?38:37,picked=new RegExp(`/avatars/0${pick}\\.webp$`);
    let patched=false;
    page.on('request',r=>{if(new URL(r.url()).pathname==='/api/me/avatar')patched=true;});
-   await chooser.getByRole('radiogroup',{name:'选择头像',exact:true}).getByRole('radio',{name:'头像 37',exact:true}).click();
+   await chooser.getByRole('radiogroup',{name:'选择头像',exact:true}).getByRole('radio',{name:`头像 ${pick}`,exact:true}).click();
    assert.equal(await chooser.getByText('新头像预览',{exact:true}).count(),1);
    assert.equal(patched,false);
    const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/me/avatar'&&r.request().method()==='PATCH');
    await chooser.getByRole('button',{name:'使用这个头像',exact:true}).click();
-   assert.equal((await (await saved).json()).avatar_id,37);
+   assert.equal((await (await saved).json()).avatar_id,pick);
    await chooser.waitFor({state:'hidden'});
-   assert.match(await page.locator('.personal-profile__identity img').getAttribute('src'),/\/avatars\/037\.webp$/);
+   assert.match(await page.locator('.personal-profile__identity img').getAttribute('src'),picked);
    await page.getByRole('button',{name:'关闭我的账号',exact:true}).click();
    await page.getByRole('dialog',{name:'我的账号'}).waitFor({state:'hidden'});
-   assert.match(await page.locator('.profile-trigger img').getAttribute('src'),/\/avatars\/037\.webp$/);
+   assert.match(await page.locator('.profile-trigger img').getAttribute('src'),picked);
  });
  await scenario('feedback-old-list-failure-does-not-contaminate-compose','list-late',async({page,held,pending})=>{await feedback(page);await page.getByRole('button',{name:'新建反馈',exact:true}).click();await page.getByRole('button',{name:'返回列表',exact:true}).first().click();await held.promise;await page.getByRole('button',{name:'新建反馈',exact:true}).click();pending.release();await page.waitForTimeout(200);assert.equal(await page.getByText('W8 旧列表失败',{exact:true}).count(),0);});
  await scenario('feedback-real-conflict-preserves-admin-input','',async({page,send,get})=>{const row=await send('/api/feedback',{kind:'问题反馈',text:'W8 管理冲突'});await feedback(page);await page.getByRole('button').filter({hasText:'W8 管理冲突'}).click();await page.getByRole('tablist',{name:'处理状态'}).getByRole('tab',{name:'已处理',exact:true}).click();await page.getByLabel('处理结果',{exact:false}).fill('W8 我的结果');await send('/api/feedback/'+row.id,{revision:row.revision,status:'处理中',result:''},'PATCH');await page.getByRole('button',{name:'保存处理',exact:true}).click();await page.getByText('该反馈已被其他管理员更新。你的输入已保留，请核对最新状态后再保存。',{exact:true}).waitFor();assert.equal(await page.getByLabel('处理结果',{exact:false}).inputValue(),'W8 我的结果');await page.getByRole('button',{name:'保存处理',exact:true}).click();await page.getByText('处理结果已保存。',{exact:true}).waitFor();assert.equal((await get('/api/feedback')).find(r=>r.id===row.id).result,'W8 我的结果');});
