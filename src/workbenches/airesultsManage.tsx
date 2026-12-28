@@ -1,7 +1,7 @@
 // 提报管理：期次列表、本期分析、待跟进催报、评审结果分析、提报二维码、期次设置。数据全部来自 airesultsData。
 import {copyText} from '../copyText';
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {CalendarCheck,CalendarDays,Check,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,CircleAlert,Clock,Download,MoreHorizontal,FileUp,Inbox,PenLine,Plus,Presentation,QrCode,Search,Send,Settings,X,type LucideIcon} from 'lucide-react';
+import {CalendarCheck,CalendarDays,Check,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Clock,Download,MoreHorizontal,FileUp,Inbox,PenLine,Plus,Presentation,QrCode,Search,Send,Settings,X,type LucideIcon} from 'lucide-react';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {Drawer} from '../components/Drawer';
 import {useSheetMode} from '../components/sheet';
@@ -14,7 +14,7 @@ import {toast} from '../components/Toaster';
 import {NewsHead,NewsLine} from '../components/NewsGroup';
 import {markSeen,useNews,useStay,type NewsFilled} from '../workbenchNews';
 import './airesults.css';
-import {airGet,airWrite,createPeriod,exportUrl,loadAir,publishPeriod,setShare,shortTime,startReview,updatePeriod,uploadAttachment,useAir,TIER_NAMES,
+import {airWrite,createPeriod,exportUrl,loadAir,publishPeriod,setShare,shortTime,startReview,updatePeriod,uploadAttachment,useAir,TIER_NAMES,
  type AirPeriod,type AirStage,type AirSubmission} from './airesultsData';
 import {casesOf,tierClass,Tier,LIB_FORMS,kindOf,mainForm,type Case} from './airesultsCommon';
 import {Field,MinePreview} from './airesultsSubmit';
@@ -100,7 +100,7 @@ export function CurrentAnalysis({period,items,onFocus}:{period:AirPeriod;items:M
  // 中心多的时候默认收起，只看覆盖数
  const shut=closed??new Set(c&&c.centers.length>6?c.centers.map(x=>x.id):[]);
  const toggle=(id:string)=>{const n=new Set(shut);n.has(id)?n.delete(id):n.add(id);setClosed(n);};
- const scopes=Object.entries(air.state.reuse_scopes).map(([key,label])=>({key,label,n:sub.filter(r=>r.reuse_scope===key).length}));
+ 
  const kinds=[...(c?.kinds??[])].sort((a,b)=>b.count-a.count).map(k=>({key:k.kind,label:k.label,icon:kindOf(k.kind).icon,n:k.count}));
  const kindTotal=kinds.reduce((s,k)=>s+k.n,0);
  return <>
@@ -645,13 +645,13 @@ export function PeriodSettings({onClose,initial}:{onClose:()=>void;initial?:stri
  const createButton=<button type="button" className={p?'secondary-button':'primary-button'} disabled={level<4||hasUpcoming||creating} title={level<4?'只有管理员可以新建期次':hasUpcoming?'已有未开放的期次':undefined}
   onClick={()=>{if(dirty.current)setAsk({to:'+'});else void create();}}><Plus size={16} strokeWidth={1.75}/>{creating?'正在新建…':p?'新建下期':'新建期次'}</button>;
  return <Drawer title="期次设置" label="AI成果共享" onClose={onClose} beforeClose={()=>{if(!dirty.current)return true;setAsk({to:null});return false;}} className="air-drawer air-psettings">
-  {p?<PeriodEditor key={p.id+'|'+p.stage+'|'+JSON.stringify(formOf(p))} period={p} periods={periods} level={level} dirty={dirty} onPick={pick} onClose={onClose} onCancel={()=>{if(dirty.current)setAsk({to:null});else onClose();}} bar={createButton} barError={error}/>
+  {p?<PeriodEditor key={p.id+'|'+p.stage+'|'+JSON.stringify(formOf(p))} period={p} periods={periods} level={level} dirty={dirty} onPick={pick} onCancel={()=>{if(dirty.current)setAsk({to:null});else onClose();}} bar={createButton} barError={error}/>
    :<div className="air-form air-form--drawer"><EmptyState icon={CalendarDays} title="还没有期次" compact><span>新建后默认当月 1 日 00:00 开放、20 日 23:59 截止，可以再改。</span>{createButton}</EmptyState>{error&&<Notice>{error}</Notice>}</div>}
   {ask&&<DiscardChangesDialog onCancel={()=>setAsk(null)} onDiscard={()=>{const to=ask.to;setAsk(null);dirty.current=false;if(to===null)onClose();else if(to==='+')void create();else setSel(to);}}/>}
  </Drawer>;
 }
 
-function PeriodEditor({period:p,periods,level,dirty,onPick,onClose,onCancel,bar,barError}:{period:AirPeriod;periods:AirPeriod[];level:number;dirty:{current:boolean};onPick:(id:string)=>void;onClose:()=>void;onCancel:()=>void;bar:ReactNode;barError:string}){
+function PeriodEditor({period:p,periods,level,dirty,onPick,onCancel,bar,barError}:{period:AirPeriod;periods:AirPeriod[];level:number;dirty:{current:boolean};onPick:(id:string)=>void;onCancel:()=>void;bar:ReactNode;barError:string}){
  const [base]=useState(()=>formOf(p));
  const [form,setForm]=useState(base);
  const [confirm,setConfirm]=useState<'review'|'publish'|null>(null);

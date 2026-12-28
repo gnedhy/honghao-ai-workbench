@@ -37,15 +37,15 @@ function Review({title,review,tinted=false}:{title:string;review:WorkReview;tint
 }
 
 /** 提交验收、退回、撤回：点了确定才保存，没存成时写的内容还在。 */
-export function ActionDialog({ask,work,saved,onCancel,onGo}:{ask:ReviewAsk;work:Work;saved:boolean;onCancel:()=>void;onGo:(extra:Partial<Work>)=>Promise<void>}) {
+export function ActionDialog({ask,work,onCancel,onGo}:{ask:ReviewAsk;work:Work;onCancel:()=>void;onGo:(extra:Partial<Work>)=>Promise<void>}) {
  const submit=ask.kind==='submit',field=useRef<HTMLDivElement>(null);
  const [note,setNote]=useState(submit?work.submission?.note??'':''),files=useFiles(work.id,submit?work.submission?.files:[]),[saving,setSaving]=useState(false);
  useEffect(()=>{field.current?.querySelector('textarea')?.focus();},[]);
  return <DiscardChangesDialog intent="primary" title={ask.title} description={<><strong>{work.title}</strong>{ask.text&&<><br/>{ask.text}</>}</>} cancelLabel="取消" confirmLabel={ask.action} disabled={saving} confirmDisabled={files.busy||ask.kind==='return'&&!note.trim()} onCancel={onCancel}
   onDiscard={async()=>{setSaving(true);await onGo(submit?{submit:{note:note.trim(),files:files.ready.map(file=>file.id)}}:ask.kind==='return'?{returnReason:note.trim()}:{});setSaving(false);}}>
   {ask.kind!=='withdraw'&&<div className="wm-act" ref={field}><strong>{submit?<>完成情况<small>选填</small></>:<>退回原因<em>*</em></>}</strong>
-   <div className="wm-act-box" {...(submit&&saved?files.zone:{})}><AutoText aria-label={submit?'完成情况':'退回原因'} aria-required={!submit} maxLength={submit?5000:1000} placeholder={submit?'做了什么、结果怎么样，可以贴链接':'哪里要改、改成什么样'} value={note} onChange={setNote}/>
-    {submit&&saved&&<><FileList files={files.items} onRemove={files.remove}/><div className="wm-act-foot">{files.button}<small>文件可以直接拖进来或粘贴</small></div></>}</div></div>}
+   <div className="wm-act-box" {...(submit?files.zone:{})}><AutoText aria-label={submit?'完成情况':'退回原因'} aria-required={!submit} maxLength={submit?5000:1000} placeholder={submit?'做了什么、结果怎么样，可以贴链接':'哪里要改、改成什么样'} value={note} onChange={setNote}/>
+    {submit&&<><FileList files={files.items} onRemove={files.remove}/><div className="wm-act-foot">{files.button}<small>文件可以直接拖进来或粘贴</small></div></>}</div></div>}
  </DiscardChangesDialog>;
 }
 
@@ -73,10 +73,10 @@ function KeyNodes({subs,text,setText,onChange}:{subs:Sub[];text:string;setText:(
  </>;
 }
 /** 详情里的节点：写一句回车就存好，新的在上面。 */
-function Nodes({work,saved,text,setText,onSave}:{work:Work;saved:boolean;text:string;setText:(text:string)=>void;onSave:(subs:Sub[],message:string)=>Promise<boolean>}) {
+function Nodes({work,text,setText,onSave}:{work:Work;text:string;setText:(text:string)=>void;onSave:(subs:Sub[],message:string)=>Promise<boolean>}) {
  const [due,setDue]=useState(''),[all,setAll]=useState(false),[saving,setSaving]=useState(false),[touched,setTouched]=useState(-1);
  const [editing,setEditing]=useState<{index:number;title:string;due:string}|null>(null),files=useFiles(work.id);
- const canLog=saved?work.canLog===true:true,list=newestFirst(work.subs),shown=all?list:list.slice(0,5);
+ const canLog=work.canLog===true,list=newestFirst(work.subs),shown=all?list:list.slice(0,5);
  const store=async(subs:Sub[],message:string)=>{setSaving(true);const done=await onSave(subs,message);setSaving(false);return done;};
  const replace=(index:number,patch:Partial<Sub>)=>work.subs.map((sub,at)=>at===index?{...sub,...patch}:sub);
  async function add() {
@@ -92,10 +92,10 @@ function Nodes({work,saved,text,setText,onSave}:{work:Work;saved:boolean;text:st
  }
  if(!canLog&&!work.subs.length)return null;
  return <section className="wm-part" data-part="nodes"><h3>节点</h3>
-  {canLog&&<div className="wm-node-box" {...(saved?files.zone:{})}><div className="wm-node-new"><input aria-label="写一条节点" maxLength={2000} enterKeyHint="done" placeholder="写一句今天的进展，回车记下" value={text} onChange={event=>setText(event.target.value)}
+  {canLog&&<div className="wm-node-box" {...files.zone}><div className="wm-node-new"><input aria-label="写一条节点" maxLength={2000} enterKeyHint="done" placeholder="写一句今天的进展，回车记下" value={text} onChange={event=>setText(event.target.value)}
     onKeyDown={event=>{if(entered(event)){event.preventDefault();void add();}}}/>
     {(text.trim()||files.ready.length>0)&&<button type="button" className="secondary-button" disabled={files.busy||saving} onClick={()=>void add()}>记下</button>}
-    {saved&&files.button}<DayMenu label="节点日期" value={due||today()} onChange={date=>setDue(date===today()?'':date)} display={<>{due&&dayText(due)}<CalendarDays size={16} strokeWidth={1.75}/></>}/></div>
+    {files.button}<DayMenu label="节点日期" value={due||today()} onChange={date=>setDue(date===today()?'':date)} display={<>{due&&dayText(due)}<CalendarDays size={16} strokeWidth={1.75}/></>}/></div>
    <FileList files={files.items} onRemove={files.remove}/></div>}
   {shown.length>0&&<ol className="wm-nodes">{shown.map(({sub,index})=>editing?.index===index
    ?<li key={sub.id??index} className="wm-node-edit"><div className="wm-node-new"><input autoFocus aria-label="修改节点" maxLength={2000} value={editing.title} onChange={event=>setEditing({...editing,title:event.target.value})}
@@ -111,11 +111,11 @@ function Nodes({work,saved,text,setText,onSave}:{work:Work;saved:boolean;text:st
  </section>;
 }
 
-type Props={/** 从提醒卡片进来，直接翻到写节点的地方。 */ atNodes?:boolean; /** 能不能提醒负责人；开关关着时没有。 */ onRemind?:(work:Work)=>void; item:Work; stored?:Work; people:WorkPerson[]; projects:Project[]; me?:string; remote:boolean; error:string; backLabel?:string; onBack?:()=>void; onClose:()=>void;
+type Props={/** 从提醒卡片进来，直接翻到写节点的地方。 */ atNodes?:boolean; /** 能不能提醒负责人；开关关着时没有。 */ onRemind?:(work:Work)=>void; item:Work; stored?:Work; people:WorkPerson[]; projects:Project[]; me?:string; error:string; backLabel?:string; onBack?:()=>void; onClose:()=>void;
  onSave:(work:Work,isNew:boolean)=>Promise<boolean>; onNodes:(work:Work,subs:Sub[],message:string)=>Promise<boolean>; onDelete:(work:Work)=>Promise<boolean>;
  /** 换状态：要填写或确认的先弹窗，存好以后才调用 done。 */
  onStage:(work:Work,to:Stage,done:()=>void)=>void};
-export function TaskDialog({atNodes,onRemind,item,stored,people,projects,me,remote,error,backLabel,onBack,onClose,onSave,onNodes,onStage,onDelete}:Props) {
+export function TaskDialog({atNodes,onRemind,item,stored,people,projects,me,error,backLabel,onBack,onClose,onSave,onNodes,onStage,onDelete}:Props) {
  // 打开那一刻定下是不是新建，存好后关闭的动画里不变样。
  const [isNew]=useState(!stored),base=isNew?item:stored??item;
  // 只记改过的几项，其余跟着服务端走。
@@ -179,7 +179,7 @@ export function TaskDialog({atNodes,onRemind,item,stored,people,projects,me,remo
   {facts(close)}
   {work.stage==='待跟进'&&<label className="wm-follow"><span>待跟进原因</span><input maxLength={30} disabled={!own} placeholder="如：等物业回复" value={work.followUp??''} onChange={event=>change({followUp:event.target.value})}/></label>}
   {!isNew&&base.ownerLeft&&!reassigned&&<small className="wm-hint is-warning">负责人已离职或没有账号，{assignable?'请重新指派。':'等上级重新指派。'}</small>}
-  {!isNew&&!base.ownerLeft&&base.stage!=='已完成'&&remote&&!reviewers.length&&!reassigned&&<small className="wm-hint is-warning">{reviewNote(base)}</small>}
+  {!isNew&&!base.ownerLeft&&base.stage!=='已完成'&&!reviewers.length&&!reassigned&&<small className="wm-hint is-warning">{reviewNote(base)}</small>}
   {!isNew&&reassigned&&<small className="wm-hint">保存后指派给{work.owner}，任务归到{person?.department||'对方的部门'}。</small>}
   {!isNew&&!reassigned&&base.assigned&&<small className="wm-hint">{shortDate(beijingDay(base.assigned.at))} {base.assigned.by}{base.assigned.from?'从'+base.assigned.from+'换过来':'指派'}</small>}
   {base.edited&&<small className="wm-hint">{shortDate(beijingDay(base.edited.at))} {base.edited.by}改了{base.edited.changes.join('、')}：{base.edited.reason}</small>}
@@ -187,7 +187,7 @@ export function TaskDialog({atNodes,onRemind,item,stored,people,projects,me,remo
  const need=(own||work.note)&&<section key="need" className="wm-part"><h3>任务要求</h3>
   <AutoText className="wm-note" aria-label="任务要求" maxLength={5000} disabled={!own} placeholder="要做成什么样、交付什么" value={work.note} onChange={note=>change({note})}/>
   {isNew&&<KeyNodes subs={work.subs} text={node} setText={setNode} onChange={subs=>change({subs})}/>}</section>;
- const nodes=!isNew&&<Nodes key="nodes" work={base} saved={remote} text={node} setText={setNode} onSave={(subs,message)=>onNodes(base,subs,message)}/>;
+ const nodes=!isNew&&<Nodes key="nodes" work={base} text={node} setText={setNode} onSave={(subs,message)=>onNodes(base,subs,message)}/>;
  const result=base.submission&&<Review key="result" title={base.returned?'上次提交':'完成情况'} review={base.submission}/>;
  const order=(close:()=>void)=>base.returned?[top(close),<Review key="back" tinted title="退回原因" review={base.returned}/>,nodes,need,result]:closed?[top(close),result,need,nodes]:[top(close),need,nodes];
  const removable=!isNew&&own&&base.canDelete!==false&&(base.stage!=='待验收'||base.canReview!==false);
@@ -195,7 +195,7 @@ export function TaskDialog({atNodes,onRemind,item,stored,people,projects,me,remo
   :dirty?<><button type="button" className="secondary-button" onClick={()=>{setDraft({});setErrors({});}}>取消</button><button type="submit" className="primary-button" disabled={saving}>保存</button></>
   :base.stage==='待验收'?base.canReview!==false?<><button type="button" className="secondary-button" onClick={()=>go('处理中',close)}>退回</button><button type="button" className="primary-button" onClick={()=>go('已完成',close)}>通过</button></>
    :base.canWithdraw&&<button type="button" className="secondary-button" onClick={()=>go('处理中',close)}>撤回验收</button>
-  :base.stage!=='已完成'&&(!remote||base.canLog&&base.canReview===false)&&mayMove(base,'待验收')&&<button type="button" className="primary-button" onClick={()=>go('待验收',close)}>{base.returned?'重新提交':'提交验收'}</button>;
+  :base.stage!=='已完成'&&base.canLog&&base.canReview===false&&mayMove(base,'待验收')&&<button type="button" className="primary-button" onClick={()=>go('待验收',close)}>{base.returned?'重新提交':'提交验收'}</button>;
  return <Drawer dock={false} title={isNew?'新建任务':'任务详情'} className="wm-modal" titleAction={removable&&<button type="button" className="icon-button" aria-label="删除任务" data-tooltip="删除任务" onClick={()=>setDeleting(true)}><Trash2 size={16} strokeWidth={1.75}/></button>} backLabel={backLabel} onBack={onBack} beforeClose={()=>allowClose.current||leave.request()} onClose={onClose}>{close=>{
   const buttons=steps(close),remind=!isNew&&!dirty&&base.canRemind&&onRemind;
   return <form ref={form} className="wm-task" onSubmit={event=>{event.preventDefault();void save(close);}}>

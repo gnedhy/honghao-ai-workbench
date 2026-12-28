@@ -1,6 +1,6 @@
 import {ModuleAccess} from '../moduleAccess';
 import {useContext,useCallback,useEffect,useRef,useState} from 'react';
-import {BookOpen,Check,Download,ArrowUpRight,Eye,FileText,Lightbulb,LoaderCircle,MoreHorizontal,Plus,RotateCw,Target,Upload,X} from 'lucide-react';
+import {BookOpen,Check,Download,ArrowUpRight,Eye,FileText,Lightbulb,LoaderCircle,MoreHorizontal,Plus,Target,Upload,X} from 'lucide-react';
 import {toast} from '../components/Toaster';
 import {createClientId} from '../clientId';
 import {fetchJson,responseJson,workspaceHeaders,workspaceRead,workspaceJson} from '../api';

@@ -1,5 +1,4 @@
 """回复里的销售看板和图片：时段起止、只给提问人、存下来不变、图片只取自己答案里写着的词。"""
-import json
 from datetime import date
 from io import BytesIO
 from uuid import uuid4

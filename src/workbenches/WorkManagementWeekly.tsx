@@ -25,7 +25,7 @@ const nextTime=(time:string)=>{const date=beijingDay(time),today=beijingDay(new 
 const isDone=(task:Work)=>task.stage==='已完成';
 const inWeek=(date:string,week:string)=>date>=week&&date<=addDays(week,6);
 type Shape={id:string;x1:number;y1:number;x2:number;y2:number};
-type Props={rows:Work[];currentName:string;currentUser?:CurrentUser;loaded:boolean;error:string;actionSlot?:HTMLElement|null;onRetry:()=>void;onOpenTask:(task:Work)=>void;onArrange:()=>void};
+type Props={rows:Work[];currentName:string;currentUser:CurrentUser;loaded:boolean;error:string;actionSlot?:HTMLElement|null;onRetry:()=>void;onOpenTask:(task:Work)=>void;onArrange:()=>void};
 
 export function WorkManagementWeekly({rows,currentName,currentUser,loaded,error,actionSlot,onRetry,onOpenTask,onArrange}:Props) {
  const thisWeek=mondayOf(beijingDay(new Date()));

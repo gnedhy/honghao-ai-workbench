@@ -4,7 +4,7 @@ import asyncio
 import gzip
 import mimetypes
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager, suppress
 from functools import lru_cache
 from hashlib import sha256
@@ -70,17 +70,6 @@ from api.access_notice import ASK_LIMIT, TEXT_LIMIT, TITLE_LIMIT, AccessNotice, 
 API_VERSION = "1.1.2"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
-
-
-async def _run_database_job(callback: Callable[[], object]) -> None:
-    worker = asyncio.create_task(asyncio.to_thread(callback))
-    try:
-        await asyncio.shield(worker)
-    except asyncio.CancelledError:
-        # Cancelling to_thread does not stop its thread; retain the service lease until it exits.
-        with suppress(Exception):
-            await worker
-        raise
 
 
 class HealthResponse(BaseModel):
@@ -1404,8 +1393,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             return []
         return [
             module_id for module_id in MODULE_IDS
-            if module_id != "automation"
-            and effective_module_mode(runtime_settings.module_modes, module_id) != "off"
+            if effective_module_mode(runtime_settings.module_modes, module_id) != "off"
             and not authorization.has_module_access(
                 False, user["scope_levels"], module_id, "GET", ai_enabled=user["ai_enabled"]
             )

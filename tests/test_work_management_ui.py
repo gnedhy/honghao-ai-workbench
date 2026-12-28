@@ -1,4 +1,4 @@
-"""Work management navigation and browser-local editing on an isolated app."""
+"""Work management navigation and editing on an isolated app."""
 import json
 import os
 import socket
@@ -18,7 +18,7 @@ def test_work_management_default_mode():
     assert default_workbench_modes()["workmanagement"] == "off"
 
 
-# 浏览器脚本按示例数据的标签与日期断言；独立预览靠本地示例，服务端模式先经接口写入同源数据。
+# 浏览器脚本按示例数据的标签与日期断言，先经接口写入。
 DEMO_TASKS = [
     ("仓库盘点流程现场调研", "2026-12-21", "2026-12-21", "重要且紧急", "仓储改造"),
     ("仓储改造需求清单交付", "2026-12-22", "2026-12-22", "重要且紧急", "仓储改造"),

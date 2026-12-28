@@ -8,8 +8,7 @@ from psycopg.types.json import Jsonb
 from api.postgres import transaction
 
 SCHEMA_VERSION = 18
-TASK_STATUSES = ('created', 'queued', 'running', 'waiting', 'review', 'completed', 'stopped', 'failed', 'blocked')
-RUN_STATUSES = ('queued', 'running', 'waiting', 'completed', 'stopped', 'failed', 'blocked')
+
 CONVERSATION_MODE_SQL = "CASE WHEN EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id=c.id AND m.role='user' AND m.mode='work') THEN 'work' ELSE 'chat' END"
 # 最后一条消息的时间，没有消息时为空。列表里用一次分组算出全部会话，不逐个会话查。
 CONVERSATION_LAST_MESSAGE_SQL = '(SELECT max(m.created_at) FROM conversation_messages m WHERE m.conversation_id=c.id)'

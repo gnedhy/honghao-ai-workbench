@@ -100,7 +100,7 @@ export function Sent({desk,onSeen,all,admin,onUnlock,onPublish,onOpen,onStory}:{
 type Choice={row:Ready;to:Outcome;old?:Ready};
 export function Award({desk,all,admin,send,onLock,onOpen,onStory}:{desk:Desk;all:Ready[];admin:boolean;send:Send;onLock:(locked:boolean,to?:string[],rule?:Rule)=>Promise<string>;onOpen:(id:string)=>void;onStory:(id:string)=>void}){
  const [best,setBest]=useState(true);const [ask,setAsk]=useState<Choice|null>(null);const [swap,setSwap]=useState<Choice|null>(null);const [sure,setSure]=useState(false);
- const [reason,setReason]=useState('');const [note,setNote]=useState('');const [busy,setBusy]=useState(false);
+ const [reason,setReason]=useState('');const [note,setNote]=useState('');
  const locked=Boolean(desk.period.locked_at),fixed=locked||!admin,labels:Record<string,string>={'':'未定',...desk.outcomes};
  const ready=all.filter(row=>row.review.final).sort(byScore);
  const seen=new Set<string>(),tops=new Set(ready.filter(row=>{const names=people(row),fresh=!names.some(name=>seen.has(name));names.forEach(name=>seen.add(name));return fresh;}).map(row=>row.id));

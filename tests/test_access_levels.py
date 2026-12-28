@@ -217,18 +217,6 @@ def test_user_api_rejects_old_global_level_and_removed_scope_levels(tmp_path: Pa
     assert removed_basic_level.status_code == 422
 
 
-def test_unconfigured_builtin_fields_use_scope_and_unknown_fields_are_denied(tmp_path: Path) -> None:
-    from api.authorization import FIELD_CATALOG
-    store = AuthorizationStore(Settings.from_data_dir(tmp_path).database_url)
-    for field_id, *_ in FIELD_CATALOG:
-        scope = field_id.split(".", 1)[0]
-        assert store.can_write_field(field_id, False, {scope: 3})
-        assert not store.can_write_field(field_id, False, {scope: 2})
-    for admin in (False, True):
-        assert not store.can_write_field("procurement.unknown", admin, {"procurement": 4})
-        assert store.filter_readable_fields({"value": 42}, {"value": "custom.unknown"}, admin, {"procurement": 4}) == {}
-
-
 def test_identity_v1_is_rejected_without_promoting_legacy_roles(tmp_path: Path) -> None:
     """Legacy roles must be upgraded by the old app before importing a current snapshot."""
     settings = Settings.from_data_dir(tmp_path / "data")

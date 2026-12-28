@@ -1,7 +1,6 @@
-// 由设计预览 previews/ai-results/main.tsx 迁入；数据来自 airesultsData 的 useAir()。
 import {Fragment,useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {lessMotion} from '../motion';
-import {Pause,Play,Presentation,ClipboardCheck,Megaphone,ArrowRight,CalendarDays,ChevronLeft,Clock,ChevronRight,ClipboardList,MessageSquareReply,FileText,FileUp,Inbox,Library,PenLine,Settings,Trophy,Upload,Users,ChevronDown} from 'lucide-react';
+import {Pause,Play,Presentation,ClipboardCheck,Megaphone,ArrowRight,CalendarDays,ChevronLeft,Clock,ChevronRight,ClipboardList,MessageSquareReply,FileText,FileUp,Inbox,Library,PenLine,Settings,Trophy,Upload,Users} from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {UserAvatar} from '../components/UserAvatar';
@@ -11,9 +10,9 @@ import {EmptyState} from '../components/WorkbenchLayout';
 import {NewsBadge} from '../components/NewsBadge';
 import {useNews,useShown} from '../workbenchNews';
 import './airesults.css';
-import {Case,Page,Role,Stage,STAGE_META,casesOf,Tier,mainForm} from './airesultsCommon';
+import {Case,Page,Role,Stage,STAGE_META,Tier,mainForm} from './airesultsCommon';
 import {ICON_BY_NAME} from './airesultsPlaybook';
-import {fullLabel,useAir,getAir,isOpen,daysLeft,shortTime,type AirPeriod} from './airesultsData';
+import {fullLabel,useAir,isOpen,daysLeft,shortTime,type AirPeriod} from './airesultsData';
 
 /* ---------- 日期：一律按东八区 ---------- */
 const DAY=86400000, TZ=8*3600000;
@@ -28,16 +27,6 @@ export const spanOf=(period:AirPeriod)=>{const first=dayNo(period.opens_at),clos
 const last=(a:number[])=>a.length?a[a.length-1]:0;
 
 /* ---------- 给其他页面保留的同名导出：原来是示例常量，现在从真实数据算 ---------- */
-/** 当前期逐日累计提报数。 */
-export const DEC_CUM=()=>getAir().overview.current.daily;
-/** 上一期逐日累计提报数；没有上一期时为空。 */
-export const NOV_CUM=()=>getAir().overview.previous?.daily??[];
-/** 某一期（不给则全部已入库）各部门的成果数，多的在前。 */
-export const NOV_DEPTS=(period?:string):[string,number][]=>{const m=new Map<string,number>();casesOf(period).forEach(c=>{const k=c.dept||'未填部门';m.set(k,(m.get(k)??0)+1);});return [...m].sort((a,b)=>b[1]-a[1]);};
-/** 某一期（不给则全部）各评分维度的平均得分；评分只有评审人拿得到，拿不到时为空。 */
-export const DIMS=(period?:string)=>{const list=casesOf(period).filter(c=>c.rubric.length);const m=new Map<string,[number,number]>();
- list.forEach(c=>c.rubric.forEach(r=>{const x=r.match(/^(.*) (\d+(?:\.\d+)?)\/(\d+)$/);if(x){const v=m.get(x[1])??[0,+x[3]];v[0]+=+x[2]/list.length;m.set(x[1],v);}}));
- return [...m].map(([k,[avg,max]])=>({k,avg,max,pct:max?avg/max:0}));};
 /** 中心：部门路径的第一段；路径为空时用部门自己。 */
 // 路径是「公司 / 中心 / 部门」：中心取第二段；只有一段或没有路径时用部门自己。
 // 公司下直接挂的职能部门合成「职能中心」，名单与后端 FUNCTION_DEPARTMENTS 一致
@@ -49,11 +38,6 @@ export const centerOf=(path:string,dept:string)=>{const parts=pathParts(path),to
 /** 折线下的渐变，只在深色下用，见 airesults.css */
 const TrendFade=()=><defs><linearGradient id="air-trend-fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopOpacity=".4"/><stop offset="1" stopOpacity=".03"/></linearGradient></defs>;
 const unitOf=(path:string,dept:string)=>{const parts=pathParts(path);return (FUNCTION_DEPTS.includes(parts[1])?parts[1]:parts[2])||dept||'未填部门';};
-/** 中心下的部门：职能中心按职能部门本身算，其余中心取路径第三段。 */
-/** 部门 → 中心，取自榜单和案例库里出现过的部门。 */
-export const CENTER_OF=():Record<string,string>=>{const m:Record<string,string>={};const air=getAir();
- air.overview.leaderboard.forEach(r=>{if(r.department)m[r.department]=centerOf(r.department_path,r.department);});
- air.cases.forEach(c=>{if(c.dept&&!m[c.dept])m[c.dept]=centerOf(c.deptPath,c.dept);});return m;};
 
 // 「项目启动以来」：首期开始日期放在悬停说明里，成果数量与排行榜共用
 export function SinceStart(){
@@ -229,10 +213,6 @@ export function Kpis({items,main=0}:{items:[string,number,string][];main?:number
 export function Panel({title,eyebrow,meta,children,className=''}:{title:string;eyebrow?:ReactNode;meta?:ReactNode;children:ReactNode;className?:string}){
  return <section className={'air-panel '+className}><header><div className="air-panel__title">{eyebrow&&<span className="air-panel__eyebrow">{eyebrow}</span>}<h3>{title}</h3></div>{meta&&<span>{meta}</span>}</header>{children}</section>;
 }
-export function HBars({rows,unit,limit=6}:{rows:[string,number][];unit:string;limit?:number}){
- const max=Math.max(...rows.map(r=>r[1]),1);
- return <div className="air-hbars">{rows.slice(0,limit).map(([l,v])=><div key={l} title={`${l}：${v} ${unit}`}><span>{l}</span><div className="air-bar"><i style={{width:`${v/max*100}%`}}/></div><span className="num">{v}</span></div>)}</div>;
-}
 
 // 计时翻页：小圆点，当前页拉长成进度条倒计时，悬停暂停，到点整页翻转
 // 自动切换计时：暂停时记住剩余时间，继续时只等剩下的部分，和进度条（CSS 动画暂停后接着走）保持一致；换到新的一项才重新计满
@@ -298,8 +278,6 @@ const plain=(t:string)=>{const s=t.trim().replace(/\s+/g,' ').replace(/\|/g,'｜
  const mid=s.length/2,at=cuts.reduce((a,b)=>Math.abs(b-mid)<Math.abs(a-mid)?b:a);return s.slice(0,at)+'|'+s.slice(at+1);};
 /** 展示用封面：有整理好的文案就用它，否则用成果的「原来／现在」，流程为空；两样都没有时为空。 */
 export const coverFor=(c:Case):CoverSpec|null=>coverOf(c)??(c.before||c.after?{icon:mainForm(c).icon,pain:plain(c.before||'—'),change:plain(c.after||'—'),flow:[]}:null);
-/** 全部成果的封面，按成果 id 查（原来是按数字 id 写死的示例表）。 */
-export const COVERS=():Record<string,CoverSpec>=>{const m:Record<string,CoverSpec>={};getAir().cases.forEach(c=>{const k=coverOf(c);if(k)m[c.id]=k;});return m;};
 // 文案里用断点写好怎么分两行：「|」处一行时用逗号连接、两行时去掉逗号；「/」处一行时直接相连
 export const oneLine=(t:string)=>t.replace(/\|/g,'，').replace(/\//g,'').replace(/[[\]]/g,'');
 // 「[...]」标出重点词，在封面上加框
@@ -571,34 +549,6 @@ export function StageFlow({stage}:{stage:Stage}){
 }
 
 /* AI成果共享应用图标的奖杯图形单色版：跟随文字颜色，星芒镂空，用在菜单等需要线性图标的地方 */
-export function AiResultsGlyph({size=16}:{size?:number}){
- const ear='M21 17.4H17.4C16.85 17.4 16.4 17.85 16.4 18.4V21C16.4 23.4 18 25.4 20.3 26L21 26.2V23.8C19.8 23.4 18.9 22.3 18.9 21V19.7H21Z';
- return <svg className="air-glyph" width={size} height={size} viewBox="15 14 34 37" fill="currentColor" aria-hidden="true">
-  <defs><mask id="air-glyph-cut"><rect x="0" y="0" width="64" height="64" fill="white"/><path d="M32 18.6C32.5 21.1 32.9 21.5 35.4 22C32.9 22.5 32.5 22.9 32 25.4C31.5 22.9 31.1 22.5 28.6 22C31.1 21.5 31.5 21.1 32 18.6Z" fill="black"/></mask></defs>
-  <g fillOpacity=".72"><path d={ear}/><path d={ear} transform="matrix(-1 0 0 1 64 0)"/></g>
-  <path mask="url(#air-glyph-cut)" d="M22 15H42C42.55 15 43 15.45 43 16V25.2C43 25.8 42.7 26.3 42.2 26.6L32.8 32.2C32.3 32.5 31.7 32.5 31.2 32.2L21.8 26.6C21.3 26.3 21 25.8 21 25.2V16C21 15.45 21.45 15 22 15Z"/>
-  <g fillOpacity=".72"><rect x="30.6" y="32.6" width="2.8" height="5.4" rx=".6"/><path d="M19.8 35.1L31.2 41.3C31.7 41.6 32.3 41.6 32.8 41.3L44.2 35.1C44.6 34.9 45 35.2 45 35.7V42C45 42.6 44.7 43.1 44.2 43.4L32.8 49.6C32.3 49.9 31.7 49.9 31.2 49.6L19.8 43.4C19.3 43.1 19 42.6 19 42V35.7C19 35.2 19.4 34.9 19.8 35.1Z" transform="matrix(.77 0 0 .77 7.36 10.4)"/></g>
- </svg>;
-}
-
-export function CountdownRing({left,total}:{left:number;total:number}){
- const r=30,c=2*Math.PI*r,done=total>0?(total-left)/total:0;
- return <div className="air-ring" role="img" aria-label={`征集期共 ${total} 天，还剩 ${left} 天`}>
-  <svg viewBox="0 0 76 76"><circle cx="38" cy="38" r={r} className="air-ring__track"/><circle cx="38" cy="38" r={r} className="air-ring__value" strokeDasharray={`${c*done} ${c}`} transform="rotate(-90 38 38)"/></svg>
-  <span className="air-ring__text"><strong className="num">{left}</strong><small>天</small></span>
- </div>;
-}
-
-// 提报期逐日格：开放日到截止日每天一格（东八区），今天高亮，两端写日期
-export function DayStrip({period}:{period:AirPeriod}){
- const {first,close,total,today}=spanOf(period), inside=today>=1&&today<=total;
- return <div className="air-days">
-  <div className="air-days__cells" style={{gridTemplateColumns:`repeat(${total},1fr)`}} role="img" aria-label={inside?`提报期 ${total} 天，今天是第 ${today} 天`:`提报期 ${total} 天`}>
-   {Array.from({length:total},(_,i)=>{const d=i+1;return <i key={d} className={d<today?'is-past':d===today?'is-today':''} title={dayText(first+i)}/>;})}
-  </div>
-  <div className="air-days__axis"><span className="num">{dayText(first)}</span>{inside&&<span className="air-days__today" style={{left:`${(today-0.5)/total*100}%`}}>今天</span>}<span className="num" style={{visibility:inside&&today>total-4?'hidden':undefined}}>{dayText(close)}</span></div>
- </div>;
-}
 
 /* ---------- 工作台首页（入口卡片） ---------- */
 export function WorkbenchHome({role,stage,onGo}:{role:Role;stage:Stage;onGo:(p:Page)=>void}){
@@ -681,8 +631,3 @@ export function WorkbenchHome({role,stage,onGo}:{role:Role;stage:Stage;onGo:(p:P
 }
 
 /* ---------- 外壳 ---------- */
-// 侧栏分组：与线上 SidebarGroup 同结构，标题可折叠
-export function SideGroup({title,children}:{title:string;children:ReactNode}){
- const [open,setOpen]=useState(true);
- return <section className="sidebar-group"><header><h2><button className="sidebar-group__toggle" type="button" aria-label={`${open?'收起':'展开'}${title}`} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{title}<ChevronDown size={14} strokeWidth={1.75}/></button></h2></header><div hidden={!open}>{children}</div></section>;
-}

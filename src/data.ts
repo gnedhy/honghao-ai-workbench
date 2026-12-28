@@ -4,15 +4,3 @@ export const knowledgeItems = [
   { title: "企业知识发布规范", scope: "公共知识", updated: "8 月 15 日", tags: ["制度", "审核"] },
   { title: "修改确认边界", scope: "公共知识", updated: "8 月 14 日", tags: ["安全", "审批"], project: "宏昊 AI 中台" },
 ];
-
-export const skills = [
-  { title: "需求诊断", version: "v1.0", status: "已发布", description: "将访谈与需求材料整理为结构化诊断卡。", runs: 26 },
-  { title: "项目状态更新", version: "v0.4", status: "测试中", description: "从运行记录生成项目状态与下一步建议。", runs: 8 },
-  { title: "知识沉淀建议", version: "v0.2", status: "草稿", description: "从任务结果中提出个人知识候选。", runs: 3 },
-];
-
-export const workflows = [
-  { title: "AI 需求诊断", version: "v1.0", status: "已发布", description: "从材料接收、知识检索到人工确认的完整诊断流程。", runs: 18, updated: "今天 10:14", owner: "AI 项目组", steps: ["接收材料", "数据边界检查", "检索知识", "调用需求诊断", "人工确认修改"] },
-  { title: "部门访谈整理", version: "v0.6", status: "测试中", description: "把访谈转写整理为事实、判断、缺口和待确认事项。", runs: 7, updated: "昨天 17:32", owner: "需求治理组", steps: ["接收转写", "敏感信息检查", "提取访谈事实", "生成结构化纪要", "负责人确认"] },
-  { title: "个人知识沉淀", version: "v0.3", status: "草稿", description: "从已完成任务中提取个人知识候选，并保留来源。", runs: 3, updated: "8 月 15 日", owner: "知识治理组", steps: ["选择任务结果", "提取知识候选", "来源与重复检查", "个人确认入库"] },
-];

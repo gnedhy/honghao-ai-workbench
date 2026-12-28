@@ -26,17 +26,18 @@ async function mount(){
   }
   if(kind==='workmanagement'){
     const {WorkManagementWorkbench}=await import('../../../src/workbenches/WorkManagementWorkbench');
-    root.render(h(WorkManagementWorkbench));
+    root.render(h(WorkManagementWorkbench,{currentUser:{id:'performance-fixture',display_name:'合成用户'},currentName:'合成用户'}));
   }
 }
 void mount();`);
 
-// 团队工作：候选工作台数据存浏览器 localStorage，看板一次渲染全部任务，搜索在页面内完成。
+// 团队工作：任务一次读回，看板一次渲染全部任务，搜索在页面内完成。
 const wmStages = ['待执行','处理中','待跟进','待验收','已完成'];
 const wmTasks = Array.from({ length: policy.fixture.workmanagementTasks }, (_, i) => ({
-  id: 'wm-' + i, title: '合成工作 W' + String(i).padStart(5, '0'), stage: wmStages[i % wmStages.length], owner: '合成负责人' + (i % 20),
-  due: '', priority: '中', tags: '合成', note: '', subs: [],
+  id: 'wm-' + i, title: '合成工作 W' + String(i).padStart(5, '0'), stage: wmStages[i % wmStages.length], start: null, due: null,
+  priority: '重要不紧急', tags: ['合成'], note: '', follow_up: '', owner_user_id: 'wm-owner-' + (i % 20), owner_name: '合成负责人' + (i % 20), board_order: i, unscheduled_order: null, revision: 1, subs: [],
 }));
+const wmReplies = { '/api/workbenches/workmanagement/state': { tasks: wmTasks, projects: [], level: 4, people: [], notices: { submitted: false, withdrawn: false, result: false, assigned: false, reminded: false } } };
 
 // AI成果共享：一期已发布的案例库，全部成果一次读回，搜索在页面内完成。
 const airKinds = { skill: '技能', automation: '自动化／工作流', app: '应用／系统', knowledge: '知识库', agent: '智能体' };
@@ -78,7 +79,7 @@ try {
   const origin = server.resolvedUrls.local[0];
   assert.equal(new URL(origin).hostname, '127.0.0.1');
   browser = await chromium.launch({ headless: true });
-  async function scenario(name, kind, flow, prepare) {
+  async function scenario(name, kind, flow) {
     const ready = [], filtered = [], paged = [], requestCounts = [], requestSamples = [];
     for (let index = 0; index < policy.fixture.browserSamples; index++) {
       const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
@@ -93,12 +94,11 @@ try {
           if (url.origin !== new URL(origin).origin) { unexpected.push('external'); return route.abort(); }
           if (!url.pathname.startsWith('/api/')) return route.continue();
           requests++; requestLog.push({path:url.pathname,query:url.search,method:request.method()});
-          const reply = (kind === 'airesults' ? airReplies : {})[url.pathname];
+          const reply = (kind === 'airesults' ? airReplies : wmReplies)[url.pathname];
           if (request.method() !== 'GET' || !reply) { unexpected.push(url.pathname); return route.abort(); }
           return route.fulfill({ json: reply });
         });
         await page.addInitScript(observeDOMMeasurement, { ...readyTarget(kind), property: 'perfReadyMs' });
-        if (prepare) await prepare(page);
         await page.goto(origin + '?kind=' + kind);
         assert.equal(await page.title(), 'Workbench performance fixture');
         assert.equal(new URL(page.url()).searchParams.get('kind'), kind);
@@ -151,8 +151,6 @@ try {
     await measureFilter(page, page.getByPlaceholder('搜索名称、负责人、项目'), code, '.wm-card', 1);
     filtered.push(await page.evaluate(() => window.perfFilterMs));
     assert.equal(await page.locator('.wm-card').count(), 1); assert.ok((await page.locator('.wm-card').innerText()).includes(code));
-  }, async page => {
-    await page.addInitScript(tasks => { localStorage.setItem('ai-work-management-preview-v1', tasks); }, JSON.stringify(wmTasks));
   });
   writeFileSync(path.join(directory, 'browser.json'), JSON.stringify({ schema: 1, kind: 'browser', browser: browser.version(), fixture: policy.fixture, metrics, samples, browserPath: 'Browser plugin not available; existing Playwright Chromium harness' }, null, 2) + '\n');
   enforceMetrics(metrics, policy, 'browser.');

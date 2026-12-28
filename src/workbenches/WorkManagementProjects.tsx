@@ -20,7 +20,7 @@ import {PersonMenu} from './WorkManagementPeople';
 const STATUSES=['进行中','有到期没完成的','已结束'] as const;
 type Range={from:string;weeks:number;today:string;width:number};
 type Draft={id?:string;name:string;owner:string;ownerUserId?:string;start:string;end:string;ended:boolean;revision?:number};
-type Props={rows:Work[];projects:Project[];people:WorkPerson[];currentName:string;currentUser?:CurrentUser;loaded:boolean;error:string;focusId?:string;actionSlot?:HTMLElement|null;
+type Props={rows:Work[];projects:Project[];people:WorkPerson[];currentName:string;currentUser:CurrentUser;loaded:boolean;error:string;focusId?:string;actionSlot?:HTMLElement|null;
  onRetry:()=>void;onOpenTask:(task:Work)=>void;onState:(state:WorkManagementState)=>void};
 
 export function WorkManagementProjects({rows,projects,people,currentName,currentUser,loaded,error,focusId,actionSlot,onRetry,onOpenTask,onState}:Props) {
@@ -47,7 +47,7 @@ export function WorkManagementProjects({rows,projects,people,currentName,current
  const monthName=(date:string)=>(crossed&&(width>=700||date===last)?date.slice(0,4)+'年':'')+Number(date.slice(5,7))+'月';
  const changed=owners.length+(statuses.join()==='进行中'?0:Math.max(1,statuses.length));
  const clear=()=>{setQuery('');setOwners([]);setStatuses(['进行中']);};
- const create=()=>setDraft({name:'',owner:currentUser?.display_name??currentName,ownerUserId:currentUser?.id,start:today,end:'',ended:false});
+ const create=()=>setDraft({name:'',owner:currentUser.display_name,ownerUserId:currentUser.id,start:today,end:'',ended:false});
  const finish=async(project:Project)=>{
   try {onState(await saveWorkManagementProject({...project,ended:!project.ended}));toast(project.ended?'项目已重新打开。':'项目已结束。');}
   catch(reason) {toast('没有保存：'+(reason as Error).message,{tone:'error'});onRetry();}

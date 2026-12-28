@@ -1,7 +1,7 @@
 // AI成果共享：案例库（卡片／列表）、成果详情、截图查看、分享 PPT 入口。数据来自 airesultsData，外观沿用设计预览。
 import {lazy,memo,startTransition,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ComponentType,type CSSProperties,type ReactNode} from 'react';
 import {lessMotion} from '../motion';
-import {SlidersHorizontal,Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,Upload,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,PenLine,SearchCheck} from 'lucide-react';
+import {SlidersHorizontal,Presentation,ClipboardCheck,ArrowLeft,ArrowRight,Check,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,Download,FileText,FileUp,Inbox,LayoutGrid,List,Search,X,UserRound,UsersRound,Lightbulb,Image as ImageIcon,TriangleAlert,ListChecks,Quote,ChartNoAxesColumn,MessageSquareText,Paperclip,PenLine,SearchCheck} from 'lucide-react';
 import {HelpHint} from '../components/HelpHint';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {Drawer} from '../components/Drawer';
@@ -12,16 +12,12 @@ import {LedgerPagination} from '../components/LedgerPagination';
 import {EmptyState} from '../components/WorkbenchLayout';
 import './airesults.css';
 import {toPlaybook} from './airesultsPlaybook';
-import {attachmentUrl,loadAir,periodLabel,shortTime,uploadAttachment,useAir} from './airesultsData';
-import {Case,Role,casesOf,pic,tierClass,toggleRec,isRec,RecMark,Tier,ScoreGuide,briefOf,LIB_FORMS,mainForm,inGroup,SHOT_DWELL,CardTag} from './airesultsCommon';
+import {attachmentUrl,periodLabel,shortTime,useAir} from './airesultsData';
+import {Case,Role,pic,tierClass,toggleRec,isRec,RecMark,Tier,ScoreGuide,briefOf,LIB_FORMS,mainForm,inGroup,SHOT_DWELL,CardTag} from './airesultsCommon';
 
 /* ---------- 现场分享与分享 PPT：都从成果数据派生 ---------- */
 // 现场分享在期次设置里另外挑选，可以包含未获奖的推荐成果；shareOrder 即上台顺序
 export const isShared=(c:Case)=>c.shareOrder!=null;
-/** 某一期上台分享的成果，按上台顺序排。 */
-export const sharedOf=(period:string):Case[]=>casesOf(period).filter(isShared).sort((a,b)=>a.shareOrder!-b.shareOrder!);
-/** 已上传分享 PPT。 */
-export const hasDeck=(c:Case)=>c.decks.length>0;
 export type Deck=Case['decks'][number];
 // PPT 预览抽屉连同资料空间的预览样式单独打包，点开时才加载，不拖慢案例库首屏
 // 改案例介绍只有评审人用，点开时才加载

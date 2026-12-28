@@ -27,7 +27,7 @@ export function taskMove(task:TaskItem,to:TaskColumn,chatEnabled:boolean):TaskMo
 }
 
 /** 放不进去的原因，松手后告诉用户。 */
-export function moveRefusal(task:TaskItem,to:TaskColumn,chatEnabled:boolean):string {
+export function moveRefusal(task:TaskItem,to:TaskColumn):string {
   const status=task.plan_ready?'plan':task.status;
   if(status==='completed')return '已经验收通过。要接着做，打开任务点「延伸任务」。';
   if(to==='pending')return '任务已经开始过，不能放回「待执行」。';

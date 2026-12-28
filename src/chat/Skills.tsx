@@ -73,7 +73,7 @@ function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;proj
       {detail.requirements&&<p className="skill-requirements">{detail.requirements}</p>}</section>
       <section className="panel-card skill-readme"><button type="button" className="skill-readme__open" aria-haspopup="dialog" onClick={()=>setReading(detail.id)}><FileText size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>技能说明</strong><small>SKILL.md</small></span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button></section>
       <details className="panel-card skill-package ui-fold"><summary>包内文件 · {detail.files.length}</summary><ul>{detail.files.map(name=><li key={name}><FileText size={14} aria-hidden="true"/>{name}</li>)}</ul></details>
-      {detail.source&&<a className="skill-source" href={detail.source} target="_blank" rel="noreferrer">{detail.adapted?'查看参考来源':'查看官方来源'}</a>}
+      {detail.source&&<a className="skill-source" href={detail.source} target="_blank" rel="noreferrer">查看官方来源</a>}
       {error&&<PageState error>{error}</PageState>}
       {!detail.builtin&&!detail.official&&<footer className="skill-detail-footer"><button className="secondary-button" disabled={busy} onClick={()=>setRemove(true)}>移除技能</button></footer>}
     </Drawer>}

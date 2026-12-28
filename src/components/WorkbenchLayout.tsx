@@ -2,12 +2,6 @@ import { LoaderCircle, type LucideIcon } from "lucide-react";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import styles from "./WorkbenchSurface.module.css";
 
-export function LedgerFrame({ className = "", ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={`${styles.ledgerTableFrame} ${className}`}/>;
-}
-export function LedgerToolbar({ className = "", ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={`${styles.toolbar} ${className}`}/>;
-}
 export function DashboardPanel({ className = "", ...props }: HTMLAttributes<HTMLElement>) {
   return <section {...props} className={`${styles.dashboardPanel} ${className}`}/>;
 }

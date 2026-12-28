@@ -1,11 +1,12 @@
 import json
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from api.main import create_app
-from api.modules import create_activation_review_record, default_module_modes, save_persisted_module_modes
+from api.modules import create_activation_confirmation, create_activation_review_record, create_mode_change_record, default_module_modes, load_persisted_module_modes, save_persisted_module_modes
 from api.settings import Settings
 from tests.helpers import authenticated_client
 
@@ -20,7 +21,6 @@ def test_module_registry_defaults_to_workbench_only(tmp_path: Path) -> None:
     assert response.json() == [
         {"id": "chat", "mode": "off"},
         {"id": "knowledge", "mode": "off"},
-        {"id": "automation", "mode": "off"},
         {"id": "workbench", "mode": "active"},
         {"id": "tasks", "mode": "off"},
         *[{"id": key, "mode": "off"} for key in ("library", "plugins", "skills", "mcp")],
@@ -39,7 +39,6 @@ def test_admin_can_read_environment_and_pending_module_settings(tmp_path: Path) 
         "modules": [
             {"id": "chat", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},
             {"id": "knowledge", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},
-            {"id": "automation", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": False},
             {"id": "workbench", "current_mode": "active", "pending_mode": "active", "can_reactivate": False, "can_change": True},
             {"id": "tasks", "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True},
             *[{"id": key, "current_mode": "off", "pending_mode": "off", "can_reactivate": False, "can_change": True} for key in ("library", "plugins", "skills", "mcp")],
@@ -342,7 +341,6 @@ def test_module_registry_reads_environment_modes(tmp_path: Path, monkeypatch) ->
     assert response.json() == [
         {"id": "chat", "mode": "off"},
         {"id": "knowledge", "mode": "prototype"},
-        {"id": "automation", "mode": "off"},
         {"id": "workbench", "mode": "off"},
         {"id": "tasks", "mode": "off"},
         *[{"id": key, "mode": "off"} for key in ("library", "plugins", "skills", "mcp")],
@@ -385,7 +383,6 @@ def test_production_cannot_bypass_review_gate_with_module_environment_variables(
         ("chat", "/api/feedback/answers/sample/evidence"),
         ("chat", "/api/ai-files/limits"),
         ("chat", "/api/personalization"),
-        ("automation", "/api/workflows"),
         ("workbench", "/api/workbenches"),
         ("tasks", "/api/tasks"),
     ],
@@ -406,7 +403,7 @@ def test_off_module_business_routes_are_not_available(
     assert response.json() == {"detail": "Module not available"}
 
 
-@pytest.mark.parametrize("module_id", ["chat", "knowledge", "automation", "workbench", "tasks"])
+@pytest.mark.parametrize("module_id", ["chat", "knowledge", "workbench", "tasks"])
 @pytest.mark.parametrize("mode", ["off", "prototype", "active"])
 def test_module_registry_reports_every_module_mode(
     tmp_path: Path,
@@ -580,3 +577,21 @@ def test_admin_confirmation_records_only_the_action_and_survives_restart(tmp_pat
             assert config["activation_history"][-1]["activation_review"] == record
     restarted = Settings.from_data_dir(tmp_path, environment="production")
     assert restarted.module_modes["chat"] == restarted.workbench_modes["airesults"] == "active"
+
+
+def test_config_saved_before_automation_was_removed_still_loads(tmp_path: Path) -> None:
+    review = create_activation_confirmation(str(uuid4()))
+    saved = {
+        "version": 1,
+        "environment": "production",
+        "module_modes": {**default_module_modes("production"), "automation": "active", "knowledge": "active"},
+        "reviewed_active_modules": ["automation", "knowledge"],
+        "activation_reviews": {"automation": review, "knowledge": review},
+        "activation_history": [create_mode_change_record("automation", "active", review["reviewed_by"], review)],
+    }
+    (tmp_path / "runtime-config.json").write_text(json.dumps(saved), encoding="utf-8")
+
+    modes = load_persisted_module_modes(tmp_path, "production", default_module_modes("production"))
+
+    assert modes["knowledge"] == "active"
+    assert "automation" not in modes

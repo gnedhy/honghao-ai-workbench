@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useId, type ReactNode } from "react";
 import {lessMotion} from '../motion';
-import { ChevronRight } from "lucide-react";
 import { openModal } from "./backStep";
 
 export function useFadingScrollbars(container: { current: HTMLElement | null }) {

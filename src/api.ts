@@ -285,13 +285,6 @@ export function createProject(title: string, submissionKey?: string, actor?:stri
   return fetchJson<Project>("/api/projects", workspaceJson('POST', { title, submission_key: submissionKey, ...options }, actor));
 }
 
-export function createConversation(
-  title: string,
-  projectId: string | null,
-): Promise<Conversation> {
-  return fetchJson<Conversation>("/api/conversations", workspaceJson('POST', { title, project_id: projectId }));
-}
-
 export function renameProject(project: Project, title: string, appearance:Pick<Project,'icon'|'color'|'removed'>={}): Promise<Project> {
   return fetchJson(`/api/projects/${project.id}`, workspaceJson('PATCH', {title,revision:project.revision,...appearance}, project.owner_id));
 }

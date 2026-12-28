@@ -28,9 +28,8 @@ import {searchRecords,type SearchRecord} from './chat/searchRecords';
 import type {FileVersion} from './chat/WorkspaceFiles';
 import {ConversationScreen,type ReplyDraft} from './screens/ConversationScreen';
 import WorkbenchChatLauncher,{useAssistantWindow,type AssistantView} from './chat/WorkbenchChat';
-import { TopBar } from "./components/TopBar";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
-import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchPageChange, WorkbenchPages, WorkbenchStatus } from "./types";
+import type { Conversation, ConversationView, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, Project, Section, TaskItem, WorkbenchId, WorkbenchPageChange, WorkbenchPages, WorkbenchStatus } from "./types";
 import {firstWorkbenchPages,sectionNavigation,workbenches,workbenchContext} from "./workbenchRegistry";
 import {useChatWorkspace} from "./chat/useChatWorkspace";
 import {ProjectDrawer} from "./chat/ProjectDrawer";
@@ -206,7 +205,7 @@ function AppShell({ initialHealth, currentUser, onLogout, onUserChanged, onPassw
     }
     if(value.task)setSelectedTaskId(value.task.id);
   },()=>onSessionInvalid?.());
-  const {projects,conversations,tasks,messages,messagesState,projectAssociation,state:workbenchDataState}=workspace;
+  const {projects,conversations,tasks,projectAssociation,state:workbenchDataState}=workspace;
   useEffect(()=>{if(!enabledModules.chat){setProjectDialog(undefined);setSelectedConversationId(null);setConversationView('new');setCurrentProjectId(null);}if(!enabledModules.tasks)setSelectedTaskId(null);},[enabledModules.chat,enabledModules.tasks]);
   useEffect(() => {
     if(!enabledModules.tasks||!enabledModules.chat||(replyDraft&&replyDraft.access!==permissions)){setReplyDraft(null);previousReply.current=null;}

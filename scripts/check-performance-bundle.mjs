@@ -3,7 +3,7 @@ import { readFileSync, mkdirSync, writeFileSync, existsSync, readdirSync } from 
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { loadPolicy, validatePolicy, validateBudgetChanges, currentBudgetRevisions, bundleMetrics, enforceMetrics, INTRODUCTION_BASE, POLICY_FILE } from './performance-budget.mjs';
+import { loadPolicy, validatePolicy, validateBudgetChanges, currentBudgetRevisions, bundleMetrics, enforceMetrics, POLICY_FILE } from './performance-budget.mjs';
 
 const { values } = parseArgs({ options: { dist: { type: 'string', default: '.scratch/verify/all/dist' }, 'base-ref': { type: 'string', default: 'origin/main' }, output: { type: 'string', default: '.scratch/performance-budget/bundle.json' } } });
 try {
@@ -22,8 +22,8 @@ try {
     assert.equal(prior.schema, 1);
     return currentBudgetRevisions(rows.revisions, prior.revisions);
   });
-  if (previous.status === 0) validateBudgetChanges(policy, JSON.parse(previous.stdout), revisions);
-  else assert.equal(revision, INTRODUCTION_BASE, 'Missing base budget is allowed only at its introduction commit');
+  assert.equal(previous.status, 0, 'Cannot read the trusted base budget');
+  validateBudgetChanges(policy, JSON.parse(previous.stdout), revisions);
   const collection = JSON.parse(readFileSync('.scratch/verify/collection.json', 'utf8'));
   for (const profile of Object.values(policy.apiProfiles)) {
     assert.ok(collection.nodeids.includes(profile.test), 'Uncollected API performance profile');

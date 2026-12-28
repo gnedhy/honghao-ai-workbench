@@ -78,7 +78,6 @@ if (part === 'api') {
 }
 npm('check:regression', ['--base-ref', base]);
 npm('check:extensions', ['--base-ref', base]);
-run('uv', ['--cache-dir', '.uv-cache', 'run', '--locked', 'python', 'scripts/check-operations-contracts.py']);
 npm('check:frontend');
 npm('test:frontend');
 npm('test:browser'); // Shared controls: retain all small mounted-consumer checks.

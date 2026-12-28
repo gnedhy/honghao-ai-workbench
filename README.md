@@ -83,7 +83,7 @@ AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，�
 | [1.0.1](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.1) | 2026‑12‑17 | 各页面适配手机和平板，包括企业微信内置浏览器 |
 | [1.0.0](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.0) | 2026‑12‑16 | 新名字、新界面，问 AI 可以查公司数据 |
 
-[最新 Release](https://github.com/gnedhy/honghao-ai-workbench/releases/latest) · [全部 Release](https://github.com/gnedhy/honghao-ai-workbench/releases) · [部署记录](docs/releases/) · 日常更新在系统内「关于系统 → 更新日志」查看
+[最新 Release](https://github.com/gnedhy/honghao-ai-workbench/releases/latest) · [全部 Release](https://github.com/gnedhy/honghao-ai-workbench/releases) · 日常更新在系统内「关于系统 → 更新日志」查看
 
 ## 开发与文档
 
@@ -92,8 +92,8 @@ AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，�
 | 想做什么 | 看这里 |
 | --- | --- |
 | 在本机安装、启动、跑检查 | [本地开发](docs/本地开发.md) |
-| 部署、备份、恢复和巡检 | [运行与维护](docs/运行与维护.md) · [生产巡检](docs/agents/operations-monitoring.md) |
+| 部署、备份和恢复 | [运行与维护](docs/运行与维护.md) |
 | 了解业务范围和术语 | [产品范围](PRODUCT.md) · [领域约定](docs/agents/domain.md) |
 | 改界面 | [设计规范](design-system/DESIGN_SYSTEM.md) · [组件索引](docs/components.md) |
 | 参与开发 | [项目规则](AGENTS.md) · [协作指引](docs/agents/skill-workflow.md) · [持续质量保障](docs/agents/continuous-quality.md) |
-| 查以前的资料 | [文档导航](docs/README.md) · [历史索引](docs/history/README.md) |
+| 找其他文档 | [文档导航](docs/README.md) |

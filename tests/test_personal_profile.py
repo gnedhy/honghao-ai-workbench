@@ -17,7 +17,7 @@ NEW = "Temporary-Profile-New-2026"
 
 @pytest.fixture
 def account(tmp_path):
-    settings = Settings.from_data_dir(tmp_path / "profile-test", module_modes={key: "off" for key in ("chat", "knowledge", "automation", "workbench", "tasks")})
+    settings = Settings.from_data_dir(tmp_path / "profile-test", module_modes={key: "off" for key in ("chat", "knowledge", "workbench", "tasks")})
     with authenticated_client(settings) as client:
         store = IdentityStore(settings.database_url)
         admin = client.get("/api/me").json()
@@ -92,7 +92,7 @@ def test_admin_writes_recheck_revocation_before_mutation(tmp_path, monkeypatch, 
     import api.main as main
 
     settings = Settings.from_data_dir(tmp_path / "revoked-admin", module_modes={
-        "chat": "off", "knowledge": "off", "automation": "off", "workbench": "active", "tasks": "off",
+        "chat": "off", "knowledge": "off", "workbench": "active", "tasks": "off",
     })
     with authenticated_client(settings) as client:
         store = IdentityStore(settings.database_url)

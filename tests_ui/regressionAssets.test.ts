@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { extractAssetIds, frontendFindings, validateBootstrap } from '../scripts/check-regression-assets.mjs';
+import { extractAssetIds, frontendFindings } from '../scripts/check-regression-assets.mjs';
 
 const file = 'tests_ui/example.test.ts';
 const contract = (ids: string[]) => ({ schema: 1, frontend: [{ file, kind: 'node', ids }], retirements: [] });
@@ -72,8 +72,3 @@ test('protection removal needs a review reason and a live protected replacement'
   assert.throws(() => frontendFindings(sources, after, before), /review reason/);
 });
 
-test('missing trusted inventory cannot silently bootstrap from any revision or reduced inventory', () => {
-  assert.throws(() => validateBootstrap('deadbeef', 140, contract(['critical'])), /pinned/);
-  assert.throws(() => validateBootstrap('1c57482eb41f48f5acd6fcd36395d38e84086948', 139, contract(['critical'])), /pinned/);
-  assert.throws(() => validateBootstrap('1c57482eb41f48f5acd6fcd36395d38e84086948', 140, contract(['critical'])), /pinned/);
-});

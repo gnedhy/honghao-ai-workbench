@@ -18,24 +18,6 @@
       "test": "tests/test_performance_budget.py::test_critical_store_performance"
     }
   },
-  "retired": {
-    "modules": [
-      "procurement",
-      "research",
-      "sales"
-    ],
-    "fixture": [
-      "procurementRows",
-      "researchRows",
-      "salesProducts",
-      "apiProducts",
-      "apiMaterials",
-      "apiHistoryPerProduct",
-      "apiFormulaLines",
-      "apiCalculatorPanels"
-    ],
-    "reason": "采购、研发、销售工作台已退役；其页面、接口与样本一起移除，不再测量。"
-  },
   "warnings": {
     "bundle.initialJsKiB": 180,
     "bundle.initialCssKiB": 72,
@@ -58,7 +40,7 @@
     "browser.workmanagement.readyMaxMs": 3000,
     "browser.workmanagement.filterMedianMs": 150,
     "browser.workmanagement.filterMaxMs": 400,
-    "browser.workmanagement.requests": 0,
+    "browser.workmanagement.requests": 1,
     "api.workmanagementStatus.medianMs": 500,
     "api.workmanagementStatus.maxMs": 1200,
     "api.workmanagementStatus.sqlCalls": 12

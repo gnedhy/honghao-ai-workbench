@@ -32,7 +32,7 @@ for g in T["type"]["groups"]:
 css = ("/* AI小组 design system — generated from tokens.json. Do not edit by hand. */\n"
        "/* 颜色变量是 RGB 通道：rgb(var(--c-primary)) 或 rgb(var(--c-primary) / 0.8)\n"
        "   字体：font: var(--type-body-md); letter-spacing: var(--tracking-body-md);\n"
-       "   深色：<html class=\"dark\">，本项目尚未开放切换（见 IMPLEMENTATION.md）。 */\n"
+       "   深色：<html class=\"dark\">，在常规设置「外观」切换。 */\n"
        ":root {\n  color-scheme: light;\n" + "\n".join(L) + "\n}\n\n:root.dark {\n  color-scheme: dark;\n" + "\n".join(D) + "\n}\n")
 (out/"tokens.css").write_text(css, encoding="utf-8")
 print("tokens.css regenerated")

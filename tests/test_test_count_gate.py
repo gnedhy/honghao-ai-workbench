@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from api.test_count_gate import main, validate_base, validate_bootstrap, validate_collection, validate_test_source
+from api.test_count_gate import main, validate_base, validate_collection, validate_test_source
 
 
 def contract(*ids: str) -> dict:
@@ -70,13 +70,6 @@ def test_failed_collection_never_writes_inventory(tmp_path: Path, monkeypatch) -
 def test_missing_contract_fails_closed(tmp_path: Path) -> None:
     (tmp_path / "test-count-baseline.txt").write_text("1\n", encoding="ascii")
     assert main(["--root", str(tmp_path)]) == 1
-
-
-def test_missing_base_cannot_use_an_arbitrary_bootstrap() -> None:
-    with pytest.raises(ValueError, match="pinned"):
-        validate_bootstrap("deadbeef", 140, contract(ONE))
-    with pytest.raises(ValueError, match="pinned"):
-        validate_bootstrap("1c57482eb41f48f5acd6fcd36395d38e84086948", 139, contract(ONE))
 
 
 def test_disabled_test_ast_rejects_aliases_but_ignores_comment_decoys() -> None:

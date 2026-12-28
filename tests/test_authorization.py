@@ -19,16 +19,20 @@ def test_field_management_endpoints_are_retired_without_changing_history(tmp_pat
     settings = Settings.from_data_dir(tmp_path / "data")
     with authenticated_client(settings) as admin:
         store = AuthorizationStore(settings.database_url)
-        field = store.create_field("成果", "合同付款条件", "历史配置", 2, 3, ["airesults"], ["airesults"])
-        store.audit("field.created", actor_user_id=None, target_type="field", target_id=field["id"])
-        before = store.list_field_policies()
+        with transaction(settings.database_url, write=True) as connection:
+            connection.execute("INSERT INTO authorization_custom_fields (id, area, name, description) VALUES ('custom.old', '成果', '合同付款条件', '历史配置')")
+        store.audit("field.created", actor_user_id=None, target_type="field", target_id="custom.old")
+        saved = lambda: transaction(settings.database_url)
+        with saved() as connection:
+            before = connection.execute("SELECT * FROM authorization_custom_fields").fetchall()
         for method, url in [
             ("GET", "/api/admin/fields"),
             ("POST", "/api/admin/fields"),
             ("PUT", "/api/admin/fields/procurement.material_unit_price"),
         ]:
             assert admin.request(method, url, json={}).status_code == 404
-        assert store.list_field_policies() == before
+        with saved() as connection:
+            assert connection.execute("SELECT * FROM authorization_custom_fields").fetchall() == before
         events = admin.get("/api/admin/audit-events")
         assert events.status_code == 200
         assert {"login.succeeded", "field.created"} <= {event["action"] for event in events.json()["items"]}

@@ -22,49 +22,23 @@
 .dashboardPanel:hover { border-color: rgb(var(--c-outline) / .7); }
 /* Backdrop blur isolates each card. Let an open menu cover neighboring cards. */
 .dashboardPanel:has(.columnMenu[open]) { position: relative; z-index: 1; }
-.columnMenu.trendMaterialMenu > summary { min-width: 112px; justify-content: space-between; font: var(--type-label-sm); }
-.columnMenu.trendMaterialMenu > div { width: 220px; max-width: calc(100vw - 40px); max-height: none; overflow: hidden; left: auto; right: 0; z-index: 8; }
-.columnMenu.trendMaterialMenu .trendMaterialSearch { display: flex; flex-direction: row; gap: var(--space-1_5); margin: var(--space-0_5) var(--space-0_5) var(--space-1_5); padding: var(--space-1) var(--space-1_5); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); }
-.columnMenu label.trendMaterialSearch > input { width: 100%; min-width: 0; min-height: 0; border: 0; outline: none; padding: 0; background: transparent; font: inherit; color: inherit; }
-.trendMaterialSearch input:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: none; box-shadow: none; }
-.trendMaterialSearch:focus-within:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); }
-.trendMaterialOptions { max-height: min(280px, 40dvh); overflow-y: auto; overscroll-behavior: contain; }
-.trendMaterialOptions p { padding: var(--space-3) var(--space-2_5); margin: 0; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
-.ledgerTableFrame { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid rgb(var(--c-outline-variant) / .8); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest) / .95); box-shadow: var(--shadow-card); }
-.ledgerTableFrame:has(> .emptyState) { flex: 1; }
-.ledgerTableFrame > .emptyState { flex: 1; }
-.ledgerTableFrame > .toolbar { flex-wrap: wrap; margin: 0; padding: var(--space-3); border-bottom: 1px solid rgb(var(--c-outline-variant)); }
-.ledgerTableFrame > .paginationBar { border: 0; border-top: 1px solid rgb(var(--c-outline-variant)); }
 .personMenu > summary > svg { transform: rotate(90deg); }
-.personMenu > div > button, .personMenu .optionRow > button:first-child, .filterGroup > button { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: var(--control-md); padding: var(--space-1_5) var(--space-2_5); border-radius: var(--radius-default); color: rgb(var(--c-on-surface)); background: transparent; font: var(--type-body-sm); text-align: left; cursor: pointer; }
-.personMenu > div > button:hover, .personMenu .optionRow > button:hover, .filterGroup > button:hover { background: rgb(var(--c-on-surface) / .045); }
-.personMenu > div > button:focus-visible:where(html:not([data-input-modality="pointer"]) *), .personMenu .optionRow > button:focus-visible:where(html:not([data-input-modality="pointer"]) *), .filterGroup > button:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: -2px; }
+.personMenu > div > button, .personMenu .optionRow > button:first-child { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: var(--control-md); padding: var(--space-1_5) var(--space-2_5); border-radius: var(--radius-default); color: rgb(var(--c-on-surface)); background: transparent; font: var(--type-body-sm); text-align: left; cursor: pointer; }
+.personMenu > div > button:hover, .personMenu .optionRow > button:hover { background: rgb(var(--c-on-surface) / .045); }
+.personMenu > div > button:focus-visible:where(html:not([data-input-modality="pointer"]) *), .personMenu .optionRow > button:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: -2px; }
 .optionRow { display: flex; align-items: center; gap: var(--space-0_5); }
 .optionRow > button:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .optionRow > .optionDelete { display: grid; flex: none; width: 30px; min-height: var(--control-md); place-items: center; padding: 0; border: 0; border-radius: var(--radius-default); background: transparent; color: rgb(var(--c-on-surface-variant)); cursor: pointer; }
-.filterGroup > span { display: block; padding: var(--space-1) var(--space-2_5) var(--space-1_5); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
-.filterGroup + .filterGroup { margin-top: var(--space-2); }
-.ledgerTableFrame > .toolbar > label:not(.searchField), .ledgerTableFrame > .toolbar .columnMenu > summary {
-  height: var(--control-md); font: var(--type-label-sm); border-radius: var(--radius-default); padding-inline: var(--space-3);
-}
 @media (max-width: 600px) {
-  .ledgerTableFrame > .toolbar > label:not(.searchField), .ledgerTableFrame > .toolbar > .columnMenu { flex: 0 1 auto; }
   .personMenu > div { left: 0; right: auto; }
 }
-@media (max-width: 767px), (max-height: 650px) {
-  .ledgerTableFrame { flex: none; }
-}
-.toolbar { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
-.toolbar > label:not(.searchField), .columnMenu > summary {
+.columnMenu > summary {
   display: flex; height: var(--control-md); align-items: center; gap: var(--space-2); padding: 0 var(--space-2_5);
   border: 1px solid rgb(var(--c-outline-field)); border-radius: var(--radius-default);
   color: rgb(var(--c-on-surface-variant)); background: rgb(var(--c-surface-container-lowest)); font: var(--type-label-sm);
   transition: border-color var(--motion-micro) var(--ease-out), box-shadow var(--motion-micro) var(--ease-out);
 }
-.toolbar > label:not(.searchField):focus-within, .columnMenu[open] > summary { border-color: rgb(var(--c-outline)); box-shadow: var(--field-ring); }
-.columnMenu label.trendMaterialSearch > input, .toolbar > label > select, .toolbar > label > input { --field-ring: none; --field-trough: none; }
-.columnMenu label.trendMaterialSearch:focus-within { border-color: rgb(var(--c-outline)); box-shadow: var(--shadow-field-ring); }
-.toolbar > label > select, .toolbar > label > input { min-width: 0; border: 0; color: rgb(var(--c-on-surface)); background: transparent; font: inherit; }
+.columnMenu[open] > summary { border-color: rgb(var(--c-outline)); box-shadow: var(--field-ring); }
 .columnMenu { position: relative; }
 .columnMenu > summary { list-style: none; cursor: pointer; }
 .columnMenu > summary::-webkit-details-marker { display: none; }
@@ -90,7 +64,7 @@ html:not([data-input-modality="pointer"]) .columnMenu > div, html:not([data-inpu
 .columnMenu > div label { display: flex; min-height: var(--control-md); align-items: center; gap: var(--space-2); padding: 0 var(--space-1_5); border-radius: var(--radius-default); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
 .columnMenu > div label:hover { background: rgb(var(--c-on-surface) / .045); }
 .columnMenu summary em { display: inline-flex; min-width: 17px; height: 17px; align-items: center; justify-content: center; border-radius: var(--radius-default); color: rgb(var(--c-inverse-on-surface)); background: rgb(var(--c-outline)); font: var(--type-caption); font-style: normal; }
-.personMenu > div, .filterMenu > div { padding: var(--space-1); gap: 0; max-height: min(480px, 65dvh); overflow-y: auto; }
+.personMenu > div { padding: var(--space-1); gap: 0; max-height: min(480px, 65dvh); overflow-y: auto; }
 /* 手机宽度：菜单改为底部面板（Tone mobileSheet）。顶部拖拽条可下拉关闭，选项 48px，底部留安全区。 */
 .sheetGrip { display: none; }
 @media (max-width: 767px) {
@@ -112,16 +86,14 @@ html:not([data-input-modality="pointer"]) .columnMenu > div, html:not([data-inpu
 }
 .displayMenu > div { display: flex; flex-direction: column; width: 288px; gap: var(--space-1); overflow: visible; overscroll-behavior: contain; }
 .displayMenu > div > * { flex: none; }
-.displayMenu > div > .columnGrid { flex: 0 1 auto; min-height: 0; padding-block: var(--space-1); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 4px; }
 .menuLabel { color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
 .menuLabel { display: block; margin: var(--space-1_5) var(--space-1_5) var(--space-0_5); }
-.columnGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-0_5) var(--space-1); }
 .displayMenu .ledgerMode { width: auto; margin-inline: var(--space-2); }
 .displayMenu .ledgerMode button { flex: 1; }
 .ledgerMode { composes: sliding-segments from global; flex: none; }
 .paginationBar { display: flex; min-height: 48px; flex: none; align-items: center; gap: var(--space-4); padding: var(--space-1_5) var(--space-2_5); border: 1px solid rgb(var(--c-outline-variant)); border-top: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); color: rgb(var(--c-on-surface-variant)); background: rgb(var(--c-surface-container-lowest)); font: var(--type-label-sm); }
 .paginationBar > span { margin-right: auto; white-space: nowrap; }
-.paginationBar:not(.ledgerTableWrap + .paginationBar) { border: 0; border-top: 1px solid rgb(var(--c-outline-variant)); border-radius: 0; background: transparent; }
+.paginationBar { border: 0; border-top: 1px solid rgb(var(--c-outline-variant)); border-radius: 0; background: transparent; }
 .columnMenu > summary[aria-disabled="true"] { cursor: default; }
 dialog.drawer::backdrop { background: var(--scrim-light); opacity: 1; transition: opacity var(--motion-drawer) var(--ease-out); }
 .drawer { position: absolute; top: 0; right: 0; display: flex; width: min(520px, calc(100vw - 292px)); height: 100%; flex-direction: column; overflow: hidden; border-left: 1px solid rgb(var(--c-outline-variant)); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); }
@@ -138,13 +110,10 @@ dialog.drawer[data-still]:not(#_), dialog.drawer[data-still]:not(#_)::backdrop {
 @media (max-width: 560px) {
   .drawerHeader { flex-wrap: wrap; gap: var(--space-2_5); }
   .drawerHeader > div:first-child { flex-basis: 100%; }
-  .drawerHeader:has(> :global(.icon-button)) { flex-wrap: nowrap; }
-  .drawerHeader:has(> :global(.icon-button)) > div:first-child { flex: 1; }
 }
 .drawerBody { min-height: 0; flex: 1; overflow: auto; padding: var(--space-4); }
 @media (max-width: 767px) {
-  .toolbar { align-items: stretch; flex-wrap: wrap; }
-  .toolbar > label, .columnMenu { flex: 1 1 calc(50% - 4px); }
+  .columnMenu { flex: 1 1 calc(50% - 4px); }
   .columnMenu > summary { justify-content: center; }
   .displayMenu > div { max-height: min(470px, calc(100dvh - 190px)); overflow-y: auto; }
   .ledgerMode { flex: 1 1 100%; }

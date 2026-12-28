@@ -1,36 +1,15 @@
-// 由设计预览 previews/ai-results/main.tsx 迁入。
-import {Fragment,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties,type ReactNode} from 'react';
-import {Pause,Play,Presentation,ClipboardCheck,Megaphone,LayoutDashboard,ArrowLeft,ArrowRight,BookOpen,CalendarDays,Check,ChevronLeft,Clock,ChevronRight,CircleAlert,ClipboardList,Download,FileText,FileUp,FolderKanban,ImagePlus,Inbox,LayoutGrid,Library,Link2,List,PanelsTopLeft,PenLine,Plus,Puzzle,QrCode,Search,Send,Settings,Trophy,Upload,Users,X} from 'lucide-react';
-import {BrandMark} from '../components/BrandMark';
-import {HelpHint} from '../components/HelpHint';
-import {ProjectMark} from '../components/ProjectMark';
-import {LibraryBig,MessageCircle,ChevronDown,ChevronUp,CircleHelp,Construction,Building2} from 'lucide-react';
-import {Database,Puzzle as PuzzleIcon,UserRound,UsersRound,Lightbulb,Image as ImageIcon,FileSpreadsheet,UserCheck,ScanLine,TriangleAlert,ListChecks,Quote} from 'lucide-react';
-import {Route,BotMessageSquare,GitCompareArrows,CalendarCheck,FlaskConical,SquareKanban,Droplets,ScanSearch,ReceiptText,Handshake,RefreshCw,Package,type LucideIcon} from 'lucide-react';
-import {LibraryIcon} from '../components/FileIcons';
-import {TopBar} from '../components/TopBar';
-import {SegmentedControl} from '../components/SegmentedControl';
-import {Drawer} from '../components/Drawer';
-import ImagePreview from '../chat/ImagePreview';
-import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
-import {LedgerPagination} from '../components/LedgerPagination';
-import {EmptyState,FormFooter} from '../components/WorkbenchLayout';
-import {Switch} from '../components/Switch';
-import {DiscardChangesDialog} from '../components/Interaction';
+import {useEffect,useState} from 'react';
+import {BotMessageSquare,Database,Lightbulb,PanelsTopLeft,Puzzle as PuzzleIcon,Route,X,type LucideIcon} from 'lucide-react';
 import './airesults.css';
 import {getAir,periodLabel,setRecommended,type Case,type Stage} from './airesultsData';
 export type {Case,Stage};
 export type Page='overview'|'cases'|'submit'|'manage'|'review';
 export type Role='员工'|'评审人';
 export const STAGE_META:Record<Stage,{cls:string;pill:string;cur:number}>={'提报中':{cls:'stage-collect',pill:'air-status--warn',cur:0},'即将截止':{cls:'stage-urgent',pill:'air-status--urgent',cur:0},'评审中':{cls:'stage-review',pill:'air-status--review',cur:1},'已公布':{cls:'stage-done',pill:'air-status--ok',cur:2},'共享会':{cls:'stage-share',pill:'air-status--share',cur:3}};
-export const tierOrder=['一档','二档','三档'];
 /** 某一期的成果；不给期次时是全部已入库的成果。 */
 export const casesOf=(period?:string)=>getAir().cases.filter(c=>!period||c.period===period);
-/** 某一期的获奖成果，按档位和名次排。 */
-export const awardedOf=(period?:string)=>casesOf(period).filter(c=>c.tier).sort((a,b)=>a.awardOrder-b.awardOrder);
 export const won=(c:Case)=>Boolean(c.tier);
 export const pic=(src:string)=>src;
-export const formsOf=(c:Case)=>c.forms.split('、').map(s=>s.trim()).filter(Boolean);
 export const tierClass=(group:string)=>group==='一档'?'tier tier--1':group==='二档'?'tier tier--2':group==='三档'?'tier tier--3':'tier';
 // 推荐：由评审人在成果详情标题旁点「推荐」标上；获奖与否都可推荐
 export const toggleRec=(c:Case)=>setRecommended(c.id,!c.rec);
@@ -89,7 +68,6 @@ export const LIB_FORMS:{key:string;id:string;icon:LucideIcon}[]=[
  {key:'智能体',id:'agent',icon:BotMessageSquare},
 ];
 export const kindOf=(idOrName:string)=>LIB_FORMS.find(g=>g.id===idOrName||g.key===idOrName)??LIB_FORMS[0];
-export const groupsOf=(c:Case)=>c.kinds;
 export const mainForm=(c:Case)=>kindOf(c.mainKind);
 // 每项成果只归入主类：分类卡计数与筛选都按主类
 export const inGroup=(c:Case,k:string)=>mainForm(c).key===k;

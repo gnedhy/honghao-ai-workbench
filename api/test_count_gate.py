@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 import json
 import re
 import subprocess
@@ -11,8 +10,6 @@ from pathlib import Path
 
 CONTRACT = "scripts/regression-contract.json"
 NODEID = r"tests/[^\s]+\.py::(?:Test\w+::)*test_\w+(?:\[[^\r\n]*\])?"
-BOOTSTRAP_REVISION = "1c57482eb41f48f5acd6fcd36395d38e84086948"
-BOOTSTRAP_API_SHA256 = "684ce4c85568d7876e37f1ed033fd68aade28d7befc2cd173668a5d7ff25d036"
 
 
 def protected_ids(contract: dict) -> set[str]:
@@ -83,13 +80,6 @@ def read_git(root: Path, ref: str, file: str) -> str:
     return result.stdout
 
 
-def validate_bootstrap(revision: str, previous_baseline: int, contract: dict) -> None:
-    # Only the one introduction base predates the inventory. Keep this anchor fixed.
-    inventory = json.dumps(sorted(protected_ids(contract)), ensure_ascii=False, separators=(",", ":")).encode()
-    if revision != BOOTSTRAP_REVISION or previous_baseline != 140 or hashlib.sha256(inventory).hexdigest() != BOOTSTRAP_API_SHA256:
-        raise ValueError("Missing base inventory is permitted only for the pinned initial 500-test bootstrap")
-
-
 def validate_test_source(file: str, text: str) -> None:
     tree = ast.parse(text, filename=file)
     aliases = {"pytest": "pytest", "unittest": "unittest"}
@@ -133,15 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         protected_ids(contract)
         if args.base_ref:
             previous_baseline = int(read_git(root, args.base_ref, "test-count-baseline.txt").strip())
-            try:
-                previous_text = read_git(root, args.base_ref, CONTRACT)
-            except ValueError:
-                resolved = subprocess.run(["git", "rev-parse", "--verify", f"{args.base_ref}^{{commit}}"], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
-                validate_bootstrap(resolved.stdout.strip() if resolved.returncode == 0 else "", previous_baseline, contract)
-                print(f"API regression inventory bootstrap: pinned base {BOOTSTRAP_REVISION}; 500 reviewed IDs frozen")
-                previous = contract
-            else:
-                previous = json.loads(previous_text)
+            previous = json.loads(read_git(root, args.base_ref, CONTRACT))
             validate_base(contract, previous, baseline, previous_baseline)
         else:
             validate_base(contract, contract, baseline, baseline)

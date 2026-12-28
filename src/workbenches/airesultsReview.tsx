@@ -17,7 +17,7 @@ import {StoryEditor} from './airesultsStory';
 import {ReviewItem} from './airesultsReviewItem';
 import {Award,Sent} from './airesultsAward';
 import {RecordList,RecordPage,type RecordView} from './airesultsReviewRecord';
-import {errText,isReady,aiTotal,allDone,byMine,isWin,byAward,people,tierOf,Evidence,Marks,type Ready,type Rule,type Desk,type Send} from './airesultsReviewParts';
+import {errText,isReady,aiTotal,allDone,byMine,isWin,byAward,tierOf,Evidence,Marks,type Ready,type Rule,type Desk,type Send} from './airesultsReviewParts';
 
 // 期次设置在提报管理那一块里，点「去公布」时才下载
 const PeriodSettings=lazy(()=>import('./airesultsManage').then(module=>({default:module.PeriodSettings})));

@@ -1,15 +1,23 @@
 """Offline evaluator negative controls; no database or model required."""
 import copy
 import json
-from pathlib import Path
 
-from scripts.business_evaluation import business_evidence, evaluate
+from api.answer_evidence import business_evidence
+from api.business_evaluation import evaluate
+
+CASE = {'id': 'material-current',
+ 'prompt': 'CF007B目前行情价是多少？',
+ 'mode': 'chat',
+ 'entity': 'CF007B',
+ 'scopes': ['airesults'],
+ 'fields': {'published_price': '行情价'},
+ 'price_units': True,
+ 'price_date': True,
+ 'max_business_calls': 2}
 
 
 def fixture():
-    case = json.loads(Path('scripts/fixtures/business-evaluation.json').read_text(encoding='utf-8'))['cases'][0]
-    # 采购工作台已退役；规则与来源无关，合成样本改走仍在用的 airesults 来源。
-    case = {**case, 'scopes': ['airesults']}
+    case = copy.deepcopy(CASE)
     data = {'source':'/api/workbenches/airesults/overview','queried_at':'2026-11-12T08:00:00Z','data_version':'v-hash','reference':'current',
             'data':{'materials':[{'code':'CF007B','published_price':'5.00','unit':'kg','published_price_date':'2026-09-11'}]}}
     event = {'id':'call1','kind':'tool','text':'已查询业务数据','detail':json.dumps({'scope':'airesults','resource':'overview'})+'\n'+json.dumps({'untrusted_business_data':data})}

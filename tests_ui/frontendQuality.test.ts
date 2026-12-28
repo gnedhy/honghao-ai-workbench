@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { dependencyFindings, reactDiagnostics, diagnosticEntry, entryKey } from '../scripts/check-frontend-quality.mjs';
+import { dependencyFindings, reactDiagnostics } from '../scripts/check-frontend-quality.mjs';
 
 test('dependency boundaries reject reverse imports, hidden type cycles and unapproved reuse', () => {
   const policy = { entries: ['src/workbenches/SalesWorkbench.tsx'], businessComponents: {}, compatibility: [
@@ -64,14 +64,6 @@ export function Probe({ enabled, value }) {
     assert.deepEqual(new Set(findings.map(row => row.code)), new Set([
       'react-hooks(rules-of-hooks)', 'react-hooks(exhaustive-deps)', 'react(jsx-key)', 'react(jsx-no-duplicate-props)',
     ]));
-    const hook = findings.find(row => row.code === 'react-hooks(exhaustive-deps)')!;
-    const key = entryKey(diagnosticEntry(hook, bad));
-    writeFileSync(file, '\n' + bad);
-    const moved = reactDiagnostics([file]).find(row => row.code === hook.code)!;
-    assert.equal(entryKey(diagnosticEntry(moved, '\n' + bad)), key, 'line moves preserve the reviewed Hook');
-    const edited = bad.replace('console.log(value)', 'console.warn(value)');
-    writeFileSync(file, edited);
-    assert.notEqual(entryKey(diagnosticEntry(reactDiagnostics([file]).find(row => row.code === hook.code)!, edited)), key, 'an edited violation cannot reuse the old baseline');
     writeFileSync(file, `import { useEffect, useState } from 'react';
 export function Probe({ value }) {
   useState(0);

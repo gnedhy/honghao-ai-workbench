@@ -1,9 +1,9 @@
-export type Section = "chat" | "knowledge" | "automation" | "workbench" | "tasks";
+export type Section = "chat" | "knowledge" | "workbench" | "tasks";
 
 /** 联网回答引用的公开网页。 */
 export type WebReference={url:string;title:string;site?:string;date?:string};
 
-export type ModuleId = "chat" | "knowledge" | "automation" | "workbench" | "tasks" | "library" | "plugins" | "skills" | "mcp";
+export type ModuleId = "chat" | "knowledge" | "workbench" | "tasks" | "library" | "plugins" | "skills" | "mcp";
 export type ModuleVisibility = Record<ModuleId, boolean>;
 
 export type ModuleMode = "off" | "prototype" | "active";
@@ -71,8 +71,6 @@ export type AdminModuleSettings = {
   workbenches: AdminWorkbenchSetting[];
 };
 
-export type ActivationReview = "business" | "security" | "code" | "rollback";
-
 export type ManagedUser = CurrentUser & {
   is_active: boolean;
   source?: "local" | "wecom";
@@ -132,8 +130,6 @@ export type WorkbenchStatus = {
 };
 
 export type ConversationView = "new" | "existing";
-
-export type WorkApproval = "pending" | "approved" | "rejected";
 
 export type ProjectIcon = 'folder'|'briefcase'|'flask'|'chart'|'code'|'book'|'lightbulb'|'palette'|'users'|'target'|'rocket'|'megaphone'|'cart'|'package'|'factory'|'truck'|'wrench'|'shield'|'graduation'|'calendar'|'mail'|'message'|'database'|'file'|'calculator'|'wallet'|'scale'|'heart'|'globe'|'leaf'|'star'|'zap';
 export type ProjectColor = 'blue'|'green'|'amber'|'violet'|'rose'|'slate';
@@ -204,25 +200,6 @@ export type KnowledgeItem = {
   updated: string;
   tags: string[];
   project?: string;
-};
-
-export type SkillItem = {
-  title: string;
-  version: string;
-  status: string;
-  description: string;
-  runs: number;
-};
-
-export type WorkflowItem = {
-  title: string;
-  version: string;
-  status: string;
-  description: string;
-  runs: number;
-  updated: string;
-  owner: string;
-  steps: string[];
 };
 
 export type TaskItem = {
