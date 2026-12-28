@@ -106,14 +106,14 @@ export const stopExecution = (conversation: string, run: string, actor?:string) 
   fetchJson<ConversationExecution>(`/api/conversations/${encodeURIComponent(conversation)}/executions/${encodeURIComponent(run)}/stop`, workspaceJson('POST', {}, actor));
 
 export async function fetchServiceHealth(signal?: AbortSignal): Promise<ServiceHealth> {
-  const response = await fetch("/api/health", { signal });
+  // 两项一起查：手机网络每多一次来回，打开就慢一截
+  const [response, readiness] = await Promise.all([fetch("/api/health", { signal }), fetch("/api/readiness", { signal })]);
   if (!response.ok) throw new Error(`Health request failed with ${response.status}`);
 
   const health = await response.json() as ServiceHealth;
   if (health.status !== "ok" || typeof health.api_version !== "string") {
     throw new Error("Health response is invalid");
   }
-  const readiness = await fetch("/api/readiness", { signal });
   if (!readiness.ok) throw new Error(`Readiness request failed with ${readiness.status}`);
   return health;
 }

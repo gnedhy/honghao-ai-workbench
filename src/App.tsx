@@ -11,7 +11,7 @@ import { confirmWorkbenchLeave } from "./components/interactionNavigation";
 import { FolderClosed, FolderKanban, LibraryBig, MessageCircle, PanelsTopLeft, ShieldCheck, Search, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { fetchCurrentUser, fetchLockedModules, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
+import { fetchCurrentUser, fetchLockedModules, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ServiceHealth, type ConversationUpdate } from "./api";
 import { ContextSidebar } from "./components/ContextSidebar";
 import { SettingsDialog, type UiFontSize } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -41,6 +41,7 @@ import {LibraryNav,type LibraryView} from "./components/LibraryTabs";
 
 
 type AppProps = {
+  initialHealth: ServiceHealth | null;
   currentUser: CurrentUser;
   onLogout: () => Promise<void>;
   onUserChanged: (user: CurrentUser) => void;
@@ -103,7 +104,7 @@ function TaskBoardMissing() { return <main className="app-main"><PageState error
 const ReplyEntry = lazy(() => import("./workbenches/airesultsReply"));
 const FinalEntry = lazy(() => import("./workbenches/airesultsFinal"));
 
-function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
+function AppShell({ initialHealth, currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
   const sessionCallbacks=useRef({onUserChanged,onSessionInvalid});
   useEffect(()=>{const timer=setTimeout(()=>void loadTaskBoard().catch(()=>{}),2000);return()=>clearTimeout(timer);},[]);
   sessionCallbacks.current={onUserChanged,onSessionInvalid};
@@ -187,7 +188,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [workContent,setWorkContent]=useState<HTMLDivElement|null>(null);
   const [taskDetailsContainer, setTaskDetailsContainer] = useState<HTMLDivElement | null>(null);
   const [projectDialog, setProjectDialog] = useState<string | {associateWith:string} | null | undefined>(undefined);
-  const [serviceConnection, setServiceConnection] = useState<ServiceConnection>({ state: "checking" });
+  const [bootHealth] = useState(initialHealth); // 只认打开主界面那一刻的结果，之后变化不打断自己的检查
+  const [serviceConnection, setServiceConnection] = useState<ServiceConnection>(bootHealth ? { state: "online", health: bootHealth } : { state: "checking" });
   const permissions = JSON.stringify([currentUser.is_system_admin, currentUser.ai_enabled, currentUser.scope_levels,currentUser.disabled_workbenches]);
   const questionScope = JSON.stringify([currentUser.id, permissions, enabledModules.chat, enabledModules.tasks]);
   const [history, setHistory] = useState(() => ({scope: questionScope, questions: new Map<string, {label: string; draft: string}>()}));
@@ -280,6 +282,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   }, [enabledModules, moduleRegistryState, section]);
 
   useEffect(() => {
+    if (bootHealth) return; // 打开页面时已经查过，不再查第二遍
     const controller = new AbortController();
     const retryDelays = [0, 300, 900, 1800];
     let retryTimer: number | null = null;
@@ -303,7 +306,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       controller.abort();
       if (retryTimer !== null) window.clearTimeout(retryTimer);
     };
-  }, []);
+  }, [bootHealth]);
 
   useEffect(() => {
     if (serviceConnection.state !== "online") {
