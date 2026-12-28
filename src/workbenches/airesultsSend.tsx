@@ -4,6 +4,7 @@ import {lessMotion} from '../motion';
 import {Check,CircleAlert,Plus,Search,Send,X} from 'lucide-react';
 import {EmptyState,FormFooter} from '../components/WorkbenchLayout';
 import {airGet,airWrite,type AirPeriod} from './airesultsData';
+import { openModal } from "../components/backStep";
 
 const errText=(error:unknown)=>error instanceof Error?error.message:'操作没有完成，请重试';
 export function Notice({children}:{children:ReactNode}){
@@ -78,7 +79,7 @@ export function useLeave(done:()=>void):[boolean,()=>void]{
 /** 在期次设置抽屉之上再开一层：用原生对话框进顶层，Esc 只关这一层。 */
 export function Layer({label,onClose,leaving=false,children}:{label:string;onClose:()=>void;leaving?:boolean;children:ReactNode}){
  const box=useRef<HTMLDialogElement>(null);
- useEffect(()=>{const el=box.current;el?.showModal();return()=>el?.close();},[]);
+ useEffect(()=>{const el=box.current;if(el)openModal(el);return()=>el?.close();},[]);
  return <dialog ref={box} className="air-layer" data-leaving={leaving||undefined} aria-label={label} onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}} onKeyDown={e=>{if(e.key==='Escape')e.stopPropagation();}}>
   <div className="air-modal-backdrop" onClick={onClose}><div className="air-modal air-invite" onClick={e=>e.stopPropagation()}>
    <header><h2>{label}</h2><button type="button" className="icon-button" aria-label="关闭" onClick={onClose}><X size={18} strokeWidth={1.75}/></button></header>

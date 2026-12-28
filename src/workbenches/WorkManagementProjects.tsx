@@ -13,7 +13,8 @@ import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {EmptyState,FormFooter,PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import type {CurrentUser} from '../types';
 import {addDays,beijingDay,daysBetween,isUrgent,mondayOf,projectSummary,shortDate,timeBar,type Project} from './workManagementProgress';
-import {OwnerAvatar,ownedByMe,StageMark,type Work} from './workManagementShared';
+import {OwnerAvatar,ownedByMe,rangeText,StageMark,type Work} from './workManagementShared';
+import {DatesMenu} from './workManagementDates';
 import {PersonMenu} from './WorkManagementPeople';
 
 const STATUSES=['进行中','有到期没完成的','已结束'] as const;
@@ -150,10 +151,10 @@ function ProjectDrawer({draft,people,onClose,onState,onConflict}:{draft:Draft;pe
   catch(reason) {setFailure('没有保存：'+(reason as Error).message);if((reason as {status?:number}).status===409)onConflict();}
   finally {setSaving(false);}
  };
- const field=(key:'name'|'start'|'end',label:string,extra:object={})=><label>{label}<input value={form[key]} aria-required="true" aria-invalid={Boolean(errors[key])} aria-describedby={errors[key]?'wmp-'+key+'-error':undefined} onChange={event=>{setForm({...form,[key]:event.target.value});setErrors({...errors,[key]:undefined});}} {...extra}/>
-  {errors[key]&&<small id={'wmp-'+key+'-error'} className="wm-field-error" role="alert">{errors[key]}</small>}</label>;
+ const problem=(key:'name'|'start'|'end')=>errors[key]&&<small id={'wmp-'+key+'-error'} className="wm-field-error" role="alert">{errors[key]}</small>;
  return <Drawer panel dock={false} title={draft.id?'编辑项目':'新建项目'} className="wm-drawer" beforeClose={()=>saved.current||leave.request()} busy={saving} onClose={onClose}>{close=><form className="wm-form" noValidate onSubmit={event=>{event.preventDefault();void save(close);}}>
-  <section className="wm-field panel-card wmp-fields">{field('name','项目名称',{maxLength:60,autoFocus:true})}<div className="wm-control"><span>负责人</span>{people.length>1?<PersonMenu people={people} value={form.ownerUserId} name={form.owner||'选择负责人'} onSelect={person=>setForm({...form,owner:person.name,ownerUserId:person.id})}/>:<strong>{form.owner}</strong>}</div>{field('start','开始日期',{type:'date'})}{field('end','结束日期',{type:'date'})}</section>
+  <section className="wm-field panel-card wmp-fields"><label>项目名称<input value={form.name} maxLength={60} autoFocus aria-required="true" aria-invalid={Boolean(errors.name)} aria-describedby={errors.name?'wmp-name-error':undefined} onChange={event=>{setForm({...form,name:event.target.value});setErrors({...errors,name:undefined});}}/>{problem('name')}</label><div className="wm-control"><span>负责人</span>{people.length>1?<PersonMenu people={people} value={form.ownerUserId} name={form.owner||'选择负责人'} onSelect={person=>setForm({...form,owner:person.name,ownerUserId:person.id})}/>:<strong>{form.owner}</strong>}</div>
+   <div className={'wm-control'+(errors.start||errors.end?' is-invalid':'')}><span>起止日期</span><DatesMenu start={form.start} due={form.end} onChange={(start,end)=>{setForm({...form,start,end});setErrors({...errors,start:undefined,end:undefined});}} display={<>{rangeText(form.start,form.end)||'选日期'}<CalendarDays size={16} strokeWidth={1.75}/></>}/>{problem('start')}{problem('end')}</div></section>
   {failure&&<PageState error className="wm-form-error">{failure}</PageState>}
   <FormFooter status={null}><button type="button" className="secondary-button" onClick={close}>取消</button><button type="submit" className="primary-button" disabled={saving}>保存</button></FormFooter>
   {leave.confirmation}

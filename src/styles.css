@@ -1945,6 +1945,13 @@ dialog.settings-dialog:not([open]) { display: none; }
 .ui-loading-inline strong { font-weight:400; }
 
 .reply-context{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-3) var(--space-4) 0;color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);white-space:nowrap;}
+/* 引用：输入框上方一条，发出后放在自己那句话上面，都最多三行 */
+.composer-quote{display:flex;align-items:flex-start;gap:var(--space-2);margin:var(--space-2) var(--space-2) 0;padding:var(--space-2) var(--space-1) var(--space-2) var(--space-3);border-radius:var(--radius-default);background:rgb(var(--c-surface-container-low));color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);line-height:1.6;}
+.composer-quote>svg{flex:none;margin-top:3px;}
+.composer-quote>p,.said-quote{display:-webkit-box;margin:0;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow-wrap:anywhere;white-space:pre-line;}
+.composer-quote>p{flex:1;-webkit-line-clamp:2;}
+.composer-quote>.icon-button{flex:none;width:24px;height:24px;min-height:0;}
+.said-quote{max-width:100%;margin-bottom:var(--space-1);padding:0 0 0 var(--space-2_5);border-left:2px solid rgb(var(--c-outline-variant));color:rgb(var(--c-on-surface-variant));font:var(--type-label-sm);line-height:1.6;}
 .reply-chip{display:inline-flex;min-width:0;height:28px;align-items:center;padding-right:2px;border-radius:var(--radius-full);background:rgb(var(--c-brand-gold) / .18);color:rgb(var(--c-on-surface));font-weight:500;transition:background var(--motion-fast) var(--ease-out);}
 .reply-chip:has(.reply-chip__open:hover){background:rgb(var(--c-brand-gold) / .28);}
 .reply-chip button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;}

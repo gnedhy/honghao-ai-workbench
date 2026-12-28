@@ -6,6 +6,7 @@ import {airSend,type Case} from './airesultsData';
 import {AwardCover,ShareDeck,SharePoster,oneLine} from './airesultsOverview';
 import {ICON_GROUPS} from './airesultsPlaybook';
 import {changes,revert,revised,storyOf,targetOf,tidy,type Doc,type Revision,type TextKey} from './airesultsStoryDoc';
+import { openModal } from "../components/backStep";
 
 export const errText=(error:unknown)=>error instanceof Error?error.message:'没有改成，请重试';
 export const LABEL:Record<string,string>={overview:'成果概览整张',idea:'实现思路整张',reuse:'怎么借鉴整张',before:'原来',after:'现在',note:'成效说明',summary:'一句话说明',pattern:'哪类工作可以套用',watch:'借鉴时要注意',pain:'「原来」这句',change:'「现在」这句',icon:'图标'};
@@ -66,7 +67,7 @@ export function CoverDialog({kind,done,c,doc:start,kinds,onClose,onDone}:{kind:'
  const [doc,setDoc]=useState(start);const [on,setOn]=useState<string[]>([]);const [editing,setEditing]=useState('');const [busy,setBusy]=useState(false);
  const [last,setLast]=useState<Round|null>(null);const [error,setError]=useState('');
  const box=useRef<HTMLDialogElement>(null),input=useRef<HTMLInputElement>(null);
- useEffect(()=>{const before=document.activeElement as HTMLElement|null,element=box.current;element?.showModal();return()=>{element?.close();before?.focus({preventScroll:true});};},[]);
+ useEffect(()=>{const before=document.activeElement as HTMLElement|null,element=box.current;if(element)openModal(element);return()=>{element?.close();before?.focus({preventScroll:true});};},[]);
  useEffect(()=>{if(editing&&editing!=='icon')input.current?.focus();},[editing]);
  const toggle=(key:string)=>{if(busy)return;setEditing('');setOn(v=>v.includes(key)?v.filter(x=>x!==key):[...v,key]);};
  const set=(key:string,value:string)=>{setDoc(d=>({...d,[key]:value}));setLast(v=>v&&{...v,keys:v.keys.filter(x=>x!==key)});};

@@ -3,6 +3,7 @@ import {lessMotion} from '../motion';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { AVATAR_COUNT, avatarUrl } from "./UserAvatar";
 import "./AvatarPicker.css";
+import { openModal } from "./backStep";
 
 const AVATARS = Array.from({ length: AVATAR_COUNT }, (_, index) => index + 1);
 
@@ -23,7 +24,7 @@ export function AvatarDialog({ name, current, onPick, onClose }: { name: string;
 
   useEffect(() => {
     const previous = previousFocus.current, element = dialog.current;
-    element?.showModal();
+    if (element) openModal(element);
     // 打开时让当前头像出现在网格的可见区域里，并把焦点放在它上面。
     const box = grid.current, checked = box?.querySelector<HTMLElement>('[aria-checked="true"]');
     if (box && checked) { box.scrollTop = Math.max(0, checked.offsetTop - (box.clientHeight - checked.offsetHeight) / 2); checked.focus({ preventScroll: true }); }

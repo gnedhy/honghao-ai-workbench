@@ -14,6 +14,7 @@ import {Follow,Glow} from './airesultsStoryFloat';
 import {Dock,errText,type Quick} from './airesultsStoryCover';
 import {CheckDialog,type CheckDraft} from './airesultsCheck';
 import {added,BottomBar,type Desk,type Gap,type Ready,type Review,type ScoreItem,type Send,type Verify,type Why} from './airesultsReviewParts';
+import {useBackStep} from '../components/backStep';
 
 type Edit={scores?:Record<string,number>;why?:Record<string,Why>;reason?:string;verify?:Verify;verify_note?:string};
 const REVIEWER='评审补充';
@@ -109,6 +110,7 @@ export function ReviewItem({row,rows,me,locked:shut,send,onDesk,onOpen,onStory,o
  const locked=shut||Boolean(fixed);const {state:air}=useAir();const [editing,setEditing]=useState(false);const view=locked||!editing;const {page,wide,side,flank}=useSide(!view);const root=useRef<HTMLDivElement>(null);
  const review=row.review,ai=review.ai,now=stateOf(review),items=review.items,axes=[...new Set(items.map(item=>item.axis))];
  const [tab,setTab]=useState<'评分'|'材料'>('评分');const [hit,setHit]=useState('');const [peek,setPeek]=useState('');const [zoom,setZoom]=useState('');const [checking,setChecking]=useState(false);const [unfold,setUnfold]=useState<string[]>([]);const [draft,setDraft]=useState<CheckDraft>({});
+ useBackStep(true,()=>fixed?fixed.back():onOpen(null));
  const [on,setOn]=useState('');const [typing,setTyping]=useState<{key:string;text:string}|null>(null);
  const [busy,setBusy]=useState(false);const [work,setWork]=useState<string[]>([]);const [round,setRound]=useState<{base:State;keys:string[]}|null>(null);const [note,setNote]=useState('');
  const pos=rows.findIndex(x=>x.id===row.id),reviewed=Boolean(review.reviewed_at),still=locked||busy;

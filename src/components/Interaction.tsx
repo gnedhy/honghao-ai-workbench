@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useId, type ReactNode } from "react";
 import {lessMotion} from '../motion';
 import { ChevronRight } from "lucide-react";
+import { openModal } from "./backStep";
 
 export function useFadingScrollbars(container: { current: HTMLElement | null }) {
   useEffect(() => {
@@ -64,7 +65,7 @@ export function DiscardChangesDialog({ onCancel, onDiscard, title = "放弃未�
   useEffect(() => {
     const previous = previousFocus.current;
     const element = dialog.current;
-    element?.showModal();
+    if (element) openModal(element);
     return () => { element?.close(); if (previous?.isConnected) previous.focus(); };
   }, []);
   return <dialog ref={dialog} className="settings-discard-dialog" role="alertdialog" aria-labelledby={titleId} aria-describedby={descriptionId}

@@ -2,6 +2,7 @@ import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type 
 import {Check,ChevronLeft,ChevronRight,Clock3,Maximize,Minimize} from 'lucide-react';
 import {array,Change,clamp,format,known,loose,records,Status,text,Track} from './visualParts';
 import {InPicture} from './replyFiles';
+import { openModal } from "../components/backStep";
 
 // ---- 看板外框：标题、时段、全屏。全屏是一块 16:9 的画布，按屏幕放大，内容多就翻页 ----
 export const InStage=createContext<{go:(page:number)=>void}|null>(null);
@@ -16,7 +17,7 @@ function Stage({name,look,count,top,note,body,onClose,first}:{name:string;look:s
   const leave=useRef(close);leave.current=close;
   useLayoutEffect(()=>{
     const element=dialog.current!,area=box.current!;
-    element.showModal();
+    openModal(element);
     const measure=()=>{
       const w=area.clientWidth,h=area.clientHeight,flat=Math.min(w/16,h/9),turned=Math.min(h/16,w/9),turn=turned>flat*1.15,unit=turn?turned:flat,small=unit*16<1100;
       setFit({turn,small,scale:unit*16/(small?SMALL:LARGE).w});

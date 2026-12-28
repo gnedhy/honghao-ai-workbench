@@ -40,6 +40,7 @@ function Facts({ items }: { items: [string, ReactNode][] }) {
 }
 const firstLine = (text: string) => text.split("\n")[0];
 import {emptyFeedbackDraft,type FeedbackDraft} from "../appFeedback";
+import { openModal, useBackStep } from "./backStep";
 const date = (value: string) => new Date(value).toLocaleString("zh-CN", { hour12: false });
 /** 列表里的时间写短：12-25，结果那行 12-25 13:49；不是今年的带上年份。 */
 const two = (value: number) => String(value).padStart(2, "0");
@@ -112,7 +113,7 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
     const files = fileSequence;
     const controller = new AbortController();
     lifetime.current = controller;
-    element?.showModal();
+    if (element) openModal(element);
 
     return () => { controller.abort(); listRequest.current?.abort(); files.current++; element?.close(); if (previous?.isConnected) previous.focus(); };
   }, []);
@@ -125,6 +126,7 @@ export function FeedbackDialog({ currentUser, chatEnabled, context, version, onC
     if (dirty && view === "detail") setPending(() => action); else action();
   }
   function list() { const sequence = ++readSequence.current; setView("list"); setError(""); void refresh().catch(e => { if (alive() && sequence === readSequence.current) setError(e.message); }); }
+  useBackStep(view !== "list", () => leave(list));
   async function open(row: Feedback) {
     if (busyRef.current) return;
     const sequence = ++readSequence.current;

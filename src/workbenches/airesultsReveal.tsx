@@ -10,6 +10,7 @@ import {fullLabel,TIER_NAMES,type AirPeriod} from './airesultsData';
 import {drawLogo,drawTicks} from './airesultsRevealArt';
 import {playReveal} from './airesultsRevealMotion';
 import './airesultsReveal.css';
+import { openModal } from "../components/backStep";
 
 const calm=()=>lessMotion();
 const people=(c:Case)=>c.owner.split('、').filter(Boolean);
@@ -32,7 +33,7 @@ export function AwardReveal({period,items,mine,onClose}:{period:AirPeriod;items:
  const [ones,twos,threes]=useMemo(()=>[1,2,3].map(tier=>items.filter(c=>c.tier===tier)),[items]);
  // 名单没变就不重放：背后的数据刷新不会打断正在播的动画
  const roll=items.map(c=>`${c.id}:${c.tier}`).join();
- useLayoutEffect(()=>{const el=box.current;el?.showModal();el?.focus();return()=>el?.close();},[]);
+ useLayoutEffect(()=>{const el=box.current;if(el)openModal(el);el?.focus();return()=>el?.close();},[]);
  useLayoutEffect(()=>{if(calm()||!box.current)return;const playing=playReveal(box.current,()=>setEnded(true));show.current=playing;return()=>{playing.stop();show.current=null;};},[turn,roll]);
  useEffect(()=>{setEnded(calm());},[turn,roll]);
  const close=()=>{if(leaving)return;setLeaving(true);setTimeout(onClose,calm()?0:280);};

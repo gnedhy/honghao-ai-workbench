@@ -2,6 +2,7 @@ import {Suspense,useEffect,useState,type ReactNode} from 'react';
 import {GitBranch,Pencil} from 'lucide-react';
 import {MessageEdit} from './onDemand';
 import {CopyButton} from './CopyButton';
+import {splitQuote,withQuote} from './quoted';
 
 const MINUTE=60_000;
 /** 发出不久用相对说法，隔天以后写具体日期。 */
@@ -15,8 +16,16 @@ export function sentTime(value:string,now=Date.now()){
   return `${sent.getFullYear()===today.getFullYear()?'':`${sent.getFullYear()}年`}${sent.getMonth()+1}月${sent.getDate()}日 ${clock}`;
 }
 
+/** 用户说的话；带引用的，引用单独放在上面。 */
+export function Said({children}:{children:string}){
+  const {quote,text}=splitQuote(children);
+  return <>{quote&&<blockquote className="said-quote">{quote}</blockquote>}<div className="chat-turn chat-turn--user"><p>{text}</p></div></>;
+}
+
 /** 用户消息：气泡，以及悬停（手机上点一下）才出现的时间、新开会话、修改和复制。 */
-export function UserMessage({text,sentAt,busy,onFork,onEdit,children}:{text:string;sentAt:string;busy?:boolean;onFork?:()=>void;onEdit?:(text:string)=>Promise<void>;children?:ReactNode}){
+export function UserMessage({text:said,sentAt,busy,onFork,onEdit:save,children}:{text:string;sentAt:string;busy?:boolean;onFork?:()=>void;onEdit?:(text:string)=>Promise<void>;children?:ReactNode}){
+  const {quote,text}=splitQuote(said);
+  const onEdit=save&&((value:string)=>save(quote?withQuote(quote,value):value));// 修改时只改自己的话，引用保留
   const [now,setNow]=useState(Date.now);
   // 记下改的是哪一版：发送成功后内容换了，编辑框自然收起；失败时内容没变，改到一半的文字还在
   const [edit,setEdit]=useState<{of:string;value:string}|null>(null);
@@ -25,7 +34,7 @@ export function UserMessage({text,sentAt,busy,onFork,onEdit,children}:{text:stri
   const recent=now-Date.parse(sentAt)<60*MINUTE;
   useEffect(()=>{if(!recent)return;const timer=window.setInterval(()=>setNow(Date.now()),MINUTE/2);return()=>window.clearInterval(timer);},[recent]);
   const editing=draft!==null&&Boolean(onEdit||busy);
-  const bubble=<div className="user-message" tabIndex={-1}><div className="chat-turn chat-turn--user"><p>{text}</p></div>
+  const bubble=<div className="user-message" tabIndex={-1}><Said>{said}</Said>
     {children&&<div className="user-attachments">{children}</div>}
     <div className="user-message-meta"><time dateTime={sentAt} title={new Date(sentAt).toLocaleString('zh-CN')}>{sentTime(sentAt,now)}</time>
       {onFork&&<button className="icon-button message-body__copy" type="button" aria-label="从这条消息新开会话" data-tooltip="从这里新开会话" disabled={busy} onClick={onFork}><GitBranch size={14}/></button>}

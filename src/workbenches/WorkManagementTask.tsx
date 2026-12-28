@@ -10,8 +10,8 @@ import {PageState} from '../components/WorkbenchLayout';
 import {PersonMenu} from './WorkManagementPeople';
 import {DatesMenu,DayMenu} from './workManagementDates';
 import {FileList,useFiles} from './workManagementFiles';
-import {beijingDay,shortDate,type Project} from './workManagementProgress';
-import {dayText,mayEdit,mayMove,newestFirst,priorities,priorityIndex,PriorityMark,reviewNote,StageMark,stages,type ReviewAsk,type Stage,type Sub,type Work} from './workManagementShared';
+import {beijingDay,daysBetween,shortDate,type Project} from './workManagementProgress';
+import {dayText,mayEdit,mayMove,newestFirst,priorities,priorityIndex,PriorityMark,rangeText,reviewNote,StageMark,stages,whenText,type ReviewAsk,type Stage,type Sub,type Work} from './workManagementShared';
 import './workManagementTask.css';
 
 const today=()=>beijingDay(new Date());
@@ -49,6 +49,18 @@ export function ActionDialog({ask,work,saved,onCancel,onGo}:{ask:ReviewAsk;work:
  </DiscardChangesDialog>;
 }
 
+/** 提醒负责人：内容按逾期、今天到期写好，可以改；点了发送才发。 */
+export function RemindDialog({work,onCancel,onSend}:{work:Work;onCancel:()=>void;onSend:(note:string)=>Promise<void>}) {
+ const late=work.due?daysBetween(work.due,today()):-1,due=late>0?'逾期 '+late+' 天':late===0?'今天到期':work.due&&dayText(work.due)+'截止';
+ const [note,setNote]=useState(late>0?'已逾期 '+late+' 天，请更新进展或调整日期。':late===0?'今天到期，请更新进展。':'请更新任务节点。'),[sending,setSending]=useState(false);
+ return <DiscardChangesDialog intent="primary" title={'提醒'+work.owner+'更新进展'} description={<><strong>{work.title}</strong>{due&&<><br/>{due}</>}</>} cancelLabel="取消" confirmLabel="发送" disabled={sending} confirmDisabled={!note.trim()||work.ownerUnbound} onCancel={onCancel}
+  onDiscard={async()=>{setSending(true);await onSend(note.trim());setSending(false);}}>
+  <div className="wm-act"><strong>提醒内容</strong><div className="wm-act-box"><AutoText aria-label="提醒内容" aria-required="true" maxLength={200} value={note} onChange={setNote}/></div>
+   <small className={work.ownerUnbound?'is-warning':undefined}>{work.ownerUnbound?work.owner+'没有绑定企业微信，收不到提醒，请自己说一声。':'发到对方的企业微信，点开就是这件任务。'+(work.reminded?remindedText(work)+'。':'')}</small></div>
+ </DiscardChangesDialog>;
+}
+const remindedText=(work:Work)=>work.reminded?whenText(work.reminded.at)+(work.reminded.mine?' 已提醒':' '+work.reminded.by+'提醒过')+work.owner:'';
+
 /** 新建时的关键节点：回车接着写下一个，日期可以不选。 */
 function KeyNodes({subs,text,setText,onChange}:{subs:Sub[];text:string;setText:(text:string)=>void;onChange:(subs:Sub[])=>void}) {
  const [due,setDue]=useState('');
@@ -79,7 +91,7 @@ function Nodes({work,saved,text,setText,onSave}:{work:Work;saved:boolean;text:st
   if(patch.title===old.title&&patch.due===old.due||await store(replace(editing.index,patch),'节点已修改。'))setEditing(null);
  }
  if(!canLog&&!work.subs.length)return null;
- return <section className="wm-part"><h3>节点</h3>
+ return <section className="wm-part" data-part="nodes"><h3>节点</h3>
   {canLog&&<div className="wm-node-box" {...(saved?files.zone:{})}><div className="wm-node-new"><input aria-label="写一条节点" maxLength={2000} enterKeyHint="done" placeholder="写一句今天的进展，回车记下" value={text} onChange={event=>setText(event.target.value)}
     onKeyDown={event=>{if(entered(event)){event.preventDefault();void add();}}}/>
     {(text.trim()||files.ready.length>0)&&<button type="button" className="secondary-button" disabled={files.busy||saving} onClick={()=>void add()}>记下</button>}
@@ -99,11 +111,11 @@ function Nodes({work,saved,text,setText,onSave}:{work:Work;saved:boolean;text:st
  </section>;
 }
 
-type Props={item:Work; stored?:Work; people:WorkPerson[]; projects:Project[]; me?:string; remote:boolean; error:string; backLabel?:string; onBack?:()=>void; onClose:()=>void;
+type Props={/** 从提醒卡片进来，直接翻到写节点的地方。 */ atNodes?:boolean; /** 能不能提醒负责人；开关关着时没有。 */ onRemind?:(work:Work)=>void; item:Work; stored?:Work; people:WorkPerson[]; projects:Project[]; me?:string; remote:boolean; error:string; backLabel?:string; onBack?:()=>void; onClose:()=>void;
  onSave:(work:Work,isNew:boolean)=>Promise<boolean>; onNodes:(work:Work,subs:Sub[],message:string)=>Promise<boolean>; onDelete:(work:Work)=>Promise<boolean>;
  /** 换状态：要填写或确认的先弹窗，存好以后才调用 done。 */
  onStage:(work:Work,to:Stage,done:()=>void)=>void};
-export function TaskDialog({item,stored,people,projects,me,remote,error,backLabel,onBack,onClose,onSave,onNodes,onStage,onDelete}:Props) {
+export function TaskDialog({atNodes,onRemind,item,stored,people,projects,me,remote,error,backLabel,onBack,onClose,onSave,onNodes,onStage,onDelete}:Props) {
  // 打开那一刻定下是不是新建，存好后关闭的动画里不变样。
  const [isNew]=useState(!stored),base=isNew?item:stored??item;
  // 只记改过的几项，其余跟着服务端走。
@@ -111,6 +123,11 @@ export function TaskDialog({item,stored,people,projects,me,remote,error,backLabe
  const [node,setNode]=useState(''),[errors,setErrors]=useState<{title?:string;reason?:string}>({}),[saving,setSaving]=useState(false),[deleting,setDeleting]=useState(false);
  const allowClose=useRef(false),form=useRef<HTMLFormElement>(null);
  const leave=useUnsavedChanges(dirty||Boolean(node.trim()),false,'本次编辑尚未保存，关闭后将丢弃修改。','workbench-before-leave');
+ useEffect(()=>{
+  if(!atNodes)return;
+  const part=form.current?.querySelector('[data-part=nodes]');
+  part?.scrollIntoView({block:'center'});part?.querySelector('input')?.focus({preventScroll:true});
+ },[atNodes]);
  const change=(patch:Partial<Work>)=>{
   setErrors({});
   setDraft(old=>Object.fromEntries(Object.entries({...old,...patch}).filter(([key,value])=>JSON.stringify(value||'')!==JSON.stringify(base[key as keyof Work]||''))) as Partial<Work>);
@@ -122,7 +139,7 @@ export function TaskDialog({item,stored,people,projects,me,remote,error,backLabe
  // 高层改别人的任务：指派、通过、退回以外的改动要写原因。
  const asksReason=!isNew&&Boolean(base.needsReason)&&Object.keys(draft).some(key=>!['owner','ownerUserId','editReason'].includes(key));
  const project=projects.find(one=>one.id===work.projectId),now=today(),open=work.stage!=='已完成';
- const dates=work.start&&work.due?work.start===work.due?dayText(work.due):dayText(work.start)+' – '+dayText(work.due):work.due?dayText(work.due)+'截止':work.start?dayText(work.start)+'开始':'';
+ const dates=rangeText(work.start,work.due);
  /** 检查填写；通过时给出要保存的内容，没按回车的那条节点也算上。 */
  function ready():Work|null {
   const missing={title:work.title.trim()?undefined:'请填写任务名称。',reason:asksReason&&!work.editReason?.trim()?'请填写修改原因。':undefined};
@@ -180,13 +197,14 @@ export function TaskDialog({item,stored,people,projects,me,remote,error,backLabe
    :base.canWithdraw&&<button type="button" className="secondary-button" onClick={()=>go('处理中',close)}>撤回验收</button>
   :base.stage!=='已完成'&&(!remote||base.canLog&&base.canReview===false)&&mayMove(base,'待验收')&&<button type="button" className="primary-button" onClick={()=>go('待验收',close)}>{base.returned?'重新提交':'提交验收'}</button>;
  return <Drawer dock={false} title={isNew?'新建任务':'任务详情'} className="wm-modal" titleAction={removable&&<button type="button" className="icon-button" aria-label="删除任务" data-tooltip="删除任务" onClick={()=>setDeleting(true)}><Trash2 size={16} strokeWidth={1.75}/></button>} backLabel={backLabel} onBack={onBack} beforeClose={()=>allowClose.current||leave.request()} onClose={onClose}>{close=>{
-  const buttons=steps(close);
+  const buttons=steps(close),remind=!isNew&&!dirty&&base.canRemind&&onRemind;
   return <form ref={form} className="wm-task" onSubmit={event=>{event.preventDefault();void save(close);}}>
    <div className="wm-task-body">{order(close)}</div>
    {error&&<PageState error className="wm-form-error">{error}</PageState>}
-   {(buttons||asksReason)&&<footer className="wm-task-foot">
+   {(buttons||asksReason||remind)&&<footer className="wm-task-foot">
     {asksReason&&<label className="wm-follow"><span>修改原因<em>*</em></span><input aria-label="修改原因" aria-required="true" maxLength={200} placeholder="这不是你的任务，改内容要写原因" aria-invalid={Boolean(errors.reason)} value={work.editReason??''} onChange={event=>change({editReason:event.target.value})}/>
      {errors.reason&&<small className="wm-field-error" role="alert">{errors.reason}</small>}</label>}
+    {remind&&<>{base.reminded&&<small className="wm-reminded">{remindedText(base)}</small>}<button type="button" className="secondary-button" onClick={()=>remind(base)}>{base.reminded?'再提醒':'提醒'}</button></>}
     {buttons}</footer>}
    {leave.confirmation}
    {deleting&&<DiscardChangesDialog title="删除这项任务？" description={'「'+base.title+'」和它的节点、附件将被删除，删除后无法恢复。'} cancelLabel="取消" confirmLabel="删除" disabled={saving} onCancel={()=>setDeleting(false)}

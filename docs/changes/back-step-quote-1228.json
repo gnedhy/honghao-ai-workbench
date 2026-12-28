@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "手机左滑和浏览器后退先关打开的一层，再逐页返回；选中回复里的文字可以引用，或在支线对话里接着问；设置里去掉工作台总开关。",
+  "modules": [
+    "airesults",
+    "workmanagement"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/chat/ConversationManagement.tsx",
+    "src/chat/ConversationMap.tsx",
+    "src/chat/FileLibrary.tsx",
+    "src/chat/ImagePreview.tsx",
+    "src/chat/ReplyImage.tsx",
+    "src/chat/SelectionBar.tsx",
+    "src/chat/UserMessage.tsx",
+    "src/chat/onDemand.ts",
+    "src/chat/onDemandParts.ts",
+    "src/chat/quoted.ts",
+    "src/chat/selectionBar.css",
+    "src/chat/visualBoard.tsx",
+    "src/components/AIConfigSettings.tsx",
+    "src/components/AccessConfirmDialog.tsx",
+    "src/components/AvatarPicker.tsx",
+    "src/components/Drawer.tsx",
+    "src/components/FeatureSettings.css",
+    "src/components/FeatureSettings.tsx",
+    "src/components/FeedbackDialog.tsx",
+    "src/components/Interaction.tsx",
+    "src/components/ProfileDialog.tsx",
+    "src/components/SettingsDialog.tsx",
+    "src/components/WorkbenchMenus.tsx",
+    "src/components/backStep.ts",
+    "src/screens/ConversationScreen.tsx",
+    "src/styles.css",
+    "src/workbenches/airesultsReveal.tsx",
+    "src/workbenches/airesultsReviewItem.tsx",
+    "src/workbenches/airesultsReviewRecord.tsx",
+    "src/workbenches/airesultsSend.tsx",
+    "src/workbenches/airesultsStoryCover.tsx",
+    "src/workbenches/airesultsSubmit.tsx"
+  ],
+  "consumers": [
+    "src/screens/WorkbenchScreen.tsx",
+    "src/components/Sidebar.tsx"
+  ],
+  "permissions": "权限不变。支线对话沿用现有的“从这里新开会话”接口，仍由服务端核对会话归属。",
+  "data": "不改数据库和接口。引用写成 Markdown 引用放在问题前面，和问题存在同一条消息里。",
+  "lifecycle": "换页和打开弹窗时在浏览器历史里各占一格，关闭后收回；刷新后接着用原来的记录，换账号后不沿用。引用在发送成功后清掉，没发成功保留。",
+  "exits": "退到第一页后再后退才离开系统；有没保存的内容先走原有确认。从通知卡片打开的页面就是第一页。",
+  "compatibility": "工作台模块本身的启用状态和权限判断不变，只去掉设置页上的总开关；各工作台的开关照旧。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_back_step_ui.py::test_browser_back_step",
+      "tests/test_work_management_ui.py::test_browser_work_management",
+      "tests/test_airesults_ui.py::test_browser_airesults_submission",
+      "tests/test_ai_project_ui_browser.py::test_browser_ai_project_ui_actual_consumers"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

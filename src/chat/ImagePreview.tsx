@@ -4,6 +4,7 @@ import {ImageStrip} from '../components/ImageStrip';
 import {useExitTransition} from '../components/Interaction';
 import {flyIn,flyOut} from './imageFlight';
 import {createLens} from './imageLens';
+import { openModal } from "../components/backStep";
 
 export type PreviewImage={src:string;alt:string};
 type Size={w:number;h:number};
@@ -41,7 +42,7 @@ export default function ImagePreview({src:first,alt:firstAlt,images=[],onMove,on
   const show=(next:number)=>{if(next===at||closing||!group[next])return;lens.drop();setFresh(false);setAt(next);onMove?.(group[next].src);};
   useLayoutEffect(()=>{
     const element=dialog.current!,area=stage.current!,drop=lens.attach(element);
-    element.showModal();area.focus({preventScroll:true});
+    openModal(element);area.focus({preventScroll:true});
     const measure=()=>setBox({w:area.clientWidth,h:area.clientHeight}),watch=new ResizeObserver(measure);measure();watch.observe(area);
     const wheel=(event:WheelEvent)=>{
       event.preventDefault();
