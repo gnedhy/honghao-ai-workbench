@@ -153,7 +153,11 @@ def _dumps(value):
 
 
 class McpReadError(ValueError):
-    """Only fixed messages safe to return to the caller."""
+    """Only fixed messages safe to return to the caller; optional safe .code for retry policy."""
+
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        self.code = code
 
 
 class Incomplete(Exception):
@@ -226,29 +230,99 @@ def _coverage(page):
 
 def _http_error(status):
     if status == 401:
-        return McpReadError('上游服务的身份认证未通过（HTTP 401），本次读取未完成。')
+        return McpReadError('上游服务的身份认证未通过（HTTP 401），本次读取未完成。', code='HTTP_401')
     if status == 403:
-        return McpReadError('上游服务拒绝了此项查询的访问权限（HTTP 403）。')
+        return McpReadError('上游服务拒绝了此项查询的访问权限（HTTP 403）。', code='HTTP_403')
     if isinstance(status, int) and 500 <= status <= 599:
-        return McpReadError(f'上游服务暂不可用（HTTP {status}），本次读取未完成。')
+        return McpReadError(f'上游服务暂不可用（HTTP {status}），本次读取未完成。', code=f'HTTP_{status}')
     return None
 
 
-def _failure(payload):
-    if isinstance(payload, dict):
-        for key in ('status_code', 'status', 'code'):
-            status = str(payload.get(key))
+# 仅放行 8085/8086 明确面向调用方返回的可纠正业务参数/口径/资源定位错误码（C.fail 产生）。
+# 内部/运维/权限类错误码（QUERY_FAILED、DB_CONTRACT_MISMATCH、POLICY_NOT_LOADED、
+# REGISTRY_UNAVAILABLE、SDK_ERROR、FORBIDDEN、NO_GRANT、ENTRYPOINT_DENIED、TABLE_NOT_ALLOWED 等）
+# 即使符合大写下划线命名也绝不透传。
+_BUSINESS_ERR_CODES = frozenset({
+    'AMBIGUOUS_DEPARTMENT', 'AMBIGUOUS_PRODUCT', 'BAD_REQUEST',
+    'COMPARE_GRANULARITY_REQUIRED', 'COMPARE_MODE_INVALID',
+    'CUSTOMER_AMBIGUOUS', 'CUSTOMER_NOT_FOUND', 'DEPARTMENT_NOT_FOUND',
+    'FILTER_NOT_ALLOWED', 'GRANULARITY_INVALID', 'INVALID_PARAMETER',
+    'METRIC_COMPARE_NOT_SUPPORTED', 'METRIC_GROUP_BY_NOT_SUPPORTED',
+    'METRIC_NOT_AVAILABLE', 'METRIC_NOT_ENABLED', 'METRIC_PERIOD_NOT_SUPPORTED',
+    'METRIC_SCOPE_NOT_SUPPORTED', 'MACHINE_POSTINGS_ONLY', 'OPTION_NOT_ALLOWED',
+    'PERIOD_NOT_ALIGNED', 'PERIOD_NOT_DAY', 'PERIOD_NOT_MONTH', 'PERIOD_NOT_MTD',
+    'PERIOD_NOT_QTD', 'PERIOD_NOT_QUARTER', 'PERIOD_NOT_YEAR', 'PERIOD_NOT_YTD',
+    'PERIOD_REVERSED', 'PRODUCT_NOT_FOUND', 'PRODUCT_NOT_RESOLVED',
+    'SCENE_INVALID', 'SCENE_NOT_FOUND', 'TABLE_NOT_FOUND', 'TOPIC_UNAVAILABLE',
+    'VIEW_NOT_FOUND',
+})
+_DENIED_ERR_CODES = frozenset({
+    'FORBIDDEN', 'NO_GRANT', 'ENTRYPOINT_DENIED', 'UNAUTHORIZED',
+    'PERMISSION_DENIED', 'TABLE_NOT_ALLOWED',
+})
+_PERMISSION_MARKERS = ('forbidden', 'unauthorized', 'permission denied', 'access denied',
+                       '无权限', '权限不足', '未授权', '无权', '拒绝访问')
+_UNSAFE_ERR_MARKERS = ('traceback', 'psycopg', 'sqlstate', 'file "/', 'select ', 'insert ', 'update ', 'delete from', 'pg_')
+
+
+def _permission_failure(layers):
+    # 权限与 401/403 判断必须先于内层 error 解包：外层权限拒绝绝不能被内层参数错误覆盖。
+    for layer in layers:
+        for key in ('status_code', 'status'):
+            status = str(layer.get(key))
             if status in ('401', '403'):
                 return _http_error(int(status))
-    detail = str(payload).lower()
-    if any(x in detail for x in ('forbidden', 'unauthorized', 'permission denied', 'access denied',
-                                  '无权限', '权限不足', '未授权', '无权', '拒绝访问')):
-        return McpReadError('上游服务拒绝了此项查询的访问权限。')
-    return McpReadError('上游服务查询失败，本次没有可用统计结果。')
+        code_val = layer.get('code')
+        if str(code_val) in _DENIED_ERR_CODES or str(code_val) in ('401', '403'):
+            return McpReadError('上游服务拒绝了此项查询的访问权限。', code='PERMISSION_DENIED')
+    return None
+
+
+def _failure(payload, *, outer=None):
+    if isinstance(payload, str):
+        text = payload.strip()
+        if text.startswith('{') and len(text) <= 20000:
+            try:
+                decoded = json.loads(text)
+            except Exception:
+                decoded = None
+            if isinstance(decoded, dict):
+                payload = decoded
+    if not isinstance(payload, dict):
+        return McpReadError('上游服务查询失败，本次没有可用统计结果。', code='UPSTREAM_QUERY_FAILED')
+    layers = [outer, payload] if outer is not None else [payload]
+    nested = payload.get('error')
+    if isinstance(nested, str) and len(nested) <= 20000 and nested.lstrip().startswith('{'):
+        try:
+            nested = json.loads(nested)
+        except ValueError:
+            pass
+    if isinstance(nested, dict):
+        layers.append(nested)
+    denied = _permission_failure(layers)
+    if denied:
+        return denied
+    detail = str(layers).lower()
+    if any(x in detail for x in _PERMISSION_MARKERS):
+        return McpReadError('上游服务拒绝了此项查询的访问权限。', code='PERMISSION_DENIED')
+    # 透传错误码与处置提示（如 include_subdepartments 必填、期间需完整月等），使模型能按提示一次改正，
+    # 不再把可纠正的参数错误吞成通用失败引发盲目重试。仅限显式白名单业务码且无内部痕迹的单行文本。
+    err_obj = nested if isinstance(nested, dict) else payload
+    code = err_obj.get('code')
+    message = err_obj.get('message')
+    if (isinstance(code, str) and code in _BUSINESS_ERR_CODES
+            and isinstance(message, str)):
+        clean = message.strip()
+        low = clean.lower()
+        if (0 < len(clean) <= 500 and chr(10) not in clean and chr(13) not in clean
+                and not any(m in low for m in _UNSAFE_ERR_MARKERS)):
+            return McpReadError(f'{code}：{clean}', code=code)
+    return McpReadError('上游服务查询失败，本次没有可用统计结果。', code='UPSTREAM_QUERY_FAILED')
 
 
 def _decode(reply, *, exact_numbers=False):
     parse_number = Decimal if exact_numbers else float
+    outer = None
     body = reply.structured_content
     if body is None:
         body = ''.join(x.text for x in reply.content if x.type == 'text')
@@ -258,9 +332,12 @@ def _decode(reply, *, exact_numbers=False):
         body = json.loads(body, parse_float=parse_number)
     if isinstance(body, dict):
         if body.get('error') or body.get('success') is False:
-            raise _failure(body.get('error') or body)
+            raise _failure(body, outer=outer)
         if 'result' in body:
             outer, body = body, body['result']
+            denied = _permission_failure([outer])
+            if denied:
+                raise denied
             if isinstance(body, str):
                 body = json.loads(body, parse_float=parse_number)
             if isinstance(body, dict):
@@ -271,7 +348,7 @@ def _decode(reply, *, exact_numbers=False):
     if body is None:
         raise McpReadError('上游未返回有效的业务查询结果。')
     if isinstance(body, dict) and (body.get('error') or body.get('success') is False):
-        raise _failure(body.get('error') or body)
+        raise _failure(body, outer=outer)
     return body
 
 
@@ -569,7 +646,7 @@ def _safe_error(error):
     if found:
         return found
     if isinstance(error, (TimeoutError, httpx2.TimeoutException)):
-        return McpReadError('上游服务查询超时，本次读取未完成。')
+        return McpReadError('上游服务查询超时，本次读取未完成。', code='UPSTREAM_TIMEOUT')
     return None
 
 
@@ -792,7 +869,7 @@ async def performance(queries):
                     raise McpReadError('上游响应异常，本次读取未完成。')
             found += rows
     except Exception as exc:
-        raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。')) from None
+        raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。', code='UPSTREAM_UNAVAILABLE')) from None
     return found
 
 
@@ -857,7 +934,7 @@ async def read(query, directory=None, introduce=False):
                     else:
                         raise McpReadError('这项数据没有人员栏，不能按部门筛选。')
     except Exception as exc:
-        raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。')) from None
+        raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。', code='UPSTREAM_UNAVAILABLE')) from None
     version = hashlib.sha256(_dumps(data).encode()).hexdigest()  # 按取到的全部记录算，不受展示条数影响
     found, covered = data, coverage
     try:

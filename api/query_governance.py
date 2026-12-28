@@ -33,6 +33,13 @@ COMPARE_GUARD_RULE = (
     '并用一句话写明不可比原因（如销退关联水位未达最新或存在待核扣减）。'
 )
 
+RETRY_AND_REUSE_RULE = (
+    '工具返回“禁止无意义重复查询”或“达到上限”时，严禁再用完全相同的参数重复调用同一资源，'
+    '必须先按错误码提示修正起止日期、粒度或筛选范围后再查，或基于已有依据作答。'
+    '工具结果带 result_reused=true 表示本次参数与同一会话前序查询完全一致、直接复用了已有数据版本快照（不是未查询）；'
+    '引用该数据照常写来源与口径，无需为同一问题反复重查；但只要用户改变期间、部门、人员、客户或指标范围，必须重新发起查询，不得拿旧参数结果顶替。'
+)
+
 VISUAL_COMPARE_RULE = (
     'change 与涨跌 tone 只在服务端明确给出可比增长率（compare_allowed 未为 false 且 comparison 返回非空 growth_rate_percent）时填写；'
     '收到 comparison_guard 或 compare_allowed=false 或 period_equivalent=false 时，严禁写 change、涨跌 tone 或差额 KPI 卡片，'

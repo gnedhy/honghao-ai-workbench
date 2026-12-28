@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "kind": "business",
-  "summary": "强化业务问数治理（W31-W35）：系统指引要求未来期间业务问题必须先实查、禁止零查询断言无数据；上游比较许可透传到工作台外层比较守卫，服务端在回答入库前清理违规跨期增长率、差额、Markdown 表格违规单元格与趋势卡片红绿涨跌标记；自定义不等长基期必须经用户明确指定或确认全月，compare=custom 在本地直接拦截。",
+  "summary": "强化业务问数治理（W31-W35）：系统指引要求未来期间业务问题必须先实查、禁止零查询断言无数据；上游比较许可透传到工作台外层比较守卫，服务端在回答入库前清理违规跨期增长率、差额、Markdown 表格违规单元格与趋势卡片红绿涨跌标记；自定义不等长基期必须经用户明确指定或确认全月，compare=custom 在本地直接拦截。 补充 W36 上游 7 类业务错误码白名单透传（权限拒绝优先、内部码与 SQL/堆栈脱敏）、W37 同会话同参确定性失败禁止无意义重试与瞬时失败 3 次熔断（权限拒绝不污染缓存）、W38 同会话同参且权限指纹一致时复用数据版本快照并标记 result_reused，范围变化自动重查。",
   "modules": [
     "chat"
   ],
@@ -22,7 +22,7 @@
     "api/codex_runtime.py"
   ],
   "permissions": "沿用现有业务只读授权与部门访问边界；比较守卫只收紧展示，不扩大任何数据来源权限。",
-  "data": "不新增数据库表或迁移；只在 task_runs.native_sources 记录已触发守卫审计摘要，业务查询证据仍写 ai_business_queries 与 ai_run_events。",
+  "data": "不新增数据库表或迁移；在 task_runs.native_sources 记录守卫审计摘要与 business_query_failures 失败指纹（含重试次数与 retryable 标记），业务查询证据仍写 ai_business_queries 与 ai_run_events。",
   "lifecycle": "用户提问进入运行时拼接系统指引；工具查询阶段执行 W35 基期参数校验并在返回外层附带比较守卫；回答完成入库前统一执行兜底清洗并同步推送前端。",
   "exits": "无新增外部入口；SalesBoard 仍走原 /answers/{message_id}/board 接口，仅按 assessment_permission.compare_allowed 隐藏前期涨跌与差额。",
   "compatibility": "上游未返回 assessment_permission 或未触发比较限制时返回原文与原看板行为，字节不变；工具签名与既有 monkeypatch 兼容。",
@@ -41,7 +41,15 @@
       "tests/test_reply_panels.py::test_browser_sales_board_compare_guard",
       "tests/test_mcp_business.py::test_employee_resource_discovery_and_upstream_cursor",
       "tests/test_business_tools.py::test_definitions_offer_only_available_sources",
-      "tests/test_reply_visuals.py::test_prompt_examples_are_written_the_way_the_page_draws_them"
+      "tests/test_reply_visuals.py::test_prompt_examples_are_written_the_way_the_page_draws_them",
+      "tests/test_query_governance_w36_w38.py::test_w36_seven_business_codes_pass_through_with_code_attribute",
+      "tests/test_query_governance_w36_w38.py::test_w36_execute_passes_business_code_to_model_without_swallowing",
+      "tests/test_query_governance_w36_w38.py::test_w37_deterministic_failure_blocks_identical_retry_across_runs",
+      "tests/test_query_governance_w36_w38.py::test_w37_transient_failure_allows_bounded_retry_then_circuit_breaker",
+      "tests/test_query_governance_w36_w38.py::test_w37_permission_failures_never_poison_retry_after_grant_restored",
+      "tests/test_query_governance_w36_w38.py::test_w38_identical_query_reuses_snapshot_and_scope_change_requeries",
+      "tests/test_mcp_business.py::test_structured_business_errors_pass_through_actionable_code_and_message",
+      "tests/test_mcp_business.py::test_outer_permission_denial_wins_over_inner_business_error"
     ],
     "node": [
       {
