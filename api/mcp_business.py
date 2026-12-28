@@ -234,7 +234,26 @@ def _http_error(status):
     return None
 
 
+_BUSINESS_ERR_CODE = re.compile(r'^[A-Z][A-Z0-9_]{1,63}$')
+_UNSAFE_ERR_MARKERS = ('traceback', 'psycopg', 'sqlstate', 'file "/', 'select ', 'insert ', 'update ', 'delete from', 'pg_')
+
+
 def _failure(payload):
+    if isinstance(payload, str):
+        text = payload.strip()
+        if text.startswith('{') and len(text) <= 20000:
+            try:
+                decoded = json.loads(text)
+            except Exception:
+                decoded = None
+            if isinstance(decoded, dict):
+                payload = decoded
+    if isinstance(payload, dict) and isinstance(payload.get('error'), dict):
+        inner = dict(payload['error'])
+        for extra in ('status_code', 'status'):
+            if extra not in inner and extra in payload:
+                inner[extra] = payload[extra]
+        payload = inner
     if isinstance(payload, dict):
         for key in ('status_code', 'status', 'code'):
             status = str(payload.get(key))
@@ -244,6 +263,19 @@ def _failure(payload):
     if any(x in detail for x in ('forbidden', 'unauthorized', 'permission denied', 'access denied',
                                   '无权限', '权限不足', '未授权', '无权', '拒绝访问')):
         return McpReadError('上游服务拒绝了此项查询的访问权限。')
+    # 上游 MCP 工具的业务参数/边界错误统一为 C.fail 封装的 {code: UPPER_SNAKE, message: 中文说明}：
+    # 透传错误码与处置提示（如 include_subdepartments 必填、期间需完整月等），使模型能按提示一次改正，
+    # 不再把可纠正的参数错误吞成通用失败引发盲目重试。仅限规范错误码且无内部实现/SQL/堆栈痕迹的单行文本。
+    if isinstance(payload, dict):
+        code = payload.get('code')
+        message = payload.get('message')
+        if (isinstance(code, str) and _BUSINESS_ERR_CODE.fullmatch(code)
+                and isinstance(message, str)):
+            clean = message.strip()
+            low = clean.lower()
+            if (0 < len(clean) <= 500 and '\n' not in clean and '\r' not in clean
+                    and not any(m in low for m in _UNSAFE_ERR_MARKERS)):
+                return McpReadError(f'{code}：{clean}')
     return McpReadError('上游服务查询失败，本次没有可用统计结果。')
 
 

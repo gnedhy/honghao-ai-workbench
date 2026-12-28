@@ -428,3 +428,45 @@ def test_dashboard_checks_performance_allowlist_before_connecting(monkeypatch):
     assert not calls
     assert asyncio.run(mcp.performance([{}])) == [page([])]
     assert calls == [('query_performance', {})]
+def test_structured_business_errors_pass_through_actionable_code_and_message():
+    cases = [
+        ('INVALID_PARAMETER', '指定部门时必须显式传 include_subdepartments=yes（含下级）或 no（仅本级）'),
+        ('PERIOD_NOT_ALIGNED', '同比/环比比较需使用完整自然月或季度期间，请对齐 compare_granularity'),
+        ('METRIC_PERIOD_NOT_SUPPORTED', 'person_performance 要求完整自然年，月度排名请用 crm_query_performance'),
+    ]
+    for code, msg in cases:
+        body = json.dumps({'data': [], 'error': {'code': code, 'message': msg}}, ensure_ascii=False)
+        reply = SimpleNamespace(structured_content=None, content=[SimpleNamespace(type='text', text=body)], is_error=False)
+        with pytest.raises(mcp.McpReadError) as exc:
+            mcp._decode(reply)
+        assert code in str(exc.value) and msg in str(exc.value)
+    # is_error=True 且 content 为 JSON 字符串时同样透传
+    reply_err = SimpleNamespace(structured_content=None, content=[SimpleNamespace(type='text', text=json.dumps({'code': 'INVALID_PARAMETER', 'message': '非法日期 2026-02-30'}, ensure_ascii=False))], is_error=True)
+    with pytest.raises(mcp.McpReadError, match='INVALID_PARAMETER'):
+        mcp._decode(reply_err)
+    # is_error=True 且带外层 error 信封 / 纯文本非 JSON 时也正确处理
+    reply_nested = SimpleNamespace(structured_content=None, content=[SimpleNamespace(type='text', text=json.dumps({'error': {'code': 'INVALID_PARAMETER', 'message': '缺少必填参数 date_from'}}, ensure_ascii=False))], is_error=True)
+    with pytest.raises(mcp.McpReadError, match='缺少必填参数 date_from'):
+        mcp._decode(reply_nested)
+    reply_plain = SimpleNamespace(structured_content=None, content=[SimpleNamespace(type='text', text='connection reset by peer 10.0.0.1')], is_error=True)
+    with pytest.raises(mcp.McpReadError, match='上游服务查询失败'):
+        mcp._decode(reply_plain)
+
+
+def test_unstructured_or_internal_error_details_remain_generic():
+    unsafe_payloads = [
+        {'code': '42P01', 'message': 'relation private_table_xyz does not exist'},   # SQLSTATE 非大写码，不透传表名
+        {'code': 'INVALID_PARAMETER', 'message': 'Traceback (most recent call last): ...'},  # 含堆栈标记
+        {'code': 'INVALID_PARAMETER', 'message': 'SELECT secret_col FROM private_table'},    # 含 SQL 片段
+        {'code': 'INVALID_PARAMETER', 'message': '第一行\n第二行含内部路径 /etc/private'},  # 多行文本
+        {'code': 'INVALID_PARAMETER', 'message': 'x' * 501},                                 # 超长
+        {'error': 'private internal stack dump'},                                             # 非 code+message 结构
+        {'code': 'FORBIDDEN_SCOPE', 'message': '无权限查看 secret_field_xyz'},                # 权限类走统一脱敏提示
+    ]
+    for p in unsafe_payloads:
+        err = mcp._failure(p)
+        s = str(err)
+        assert s in ('上游服务查询失败，本次没有可用统计结果。', '上游服务拒绝了此项查询的访问权限。')
+        if isinstance(p.get('message'), str):
+            for token in ('private_table_xyz', 'secret_col', 'etc/private', 'secret_field_xyz'):
+                assert token not in s
