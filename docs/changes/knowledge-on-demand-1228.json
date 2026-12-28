@@ -8,6 +8,7 @@
   ],
   "files": [
     "src/App.tsx",
+    "src/chat/quoted.ts",
     "src/screens/ConversationScreen.tsx"
   ],
   "consumers": [
