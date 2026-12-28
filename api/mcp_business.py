@@ -103,7 +103,7 @@ WHO = ('name', 'department', 'job_title')
 BY_DEPARTMENT = {'crm': ('ask_scene', 'query_view'),
                  'mes': ('get_production_summary', 'get_qms_adjustment', 'get_warehouse_efficiency', 'query_view')}
 # 这些视图一行对应一个人的数据；里面的部门栏是当时的归属，按它筛选时改用通讯录的当前名单
-PEOPLE_VIEWS = {'v_person_performance': 'user_department', 'v_bigcustomer_visit': 'visitor_department',
+PEOPLE_VIEWS = {'v_bigcustomer_visit': 'visitor_department',
                 'v_bigcustomer_list': 'owner_department'}
 AMOUNTS = {'v_person_performance': 'performance_amount'}
 def _derive_reads(native):
@@ -124,7 +124,7 @@ TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 GUIDE = ('crm 是 CRM 客户与销售资料，mes 是 MES 生产记录。本轮第一次查 crm 或 mes 之前，先用该来源的 tools 读一次（arguments 留空）：'
          '返回的 service_instructions 是该服务自带的最新使用说明，data 是当前可用的资源和参数；选哪个资源、视图、场景和口径都以它们为准。'
          '说明里的工具名带来源前缀，如 crm_query_view 在这里填 scope=crm、resource=query_view；data 里没有列出的工具不可用。分页由程序自动取完。'
-         '参数里有 department、job_title 的资源，可按企业微信通讯录的当前名单筛选人员：department 含子部门，job_title 可用顿号写几个，部门经理、负责人填“部门负责人”。')
+         '只有明确支持企微通讯录筛选的资源才按当前名单筛选人员：department 含子部门，job_title 可用顿号写几个，部门经理、负责人填“部门负责人”。')
 GUIDES = {
     'crm': 'crm/people 查企业微信通讯录里的同事，arguments 填 name、department、job_title 中的一项或几项。'
            'crm/sample_counts 按单号去重统计一个客户期间内的来样单和寄样单，arguments 填 customer、date_from、date_to（北京日期）。',
@@ -321,7 +321,14 @@ class Reader:
         if 'offset' not in fields:
             return await self._split_dates(name, args, page)
         rows, pages, last, stopped = list(page['data']), 1, page, None
+        # 年度榜保留原始行，不预取已超出展示预算的后续页。
+        raw_rank = name == 'query_view' and str(args.get('view_name', '')).strip() == 'v_person_performance'
+        shown_bytes = 0
         while last.get('has_more') and type(last.get('next_offset')) is int:
+            if raw_rank:
+                shown_bytes += sum(len(_dumps(row).encode()) + 2 for row in last['data'])
+                if shown_bytes >= SHOW_BYTES:
+                    break
             stopped = self._full(len(rows))
             if stopped:
                 break
@@ -566,9 +573,18 @@ def _safe_error(error):
     return None
 
 
+def _crm_performance_view(query):
+    return (query.scope == 'crm' and query.resource == 'query_view'
+            and str(query.arguments.get('view_name', '')).strip() == 'v_person_performance')
+
+
 def _wanted(query, directory):
     """取出按部门筛选的要求。返回 (交给上游的参数, 部门, 是否由视图的部门栏改来)。"""
     args = dict(query.arguments)
+    if _crm_performance_view(query):
+        if 'department' in args or 'job_title' in args:
+            raise McpReadError('个人业绩视图不支持企微名单筛选。请用 query_performance 查询部门业绩并明确是否含下级。')
+        return args, None, False
     if query.resource not in BY_DEPARTMENT[query.scope]:
         return args, None, False
     asked = {k: args.pop(k) for k in ('department', 'job_title') if k in args}
@@ -702,7 +718,7 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
     if (query.resource in (*CATALOGS, *DERIVED, *AS_IS) or not isinstance(rows, list) or not rows
             or not all(isinstance(row, dict) for row in rows)):
         return data, coverage, {}
-    if coverage['status'] == 'complete':
+    if coverage['status'] == 'complete' and not _crm_performance_view(query):
         if len(rows) < business_summary.COUNT_FROM:
             return data, coverage, {}
         shown = business_summary.spread(rows)
@@ -804,8 +820,8 @@ async def read(query, directory=None, introduce=False):
             if query.resource == 'tools':
                 data = [{'name': name, 'description': t.description, 'parameters': t.input_schema} for name, t in tools.items()]
                 if directory is not None:
-                    field = {'department': {'type': 'string', 'description': '部门名称，按企业微信通讯录当前名单筛选人员，含子部门'},
-                             'job_title': {'type': 'string', 'description': '职位，按通讯录筛选人员；部门经理、负责人填“部门负责人”'}}
+                    field = {'department': {'type': 'string', 'description': '部门名称，按企业微信通讯录当前名单筛选人员，含子部门。v_person_performance 不支持此筛选'},
+                             'job_title': {'type': 'string', 'description': '职位，按通讯录筛选人员；部门经理、负责人填“部门负责人”。v_person_performance 不支持此筛选'}}
                     data = [{**t, 'parameters': {**t['parameters'], 'properties': {**t['parameters'].get('properties', {}), **field}}}
                             if t['name'] in BY_DEPARTMENT[query.scope] else t for t in data]
                 if directory is not None and query.scope == 'crm':
