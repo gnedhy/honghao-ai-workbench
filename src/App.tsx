@@ -188,7 +188,8 @@ function AppShell({ initialHealth, currentUser, onLogout, onUserChanged, onPassw
   const [workContent,setWorkContent]=useState<HTMLDivElement|null>(null);
   const [taskDetailsContainer, setTaskDetailsContainer] = useState<HTMLDivElement | null>(null);
   const [projectDialog, setProjectDialog] = useState<string | {associateWith:string} | null | undefined>(undefined);
-  const [serviceConnection, setServiceConnection] = useState<ServiceConnection>(initialHealth ? { state: "online", health: initialHealth } : { state: "checking" });
+  const [bootHealth] = useState(initialHealth); // 只认打开主界面那一刻的结果，之后变化不打断自己的检查
+  const [serviceConnection, setServiceConnection] = useState<ServiceConnection>(bootHealth ? { state: "online", health: bootHealth } : { state: "checking" });
   const permissions = JSON.stringify([currentUser.is_system_admin, currentUser.ai_enabled, currentUser.scope_levels,currentUser.disabled_workbenches]);
   const questionScope = JSON.stringify([currentUser.id, permissions, enabledModules.chat, enabledModules.tasks]);
   const [history, setHistory] = useState(() => ({scope: questionScope, questions: new Map<string, {label: string; draft: string}>()}));
@@ -281,7 +282,7 @@ function AppShell({ initialHealth, currentUser, onLogout, onUserChanged, onPassw
   }, [enabledModules, moduleRegistryState, section]);
 
   useEffect(() => {
-    if (initialHealth) return; // 打开页面时已经查过，不再查第二遍
+    if (bootHealth) return; // 打开页面时已经查过，不再查第二遍
     const controller = new AbortController();
     const retryDelays = [0, 300, 900, 1800];
     let retryTimer: number | null = null;
@@ -305,7 +306,7 @@ function AppShell({ initialHealth, currentUser, onLogout, onUserChanged, onPassw
       controller.abort();
       if (retryTimer !== null) window.clearTimeout(retryTimer);
     };
-  }, [initialHealth]);
+  }, [bootHealth]);
 
   useEffect(() => {
     if (serviceConnection.state !== "online") {

@@ -54,8 +54,8 @@ function Root() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchCurrentUser(controller.signal).then(setUser).catch(() => setUser(null));
-    void fetchServiceHealth(controller.signal).then(setHealth).catch(() => setHealth(null));
+    void fetchCurrentUser(controller.signal).then(setUser).catch(() => { if (!controller.signal.aborted) setUser(null); });
+    void fetchServiceHealth(controller.signal).then(setHealth).catch(() => { if (!controller.signal.aborted) setHealth(null); });
     return () => controller.abort();
   }, []);
 
