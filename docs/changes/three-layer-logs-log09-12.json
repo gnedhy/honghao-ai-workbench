@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "三层日志与工作台可观测性（LOG09-LOG12）：L2 通过 ContextVar 在 MCP Reader 调用链透传 trace_id（复用 ai_request_usage.id）、run_id 与 wb_call_seq，并在配置 HONGHAO_MCP_TRACE_JSONL 时以 O_APPEND 原子写 0640 JSONL（含耗时、错误码、行数与期间/指标白名单业务摘要，不含客户名等敏感自由文本）；LOG12 在 _finish 提取追问、纠错、重生成与点赞/点踩反馈信号写入 task_runs.native_sources.usage_signals（零 DDL，不落地消息正文）。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/business_tools.py",
+    "api/codex_runtime.py",
+    "api/mcp_business.py",
+    "api/usage_signals.py"
+  ],
+  "consumers": [
+    "api/business_tools.py",
+    "api/codex_runtime.py"
+  ],
+  "permissions": "日志字段严格白名单脱敏；不扩大任何业务或 MCP 工具权限，不改变 business_sources 权限复核逻辑。",
+  "data": "不新增表或列；使用信号与审计信息写入既有 task_runs.native_sources.usage_signals，L2 trace 写运维指定 JSONL 路径。",
+  "lifecycle": "business_tools.execute 在调用上游前以 mcp_trace_context 设置上下文；Reader.call 仅在有 trace 时向 MCP session.call_tool 传 meta 并记录 L2；任务结束 _finish 汇总 LOG12 信号入库。",
+  "exits": "无新增 HTTP 接口；仅出站 MCP 请求在 trace 激活时增加 _meta 键。",
+  "compatibility": "无 trace 上下文时 session.call_tool 保持 2 参调用，不读/不写 L2 文件（未设环境变量时零 I/O）；mcp.read 3 位置参数签名保持不变；日志写失败全部吞掉不影响业务结果。",
+  "recovery": "去掉 HONGHAO_MCP_TRACE_JSONL 环境变量并切回旧代码目录即可完全关闭 L2 与 LOG12 写入，无数据库迁移回滚。",
+  "verification": {
+    "api": [
+      "tests/test_log09_12_trace.py::test_l2_trace_context_passes_meta_and_writes_jsonl",
+      "tests/test_log09_12_trace.py::test_l2_without_trace_calls_session_two_pos_args_and_legacy_wire",
+      "tests/test_log09_12_trace.py::test_l2_error_code_and_unwritable_path_never_block_business",
+      "tests/test_log09_12_trace.py::test_log12_usage_signals_and_finish_persistence",
+      "tests/test_log09_12_trace.py::test_business_tools_execute_emits_l2_under_usage_trace_id"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

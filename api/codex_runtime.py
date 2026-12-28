@@ -39,7 +39,7 @@ from api.file_delivery import requested_files, fulfilled
 from api.ai_control import AIControlStore, MODEL_OUTPUT_WINDOW
 from api.authorization import AuthorizationStore
 from api.modules import effective_module_mode
-from api import past_chats, run_notes, query_governance
+from api import past_chats, run_notes, query_governance, usage_signals
 from api.reply_visuals import CHAT_ASK_INSTRUCTIONS, VISUAL_INSTRUCTIONS, WORK_ASK_INSTRUCTIONS, WORK_VISUAL_INSTRUCTIONS
 
 VERSION = '0.179.0'
@@ -305,7 +305,17 @@ def _finish(db, run, status, reason=None):
         cleaned, guard_report = query_governance.apply_finish_guard(cleaned, business_queried=bq, guard=cg, future_question=fq)
         if any(guard_report.values()):
             sources = {**(row.get('native_sources') or {}), 'query_guard': guard_report}
+            row['native_sources'] = sources
             db.execute('UPDATE task_runs SET native_sources=%s WHERE id=%s', (Jsonb(sources), run))
+    # LOG12：记录追问/纠错/重生成/反馈使用信号到 native_sources.usage_signals（不落地消息正文）。
+    try:
+        us = usage_signals.compute_usage_signals(db, row)
+        sources = {**(row.get('native_sources') or {}), 'usage_signals': us}
+        row['native_sources'] = sources
+        db.execute('UPDATE task_runs SET native_sources=%s WHERE id=%s', (Jsonb(sources), run))
+    except Exception:
+        # 使用信号分析失败不影响回答入库与收尾。
+        pass
     if cleaned != row['output']:
         row['output'] = cleaned
         db.execute('UPDATE task_runs SET output=%s WHERE id=%s', (cleaned, run))

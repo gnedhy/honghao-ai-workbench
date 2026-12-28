@@ -1,5 +1,6 @@
 """Read the employee-facing CRM/MES resources and verify coverage before aggregation."""
 import asyncio
+import contextvars
 import hashlib
 import json
 import logging
@@ -7,6 +8,7 @@ import os
 import re
 import time
 from collections import defaultdict
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Literal
@@ -359,6 +361,151 @@ def _tool_parameters(resource):
     return {'type': 'object', 'properties': props, 'required': list(props), 'additionalProperties': False}
 
 
+_MCP_TRACE_CTX = contextvars.ContextVar('honghao_mcp_trace_ctx', default=None)
+_SAFE_TRACE_CHARS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-')
+
+
+def _trace_token(value):
+    return isinstance(value, str) and 1 <= len(value) <= 64 and value.isascii() and all(ch in _SAFE_TRACE_CHARS for ch in value)
+
+
+@contextmanager
+def mcp_trace_context(trace_id=None, run_id=None):
+    """LOG09：为当前上下文设置 L2/L3 关联标识（trace_id 复用 ai_request_usage.id），无有效标识时零副作用。"""
+    tid = trace_id if _trace_token(trace_id) else None
+    rid = run_id if _trace_token(run_id) else None
+    if tid is None and rid is None:
+        yield
+        return
+    tok = _MCP_TRACE_CTX.set({'trace_id': tid, 'run_id': rid})
+    try:
+        yield
+    finally:
+        _MCP_TRACE_CTX.reset(tok)
+
+
+def _trace_meta_for_call(seq):
+    ctx = _MCP_TRACE_CTX.get() or {}
+    meta = {}
+    if ctx.get('trace_id'):
+        meta['trace_id'] = ctx['trace_id']
+    if ctx.get('run_id'):
+        meta['run_id'] = ctx['run_id']
+    if not meta:
+        return None
+    meta['wb_call_seq'] = int(seq)
+    return meta
+
+
+_BIZ_SCALAR_KEYS = (
+    'metric', 'metric_id', 'date_from', 'date_to', 'period', 'period_from', 'period_to',
+    'compare', 'compare_granularity', 'group_by', 'granularity', 'year', 'month',
+)
+_BIZ_LABEL_RE = re.compile(r'^[A-Za-z0-9_一-鿿.:-]{1,40}$')
+
+
+def _intent_for_tool(tool_name):
+    name = (tool_name or '').lower()
+    if 'ask_metric' in name:
+        return 'metric_query'
+    if 'query_performance' in name or 'performance' in name:
+        return 'performance_query'
+    if 'view' in name:
+        return 'view_query'
+    if 'product' in name or 'item_catalog' in name:
+        return 'product_query'
+    if 'account_profile' in name or 'customer_orders' in name or 'scene' in name:
+        return 'customer_or_scene_query'
+    if 'topic' in name:
+        return 'wiki_topic_query'
+    if any(k in name for k in ('mo_', 'machine_output', 'production_summary')):
+        return 'production_query'
+    if 'qms' in name:
+        return 'quality_query'
+    if 'warehouse' in name or 'check_wait' in name:
+        return 'warehouse_query'
+    return 'other_read' if tool_name else None
+
+
+def _l2_business_summary(tool_name, args):
+    out = {'intent': _intent_for_tool(tool_name)}
+    src = args if isinstance(args, dict) else {}
+    for k in _BIZ_SCALAR_KEYS:
+        v = src.get(k)
+        if isinstance(v, (str, int)) and not isinstance(v, bool) and _BIZ_LABEL_RE.match(str(v)):
+            out[k] = str(v)
+    return out
+
+
+def _l2_row_count(obj, depth=0):
+    if depth > 3:
+        return None
+    if isinstance(obj, list):
+        return len(obj)
+    if not isinstance(obj, dict):
+        return None
+    for k in ('row_count', 'total_count', 'total'):
+        v = obj.get(k)
+        if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10**12:
+            return v
+    for k in ('data', 'rows', 'items', 'result'):
+        v = obj.get(k)
+        if isinstance(v, list):
+            return len(v)
+        if isinstance(v, dict):
+            n = _l2_row_count(v, depth + 1)
+            if n is not None:
+                return n
+    return None
+
+
+def _l2_error_code(exc):
+    code = getattr(exc, 'code', None)
+    if isinstance(code, str) and code and _BIZ_LABEL_RE.match(code):
+        return code
+    head = str(exc).split('：', 1)[0].strip()
+    if head and len(head) <= 64 and head.isascii() and head.isupper() and all(ch.isalnum() or ch == '_' for ch in head):
+        return head
+    return None
+
+
+def _emit_layer2_trace(tool_name, args, tmeta, duration_ms, exc, decoded):
+    try:
+        path = os.environ.get('HONGHAO_MCP_TRACE_JSONL', '').strip()
+        if not path:
+            return
+        tmeta = tmeta or {}
+        rec = {
+            'ts': datetime.now(UTC).isoformat(),
+            'layer': 2,
+            'trace_id': tmeta.get('trace_id'),
+            'run_id': tmeta.get('run_id'),
+            'tool': tool_name,
+            'wb_call_seq': tmeta.get('wb_call_seq'),
+            'args_sha256': hashlib.sha256(_dumps(args).encode('utf-8')).hexdigest(),
+            'duration_ms': duration_ms,
+            'ok': exc is None,
+            'error_code': _l2_error_code(exc) if exc is not None else None,
+            'exc_type': type(exc).__name__ if exc is not None else None,
+            'row_count': _l2_row_count(decoded) if (exc is None and decoded is not None) else None,
+        }
+        for k, v in _l2_business_summary(tool_name, args).items():
+            if v is not None:
+                rec[k] = v
+        line = json.dumps(rec, ensure_ascii=False, separators=(',', ':')) + '\n'
+        raw = line.encode('utf-8')
+        if len(raw) > 3500:
+            return
+        # LOG13：单写 O_APPEND 原子追加，新建文件 0640；日志失败绝不阻断业务读取。
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o640)
+        try:
+            os.write(fd, raw)
+        finally:
+            os.close(fd)
+    except Exception:
+        pass
+
+
 class Reader:
     def __init__(self, session, tools):
         self.session = session
@@ -384,7 +531,22 @@ class Reader:
         if self.calls >= 512:
             raise Incomplete('已达本轮只读查询上限，未覆盖全部记录。')
         self.calls += 1
-        return _decode(await self.session.call_tool(tool.name, args), exact_numbers=internal)
+        tmeta = _trace_meta_for_call(self.calls)
+        t0 = time.monotonic()
+        exc = None
+        decoded = None
+        try:
+            if tmeta is not None:
+                reply = await self.session.call_tool(tool.name, args, meta=tmeta)
+            else:
+                reply = await self.session.call_tool(tool.name, args)
+            decoded = _decode(reply, exact_numbers=internal)
+            return decoded
+        except Exception as err:
+            exc = err
+            raise
+        finally:
+            _emit_layer2_trace(tool.name, args, tmeta, round((time.monotonic() - t0) * 1000, 1), exc, decoded)
 
     async def page_all(self, name, args):
         # 模型只发一次请求：由这里取到全部记录，省掉模型逐页续取的轮次

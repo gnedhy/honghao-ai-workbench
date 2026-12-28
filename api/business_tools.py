@@ -344,7 +344,8 @@ def execute(controller,run,config,name,arguments,deadline):
                 encoded,version=cached['encoded'],cached['version']
                 reused=True
             else:
-                encoded,version=asyncio.run(mcp_business.read(query,directory,query.scope not in introduced))
+                with mcp_business.mcp_trace_context(trace_id=usage,run_id=str(run['id'])):
+                    encoded,version=asyncio.run(mcp_business.read(query,directory,query.scope not in introduced))
                 if ckey and len(encoded)<200000:
                     _cache_store(controller,ckey,encoded,version,_cache_ttl_seconds(query.arguments))
             if query.resource != mcp_business.ROSTER:  # 通讯录不经过 MCP，带不回说明
