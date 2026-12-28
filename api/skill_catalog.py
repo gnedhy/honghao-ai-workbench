@@ -1,4 +1,4 @@
-"""Pinned OpenAI packages; runtime discovery still belongs to Codex."""
+"""Pinned OpenAI packages plus our own document skills; runtime discovery still belongs to Codex."""
 import base64
 import hashlib
 import json
@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import UUID, uuid5
 
 ROOT=Path(__file__).with_name('bundled_skills')
+ADAPTED=Path(__file__).with_name('adapted_skills')
 METADATA={
     'documents':('Documents','创建、编辑和检查 Word 文档。','使用 python-docx、LibreOffice 和 Poppler；参考 Codex 流程，采用开源生成引擎。','assets/plugin-icon.png'),
     'presentations':('Presentations','创建、编辑和检查演示文稿。','使用 python-pptx、LibreOffice 和 Poppler；参考 Codex 流程，采用开源生成引擎。','assets/plugin-icon.png'),
@@ -28,12 +29,13 @@ def packages():
             if hashlib.sha256(raw).hexdigest()!=expected: raise ValueError('Official skill package changed')
             files[name]=base64.b64encode(raw).decode()
         title,description,requirements,icon=METADATA[slug]
-        adapted=slug in ('documents','presentations')
-        if adapted:
-            adapter=ROOT.parent/'adapted_skills'
-            files={'create.py':base64.b64encode((adapter/slug/'create.py').read_bytes()).decode(),icon:files[icon],'SKILL.md':base64.b64encode((adapter/slug/'SKILL.md').read_bytes()).decode(),
-                   **{name:base64.b64encode((adapter/name).read_bytes()).decode() for name in ('render.py','convert.py')}}
-        result.append(dict(slug=slug,title=title,description=description,requirements=requirements,icon=icon,source=source['source'],files=files,sha256=digest(files),adapted=adapted))
+        result.append(dict(slug=slug,title=title,description=description,requirements=requirements,icon=icon,source=source['source'],files=files,sha256=digest(files),adapted=False))
+    for slug in ('documents','presentations'):
+        title,description,requirements,icon=METADATA[slug]
+        paths={'create.py':ADAPTED/slug/'create.py',icon:ADAPTED/slug/'plugin-icon.png','SKILL.md':ADAPTED/slug/'SKILL.md',
+               'render.py':ADAPTED/'render.py','convert.py':ADAPTED/'convert.py'}
+        files={name:base64.b64encode(path.read_bytes()).decode() for name,path in paths.items()}
+        result.append(dict(slug=slug,title=title,description=description,requirements=requirements,icon=icon,source=None,files=files,sha256=digest(files),adapted=True))
     return result
 
 def catalog(actor):

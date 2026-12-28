@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -93,46 +92,16 @@ export function reactDiagnostics(files) {
   return output.diagnostics;
 }
 
-export function diagnosticEntry(diagnostic, text) {
-  assert.ok(diagnostic.code && diagnostic.labels?.length, 'Unclassified lint/parser error must not enter the historical baseline');
-  const file = diagnostic.filename.replaceAll('\\', '/');
-  const offset = diagnostic.labels[0].span.offset;
-  const position = Buffer.from(text).subarray(0, offset).toString('utf8').length;
-  const calls = [];
-  walk(ast(file, text), node => {
-    if (node.type === 'CallExpression' && /^use[A-Z]/.test(node.callee.name ?? node.callee.property?.name ?? '') && node.start <= position && node.end >= position) calls.push(node);
-  });
-  const anchor = calls.sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
-  const source = (anchor ? text.slice(anchor.start, anchor.end) : Buffer.from(text).subarray(offset, offset + diagnostic.labels[0].span.length).toString('utf8')).replaceAll('\r\n', '\n');
-  return { file, rule: diagnostic.code, message: diagnostic.message, anchor: createHash('sha256').update(source).digest('hex'), line: diagnostic.labels[0].span.line };
-}
-
-export const entryKey = ({ file, rule, message, anchor }) => JSON.stringify([file, rule, message, anchor]);
-
 function main() {
   const policy = JSON.parse(readFileSync('scripts/frontend-boundaries.json', 'utf8'));
-  const baseline = JSON.parse(readFileSync('scripts/react-lint-baseline.json', 'utf8'));
-  assert.equal(baseline.tool, 'oxlint@1.86.0');
-  assert.ok(baseline.maintainer && baseline.reason && baseline.removeWhen);
-  assert.ok(baseline.entries.every(row => row.rule === 'react-hooks(exhaustive-deps)'), 'New rule exceptions require a separate review');
   for (const row of [...Object.values(policy.businessComponents), ...policy.compatibility]) assert.ok(row.reason && row.maintainer && row.removeWhen);
   const files = readdirSync('src', { recursive: true }).filter(file => /\.tsx?$/.test(file)).map(file => 'src/' + file.replaceAll('\\', '/')).sort();
   const sources = Object.fromEntries(files.map(file => [file, readFileSync(file, 'utf8')]));
   const findings = dependencyFindings(sources, policy);
   for (const [file, text] of Object.entries(sources)) if (/(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable/.test(text)) findings.push(`${file}: inline lint suppression requires explicit review, not a hidden exception`);
-  // ponytail: exact Hook snapshots tolerate line moves, not edited violations; review baseline changes alongside the affected consumer.
-  const remaining = new Map();
-  for (const row of baseline.entries) remaining.set(entryKey(row), (remaining.get(entryKey(row)) ?? 0) + 1);
-  const diagnostics = reactDiagnostics(files);
-  for (const diagnostic of diagnostics) {
-    const row = diagnosticEntry(diagnostic, sources[diagnostic.filename.replaceAll('\\', '/')]);
-    const key = entryKey(row), count = remaining.get(key) ?? 0;
-    if (count) remaining.set(key, count - 1);
-    else findings.push(`${row.file}:${row.line}: new React violation: ${row.rule}: ${row.message}`);
-  }
-  for (const [key, count] of remaining) if (count) findings.push(`stale historical entry (${count}): ${key}; remove or re-review it`);
+  for (const row of reactDiagnostics(files)) findings.push(`${row.filename.replaceAll('\\', '/')}:${row.labels?.[0]?.span.line ?? '?'}: React violation: ${row.code}: ${row.message}`);
   if (findings.length) { console.error(findings.join('\n')); process.exitCode = 1; }
-  else console.log(`PASS frontend quality: ${files.length} modules; ${diagnostics.length} reviewed historical React findings, 0 new; no dependency cycles or boundary violations`);
+  else console.log(`PASS frontend quality: ${files.length} modules; no React rule violations, dependency cycles or boundary violations`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

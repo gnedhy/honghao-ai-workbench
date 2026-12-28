@@ -8,7 +8,7 @@
 | --- | --- |
 | Button | `src/styles.css`：`.primary-button`、`.secondary-button`、`.icon-button`、`.round-action`、`.header-action` |
 | Badge | 各模块的状态胶囊与计数（`WorkbenchSurface.module.css`、`src/tasks/*`、`.environment-badge`），先 `rg` 定位 |
-| Card | `WorkbenchLayout.tsx` → `DashboardPanel`、`src/tasks/BoardColumn.tsx` 任务卡、`PriceCards.tsx`；菜单与下拉面板也按卡片圆角 12px |
+| Card | `WorkbenchLayout.tsx` → `DashboardPanel`、`src/tasks/BoardColumn.tsx` 任务卡；菜单与下拉面板也按卡片圆角 12px |
 | Switch | `src/components/Switch.tsx` |
 | NavItem | `src/components/Sidebar.tsx`：`.nav-row`、`.workbench-page-row` |
 | ListItem | `.conversation-row`、`.project-row`、`.project-thread`、`TaskPanelRows.tsx` |
@@ -45,7 +45,7 @@
 - 状态：hover 换色 `--motion-micro`（110ms）；按下 `--motion-press-in`（90ms）缩到 `--press-scale`（普通 .98、图标 .95），松开 `--motion-press-out`（200ms）+ `--ease-press-release` 回弹；primary、secondary、icon、round-action 统一。focus-visible 2px `on-primary-tint` 环。减少动态效果时不缩放。
 - 尺寸三档：`sm` 28px（`control-sm`，紧凑工具栏、分段控件内）、`md` 32px（`control-md`，默认，工作台内所有按钮）、`lg` 40px（`control-lg`，只用于登录等独立表单）。现有 34px（`.icon-button`、`.header-action`）、38px（`.primary-button`）改为 32px；登录页 42px 改为 40px。
 - 使用方提供：文字、可选 lucide 图标、点击处理。
-- 现有主按钮是近黑底白字；改为琥珀底时文字必须换成 `on-primary`（深炭墨），白字在琥珀上对比度不够。
+- 琥珀底上的文字用 `on-primary`（深炭墨），白字对比度不够。
 
 ## Badge
 
@@ -85,7 +85,7 @@
 - 默认：`on-surface-variant`。
 - hover：墨色 4.5% 叠加、`on-surface` 字，`--motion-press`。
 - 圆角始终是 `radius-default`（8px），当前态也不变。
-- 当前（`aria-current="page"` / `.is-active`）：墨色 7% 叠加、`on-surface` 字、字重 500，不加描边和阴影，图标不染色（2026-12-15 起，取代原琥珀当前态）。工作台子导航、会话与项目列表、设置对话框左侧导航同样。
+- 当前（`aria-current="page"` / `.is-active`）：墨色 7% 叠加、`on-surface` 字、字重 500，不加描边和阴影，图标不染色。工作台子导航、会话与项目列表、设置对话框左侧导航同样。
 - 侧边栏容器：宽度保留本项目现有 292px，不透明 `surface`（#FAFAFA），右缘 `outline-variant` + `shadow-sidebar-edge`。
 - 使用方提供：图标名、文字、链接、是否当前。
 
@@ -136,7 +136,7 @@
 
 ## Slider
 
-界面字号、推理强度等滑轨：轨道 4px，已填部分 `on-surface`（墨色），未填部分 `surface-container-high`；滑块白芯 + `on-surface` 或 `outline-control` 描边。控件的值用墨色，不用琥珀。唯一例外是成果评审的打分滑轨 `.rv-slide`（2026-12-23 定）：分数是页面的主要内容，不是设置项，所以用琥珀渐变，轨道 18px、滑块 28px，只停在评分规则给的分值上；只看时滑轨一样粗，不显示滑块。键盘焦点 2px `on-primary-tint` 环。
+界面字号、推理强度等滑轨：轨道 4px，已填部分 `on-surface`（墨色），未填部分 `surface-container-high`；滑块白芯 + `on-surface` 或 `outline-control` 描边。控件的值用墨色，不用琥珀。唯一例外是成果评审的打分滑轨 `.rv-slide`：分数是页面的主要内容，不是设置项，所以用琥珀渐变，轨道 18px、滑块 28px，只停在评分规则给的分值上；只看时滑轨一样粗，不显示滑块。键盘焦点 2px `on-primary-tint` 环。
 
 ## Menu
 

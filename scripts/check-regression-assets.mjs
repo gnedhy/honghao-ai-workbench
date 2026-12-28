@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -8,8 +7,6 @@ import { parseArgs } from 'node:util';
 import { parseAst } from 'rolldown/parseAst';
 
 const contractPath = 'scripts/regression-contract.json';
-const bootstrapRevision = '1c57482eb41f48f5acd6fcd36395d38e84086948';
-const bootstrapSha256 = 'dd24a4e2fb16d5af416f3f30fa4406c68d043e0fbd0800c5c8ad9d9a84a98146';
 export const assetKey = asset => `${asset.kind}:${asset.file ?? ''}::${asset.id}`;
 
 // Extract executable calls, never comments or stringified fixture source.
@@ -116,11 +113,6 @@ export function frontendFindings(sources, contract, previous) {
   return findings;
 }
 
-export function validateBootstrap(revision, previousBaseline, contract) {
-  const digest = createHash('sha256').update(JSON.stringify([...protectedFrontend(contract).keys()].sort())).digest('hex');
-  assert.ok(revision === bootstrapRevision && previousBaseline === 140 && digest === bootstrapSha256, 'Missing base inventory is permitted only for the pinned initial frontend bootstrap');
-}
-
 export function main(argv = process.argv.slice(2)) {
   try {
     const { values } = parseArgs({ args: argv, options: { root: { type: 'string', default: process.cwd() }, 'base-ref': { type: 'string' } } });
@@ -128,15 +120,8 @@ export function main(argv = process.argv.slice(2)) {
     let previous;
     if (values['base-ref']) {
       const result = spawnSync('git', ['show', `${values['base-ref']}:${contractPath}`], { cwd: root, encoding: 'utf8' });
-      if (result.status !== 0) {
-        const resolved = spawnSync('git', ['rev-parse', '--verify', `${values['base-ref']}^{commit}`], { cwd: root, encoding: 'utf8' });
-        const baseline = spawnSync('git', ['show', `${values['base-ref']}:test-count-baseline.txt`], { cwd: root, encoding: 'utf8' });
-        assert.equal(resolved.status, 0, 'Cannot resolve trusted base');
-        assert.equal(baseline.status, 0, 'Cannot read trusted base floor');
-        validateBootstrap(resolved.stdout.trim(), Number(baseline.stdout.trim()), contract);
-        console.log(`Frontend regression inventory bootstrap: pinned base ${bootstrapRevision}; original named assets frozen`);
-        previous = contract;
-      } else previous = JSON.parse(result.stdout);
+      assert.equal(result.status, 0, 'Cannot read the trusted base inventory');
+      previous = JSON.parse(result.stdout);
     }
     const sources = Object.fromEntries(contract.frontend.map(row => [row.file, readFileSync(path.join(root, row.file), 'utf8')]));
     // Detect disabled/duplicate calls in newly added Node suites too, before they are promoted into the fixed inventory.

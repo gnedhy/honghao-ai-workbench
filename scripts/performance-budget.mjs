@@ -4,7 +4,6 @@ import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 
 export const POLICY_FILE = 'scripts/performance-budgets.json';
-export const INTRODUCTION_BASE = 'ea611e42b85b68ee7e2543849cdda73e842f4e63';
 export function loadPolicy() { return JSON.parse(readFileSync(POLICY_FILE, 'utf8')); }
 export function validatePolicy(policy, workbenches) {
   assert.equal(policy.schema, 1, 'Unknown performance budget schema');

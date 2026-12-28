@@ -19,7 +19,7 @@
 
 ## 内置技能的来源与运行库
 
-内置包固定版本，`api/bundled_skills/sources.json` 记录逐文件 SHA256，许可证随包保留。Documents 和 Presentations 实际运行的是 `api/adapted_skills/` 里的适配版：模型写内容 JSON，由 `create.py` 用 python-docx、python-pptx 生成，再由 LibreOfficeKit 和 Poppler 渲染成图片供检查。原包只作来源证据。
+Skill Creator 和 PDF 是 OpenAI 公开仓库里的固定版本，`api/bundled_skills/sources.json` 记录来源和逐文件 SHA256，许可证随包保留。Word（Documents）和 PPT（Presentations）是自己写的技能，在 `api/adapted_skills/`：模型写内容 JSON，由 `create.py` 用 python-docx、python-pptx 生成，再由 LibreOfficeKit 和 Poppler 渲染成图片供检查。
 
 运行库在服务器上单独安装，只读提供给任务。清单在 `scripts/fixtures/`：`artifact-runtime-requirements.txt`（锁定依赖）、`artifact-runtime-python.txt` 和 `artifact-runtime-system-packages.txt`，重装服务器时照此安装。桌面版 LibreOffice 启动器依赖沙箱禁止的本地套接字，不能靠开放网络或共享 `/tmp` 绕过。
 

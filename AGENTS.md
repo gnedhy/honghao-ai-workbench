@@ -27,16 +27,16 @@
 
 ## 界面设计规范
 
-视觉以 [design-system/](design-system/README.md) 为准（2026-12 起，替代原来的灰黑配色与系统字体）：颜色、字体、字号、间距、圆角、阴影、图标尺寸只用其中的 token，写法见 `design-system/IMPLEMENTATION.md`，规范没写到的外观细节照 `design-system/reference/` 的参考页面。组件入口、交互行为、动效时长和无障碍仍以 [组件索引](docs/components.md) 为准；两边冲突时停下来问，不要自行取舍。
+视觉以 [design-system/](design-system/README.md) 为准：颜色、字体、字号、间距、圆角、阴影、图标尺寸只用其中的 token，写法见 `design-system/IMPLEMENTATION.md`。组件入口、交互行为、动效时长和无障碍仍以 [组件索引](docs/components.md) 为准；两边冲突时停下来问，不要自行取舍。
 
 - 不写死颜色（十六进制、数值 `rgb()`、命名色），只用 `rgb(var(--c-*))`；不存在 `tertiary`。新 token 先写进 `design-system/` 规范并经用户确认，再改 `tokens.json` 重新生成。颜色按 `DESIGN_SYSTEM.md`「颜色」的六类分工：琥珀 `primary` 只给主按钮、提醒卡、进度与白底图表主序列；导航选中、悬停和控件状态用墨色；状态色、`info`、`ai`、`chart-*` 各管各的；品牌金只在深色荣誉表面。白底上的品牌色文字用 `on-primary-tint`。
 - 文字只用 `font: var(--type-*)`，不写 px 字号；表格、行内及元数据中的数字、日期、ID 用 `--type-mono-sm` + `tabular-nums`。指标卡数值、价格卡金额、测算结果及编辑中的价格从 `--type-headline-md` 起，主结果用 `--type-headline-lg` 或 `--type-display-md`，均加 `tabular-nums`。
 - 圆角：控件 `--radius-default`（8px），卡片与菜单面板 `--radius-md`（12px），浮层 `--radius-lg`（16px），登录卡 `--radius-xl`。阴影只用 `--shadow-*`。
 - 控件高度只有 28/32/40px（40px 仅登录等独立表单）；lucide 图标只用 14/16/18/20，`strokeWidth={1.75}`；间距按 `--space-*` 的 4px 步进。
 - 不引入 Tailwind 和 Material Symbols；深色主题已开放（常规设置「外观」，默认浅色），改界面时两种颜色都要看。
-- 产品名统一为「AI小组」（取代「宏昊化工」「宏昊 AI 工作台」），标志用 `design-system/assets/ai-xiaozu-mark.svg`（积木标志）；改名范围与不改的业务名称见 `design-system/IMPLEMENTATION.md` 第 9 节。
-- 只改表现层，不改业务逻辑、接口、路由、数据结构和文案含义（产品名除外）；不修改 `design-system/` 内的规范文件，缺口在汇报中列出。会议、待办类界面不在本次范围，不新建。
-- 每批改完运行 `node design-system/check-ui.mjs <改动文件>`（应为 0 处，例外按 IMPLEMENTATION.md 第 7 节标注），并照常完成本仓库的构建、前端检查与受影响消费者验证；汇报列出改动文件、对应参考页、自查输出和无法套用规范之处。
+- 产品名统一为「AI小组」，标志用 `design-system/assets/ai-xiaozu-mark.svg`（积木标志）；公司、部门等业务名称不变。
+- 只改表现层，不改业务逻辑、接口、路由、数据结构和文案含义（产品名除外）；不修改 `design-system/` 内的规范文件，缺口在汇报中列出。
+- 改完运行 `node design-system/check-ui.mjs <改动文件>`（应为 0 处，例外按 IMPLEMENTATION.md 第 7 节标注），并照常完成本仓库的构建、前端检查与受影响消费者验证；汇报列出改动文件、自查输出和无法套用规范之处。
 
 ## 界面复用
 
