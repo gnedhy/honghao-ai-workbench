@@ -28,7 +28,6 @@ import {searchRecords,type SearchRecord} from './chat/searchRecords';
 import type {FileVersion} from './chat/WorkspaceFiles';
 import {ConversationScreen,type ReplyDraft} from './screens/ConversationScreen';
 import WorkbenchChatLauncher,{useAssistantWindow,type AssistantView} from './chat/WorkbenchChat';
-import { KnowledgeScreen } from "./screens/KnowledgeScreen";
 import { TopBar } from "./components/TopBar";
 import { WorkbenchScreen } from "./screens/WorkbenchScreen";
 import type { Conversation, ConversationMessage, ConversationView, CurrentUser, ModuleId, ModuleStatus, ModuleVisibility, AiresultsPage, Project, Section, TaskItem, WorkbenchId, WorkbenchPageChange, WorkbenchPages, WorkbenchStatus } from "./types";
@@ -97,6 +96,9 @@ function FeedbackMissing({onClose}: {onClose: () => void}) { useEffect(() => { t
 const loadTaskBoard = () => retry(() => import("./screens/TaskBoardScreen"));
 const TaskBoardScreen = onDemand(() => loadTaskBoard().then(module => module.TaskBoardScreen, () => TaskBoardMissing as unknown as typeof import("./screens/TaskBoardScreen")["TaskBoardScreen"]), <main className="app-main"><WorkbenchLoading title="正在打开任务面板" /></main>);
 function TaskBoardMissing() { return <main className="app-main"><PageState error>任务面板没有加载成功，请刷新页面后重试。</PageState></main>; }
+// 打开知识库才下载，给首屏让出体积
+const KnowledgeScreen = onDemand(() => retry(() => import("./screens/KnowledgeScreen")).then(module => module.KnowledgeScreen, () => KnowledgeMissing as unknown as typeof import("./screens/KnowledgeScreen")["KnowledgeScreen"]), <main className="app-main"><WorkbenchLoading title="正在打开知识库" /></main>);
+function KnowledgeMissing() { return <main className="app-main"><PageState error>知识库没有加载成功，请刷新页面后重试。</PageState></main>; }
 const ReplyEntry = onDemand(() => import("./workbenches/airesultsReply").then(module => module.default), <WorkbenchLoading title="正在打开" />);
 const FinalEntry = onDemand(() => import("./workbenches/airesultsFinal").then(module => module.default), <WorkbenchLoading title="正在打开终审结果" />);
 // 知道要去哪一页，就先下载那一页；工作台的在 WorkbenchModuleSlot 里先下载
