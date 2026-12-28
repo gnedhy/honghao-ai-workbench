@@ -10,7 +10,6 @@
     "tests/test_access_levels.py::test_current_system_admin_cannot_resave_own_access_and_keeps_session",
     "tests/test_access_levels.py::test_system_admin_never_persists_specific_scopes",
     "tests/test_access_levels.py::test_user_api_rejects_old_global_level_and_removed_scope_levels",
-    "tests/test_access_levels.py::test_unconfigured_builtin_fields_use_scope_and_unknown_fields_are_denied",
     "tests/test_access_levels.py::test_identity_v1_is_rejected_without_promoting_legacy_roles",
     "tests/test_access_levels.py::test_identity_v2_is_rejected_without_distributing_global_level",
     "tests/test_access_levels.py::test_identity_v3_is_rejected_without_promoting_basic_level",
@@ -34,14 +33,11 @@
     "tests/test_authorization.py::test_authorization_v1_requires_explicit_upgrade_without_recreating_missing_table",
     "tests/test_authorization.py::test_authorization_v3_is_rejected_without_rewriting_legacy_field_levels",
     "tests/test_authorization.py::test_authorization_schema_is_additive_and_not_downgraded",
-    "tests/test_backup_database.py::test_backup_database_creates_readable_copy_without_overwrite",
     "tests/test_cli.py::test_create_admin_cli_creates_a_login_without_default_password",
     "tests/test_cli.py::test_serve_cli_requires_a_built_frontend",
     "tests/test_cli.py::test_serve_cli_starts_one_local_service",
     "tests/test_cli.py::test_invalid_runtime_config_does_not_break_doctor_command",
     "tests/test_cli.py::test_serve_exposes_health_and_failed_readiness_for_invalid_config",
-    "tests/test_database_jobs.py::test_cancelled_database_job_waits_for_its_thread_before_shutdown",
-    "tests/test_database_jobs.py::test_database_job_failure_reaches_scheduler",
     "tests/test_feedback.py::test_feedback_permissions_and_notification_loop",
     "tests/test_feedback.py::test_admin_own_feedback_and_noop",
     "tests/test_feedback.py::test_feedback_images_and_validation",
@@ -101,17 +97,14 @@
     "tests/test_modules.py::test_off_module_business_routes_are_not_available[tasks-/api/tasks]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[off-chat]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[off-knowledge]",
-    "tests/test_modules.py::test_module_registry_reports_every_module_mode[off-automation]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[off-workbench]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[off-tasks]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[prototype-chat]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[prototype-knowledge]",
-    "tests/test_modules.py::test_module_registry_reports_every_module_mode[prototype-automation]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[prototype-workbench]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[prototype-tasks]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[active-chat]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[active-knowledge]",
-    "tests/test_modules.py::test_module_registry_reports_every_module_mode[active-automation]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[active-workbench]",
     "tests/test_modules.py::test_module_registry_reports_every_module_mode[active-tasks]",
     "tests/test_modules.py::test_work_submission_is_blocked_when_tasks_are_off",
@@ -180,25 +173,6 @@
     "tests/test_security_gate.py::test_security_gate_scans_configuration_files_for_secrets",
     "tests/test_security_gate.py::test_security_gate_rejects_documents_in_public_assets",
     "tests/test_security_gate.py::test_security_gate_scans_tests_and_build_output_for_strong_tokens",
-    "tests/test_sqlite_migration.py::test_complete_import_preserves_order_bytes_precision_paths_sequences_and_constraints",
-    "tests/test_sqlite_migration.py::test_dry_run_does_not_write_database_or_target_directory",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[hash]",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[missing-file]",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[outside-path]",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[missing-map]",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[version]",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[extra-table]",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[extra-column]",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[environment]",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[knowledge-hash]",
-    "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[missing-knowledge]",
-    "tests/test_sqlite_migration.py::test_existing_data_and_application_account_rejected",
-    "tests/test_sqlite_migration.py::test_live_service_and_nonempty_directory_rejected",
-    "tests/test_sqlite_migration.py::test_native_fk_failure_rolls_back_all_rows_and_copied_files",
-    "tests/test_sqlite_migration.py::test_post_commit_verification_failure_keeps_marker_and_files",
-    "tests/test_sqlite_migration.py::test_repeated_import_preserves_successful_target",
-    "tests/test_sqlite_migration.py::test_attachment_failure_rolls_back_and_does_not_overwrite_competing_file",
-    "tests/test_sqlite_migration.py::test_lost_database_lease_prevents_import_commit",
     "tests/test_tasks.py::test_chat_submission_creates_message_without_task",
     "tests/test_tasks.py::test_each_work_submission_creates_an_independent_persistent_task",
     "tests/test_tasks.py::test_tasks_keep_project_snapshot_when_conversation_project_changes",
@@ -7505,6 +7479,344 @@
         {
           "kind": "api",
           "id": "tests/test_personal_profile.py::test_new_password_needs_twelve_characters"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_modules.py::test_module_registry_reports_every_module_mode[off-automation]"
+      },
+      "reason": "自动化模块从未开放，代码已在 2026-12-28 清理中删除；替代用例保护同一登记接口对现有模块的状态。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_modules.py::test_module_registry_reports_every_module_mode[off-knowledge]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_modules.py::test_module_registry_reports_every_module_mode[prototype-automation]"
+      },
+      "reason": "自动化模块从未开放，代码已在 2026-12-28 清理中删除；替代用例保护同一登记接口对现有模块的状态。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_modules.py::test_module_registry_reports_every_module_mode[prototype-knowledge]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_modules.py::test_module_registry_reports_every_module_mode[active-automation]"
+      },
+      "reason": "自动化模块从未开放，代码已在 2026-12-28 清理中删除；替代用例保护同一登记接口对现有模块的状态。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_modules.py::test_module_registry_reports_every_module_mode[active-knowledge]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_access_levels.py::test_unconfigured_builtin_fields_use_scope_and_unknown_fields_are_denied"
+      },
+      "reason": "字段权限管理早已停用且没有内置字段，判断函数随之删除；替代用例保护旧接口不可用、历史记录不变。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_authorization.py::test_field_management_endpoints_are_retired_without_changing_history"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_database_jobs.py::test_cancelled_database_job_waits_for_its_thread_before_shutdown"
+      },
+      "reason": "采购定时任务随工作台退役后，这个后台任务包装没有调用方，已删除；替代用例保护启动失败不会显示为正常。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_health.py::test_startup_failure_cannot_report_ready"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_database_jobs.py::test_database_job_failure_reaches_scheduler"
+      },
+      "reason": "采购定时任务随工作台退役后，这个后台任务包装没有调用方，已删除；替代用例保护启动失败不会显示为正常。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_health.py::test_startup_failure_cannot_report_ready"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_backup_database.py::test_backup_database_creates_readable_copy_without_overwrite"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_complete_import_preserves_order_bytes_precision_paths_sequences_and_constraints"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_dry_run_does_not_write_database_or_target_directory"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[hash]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[missing-file]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[outside-path]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[missing-map]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[version]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[extra-table]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[extra-column]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[environment]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[knowledge-hash]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_reject_bad_baseline_before_writes[missing-knowledge]"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_existing_data_and_application_account_rejected"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_live_service_and_nonempty_directory_rejected"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_native_fk_failure_rolls_back_all_rows_and_copied_files"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_post_commit_verification_failure_keeps_marker_and_files"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_repeated_import_preserves_successful_target"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_attachment_failure_rolls_back_and_does_not_overwrite_competing_file"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
+        }
+      ]
+    },
+    {
+      "asset": {
+        "kind": "api",
+        "id": "tests/test_sqlite_migration.py::test_lost_database_lease_prevents_import_commit"
+      },
+      "reason": "旧 SQLite 库早已迁到 PostgreSQL，离线导入与备份脚本不再使用，已删除；替代用例保护服务只认 PostgreSQL、连不上时不回退。",
+      "replacements": [
+        {
+          "kind": "api",
+          "id": "tests/test_postgres_configuration.py::test_unavailable_postgres_never_creates_sqlite[]"
         }
       ]
     }

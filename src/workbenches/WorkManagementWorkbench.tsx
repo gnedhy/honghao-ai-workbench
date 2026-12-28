@@ -14,7 +14,7 @@ import {createClientId} from '../clientId';
 import {dismissToast, toast} from '../components/Toaster';
 import {fetchWorkManagementState, remindWorkTask, saveWorkManagementState, type WorkManagementState, type WorkNotices, type WorkPerson} from '../api';
 import type {CurrentUser,WorkManagementPage} from '../types';
-import {arrival,fromApi,mayDrag,mayMove,newestFirst,OwnerAvatar,ownedByMe,priorities,priorityIndex,PriorityMark,projectFromApi,reviewAsk,reviewNote,StageMark,stages,type Stage,type Sub,type Work} from './workManagementShared';
+import {arrival,fromApi,mayDrag,mayMove,newestFirst,OwnerAvatar,ownedByMe,priorities,priorityIndex,PriorityMark,projectFromApi,reviewAsk,reviewNote,StageMark,stages,type Stage,type Work} from './workManagementShared';
 import {beijingDay,isTaskOverdue,latestDueLabel,matchesDueFilter,type Project} from './workManagementProgress';
 import './workbenchNav.css';
 // 各页的样式放在一起下载，比每页一个小文件总体积小。
@@ -102,27 +102,10 @@ function FilterMenu({filters,setFilters,options,currentName}:{filters:Filters;se
   {count>0&&<><hr className="wm-filter-divider"/><button type="button" data-option="clear" className="wm-filter-clear" onClick={()=>{setFilters(emptyFilters());setDim(null);}}>清除全部筛选</button></>}
  </WorkbenchOptionMenu>;
 }
-const key = 'ai-work-management-preview-v1';
 // 业务日统一按北京时间日历日；日历格子按本地月初构造，格子日期另用 gridDay 取。
 function day(d:Date) { return beijingDay(d); }
 function gridDay(d:Date) { return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
 function blank(due=''):Work {return {id:createClientId(),title:'',stage:'待执行',owner:'',due,priority:'重要不紧急',tags:'',note:'',subs:[]};}
-function sampleWorks():Work[] {
- const items: [string,string,string,string][] = [
-  ['仓库盘点流程现场调研','2026-12-21','高','到示例仓库旁听盘点流程，记录现有表单和交接节点；当天整理调研纪要，列出可自动化的环节。'],
-  ['仓储改造需求清单交付','2026-12-22','高','整理两份材料：①现有工具清单，标注用途、维护人和可复用程度；②数据现状说明，列出已有接口和缺失字段。'],
-  ['仓储改造方案评审配合','2026-12-25','高','跟进方案初稿，答复数据与流程问题；初稿出来后从数据可行性角度给评审意见。'],
-  ['项目周会 + 周报','2026-12-25','中','周五下午参加项目周会，提交本周周报，对齐下周计划。'],
-  ['季度成果评审配合','2026-12-25','中','按评审会安排准备材料，配合评审流程，结果出来后更新台账。'],
-  ['培训系统课程反馈跟进','2026-12-25','高','跟进课程反馈需求的开发排期，拿到处理人或预计完成时间。'],
-  ['内部平台：任务看板模块开发','2026-12-25','高','基于原型完成看板模块开发，周内达到可演示状态，下周进入联调和验收。'],
-  ['售后工单自动提醒方案初稿','2026-12-24','高','周四前出初稿，写清触发条件、通知对象、提醒频次和实现方式。'],
-  ['样品寄送台账整理','2026-12-25','低','和需求方确认台账字段口径，再决定是否增加汇总视图。'],
- ];
- const projects=['仓储改造','仓储改造','仓储改造','仓储改造','内部平台','培训系统','内部平台','客户服务','样品管理'];
- return items.map(([title,due,priority,note],i)=>({id:'sample-work-'+(i+1),title,due,start:i===4?'2026-12-01':i===2?'2026-12-21':due,priority,note,stage:'待执行',owner:'',tags:'',projectId:projects[i],subs:[]}));
-}
-function load():Work[] {try {const raw=localStorage.getItem(key); if(raw===null)return sampleWorks(); const data=JSON.parse(raw); return Array.isArray(data)?data.map((work:Work)=>({...work,projectId:work.projectId??(work.tags||undefined),stage:(work.stage as string)==='进行中'?'处理中':work.stage})):[];} catch {return [];}}
 function toApi(work:Work) {
  return {id:work.id,title:work.title,stage:work.stage,start:work.start||null,due:work.due||null,
   priority:work.priority,tags:work.tags?work.tags.split('、'):[],note:work.note,follow_up:work.followUp??'',edit_reason:work.editReason??'',owner_id:work.ownerUserId??null,
@@ -130,7 +113,7 @@ function toApi(work:Work) {
   subs:work.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due||null,files:sub.files?.map(file=>file.id)??[]})),submission:work.submit??null,return_reason:work.returnReason??'',
   board_order:work.boardOrder??0,unscheduled_order:work.unscheduledOrder??null};
 }
-type Props={currentName?:string; embedded?:boolean; currentUser?:CurrentUser; actionSlot?:HTMLElement|null; view?:'preview'|'full'; page?:WorkManagementPage; onPageChange?:(page:WorkManagementPage)=>void; onEnter?:()=>void};
+type Props={currentName?:string; embedded?:boolean; currentUser:CurrentUser; actionSlot?:HTMLElement|null; view?:'preview'|'full'; page?:WorkManagementPage; onPageChange?:(page:WorkManagementPage)=>void; onEnter?:()=>void};
 const Overview=onDemand(()=>import('./WorkManagementOverview').then(module=>module.WorkManagementOverview),<WorkbenchLoading local title="正在加载概览"/>);
 const Projects=onDemand(()=>import('./WorkManagementProjects').then(module=>module.WorkManagementProjects),<WorkbenchLoading local skeleton="list" title="正在加载项目进度"/>);
 const Weekly=onDemand(()=>import('./WorkManagementWeekly').then(module=>module.WorkManagementWeekly),<WorkbenchLoading local skeleton="text" title="正在加载每周总结"/>);
@@ -143,13 +126,12 @@ const Notices=onDemand(()=>import('./WorkManagementNotices').then(module=>module
 const Home=onDemand(()=>import('./WorkManagementHome').then(module=>module.WorkManagementHome),<WorkbenchLoading local title="正在加载团队工作"/>);
 // 四页共用这个入口。任务的读取、详情和保存只有一份，各页只换中间的内容。
 export function WorkManagementWorkbench({view='full',page='arrange',onEnter,...props}:Props) {
- if(view==='preview')return props.currentUser?<Home currentUser={props.currentUser} onOpen={target=>{props.onPageChange?.(target);onEnter?.();}}/>:null;
+ if(view==='preview')return <Home currentUser={props.currentUser} onOpen={target=>{props.onPageChange?.(target);onEnter?.();}}/>;
  return <WorkPages page={page} {...props}/>;
 }
 function WorkPages({currentName='自己', embedded=false, currentUser, actionSlot, page, onPageChange}:Omit<Props,'view'|'onEnter'>&{page:WorkManagementPage}) {
- const remote=Boolean(currentUser);
- const [rows,setRows]=useState<Work[]>(remote?[]:load);
- const [projects,setProjects]=useState<Project[]>(()=>remote?[]:[...new Set(rows.map(row=>row.projectId).filter((id):id is string=>Boolean(id)))].map(id=>({id,name:id,owner:'',start:'',end:'',ended:false,revision:0})));
+ const [rows,setRows]=useState<Work[]>([]);
+ const [projects,setProjects]=useState<Project[]>([]);
  const [projectFocus,setProjectFocus]=useState<string>();
  const [people,setPeople]=useState<WorkPerson[]>([]);
  const [notices,setNotices]=useState<WorkNotices>({submitted:false,withdrawn:false,result:false,assigned:false,reminded:false});
@@ -158,7 +140,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  const [reminding,setReminding]=useState<Work|null>(null),[atNodes,setAtNodes]=useState(false);
  const told=useRef<WorkManagementState['notice']>(null);
  const [remoteError,setRemoteError]=useState('');
- const [loaded,setLoaded]=useState(!remote);
+ const [loaded,setLoaded]=useState(false);
  const [view,setViewState]=useState<View>(savedView);
  function setView(next:View) {setViewState(next);try {localStorage.setItem(viewKey,next);} catch {/* 存储不可用时只在本次有效 */}}
  const [month,setMonth]=useState(()=>{const [y,m]=day(new Date()).split('-').map(Number);return new Date(y,m-1,1);});
@@ -198,12 +180,11 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  useLayoutEffect(()=>{rowsRef.current=rows;},[rows]);
  const applyState=useCallback((state:WorkManagementState)=>{setRows(state.tasks.map(fromApi));setProjects(state.projects.map(projectFromApi));setPeople(state.people);setNotices(state.notices);},[]);
  const reload=useCallback(()=>{
-  if(!remote)return;
   setRemoteError('');
   const readAt=revision.current;
   // 读取途中有过保存时，以保存返回的为准。
   fetchWorkManagementState().then(state=>{if(revision.current===readAt)applyState(state);setLoaded(true);}).catch((error:Error)=>setRemoteError('团队工作读取失败：'+error.message));
- },[remote,applyState]);
+ },[applyState]);
  // 换页时在后台刷新一次，旧内容先留着。
  useEffect(()=>{reload();},[reload,page]);
  useEffect(()=>{if(page!=='projects')setProjectFocus(undefined);},[page]);
@@ -213,14 +194,6 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  useEffect(()=>()=>{if(undoToast.current!==null)dismissToast(undoToast.current);window.clearTimeout(flashTimer.current);},[]);
  // before：保存失败时恢复到的列表；先显示结果再保存的操作会传入改动前的列表。
  function persist(next:Work[],before=rowsRef.current) {
-  if(!remote) {
-   try {
-    localStorage.setItem(key,JSON.stringify(next));
-    revision.current++;
-    if(undoToast.current!==null){dismissToast(undoToast.current);undoToast.current=null;}
-    setRows(next);setError('');return Promise.resolve(true);
-   } catch {setError('本地保存失败，请检查浏览器存储空间。');toast('本地保存失败，请检查浏览器存储空间。',{tone:'error'});return Promise.resolve(false);}
-  }
   // 服务端整批保存：known 带上本端读到的版本号；冲突（409）时刷新界面并提示重试。
   const known=before.map(row=>({id:row.id,revision:row.revision??0}));
   return saveWorkManagementState(next.map(toApi),known).then(state=>{
@@ -249,7 +222,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   const previous=rows;
   setSaving(true);
   // 松手后立刻显示新位置，服务端拒绝时再恢复。
-  if(remote)setRows(next);
+  setRows(next);
   const saved=await persist(next,previous);
   setSaving(false);
   if(!saved)return false;
@@ -266,7 +239,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  function open(w:Work,toNodes=false) {
   if(justDragged.current)return;
   // 新任务的负责人先是自己，要由上一级验收。
-  const item={...structuredClone(w),owner:w.owner||currentName,...(remote&&!w.revision?{ownerUserId:currentUser!.id,owner:currentUser!.display_name,canReview:false}:{})};
+  const item={...structuredClone(w),owner:w.owner||currentName,...(!w.revision?{ownerUserId:currentUser.id,owner:currentUser.display_name,canReview:false}:{})};
   setEdit(item);setAtNodes(toNodes);setError('');
  }
  /** 打开日历并翻到某天所在的周；不改用户记住的看板或日历。 */
@@ -356,7 +329,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  }
  /** work 可以带着详情里还没保存的改动。 */
  function askToStage(work:Work,stage:Stage,done?:()=>void) {
-  if(remote&&reviewAsk(work,stage,notices))setAsking({work,to:stage,done});else void goStage(work,stage,{},done);
+  if(reviewAsk(work,stage,notices))setAsking({work,to:stage,done});else void goStage(work,stage,{},done);
  }
  /** 发送提醒：送达了才算提醒过。没发成时写的内容还在。 */
  async function remind(work:Work,note:string) {
@@ -434,7 +407,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   const item=rows.find(row=>row.id===id),crossed=Boolean(item&&item.stage!==stage);
   if(item&&!mayMove(item,stage))toast(item.stage==='待验收'||stage==='已完成'||item.ownerLeft?reviewNote(item):'这不是你的任务，打开后填写修改原因才能改。',{tone:'info'});
   // 要先确认的，卡片滑回原位等着。
-  landCard(id&&target&&crossed&&!(remote&&item&&reviewAsk(item,stage,notices))?column.querySelector('.drop-hint'):homeSlot(),()=>{
+  landCard(id&&target&&crossed&&!(item&&reviewAsk(item,stage,notices))?column.querySelector('.drop-hint'):homeSlot(),()=>{
    finishDrag();
    if(id&&target){if(crossed)askToStage(item!,stage);else void move(id,target);}
   });
@@ -477,7 +450,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   </div>;
  }
  // 从当天事项点进来时叠在上面，返回箭头回到当天事项。
- const taskDialog=edit&&<TaskDialog key={edit.id} item={edit} stored={rows.find(row=>row.id===edit.id)} people={people} projects={projects} me={currentUser?.id} remote={remote} error={error} atNodes={atNodes} onRemind={notices.reminded?setReminding:undefined}
+ const taskDialog=edit&&<TaskDialog key={edit.id} item={edit} stored={rows.find(row=>row.id===edit.id)} people={people} projects={projects} me={currentUser.id} error={error} atNodes={atNodes} onRemind={notices.reminded?setReminding:undefined}
   backLabel={dayDetails?'返回当天事项':undefined} onBack={()=>setEdit(null)} onClose={()=>{setEdit(null);setDayDetails(null);}}
   onSave={async(work,isNew)=>{const done=await persist([...rows.filter(row=>row.id!==work.id),work]);if(done)announce(isNew?'任务已创建。':'任务已保存。');return done;}}
   onNodes={(work,subs,message)=>commitChange(rows.map(row=>row.id===work.id?{...row,subs}:row),message,work.id)} onStage={askToStage}
@@ -485,7 +458,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  const ask=asking&&reviewAsk(asking.work,asking.to,notices);
  return <section ref={rootRef} className={'wm'+(embedded&&page==='arrange'&&view==='看板'?' is-board':'')} aria-label="团队工作">
  {calendarPreview&&previewWork&&createPortal(calendarCard(previewWork),calendarPreview)}
- {actionSlot&&loaded&&(page==='overview'||page==='arrange')&&createPortal(<div className="wmr-head-end">{page==='arrange'&&currentUser?.is_system_admin&&<Notices onSaved={reload}/>}<HeaderCreate label="新建任务" onClick={()=>open(blank())}/></div>,actionSlot)}
+ {actionSlot&&loaded&&(page==='overview'||page==='arrange')&&createPortal(<div className="wmr-head-end">{page==='arrange'&&currentUser.is_system_admin&&<Notices onSaved={reload}/>}<HeaderCreate label="新建任务" onClick={()=>open(blank())}/></div>,actionSlot)}
  {!embedded&&<header className="wm-head"><div><h1>团队工作</h1><p className="wm-notice">预览数据保存在当前浏览器，仅供本机验证。</p></div><HeaderCreate label="新建任务" onClick={()=>open(blank())}/></header>}
  {page==='overview'&&<Overview rows={rows} projects={projects} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} onRetry={reload}
   onOpenTask={open} onRemind={notices.reminded?setReminding:undefined} onArrange={()=>onPageChange?.('arrange')} onCalendar={date=>{showCalendar(date);onPageChange?.('arrange');}} onProjects={id=>{setProjectFocus(id);onPageChange?.('projects');}}/>}
@@ -507,7 +480,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   <SegmentedControl value={view} options={['看板','日历'] as const} onChange={setView} label="工作安排视图" renderOption={v=><span className="wm-view-option">{v==='看板'?<Columns3 size={16} strokeWidth={1.75}/>:<CalendarDays size={16} strokeWidth={1.75}/>}<span>{v}</span></span>}/>
  </div>
  </div>
- {remote&&!loaded?(remoteError?<PageState error className="wm-state" onRetry={reload}><p>{remoteError}</p></PageState>:<WorkbenchLoading local title="正在读取团队工作"/>):
+ {!loaded?(remoteError?<PageState error className="wm-state" onRetry={reload}><p>{remoteError}</p></PageState>:<WorkbenchLoading local title="正在读取团队工作"/>):
   noMatch?<EmptyState icon={SearchX} title="没有符合条件的任务">当前条件下没有任务，调整搜索或筛选后再看。<div className="wm-empty-actions"><button type="button" className="secondary-button" onClick={clearAll}>清除筛选</button></div></EmptyState>:
   view==='看板'?<div className="wm-board" data-drag-board="">{heldCard&&boardDrag&&<DragCardLabel card={heldCard} action={boardDrop&&boardDrop.stage!==boardDrag.stage?dropAction(boardDrag,boardDrop.stage):null}/>}{stages.map(s=>{
    const cards=filtered.filter(r=>r.stage===s);
@@ -593,7 +566,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   </div>
   {taskDialog}
  </Drawer>:taskDialog}
- {asking&&ask&&<ActionDialog ask={ask} work={asking.work} saved={remote} onCancel={()=>setAsking(null)} onGo={async extra=>{if(await goStage(asking.work,asking.to,extra,asking.done))setAsking(null);}}/>}
+ {asking&&ask&&<ActionDialog ask={ask} work={asking.work} onCancel={()=>setAsking(null)} onGo={async extra=>{if(await goStage(asking.work,asking.to,extra,asking.done))setAsking(null);}}/>}
  {reminding&&<RemindDialog work={reminding} onCancel={()=>setReminding(null)} onSend={note=>remind(reminding,note)}/>}
  </section>;
 }

@@ -1,5 +1,5 @@
 import {EmptyState} from "./WorkbenchLayout";
-import {Users,  ChevronRight, MoreHorizontal, Plus, X } from 'lucide-react';
+import {Users,  ChevronRight, MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveDepartment } from '../api';
 import type { DepartmentMembership, ManagedUser, OrganizationDepartment } from '../types';

@@ -1,9 +1,8 @@
-import {Trophy, Library, ClipboardList,ClipboardCheck,PenLine,LibraryBig,WandSparkles,PanelsTopLeft,FolderKanban,LayoutDashboard,Columns3,UsersRound,ChartNoAxesGantt,NotebookText,type LucideIcon} from "lucide-react";
+import {Trophy, Library, ClipboardList,ClipboardCheck,PenLine,LibraryBig,PanelsTopLeft,FolderKanban,LayoutDashboard,Columns3,UsersRound,ChartNoAxesGantt,NotebookText,type LucideIcon} from "lucide-react";
 import {AIRESULTS_PAGE_LABELS,WORK_MANAGEMENT_PAGE_LABELS,type CurrentUser,type WorkbenchId,type WorkbenchPages} from "./types";
 export const sectionNavigation=[
  {id:"chat",label:"新聊天",description:"对话、工作模式及会话侧栏",icon:PenLine},
  {id:"knowledge",label:"知识库",description:"个人与公共知识内容",icon:LibraryBig},
- {id:"automation",label:"自动化",description:"技能与工作流管理",icon:WandSparkles},
  {id:"workbench",label:"工作台",description:"企业职能业务工具",icon:PanelsTopLeft},
  {id:"tasks",label:"任务面板",description:"任务面板与工作模式。停用后将停止提供工作模式和任务入口，普通聊天仍可使用。",icon:FolderKanban},
 ] as const;

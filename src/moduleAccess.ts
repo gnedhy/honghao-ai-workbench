@@ -6,7 +6,7 @@ export const aiScopes = {
 } as const;
 export const mcpScopes = ['crm', 'mes'] as const;
 export const ModuleAccess = createContext<ModuleVisibility>({
-  chat:false, tasks:false, knowledge:false, automation:false, workbench:false, library:false, plugins:false, skills:false, mcp:false,
+  chat:false, tasks:false, knowledge:false, workbench:false, library:false, plugins:false, skills:false, mcp:false,
 });
 
 export function workbenchAllowed(user: CurrentUser, id: WorkbenchId) {
@@ -19,7 +19,7 @@ export function moduleAccess(user: CurrentUser, modules: ModuleStatus[]): Module
   const chat = running('chat') && !!user.ai_enabled;
   const plugins = chat && running('plugins') && allowed('plugins');
   return {
-    chat, automation:false, knowledge:running('knowledge') && (user.is_system_admin || allowed('knowledge')),
+    chat, knowledge:running('knowledge') && (user.is_system_admin || allowed('knowledge')),
     workbench:running('workbench') && (workbenchAllowed(user,'airesults') || workbenchAllowed(user,'workmanagement')),
     tasks:running('tasks') && !!user.ai_enabled && allowed('tasks'),
     library:chat && running('library') && allowed('library'),

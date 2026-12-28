@@ -33,16 +33,16 @@ export function mayMove(work:Work,to:Stage,withReason=false) {
 }
 export const reviewNote=(work:Work)=>work.ownerLeft?'负责人已离职或没有账号，重新指派后才能提交验收。':!work.reviewers?.length?'还没有人能验收，请系统管理员在用户管理里设置。'
  :work.stage==='待验收'?'已提交验收，等'+work.reviewers.join('、')+'通过或退回。':'先移到「待验收」，由'+work.reviewers.join('、')+'通过后才算完成。';
-export function ownedByMe(work:Work,currentName:string,currentUser?:CurrentUser) {
- return currentUser&&work.ownerUserId?work.ownerUserId===currentUser.id:(work.owner||currentName)===currentName;
+export function ownedByMe(work:Work,currentName:string,currentUser:CurrentUser) {
+ return work.ownerUserId?work.ownerUserId===currentUser.id:(work.owner||currentName)===currentName;
 }
 // 状态标记：圆点，已完成用对勾；五个状态各用一色。
 export function StageMark({stage,size=16}:{stage:Stage;size?:number}) {
  return stage==='已完成'?<CircleCheck className="wm-stage-check" size={size} strokeWidth={1.75} aria-hidden="true"/>:<i className={'wm-stage-mark'+(stage==='处理中'?' is-active':stage==='待执行'?'':stage==='待验收'?' is-review':' is-attention')} aria-hidden="true"/>;
 }
-export function OwnerAvatar({work,currentName,currentUser}:{work:Work;currentName:string;currentUser?:CurrentUser}) {
+export function OwnerAvatar({work,currentName,currentUser}:{work:Work;currentName:string;currentUser:CurrentUser}) {
  const name=work.owner||currentName;
- const mine=currentUser&&(work.ownerUserId?work.ownerUserId===currentUser.id:name===currentUser.display_name);
+ const mine=work.ownerUserId?work.ownerUserId===currentUser.id:name===currentUser.display_name;
  return <span className="wm-owner" title={name}><UserAvatar className="wm-avatar" user={{id:work.ownerUserId||name,display_name:name,avatar_id:mine?currentUser.avatar_id:null}}/></span>;
 }
 /** 服务端项目转成界面项目。 */

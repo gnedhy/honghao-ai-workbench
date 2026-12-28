@@ -1,10 +1,9 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-08",
+  "updatedAt": "2026-12-28",
   "designDoc": "DESIGN.md",
-  "designDocSha256": "166001c3eb0768b9c5d2b070ee61552c1a94f29e256f57101d23863f5caa1b7f",
   "authority": {
-    "source": "user-approved research workbench annotations",
+    "source": "user-approved",
     "approvedAt": "2026-09-12",
     "scope": "Global segmented selection controls only; preserve all other existing design decisions"
   },

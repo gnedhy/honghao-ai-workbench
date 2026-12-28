@@ -1,6 +1,5 @@
 import { setColorMode, useColorMode, type ColorMode } from "../colorMode";
 import { setMotion, useMotion } from "../motion";
-import {useStaticJson} from '../useStaticJson';
 import { BrandIcon } from "./ModelBrand";
 import { BrandMark } from "./BrandMark";
 import { AccessRoleHelp, ROLE_MATRICES } from "./AccessRoleHelp";
@@ -12,9 +11,9 @@ import {PersonalizationSettingsPanel} from '../personalization/Personalization';
 import {AIConfigSettings} from './AIConfigSettings';
 import {AuditLog} from '../screens/AuditLog';
 import type {ChangelogAuthor,ChangelogEntry} from './Changelog';
-import { workbenches, workbenchSettings, workbenchLabels } from "../workbenchRegistry";
+import { workbenches, workbenchLabels } from "../workbenchRegistry";
 import {EmptyState, PageState, WorkbenchLoading} from "./WorkbenchLayout";
-import { positionWorkbenchDisplayMenu, WorkbenchOptionMenu } from "./WorkbenchMenus";
+import { WorkbenchOptionMenu } from "./WorkbenchMenus";
 import { Switch } from "./Switch";
 import { TemporaryPassword } from "./TemporaryPassword";
 import { toast } from "./Toaster";
@@ -31,7 +30,6 @@ import {
   type WorkDuties,
   createAIConfigReader,
   fetchAdminModuleSettings,
-  fetchPersonalProfile,
   fetchUsers,
   fetchDepartments,
   fetchDirectory,
@@ -65,7 +63,6 @@ import type {
   WorkbenchId,
   WorkbenchStatus,
 } from "../types";
-import surfaceStyles from "./WorkbenchSurface.module.css";
 import { DepartmentEditor, MembershipFields, OrganizationDirectory, departmentPath } from './OrganizationControls';
 import type { DirectoryMember, OrganizationDepartment, DepartmentMembership } from '../types';
 import type {ConversationManagementProps} from '../chat/ConversationManagement';
@@ -616,7 +613,6 @@ function AccountAccessEditor({ runtime, paused, onPause, isSystemAdmin, aiEnable
   // 收起时写明里面开了哪几项，知识带上级别；展开后逐项都看得到，就不写
   const listOf = (ids: AccessScope[]): string => ids.filter(scope => scopeLevels[scope] || scope === 'knowledge' && isSystemAdmin).map(scope => scope === 'library' ? '文件' : scope === 'knowledge' ? `知识（${isSystemAdmin ? '管理' : ACCESS_LEVELS.find(level => level.id === scopeLevels.knowledge)?.label}）`
     : scope === 'mcp' ? '连接器' : aiScopes[scope as keyof typeof aiScopes]).join('、');
-  const partOf = (ids: AccessScope[]) => { const on = ids.filter(scope => scopeLevels[scope]).length; return ids.length > 1 && on < ids.length ? `${on} / ${ids.length} 项已授权` : undefined; };
   const mcpRows = mcpScopes.filter(scope => aiRow(scope));
   const pluginChildren = (['skills','mcp'] as const).filter(scope => aiRow(scope));
   // 知识和 AI成果共享一样：开关管有没有权限，打开后在开关左边选级别；系统管理员本来就能用，只显示级别说明
@@ -714,5 +710,4 @@ function accessPreviewOf(user: ManagedUser | null, { moduleStatuses, workbenchSt
 }
 
 function setScopeLevel(levels: Partial<Record<AccessScope, AccessLevel>>, scopeId: AccessScope, level: AccessLevel | null) { const updated = { ...levels }; if (level === null) delete updated[scopeId]; else updated[scopeId] = level; return updated; }
-function formatDate(value: string) { return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value)); }
 

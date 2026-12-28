@@ -10,7 +10,7 @@ import {TODO_ICONS,TodoNote} from './workManagementTodo';
 import {OverviewEmpty} from './WorkManagementEmpty';
 import {LatePattern,TeamTrendChart} from './WorkManagementTrend';
 
-type Props={rows:Work[];projects:Project[];currentName:string;currentUser?:CurrentUser;loaded:boolean;error:string;onRetry:()=>void;
+type Props={rows:Work[];projects:Project[];currentName:string;currentUser:CurrentUser;loaded:boolean;error:string;onRetry:()=>void;
  onOpenTask:(task:Work)=>void;onRemind?:(task:Work)=>void;onArrange:()=>void;onCalendar:(date:string)=>void;onProjects:(projectId?:string)=>void};
 export function WorkManagementOverview({rows,projects,currentName,currentUser,loaded,error,onRetry,onOpenTask,onRemind,onArrange,onCalendar,onProjects}:Props) {
  const data=useMemo(()=>teamProgress(rows,projects),[rows,projects]);

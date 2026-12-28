@@ -1,6 +1,6 @@
 # MCP 工具白名单配置说明（HONGHAO_MCP_NATIVE_TOOLS）
 
-适用版本：feat/mcp-native-allowlist-config 分支起。此前白名单硬编码在 `api/mcp_business.py` 的 `NATIVE` 中，每次 MCP 服务新增工具都要改代码重新发布；现在支持通过环境变量指向 JSON 配置文件来放行工具，改配置重启即可。
+`api/mcp_business.py` 的 `NATIVE_DEFAULT` 是默认白名单。MCP 服务新增工具时，用环境变量指向 JSON 配置文件来放行，改配置重启即可，不用改代码。
 
 ## 一、配置文件示例
 

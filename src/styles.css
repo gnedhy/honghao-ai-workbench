@@ -904,7 +904,7 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 
 .workspace-layout--knowledge { grid-template-columns: minmax(280px, 330px) minmax(0, 1fr); }
 .workspace-list-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0 var(--space-1) var(--space-2_5); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
-.knowledge-item-list, .skill-item-list, .workflow-item-list { gap: var(--space-1); }
+.knowledge-item-list { gap: var(--space-1); }
 .knowledge-list-item { align-items: flex-start; }
 .knowledge-list-item__icon { margin-top: var(--space-0_5); flex: none; color: rgb(var(--c-on-surface-variant)); }
 .knowledge-list-item__copy small { display: flex; align-items: center; gap: var(--space-2); }
@@ -932,8 +932,8 @@ dialog.draft-editor[open] {inset:0;margin:auto;width:min(840px,calc(100% - 24px)
 .knowledge-lead h2 { margin: 0 0 var(--space-1); font: var(--type-title-md); }
 .knowledge-lead p { margin: 0; color: rgb(var(--c-on-surface-variant));  }
 .knowledge-section { margin-top: var(--space-8); }
-.knowledge-section__heading > span, .skill-section-heading > div > span { color: rgb(var(--c-outline)); font: var(--type-caption); }
-.knowledge-section__heading h2, .skill-section-heading h2 { margin: var(--space-1) 0 0; font: var(--type-headline-md); }
+.knowledge-section__heading > span { color: rgb(var(--c-outline)); font: var(--type-caption); }
+.knowledge-section__heading h2 { margin: var(--space-1) 0 0; font: var(--type-headline-md); }
 .knowledge-structure { display: grid; gap: 0; margin: var(--space-3_5) 0 0; padding: 0; list-style: none; }
 .knowledge-structure li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--space-2_5); padding: var(--space-3) 0; border-top: 1px solid rgb(var(--c-outline-variant)); }
 .knowledge-structure li > span { color: rgb(var(--c-outline)); font-variant-numeric: tabular-nums; font: var(--type-mono-sm); }
@@ -1359,10 +1359,10 @@ li[data-on="true"] > .personal-access-state { color: rgb(var(--c-success)); }
 }
 
 @starting-style {
-  .profile-menu, .tool-feedback, .document-editor, .skill-detail, .workflow-console { opacity: 0; }
+  .profile-menu, .tool-feedback, .document-editor, .skill-detail { opacity: 0; }
   .profile-menu { transform: translateY(5px) scale(.98); }
   .tool-feedback { transform: translateY(-3px); }
-  .document-editor, .skill-detail, .workflow-console { transform: translateY(3px); }
+  .document-editor, .skill-detail { transform: translateY(3px); }
 }
 
 @keyframes dialog-in { from { opacity: 0; transform: translateY(6px) scale(.96); }
@@ -1460,9 +1460,9 @@ to { opacity: 1; } }
   .composer--compact { width: 100%; }
   .workspace-layout { display: block; width: 100%; height: auto; min-height: 0; margin: 0; overflow: visible; border: 0; border-radius: 0; }
   .workspace-list-panel { max-height: none; padding: var(--space-5) var(--space-3_5); overflow: visible; border-right: 0; border-bottom: 1px solid rgb(var(--c-outline-variant)); }
-  .knowledge-item-list, .skill-item-list, .workflow-item-list { display: flex; gap: var(--space-2); padding-bottom: var(--space-0_5); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
-  .knowledge-item-list::-webkit-scrollbar, .skill-item-list::-webkit-scrollbar, .workflow-item-list::-webkit-scrollbar { display: none; }
-  .knowledge-list-item, .skill-list-item, .workflow-list-item { width: min(282px, 82vw); min-width: min(282px, 82vw); scroll-snap-align: start; }
+  .knowledge-item-list { display: flex; gap: var(--space-2); padding-bottom: var(--space-0_5); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .knowledge-item-list::-webkit-scrollbar { display: none; }
+  .knowledge-list-item { width: min(282px, 82vw); min-width: min(282px, 82vw); scroll-snap-align: start; }
   .workbench-list { display: flex; gap: var(--space-2); margin-top: var(--space-4); padding-bottom: var(--space-0_5); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
   .workbench-list::-webkit-scrollbar { display: none; }
   .workbench-list-item { width: min(282px, 82vw); min-width: min(282px, 82vw); scroll-snap-align: start; }
@@ -1470,10 +1470,10 @@ to { opacity: 1; } }
   .workbench-detail__header h1 { font: var(--type-headline-lg); }
   .workbench-detail-grid { grid-template-columns: 1fr; gap: var(--space-7); }
   .workbench-boundary { padding-left: 0; border-top: 1px solid rgb(var(--c-outline-variant)); border-left: 0; padding-top: var(--space-6); }
-  .knowledge-item-list .workspace-empty, .skill-item-list .workspace-empty, .workflow-item-list .workspace-empty { width: 100%; min-width: 100%; }
-  .document-editor, .skill-detail, .skill-console, .workflow-console { padding: var(--space-5) var(--space-4) 40px; }
+  .knowledge-item-list .workspace-empty { width: 100%; min-width: 100%; }
+  .document-editor, .skill-detail { padding: var(--space-5) var(--space-4) 40px; }
   .document-editor > h1 { margin-top: var(--space-1); font: var(--type-headline-lg); }
-  .knowledge-reader__header h1, .skill-console__title-row h1 { font: var(--type-headline-lg); }
+  .knowledge-reader__header h1 { font: var(--type-headline-lg); }
   .knowledge-reader__header > p { font: var(--type-body-sm); }
   .knowledge-reader__layout { padding-top: var(--space-5); }
   .knowledge-tags { margin-left: 0; }
@@ -1511,7 +1511,7 @@ to { opacity: 1; } }
   .global-search-dialog, .global-search-dialog::backdrop { transition-duration: .01ms !important; }
   .global-search-dialog { transform: none !important; }
   .sidebar-scrolling-title__text { transform: none !important; }
-  .profile-menu, .tool-feedback, .project-thread-list, .tool-section, .document-editor, .skill-detail, .workflow-console { transform: none !important; }
+  .profile-menu, .tool-feedback, .project-thread-list, .tool-section, .document-editor, .skill-detail { transform: none !important; }
 }
 .settings-about h2{font:var(--type-headline-md);margin:0 0 var(--space-4);}
 .settings-about-info{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3_5) var(--space-4);border:1px solid rgb(var(--c-outline-variant));border-radius:var(--radius-md);background:rgb(var(--c-surface-container-lowest));box-shadow:var(--shadow-card);}
@@ -2179,7 +2179,7 @@ dialog.settings-dialog:not([open]) { display: none; }
 
 /* 提示框（Tooltip）：浅色浮层一种样式。进场 160ms 淡入 + 220ms 弹出，退场 110ms（见 COMPONENTS「Tooltip」）。
    组件内手写的 [role=tooltip] 说明卡也用同一组外观：.ui-tooltip-surface */
-.ui-tooltip, .ui-tooltip-surface { border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); color: rgb(var(--c-on-surface)); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); font: var(--type-label-sm); }
+.ui-tooltip { border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); color: rgb(var(--c-on-surface)); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); font: var(--type-label-sm); }
 .ui-tooltip { position: fixed; inset: auto; width: max-content; max-width: min(280px, calc(100vw - 24px)); height: auto; margin: 0; padding: var(--space-1) var(--space-2_5); overflow-wrap: anywhere; pointer-events: none;
   transform-origin: bottom center; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-surface) var(--ease-spring-snappy); }
 .ui-tooltip[data-side="bottom"] { transform-origin: top center; }

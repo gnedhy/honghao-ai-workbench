@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import psycopg
 from api.postgres import transaction
 from contextlib import nullcontext
@@ -25,8 +24,6 @@ AUDIT_CATEGORY = """(CASE WHEN events.action ~ '^(login|password)[.]' THEN 'secu
     WHEN events.action ~ '^workmanagement[.]' THEN 'workmanagement'
     ELSE 'other' END)"""
 AUDIT_ATTENTION = "(events.action = 'login.failed' OR events.action ~ '[.](deleted|retained|unbound)$')"
-
-FIELD_CATALOG: tuple[tuple[str, str, str, str], ...] = ()
 
 def can_use_mcp_service(scope_levels: dict[str, int], service: str) -> bool:
     return all(scope_levels.get(scope, 0) >= 2 for scope in ("plugins", "mcp", service))
@@ -70,90 +67,6 @@ class AuthorizationStore:
     @staticmethod
     def can_access_workbench(is_system_admin: bool, scope_levels: dict[str, int], workbench_id: str, disabled_workbenches=()) -> bool:
         return workbench_id not in disabled_workbenches and (is_system_admin or scope_levels.get(workbench_id, 0) >= 2)
-
-    def list_field_policies(self) -> list[dict[str, Any]]:
-        with transaction(self.url) as connection:
-            rows = {
-                str(row[0]): (int(row[1]), int(row[2]), json.loads(str(row[3])), json.loads(str(row[4])))
-                for row in connection.execute(
-                    "SELECT field_id, read_min_level, write_min_level, read_scope_ids, write_scope_ids FROM authorization_field_policies"
-                )
-            }
-        return [
-            {
-                "id": field_id,
-                "area": area,
-                "name": name,
-                "description": description,
-                "read_min_level": min(rows.get(field_id, (4, 4, [], []))[0], 4),
-                "write_min_level": min(rows.get(field_id, (4, 4, [], []))[1], 4),
-                "read_scope_ids": rows.get(field_id, (4, 4, [], []))[2],
-                "write_scope_ids": rows.get(field_id, (4, 4, [], []))[3],
-            }
-            for field_id, area, name, description in self._field_catalog()
-        ]
-
-    def create_field(
-        self,
-        area: str,
-        name: str,
-        description: str,
-        read_min_level: int,
-        write_min_level: int,
-        read_scope_ids: list[str],
-        write_scope_ids: list[str],
-    ) -> dict[str, Any]:
-        field_id = f"custom.{uuid4()}"
-        read_scopes = _validate_policy(read_min_level, read_scope_ids)
-        write_scopes = _validate_policy(write_min_level, write_scope_ids, write=True)
-        with transaction(self.url, write=True) as connection:
-            try:
-                connection.execute(
-                    "INSERT INTO authorization_custom_fields (id, area, name, description) VALUES (%s, %s, %s, %s)",
-                    (field_id, area, name, description),
-                )
-                connection.execute(
-                    "INSERT INTO authorization_field_policies (field_id, read_role_ids, write_role_ids, read_min_level, write_min_level, read_scope_ids, write_scope_ids) VALUES (%s, '[]', '[]', %s, %s, %s, %s)",
-                    (field_id, read_min_level, write_min_level, json.dumps(read_scopes), json.dumps(write_scopes)),
-                )
-            except psycopg.IntegrityError as error:
-                raise ValueError("Field already exists") from error
-        return next(field for field in self.list_field_policies() if field["id"] == field_id)
-
-    def set_field_policy(
-        self,
-        field_id: str,
-        read_min_level: int,
-        write_min_level: int,
-        read_scope_ids: list[str],
-        write_scope_ids: list[str],
-    ) -> dict[str, Any]:
-        if field_id not in {field[0] for field in self._field_catalog()}:
-            raise ValueError("Unknown field")
-        read_scopes = _validate_policy(read_min_level, read_scope_ids)
-        write_scopes = _validate_policy(write_min_level, write_scope_ids, write=True)
-        with transaction(self.url, write=True) as connection:
-            connection.execute(
-                "INSERT INTO authorization_field_policies (field_id, read_role_ids, write_role_ids, read_min_level, write_min_level, read_scope_ids, write_scope_ids) VALUES (%s, '[]', '[]', %s, %s, %s, %s) ON CONFLICT(field_id) DO UPDATE SET read_min_level = excluded.read_min_level, write_min_level = excluded.write_min_level, read_scope_ids = excluded.read_scope_ids, write_scope_ids = excluded.write_scope_ids",
-                (field_id, read_min_level, write_min_level, json.dumps(read_scopes), json.dumps(write_scopes)),
-            )
-        return next(field for field in self.list_field_policies() if field["id"] == field_id)
-
-    def filter_readable_fields(
-        self,
-        payload: dict[str, Any],
-        field_ids_by_key: dict[str, str],
-        is_system_admin: bool,
-        scope_levels: dict[str, int],
-    ) -> dict[str, Any]:
-        return {
-            key: value
-            for key, value in payload.items()
-            if key not in field_ids_by_key or self._field_allowed(field_ids_by_key[key], is_system_admin, scope_levels, "read")
-        }
-
-    def can_write_field(self, field_id: str, is_system_admin: bool, scope_levels: dict[str, int]) -> bool:
-        return self._field_allowed(field_id, is_system_admin, scope_levels, "write")
 
     def audit(
         self,
@@ -232,34 +145,3 @@ class AuthorizationStore:
                 for row in rows
             ],
         }
-
-    def _field_allowed(self, field_id: str, is_system_admin: bool, scope_levels: dict[str, int], operation: str) -> bool:
-        if field_id not in {field[0] for field in FIELD_CATALOG}:
-            return False
-        if is_system_admin:
-            return True
-        return scope_levels.get(field_id.split(".", 1)[0], 0) >= (2 if operation == "read" else 3)
-
-    def _field_catalog(self) -> list[tuple[str, str, str, str]]:
-        with transaction(self.url) as connection:
-            custom_fields = connection.execute(
-                "SELECT id, area, name, description FROM authorization_custom_fields ORDER BY _order"
-            ).fetchall()
-        return [*FIELD_CATALOG, *(tuple(str(value) for value in row) for row in custom_fields)]
-
-def _validate_policy(min_level: int, scope_ids: list[str], *, write: bool = False) -> list[str]:
-    if min_level not in ((3, 4) if write else (2, 3, 4)):
-        raise ValueError("Field write permission must be edit or manage" if write else "Field read permission must be view, edit, or manage")
-    normalized = list(dict.fromkeys(scope_ids))
-    if any(scope_id not in SCOPE_IDS for scope_id in normalized):
-        raise ValueError("Unknown access scope")
-    return [scope_id for scope_id in SCOPE_IDS if scope_id in normalized]
-
-
-def _legacy_policy(role_ids: list[str]) -> tuple[int, list[str]]:
-    scopes = [scope_id for scope_id in WORKBENCH_SCOPE_IDS if scope_id in role_ids]
-    if "knowledge-admin" in role_ids:
-        scopes.append("knowledge")
-    if "employee" in role_ids:
-        scopes = list(SCOPE_IDS)
-    return (2 if scopes else 4, scopes)

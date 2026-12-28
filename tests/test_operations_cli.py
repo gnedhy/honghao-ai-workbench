@@ -24,7 +24,6 @@ def _ready_data(settings: Settings) -> None:
                 "module_modes": {
                     "chat": "off",
                     "knowledge": "off",
-                    "automation": "off",
                     "workbench": "active",
                     "tasks": "off",
                 },

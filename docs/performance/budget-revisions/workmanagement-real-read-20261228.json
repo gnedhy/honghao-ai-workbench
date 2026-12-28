@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "revisions": [
+    {
+      "metric": "browser.workmanagement.requests",
+      "from": 0,
+      "to": 1,
+      "reason": "原来测的是没有登录用户时读浏览器本地样例的旧模式，正式界面从来不走，这次连同样例一起删除。改为和正式界面一样从接口读一次任务，所以请求数是 1，任务数量和其他上限不变。",
+      "evidence": "正式入口 WorkbenchModuleSlot 一定传入登录用户，打开工作安排时读取一次团队工作状态接口；测量脚本用 200 条合成任务应答这次读取。"
+    }
+  ]
+}

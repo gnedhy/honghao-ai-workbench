@@ -55,7 +55,7 @@ export function TaskBoard({tasks,project,onMoved,onTaskSaved,onDataRetry,onAcces
     const task=dragging.current;
     if(!task||landing())return;
     const same=place(task)===to,move=same?null:taskMove(task,to,actions.chatEnabled);
-    if(!same&&!move)toast(moveRefusal(task,to,actions.chatEnabled),{tone:'info'});
+    if(!same&&!move)toast(moveRefusal(task,to),{tone:'info'});
     land(move?column.querySelector('.drop-hint'):home(),()=>{finish();if(move)void run(task,to,move);});
   };
   return <div className="task-panel-board" data-drag-board="" ref={board}>{held&&<DragCardLabel card={held.preview} action={over&&over!==place(held.task)?taskMove(held.task,over,actions.chatEnabled):null}/>}{taskBoardGroups.map(group=>{

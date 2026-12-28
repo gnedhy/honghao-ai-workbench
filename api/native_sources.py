@@ -8,7 +8,6 @@ from decimal import Decimal
 from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
-from psycopg.types.json import Jsonb
 from api.database import _one, WorkspaceConflictError
 from api.postgres import transaction
 from api import business_sources

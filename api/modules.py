@@ -9,7 +9,7 @@ from typing import Literal
 from uuid import UUID
 
 
-ModuleId = Literal["chat", "knowledge", "automation", "workbench", "tasks", "library", "plugins", "skills", "mcp"]
+ModuleId = Literal["chat", "knowledge", "workbench", "tasks", "library", "plugins", "skills", "mcp"]
 ModuleMode = Literal["off", "prototype", "active"]
 RuntimeEnvironment = Literal["test", "production"]
 MODULE_MODES: tuple[ModuleMode, ...] = ("off", "prototype", "active")
@@ -18,10 +18,11 @@ REQUIRED_ACTIVATION_REVIEWS = frozenset({"business", "security", "code", "rollba
 ACTIVATION_REVIEW_REVISION = 1
 _ISSUE_URL = re.compile(r"^https://github\.com/[^/]+/[^/]+/issues/\d+$")
 _PULL_REQUEST_URL = re.compile(r"^https://github\.com/[^/]+/[^/]+/pull/\d+$")
+# 已删除的模块：正式环境的旧配置里可能还留着它的记录，读取时放行，下次保存时不再写回。
+RETIRED_MODULE_IDS = ("automation",)
 MODULE_IDS: tuple[ModuleId, ...] = (
     "chat",
     "knowledge",
-    "automation",
     "workbench",
     "tasks",
     "library",
@@ -37,7 +38,6 @@ AI_MODULES = ("chat", "tasks", *CHAT_FEATURES)
 _DEFAULT_MODULE_MODES: dict[ModuleId, ModuleMode] = {
     "chat": "off",
     "knowledge": "off",
-    "automation": "off",
     "workbench": "active",
     "tasks": "off",
     "library": "off",
@@ -57,8 +57,6 @@ _API_PREFIXES: tuple[tuple[str, ModuleId], ...] = (
     ("/api/admin/mcp-connections", "mcp"),
     ("/api/mcp-connections", "mcp"),
     ("/api/feedback/answers", "chat"),
-    ("/api/workflows", "automation"),
-    ("/api/connectors", "automation"),
     ("/api/workbenches", "workbench"),
     ("/api/tasks", "tasks"),
 )
@@ -267,13 +265,13 @@ def load_persisted_module_modes(
     if not isinstance(activation_reviews, dict):
         raise ValueError("Runtime configuration activation_reviews must be an object")
     if any(
-        module_id not in MODULE_IDS or not activation_review_is_complete(record)
+        module_id not in (*MODULE_IDS, *RETIRED_MODULE_IDS) or not activation_review_is_complete(record)
         for module_id, record in activation_reviews.items()
     ):
         raise ValueError("Runtime configuration activation_reviews is invalid")
     activation_history = payload.get("activation_history", [])
     if not isinstance(activation_history, list) or any(
-        not mode_change_record_is_valid(record, MODULE_IDS, MODULE_MODES, environment == "production")
+        not mode_change_record_is_valid(record, (*MODULE_IDS, *RETIRED_MODULE_IDS), MODULE_MODES, environment == "production")
         for record in activation_history
     ):
         raise ValueError("Runtime configuration activation_history is invalid")

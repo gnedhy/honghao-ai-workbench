@@ -1,8 +1,7 @@
-import {EmptyState,WorkbenchLoading} from "./WorkbenchLayout";
+import {EmptyState} from "./WorkbenchLayout";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import {List,  Check, ChevronRight, Search, Trash2 } from "lucide-react";
+import {List, Check, ChevronRight, Trash2 } from "lucide-react";
 import styles from "./WorkbenchSurface.module.css";
-import { compareCodes } from "../codeOrder";
 import { useSheetDrag, useSheetMode } from "./sheet";
 import { useBackStep } from "./backStep";
 
@@ -10,18 +9,6 @@ function closeMenu(element: HTMLDetailsElement | null, focus = false) {
   if (!element) return;
   element.open = false;
   if (focus) element.querySelector("summary")?.focus({preventScroll:true});
-}
-
-function useMenuDismiss(menu: { current: HTMLDetailsElement | null }) {
-  useEffect(() => {
-    const outside = (event: PointerEvent) => {
-      const element = menu.current;
-      if (!element?.contains(event.target as Node)) closeMenu(element);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [menu]);
-  return (focus = false) => closeMenu(menu.current, focus);
 }
 
 function scrollBounds(menu: HTMLElement) {
@@ -48,36 +35,6 @@ export function positionWorkbenchDisplayMenu(menu: HTMLDetailsElement, fitHeight
   popup.style.maxHeight = `${Math.max(0, openUp ? above : below)}px`;
   popup.style.overflowY = "auto";
   popup.scrollTop = 0;
-  const fields = popup.querySelector<HTMLElement>(`.${styles.columnGrid}`);
-  if (fields) fields.scrollTop = 0;
-}
-
-export function TrendMaterialMenu({ materials, selected, onSelect, label = "趋势原料", placeholder = "搜索原料编号",onSearch,loading=false,error="",onRetry,footer }: { materials: { id: string; code: string }[]; selected: string; onSelect: (code: string) => void; label?: string; placeholder?: string;onSearch?:(query:string)=>void;loading?:boolean;error?:string;onRetry?:()=>void;footer?:ReactNode }) {
-  const menu = useRef<HTMLDetailsElement>(null);
-  const search = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
-  const matches = materials.filter(item => onSearch||item.code.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b) => compareCodes(a.code,b.code));
-  const close = useMenuDismiss(menu);
-  return <details ref={menu} className={`${styles.columnMenu} ${styles.personMenu} ${styles.trendMaterialMenu}`} onToggle={event => { if (event.currentTarget.open) { setQuery("");onSearch?.(""); search.current?.focus(); } }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }} onKeyDown={event => {
-    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); }
-    if (menu.current?.open && ["ArrowDown", "ArrowUp"].includes(event.key)) {
-      event.preventDefault();
-      const options = Array.from(menu.current.querySelectorAll<HTMLButtonElement>("button[data-material-option]"));
-      const index = options.indexOf(document.activeElement as HTMLButtonElement);
-      const next = event.key === "ArrowDown" ? Math.min(index + 1, options.length - 1) : index < 0 ? options.length - 1 : index - 1;
-      if (next < 0) search.current?.focus(); else options[next]?.focus();
-    }
-  }}>
-    <summary aria-label={`选择${label}`}><span>{selected || "选择原料"}</span><ChevronRight size={14} /></summary>
-    <div>
-      <label className={styles.trendMaterialSearch}><Search size={14} /><input ref={search} aria-label={`搜索${label}`} placeholder={placeholder} value={query} onChange={event => {setQuery(event.target.value);onSearch?.(event.target.value);}} /></label>
-      <div className={`${styles.filterGroup} ${styles.trendMaterialOptions}`}>
-        {matches.map(item => <button key={item.id} data-material-option type="button" aria-pressed={selected === item.code} onClick={event => { event.preventDefault(); onSelect(item.code); close(true); }}>{item.code}{selected === item.code && <Check size={14} />}</button>)}
-        {error?<p role="alert">{error}{onRetry&&<button type="button" onClick={onRetry}>重试</button>}</p>:!matches.length&&(loading?<WorkbenchLoading compact title="正在读取…"/>:<EmptyState inline icon={Search} title="没有匹配的记录"/>)}
-      </div>
-      {footer}
-    </div>
-  </details>;
 }
 
 type MenuOption = { value: string; label: string; disabled?: boolean; title?: string; description?:string; icon?:ReactNode; children?: MenuOption[] };

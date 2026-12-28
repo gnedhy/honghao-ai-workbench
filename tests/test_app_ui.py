@@ -30,7 +30,7 @@ def ready(tmp_path):
 def test_browser_app_static_entry_and_feedback(ready, request):
     assert not (os.environ.get('W8_RED') and request.config.option.xmlpath), 'Original reproduction is not a gate'
     settings, client = ready
-    settings.module_modes.update(tasks='active', chat='active', workbench='active', knowledge='off', automation='off')
+    settings.module_modes.update(tasks='active', chat='active', workbench='active', knowledge='off')
     identities = IdentityStore(settings.database_url)
     identities.create_user(username='w8-viewer', display_name='W8 合成查看者', department=None,
                            password=TEST_ADMIN_PASSWORD, scope_levels={'airesults': 2})

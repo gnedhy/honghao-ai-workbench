@@ -128,28 +128,6 @@ class IdentityStore:
             raise RuntimeError("Created user is unavailable")
         return user
 
-    def create_role(self, name: str) -> dict[str, Any]:
-        role = {"id": str(uuid4()), "name": name, "system": False}
-        try:
-            with transaction(self.url, write=True) as connection:
-                connection.execute(
-                    "INSERT INTO identity_roles (id, name, system) VALUES (%s, %s, 0)",
-                    (role["id"], role["name"]),
-                )
-        except psycopg.IntegrityError as error:
-            raise DuplicateIdentityError from error
-        return role
-
-    def list_roles(self) -> list[dict[str, Any]]:
-        with transaction(self.url) as connection:
-            rows = connection.execute(
-                "SELECT id, name, system FROM identity_roles ORDER BY _order"
-            ).fetchall()
-        return [
-            {"id": str(row[0]), "name": str(row[1]), "system": bool(row[2])}
-            for row in rows if str(row[0]) not in dict(RETIRED_ROLES)
-        ]
-
     def login(self, username: str, password: str, ttl_seconds: int, *, staff_use_wecom: bool = False,
               new_password: str | None = None) -> tuple[dict[str, Any], str] | None:
         """staff_use_wecom：员工从企业微信进入时，只有系统管理员和 AI 账号能用密码登录。"""
@@ -293,26 +271,6 @@ class IdentityStore:
                 connection.execute("DELETE FROM identity_sessions WHERE user_id=%s", (user_id,))
             AuthorizationStore(self.url).audit("password." + result, actor_user_id=user_id, target_type="account", target_id=user_id, connection=connection)
             return result
-
-    def reset_initial_passwords(self, *, actor_id: str, user_ids: list[str]) -> int:
-        if actor_id in user_ids or len(set(user_ids)) != len(user_ids):
-            raise ValueError('不能重置当前管理员自身密码或重复选择账号')
-        with transaction(self.url, write=True) as connection:
-
-            organization.require_admin(connection, actor_id)
-            for user_id in user_ids:
-                found = connection.execute('SELECT source FROM identity_users WHERE id=%s', (user_id,)).fetchone()
-                if not found:
-                    raise ValueError('账号已不存在，未执行重置')
-                if found[0] == 'wecom':
-                    raise ValueError('从企业微信开通的账号只能从企业微信进入，不设密码')
-            for user_id in user_ids:
-                salt = os.urandom(16)
-                connection.execute('UPDATE identity_users SET password_salt=%s,password_hash=%s,must_change_password=true,temporary_password_expires_at=NULL WHERE id=%s', (salt, _hash_password(INITIAL_ACCOUNT_PASSWORD, salt), user_id))
-                connection.execute('DELETE FROM identity_sessions WHERE user_id=%s', (user_id,))
-                connection.execute('DELETE FROM identity_password_failures WHERE user_id=%s', (user_id,))
-                AuthorizationStore(self.url).audit('password.reset', actor_user_id=actor_id, target_type='account', target_id=user_id, connection=connection)
-        return len(user_ids)
 
     def update_profile(self, user_id: str, *, actor_id: str, display_name: str | None = None, department: str | None = None, membership: dict | None = None, is_ai: bool | None = None) -> dict[str, Any] | None:
         with transaction(self.url, write=True) as connection:
