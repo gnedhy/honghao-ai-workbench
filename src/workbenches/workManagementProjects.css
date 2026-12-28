@@ -75,7 +75,10 @@
 .wmp-lines > small.is-inside { transform: translateY(calc(-100% - var(--space-2))); }
 .wmp-lines > small.is-unset { left: 0; }
 .wmp-ends { display: none; }
-.wmp-fields > label > small { font: var(--type-label-sm); }
+.wmp-fields > :is(label, .wm-control) > small { font: var(--type-label-sm); }
+.wmp-fields .wm-dates > summary > span { display: flex; flex: 1; align-items: center; justify-content: space-between; }
+.wmp-fields .wm-dates > summary > svg { display: none; }
+.wmp-fields .is-invalid .wm-dates > summary { border-color: rgb(var(--c-error)); }
 
 /* 时间线放到第二行，占满整宽，月份刻度跟着每个项目走。任务行只留文字。 */
 .wmp.is-stacked :is(.wmp-row) { grid-template-columns: minmax(0, 1.1fr) minmax(0, .7fr) minmax(0, 1.4fr); padding-right: 0; }

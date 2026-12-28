@@ -192,6 +192,8 @@ dialog.drawer[data-still]:not(#_), dialog.drawer[data-still]:not(#_)::backdrop {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-overlay);
     opacity: 1; transform: none; transition: transform var(--motion-sheet) var(--ease-drawer), translate var(--motion-sheet) var(--ease-drawer);
   }
+  /* 键盘弹出：底边停在键盘上方，面板往上顶，多露出几格。 */
+  html[data-keyboard] dialog.drawerDialog[data-sheet][open] { bottom: var(--keyboard-inset, 0px); max-height: calc(100dvh - var(--keyboard-inset, 0px) - var(--safe-top) - var(--space-2)); }
   dialog.drawerDialog[data-sheet].closing { transform: translateY(100%); transition-duration: var(--motion-sheet-exit); }
   @starting-style { dialog.drawerDialog[data-sheet][open] { transform: translateY(100%); } }
   dialog.drawerDialog[data-sheet]::backdrop { background: var(--scrim-light); }

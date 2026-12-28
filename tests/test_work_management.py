@@ -704,6 +704,54 @@ def test_assigning_tells_the_new_owner(wecom_messages, company):
     assert wecom_messages.take() == []
 
 
+def remind(client, reader=None, key="wm-1", note="已逾期 3 天，请更新进展或调整日期。", **over):
+    return client.post(f"{BASE}/tasks/{key}/remind", json={"note": note, "revision": view(reader or client, key)["revision"], **over})
+
+
+def test_superiors_remind_the_owner(wecom_messages, company):
+    config, admin, people = company
+    worker, group = people["worker"], people["group"]
+    bind(config, people, "worker")
+    save(worker, [task(id="a/b")])
+    assert (view(group, "a/b")["can_remind"], view(group, "a/b")["reminded"], view(group, "a/b")["owner_unbound"]) == (True, None, False)
+    done = remind(group, key="a/b")
+    assert done.status_code == 200 and done.json()["notice"] == {"sent": ["worker"], "failed": []}
+    assert wecom_messages.cards == [("wx-worker", "提醒：提交周报", "group提醒你<br>已逾期 3 天，请更新进展或调整日期。<br>截止日期：12 月 25 日",
+                                     "https://ai.example.com/?go=team-work&task=a%2Fb&at=nodes")]
+    # 谁提醒的，上级都看得到；负责人自己不显示。再提醒不限次数，任务本身不变。
+    assert (view(group, "a/b")["reminded"]["by"], view(group, "a/b")["reminded"]["mine"], view(people["leader"], "a/b")["reminded"]["mine"]) == ("group", True, False)
+    assert view(worker, "a/b")["reminded"] is None and view(group, "a/b")["revision"] == 1
+    assert remind(people["leader"], key="a/b").status_code == 200
+    assert view(group, "a/b")["reminded"]["by"] == "leader"
+    # 自己的、一线、看不到的人都不能提醒；内容必填；任务变了要先看最新的。
+    assert remind(worker, key="a/b").status_code == 403
+    assert remind(people["peer"], group, "a/b").status_code == 403
+    assert remind(people["stranger"], group, "a/b").status_code == 403
+    assert remind(group, key="a/b", note="  ").status_code == 422
+    assert remind(group, key="a/b", revision=9).status_code == 409
+    # 换了负责人，以前的提醒不算在新负责人头上。
+    change(group, group, "a/b", owner_id=user_id(people["peer"]))
+    assert (view(group, "a/b")["reminded"], view(group, "a/b")["owner_unbound"]) == (None, True)
+    # 待验收的不用提醒。
+    save(worker, [task()])
+    change(worker, worker, stage="待验收")
+    assert view(group)["can_remind"] is False and remind(group).status_code == 403
+    # 关掉以后不能发。
+    assert admin.put(f"{BASE}/notices", json={"reminded": False}).json()["enabled"]["reminded"] is False
+    assert remind(group, key="a/b").status_code == 422
+
+
+def test_undelivered_reminders_are_not_counted(wecom_messages, company):
+    config, _, people = company
+    worker, group = people["worker"], people["group"]
+    save(worker, [task()])
+    assert remind(group).json()["notice"] == {"sent": [], "failed": ["worker"]}
+    bind(config, people, "worker")
+    wecom_messages.down = True
+    assert remind(group).json()["notice"] == {"sent": [], "failed": ["worker"]}
+    assert view(group)["reminded"] is None
+
+
 def test_failed_messages_never_block_the_task(wecom_messages, company):
     config, _, people = company
     worker = people["worker"]
@@ -725,11 +773,11 @@ def test_admins_switch_notices_off(wecom_messages, company):
     bind(config, people, "group")
     assert people["chief"].get(f"{BASE}/notices").status_code == 403
     assert people["chief"].put(f"{BASE}/notices", json={"submitted": False}).status_code == 403
-    assert admin.get(f"{BASE}/notices").json() == {"available": True, "enabled": dict.fromkeys(("submitted", "withdrawn", "result", "assigned"), True)}
+    assert admin.get(f"{BASE}/notices").json() == {"available": True, "enabled": dict.fromkeys(("submitted", "withdrawn", "result", "assigned", "reminded"), True)}
     assert admin.put(f"{BASE}/notices", json={"submitted": False}).json()["enabled"]["submitted"] is False
     save(worker, [task()])
     assert change(worker, worker, stage="待验收").json()["notice"] is None
-    assert worker.get(f"{BASE}/state").json()["notices"] == {"submitted": False, "withdrawn": True, "result": True, "assigned": True}
+    assert worker.get(f"{BASE}/state").json()["notices"] == {"submitted": False, "withdrawn": True, "result": True, "assigned": True, "reminded": True}
     change(worker, worker, stage="处理中")
     assert wecom_messages.take() == [("wx-group", "已撤回：提交周报")]
 

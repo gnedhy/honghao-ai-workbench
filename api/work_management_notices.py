@@ -1,4 +1,4 @@
-"""团队工作的企业微信通知：提交验收、撤回验收、验收结果、指派任务。
+"""团队工作的企业微信通知：提交验收、撤回验收、验收结果、指派任务、提醒负责人。
 
 任务存好以后再发，发不出去不影响任务；没送达的是谁会告诉正在操作的人。每种通知可以由系统管理员单独关掉。
 """
@@ -10,7 +10,7 @@ from urllib.parse import quote
 from api.wecom import WeComClient, WeComError
 from api.work_management_access import CLOSED, Access, Person
 
-KINDS = ("submitted", "withdrawn", "result", "assigned")
+KINDS = ("submitted", "withdrawn", "result", "assigned", "reminded")
 
 
 def enabled_kinds(db) -> dict[str, bool]:
@@ -64,6 +64,12 @@ def cards(access: Access, actor: Person, before: dict[str, Any] | None, after: d
     return found
 
 
+def reminder(actor: Person, owner: Person, task: dict[str, Any], note: str) -> dict[str, Any]:
+    """点开直接到写节点的地方。"""
+    return {"kind": "reminded", "people": [owner], "task": task["id"], "at": "nodes", "title": f"提醒：{task['title']}",
+            "text": f"{actor.name}提醒你\n{note}{_due(task)}", "button": "去更新"}
+
+
 def deliver(client: WeComClient, found: list[dict[str, Any]]) -> dict[str, list[str]]:
     """逐张发送，返回送达和没送达的名字。企业微信出错后，剩下的不再试，免得让人一直等。"""
     sent, failed, broken = [], [], False
@@ -75,7 +81,7 @@ def deliver(client: WeComClient, found: list[dict[str, Any]]) -> dict[str, list[
         missed = list(bound)
         if not broken:
             try:
-                missed = client.send_card(card["title"], card["text"], f"{client.config.public_url}/?go=team-work&task={quote(card['task'], safe='')}",
+                missed = client.send_card(card["title"], card["text"], f"{client.config.public_url}/?go=team-work&task={quote(card['task'], safe='')}" + (f"&at={card['at']}" if card.get("at") else ""),
                                           button=card["button"], userids=list(bound))
             except WeComError as error:
                 broken = error.code is None  # 有错误码的只是这一张没发成，例如收件人都不在可见范围里

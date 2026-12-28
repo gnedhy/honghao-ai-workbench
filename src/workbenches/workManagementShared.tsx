@@ -3,7 +3,7 @@ import {CircleCheck, Flag} from 'lucide-react';
 import {UserAvatar} from '../components/UserAvatar';
 import type {WorkManagementApiProject,WorkFile,WorkManagementApiTask,WorkNotices,WorkReview} from '../api';
 import type {CurrentUser} from '../types';
-import type {Project} from './workManagementProgress';
+import {beijingDay,type Project} from './workManagementProgress';
 
 // 与任务面板（src/tasks/taskBoardGroups.ts）同名同序。
 export const stages = ['待执行','处理中','待跟进','待验收','已完成'] as const;
@@ -11,7 +11,7 @@ export type Stage = typeof stages[number];
 /** 节点：done 是已经做了的，due 是做的那天；没做的 due 是计划哪天做，可以不定。 */
 export type Sub = {id?:string; title:string; done:boolean; due:string; files?:WorkFile[]};
 export type Work = {id:string; title:string; stage:Stage; owner:string; ownerUserId?:string; start?:string; due:string; priority:string; tags:string; note:string; followUp?:string; subs:Sub[]; boardOrder?:number; unscheduledOrder?:number; revision?:number; projectId?:string; completedAt?:string;
- departmentId?:string; department?:string; canEdit?:boolean; canDelete?:boolean; needsReason?:boolean; editReason?:string; edited?:{by:string; changes:string[]; reason:string; at:string}; canAssign?:boolean; canReview?:boolean; canWithdraw?:boolean; canLog?:boolean; submission?:WorkReview; returned?:WorkReview; submit?:{note:string; files:string[]}; returnReason?:string; reviewers?:string[]; unreachable?:string[]; ownerLeft?:boolean; needsOwner?:boolean; assigned?:{from:string; by:string; at:string}};
+ departmentId?:string; department?:string; canEdit?:boolean; canDelete?:boolean; needsReason?:boolean; editReason?:string; edited?:{by:string; changes:string[]; reason:string; at:string}; canAssign?:boolean; canReview?:boolean; canWithdraw?:boolean; canLog?:boolean; submission?:WorkReview; returned?:WorkReview; submit?:{note:string; files:string[]}; returnReason?:string; reviewers?:string[]; unreachable?:string[]; ownerLeft?:boolean; needsOwner?:boolean; canRemind?:boolean; reminded?:{by:string; mine:boolean; at:string}; ownerUnbound?:boolean; assigned?:{from:string; by:string; at:string}};
 export const priorities=['重要且紧急','重要不紧急','紧急不重要','不重要不紧急'];
 export function priorityIndex(p:string){return p==='高'?0:p==='中'?1:p==='低'?3:Math.max(0,priorities.indexOf(p));}
 // 服务端任务与界面任务的互转：接口字段为 snake_case，界面上标签是顿号连接的字符串。
@@ -20,7 +20,7 @@ export function fromApi(task:WorkManagementApiTask):Work {
   start:task.start??undefined,due:task.due??'',priority:task.priority,tags:task.tags.join('、'),note:task.note,followUp:task.follow_up,
   subs:task.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due??'',files:sub.files??[]})),
   boardOrder:task.board_order,unscheduledOrder:task.unscheduled_order??undefined,revision:task.revision,projectId:task.project_id??undefined,completedAt:task.completed_at??undefined,
-  departmentId:task.department_id??undefined,department:task.department,canEdit:task.can_edit,canDelete:task.can_delete,needsReason:task.needs_reason,edited:task.edited??undefined,canAssign:task.can_assign,canReview:task.can_review,canWithdraw:task.can_withdraw,canLog:task.can_log,submission:task.submission??undefined,returned:task.returned??undefined,reviewers:task.reviewers,unreachable:task.unreachable,ownerLeft:task.owner_left,needsOwner:task.needs_owner,assigned:task.assigned??undefined};
+  departmentId:task.department_id??undefined,department:task.department,canEdit:task.can_edit,canDelete:task.can_delete,needsReason:task.needs_reason,edited:task.edited??undefined,canAssign:task.can_assign,canReview:task.can_review,canWithdraw:task.can_withdraw,canLog:task.can_log,submission:task.submission??undefined,returned:task.returned??undefined,reviewers:task.reviewers,unreachable:task.unreachable,ownerLeft:task.owner_left,needsOwner:task.needs_owner,canRemind:task.can_remind,reminded:task.reminded??undefined,ownerUnbound:task.owner_unbound,assigned:task.assigned??undefined};
 }
 // 本机预览没有权限信息，都当作可以。下面几条后台有同样的限制。
 export const mayEdit=(work:Work)=>work.canEdit!==false;
@@ -48,18 +48,25 @@ export function OwnerAvatar({work,currentName,currentUser}:{work:Work;currentNam
 /** 服务端项目转成界面项目。 */
 export const projectFromApi=(item:WorkManagementApiProject):Project=>({id:item.id,name:item.name,ownerUserId:item.owner_user_id??undefined,owner:item.owner_name,ownerAvatarId:item.owner_avatar_id,start:item.start,end:item.end,ended:item.ended,revision:item.revision,canEdit:item.can_edit});
 /** 从首页面板进来时要直接打开的内容，进入工作台后用一次就清掉。 */
-export const arrival:{taskId?:string;calendarDate?:string}={};
+export const arrival:{taskId?:string;atNodes?:boolean;calendarDate?:string}={};
 /** 从企业微信卡片进来时，打开卡片说的那件。 */
 const landing=new URLSearchParams(location.search);
-if(landing.get('go')==='team-work')arrival.taskId=landing.get('task')||undefined;
+if(landing.get('go')==='team-work'){arrival.taskId=landing.get('task')||undefined;arrival.atNodes=landing.get('at')==='nodes';}
 export function PriorityMark({priority}:{priority:string}) {
  const index=priorityIndex(priority);
  return <span className={'wm-priority wm-priority-'+index} title={priorities[index]} aria-label={priorities[index]}><Flag size={14} strokeWidth={1.75} fill={index===3?'none':'currentColor'} aria-hidden="true"/></span>;
 }
 /** 12月26日；不是今年的带上年份。 */
 export const dayText=(date:string)=>(date.slice(0,4)===String(new Date().getFullYear())?'':date.slice(0,4)+'年')+Number(date.slice(5,7))+'月'+Number(date.slice(8))+'日';
+/** 「12月16日 – 12月28日」「12月28日截止」「12月16日开始」。 */
+export const rangeText=(start:string|undefined,due:string)=>start&&due?start===due?dayText(due):dayText(start)+' – '+dayText(due):due?dayText(due)+'截止':start?dayText(start)+'开始':'';
 /** 新的在前；没做的排在最上面。 */
 export const newestFirst=(subs:Sub[])=>subs.map((sub,index)=>({sub,index,at:sub.due||(sub.done?'':'9999')})).sort((a,b)=>b.at.localeCompare(a.at)||b.index-a.index);
+/** 「今天 09:12」「12月27日 09:12」。 */
+export function whenText(at:string) {
+ const moment=new Date(at),date=beijingDay(moment);
+ return (date===beijingDay(new Date())?'今天':dayText(date))+' '+new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false}).format(moment);
+}
 export type ReviewAsk={kind:'submit'|'return'|'withdraw'; title:string; text:string; action:string};
 /** 提交验收、退回和撤回前要先填写或确认的内容；验收人自己提交、通过的不用。 */
 export function reviewAsk(work:Work,to:Stage,notices:WorkNotices):ReviewAsk|null {

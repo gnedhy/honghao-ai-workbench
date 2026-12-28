@@ -6,7 +6,7 @@ import {Switch} from '../components/Switch';
 import {toast} from '../components/Toaster';
 import {useHeaderPanel} from './workManagementPanel';
 
-const KINDS=[['submitted','提交验收','发给验收人'],['withdrawn','撤回验收','发给验收人'],['result','验收结果','通过或退回，发给负责人'],['assigned','指派任务','发给新的负责人']] as const;
+const KINDS=[['submitted','提交验收','发给验收人'],['withdrawn','撤回验收','发给验收人'],['result','验收结果','通过或退回，发给负责人'],['assigned','指派任务','发给新的负责人'],['reminded','提醒','上级点「提醒」，发给负责人']] as const;
 
 export function WorkManagementNotices({onSaved}:{onSaved:()=>void}) {
  const {open,setOpen,box}=useHeaderPanel(),[state,setState]=useState<WorkNoticeSettings|null>(null),[error,setError]=useState(''),[saving,setSaving]=useState('');
