@@ -183,6 +183,70 @@ def verify_user_base(args: dict, user_texts: Iterable[str], today: date | None =
 # W32/W33/W34 guard extraction and merging
 # ---------------------------------------------------------------------------
 
+def _balanced_text(s: str) -> bool:
+    return s.count('（') == s.count('）') and s.count('(') == s.count(')')
+
+
+def _summarize_reason(raw: Any) -> list[str]:
+    """Turn verbose upstream reason text into complete, short Chinese phrases.
+
+    Never slice fixed character counts (which used to leave dangling fragments such
+    as half a parenthesis). Extract structured short labels per clause; only fall
+    back to whole, balanced clauses when no known category matched.
+    """
+    text = re.sub(r'\s+', ' ', str(raw or '')).replace('`', '').strip()
+    if not text:
+        return []
+    specific: list[str] = []
+    fallback: list[str] = []
+
+    def add(lst: list[str], item: str) -> None:
+        if item and item not in lst:
+            lst.append(item)
+
+    for clause in re.split(r'[；;\n]', text):
+        c = clause.strip(' ；;，,。')
+        if not c:
+            continue
+        if '关联水位' in c:
+            add(specific, '关联水位非最新')
+            continue
+        if '候选估算扣减' in c or '高置信候选' in c:
+            m = re.search(r'(\d+)\s*张', c)
+            add(specific, f'存在 {m.group(1)} 张高置信候选估算扣减未经权威凭证确认' if m
+                else '存在高置信候选估算扣减未经权威凭证确认')
+            continue
+        if '无明确原单' in c:
+            scope = '全公司同期' if '全公司' in c else '本范围内'
+            m = re.search(r'(\d+)\s*张', c)
+            add(specific, f'{scope}有 {m.group(1)} 张销退/折扣无明确原单待核' if m
+                else f'{scope}存在销退/折扣无明确原单待核')
+            continue
+        if '归属缺失' in c:
+            add(specific, '存在已匹配原单但归属缺失的记录')
+            continue
+        if '归属' in c and ('名单' in c or '冻结' in c or '不一致' in c or '待' in c):
+            add(specific, '存在归属名单或归属口径待确认事项')
+            continue
+        if (len(c) <= 60 and _balanced_text(c)
+                and not c.endswith(('的', '与', '和', '及', '未', '无', '（', '（含'))):
+            add(fallback, c)
+
+    out = specific or fallback
+    return out[:4] or ['存在影响跨期比较口径的待核事项']
+
+
+def _build_reason_text(clean_reasons: list[str], compare_allowed_false: bool) -> str:
+    items = list(clean_reasons)
+    perm_item = '服务端比较许可 compare_allowed=false' if compare_allowed_false else ''
+    if perm_item and perm_item not in items:
+        items.append(perm_item)
+    if len(items) > 3 and perm_item:
+        head = [x for x in items if x != perm_item][:2]
+        return '；'.join(head + [perm_item])
+    return '；'.join(items[:3]) or '服务端比较许可未放开'
+
+
 def guard_from_result(resource: str, data: Any) -> dict | None:
     if resource not in ('ask_metric', 'query_performance') or not isinstance(data, dict):
         return None
@@ -226,16 +290,15 @@ def guard_from_result(resource: str, data: Any) -> dict | None:
     if compare_allowed_false:
         forbid_growth = True
         forbid_diff = True
-        reasons.append('服务端比较许可 compare_allowed=false（关联水位、待核扣减或归属名单原因）')
 
     if not (forbid_growth or forbid_diff or period_equiv_false):
         return None
 
-    clean_reasons = []
+    clean_reasons: list[str] = []
     for r in reasons:
-        r = re.sub(r'\s+', ' ', str(r)).replace('`', '').strip()[:120]
-        if r and r not in clean_reasons:
-            clean_reasons.append(r)
+        for item in _summarize_reason(r):
+            if item not in clean_reasons:
+                clean_reasons.append(item)
     metric_id = data.get('metric') if resource == 'ask_metric' else 'gross'
     return {
         'compare_allowed': not compare_allowed_false,
@@ -243,7 +306,7 @@ def guard_from_result(resource: str, data: Any) -> dict | None:
         'forbid_extra_diff': bool(forbid_diff),
         'period_equivalent': not period_equiv_false,
         'reasons': clean_reasons[:4],
-        'reason_text': '；'.join(clean_reasons[:2]) or '服务端比较许可未放开',
+        'reason_text': _build_reason_text(clean_reasons, compare_allowed_false),
         'allowed_growth_rates': sorted(set(round(g, 2) for g in allowed_growth)),
         'allowed_diffs': sorted(set(round(d, 2) for d in allowed_diffs)),
         'metric': str(metric_id or ''),
@@ -269,7 +332,7 @@ def merge_guard(current: dict | None, incoming: dict | None) -> dict | None:
         if r not in reasons:
             reasons.append(r)
     out['reasons'] = reasons[:4]
-    out['reason_text'] = '；'.join(out['reasons'][:2]) or incoming.get('reason_text') or ''
+    out['reason_text'] = _build_reason_text(out['reasons'], not out['compare_allowed'])
     out['allowed_growth_rates'] = sorted(set(
         list(current.get('allowed_growth_rates') or []) + list(incoming.get('allowed_growth_rates') or [])))
     out['allowed_diffs'] = sorted(set(

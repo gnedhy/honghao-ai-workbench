@@ -32,6 +32,7 @@
       "tests/test_query_governance.py::test_w31_future_question_detection",
       "tests/test_query_governance.py::test_w31_zero_query_future_no_data_assertion_removed",
       "tests/test_query_governance.py::test_w32_compare_allowed_false_guard_from_metric",
+      "tests/test_query_governance.py::test_w32_long_reason_summarized_without_dangling_fragments",
       "tests/test_query_governance.py::test_w34_visual_rank_and_hero_change_stripped_when_disallowed",
       "tests/test_query_governance.py::test_w33_markdown_table_and_multiple_visual_blocks_cleaned",
       "tests/test_query_governance.py::test_w33_guard_noop_keeps_byte_identical_output",

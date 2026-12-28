@@ -69,6 +69,27 @@ def test_w32_compare_allowed_false_guard_from_metric():
     assert qg.guard_from_result('ask_metric', {'assessment_permission': {'compare_allowed': True}, 'comparison': []}) is None
 
 
+def test_w32_long_reason_summarized_without_dangling_fragments():
+    long_reason = (
+        '本范围内存在 29 张高置信候选估算扣减（净值 142526.7 元，未经权威凭证确认；'
+        '按张数判定，零金额或正负抵消亦不豁免）；本范围内有 22 张销退/折扣无明确原单待核；'
+        '全公司同期仍有 22 张、275517.54 元销退/折扣无明确原单（candidate_review+unmatched）待核；'
+        '全公司同期有 1 张已匹配原单但原单归属缺失，金额 500.0 元'
+    )
+    g = qg.guard_from_result('ask_metric', {
+        'metric': 'sales_net', 'assessment_permission': {'compare_allowed': False, 'reason': long_reason}})
+    assert g and g['compare_allowed'] is False
+    rt = g['reason_text']
+    assert 'compare_allowed=false' in rt and '关联水位' not in rt
+    assert rt.count('（') == rt.count('）') and rt.count('(') == rt.count(')')
+    assert '（ca' not in rt and '无明确原；' not in rt and '无明确原单待核' in rt
+    assert '29 张高置信候选估算扣减' in rt
+    merged = qg.merge_guard(g, g)
+    assert merged['reason_text'].count('（') == merged['reason_text'].count('）')
+    out, rep = qg.apply_finish_guard('本月净额 4905.45 万元。', business_queried=True, guard=g)
+    assert '比较口径说明：' in out and '（ca' not in out
+
+
 def test_w24_period_equivalent_false_keeps_server_diff_not_growth():
     data = {
         'metric': 'sales_net', 'assessment_permission': {'compare_allowed': True},
