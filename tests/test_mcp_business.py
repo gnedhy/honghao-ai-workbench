@@ -470,3 +470,55 @@ def test_unstructured_or_internal_error_details_remain_generic():
         if isinstance(p.get('message'), str):
             for token in ('private_table_xyz', 'secret_col', 'etc/private', 'secret_field_xyz'):
                 assert token not in s
+
+
+
+def test_internal_uppercase_error_codes_are_never_passed_through():
+    internal_cases = [
+        {'code': 'QUERY_FAILED', 'message': 'query execution failed internally'},
+        {'code': 'DB_CONTRACT_MISMATCH', 'message': 'contract annual_attribution mismatch'},
+        {'code': 'POLICY_NOT_LOADED', 'message': 'policy file missing on host'},
+        {'code': 'REGISTRY_UNAVAILABLE', 'message': 'registry backend unavailable'},
+        {'code': 'SDK_ERROR', 'message': 'downstream sdk transport error'},
+        {'code': 'INTERNAL_ERROR', 'message': 'unexpected internal failure'},
+        {'code': 'DB_CONNECTION_TIMEOUT', 'message': 'connection pool exhausted'},
+    ]
+    for p in internal_cases:
+        assert str(mcp._failure(p)) == '上游服务查询失败，本次没有可用统计结果。'
+        nested = json.dumps({'error': p, 'status': 'ok'}, ensure_ascii=False)
+        assert str(mcp._failure(nested)) == '上游服务查询失败，本次没有可用统计结果。'
+    # 白名单内新增业务码正常透传
+    for code in ('COMPARE_GRANULARITY_REQUIRED', 'VIEW_NOT_FOUND', 'MACHINE_POSTINGS_ONLY'):
+        err = mcp._failure({'code': code, 'message': '可纠正的业务提示'})
+        assert str(err) == f'{code}：可纠正的业务提示'
+
+
+def test_outer_permission_denial_wins_over_inner_business_error():
+    outer_403 = {
+        'status_code': 403,
+        'message': 'Forbidden by upstream gateway',
+        'error': {'code': 'INVALID_PARAMETER', 'message': '参数 date_from 格式非法'},
+    }
+    s1 = str(mcp._failure(outer_403))
+    assert '403' in s1 and '权限' in s1
+    assert 'INVALID_PARAMETER' not in s1 and 'date_from' not in s1
+
+    outer_perm_text = {
+        'message': 'permission denied for caller role',
+        'error': {'code': 'INVALID_PARAMETER', 'message': '缺少必填参数 limit'},
+    }
+    s2 = str(mcp._failure(outer_perm_text))
+    assert s2 == '上游服务拒绝了此项查询的访问权限。'
+    assert 'limit' not in s2
+
+    outer_denied_code = {
+        'code': 'NO_GRANT',
+        'message': 'no grant for resource',
+        'error': {'code': 'PERIOD_NOT_ALIGNED', 'message': '期间未对齐'},
+    }
+    s3 = str(mcp._failure(json.dumps(outer_denied_code, ensure_ascii=False)))
+    assert s3 == '上游服务拒绝了此项查询的访问权限。'
+
+    outer_401 = {'status': '401', 'error': {'code': 'INVALID_PARAMETER', 'message': 'bad arg'}}
+    s4 = str(mcp._failure(outer_401))
+    assert '401' in s4 and 'bad arg' not in s4

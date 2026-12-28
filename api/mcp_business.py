@@ -234,7 +234,30 @@ def _http_error(status):
     return None
 
 
-_BUSINESS_ERR_CODE = re.compile(r'^[A-Z][A-Z0-9_]{1,63}$')
+# 仅放行 8085/8086 明确面向调用方返回的可纠正业务参数/口径/资源定位错误码（C.fail 产生）。
+# 内部/运维/权限类错误码（QUERY_FAILED、DB_CONTRACT_MISMATCH、POLICY_NOT_LOADED、
+# REGISTRY_UNAVAILABLE、SDK_ERROR、FORBIDDEN、NO_GRANT、ENTRYPOINT_DENIED、TABLE_NOT_ALLOWED 等）
+# 即使符合大写下划线命名也绝不透传。
+_BUSINESS_ERR_CODES = frozenset({
+    'AMBIGUOUS_DEPARTMENT', 'AMBIGUOUS_PRODUCT', 'BAD_REQUEST',
+    'COMPARE_GRANULARITY_REQUIRED', 'COMPARE_MODE_INVALID',
+    'CUSTOMER_AMBIGUOUS', 'CUSTOMER_NOT_FOUND', 'DEPARTMENT_NOT_FOUND',
+    'FILTER_NOT_ALLOWED', 'GRANULARITY_INVALID', 'INVALID_PARAMETER',
+    'METRIC_COMPARE_NOT_SUPPORTED', 'METRIC_GROUP_BY_NOT_SUPPORTED',
+    'METRIC_NOT_AVAILABLE', 'METRIC_NOT_ENABLED', 'METRIC_PERIOD_NOT_SUPPORTED',
+    'METRIC_SCOPE_NOT_SUPPORTED', 'MACHINE_POSTINGS_ONLY', 'OPTION_NOT_ALLOWED',
+    'PERIOD_NOT_ALIGNED', 'PERIOD_NOT_DAY', 'PERIOD_NOT_MONTH', 'PERIOD_NOT_MTD',
+    'PERIOD_NOT_QTD', 'PERIOD_NOT_QUARTER', 'PERIOD_NOT_YEAR', 'PERIOD_NOT_YTD',
+    'PERIOD_REVERSED', 'PRODUCT_NOT_FOUND', 'PRODUCT_NOT_RESOLVED',
+    'SCENE_INVALID', 'SCENE_NOT_FOUND', 'TABLE_NOT_FOUND', 'TOPIC_UNAVAILABLE',
+    'VIEW_NOT_FOUND',
+})
+_DENIED_ERR_CODES = frozenset({
+    'FORBIDDEN', 'NO_GRANT', 'ENTRYPOINT_DENIED', 'UNAUTHORIZED',
+    'PERMISSION_DENIED', 'TABLE_NOT_ALLOWED',
+})
+_PERMISSION_MARKERS = ('forbidden', 'unauthorized', 'permission denied', 'access denied',
+                       '无权限', '权限不足', '未授权', '无权', '拒绝访问')
 _UNSAFE_ERR_MARKERS = ('traceback', 'psycopg', 'sqlstate', 'file "/', 'select ', 'insert ', 'update ', 'delete from', 'pg_')
 
 
@@ -248,34 +271,35 @@ def _failure(payload):
                 decoded = None
             if isinstance(decoded, dict):
                 payload = decoded
-    if isinstance(payload, dict) and isinstance(payload.get('error'), dict):
-        inner = dict(payload['error'])
-        for extra in ('status_code', 'status'):
-            if extra not in inner and extra in payload:
-                inner[extra] = payload[extra]
-        payload = inner
-    if isinstance(payload, dict):
-        for key in ('status_code', 'status', 'code'):
-            status = str(payload.get(key))
+    if not isinstance(payload, dict):
+        return McpReadError('上游服务查询失败，本次没有可用统计结果。')
+    layers = [payload]
+    if isinstance(payload.get('error'), dict):
+        layers.append(payload['error'])
+    # 权限与 401/403 判断必须先于内层 error 解包：外层权限拒绝绝不能被内层参数错误覆盖。
+    for layer in layers:
+        for key in ('status_code', 'status'):
+            status = str(layer.get(key))
             if status in ('401', '403'):
                 return _http_error(int(status))
+        code_val = layer.get('code')
+        if code_val in _DENIED_ERR_CODES or str(code_val) in ('401', '403'):
+            return McpReadError('上游服务拒绝了此项查询的访问权限。')
     detail = str(payload).lower()
-    if any(x in detail for x in ('forbidden', 'unauthorized', 'permission denied', 'access denied',
-                                  '无权限', '权限不足', '未授权', '无权', '拒绝访问')):
+    if any(x in detail for x in _PERMISSION_MARKERS):
         return McpReadError('上游服务拒绝了此项查询的访问权限。')
-    # 上游 MCP 工具的业务参数/边界错误统一为 C.fail 封装的 {code: UPPER_SNAKE, message: 中文说明}：
     # 透传错误码与处置提示（如 include_subdepartments 必填、期间需完整月等），使模型能按提示一次改正，
-    # 不再把可纠正的参数错误吞成通用失败引发盲目重试。仅限规范错误码且无内部实现/SQL/堆栈痕迹的单行文本。
-    if isinstance(payload, dict):
-        code = payload.get('code')
-        message = payload.get('message')
-        if (isinstance(code, str) and _BUSINESS_ERR_CODE.fullmatch(code)
-                and isinstance(message, str)):
-            clean = message.strip()
-            low = clean.lower()
-            if (0 < len(clean) <= 500 and '\n' not in clean and '\r' not in clean
-                    and not any(m in low for m in _UNSAFE_ERR_MARKERS)):
-                return McpReadError(f'{code}：{clean}')
+    # 不再把可纠正的参数错误吞成通用失败引发盲目重试。仅限显式白名单业务码且无内部痕迹的单行文本。
+    err_obj = payload['error'] if isinstance(payload.get('error'), dict) else payload
+    code = err_obj.get('code')
+    message = err_obj.get('message')
+    if (isinstance(code, str) and code in _BUSINESS_ERR_CODES
+            and isinstance(message, str)):
+        clean = message.strip()
+        low = clean.lower()
+        if (0 < len(clean) <= 500 and chr(10) not in clean and chr(13) not in clean
+                and not any(m in low for m in _UNSAFE_ERR_MARKERS)):
+            return McpReadError(f'{code}：{clean}')
     return McpReadError('上游服务查询失败，本次没有可用统计结果。')
 
 

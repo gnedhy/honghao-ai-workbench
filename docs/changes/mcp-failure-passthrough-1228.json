@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "kind": "presentation",
-  "summary": "业务只读上游返回结构化业务错误（MCP is_error 或 JSON error 信封）时，透传白名单校验过的业务错误码与单行说明，替代笼统的「服务不可用」，使模型能针对性纠正参数；SQL 报错、堆栈与超长/多行内部细节仍回退通用错误文案。",
+  "summary": "收紧 8091 上游错误透传为显式业务错误码白名单并前置权限判定，避免内部大写错误码泄露或外层权限拒绝被内层参数错误覆盖",
   "permissions": "不变：沿用 mcp_business 现有白名单、只读资源校验、token 鉴权与超时限制，不新增任何资源或权限。",
   "data": "不变：不改动查询参数、SQL、上游请求体与返回数据结构，仅调整读取失败时抛出的 McpReadError 提示文本。",
   "lifecycle": "_failure 先解析 JSON 字符串与外层 error 信封，再按原有 401/403 与权限关键词分支判定；其后仅当 code 匹配大写业务错误码正则、message 为 500 字内单行且不含 SQL/堆栈标记时返回带错误码的 McpReadError，否则保持原有通用报错。",
@@ -41,7 +41,9 @@
       "tests/test_mcp_business.py::test_query_performance_is_whitelisted_and_returned_as_is",
       "tests/test_mcp_business.py::test_dashboard_checks_performance_allowlist_before_connecting",
       "tests/test_mcp_business.py::test_structured_business_errors_pass_through_actionable_code_and_message",
-      "tests/test_mcp_business.py::test_unstructured_or_internal_error_details_remain_generic"
+      "tests/test_mcp_business.py::test_unstructured_or_internal_error_details_remain_generic",
+      "tests/test_mcp_business.py::test_internal_uppercase_error_codes_are_never_passed_through",
+      "tests/test_mcp_business.py::test_outer_permission_denial_wins_over_inner_business_error"
     ],
     "node": [],
     "browser": []
