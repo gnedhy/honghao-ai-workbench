@@ -1,7 +1,8 @@
 import {createPortal} from 'react-dom';
-import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent} from 'react';
 import {CalendarClock, CalendarDays, Columns3, Plus, ChevronLeft, ChevronRight, X, ListFilter, UserRound, Folder, Clock, CircleDot, Check, CircleCheck, Inbox, SearchX, CalendarOff, Undo2, Play, RotateCcw, Pause, ClipboardCheck, type LucideIcon} from 'lucide-react';
 import {Drawer} from '../components/Drawer';
+import {onDemand} from '../components/onDemand';
 import {type DropTone,DragCardLabel,DragSlot,DropHint,dropColumnClass,glide,useDragCard} from '../components/BoardDrag';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {SearchField} from '../components/SearchField';
@@ -130,18 +131,18 @@ function toApi(work:Work) {
   board_order:work.boardOrder??0,unscheduled_order:work.unscheduledOrder??null};
 }
 type Props={currentName?:string; embedded?:boolean; currentUser?:CurrentUser; actionSlot?:HTMLElement|null; view?:'preview'|'full'; page?:WorkManagementPage; onPageChange?:(page:WorkManagementPage)=>void; onEnter?:()=>void};
-const Overview=lazy(()=>import('./WorkManagementOverview').then(module=>({default:module.WorkManagementOverview})));
-const Projects=lazy(()=>import('./WorkManagementProjects').then(module=>({default:module.WorkManagementProjects})));
-const Weekly=lazy(()=>import('./WorkManagementWeekly').then(module=>({default:module.WorkManagementWeekly})));
+const Overview=onDemand(()=>import('./WorkManagementOverview').then(module=>module.WorkManagementOverview),<WorkbenchLoading local title="正在加载概览"/>);
+const Projects=onDemand(()=>import('./WorkManagementProjects').then(module=>module.WorkManagementProjects),<WorkbenchLoading local skeleton="list" title="正在加载项目进度"/>);
+const Weekly=onDemand(()=>import('./WorkManagementWeekly').then(module=>module.WorkManagementWeekly),<WorkbenchLoading local skeleton="text" title="正在加载每周总结"/>);
 // 新建、详情和验收的弹窗在一个文件里，进入工作安排后先悄悄下载好。
 const taskModule=()=>import('./WorkManagementTask');
-const TaskDialog=lazy(()=>taskModule().then(module=>({default:module.TaskDialog})));
-const ActionDialog=lazy(()=>taskModule().then(module=>({default:module.ActionDialog})));
-const Notices=lazy(()=>import('./WorkManagementNotices').then(module=>({default:module.WorkManagementNotices})));
-const Home=lazy(()=>import('./WorkManagementHome').then(module=>({default:module.WorkManagementHome})));
+const TaskDialog=onDemand(()=>taskModule().then(module=>module.TaskDialog));
+const ActionDialog=onDemand(()=>taskModule().then(module=>module.ActionDialog));
+const Notices=onDemand(()=>import('./WorkManagementNotices').then(module=>module.WorkManagementNotices));
+const Home=onDemand(()=>import('./WorkManagementHome').then(module=>module.WorkManagementHome),<WorkbenchLoading local title="正在加载团队工作"/>);
 // 四页共用这个入口。任务的读取、详情和保存只有一份，各页只换中间的内容。
 export function WorkManagementWorkbench({view='full',page='arrange',onEnter,...props}:Props) {
- if(view==='preview')return props.currentUser?<Suspense fallback={<WorkbenchLoading local title="正在加载团队工作"/>}><Home currentUser={props.currentUser} onOpen={target=>{props.onPageChange?.(target);onEnter?.();}}/></Suspense>:null;
+ if(view==='preview')return props.currentUser?<Home currentUser={props.currentUser} onOpen={target=>{props.onPageChange?.(target);onEnter?.();}}/>:null;
  return <WorkPages page={page} {...props}/>;
 }
 function WorkPages({currentName='自己', embedded=false, currentUser, actionSlot, page, onPageChange}:Omit<Props,'view'|'onEnter'>&{page:WorkManagementPage}) {
@@ -204,7 +205,9 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  // 换页时在后台刷新一次，旧内容先留着。
  useEffect(()=>{reload();},[reload,page]);
  useEffect(()=>{if(page!=='projects')setProjectFocus(undefined);},[page]);
- useEffect(()=>{const timer=window.setTimeout(()=>void taskModule().catch(()=>{/* 打开时再下载 */}),1500);return()=>window.clearTimeout(timer);},[]);
+ // 各页共用外层滚动区，换页从头看起。
+ useEffect(()=>{rootRef.current?.parentElement?.scrollTo(0,0);},[page]);
+ useEffect(()=>{const timer=window.setTimeout(()=>void Promise.all([TaskDialog.preload(),ActionDialog.preload()]),1500);return()=>window.clearTimeout(timer);},[]);
  useEffect(()=>()=>{if(undoToast.current!==null)dismissToast(undoToast.current);window.clearTimeout(flashTimer.current);},[]);
  // before：保存失败时恢复到的列表；先显示结果再保存的操作会传入改动前的列表。
  function persist(next:Work[],before=rowsRef.current) {
@@ -461,21 +464,21 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   </div>;
  }
  // 从当天事项点进来时叠在上面，返回箭头回到当天事项。
- const taskDialog=edit&&<Suspense fallback={null}><TaskDialog key={edit.id} item={edit} stored={rows.find(row=>row.id===edit.id)} people={people} projects={projects} me={currentUser?.id} remote={remote} error={error}
+ const taskDialog=edit&&<TaskDialog key={edit.id} item={edit} stored={rows.find(row=>row.id===edit.id)} people={people} projects={projects} me={currentUser?.id} remote={remote} error={error}
   backLabel={dayDetails?'返回当天事项':undefined} onBack={()=>setEdit(null)} onClose={()=>{setEdit(null);setDayDetails(null);}}
   onSave={async(work,isNew)=>{const done=await persist([...rows.filter(row=>row.id!==work.id),work]);if(done)announce(isNew?'任务已创建。':'任务已保存。');return done;}}
   onNodes={(work,subs,message)=>commitChange(rows.map(row=>row.id===work.id?{...row,subs}:row),message,work.id)} onStage={askToStage}
-  onDelete={async work=>{const done=await persist(rows.filter(row=>row.id!==work.id));if(done)toast('任务已删除。');return done;}}/></Suspense>;
+  onDelete={async work=>{const done=await persist(rows.filter(row=>row.id!==work.id));if(done)toast('任务已删除。');return done;}}/>;
  const ask=asking&&reviewAsk(asking.work,asking.to,notices);
  return <section ref={rootRef} className={'wm'+(embedded&&page==='arrange'&&view==='看板'?' is-board':'')} aria-label="团队工作">
  {calendarPreview&&previewWork&&createPortal(calendarCard(previewWork),calendarPreview)}
- {actionSlot&&loaded&&(page==='overview'||page==='arrange')&&createPortal(<div className="wmr-head-end">{page==='arrange'&&currentUser?.is_system_admin&&<Suspense fallback={null}><Notices onSaved={reload}/></Suspense>}<HeaderCreate label="新建任务" onClick={()=>open(blank())}/></div>,actionSlot)}
+ {actionSlot&&loaded&&(page==='overview'||page==='arrange')&&createPortal(<div className="wmr-head-end">{page==='arrange'&&currentUser?.is_system_admin&&<Notices onSaved={reload}/>}<HeaderCreate label="新建任务" onClick={()=>open(blank())}/></div>,actionSlot)}
  {!embedded&&<header className="wm-head"><div><h1>团队工作</h1><p className="wm-notice">预览数据保存在当前浏览器，仅供本机验证。</p></div><HeaderCreate label="新建任务" onClick={()=>open(blank())}/></header>}
- {page==='overview'&&<Suspense fallback={<WorkbenchLoading local title="正在加载概览"/>}><Overview rows={rows} projects={projects} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} onRetry={reload}
-  onOpenTask={open} onArrange={()=>onPageChange?.('arrange')} onCalendar={date=>{showCalendar(date);onPageChange?.('arrange');}} onProjects={id=>{setProjectFocus(id);onPageChange?.('projects');}}/></Suspense>}
- {page==='projects'&&<Suspense fallback={<WorkbenchLoading local skeleton="list" title="正在加载项目进度"/>}><Projects rows={rows} projects={projects} people={people} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} focusId={projectFocus} actionSlot={actionSlot} onRetry={reload} onOpenTask={open}
-  onState={state=>{revision.current++;applyState(state);}}/></Suspense>}
- {page==='weekly'&&<Suspense fallback={<WorkbenchLoading local skeleton="text" title="正在加载每周总结"/>}><Weekly rows={rows} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} actionSlot={actionSlot} onRetry={reload} onOpenTask={open} onArrange={()=>onPageChange?.('arrange')}/></Suspense>}
+ {page==='overview'&&<Overview rows={rows} projects={projects} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} onRetry={reload}
+  onOpenTask={open} onArrange={()=>onPageChange?.('arrange')} onCalendar={date=>{showCalendar(date);onPageChange?.('arrange');}} onProjects={id=>{setProjectFocus(id);onPageChange?.('projects');}}/>}
+ {page==='projects'&&<Projects rows={rows} projects={projects} people={people} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} focusId={projectFocus} actionSlot={actionSlot} onRetry={reload} onOpenTask={open}
+  onState={state=>{revision.current++;applyState(state);}}/>}
+ {page==='weekly'&&<Weekly rows={rows} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} actionSlot={actionSlot} onRetry={reload} onOpenTask={open} onArrange={()=>onPageChange?.('arrange')}/>}
  {page==='arrange'&&<><div className="wm-tools">
  <SearchField className="search-field--compact wm-search" label="搜索任务" placeholder="搜索名称、负责人、项目" value={query} onValue={setQuery}/>
  {view==='看板'?<WorkbenchOptionMenu label="看板月份" display={'月份：'+(boardMonth||'全部')} value={boardMonth} options={[{value:'',label:'全部'},...months.map(m=>({value:m,label:m}))]} onSelect={setBoardMonth} side="right" className="wm-range"/>
@@ -577,6 +580,6 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   </div>
   {taskDialog}
  </Drawer>:taskDialog}
- {asking&&ask&&<Suspense fallback={null}><ActionDialog ask={ask} work={asking.work} saved={remote} onCancel={()=>setAsking(null)} onGo={async extra=>{if(await goStage(asking.work,asking.to,extra,asking.done))setAsking(null);}}/></Suspense>}
+ {asking&&ask&&<ActionDialog ask={ask} work={asking.work} saved={remote} onCancel={()=>setAsking(null)} onGo={async extra=>{if(await goStage(asking.work,asking.to,extra,asking.done))setAsking(null);}}/>}
  </section>;
 }

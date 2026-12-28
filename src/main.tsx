@@ -14,7 +14,8 @@ import "@fontsource/schibsted-grotesk/600.css";
 import "@fontsource/schibsted-grotesk/700.css";
 import "@fontsource/source-code-pro/500.css";
 import "./styles.css";
-import type { CurrentUser, RuntimeEnvironment } from "./types";
+import type { ServiceHealth } from "./api";
+import type { CurrentUser } from "./types";
 
 function Root() {
   useEffect(() => {
@@ -49,18 +50,18 @@ function Root() {
   }, []);
   const [user, setUser] = useState<CurrentUser | null>();
   const [loginNotice, setLoginNotice] = useState("");
-  const [environment, setEnvironment] = useState<RuntimeEnvironment | null>();
+  const [health, setHealth] = useState<ServiceHealth | null>();
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchCurrentUser(controller.signal).then(setUser).catch(() => setUser(null));
-    void fetchServiceHealth(controller.signal).then((health) => setEnvironment(health.environment)).catch(() => setEnvironment(null));
+    void fetchCurrentUser(controller.signal).then(setUser).catch(() => { if (!controller.signal.aborted) setUser(null); });
+    void fetchServiceHealth(controller.signal).then(setHealth).catch(() => { if (!controller.signal.aborted) setHealth(null); });
     return () => controller.abort();
   }, []);
 
-  if (user === undefined || environment === undefined) return <BootScreen />;
+  if (user === undefined || health === undefined) return <BootScreen />;
   if (user === null) {
-    return <LoginScreen environment={environment} notice={loginNotice} onLogin={async (username, password, newPassword) => {
+    return <LoginScreen environment={health?.environment ?? null} notice={loginNotice} onLogin={async (username, password, newPassword) => {
       try {
         setUser(await login(username, password, newPassword));
         setLoginNotice("");
@@ -70,7 +71,7 @@ function Root() {
       }
     }} />;
   }
-  return <App currentUser={user} onUserChanged={setUser} onPasswordChanged={(message) => { setLoginNotice(message); setUser(null); }} onSessionInvalid={()=>{setUser(undefined);void fetchCurrentUser().then(setUser).catch(()=>{setLoginNotice("登录状态无法确认，请重新登录或稍后刷新。");setUser(null);});}} onLogout={async () => { try { await logout(); } finally { setUser(null); } }} />;
+  return <App currentUser={user} initialHealth={health} onUserChanged={setUser} onPasswordChanged={(message) => { setLoginNotice(message); setUser(null); }} onSessionInvalid={()=>{setUser(undefined);void fetchCurrentUser().then(setUser).catch(()=>{setLoginNotice("登录状态无法确认，请重新登录或稍后刷新。");setUser(null);});}} onLogout={async () => { try { await logout(); } finally { setUser(null); } }} />;
 }
 
 // 没有被接住的错误会让整个页面变空白，改为显示说明和重新加载；样式在 index.html

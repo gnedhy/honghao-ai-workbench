@@ -52,6 +52,8 @@
 .wm-column header { position: relative; flex: none; justify-content: space-between; min-height: var(--control-sm); padding-inline: var(--space-1); }
 /* 看板一屏铺满：五列到底，列头固定，卡片在列内滚动。窄到要分行时恢复按列定高。 */
 .wm.is-board { box-sizing: border-box; height: 100%; }
+/* 宿主的工作台区域定高且不滚动，各页比屏幕长时在这一层滚。 */
+.workspace-layout--workbench.is-module-open:has(> .wm) { overflow: hidden auto; }
 .is-board > .wm-tools { flex: none; }
 @container (min-width: 1001px) {
   .is-board > .wm-board { flex: 1; min-height: 320px; grid-template-rows: minmax(0, 1fr); }
@@ -251,7 +253,8 @@
   .wm-calendar-layout > .wm-unscheduled { order: -1; }
 }
 @media (max-width: 767px) {
-  .wm { padding: var(--space-3); }
+  .wm { padding: var(--space-3) var(--space-3) calc(var(--space-6) + var(--safe-bottom)); }
+  .wm.is-board { height: auto; }
   .wm-search { flex-basis: 100%; }
   .wm-tools > .wm-month + .wm-filter { flex: none; width: auto; margin-inline-start: auto; }
   .wm-tools-end { width: 100%; justify-content: space-between; }
