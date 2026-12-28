@@ -507,8 +507,8 @@ async def _map_exact(reader, keys, tool, arg, id_field, value_field):
 
 def _check_machine_ranking(page):
     warning = page.get('machine_output_warning') if isinstance(page, dict) else None
-    if isinstance(warning, dict) and warning.get('allowed_for_ranking') is False:
-        raise Incomplete('上游明确禁止使用设备过账记录生成实际产量排名。',
+    if not isinstance(warning, dict) or warning.get('allowed_for_ranking') is not True:
+        raise Incomplete('上游未明确允许排名，禁止使用设备过账记录生成实际产量排名。',
                          {'machine_output_warning': warning})
 
 
@@ -771,6 +771,8 @@ def _roster(query, directory):
 
 async def performance(queries):
     """按给定参数连查几次期间业绩，供回复里的看板用；顺序与参数一致，少一份都算没查成。"""
+    if 'query_performance' not in NATIVE.get('crm', ()):
+        raise McpReadError('当前未开放期间业绩查询。')
     config = mcp_connections.configured_servers().get('honghao-crm')
     if not config:
         raise McpReadError('此 MCP 服务尚未配置。')

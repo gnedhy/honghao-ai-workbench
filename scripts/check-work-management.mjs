@@ -166,6 +166,9 @@ try {
     const copied=await page.evaluate(()=>navigator.clipboard.readText());assert.match(copied,/^示例部周报 [\d/]+ 至 [\d/]+\s+本周进展/);assert.ok(copied.includes('周报示例丙由我来写。')&&!/补一句原因|AI 修改|wm-week/.test(copied));
     for(const width of [1440,1024,390]){await page.setViewportSize({width,height:900});await page.waitForTimeout(150);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth||[...document.querySelectorAll('.wmr,.wmr-paper')].some(item=>item.scrollWidth>item.clientWidth+1)),false,'宽 '+width+' 有横向滚动');}
+    // 手机上页面比屏幕长时要能往下滑，不能被外层裁掉
+    await page.setViewportSize({width:390,height:480});await page.mouse.move(195,300);await page.mouse.wheel(0,200);await page.waitForTimeout(200);
+    assert.ok(await page.locator('.workspace-layout--workbench').evaluate(item=>item.scrollTop)>0,'手机上团队工作要能往下滑');
     await page.setViewportSize({width:1600,height:1000});
     // 定稿后只读，重新编辑才能改。
     await page.getByRole('button',{name:'定稿',exact:true}).click();const still=page.getByRole('button',{name:'仍然定稿'});await still.or(page.getByText('已定稿',{exact:true})).first().waitFor();if(await still.count())await still.click();

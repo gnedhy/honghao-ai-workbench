@@ -11,8 +11,10 @@ import { confirmWorkbenchLeave } from "./components/interactionNavigation";
 import { FolderClosed, FolderKanban, LibraryBig, MessageCircle, PanelsTopLeft, ShieldCheck, Search, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { fetchCurrentUser, fetchLockedModules, fetchModules, fetchServiceHealth, fetchWorkbenches, type ServiceConnection, type ConversationUpdate } from "./api";
+import { fetchCurrentUser, fetchServiceHealth, type ServiceConnection, type ServiceHealth, type ConversationUpdate } from "./api";
 import { ContextSidebar } from "./components/ContextSidebar";
+import { onDemand } from "./components/onDemand";
+import { airesultsGo, airesultsLanding, airesultsQuery, airesultsTarget, entryWorkbench, readEntryEarly, readOnce, workEntry } from "./entry";
 import { SettingsDialog, type UiFontSize } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
 import {retry} from "./chat/retry";
@@ -41,6 +43,7 @@ import {LibraryNav,type LibraryView} from "./components/LibraryTabs";
 
 
 type AppProps = {
+  initialHealth: ServiceHealth | null;
   currentUser: CurrentUser;
   onLogout: () => Promise<void>;
   onUserChanged: (user: CurrentUser) => void;
@@ -78,17 +81,6 @@ function loadUiFontSize(): UiFontSize {
   } catch { return 3; }
 }
 
-// 提报链接和二维码（?go=ai-results-submit）进入时直接落在 AI成果共享 的申报表；
-// 案例库链接（?go=ai-results-cases，企业微信应用菜单用）直接落在案例库；结果发布的通知落在概览（先看获奖名单），终审确定的通知落在成果评审。
-const airesultsQuery = new URLSearchParams(window.location.search);
-const airesultsGo = airesultsQuery.get("go");
-const airesultsLanding = airesultsGo === "ai-results-submit";
-const airesultsPages: Partial<Record<string, AiresultsPage>> = { "ai-results-submit": "submit", "ai-results-cases": "cases", "ai-results-awards": "overview", "ai-results-review": "review" };
-const airesultsTarget = airesultsPages[airesultsGo ?? ""];
-const airesultsEntry = Boolean(airesultsTarget);
-// 团队工作的通知卡片（?go=team-work&task=…）：落在工作安排，任务由工作台自己打开。
-const workEntry = airesultsGo === "team-work";
-const entryWorkbench: WorkbenchId | null = airesultsEntry ? "airesults" : workEntry ? "workmanagement" : null;
 // 送审卡片（?go=ai-results-final&period=2026-12）：审核人只看这一页，不进系统其他地方。
 const finalPeriod = airesultsGo === "ai-results-final" ? airesultsQuery.get("period") ?? "" : null;
 // 核实卡片（?go=ai-results-check&id=…）：收到的同事只看这一页，填完就走。
@@ -98,14 +90,16 @@ const FeedbackDialog = lazy(() => retry(() => import("./components/FeedbackDialo
 function FeedbackMissing({onClose}: {onClose: () => void}) { useEffect(() => { toast("意见反馈没有打开，请刷新页面后重试。", {tone: "error"}); onClose(); }, [onClose]); return null; }
 // 任务面板不占首屏体积：登录后空闲时先下载好，点进去不用等；下载不到时在原位说明
 const loadTaskBoard = () => retry(() => import("./screens/TaskBoardScreen"));
-const TaskBoardScreen = lazy(() => loadTaskBoard().then(module => ({default: module.TaskBoardScreen}), () => ({default: TaskBoardMissing as unknown as typeof import("./screens/TaskBoardScreen")["TaskBoardScreen"]})));
+const TaskBoardScreen = onDemand(() => loadTaskBoard().then(module => module.TaskBoardScreen, () => TaskBoardMissing as unknown as typeof import("./screens/TaskBoardScreen")["TaskBoardScreen"]), <main className="app-main"><WorkbenchLoading title="正在打开任务面板" /></main>);
 function TaskBoardMissing() { return <main className="app-main"><PageState error>任务面板没有加载成功，请刷新页面后重试。</PageState></main>; }
-const ReplyEntry = lazy(() => import("./workbenches/airesultsReply"));
-const FinalEntry = lazy(() => import("./workbenches/airesultsFinal"));
+const ReplyEntry = onDemand(() => import("./workbenches/airesultsReply").then(module => module.default), <WorkbenchLoading title="正在打开" />);
+const FinalEntry = onDemand(() => import("./workbenches/airesultsFinal").then(module => module.default), <WorkbenchLoading title="正在打开终审结果" />);
+// 知道要去哪一页，就先下载那一页；工作台的在 WorkbenchModuleSlot 里先下载
+if (entryWorkbench) readEntryEarly(); else if (checkId !== null) void ReplyEntry.preload(); else if (finalPeriod !== null) void FinalEntry.preload();
 
-function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
+function AppShell({ initialHealth, currentUser, onLogout, onUserChanged, onPasswordChanged, onSessionInvalid }: AppProps) {
   const sessionCallbacks=useRef({onUserChanged,onSessionInvalid});
-  useEffect(()=>{const timer=setTimeout(()=>void loadTaskBoard().catch(()=>{}),2000);return()=>clearTimeout(timer);},[]);
+  useEffect(()=>{const timer=setTimeout(()=>void TaskBoardScreen.preload(),2000);return()=>clearTimeout(timer);},[]);
   sessionCallbacks.current={onUserChanged,onSessionInvalid};
   const [moduleStatuses, setModuleStatuses] = useState<ModuleStatus[]>([]);
   const [unauthorizedModules, setUnauthorizedModules] = useState<ModuleId[]>([]);
@@ -187,7 +181,8 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   const [workContent,setWorkContent]=useState<HTMLDivElement|null>(null);
   const [taskDetailsContainer, setTaskDetailsContainer] = useState<HTMLDivElement | null>(null);
   const [projectDialog, setProjectDialog] = useState<string | {associateWith:string} | null | undefined>(undefined);
-  const [serviceConnection, setServiceConnection] = useState<ServiceConnection>({ state: "checking" });
+  const [bootHealth] = useState(initialHealth); // 只认打开主界面那一刻的结果，之后变化不打断自己的检查
+  const [serviceConnection, setServiceConnection] = useState<ServiceConnection>(bootHealth ? { state: "online", health: bootHealth } : { state: "checking" });
   const permissions = JSON.stringify([currentUser.is_system_admin, currentUser.ai_enabled, currentUser.scope_levels,currentUser.disabled_workbenches]);
   const questionScope = JSON.stringify([currentUser.id, permissions, enabledModules.chat, enabledModules.tasks]);
   const [history, setHistory] = useState(() => ({scope: questionScope, questions: new Map<string, {label: string; draft: string}>()}));
@@ -280,6 +275,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
   }, [enabledModules, moduleRegistryState, section]);
 
   useEffect(() => {
+    if (bootHealth) return; // 打开页面时已经查过，不再查第二遍
     const controller = new AbortController();
     const retryDelays = [0, 300, 900, 1800];
     let retryTimer: number | null = null;
@@ -303,7 +299,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       controller.abort();
       if (retryTimer !== null) window.clearTimeout(retryTimer);
     };
-  }, []);
+  }, [bootHealth]);
 
   useEffect(() => {
     if (serviceConnection.state !== "online") {
@@ -318,7 +314,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
       busy = true;
       try {
         // 未授权列表只用于侧栏提示，读取失败不影响模块状态
-        const [statuses,user,locked] = await Promise.all([fetchModules(controller.signal),fetchCurrentUser(controller.signal),fetchLockedModules(controller.signal).catch(()=>null)]);
+        const [statuses,user,locked] = await Promise.all([readOnce("modules",controller.signal),fetchCurrentUser(controller.signal),readOnce("locked",controller.signal).catch(()=>null)]);
         if (!controller.signal.aborted) {
           sessionCallbacks.current.onUserChanged(user);
           setModuleStatuses(statuses);
@@ -349,7 +345,7 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
     }
 
     const controller = new AbortController();
-    fetchWorkbenches(controller.signal)
+    readOnce("workbenches",controller.signal)
       .then((statuses) => { if (!controller.signal.aborted) { setWorkbenchStatuses(statuses); setWorkbenchRegistryState("ready"); } })
       .catch((error: unknown) => {
         if (!controller.signal.aborted && !(error instanceof DOMException && error.name === "AbortError")) setWorkbenchRegistryState("error");
@@ -556,11 +552,11 @@ function AppShell({ currentUser, onLogout, onUserChanged, onPasswordChanged, onS
         onAccessLost={()=>{workspace.handleLost({status:401});}} /></div>}
       {section === "knowledge" && enabledModules.knowledge && <KnowledgeScreen {...screenChrome} scopeTab={knowledgeScope} onScopeTabChange={setKnowledgeScope} selectedTitle={selectedKnowledgeTitle} onSelectedTitleChange={setSelectedKnowledgeTitle} />}
       {(section==='workbench'||assistant==='session') && enabledModules.workbench && <div hidden={assistant==='session'} className={`workbench-chat-slot${assistant==='full'?' is-covered':''}`} inert={assistant==='full'||assistant==='modal'}><WorkbenchScreen {...screenChrome} currentUser={currentUser} statuses={visibleWorkbenchStatuses} dataState={workbenchViewState} selectedId={selectedWorkbenchId} onSelectedIdChange={afterLeave(id=>{setSelectedWorkbenchId(id);setOpenedWorkbenchId(null);})} openedWorkbenchId={openedWorkbenchId} onOpenedWorkbenchIdChange={afterLeave(setOpenedWorkbenchId)} workbenchPages={workbenchPages} onWorkbenchPageChange={afterLeave(setWorkbenchPage)} airesultsLanding={airesultsLanding} onEnterWorkbench={enterWorkbench} />{assistantAllowed&&(!assistant||assistant==='closed')&&<WorkbenchChatLauncher continuing={assistant==='closed'&&conversationView==='existing'} buttonRef={assistantLauncher} onOpen={()=>void openAssistant()}/>}</div>}
-      {section === 'tasks' && enabledModules.tasks && !workspace.denied && <Suspense fallback={<main className="app-main"><WorkbenchLoading title="正在打开任务面板" /></main>}><TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
+      {section === 'tasks' && enabledModules.tasks && !workspace.denied && <TaskBoardScreen {...screenChrome} ownerId={currentUser.id} tasks={tasks} projects={projects} conversations={conversations} dataState={workspace.taskState} selectedTask={selectedTask}
         detailContainer={taskDetailsContainer} runId={selectedTaskRunId} onRunChange={afterLeave(setSelectedTaskRunId)} onTaskSaved={workspace.taskSaved}
         chatEnabled={enabledModules.chat} onNewTask={afterLeave(projectId=>{newConversation(projectId);setConversationMode('工作');})} onDataRetry={()=>void workspace.reload().catch(()=>{})} onSelectedTaskChange={afterLeave(task=>{setSelectedTaskId(task.id);setSelectedTaskRunId(null);})}
         onTaskInspect={async(task,runId)=>{if(!await confirmWorkbenchLeave())return false;setSelectedTaskId(task.id);setSelectedTaskRunId(runId??null);openContext();return true;}}
-        onTaskOpen={afterLeave(openTask)} onAccessLost={workspace.handleTaskLost} /></Suspense>}
+        onTaskOpen={afterLeave(openTask)} onAccessLost={workspace.handleTaskLost} />}
       {workspace.denied && <PageState error>授权已失效，正在清理当前工作区。</PageState>}
       {projectDialog!==undefined && enabledModules.chat && !workspace.denied && <ProjectDrawer project={projects.find(row=>row.id===projectDialog)??null} owner={currentUser.id} conversations={conversations} tasks={tasks} tasksReady={workspace.tasksAvailable&&workspace.taskState==='ready'} onSaved={project=>{workspace.projectSaved(project);if(projectDialog===null)setCurrentProjectId(project.id);else if(typeof projectDialog==='object'&&selectedConversation?.id===projectDialog.associateWith)projectAssociation.change(selectedConversation,project.id);}} onClose={()=>setProjectDialog(undefined)} onNewConversation={newConversation} onConversation={id=>openConversation(id,undefined,true)} onTask={openTask} onAccessLost={()=>workspace.handleLost({status:401})} /> }
       <ContextSidebar
@@ -768,12 +764,12 @@ function SearchResultIcon({ kind }: { kind: SearchResultKind }) {
 
 function FinalScreen({ period }: { period: string }) {
   useEffect(finishBoot, []);
-  return <Suspense fallback={<WorkbenchLoading title="正在打开终审结果" />}><FinalEntry period={period} /></Suspense>;
+  return <FinalEntry period={period} />;
 }
 
 function ReplyScreen({ id }: { id: string }) {
   useEffect(finishBoot, []);
-  return <Suspense fallback={<WorkbenchLoading title="正在打开" />}><ReplyEntry id={id} /></Suspense>;
+  return <ReplyEntry id={id} />;
 }
 
 function App(props:AppProps) { if (checkId !== null) return <ReplyScreen key={props.currentUser.id} id={checkId}/>; return finalPeriod === null ? <AppShell key={props.currentUser.id} {...props}/> : <FinalScreen key={props.currentUser.id} period={finalPeriod}/>; }
