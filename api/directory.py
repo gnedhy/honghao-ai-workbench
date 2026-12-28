@@ -42,7 +42,7 @@ def person(name):
     return _NOTE.sub('', str(name or ''))
 
 
-def _plain(name):
+def plain(name):
     return re.sub(r'\s+', '', str(name or '')).translate(_DIGITS).upper()
 
 
@@ -80,12 +80,12 @@ class Directory:
         return (chain[1] if len(chain) > 1 else chain[0]) if chain else None
 
     def resolve(self, text):
-        wanted = _plain(text).split('/')[-1]
+        wanted = plain(text).split('/')[-1]
         if not wanted:
             raise UnknownDepartment('请写明部门名称。')
-        found = [key for key, (name, _) in self.departments.items() if _plain(name) == wanted]
+        found = [key for key, (name, _) in self.departments.items() if plain(name) == wanted]
         if not found:
-            found = [key for key, (name, _) in self.departments.items() if wanted in _plain(name)]
+            found = [key for key, (name, _) in self.departments.items() if wanted in plain(name)]
         if len(found) == 1:
             return found[0]
         if found:

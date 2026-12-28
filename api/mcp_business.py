@@ -6,10 +6,10 @@ import logging
 import os
 import re
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import httpx2
 from jsonschema import Draft202012Validator
@@ -103,9 +103,13 @@ WHO = ('name', 'department', 'job_title')
 BY_DEPARTMENT = {'crm': ('ask_scene', 'query_view'),
                  'mes': ('get_production_summary', 'get_qms_adjustment', 'get_warehouse_efficiency', 'query_view')}
 # 这些视图一行对应一个人的数据；里面的部门栏是当时的归属，按它筛选时改用通讯录的当前名单
-PEOPLE_VIEWS = {'v_person_performance': 'user_department', 'v_bigcustomer_visit': 'visitor_department',
+PEOPLE_VIEWS = {'v_bigcustomer_visit': 'visitor_department',
                 'v_bigcustomer_list': 'owner_department'}
-AMOUNTS = {'v_person_performance': 'performance_amount'}
+# 一人一年一行，金额已含这个人当年的全部单据；部门栏是他现在的部门，不是单据当时的部门
+YEARLY = 'v_person_performance'
+# 订单视图带着单据上写的部门：历史单留在原部门，按它统计，不按通讯录重新归类
+ORDER_VIEWS = ('v_order_detail', 'v_order_monthly_summary', 'v_bigcustomer_order')
+ORDER_DEPARTMENT = 'sales_department'
 def _derive_reads(native):
     """由白名单派生各来源可读资源。派生工具（DERIVED）只在它依赖的全部上游原生工具
     都在白名单内时才可读——来源关闭或名单收缩时，派生工具随之拒绝，不得绕过。
@@ -124,7 +128,7 @@ TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 GUIDE = ('crm 是 CRM 客户与销售资料，mes 是 MES 生产记录。本轮第一次查 crm 或 mes 之前，先用该来源的 tools 读一次（arguments 留空）：'
          '返回的 service_instructions 是该服务自带的最新使用说明，data 是当前可用的资源和参数；选哪个资源、视图、场景和口径都以它们为准。'
          '说明里的工具名带来源前缀，如 crm_query_view 在这里填 scope=crm、resource=query_view；data 里没有列出的工具不可用。分页由程序自动取完。'
-         '参数里有 department、job_title 的资源，可按企业微信通讯录的当前名单筛选人员：department 含子部门，job_title 可用顿号写几个，部门经理、负责人填“部门负责人”。')
+         '只有明确支持企微通讯录筛选的资源才按当前名单筛选人员：department 含子部门，job_title 可用顿号写几个，部门经理、负责人填“部门负责人”。')
 GUIDES = {
     'crm': 'crm/people 查企业微信通讯录里的同事，arguments 填 name、department、job_title 中的一项或几项。'
            'crm/sample_counts 按单号去重统计一个客户期间内的来样单和寄样单，arguments 填 customer、date_from、date_to（北京日期）。',
@@ -566,15 +570,52 @@ def _safe_error(error):
     return None
 
 
+def _view(query):
+    return str(query.arguments.get('view_name', '')).strip() if (query.scope, query.resource) == ('crm', 'query_view') else ''
+
+
+class OrderScope(NamedTuple):
+    """按单据部门选出的订单；members 为空表示没有限定职位。"""
+    label: str
+    names: frozenset
+    members: list | None = None
+
+
+def _order_scope(asked, directory):
+    """部门含现在的下级部门；通讯录里已经没有的旧部门，照单据上的名称查。"""
+    names = {wecom_directory.plain(asked['department'])}
+    if directory is not None:
+        try:
+            key = directory.resolve(asked['department'])
+            names |= {wecom_directory.plain(name) for d, (name, _) in directory.departments.items() if key in directory.chains[d]}
+        except wecom_directory.UnknownDepartment:
+            pass
+    members = None
+    if 'job_title' in asked:
+        if directory is None:
+            raise McpReadError('通讯录还没有同步，暂时不能按部门或职位查询。')
+        members = directory.select(job_title=asked['job_title']).members
+    return OrderScope(' · '.join(asked[k] for k in ('department', 'job_title') if k in asked), frozenset(names), members)
+
+
 def _wanted(query, directory):
     """取出按部门筛选的要求。返回 (交给上游的参数, 部门, 是否由视图的部门栏改来)。"""
     args = dict(query.arguments)
+    if _view(query) == YEARLY:
+        if 'department' in args or 'job_title' in args:
+            raise McpReadError('个人业绩视图不支持按部门或职位筛选。请用 query_performance 查询部门业绩并明确是否含下级。')
+        return args, None, False
     if query.resource not in BY_DEPARTMENT[query.scope]:
         return args, None, False
     asked = {k: args.pop(k) for k in ('department', 'job_title') if k in args}
     if asked:
         if not all(map(_string, asked.values())):
             raise McpReadError('department 应为部门名称，job_title 应为职位。')
+        if _view(query) in ORDER_VIEWS and 'department' in asked:
+            try:
+                return _everything(args), _order_scope(asked, directory), False
+            except wecom_directory.UnknownDepartment as exc:
+                raise McpReadError(str(exc)) from None
         if directory is None:
             raise McpReadError('通讯录还没有同步，暂时不能按部门或职位查询。')
         if query.resource == 'get_production_summary':
@@ -664,18 +705,82 @@ def _named(statistics, directory, rows, who, amount, label):
 
 
 def _amount(query, rows):
-    """只有一人一年一行、同一年份的业绩视图才合计金额。"""
+    """可以按人相加的数量；目前只有计量单位一致的投料量。"""
     if query.resource == 'get_production_summary' and rows and all('feed_qty' in row for row in rows):
         units = {row.get('unit') for row in rows}
         unit = next(iter(units))
         # 计量单位不同或没有写明时不相加
         return ('feed_qty', f'投料量合计（{unit}）') if len(units) == 1 and unit else (None, '')
-    column = AMOUNTS.get(query.arguments.get('view_name'))
-    return (column, '金额合计') if column and rows and len({row.get('doc_year') for row in rows}) == 1 else (None, '')
+    return None, ''
+
+
+def _yearly(rows):
+    """按年和人员编号合计：同名不合并，同一人只算一次。"""
+    years, people = defaultdict(lambda: [set(), Decimal()]), {}
+    for row in rows:
+        who, money = row.get('owner_id') or row.get('sales_owner'), wecom_directory.number(row.get('performance_amount'))
+        year = years[row.get('doc_year')]
+        year[0].add(who)
+        year[1] += money
+        entry = people.setdefault(who, [row.get('sales_owner'), Decimal()])
+        entry[1] += money
+    result = {'总条数': len(rows), '人数': len(people),
+              '按年度': [{'年度': year, '人数': len(who), '金额合计': float(money)}
+                      for year, (who, money) in sorted(years.items(), key=lambda pair: str(pair[0]))]}
+    if len(years) > 1 or len(people) < len(rows):
+        ranked = sorted(people.items(), key=lambda pair: (-pair[1][1], str(pair[0])))
+        result['按人员'] = [{'人员编号': who, '姓名': name, '金额合计': float(money)} for who, (name, money) in ranked[:business_summary.PEOPLE]]
+        if len(ranked) > business_summary.PEOPLE:
+            result['按人员说明'] = f'只列金额最多的 {business_summary.PEOPLE} 人'
+    return result
+
+
+def _fits(rows):
+    size = kept = 0
+    for row in rows:
+        size += len(_dumps(row).encode()) + 2
+        if size > SHOW_BYTES and kept:
+            break
+        kept += 1
+    return kept
+
+
+def _of_orders(data, coverage, directory, scope):
+    """只留单据部门符合的订单。返回 None 表示这项数据没有单据部门。"""
+    rows = data.get('data') if isinstance(data, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows) or rows and not any(ORDER_DEPARTMENT in row for row in rows):
+        return None
+    kept = [row for row in rows if wecom_directory.plain(row.get(ORDER_DEPARTMENT)) in scope.names]
+    if scope.members is not None:
+        group = wecom_directory.Group(scope.label, scope.members)
+        kept = [row for row in kept if directory.contains(group, row.get('sales_owner'))]
+    status = coverage['status']
+    if status in ('complete', 'empty'):
+        status = 'complete' if kept else 'empty'
+    data = {k: v for k, v in data.items() if k not in ('total', 'total_count', 'offset', 'next_offset', *_CURSOR)}
+    data.update(data=kept, row_count=len(kept))
+    seen = sorted({str(row[ORDER_DEPARTMENT]) for row in rows if row.get(ORDER_DEPARTMENT)})
+    return data, {'status': status, 'row_count': len(kept), 'read_rows': len(rows)}, {} if kept else {'单据上的部门': seen}
+
+
+def _by_order_department(rows):
+    count, people = Counter(), defaultdict(set)
+    for row in rows:
+        name = row.get(ORDER_DEPARTMENT) or '单据未写部门'
+        count[name] += 1
+        people[name].add(row.get('sales_owner'))
+    return [{'部门': name, '条数': n, '人数': len(people[name] - {None, ''})} for name, n in sorted(count.items(), key=lambda pair: (-pair[1], pair[0]))]
+
+
+ORDER_NOTE = '「按部门」按单据上写的部门归类，人员转部门后历史单仍算原部门；「按人员」跨部门合在一起。'
 
 
 def _present(query, data, coverage, directory=None, key=None, lost=None):
     """统计用全部记录，明细只带得下的部分；没取全时不给统计，免得把样本当全量。"""
+    if isinstance(key, OrderScope):
+        data, coverage, extra = _present(query, data, coverage)
+        extra['order_scope'] = {'范围': key.label, '说明': '部门按单据上写的部门筛选，含现在的下级部门。', **(lost or {})}
+        return data, coverage, extra
     if key is not None:
         rows = data['data']
         if coverage['status'] not in ('complete', 'empty'):
@@ -702,7 +807,14 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
     if (query.resource in (*CATALOGS, *DERIVED, *AS_IS) or not isinstance(rows, list) or not rows
             or not all(isinstance(row, dict) for row in rows)):
         return data, coverage, {}
-    if coverage['status'] == 'complete':
+    if _view(query) == YEARLY and coverage['status'] == 'complete' and not query.arguments.get('offset'):
+        kept = _fits(rows)
+        note = ('金额合计由程序按全部记录算好，直接引用。每人每年一行，已含他当年在各部门的全部业绩。'
+                'user_department 是人员现在的部门，不是单据当时的部门：按它筛选或相加得到的是现在这些人的个人业绩，不能当作部门业绩。')
+        if kept < len(rows):
+            note += f'data 只列前 {kept} 条，其余用同样参数加 offset={kept} 续取。'
+        return {**data, 'data': rows[:kept], 'shown_rows': kept}, coverage, {'statistics': _yearly(rows), 'statistics_note': note}
+    if coverage['status'] == 'complete' and _view(query) != YEARLY:
         if len(rows) < business_summary.COUNT_FROM:
             return data, coverage, {}
         shown = business_summary.spread(rows)
@@ -713,7 +825,10 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
                      '需要其他明细时，用同样参数指定客户、缩短日期或加 offset 再查。')
         who, customer = _columns(rows, directory)
         statistics = business_summary.summarize(rows, who)
-        if directory is not None and who:
+        if _view(query) in ORDER_VIEWS and any(ORDER_DEPARTMENT in row for row in rows):
+            statistics['按部门'] = _by_order_department(rows)
+            note += ORDER_NOTE
+        elif directory is not None and who:
             amount, label = _amount(query, rows)
             _named(statistics, directory, rows, who, amount, label)
             by_department = directory.summarize(rows, who, customer, amount, label)
@@ -724,12 +839,7 @@ def _present(query, data, coverage, directory=None, key=None, lost=None):
                          '记录里自带的部门是历史归属，不用。')
         return ({**data, 'data': shown, 'shown_rows': len(shown)}, coverage,
                 {'statistics': statistics, 'statistics_note': note})
-    size = kept = 0
-    for row in rows:
-        size += len(_dumps(row).encode()) + 2
-        if size > SHOW_BYTES and kept:
-            break
-        kept += 1
+    kept = _fits(rows)
     if kept < len(rows):
         data = {**data, 'data': rows[:kept], 'row_count': kept, 'truncated': True}
         if 'offset' in data or 'next_offset' in data:
@@ -804,8 +914,8 @@ async def read(query, directory=None, introduce=False):
             if query.resource == 'tools':
                 data = [{'name': name, 'description': t.description, 'parameters': t.input_schema} for name, t in tools.items()]
                 if directory is not None:
-                    field = {'department': {'type': 'string', 'description': '部门名称，按企业微信通讯录当前名单筛选人员，含子部门'},
-                             'job_title': {'type': 'string', 'description': '职位，按通讯录筛选人员；部门经理、负责人填“部门负责人”'}}
+                    field = {'department': {'type': 'string', 'description': '部门名称，按企业微信通讯录当前名单筛选人员，含子部门；订单视图改按单据上写的部门筛选。v_person_performance 不支持此筛选'},
+                             'job_title': {'type': 'string', 'description': '职位，按通讯录筛选人员；部门经理、负责人填“部门负责人”。v_person_performance 不支持此筛选'}}
                     data = [{**t, 'parameters': {**t['parameters'], 'properties': {**t['parameters'].get('properties', {}), **field}}}
                             if t['name'] in BY_DEPARTMENT[query.scope] else t for t in data]
                 if directory is not None and query.scope == 'crm':
@@ -829,7 +939,12 @@ async def read(query, directory=None, introduce=False):
             else:
                 data = await reader.page_all(query.resource, args)
                 coverage = _coverage(data)
-                if key is not None:
+                if isinstance(key, OrderScope):
+                    chosen = _of_orders(data, coverage, directory, key)
+                    if not chosen:
+                        raise McpReadError('这项数据没有写单据部门，不能按部门筛选。')
+                    data, coverage, lost = chosen
+                elif key is not None:
                     data, coverage = await _with_people(reader, query, args, data, coverage)
                     chosen = _only_members(data, coverage, directory, key)
                     if chosen:

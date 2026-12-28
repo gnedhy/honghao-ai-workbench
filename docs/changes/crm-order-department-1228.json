@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "订单按单据上的部门统计和筛选，人员转部门后历史单留在原部门。个人年度业绩由程序按人员编号合计，并说明其中的部门不是单据部门。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py",
+    "api/directory.py"
+  ],
+  "consumers": [
+    "api/business_tools.py"
+  ],
+  "permissions": "沿用原有 CRM 访问授权及上游权限，不增加工具。",
+  "data": "只调整只读查询的统计和筛选，不写回名单或单据。",
+  "lifecycle": "取全记录后统计；没有取全或手动续取的分页不给合计。",
+  "exits": "个人年度业绩不接受部门和职位参数，提示改用期间业绩查询。订单没有符合的部门时列出单据上实际有的部门。",
+  "compatibility": "拜访、投料、案例等其他查询仍按企业微信通讯录当前名单。期间业绩查询原样返回，其部门口径由 CRM 服务决定。",
+  "recovery": "回退本提交并按原流程发布，无数据库迁移。",
+  "verification": {
+    "api": [
+      "tests/test_directory.py::test_yearly_performance_is_totalled_by_person_and_never_by_department",
+      "tests/test_directory.py::test_yearly_performance_totals_need_every_record",
+      "tests/test_directory.py::test_orders_stay_with_the_department_on_the_document",
+      "tests/test_directory.py::test_other_views_still_follow_the_roster",
+      "tests/test_directory.py::test_department_ranking_counts_each_record_once",
+      "tests/test_directory.py::test_production_follows_the_same_roster",
+      "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-ai-runtime.mjs",
+        "id": "h04-actual-app-execute-and-reconcile",
+        "apiTest": "tests/test_ai_runtime_ui.py::test_browser_ai_runtime_actual_consumers"
+      }
+    ]
+  }
+}

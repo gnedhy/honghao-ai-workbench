@@ -67,16 +67,79 @@ def test_department_ranking_counts_each_record_once(monkeypatch, listed):
     assert sum(g['条数'] for g in stats['按部门']) + stats['未对上部门']['条数'] == stats['总条数'] == 10
 
 
-def test_old_department_in_a_view_is_replaced_by_the_roster(monkeypatch, listed):
-    rows = [{'sales_owner': name, 'user_department': '旧部门', 'doc_year': 2026, 'performance_amount': money}
-            for name, money in (('员工丁', 100.1), ('员工戊', 50.2), ('员工甲', 9))]
+def yearly(owner, name, department, money, year=2026):
+    return {'owner_id': owner, 'sales_owner': name, 'user_department': department, 'doc_year': year, 'performance_amount': money}
+
+
+def test_yearly_performance_is_totalled_by_person_and_never_by_department(monkeypatch, listed):
+    # 两个同名的人不合并；转过部门的人每年一行，金额已含前后两个部门
+    rows = [yearly('1', '员工丁', '销售二部', 100.1), yearly('2', '同名者', '销售一部', 50.2), yearly('3', '同名者', '销售二部', 9)]
     calls = bind(monkeypatch, 'crm', SCENE, lambda *_: page(rows))
-    found = read(listed, 'query_view', view_name='v_person_performance', filters='{"doc_year": 2026, "user_department": "销售二部"}')
-    assert json.loads(calls[0][1]['filters']) == {'doc_year': 2026}
-    assert found['department']['金额合计'] == 150.3 and found['coverage'] == {'status': 'complete', 'row_count': 2, 'read_rows': 3}
-    # 通讯录里没有的旧名字照原样查
-    read(listed, 'query_view', view_name='v_person_performance', filters='{"user_department": "旧部门"}')
-    assert json.loads(calls[-1][1]['filters']) == {'user_department': '旧部门'}
+    filters = '{"doc_year": 2026, "user_department": "销售二部"}'
+    found = read(listed, 'query_view', view_name='v_person_performance', filters=filters)
+    assert calls[0][1]['filters'] == filters and found['data']['data'] == rows, '不按通讯录改写筛选或记录'
+    assert found['statistics'] == {'总条数': 3, '人数': 3, '按年度': [{'年度': 2026, '人数': 3, '金额合计': 159.3}]}
+    assert '不能当作部门业绩' in found['statistics_note'] and 'department' not in found
+    rows += [yearly('1', '员工丁', '销售二部', 60, 2025)]
+    stats = read(listed, 'query_view', view_name='v_person_performance')['statistics']
+    assert [(p['人员编号'], p['金额合计']) for p in stats['按人员']] == [('1', 160.1), ('2', 50.2), ('3', 9.0)]
+    assert [(y['年度'], y['金额合计']) for y in stats['按年度']] == [(2025, 60.0), (2026, 159.3)]
+    for field in ('department', 'job_title'):
+        with pytest.raises(mcp.McpReadError, match='query_performance'):
+            read(listed, 'query_view', view_name='v_person_performance', **{field: '销售二部'})
+
+
+def test_yearly_performance_totals_need_every_record(monkeypatch, listed):
+    rows = [yearly(str(i), f'合成人员{i}', '销售二部', 100) for i in range(700)]
+
+    def fetch(_, args):
+        start = args.get('offset', 0)
+        end = min(start + args['limit'], len(rows))
+        return page(rows[start:end], total_count=None, offset=start, has_more=end < len(rows), next_offset=end if end < len(rows) else None)
+
+    schema = {'query_view': ('view_name', 'offset', 'limit')}
+    bind(monkeypatch, 'crm', schema, fetch)
+    found = read(listed, 'query_view', view_name='v_person_performance')
+    shown = found['data']['shown_rows']
+    assert found['statistics']['按年度'] == [{'年度': 2026, '人数': 700, '金额合计': 70000.0}]
+    assert found['data']['data'] == rows[:shown] and shown < 700 and f'offset={shown}' in found['statistics_note']
+    last = read(listed, 'query_view', view_name='v_person_performance', offset=600)
+    assert len(last['data']['data']) == 100 and 'statistics' not in last, '翻到最后一页也不能当成全部'
+    monkeypatch.setattr(mcp, 'MAX_ROWS', 400)
+    part = read(listed, 'query_view', view_name='v_person_performance')
+    assert part['coverage']['status'] == 'partial' and 'statistics' not in part
+
+
+def order(number, name, department):
+    return {'order_no': f'D{number}', 'sales_owner': name, 'sales_department': department, 'customer_name': f'合成客户{number % 3}'}
+
+
+# 员工丁现在在销售二部，之前在销售一部开过 6 单；有一单的部门已撤销
+ORDERS = [order(i, '员工丁', '销售一部') for i in range(6)] + [order(i, '员工丁', '销售二部') for i in range(6, 10)] + [
+    order(10, '员工乙', '甲区'), order(11, '员工甲', '已撤销部门'), order(12, '员工甲', None)]
+
+
+def test_orders_stay_with_the_department_on_the_document(monkeypatch, listed):
+    calls = bind(monkeypatch, 'crm', SCENE, lambda *_: page(ORDERS))
+    found = read(listed, 'query_view', view_name='v_order_detail')
+    stats = found['statistics']
+    assert {g['部门']: g['条数'] for g in stats['按部门']} == {'销售一部': 6, '销售二部': 4, '甲区': 1, '已撤销部门': 1, '单据未写部门': 1}
+    assert next(p for p in stats['按人员'] if p['姓名'] == '员工丁')['条数'] == 10, '个人合计包含前后两个部门'
+    assert '未对上部门' not in stats and '历史单仍算原部门' in found['statistics_note']
+    first = read(listed, 'query_view', view_name='v_order_detail', department='销售一部')
+    assert 'department' not in calls[-1][1] and first['coverage']['row_count'] == len(first['data']['data']) == 7, '含下级部门甲区'
+    assert first['order_scope']['范围'] == '销售一部'
+    assert len(read(listed, 'query_view', view_name='v_order_detail', department='已撤销部门')['data']['data']) == 1
+    none = read(listed, 'query_view', view_name='v_order_detail', department='外贸二部')
+    assert none['coverage']['status'] == 'empty' and '销售一部' in none['order_scope']['单据上的部门']
+
+
+def test_other_views_still_follow_the_roster(monkeypatch, listed):
+    calls = bind(monkeypatch, 'crm', SCENE, lambda *_: page([]))
+    read(listed, 'query_view', view_name='v_bigcustomer_visit', filters='{"visitor_department":"销售二部"}')
+    assert 'filters' not in calls[0][1]
+    read(listed, 'query_view', view_name='v_bigcustomer_visit', filters='{"visitor_department":"旧部门"}')
+    assert json.loads(calls[-1][1]['filters']) == {'visitor_department': '旧部门'}
 
 
 STAFF = [('员工甲', [10], 10, '销售一部经理', [10]), ('员工乙', [11], 11, '业务员', []), ('员工丙', [10, 14], 14, '技术工程师', []),
