@@ -1,4 +1,5 @@
-"""可视化回复的写法：模型直接写 OpenUI Lang，页面负责绘制，服务端不改写内容。"""
+"""可视化回复的写法：模型写 OpenUI Lang，页面绘制；仅比较许可受限时服务端移除违规涨跌与差额标记。"""
+from api.query_governance import VISUAL_COMPARE_RULE
 
 # 工作会边做边说，还会交付文件；接在 VISUAL_INSTRUCTIONS 后面
 WORK_VISUAL_INSTRUCTIONS = '''# 工作中的可视化
@@ -150,4 +151,5 @@ a = CompareItem("供应商甲", "13.2 元/kg", [{left: "交期", right: "10 天"
 b = CompareItem("供应商乙", "12.8 元/kg", [{left: "交期", right: "7 天"}, {left: "账期", right: "60 天"}], {tag: "推荐", pick: true})
 c = CompareItem("供应商丙", "13.6 元/kg", [{left: "交期", right: "3 天", best: true}, {left: "账期", right: "30 天"}], {tag: "最快"})
 next = FollowUpBlock([FollowUpItem("按 20 吨算总价"), FollowUpItem("写一封询价邮件")])
-```'''
+```
+''' + VISUAL_COMPARE_RULE

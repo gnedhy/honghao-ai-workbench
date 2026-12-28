@@ -50,3 +50,12 @@ test('copied text carries the scope, the basis and every department',()=>{
   const copied=summaryText({...summary(),scope:'全公司'});
   assert.match(copied,/### 12 月销售看板（全公司）/);assert.match(copied,/\| 示例二部 \| 100 \| 130 \| −23\.1% \|/);assert.match(copied,/未扣退货；上月同期为 11 月 1–9 日/);assert.match(copied,/数据截至 12-09 15:00/);
 });
+test('compare_allowed=false strips all growth figures, table columns and copied percentages',()=>{
+  const off={...summary(),compare_allowed:false,compare_reason:'销退关联水位非最新'};
+  assert.ok(figures(off).every(item=>item.change===null));
+  const copied=summaryText(off);
+  assert.ok(!copied.includes('%')&&!copied.includes('变化'));
+  assert.match(copied,/不输出跨期差额与增长率/);
+  const on=summaryText({...off,compare_allowed:true});
+  assert.ok(on.includes('变化'));
+});

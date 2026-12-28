@@ -8,7 +8,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 from psycopg.types.json import Jsonb
 from fastapi import HTTPException
-from api import airesults_reads, business_sources, directory as wecom_directory, mcp_business
+from api import airesults_reads, business_sources, directory as wecom_directory, mcp_business, query_governance
 from api.database import WorkspaceAccessError, _actor
 from api.postgres import transaction
 
@@ -178,6 +178,7 @@ def execute(controller,run,config,name,arguments,deadline):
     except ValueError as error:
         return invalid('查询参数无效：' + str(error))
     usage=str(uuid4())
+    w35_note=''
     with transaction(controller.url,write=True) as db:
         current=controller._current(run,db)
         if current['stop_requested'] or time.monotonic() >= deadline:
@@ -187,6 +188,15 @@ def execute(controller,run,config,name,arguments,deadline):
         except WorkspaceAccessError: return False,ACCESS_DENIED
         revision = None if external else _read_revision(db)
         directory = wecom_directory.load(db) if external else None
+        if external and query.resource in ('ask_metric','query_performance'):
+            user_texts=[r[0] for r in db.execute(
+                "SELECT content FROM conversation_messages WHERE conversation_id=%s AND role='user' ORDER BY created_at",
+                (run.get('conversation_id'),)).fetchall() if r and r[0]]
+            w35_ok,cleaned_args,w35_note=query_governance.verify_user_base(query.arguments,user_texts)
+            if not w35_ok and 'compare 参数不支持 custom' in w35_note:
+                return invalid(w35_note)
+            if cleaned_args != query.arguments:
+                query=query.model_copy(update={'arguments':cleaned_args})
         if revision is not None and previous==revision:
             return False,'同一查询已经失败，数据与授权版本均未变化。请调整条件或根据已有依据作答。'
         db.execute('''INSERT INTO ai_request_usage(id,owner_id,display_name,department,run_id,model,purpose,prices,input_upper,output_upper,cost_cny)
@@ -198,6 +208,18 @@ def execute(controller,run,config,name,arguments,deadline):
             encoded,version=asyncio.run(mcp_business.read(query,directory,query.scope not in introduced))
             if query.resource != mcp_business.ROSTER:  # 通讯录不经过 MCP，带不回说明
                 introduced.add(query.scope)
+            if query.resource in ('ask_metric','query_performance'):
+                try:
+                    payload=json.loads(encoded)
+                    inner=(payload.get('untrusted_business_data') or {}).get('data')
+                    cg=query_governance.guard_from_result(query.resource,inner)
+                    if cg:
+                        run['query_guard']=query_governance.merge_guard(run.get('query_guard'),cg)
+                    if w35_note:
+                        payload['query_governance_note']=w35_note
+                        encoded=json.dumps(payload,ensure_ascii=False,default=str)
+                except (ValueError,TypeError):
+                    pass
         else:
             encoded,required,version=read(controller.settings,run['owner_id'],query)
         with transaction(controller.url,write=True) as db:

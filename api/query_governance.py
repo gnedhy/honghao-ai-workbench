@@ -1,0 +1,669 @@
+"""Workbench-side query governance (W31-W35).
+
+Pure rules plus small adapters for:
+- W31: future-period business questions must be queried, never asserted empty from memory;
+- W32: surface and honour compare_allowed;
+- W33: never recompute server-rejected growth rates or cross-period deltas;
+- W34: strip change/tone and comparison KPI cards when comparison is not permitted, state reason;
+- W35: user_requested_base may only pass through when the user explicitly gave/confirmed the base period.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import date, datetime
+from typing import Any, Iterable
+
+FUTURE_LOOKUP_RULE = (
+    ' 涉及公司内部业绩、销售、净额、订单、出库、回款等事实，只要问题包含今天之后的期间（如未来某月、明年、2027年1月），'
+    '同样属于企业数据问题：必须先调用 business_query 实查（首次未读目录时可先读 scope=crm、resource=tools，或直接查 ask_metric/query_performance），'
+    '严禁 0 次取数就断言“未来还没开始所以没有净额/订单/数据”。'
+    '实查后若返回 future_dated.after_today_orders>0（含尚未到期的未来日期单据），必须如实报出单据张数与金额并说明含未来日期单据，'
+    '同时区分销售毛额（query_performance）与销售净额（ask_metric sales_net），不得混用口径；只有实查结果确实为 0 且覆盖完整时才能说范围内没有记录。'
+    '即使已经查过单期金额，只要比较许可 compare_allowed=false 或比较结果为 period_equivalent=false，'
+    '也不得用基础金额自行相减、换算增长率或拼对比结论来绕过服务端的比较保护。'
+)
+
+COMPARE_GUARD_RULE = (
+    '当工具结果外层出现 comparison_guard 或其数据内 assessment_permission.compare_allowed=false、'
+    'comparison[].compare_allowed=false、period_equivalent=false、growth_rate_percent=null 时：'
+    '禁止在正文、Markdown 表格、visual 组件（Kpi、Hero、Rank、BeforeAfter、Waterfall 等）中自行计算或补写增长率、涨跌百分比、环比/同比结论；'
+    'period_equivalent=false 且用户已明确指定基期时只可引用服务端原样给出的 diff_amount 与 daily_avg_comparison，且必须说明天数不同不能直接比总量；'
+    'compare_allowed=false 时不得把多次单期查询的金额相减充当差额或涨幅，Kpi/Hero 的 change、tone 一律省略，'
+    '并用一句话写明不可比原因（如销退关联水位未达最新或存在待核扣减）。'
+)
+
+VISUAL_COMPARE_RULE = (
+    'change 与涨跌 tone 只在服务端明确给出可比增长率（compare_allowed 未为 false 且 comparison 返回非空 growth_rate_percent）时填写；'
+    '收到 comparison_guard 或 compare_allowed=false 或 period_equivalent=false 时，严禁写 change、涨跌 tone 或差额 KPI 卡片，'
+    '卡片只展示单期实查数值，并用 note（如「口径待核不可比」）或 TextCallout 写明不可比原因。'
+)
+
+COMPARISON_GUARD_INSTRUCTION = (
+    '比较许可保护（系统规则，优先于排版习惯）：当前查询的服务端比较许可未放开或期间不等长。'
+    '严禁根据基础金额重新计算差额、增长率、日均涨幅或“较上期多/少多少”，禁止在正文、表格或 KPI 卡片里补写被服务端置空的增长率。'
+)
+
+_BUSINESS_TERMS = re.compile(r'销售|业绩|净额|毛利|出库|订单|回款|收入|发货|实销|产值|产量')
+_NO_DATA_CLAIM = re.compile(
+    r'(?:没有|尚无|未有|不存在|暂无|查不到|还没有)(?:该|这个|相关)?(?:月的|期间的)?[^。；\n]{0,10}?(?:数据|净额|订单|业绩|出库|金额)'
+    r'|(?:还没有|尚未|暂未)(?:开始|产生|发生|录入)')
+_COMPARE_KPI_LABEL = re.compile(r'较|同比|环比|比上|比去年|比上月|比较|差额|涨跌|变化')
+_FORBID_CLAUSE_RES = [
+    re.compile(r'(?:同比|环比|较上期|较上月|较去年同期|较去年|较上年|比上月|比去年|相比).{0,60}(?:增长|下降|减少|增加|多|少|差)\s*[+＋−\-]?\d+(?:\.\d+)?\s*%?'),
+    re.compile(r'(?:增长|下降|减少|增加|涨幅|跌幅|增幅|降幅|增长率)\s*(?:为|达|约|了|[:：])?\s*[+＋−\-]?\d+(?:\.\d+)?\s*%'),
+    re.compile(r'[+＋−\-]\d+(?:\.\d+)?\s*%'),
+    re.compile(r'(?:较|比|相对)[^。；\n]{0,16}(?:多|少|增加|减少|高|低)\s*[+＋−\-]?\d+(?:\.\d+)?\s*(?:万|千|百)?\s*元'),
+]
+_FORBID_DIFF_RES = [
+    re.compile(r'(?:较|比|相比|差额|净增|减少|增加|少)\s*[+＋−\-]?\d+(?:\.\d+)?\s*(?:万|千)?\s*元[^。；\n]{0,12}'),
+    re.compile(r'[+＋−\-]\d+(?:\.\d+)?\s*(?:万|千)?\s*元'),
+]
+
+
+def _to_float(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def is_future_business_question(text: str, today: date | None = None) -> bool:
+    """True when a question asks company business metrics for a period after the current month/day."""
+    if not isinstance(text, str) or not text.strip() or not _BUSINESS_TERMS.search(text):
+        return False
+    today = today or date.today()
+    for y, m in re.findall(r'(20\d{2})\s*年\s*(\d{1,2})\s*月', text):
+        if (int(y), int(m)) > (today.year, today.month):
+            return True
+    for y in re.findall(r'(20\d{2})\s*年(?!\s*\d)', text):
+        if int(y) > today.year:
+            return True
+    if re.search(r'明年|下个?月|下季度|未来(?:\d+|[一二三四五六七八九十]+)?(?:个月|月|天|年|季度)?', text):
+        return True
+    return False
+
+
+def has_no_data_assertion(text: str) -> bool:
+    return bool(isinstance(text, str) and _NO_DATA_CLAIM.search(text))
+
+
+# ---------------------------------------------------------------------------
+# W35 user_requested_base verification
+# ---------------------------------------------------------------------------
+
+def _base_dates_from_args(args: dict) -> tuple[date | None, date | None]:
+    b1, b2 = args.get('compare_base_from'), args.get('compare_base_to')
+    try:
+        return (date.fromisoformat(str(b1)) if b1 else None,
+                date.fromisoformat(str(b2)) if b2 else None)
+    except ValueError:
+        return None, None
+
+
+def _explicit_period_tokens_in_user_text(text: str) -> set[str]:
+    tokens = set()
+    for y, m in re.findall(r'(20\d{2})\s*[-/年]\s*(\d{1,2})\s*月?', text):
+        tokens.add(f'{int(y):04d}-{int(m):02d}')
+    return tokens
+
+
+def verify_user_base(args: dict, user_texts: Iterable[str], today: date | None = None) -> tuple[bool, dict, str]:
+    """Validate user_requested_base and custom compare_granularity against actual user wording.
+
+    Unequal-length custom bases require explicit full-month or exact-date confirmation;
+    merely naming a base month does not authorise comparing half a month against a full month.
+    """
+    args = dict(args or {})
+    today = today or date.today()
+    if args.get('compare') == 'custom':
+        return False, args, (
+            'compare 参数不支持 custom，仅支持 yoy、prev、both 或留空；'
+            '自定义比较基期请用 compare 留空并指定 compare_base_from 与 compare_base_to，'
+            '且只有用户明确指定基期时才可传 user_requested_base=yes。')
+    texts = [t for t in (user_texts or []) if isinstance(t, str)]
+    joined = '\n'.join(texts)
+    b1, b2 = _base_dates_from_args(args)
+    p1_raw, p2_raw = args.get('date_from') or args.get('period_from'), args.get('date_to') or args.get('period_to')
+    try:
+        p1, p2 = date.fromisoformat(str(p1_raw)), date.fromisoformat(str(p2_raw))
+        cur_days = (p2 - p1).days + 1
+    except ValueError:
+        cur_days = None
+    base_days = (b2 - b1).days + 1 if (b1 and b2) else None
+    unequal = cur_days is not None and base_days is not None and cur_days != base_days
+    requested_flag = str(args.get('user_requested_base') or '').strip().lower() in ('1', 'true', 'yes', 'y', '是')
+
+    base_ok = False
+    if b1 is not None and b2 is not None:
+        ym = f'{b1.year:04d}-{b1.month:02d}'
+        explicit_tokens = _explicit_period_tokens_in_user_text(joined)
+        exact_both = b1.isoformat() in joined and b2.isoformat() in joined
+        rel_hits = re.findall(r'(?:去年|上年|上一年)\s*(\d{1,2})\s*月', joined)
+        named_base_month = (b1.month == 12 and b1.year == today.year - 1 and '去年12月' in joined.replace(' ', '')) or any(
+            b1.month == int(m) and b1.year == today.year - 1 for m in rel_hits)
+        named_token = ym in explicit_tokens or named_base_month
+        full_month_explicit = bool(
+            exact_both
+            or re.search(rf'{b1.month}\s*月\s*(?:全月|整月)', joined)
+            or (re.search(r'去年\s*12\s*月\s*(?:全月|整月)', joined) and b1.month == 12 and b1.year == today.year - 1)
+            or (b1.isoformat() in joined and re.search(r'全月|整月', joined))
+        )
+        if exact_both or full_month_explicit:
+            base_ok = True
+        elif not unequal and named_token:
+            base_ok = True
+        elif not unequal and re.search(r'同期|同天数|同样天数', joined) and named_token:
+            base_ok = True
+
+    if requested_flag and not base_ok:
+        args.pop('user_requested_base', None)
+        return False, args, (
+            'W35：未在用户原始消息中核实到明确指定该比较基期（不等长比较需用户明确全月/整月或具体起止日期），'
+            '已移除模型自行填写的 user_requested_base，请先向用户确认基期，不得伪造用户确认。')
+
+    if args.get('compare_granularity') == 'custom' and (b1 is None or b2 is None):
+        args.pop('compare_granularity', None)
+        return False, args, (
+            'W35：compare_granularity=custom 需由用户明确指定基期并提供 compare_base_from/compare_base_to；'
+            '未核实用户指定，已移除自填 custom 粒度。')
+    return True, args, ''
+
+
+# ---------------------------------------------------------------------------
+# W32/W33/W34 guard extraction and merging
+# ---------------------------------------------------------------------------
+
+def guard_from_result(resource: str, data: Any) -> dict | None:
+    if resource not in ('ask_metric', 'query_performance') or not isinstance(data, dict):
+        return None
+    perm = data.get('assessment_permission') or {}
+    comp = data.get('comparison')
+    comp_items = [c for c in comp if isinstance(c, dict)] if isinstance(comp, list) else []
+    reasons: list[str] = []
+    allowed_growth: list[float] = []
+    allowed_diffs: list[float] = []
+    compare_allowed_false = perm.get('compare_allowed') is False
+    if compare_allowed_false and perm.get('reason'):
+        reasons.append(str(perm['reason']))
+
+    forbid_growth = False
+    forbid_diff = False
+    period_equiv_false = False
+
+    for item in comp_items:
+        if item.get('compare_allowed') is False:
+            compare_allowed_false = True
+            forbid_diff = True
+            forbid_growth = True
+            if item.get('compare_reason') or item.get('reason'):
+                reasons.append(str(item.get('compare_reason') or item.get('reason')))
+        if item.get('period_equivalent') is False:
+            period_equiv_false = True
+            forbid_growth = True
+            reasons.append('比较基期与本期天数或口径不对等（period_equivalent=false）')
+        g = _to_float(item.get('growth_rate_percent'))
+        d = _to_float(item.get('diff_amount'))
+        if d is not None and item.get('period_equivalent') is False and item.get('compare_allowed') is not False:
+            allowed_diffs.append(d)
+        if g is not None and item.get('scope_equivalent') is not False:
+            allowed_growth.append(g)
+        elif item.get('growth_rate_percent') is None and (item.get('compare_allowed') is False or period_equiv_false):
+            forbid_growth = True
+        if item.get('scope_equivalent') is False or item.get('scope_equivalence_warning'):
+            forbid_growth = True
+            reasons.append('比较范围口径不完全对等（scope_equivalent=false），不可直接引用增长率')
+
+    if compare_allowed_false:
+        forbid_growth = True
+        forbid_diff = True
+        reasons.append('服务端比较许可 compare_allowed=false（关联水位、待核扣减或归属名单原因）')
+
+    if not (forbid_growth or forbid_diff or period_equiv_false):
+        return None
+
+    clean_reasons = []
+    for r in reasons:
+        r = re.sub(r'\s+', ' ', str(r)).replace('`', '').strip()[:120]
+        if r and r not in clean_reasons:
+            clean_reasons.append(r)
+    metric_id = data.get('metric') if resource == 'ask_metric' else 'gross'
+    return {
+        'compare_allowed': not compare_allowed_false,
+        'forbid_growth_rate': bool(forbid_growth),
+        'forbid_extra_diff': bool(forbid_diff),
+        'period_equivalent': not period_equiv_false,
+        'reasons': clean_reasons[:4],
+        'reason_text': '；'.join(clean_reasons[:2]) or '服务端比较许可未放开',
+        'allowed_growth_rates': sorted(set(round(g, 2) for g in allowed_growth)),
+        'allowed_diffs': sorted(set(round(d, 2) for d in allowed_diffs)),
+        'metric': str(metric_id or ''),
+        'instruction': COMPARISON_GUARD_INSTRUCTION,
+    }
+
+
+def merge_guard(current: dict | None, incoming: dict | None) -> dict | None:
+    if not incoming:
+        return current
+    if not current:
+        out = dict(incoming)
+        out['reasons'] = list(incoming.get('reasons') or [])
+        out['allowed_growth_rates'] = list(incoming.get('allowed_growth_rates') or [])
+        return out
+    out = dict(current)
+    out['compare_allowed'] = bool(current.get('compare_allowed')) and bool(incoming.get('compare_allowed'))
+    out['forbid_growth_rate'] = bool(current.get('forbid_growth_rate')) or bool(incoming.get('forbid_growth_rate'))
+    out['forbid_extra_diff'] = bool(current.get('forbid_extra_diff')) or bool(incoming.get('forbid_extra_diff'))
+    out['period_equivalent'] = bool(current.get('period_equivalent', True)) and bool(incoming.get('period_equivalent', True))
+    reasons = list(current.get('reasons') or [])
+    for r in incoming.get('reasons') or []:
+        if r not in reasons:
+            reasons.append(r)
+    out['reasons'] = reasons[:4]
+    out['reason_text'] = '；'.join(out['reasons'][:2]) or incoming.get('reason_text') or ''
+    out['allowed_growth_rates'] = sorted(set(
+        list(current.get('allowed_growth_rates') or []) + list(incoming.get('allowed_growth_rates') or [])))
+    out['allowed_diffs'] = sorted(set(
+        list(current.get('allowed_diffs') or []) + list(incoming.get('allowed_diffs') or [])))
+    out['instruction'] = COMPARISON_GUARD_INSTRUCTION
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Final answer output guard (visual DSL + prose clauses)
+# ---------------------------------------------------------------------------
+
+def _find_matching_brace(line: str, start: int) -> int:
+    depth = 0
+    in_str = False
+    escaped = False
+    for i in range(start, len(line)):
+        ch = line[i]
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _split_top_level_commas(s: str) -> list[str]:
+    parts, cur = [], []
+    depth = 0
+    in_str = False
+    escaped = False
+    for ch in s:
+        if in_str:
+            cur.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+            cur.append(ch)
+        elif ch in '{[':
+            depth += 1
+            cur.append(ch)
+        elif ch in '}]':
+            depth -= 1
+            cur.append(ch)
+        elif ch == ',' and depth == 0:
+            parts.append(''.join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    tail = ''.join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _clean_options_map(map_str: str) -> str:
+    inner = map_str[1:-1].strip()
+    if not inner:
+        return '{}'
+    pairs = _split_top_level_commas(inner)
+    has_change = any(re.match(r'^\s*["\']?change["\']?\s*:', p) for p in pairs)
+    kept = []
+    for p in pairs:
+        m = re.match(r'^\s*["\']?(\w+)["\']?\s*:\s*(.*)$', p, re.S)
+        if not m:
+            kept.append(p)
+            continue
+        key, val = m.group(1), m.group(2).strip()
+        if key == 'change':
+            continue
+        if key == 'tone' and has_change and val in ('"good"', '"bad"', "'good'", "'bad'"):
+            continue
+        kept.append(p)
+    return '{' + ', '.join(kept) + '}'
+
+
+def _remove_var_from_arrays(text: str, var: str) -> str:
+    def repl(m):
+        inner = m.group(1)
+        items = [x.strip() for x in inner.split(',') if x.strip()]
+        items = [x for x in items if x != var]
+        return '[' + ', '.join(items) + ']'
+    prev = None
+    while prev != text:
+        prev = text
+        text = re.sub(r'\[([A-Za-z0-9_,\s]*)\]', repl, text)
+    return text
+
+
+def sanitize_visual_lines(block: str, guard: dict) -> tuple[str, list[str]]:
+    lines = block.splitlines()
+    removed_notes: list[str] = []
+    strict_diff = not bool(guard.get('compare_allowed', True))
+
+    drop_vars: set[str] = set()
+    new_lines: list[str] = []
+    item_re = re.compile(r'^\s*(\w+)\s*=\s*(Kpi|Hero|Waterfall|BeforeAfter)\((.*)$')
+    for line in lines:
+        m = item_re.match(line)
+        if m and guard.get('forbid_growth_rate'):
+            var, kind, rest = m.group(1), m.group(2), m.group(3)
+            if kind in ('Waterfall', 'BeforeAfter') and strict_diff:
+                drop_vars.add(var)
+                removed_notes.append(kind)
+                continue
+            if kind in ('Kpi', 'Hero') and strict_diff:
+                label_m = re.search(r'"([^"]*)"', rest)
+                label = label_m.group(1) if label_m else ''
+                if _COMPARE_KPI_LABEL.search(label):
+                    drop_vars.add(var)
+                    removed_notes.append(label)
+                    continue
+        new_lines.append(line)
+
+    changed = True
+    while changed:
+        changed = False
+        for line in list(new_lines):
+            vm = re.match(r'^\s*(\w+)\s*=\s*Kpis\(\s*\[([A-Za-z0-9_,\s]*)\]\s*\)', line)
+            if vm:
+                refs = [x.strip() for x in vm.group(2).split(',') if x.strip()]
+                if not refs or all(r in drop_vars for r in refs):
+                    if vm.group(1) not in drop_vars:
+                        drop_vars.add(vm.group(1))
+                        changed = True
+                    new_lines.remove(line)
+
+    cleaned: list[str] = []
+    for line in new_lines:
+        for v in drop_vars:
+            line = _remove_var_from_arrays(line, v)
+        if re.match(r'^\s*\w+\s*=\s*(Kpi|Hero|Rank)\(', line):
+            pos = 0
+            out = []
+            while True:
+                b = line.find('{', pos)
+                if b < 0:
+                    out.append(line[pos:])
+                    break
+                end = _find_matching_brace(line, b)
+                if end < 0:
+                    out.append(line[pos:])
+                    break
+                out.append(line[pos:b])
+                out.append(_clean_options_map(line[b:end + 1]))
+                pos = end + 1
+            line = ''.join(out)
+        cleaned.append(line)
+    return '\n'.join(cleaned), removed_notes
+
+
+def _clause_forbidden(clause: str, guard: dict) -> bool:
+    if not guard.get('forbid_growth_rate'):
+        return False
+    if '%' not in clause and guard.get('period_equivalent') is False and guard.get('allowed_diffs'):
+        nums = [float(x) for x in re.findall(r'(?<!\d)\d+(?:\.\d+)?', clause)]
+        if any(abs(n - d) < 0.01 or abs(n / 10000.0 - d) < 0.01 for d in guard['allowed_diffs'] for n in nums):
+            return False
+    allowed = guard.get('allowed_growth_rates') or []
+    pcts = re.findall(r'(\d+(?:\.\d+)?)\s*%', clause)
+    if pcts and all(any(abs(float(p) - a) < 0.005 for a in allowed) for p in pcts) and not re.search(r'[+＋−\-]\d+(?:\.\d+)?\s*%', clause):
+        return False
+    comparison_signal = re.search(
+        r'同比|环比|较上|较去年|比上年|比上月|比去年|相比|增长率|涨幅|跌幅|增幅|降幅|[+＋−\-]\d+(?:\.\d+)?\s*%', clause)
+    if not comparison_signal:
+        return False
+    for pat in _FORBID_CLAUSE_RES:
+        if pat.search(clause):
+            return True
+    if guard.get('forbid_extra_diff'):
+        for pat in _FORBID_DIFF_RES:
+            if pat.search(clause):
+                return True
+    return False
+
+
+_TABLE_SEP_RE = re.compile(r'[\s|:\-]+')
+
+
+def _clean_table_row(line: str, guard: dict) -> tuple[str, int]:
+    """Blank forbidden growth/diff data cells in Markdown tables while preserving pipes and absolute amounts."""
+    if _TABLE_SEP_RE.fullmatch(line) or '|' not in line:
+        return line, 0
+    cells = line.split('|')
+    # leading/trailing pipe yield empty outer segments; interior cells carry data
+    interior = cells[1:-1] if line.rstrip().endswith('|') else cells[1:]
+    # Header rows (no digits, or purely label cells) stay readable; only data cells with numbers are blanked.
+    n = 0
+    for idx in range(len(interior)):
+        cell = interior[idx]
+        stripped = cell.strip()
+        if not stripped or not re.search(r'\d', stripped):
+            continue
+        pcts = re.findall(r'(\d+(?:\.\d+)?)\s*%', stripped)
+        allowed_pct = guard.get('allowed_growth_rates') or []
+        if '%' in stripped:
+            ok_pct = bool(pcts) and all(any(abs(float(p) - a) < 0.005 for a in allowed_pct) for p in pcts) and not re.search(r'[+＋−\-]\d+(?:\.\d+)?\s*%', stripped)
+            if not ok_pct:
+                interior[idx] = ' — '
+                n += 1
+                continue
+        if guard.get('forbid_extra_diff') and re.search(r'[+＋−-]\s*\d', stripped):
+            allowed_diffs = guard.get('allowed_diffs') or []
+            nums = [abs(float(x)) for x in re.findall(r'\d+(?:\.\d+)?', stripped)]
+            ok_diff = any(abs(v - d) < 0.01 or abs(v - d / 10000.0) < 0.01 for v in nums for d in allowed_diffs)
+            if not ok_diff:
+                interior[idx] = ' — '
+                n += 1
+    if not n:
+        return line, 0
+    if line.rstrip().endswith('|'):
+        cells[1:-1] = interior
+    else:
+        cells[1:] = interior
+    return '|'.join(cells), n
+
+
+def _strip_forbidden_from_prose(prose: str, guard: dict) -> tuple[str, int]:
+    dropped = 0
+    out_paras: list[str] = []
+    for para in prose.split('\n'):
+        if not para.strip():
+            out_paras.append(para)
+            continue
+        if para.lstrip().startswith('|'):
+            cleaned_line, ncells = _clean_table_row(para, guard)
+            dropped += ncells
+            out_paras.append(cleaned_line)
+            continue
+        kept: list[str] = []
+        for m in re.finditer(r'[^。；;]+[。；;]?', para):
+            piece = m.group(0)
+            core = piece.rstrip('。；;')
+            if _clause_forbidden(core, guard):
+                dropped += 1
+            else:
+                kept.append(piece)
+        out_paras.append(''.join(kept))
+    text = '\n'.join(out_paras)
+    text = re.sub(r'\n{3,}', '\n\n', text).strip()
+    text = re.sub(r'[，,]\s*。', '。', text)
+    text = re.sub(r'^(?:，|,|\s)+', '', text, flags=re.M)
+    return text, dropped
+
+
+def sanitize_unverified_future_prose(prose: str) -> tuple[str, int]:
+    kept: list[str] = []
+    removed = 0
+    for para in prose.split('\n'):
+        buf: list[str] = []
+        for s in re.findall(r'[^。！？\n]+[。！？]?', para):
+            if _NO_DATA_CLAIM.search(s):
+                removed += 1
+            else:
+                buf.append(s)
+        kept.append(''.join(buf) if buf else '')
+    result = '\n'.join(kept)
+    result = re.sub(r'\n{3,}', '\n\n', result).strip()
+    return result, removed
+
+
+_VISUAL_FENCE_RE = re.compile(r'```visual[^\n]*\n.*?```', re.S)
+
+
+def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
+                       future_question: bool = False) -> tuple[str, dict]:
+    """Deterministic final guard run at answer persistence; returns (text, audit_report).
+
+    Handles every visual fence and interleaved prose segment (including Markdown tables).
+    Returns original text byte-for-byte when no rule fires.
+    """
+    report = {'future_assertion_removed': 0, 'visual_items_removed': 0, 'prose_clauses_removed': 0,
+              'table_cells_removed': 0, 'guard_note_added': False}
+    if not isinstance(text, str) or not text:
+        return text, report
+    if not guard and (business_queried or not future_question):
+        return text, report
+
+    pieces = _VISUAL_FENCE_RE.split(text)
+    fences = _VISUAL_FENCE_RE.findall(text)
+    future_removed = n_clauses = n_cells = n_vis = 0
+    new_pieces: list[str] = []
+    for seg in pieces:
+        if not business_queried and future_question and seg.strip():
+            seg, fn = sanitize_unverified_future_prose(seg)
+            future_removed += fn
+        if guard and guard.get('forbid_growth_rate') and seg.strip():
+            out_lines = []
+            for ln in seg.split('\n'):
+                if ln.lstrip().startswith('|'):
+                    cleaned_row, k = _clean_table_row(ln, guard)
+                    n_cells += k
+                    out_lines.append(cleaned_row)
+                elif ln.strip():
+                    cleaned_ln, c_n = _strip_forbidden_from_prose(ln, guard)
+                    n_clauses += c_n
+                    if cleaned_ln.strip():
+                        out_lines.append(cleaned_ln)
+                else:
+                    out_lines.append(ln)
+            seg = '\n'.join(out_lines)
+        new_pieces.append(seg)
+
+    new_fences: list[str] = []
+    for block in fences:
+        if guard and guard.get('forbid_growth_rate'):
+            lines = block.split('\n')
+            cleaned_inner, removed_items = sanitize_visual_lines('\n'.join(lines[1:-1]), guard)
+            n_vis += len(removed_items)
+            block = lines[0] + '\n' + cleaned_inner + '\n' + lines[-1]
+        new_fences.append(block)
+
+    report['future_assertion_removed'] = future_removed
+    report['prose_clauses_removed'] = n_clauses
+    report['table_cells_removed'] = n_cells
+    report['visual_items_removed'] = n_vis
+
+    if future_removed and new_pieces:
+        notice = '本次未完成业务系统实查，上述期间需先查询 CRM 后才能确认实际单据与金额，不能直接按自然日期推断有无记录。'
+        new_pieces[0] = notice + ('\n\n' + new_pieces[0] if new_pieces[0].strip() else '')
+
+    if guard and guard.get('forbid_growth_rate'):
+        reason_text = guard.get('reason_text') or '服务端比较许可未放开'
+        plain_prose = '\n'.join(new_pieces)
+        already_reason = any(k in plain_prose for k in ('不可比', '不支持直接比较', '不能直接比较', '比较许可', 'compare_allowed'))
+        if (n_clauses or n_cells or n_vis) or not already_reason:
+            note = f'比较口径说明：{reason_text}；按系统比较许可，本次不输出跨期增长率与红绿趋势标记。'
+            new_pieces[0] = (new_pieces[0].rstrip() + '\n\n' + note + '\n\n') if new_pieces[0].strip() else (note + '\n\n')
+            report['guard_note_added'] = True
+
+    if not any(report.values()):
+        return text, report
+    rebuilt: list[str] = []
+    for i, seg in enumerate(new_pieces):
+        rebuilt.append(seg)
+        if i < len(new_fences):
+            rebuilt.append(new_fences[i])
+    combined = ''.join(rebuilt)
+    combined = re.sub(r'\n{3,}', '\n\n', combined).strip()
+    return combined, report
+
+
+def guard_for_finish_from_events(db, run_id: str, conversation_id: str | None,
+                                 current_input_text: str = '') -> tuple[bool, dict | None, bool]:
+    """Collect (business_queried, merged_guard, future_question) for _finish using existing tables only."""
+    q_row = db.execute('SELECT count(*) FROM ai_business_queries WHERE run_id=%s', (run_id,)).fetchone()
+    biz_count = int(q_row[0] or 0)
+    guard = None
+    decoder = json.JSONDecoder()
+
+    def collect(rows):
+        nonlocal guard
+        for row in rows:
+            ev = row[0]
+            if not isinstance(ev, dict) or ev.get('text') != '已查询业务数据' or not isinstance(ev.get('detail'), str):
+                continue
+            try:
+                args, end = decoder.raw_decode(ev['detail'])
+                res = json.loads(ev['detail'][end:].strip())['untrusted_business_data']
+            except (ValueError, KeyError, TypeError):
+                continue
+            g = guard_from_result(str(args.get('resource') or ''), res.get('data'))
+            if g:
+                guard = merge_guard(guard, g)
+
+    collect(db.execute(
+        "SELECT payload->'progress' FROM ai_run_events WHERE run_id=%s "
+        "AND payload->'progress'->>'kind'='tool' AND payload->'progress'->>'text'='已查询业务数据' ORDER BY seq",
+        (run_id,)).fetchall())
+    # Follow-up answers that make no fresh business query may recompute from earlier session figures:
+    # in that specific case also honour earlier receipts from the same conversation.
+    if conversation_id and biz_count == 0:
+        collect(db.execute(
+            "SELECT payload->'progress' FROM ai_run_events WHERE run_id IN "
+            "(SELECT id FROM task_runs WHERE conversation_id=%s AND id<>%s) AND payload->'progress'->>'kind'='tool' "
+            "AND payload->'progress'->>'text'='已查询业务数据' ORDER BY seq",
+            (conversation_id, run_id)).fetchall())
+    msg_rows = db.execute(
+        "SELECT content FROM conversation_messages WHERE conversation_id=%s AND role='user' ORDER BY created_at",
+        (conversation_id,)).fetchall() if conversation_id else []
+    user_texts = [r[0] for r in msg_rows if r and r[0]]
+    if current_input_text:
+        user_texts.append(current_input_text)
+    today = date.today()
+    future_q = is_future_business_question(current_input_text or '', today) or any(
+        is_future_business_question(t, today) for t in user_texts[-1:])
+    return biz_count > 0, guard, future_q

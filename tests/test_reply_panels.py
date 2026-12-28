@@ -133,3 +133,29 @@ def test_pictures_only_for_words_in_a_public_answer(answer, monkeypatch):
     assert client.get(make('样例客户', 'crm') + '/pictures', params={'q': '样例客户'}).status_code == 409
     data.seek(0); data.truncate(); data.write(b'<svg/>')
     assert client.get(path + '/0', params={'q': '样例酒店'}).status_code == 404
+
+
+def test_sales_board_summary_respects_compare_permission():
+    now = {'scope_total_amount': 100.0, 'scope_total_orders': 5, 'data_as_of': '2026-12-28T00:00:00+00:00',
+           'assessment_permission': {'compare_allowed': False, 'reason': '销退关联水位非最新'},
+           'data': [{'department_name': '销售一部', 'amount': 100.0}]}
+    before = {'scope_total_amount': 200.0, 'scope_total_orders': 6,
+              'data': [{'department_name': '销售一部', 'amount': 200.0}]}
+    off = reply_panels.summary('month', date(2026, 12, 29), '', now, before)
+    assert off['compare_allowed'] is False and off['compare_reason'] == '销退关联水位非最新'
+    on = reply_panels.summary('month', date(2026, 12, 29), '', {**now, 'assessment_permission': {'compare_allowed': True}}, before)
+    assert on['compare_allowed'] is True
+    legacy = reply_panels.summary('month', date(2026, 12, 29), '', {'scope_total_amount': 100.0}, before)
+    assert legacy['compare_allowed'] is True
+
+
+def test_browser_sales_board_compare_guard():
+    import json
+    import subprocess
+    script = 'scripts/check-sales-board-guard.mjs'
+    result = subprocess.run(['node', script], capture_output=True, text=True, encoding='utf-8', timeout=180)
+    assert result.returncode == 0, result.stderr
+    rows = json.loads(result.stdout)
+    assert {row['id'] for row in rows} == {
+        'sales-board-hides-compare-when-disallowed', 'sales-board-shows-compare-when-allowed'}
+    assert all(row['status'] == 'passed' for row in rows)

@@ -100,9 +100,13 @@ def summary(period, today, department, now, before) -> dict:
     when, current, base = span(period, today), _departments(now), _departments(before)
     names = {**{key: name for key, (name, _) in base.items()}, **{key: name for key, (name, _) in current.items()}}
     rows = [{'name': name, 'value': current.get(key, ('', 0.0))[1], 'base': base.get(key, ('', 0.0))[1]} for key, name in names.items()]
+    permission = now.get('assessment_permission') if isinstance(now, dict) else None
+    allowed = not (isinstance(permission, dict) and permission.get('compare_allowed') is False)
+    reason = str(permission.get('reason') or '')[:300] if isinstance(permission, dict) and permission.get('reason') else ''
     return {'period': period, 'title': when['title'], 'against': when['against'], 'scope': department or '全公司',
             **{key: when[key].isoformat() for key in ('start', 'end', 'base_start', 'base_end')}, 'open': period != 'last_month',
             'as_of': now.get('data_as_of'), **_totals(now), 'base': _totals(before),
+            'compare_allowed': allowed, 'compare_reason': reason,
             'departments': sorted(rows, key=lambda row: -row['value'])}
 
 

@@ -15,7 +15,7 @@ import httpx2
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field
 
-from api import business_summary, directory as wecom_directory, mcp_connections
+from api import business_summary, directory as wecom_directory, mcp_connections, query_governance
 from api.modules import effective_module_mode
 
 
@@ -883,5 +883,10 @@ async def read(query, directory=None, introduce=False):
                                    '记录太多时改用汇总类资源或缩小时间范围，不要只凭首页下结论。')
     # 说明来自管理员配置的服务本身，不是业务记录，所以放在业务数据之外
     guide = _string(getattr(hello, 'instructions', None)) if introduce or query.resource == 'tools' else ''
-    return json.dumps({**({'service_instructions': guide} if guide else {}), 'untrusted_business_data': result},
+    # W32/W33: promote compare_allowed / period_equivalent restrictions to system-level metadata
+    # alongside service_instructions (outside untrusted_business_data) so the model treats it as a hard rule.
+    guard = query_governance.guard_from_result(query.resource, data)
+    return json.dumps({**({'service_instructions': guide} if guide else {}),
+                       **({'comparison_guard': guard} if guard else {}),
+                       'untrusted_business_data': result},
                       ensure_ascii=False, default=str), version
