@@ -61,20 +61,23 @@ export function useSheetDrag(panel: () => HTMLElement | null, onClose: () => voi
 /**
  * 键盘高度：企业微信 iOS 内置浏览器不支持 interactive-widget，键盘弹出时布局视口不变。
  * 用 visualViewport 算出被键盘挡住的高度写进 --keyboard-inset，手机布局据此把输入框留在键盘上方。
- * Android Chrome 已按 resizes-content 缩小布局视口，此时算出为 0，不会重复扣减。
+ * Android Chrome 和部分企业微信会直接缩小布局视口，此时算出为 0，不会重复扣减，靠比同一宽度下见过的最大高度矮了多少认出键盘。
  */
 export function useKeyboardInset() {
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport || !matchMedia("(pointer: coarse)").matches) return;
     const root = document.documentElement;
-    let frame = 0;
+    let frame = 0, width = 0, tallest = 0;
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        if (window.innerWidth !== width) { width = window.innerWidth; tallest = 0; }
+        tallest = Math.max(tallest, window.innerHeight);
         const inset = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
         root.style.setProperty("--keyboard-inset", `${inset}px`);
-        root.toggleAttribute("data-keyboard", inset > 80);
+        const open = inset > 80 || tallest - window.innerHeight > 150;
+        if (root.toggleAttribute("data-keyboard", open) && document.activeElement?.closest("dialog[open]")) document.activeElement.scrollIntoView({ block: "center" });
       });
     };
     viewport.addEventListener("resize", update);

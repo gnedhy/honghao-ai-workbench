@@ -25,7 +25,7 @@ from api.authorization import AuthorizationStore
 from api.postgres import transaction
 from api.wecom import WeComClient
 from api.work_management_access import CLOSED, EXECUTIVE, MIDDLE, SCOPE, Access, Person
-from api.work_management_notices import KINDS, cards, deliver, enabled_kinds
+from api.work_management_notices import KINDS, cards, deliver, enabled_kinds, reminder
 
 # 与任务面板（src/tasks/taskBoardGroups.ts）同名同序。
 STAGES = ("待执行", "处理中", "待跟进", "待验收", "已完成")
@@ -126,6 +126,12 @@ class SaveBody(BaseModel):
     known: list[KnownBody] = Field(default_factory=list, max_length=MAX_TASKS)
 
 
+class RemindBody(BaseModel):
+    note: str = Field(max_length=200)
+    # 看到的是哪一版任务；换了负责人就不能照旧发。
+    revision: int = Field(ge=1)
+
+
 class DutyBody(BaseModel):
     """中层管哪些部门、哪些组员，高层只看哪些部门。空的都按通讯录识别，高层识别不到就是看全公司。"""
 
@@ -140,6 +146,7 @@ class NoticesBody(BaseModel):
     withdrawn: bool | None = None
     result: bool | None = None
     assigned: bool | None = None
+    reminded: bool | None = None
 
 
 class WorkManagementStore:
@@ -268,6 +275,9 @@ class WorkManagementStore:
         edits = {task_id: {"by": by, "changes": changes, "reason": reason, "at": at} for task_id, by, changes, reason, at in db.execute(
             "SELECT DISTINCT ON (task_id) task_id,by_name,changes,reason,created_at FROM work_management_edits WHERE task_id=ANY(%s) ORDER BY task_id,_order DESC",
             ([task["id"] for task in rows],)).fetchall()}
+        reminders = {(task_id, to): {"by": by, "mine": bool(mine), "at": at} for task_id, to, by, mine, at in db.execute(
+            "SELECT DISTINCT ON (task_id,to_user_id) task_id,to_user_id,by_name,by_user_id=%s,created_at FROM work_management_reminders WHERE task_id=ANY(%s) ORDER BY task_id,to_user_id,_order DESC",
+            (person.id, [task["id"] for task in rows])).fetchall()}
         files: dict[str, dict[str, Any]] = {row[0]: {"id": row[0], "name": row[1], "image": row[2].startswith("image/"), "size": row[3]} for row in db.execute(
             "SELECT id,filename,content_type,size FROM work_management_files WHERE task_id=ANY(%s)", ([task["id"] for task in rows],)).fetchall()}
         listed = lambda ids: [files[key] for key in ids if key in files]
@@ -283,12 +293,16 @@ class WorkManagementStore:
             left, reviewers, department = access.owner_left(task), access.reviewers(task), access.department_of(task)
             open_ = task["stage"] != "已完成"
             review = reviews.get(task["id"], {})
+            remindable = access.can_remind(person, task)
             tasks.append({
                 **{key: value for key, value in task.items() if key != "created_by"}, "subs": [{**sub, "files": listed(sub["files"])} for sub in task["subs"]],
                 "submission": review.get("submitted"), "returned": review.get("returned") if task["stage"] not in CLOSED else None, "department_id": department, "department": access.name(department),
                 "can_edit": access.can_edit(person, task), "needs_reason": access.needs_reason(person, task), "can_delete": access.can_delete(person, task),
                 "edited": edits.get(task["id"]), "can_assign": access.can_assign(person, task), "can_review": person in reviewers,
                 "can_withdraw": access.can_withdraw(person, task), "can_log": access.own(person, task) and task["stage"] not in CLOSED,
+                # 上次提醒的是现在这位负责人才算；没绑定企业微信的收不到。
+                "can_remind": remindable, "reminded": reminders.get((task["id"], task["owner_user_id"])) if remindable else None,
+                "owner_unbound": remindable and not access.people[task["owner_user_id"]].userid,
                 "reviewers": [item.name for item in reviewers], "unreachable": [item.name for item in reviewers if not item.userid], "owner_left": left and open_, "assigned": last.get(task["id"]),
                 # 负责人离职后，提醒离这个部门最近的上一级重新指派。
                 "needs_owner": left and open_ and person in access.in_charge(task) and access.can_assign(person, task),
@@ -520,6 +534,35 @@ class WorkManagementStore:
         # 存好以后再发，企业微信慢或出错都不影响任务。
         return {**result, "notice": deliver(self.wecom, found) if self.wecom and found else None}
 
+    def remind(self, user: dict[str, Any], task_id: str, body: RemindBody) -> dict[str, Any]:
+        """提醒负责人更新进展。先发，送达了才记一条；没送达的照实返回。"""
+        note = " ".join(body.note.split())
+        if not note:
+            raise ValueError("请填写提醒内容。")
+        with transaction(self.url) as db:
+            access = Access(db)
+            person = access.person(user)
+            task = next((item for item in self._rows(db) if item["id"] == task_id), None)
+            if task is None or not access.can_see(person, task):
+                raise PermissionError("这件任务已经删除，或者不在你能看到的范围里。")
+            if task["revision"] != body.revision:
+                raise ConflictError([task_id], [], "任务刚被其他人更新，请看过最新内容再提醒。")
+            if not access.can_remind(person, task):
+                raise PermissionError("这件任务不能由你提醒。")
+            if self.wecom is None or not enabled_kinds(db)["reminded"]:
+                raise ValueError("提醒没有打开，请联系系统管理员。")
+            owner = access.people[task["owner_user_id"]]
+        notice = deliver(self.wecom, [reminder(person, owner, task, note)])
+        with transaction(self.url, write=True) as db:
+            # 发送的这一会儿任务可能被删掉。
+            if notice["sent"] and db.execute("SELECT 1 FROM work_management_tasks WHERE id=%s FOR SHARE", (task_id,)).fetchone():
+                db.execute("INSERT INTO work_management_reminders (task_id,to_user_id,by_user_id,by_name,note,created_at) VALUES (%s,%s,%s,%s,%s,%s)",
+                           (task_id, owner.id, person.id, person.name, note, _text(_now())))
+                AuthorizationStore(self.url).audit("workmanagement.reminded", actor_user_id=user["id"], target_type="task", target_id=task_id, connection=db)
+            access = Access(db)
+            result = self._state(db, access, access.person(user))
+        return {**result, "notice": notice}
+
     # ---- 附件：先传，保存节点或提交验收时再带上编号 ----
 
     def add_file(self, user: dict[str, Any], task_id: str, filename: str, raw: bytes) -> dict[str, Any]:
@@ -645,6 +688,10 @@ def create_work_management_router(store: WorkManagementStore, settings) -> APIRo
     async def add_file(request: Request, task_id: str, filename: str):
         user = actor(request)
         return await asyncio.to_thread(run, store.add_file, user, task_id, filename, await receive_file(request))
+
+    @router.post("/tasks/{task_id:path}/remind")
+    def remind(request: Request, task_id: str, body: RemindBody):
+        return run(store.remind, actor(request), task_id, body)
 
     @router.get("/files/{file_id}")
     def open_file(request: Request, file_id: uuid.UUID, download: bool = False):

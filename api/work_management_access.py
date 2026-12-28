@@ -208,6 +208,11 @@ class Access:
     def can_assign(self, person: Person, task: dict[str, Any]) -> bool:
         return person.level >= MIDDLE and task["stage"] not in CLOSED and self.can_see(person, task)
 
+    def can_remind(self, person: Person, task: dict[str, Any]) -> bool:
+        """管得到负责人的人可以提醒；自己的、待验收和已完成的、负责人用不了团队工作的不用提醒。"""
+        owner = self.people.get(task["owner_user_id"])
+        return owner is not None and owner.id != person.id and self.can_assign(person, task) and self.in_scope(person, owner.department, owner.id)
+
     def can_withdraw(self, person: Person, task: dict[str, Any]) -> bool:
         """还没验收时，负责人自己可以撤回来。"""
         return task["stage"] == "待验收" and task["owner_user_id"] == person.id

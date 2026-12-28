@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "kind": "business",
+  "summary": "团队工作：上级可以用企业微信提醒负责人更新进展；新建项目的起止日期合成一格；手机键盘弹出时按钮不再盖住正在填的格子。",
+  "modules": [
+    "workmanagement"
+  ],
+  "files": [
+    "api/migrations/postgresql/0083_work_management_reminders.sql",
+    "api/work_management.py",
+    "api/work_management_access.py",
+    "api/work_management_notices.py",
+    "src/api.ts",
+    "src/components/WorkbenchSurface.module.css",
+    "src/components/sheet.ts",
+    "src/workbenches/WorkManagementNotices.tsx",
+    "src/workbenches/WorkManagementOverview.tsx",
+    "src/workbenches/WorkManagementProjects.tsx",
+    "src/workbenches/WorkManagementTask.tsx",
+    "src/workbenches/WorkManagementWorkbench.tsx",
+    "src/workbenches/workManagement.css",
+    "src/workbenches/workManagementDates.tsx",
+    "src/workbenches/workManagementOverview.css",
+    "src/workbenches/workManagementProjects.css",
+    "src/workbenches/workManagementShared.tsx",
+    "src/workbenches/workManagementTask.css",
+    "src/workbenches/workManagementTodo.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/WorkbenchModuleSlot.tsx",
+    "src/workbenches/workManagementPreview.tsx"
+  ],
+  "permissions": "能管这件任务的上级可以提醒负责人；自己的任务、待验收、已完成、负责人已离职的不能提醒，一线不能提醒别人。「提醒」开关只有系统管理员能改。都由服务端判断，看任务的范围不变。",
+  "data": "迁移 0083 新增 work_management_reminders，记谁在什么时候提醒了谁、写了什么；通知开关多一种「提醒」。不改现有任务，提醒也不改任务的版本号。",
+  "lifecycle": "点发送后先发企业微信卡片，送达了才记一条并写入审计日志。只有提醒过现在的负责人才显示「已提醒」；次数不限。删除任务时提醒记录一起删除。",
+  "exits": "提醒弹窗点取消或按 Escape 关闭，不发送；没发成时写的内容还在。任务刚被别人更新时先刷新，看过再提醒。",
+  "compatibility": "没有配置企业微信或开关关闭时不显示提醒按钮；对方没绑定企业微信时弹窗直接说明并不能发送。没刷新的旧页面照常使用。键盘弹出时的布局对各处从底部弹出的面板都生效，电脑端不变。",
+  "recovery": "先备份，再按 0083 文件头的说明回滚并删除 83 号迁移记录，然后退回上一版程序；只会丢失提醒记录和提醒开关。",
+  "verification": {
+    "api": [
+      "tests/test_work_management.py::test_superiors_remind_the_owner",
+      "tests/test_work_management.py::test_undelivered_reminders_are_not_counted",
+      "tests/test_work_management.py::test_admins_switch_notices_off",
+      "tests/test_work_management_ui.py::test_browser_work_management"
+    ],
+    "node": [],
+    "browser": [
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-projects",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      },
+      {
+        "file": "scripts/check-work-management.mjs",
+        "id": "work-management-levels",
+        "apiTest": "tests/test_work_management_ui.py::test_browser_work_management"
+      }
+    ]
+  }
+}

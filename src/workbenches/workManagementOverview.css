@@ -26,8 +26,9 @@
 
 .wmo-list { flex: 1; display: grid; grid-auto-rows: minmax(64px, 84px); align-content: start; margin: var(--space-1) 0 0; padding: 0; list-style: none; }
 .wmo-list > li + li { border-top: 1px solid rgb(var(--c-outline-variant) / .7); }
-.wmo-list button { display: flex; align-items: center; gap: var(--space-3); width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--radius-default); background: none; text-align: left; color: inherit; cursor: pointer; }
-.wmo-list button:hover { background: rgb(var(--c-surface-container-low)); }
+.wmo-list > li { display: flex; align-items: center; gap: var(--space-2); }
+.wmo-list button:first-child { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--space-3); height: 100%; padding: 0; border: 0; border-radius: var(--radius-default); background: none; text-align: left; color: inherit; cursor: pointer; }
+.wmo-list button:first-child:hover { background: rgb(var(--c-surface-container-low)); }
 .wmo-mark { display: grid; flex: none; place-items: center; width: calc(var(--control-md) + var(--space-1_5)); height: calc(var(--control-md) + var(--space-1_5)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-low)); color: rgb(var(--c-on-surface-variant)); }
 .wmo-mark.is-overdue { background: rgb(var(--c-error-container)); color: rgb(var(--c-error)); }
 .wmo-mark.is-review { background: rgb(var(--c-primary-tint)); color: rgb(var(--c-on-primary-tint)); }
@@ -36,6 +37,8 @@
 .wmo-text strong { font: var(--type-label-md); font-weight: 600; }
 .wmo-text small { font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
 .wmo-text b { font-weight: 500; color: rgb(var(--c-error)); }
+.wmo-remind { flex: none; min-width: 60px; padding-inline: var(--space-2); justify-content: center; }
+.wmo-remind.is-sent:not(:hover) { border-color: transparent; background: none; box-shadow: none; color: rgb(var(--c-on-surface-variant)); }
 .wmo-all { margin: auto auto 0 0; }
 
 .wmo-rings { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; margin-top: var(--space-2); }

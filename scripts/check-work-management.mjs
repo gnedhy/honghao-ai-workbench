@@ -80,12 +80,19 @@ try {
     const day=shift=>new Date(Date.now()+8*3600e3+shift*864e5).toISOString().slice(0,10);
     await openTeamWork();await nav.getByRole('group',{name:'团队工作'}).getByRole('button',{name:'项目进度'}).click();
     await page.getByText('还没有项目').waitFor();
-    // 结束早于开始时不能保存，提示写在字段下面。
+    // 没选结束日期时不能保存，提示写在格子下面；开始和结束在同一个日历里选。
+    const pick=async(form,date)=>{
+      const shown=form.locator('[data-day="'+date+'"]:visible'),month=await form.locator('.wm-cal-days [data-day]:visible').first().getAttribute('data-day');
+      if(month.slice(0,7)!==date.slice(0,7))await form.getByRole('button',{name:date<month?'上个月':'下个月'}).click();
+      await shown.click();
+    };
     const add=async(name,start,end)=>{
       await page.getByRole('button',{name:'新建项目'}).first().click();const form=page.getByRole('dialog');
-      await form.getByLabel('项目名称').fill(name);await form.getByLabel('开始日期').fill(start);await form.getByLabel('结束日期').fill(day(-60));
-      await form.getByRole('button',{name:'保存'}).click();await form.getByText('结束日期不能早于开始日期。').waitFor();
-      await form.getByLabel('结束日期').fill(end);await form.getByRole('button',{name:'保存'}).click();await form.waitFor({state:'hidden'});
+      await form.getByLabel('项目名称').fill(name);
+      await form.getByRole('button',{name:'保存'}).click();await form.getByText('请选择结束日期。').waitFor();
+      await form.locator('summary[aria-label="起止日期"]').click();await pick(form,end);
+      await form.getByRole('button',{name:'开始日期',exact:true}).click();await pick(form,start);await page.keyboard.press('Escape');
+      await form.getByRole('button',{name:'保存'}).click();await form.waitFor({state:'hidden'});
     };
     await add('示例项目甲',day(-3),day(6));await add('示例项目乙',day(-1),day(20));
     // 三件归到甲：一件已完成，两件没完成。
@@ -373,7 +380,7 @@ try {
     await editor.goto(from.split('?')[0]+'?go=team-work&task=gone');await editor.getByText('这件任务已经删除，或者不在你能看到的范围里。').waitFor();await editor.goto(from);
     // 通知设置：管理员在工作安排右上角打开；没有配置企业微信时不能改。
     await openTeamWork();await page.getByRole('button',{name:'通知',exact:true}).click();const bell=page.getByRole('dialog',{name:'企业微信通知'});await bell.getByText('还没有配置企业微信，现在不会发送。').waitFor();
-    assert.equal(await bell.getByRole('switch').count(),4);assert.equal(await page.evaluate(()=>{const [a,b]=[document.querySelector('.wmr-timer-text'),document.querySelector('.header-create')].map(el=>el.getBoundingClientRect());return a.right<b.left&&Math.abs(a.top+a.height/2-b.top-b.height/2)<=1;}),true,'「通知」和「新建任务」并排');assert.equal(await bell.getByRole('switch',{disabled:false}).count(),0);await page.keyboard.press('Escape');await bell.waitFor({state:'hidden'});
+    assert.equal(await bell.getByRole('switch').count(),5);assert.equal(await page.evaluate(()=>{const [a,b]=[document.querySelector('.wmr-timer-text'),document.querySelector('.header-create')].map(el=>el.getBoundingClientRect());return a.right<b.left&&Math.abs(a.top+a.height/2-b.top-b.height/2)<=1;}),true,'「通知」和「新建任务」并排');assert.equal(await bell.getByRole('switch',{disabled:false}).count(),0);await page.keyboard.press('Escape');await bell.waitFor({state:'hidden'});
     // 「等你验收」只给上一级；概览和首页一致。
     const overview=async target=>{await target.reload();await openTeamWork(target);await target.getByRole('group',{name:'团队工作'}).getByRole('button',{name:'概览'}).click();await target.locator('.wmo-chart .wmt svg').waitFor();
       const count=Number((await target.locator('.wmo-panel').filter({has:target.getByRole('heading',{name:'今天要处理'})}).innerText()).match(/(\d+) 件/)?.[1]??0);
