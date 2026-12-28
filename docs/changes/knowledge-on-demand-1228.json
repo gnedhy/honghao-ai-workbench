@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "kind": "presentation",
-  "summary": "知识库页面改成打开时才下载，首屏脚本体积回到上限以内。",
+  "summary": "知识库页面改成打开时才下载，首屏脚本体积回到上限以内。输入框里带着技能时，点引用后光标也落进输入框。",
   "modules": [
     "airesults",
     "workmanagement"
   ],
   "files": [
-    "src/App.tsx"
+    "src/App.tsx",
+    "src/screens/ConversationScreen.tsx"
   ],
   "consumers": [
     "src/screens/KnowledgeScreen.tsx",

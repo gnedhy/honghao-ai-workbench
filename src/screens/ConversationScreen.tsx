@@ -162,7 +162,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   // 从一条提问新开会话后，光标直接落在带过来的那句话末尾
   const forkedTo=useRef<string|null>(null);
   const focusInput=()=>{
-    const field=panel.current?.querySelector<HTMLElement>('.composer textarea,.composer [contenteditable=true]');field?.focus();
+    const field=panel.current?.querySelector<HTMLElement>('.composer textarea,.composer [role=textbox]');field?.focus();
     if(field instanceof HTMLTextAreaElement)field.setSelectionRange(field.value.length,field.value.length);
   };
   useEffect(()=>{
