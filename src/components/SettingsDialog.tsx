@@ -24,7 +24,7 @@ import { DiscardChangesDialog, useFadingScrollbars, useExitTransition, useMeasur
 import { useSheetMode } from "./sheet";
 import { WorkDutyRow, WorkLevelMenu, hasWorkDuties, workRange } from "./WorkAccessRow";
 import { ArrowLeft, Archive, ChevronRight, CircleUserRound, ClipboardList, Info, KeyRound, Maximize, Minimize, PanelsTopLeft, PenLine, Rabbit, Server, ToggleRight, Turtle, X } from "lucide-react";
-import { Fragment, Suspense, lazy, type ComponentType, type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ComponentType, type CSSProperties, type ReactNode, useId, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchWorkDuties,
   saveWorkDuties,
@@ -71,11 +71,12 @@ import type { DirectoryMember, OrganizationDepartment, DepartmentMembership } fr
 import type {ConversationManagementProps} from '../chat/ConversationManagement';
 import type {SettingId} from './FeatureSettings';
 import {retry} from '../chat/retry';
+import {onDemand} from './onDemand';
 
 // 这两页打开时才下载；一直下载不到时在原位说明，不影响其他设置
-const onDemand = <P,>(load: () => Promise<{ default: ComponentType<P> }>) => lazy(() => retry(load).catch(() => ({ default: (() => <PageState error className="settings-state is-error">页面没有加载成功，请刷新后重试。</PageState>) as ComponentType<P> })));
-const FeatureSettings = onDemand(() => import('./FeatureSettings'));
-const ConversationManagement = onDemand(() => import('../chat/ConversationManagement'));
+const settingsPage = <P extends object>(load: () => Promise<{ default: ComponentType<P> }>, title: string) => onDemand(() => retry(load).then(module => module.default, () => (() => <PageState error className="settings-state is-error">页面没有加载成功，请刷新后重试。</PageState>) as ComponentType<P>), <WorkbenchLoading local title={title}/>);
+const FeatureSettings = settingsPage(() => import('./FeatureSettings'), "正在读取功能模块…");
+const ConversationManagement = settingsPage(() => import('../chat/ConversationManagement'), "正在读取会话…");
 
 type SettingsTab = "general" | "conversations" | "features" | "ai-config" | "accounts" | "audit" | "about";
 export type UiFontSize = 1 | 2 | 3 | 4 | 5;
@@ -404,10 +405,10 @@ export function SettingsDialog({ currentUser, onUserChanged, serviceConnection, 
                 : <PersonalizationSettingsPanel key={currentUser.id} ownerId={currentUser.id} onBusy={personalBusy}/>}</div>
             </section>}
             {tab === 'ai-config' && isAdmin && <AIConfigSettings reader={aiConfigReader} key={currentUser.id} users={users} onBusy={value => {busy.current=value;setSaving(value);}} onGuardChange={guard => {aiLeaveGuard.current=guard;}}/>}
-            {tab === 'conversations' && (conversationManagement?<Suspense fallback={<WorkbenchLoading local title="正在读取会话…"/>}><ConversationManagement {...conversationManagement} ownerId={currentUser.id} onBusy={personalBusy}/></Suspense>:<PageState>会话模块当前不可用。</PageState>)}
+            {tab === 'conversations' && (conversationManagement?<ConversationManagement {...conversationManagement} ownerId={currentUser.id} onBusy={personalBusy}/>:<PageState>会话模块当前不可用。</PageState>)}
             {(tab === "features" || tab === "accounts") && loadState === "loading" && <WorkbenchLoading local title="正在读取管理数据…" />}
             {(tab === "features" || tab === "accounts") && loadState === "error" && <PageState error className="settings-state is-error">管理数据暂时无法读取，请稍后重试。</PageState>}
-            {tab === "features" && loadState === "ready" && adminModuleSettings && <Suspense fallback={<WorkbenchLoading local title="正在读取功能模块…"/>}><FeatureSettings settings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice}/></Suspense>}
+            {tab === "features" && loadState === "ready" && adminModuleSettings && <FeatureSettings settings={adminModuleSettings} onModeChange={saveMode} onNotice={showNotice}/>}
             {tab === "accounts" && loadState === "ready" && <section className="admin-settings-section" data-person={personOpen || undefined}>
               {!directory?.configured && <div className="admin-section-heading"><div><h2>用户管理</h2><p>{managed ? "人员和部门来自企业微信通讯录，在这里管理账号的访问与操作权限。" : "管理账号资料、工作台访问与操作权限。"}</p></div></div>}
               {directory && <DirectoryBar status={directory} sync={syncDirectory} disabled={saving} onBusy={value => { busy.current = value; setSaving(value); }} onNotice={showNotice} onSynced={async () => { try { await refreshOrganization(); } catch { showNotice("通讯录已同步，列表刷新失败，请重新打开设置"); } }} />}

@@ -1,10 +1,14 @@
 import { WorkbenchLoading } from "../components/WorkbenchLayout";
-import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from "react";
+import { onDemand } from "../components/onDemand";
+import { entryWorkbench } from "../entry";
+import { Component, type ErrorInfo, type ReactNode } from "react";
 import { ShieldCheck } from "lucide-react";
 import type { CurrentUser, WorkbenchId, WorkbenchPageChange, WorkbenchPages } from "../types";
 
-const AiresultsWorkbench = lazy(() => import("./AiresultsWorkbench").then(module => ({ default: module.AiresultsWorkbench })));
-const WorkManagementWorkbench = lazy(() => import("./WorkManagementWorkbench").then(module => ({ default: module.WorkManagementWorkbench })));
+const AiresultsWorkbench = onDemand(() => import("./AiresultsWorkbench").then(module => module.AiresultsWorkbench), <WorkbenchLoading title="正在加载AI成果共享" />);
+const WorkManagementWorkbench = onDemand(() => import("./WorkManagementWorkbench").then(module => module.WorkManagementWorkbench), <WorkbenchLoading title="正在加载团队工作" />);
+// 从通知卡片或链接进来时，先把要去的工作台下载好
+if (entryWorkbench === "airesults") void AiresultsWorkbench.preload(); else if (entryWorkbench === "workmanagement") void WorkManagementWorkbench.preload();
 
 type Props = {
   workbenchId: WorkbenchId;
@@ -23,8 +27,8 @@ export function WorkbenchModuleSlot(props: Props) {
   const accessLevel = props.currentUser.is_system_admin ? 4 : (props.currentUser.scope_levels as Partial<Record<string, number>>)[props.workbenchId] ?? 0;
   return (
     <ModuleBoundary key={`${props.currentUser.id}:${props.workbenchId}`} title={props.title}>
-      {props.workbenchId === "airesults" ? <Suspense fallback={<WorkbenchLoading title="正在加载AI成果共享" />}><AiresultsWorkbench accessLevel={accessLevel} currentUser={props.currentUser} page={props.workbenchPages.airesults} onPageChange={page => props.onWorkbenchPageChange("airesults", page)} view={props.view} onEnter={props.onEnter} landing={props.airesultsLanding}/></Suspense>
-        : props.workbenchId === "workmanagement" ? <Suspense fallback={<WorkbenchLoading title="正在加载团队工作" />}><WorkManagementWorkbench embedded view={props.view} page={props.workbenchPages.workmanagement} onPageChange={page => props.onWorkbenchPageChange("workmanagement", page)} onEnter={props.onEnter} actionSlot={props.actionSlot} currentName={props.currentUser.display_name} currentUser={props.currentUser} /></Suspense>
+      {props.workbenchId === "airesults" ? <AiresultsWorkbench accessLevel={accessLevel} currentUser={props.currentUser} page={props.workbenchPages.airesults} onPageChange={page => props.onWorkbenchPageChange("airesults", page)} view={props.view} onEnter={props.onEnter} landing={props.airesultsLanding}/>
+        : props.workbenchId === "workmanagement" ? <WorkManagementWorkbench embedded view={props.view} page={props.workbenchPages.workmanagement} onPageChange={page => props.onWorkbenchPageChange("workmanagement", page)} onEnter={props.onEnter} actionSlot={props.actionSlot} currentName={props.currentUser.display_name} currentUser={props.currentUser} />
         : <Pending title={props.title} />}
     </ModuleBoundary>
   );

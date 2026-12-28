@@ -26,6 +26,7 @@ import type {PlanView} from '../chat/PlanCard';
 import {EXECUTE_PLAN,planMarks} from '../chat/plans';
 import {UserMessage} from '../chat/UserMessage';
 import {Steady} from '../chat/Steady';
+import {onDemand} from '../components/onDemand';
 import {ExecutionQuestion,MemoryUpdates,PastChats,PlanConfirm,preloadParts} from '../chat/onDemand';
 import {RunActivity} from '../chat/RunActivity';
 import {useModelSelection} from '../chat/ModelSelection';
@@ -40,7 +41,7 @@ import HomePrompts,{type PresetPrompt,HomeGreeting} from '../chat/HomePrompts';
 import {acceptTask,fetchJson,workspaceHeaders} from '../api';
 import {toast} from '../components/Toaster';
 const loadSkills=()=>import('../chat/Skills');
-const Skills=lazy(loadSkills);
+const Skills=onDemand(()=>loadSkills().then(module=>module.default),<WorkbenchLoading title="正在读取插件…"/>);
 const SkillPicker=lazy(()=>loadSkills().then(module=>({default:module.SkillPicker})));
 const scrollBehavior=()=>lessMotion()?'instant':'smooth';
 const contextTokens=(value:number)=>`${Number((value/1000).toPrecision(3))}K`;
@@ -420,7 +421,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   const replyContext=replyDraft&&(preparing?<span className="reply-context" role="status">{handoff.error?<>{handoff.error} <button type="button" className="source-link" onClick={handoff.retry}>重试</button></>:<><LoaderCircle size={14} className="run-activity__spinner" aria-hidden="true"/>{replyDraft.long?'正在压缩对话内容…':'正在准备对话背景…'}</>}</span>:<ReplySource summary={handoff.data?.summary} key={replyDraft.answer} title={replyDraft.title} url={handoffUrl!} count={replyDraft.count} owner={ownerId} lost={workspace.handleLost} onRemove={()=>{droppedReply.current=replyDraft.answer;onDropReply();}}/>);
   const composer=<Composer placeholder={workbenchChat&&mode==='聊天'?workbenchPlaceholder(workbenchChat):undefined} steering={steering&&!draft.unknown} modeControl={modeTag} maxLength={maxLength} sourceContext={replyContext} workActions={<>{access.library&&<button type="button" disabled={changing||readonly} onClick={files.openUpload}><Files size={14}/>文件</button>}{access.skills&&<button type="button" disabled={draftLocked} onClick={openSkills}><Puzzle size={14}/>插件</button>}</>} fileControl={files.control(draftLocked,mode==='工作'?{active:executionMode,skills:access.skills?openSkills:undefined,select:(value:string)=>setExecutionMode(current=>current===value?'default':value==='plan'?'plan':'goal')}:undefined)} modelControl={modelSelection.control(changing||readonly,contextInfo)}
     skillDraft={{refs:draft.outgoing?[]:skills,selection:skillSelection,focusRequest:skillFocus,locked:draftLocked,onEdit:editSkills,onRemove:removeSkill,onExpand:expandSkill,fileState:id=>files.inline.state(id.slice(5)),onFileAction:fileAction}} readOnly={readonly} compact={phone||mode==='聊天'&&!(welcome&&!workbenchChat)} empty={welcome} mode={mode} value={draft.value} onChange={editText} onSubmit={submit} onStop={execution.active?execution.stop:undefined} stopDisabled={draft.busy||execution.busy||!execution.confirmed||Boolean(execution.run?.stop_requested)} projects={projects} projectId={projectId} onProjectChange={onProjectChange} projectSaving={readonly||projectAssociation.busy||changing} busy={draft.busy||execution.busy} disabled={disabled||draft.unknown} />;
-  if(skillsOpen)return <Suspense fallback={<WorkbenchLoading title="正在读取插件…"/>}><Skills {...chrome} grantKey={grantKey} admin={admin} owner={ownerId} projects={projects} onCreate={tasksEnabled?onCreateSkill:undefined}/></Suspense>;
+  if(skillsOpen)return <Skills {...chrome} grantKey={grantKey} admin={admin} owner={ownerId} projects={projects} onCreate={tasksEnabled?onCreateSkill:undefined}/>;
   if(fileLibraryOpen)return <><FileLibrary key={ownerId} {...chrome} projects={projects} owner={ownerId} upload={libraryUpload} onAccessLost={workspace.handleLost}
     workEnabled={tasksEnabled} onUse={onLibraryNew}/>{draft.confirmation}</>;
   // 把文件拖到聊天界面，松开即添加到输入框并开始上传

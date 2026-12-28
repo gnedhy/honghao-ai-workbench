@@ -236,7 +236,8 @@ export default defineConfig({
   },
   // Native imports load modules; Vite still loads their associated CSS.
   build: {
-    modulePreload: false,
+    // 只有通知卡片会直接打开的几页，把它们要用的文件一起下载；全部页面都开，脚本总体积会超过上限。
+    modulePreload: { polyfill: false, resolveDependencies: (file, deps) => /(?:Workbench|airesults(?:Review|Reply|Final|Submit|Cases|Overview))[-.]/.test(file) ? deps : deps.filter(dep => dep.endsWith(".css")) },
     // Keep Oxc's tree shaking before Terser's final compression pass.
     minify: "terser",
     terserOptions: { ecma: 2020, compress: { passes: 3, inline: 1 } },

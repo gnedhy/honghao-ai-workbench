@@ -4,7 +4,7 @@ import {createPortal} from "react-dom";
 import {FileUp} from "lucide-react";
 import {PageState, WorkbenchLoading} from "../components/WorkbenchLayout";
 import type {AiresultsPage, CurrentUser} from "../types";
-import {isOpen, loadAir, stageOf, useAir, type Case} from "./airesultsData";
+import {getAir, isOpen, loadAir, stageOf, useAir, type Case} from "./airesultsData";
 
 // 每页单独加载：从提报链接进来的人只下载申报表那一页。
 // 已下载的页面模块记在这里：页面代码和数据都到齐后直接渲染，不经过 Suspense 挂起。
@@ -26,9 +26,10 @@ const Overview = lazy(() => overviewChunk().then(module => ({default: module.Ove
 const WorkbenchHome = lazy(() => overviewChunk().then(module => ({default: module.WorkbenchHome})));
 const SubmitPage = lazy(() => submitChunk().then(module => ({default: module.SubmitPage})));
 // 入口一加载就同时拉数据和首页／概览的代码，不再等数据回来才串行下载页面代码
+let fresh = true; // 入口刚读过的数据，第一次显示时直接用
 void loadAir();
 const go = new URLSearchParams(window.location.search).get("go");
-void (go === "ai-results-submit" ? submitChunk() : go === "ai-results-cases" ? casesChunk() : overviewChunk());
+void (go === "ai-results-submit" ? submitChunk() : go === "ai-results-cases" ? casesChunk() : go === "ai-results-review" ? reviewChunk() : overviewChunk());
 import "./airesults.css";
 import "./workbenchNav.css";
 
@@ -61,7 +62,7 @@ export function AiresultsWorkbench({accessLevel, currentUser, view, page, onPage
   // 从概览「全部获奖」「全部分享」进入案例库时带上的期次和筛选
   const [casePeriod, setCasePeriod] = useState<string | null>(null);
   const [caseTier, setCaseTier] = useState("全部");
-  useEffect(() => { void loadAir(); }, []);
+  useEffect(() => { if (!fresh || getAir().error) void loadAir(); fresh = false; }, []);
   // 首页显示后趁空闲预先下载其余页面的代码，点进去时不用再等
   useEffect(() => {
     if (!air.ready) return;

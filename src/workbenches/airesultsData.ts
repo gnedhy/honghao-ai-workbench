@@ -72,6 +72,7 @@ let loading:Promise<void>|null=null;
 /** 读取或刷新全部数据。并发调用合并成一次。 */
 export function loadAir():Promise<void>{
  return loading??=(async()=>{
+  if(air.error)publish({error:''});
   try{
    const [state,periods,overview,library,mine]=await Promise.all([fetchJson<AirState>(`${BASE}/state`),fetchJson<AirPeriod[]>(`${BASE}/periods`),
     fetchJson<AirOverview>(`${BASE}/overview`),fetchJson<{periods:AirPeriod[];items:ApiCase[]}>(`${BASE}/cases?detail=true`),fetchJson<AirMine>(`${BASE}/submissions/mine`)]);
