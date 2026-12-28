@@ -522,3 +522,24 @@ def test_outer_permission_denial_wins_over_inner_business_error():
     outer_401 = {'status': '401', 'error': {'code': 'INVALID_PARAMETER', 'message': 'bad arg'}}
     s4 = str(mcp._failure(outer_401))
     assert '401' in s4 and 'bad arg' not in s4
+
+
+@pytest.mark.parametrize('field,value', [('code', 403), ('status', 401), ('status_code', 403)])
+@pytest.mark.parametrize('nested', [False, True])
+def test_decode_preserves_permission_priority(field, value, nested):
+    inner = {'error': {'code': 'INVALID_PARAMETER', 'message': 'fix dates'}}
+    payload = {field: value, **({'result': inner} if nested else inner)}
+    reply = SimpleNamespace(structured_content=payload, is_error=False)
+    with pytest.raises(mcp.McpReadError) as caught:
+        mcp._decode(reply)
+    assert 'fix dates' not in str(caught.value)
+    assert '权限' in str(caught.value) or '认证' in str(caught.value)
+
+
+def test_decode_malformed_code_and_encoded_business_error():
+    reply = SimpleNamespace(structured_content={'error': {'code': [], 'message': 'internal'}}, is_error=False)
+    with pytest.raises(mcp.McpReadError, match='上游服务查询失败'):
+        mcp._decode(reply)
+    reply.structured_content = {'error': json.dumps({'code': 'INVALID_PARAMETER', 'message': 'fix dates'})}
+    with pytest.raises(mcp.McpReadError, match='INVALID_PARAMETER'):
+        mcp._decode(reply)

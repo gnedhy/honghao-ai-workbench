@@ -261,7 +261,20 @@ _PERMISSION_MARKERS = ('forbidden', 'unauthorized', 'permission denied', 'access
 _UNSAFE_ERR_MARKERS = ('traceback', 'psycopg', 'sqlstate', 'file "/', 'select ', 'insert ', 'update ', 'delete from', 'pg_')
 
 
-def _failure(payload):
+def _permission_failure(layers):
+    # 权限与 401/403 判断必须先于内层 error 解包：外层权限拒绝绝不能被内层参数错误覆盖。
+    for layer in layers:
+        for key in ('status_code', 'status'):
+            status = str(layer.get(key))
+            if status in ('401', '403'):
+                return _http_error(int(status))
+        code_val = layer.get('code')
+        if str(code_val) in _DENIED_ERR_CODES or str(code_val) in ('401', '403'):
+            return McpReadError('上游服务拒绝了此项查询的访问权限。')
+    return None
+
+
+def _failure(payload, *, outer=None):
     if isinstance(payload, str):
         text = payload.strip()
         if text.startswith('{') and len(text) <= 20000:
@@ -273,24 +286,24 @@ def _failure(payload):
                 payload = decoded
     if not isinstance(payload, dict):
         return McpReadError('上游服务查询失败，本次没有可用统计结果。')
-    layers = [payload]
-    if isinstance(payload.get('error'), dict):
-        layers.append(payload['error'])
-    # 权限与 401/403 判断必须先于内层 error 解包：外层权限拒绝绝不能被内层参数错误覆盖。
-    for layer in layers:
-        for key in ('status_code', 'status'):
-            status = str(layer.get(key))
-            if status in ('401', '403'):
-                return _http_error(int(status))
-        code_val = layer.get('code')
-        if code_val in _DENIED_ERR_CODES or str(code_val) in ('401', '403'):
-            return McpReadError('上游服务拒绝了此项查询的访问权限。')
-    detail = str(payload).lower()
+    layers = [outer, payload] if outer is not None else [payload]
+    nested = payload.get('error')
+    if isinstance(nested, str) and len(nested) <= 20000 and nested.lstrip().startswith('{'):
+        try:
+            nested = json.loads(nested)
+        except ValueError:
+            pass
+    if isinstance(nested, dict):
+        layers.append(nested)
+    denied = _permission_failure(layers)
+    if denied:
+        return denied
+    detail = str(layers).lower()
     if any(x in detail for x in _PERMISSION_MARKERS):
         return McpReadError('上游服务拒绝了此项查询的访问权限。')
     # 透传错误码与处置提示（如 include_subdepartments 必填、期间需完整月等），使模型能按提示一次改正，
     # 不再把可纠正的参数错误吞成通用失败引发盲目重试。仅限显式白名单业务码且无内部痕迹的单行文本。
-    err_obj = payload['error'] if isinstance(payload.get('error'), dict) else payload
+    err_obj = nested if isinstance(nested, dict) else payload
     code = err_obj.get('code')
     message = err_obj.get('message')
     if (isinstance(code, str) and code in _BUSINESS_ERR_CODES
@@ -305,6 +318,7 @@ def _failure(payload):
 
 def _decode(reply, *, exact_numbers=False):
     parse_number = Decimal if exact_numbers else float
+    outer = None
     body = reply.structured_content
     if body is None:
         body = ''.join(x.text for x in reply.content if x.type == 'text')
@@ -314,9 +328,12 @@ def _decode(reply, *, exact_numbers=False):
         body = json.loads(body, parse_float=parse_number)
     if isinstance(body, dict):
         if body.get('error') or body.get('success') is False:
-            raise _failure(body.get('error') or body)
+            raise _failure(body, outer=outer)
         if 'result' in body:
             outer, body = body, body['result']
+            denied = _permission_failure([outer])
+            if denied:
+                raise denied
             if isinstance(body, str):
                 body = json.loads(body, parse_float=parse_number)
             if isinstance(body, dict):
@@ -327,7 +344,7 @@ def _decode(reply, *, exact_numbers=False):
     if body is None:
         raise McpReadError('上游未返回有效的业务查询结果。')
     if isinstance(body, dict) and (body.get('error') or body.get('success') is False):
-        raise _failure(body.get('error') or body)
+        raise _failure(body, outer=outer)
     return body
 
 
