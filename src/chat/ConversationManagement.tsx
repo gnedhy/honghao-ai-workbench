@@ -7,9 +7,11 @@ import {SearchField} from '../components/SearchField';
 import {DiscardChangesDialog,exitTransitionDuration} from '../components/Interaction';
 import {EmptyState,PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import {useSheetMode} from '../components/sheet';
+import {useBackStep} from '../components/backStep';
 import {previewLines} from '../personalization/previewText';
 import {loadingText,messageText} from './messagePresentation';
 import {UserMessage} from './UserMessage';
+import {splitQuote} from './quoted';
 import {FileVersions} from './WorkspaceFiles';
 import MessageBody from './LazyMessageBody';
 import './ConversationManagement.css';
@@ -74,6 +76,7 @@ export default function ConversationManagement({ownerId,conversations,projects,s
     element.children[1]?.animate({opacity:[0,1]},timing);
   },[full]);
   useEffect(()=>{stop.current=false;return()=>{stop.current=true;};},[]);
+  useBackStep(phone&&opened,()=>{if(!saving)setOpened(false);});
   const open=(row:Conversation)=>{if(row.id===currentId)fold(null);else setViewing(null);setSelected(row.id);setOpened(true);setNotice('');setError('');};
   // 操作的那一行消失后，焦点落到现在打开的标题上，键盘可以接着用
   const refocus=()=>window.setTimeout(()=>{if(document.activeElement===document.body||document.activeElement?.tagName==='DIALOG')list.current?.querySelector<HTMLElement>('[aria-current]')?.focus();});
@@ -113,8 +116,8 @@ export default function ConversationManagement({ownerId,conversations,projects,s
         <button className="icon-button" type="button" aria-label="删除会话" data-tooltip="删除" disabled={saving} onClick={()=>setDeleting(current.id)}><Trash2 size={16}/></button></>:<span className="archive-readonly">只读</span>}
     </header>
     {!full&&previewMessages.length>0?<div className="archive-brief fading-scrollbar">
-      <div>{asks[0]&&<strong>{cut(messageText(asks[0]),80)}</strong>}{reply&&<p>{replyStart(reply.content,later.length)}</p>}</div>
-      {later.length>0&&<><p>后来还问了</p>{later.map(message=><span key={message.id}>{cut(messageText(message),26)}</span>)}{asks.length>1+LATER&&<p>还有 {asks.length-1-LATER} 个问题</p>}</>}
+      <div>{asks[0]&&<strong>{cut(splitQuote(messageText(asks[0])).text,80)}</strong>}{reply&&<p>{replyStart(reply.content,later.length)}</p>}</div>
+      {later.length>0&&<><p>后来还问了</p>{later.map(message=><span key={message.id}>{cut(splitQuote(messageText(message)).text,26)}</span>)}{asks.length>1+LATER&&<p>还有 {asks.length-1-LATER} 个问题</p>}</>}
     </div>
     :<div className="archive-messages fading-scrollbar" key={current.id} tabIndex={0} role="region" aria-label="会话内容" aria-busy={readState==='loading'}>
       {readState==='loading'&&!previewMessages.length&&<WorkbenchLoading local skeleton="text" title="正在读取会话内容…"/>}

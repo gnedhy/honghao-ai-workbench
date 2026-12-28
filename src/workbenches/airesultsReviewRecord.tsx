@@ -10,6 +10,7 @@ import {tierClass} from './airesultsCommon';
 import {Materials,ReviewItem} from './airesultsReviewItem';
 import {BottomBar,type Ready,type Rec,type Review} from './airesultsReviewParts';
 import './airesultsReview.css';
+import {useBackStep} from '../components/backStep';
 
 const SAID={todo:'没有核实',used:'确实在用',unused:'没有人用'};
 /** 一列：AI 初审或一位评审人。没审完或还不能看的没有内容。 */
@@ -64,6 +65,7 @@ export function RecordPage({row,rows,onOpen,onPick,onMine,onStory}:{row:Ready;ro
  const save=async()=>{setBusy(true);const ok=await onPick!(row.id,draft??'');setBusy(false);if(ok){setDraft(null);toast(draft?'评审稿已保存':'已取消选定');}};
  const pos=rows.findIndex(x=>x.id===row.id);
  const [detail,setDetail]=useState(false);
+ useBackStep(!detail,()=>leave(()=>onOpen(null)));
  useEffect(()=>{setDraft(null);page.current?.closest('.air-root')?.scrollTo(0,0);},[row.id]);
  if(detail&&row.review.final)return <ReviewItem key={'fixed'+row.id} row={asPicked(row)} rows={rows} me="" locked send={nothing} onOpen={onOpen} onStory={()=>{}} fixed={{name:row.review.final.name,back:()=>setDetail(false)}}/>;
  return <div className="air-page rv-item" ref={page}>

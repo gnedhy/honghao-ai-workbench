@@ -2,6 +2,7 @@ import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {lessMotion} from '../motion';
 import type {ConversationMessage} from '../types';
 import {messageText} from './messagePresentation';
+import {splitQuote} from './quoted';
 import {replyPreview} from './replyPreview';
 import './conversationMap.css';
 
@@ -89,14 +90,14 @@ export function ConversationMap({inputs,replyOf,current,onJump}:{
   const hide=()=>{motion.current.pointer=null;setActive(null);};
   return <>
     <nav ref={rail} className="conversation-map" aria-label="会话消息定位" onMouseMove={event=>point(event.clientY)} onMouseLeave={hide} onScroll={kick}>
-      {inputs.map(item=><button type="button" key={item.id} aria-label={`定位到：${messageText(item)}`} aria-describedby={item.id===active?'conversation-map-preview':undefined}
+      {inputs.map(item=><button type="button" key={item.id} aria-label={`定位到：${splitQuote(messageText(item)).text}`} aria-describedby={item.id===active?'conversation-map-preview':undefined}
         aria-current={current===item.id?'location':undefined}
         onMouseEnter={event=>{point(event.clientY);show(item.id);}} onFocus={event=>{if(event.currentTarget.matches(':focus-visible')){motion.current.pointer=null;show(item.id);}}} onBlur={hide} onClick={()=>onJump(item.id)}/>)}
     </nav>
     <canvas ref={canvas} className="conversation-map__ticks" aria-hidden="true"/>
     <div ref={card} id="conversation-map-preview" className="conversation-map__card" role="tooltip" data-open={active?true:undefined}>
       <div ref={body} className="conversation-map__body">{row&&<div key={row.id} className="conversation-map__content">
-        <p className="conversation-map__question">{messageText(row)}</p>
+        <p className="conversation-map__question">{splitQuote(messageText(row)).text}</p>
         {reply&&<p className="conversation-map__reply">{reply}</p>}
       </div>}</div>
     </div>

@@ -4,3 +4,4 @@ export {MemoryUpdates} from './MemoryUpdates';
 export {MessageEdit} from './MessageEdit';
 export {PastChats} from './PastChats';
 export {PlanConfirm} from './PlanConfirm';
+export {SelectionBar} from './SelectionBar';

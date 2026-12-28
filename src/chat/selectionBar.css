@@ -1,0 +1,9 @@
+/* 选中回复文字后的两个按钮：外观同提示框和菜单 */
+.selection-bar { position: fixed; inset: auto; margin: 0; padding: 3px; align-items: center; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-full); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); color: rgb(var(--c-on-surface)); user-select: none; -webkit-user-select: none; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-surface) var(--ease-spring-snappy); }
+.selection-bar:popover-open { display: flex; }
+.selection-bar button { height: 30px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-full); background: none; color: inherit; font: var(--type-label-sm); font-weight: 500; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.selection-bar button:is(:hover, :focus-visible, :active) { background: rgb(var(--c-surface-container)); }
+.selection-bar i { width: 1px; height: 14px; margin: 0 2px; background: rgb(var(--c-outline-variant)); }
+@starting-style { .selection-bar:popover-open { opacity: 0; transform: translateY(4px) scale(.96); } }
+@media (pointer: coarse) { .selection-bar button { height: 38px; padding: 0 var(--space-4); font: var(--type-body-sm); } }
+@media (prefers-reduced-motion: reduce) { .selection-bar { transform: none !important; } }

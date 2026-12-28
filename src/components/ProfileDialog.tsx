@@ -12,6 +12,7 @@ import { NewPasswordFields, newPasswordReady } from "./NewPasswordFields";
 import { toast } from "./Toaster";
 import {AIUsageView} from './AIUsageView';
 import {WorkbenchOptionMenu} from './WorkbenchMenus';
+import { openModal } from "./backStep";
 
 // 资料页列出系统里在运行的全部功能，逐项标明本人是否开通（开通判断和侧边栏同一套），列表见 AccessList。
 
@@ -60,7 +61,7 @@ export function ProfileDialog({ onClose, onUserChanged, onPasswordChanged, befor
   useEffect(() => {
     const trigger = document.querySelector<HTMLButtonElement>(".profile-trigger");
     const element = dialog.current;
-    element?.showModal();
+    if (element) openModal(element);
     return () => { element?.close(); trigger?.focus(); };
   }, []);
 

@@ -12,5 +12,6 @@ export const MemoryUpdates=part('MemoryUpdates');
 export const MessageEdit=part('MessageEdit');
 export const PastChats=part('PastChats');
 export const PlanConfirm=part('PlanConfirm');
+export const SelectionBar=part('SelectionBar');
 // 页面空闲后先下载好，真正出现时不用等
 export const preloadParts=()=>{void load().catch(()=>{});};

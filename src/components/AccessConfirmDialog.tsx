@@ -5,6 +5,7 @@ import { useExitTransition, useMeasuredContent } from "./Interaction";
 import { useSheetMode } from "./sheet";
 import { toast } from "./Toaster";
 import { UserAvatar } from "./UserAvatar";
+import { openModal } from "./backStep";
 
 export type AccessNoticeText = { title: string; text: string };
 
@@ -87,7 +88,7 @@ export function AccessConfirmDialog({ user, department, items, marks, selfBound,
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
-    element.showModal();
+    openModal(element);
     // 打开时居中；下面不够展开通知就往上让，但不高过背后的设置窗口。顶部定好后不再动，展开时权限格子才不会跳。
     const closedHeight = element.offsetHeight;
     const place = () => {

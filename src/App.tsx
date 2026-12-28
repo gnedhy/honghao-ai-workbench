@@ -13,6 +13,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { flushSync } from "react-dom";
 import { fetchCurrentUser, fetchServiceHealth, type ServiceConnection, type ServiceHealth, type ConversationUpdate } from "./api";
 import { ContextSidebar } from "./components/ContextSidebar";
+import { openModal, useBackPages, useBackStep, type Page } from "./components/backStep";
 import { onDemand } from "./components/onDemand";
 import { airesultsGo, airesultsLanding, airesultsQuery, airesultsTarget, entryWorkbench, readEntryEarly, readOnce, workEntry } from "./entry";
 import { SettingsDialog, type UiFontSize } from "./components/SettingsDialog";
@@ -67,6 +68,10 @@ type GlobalSearchResult = {
 function afterLeave<Args extends unknown[]>(action:(...args:Args)=>void|Promise<void>) {
   return async (...args:Args)=>{if(await confirmWorkbenchLeave())await action(...args);};
 }
+
+/** 左滑返回时要回到的一页：key 判断是不是换了页，其余是回去时要恢复的内容。 */
+type BackPage=Page&{section:Section;skills:boolean;library:LibraryView|null;workbench:WorkbenchId|null;pages:WorkbenchPages;conversation:string|null;task:string|null;fromProject:boolean;project:string|null;mode:'聊天'|'工作'};
+const PHONE_PANEL='(max-width: 1179px)'; // 右侧面板盖在内容上的宽度，与 styles.css 一致
 
 const MODULE_IDS=sectionNavigation.map(item=>item.id);
 const UI_FONT_SIZE_KEY = "honghao-ui-font-size";
@@ -188,9 +193,11 @@ function AppShell({ initialHealth, currentUser, onLogout, onUserChanged, onPassw
   const [history, setHistory] = useState(() => ({scope: questionScope, questions: new Map<string, {label: string; draft: string}>()}));
   if (history.scope !== questionScope) setHistory({scope: questionScope, questions: new Map()});
   const priorQuestions = history.questions;
+  const started=useRef<string|null>(null); // 刚由新聊天变成的会话，和原来算同一页
   const workspace = useChatWorkspace(currentUser.id,permissions+JSON.stringify(enabledModules),enabledModules.chat,enabledModules.tasks,serviceConnection.state==='online',conversationView,selectedConversationId,value=>{
     if(value.conversation)setReplyDraft(null);
     if(value.conversation && conversationViewRef.current==='new' && selectedConversationIdRef.current===null){
+      started.current=value.conversation.id;
       setSelectedConversationId(value.conversation.id);
       setProjectSelectionId(value.conversation.project_id ? value.conversation.id : null);
       setConversationView('existing');
@@ -463,6 +470,34 @@ function AppShell({ initialHealth, currentUser, onLogout, onUserChanged, onPassw
     if(next==='knowledge'){if(section!=='knowledge')showSection('knowledge');}
     else if(!fileLibraryOpen||section!=='chat'){showSection('chat');setFileLibraryOpen(true);}
   };
+  // 左滑（浏览器后退）：先关侧栏、面板和工作台问答，再回上一页；弹窗在各自打开时登记
+  useBackStep(mobileOpen,()=>setMobileOpen(false));
+  useBackStep(mobileOpen&&profileOpen,()=>setProfileOpen(false));
+  useBackStep(contextOpen&&contextSection&&!mobileOpen&&matchMedia(PHONE_PANEL).matches,()=>void closeContext());
+  useBackStep(Boolean(assistant&&assistant!=='closed'),closeAssistant);
+  useBackStep(assistant==='session',()=>{setSection('workbench');setAssistant('modal');});
+  const inWorkbench=section==='workbench'||assistant==='session',libraryShown=section==='knowledge'?'knowledge':section==='chat'&&fileLibraryOpen?libraryView:null;
+  const conversationShown=!inWorkbench&&section==='chat'&&!libraryShown&&!skillsOpen&&conversationView==='existing'?selectedConversationId:null;
+  const workbenchShown=inWorkbench?activeWorkbenchId:null;
+  useBackPages<BackPage>(currentUser.id,moduleRegistryState==='ready'&&(!inWorkbench||workbenchRegistryState!=='loading'),{
+    key:[inWorkbench?'workbench':libraryShown?'library':section,!inWorkbench&&!libraryShown&&skillsOpen?'skills':'',workbenchShown&&workbenchShown+'/'+workbenchPages[workbenchShown],conversationShown].join('|'),
+    section:inWorkbench?'workbench':section,skills:!inWorkbench&&skillsOpen,library:libraryShown,workbench:workbenchShown,pages:workbenchPages,
+    conversation:conversationShown,task:selectedTaskId,fromProject:projectSelectionId===conversationShown,project:currentProjectId,mode:conversationMode,
+  },from=>{
+    const same=Boolean(conversationShown)&&started.current===conversationShown&&from.section==='chat'&&!from.conversation;
+    if(same)started.current=null;
+    return same;
+  },page=>{
+    if(page.section==='chat'&&!page.skills&&!page.library){
+      if(page.conversation)openConversation(page.conversation,page.task??undefined,page.fromProject);
+      else {newConversation(page.project);setConversationMode(page.mode);}
+      return;
+    }
+    showSection(page.section);
+    if(page.library){setLibraryView(page.library);setFileLibraryOpen(page.section==='chat');}
+    setSkillsOpen(page.skills);
+    if(page.workbench){setSelectedWorkbenchId(page.workbench);setOpenedWorkbenchId(page.workbench);setWorkbenchPages(pages=>({...pages,[page.workbench!]:page.pages[page.workbench!]}));}
+  },page=>enabledModules[page.section]&&(!page.conversation||conversations.some(row=>row.id===page.conversation&&!row.archived))&&(!page.workbench||visibleWorkbenchStatuses.some(row=>row.id===page.workbench&&row.mode==='active')));
   const libraryNav={view:libraryView,knowledge:enabledModules.knowledge,files:enabledModules.library,query:libraryQueries[libraryView],setQuery:(query:string)=>setLibraryQueries(previous=>({...previous,[libraryView]:query})),go:(view:LibraryView)=>void openLibrary(view)};
   return (
     <ModuleAccess.Provider value={enabledModules}><LibraryNav.Provider value={libraryNav}><div className={contextLayoutOpen && !skillsOpen && !fileLibraryOpen ? "app-shell has-context" : "app-shell"}>
@@ -662,7 +697,7 @@ function GlobalSearchDialog({
     if (open && !dialog.open) {
       setQuery("");
       setScope("全部");
-      dialog.showModal();
+      openModal(dialog);
       window.requestAnimationFrame(() => inputRef.current?.focus());
     } else if (!open && dialog.open) {
       dialog.close();
