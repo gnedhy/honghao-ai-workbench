@@ -4,21 +4,22 @@ import {CalendarDays,ChevronRight,FolderKanban,ListTodo} from 'lucide-react';
 import {DashboardPanel,EmptyState,PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
 import {UserAvatar} from '../components/UserAvatar';
 import type {CurrentUser} from '../types';
-import {shortDate,teamProgress,weekdayOf,type Project,type ProjectRing} from './workManagementProgress';
+import {beijingDay,shortDate,teamProgress,weekdayOf,type Project,type ProjectRing} from './workManagementProgress';
 import {OwnerAvatar,ownedByMe,StageMark,type Work} from './workManagementShared';
 import {TODO_ICONS,TodoNote} from './workManagementTodo';
 import {OverviewEmpty} from './WorkManagementEmpty';
 import {LatePattern,TeamTrendChart} from './WorkManagementTrend';
 
 type Props={rows:Work[];projects:Project[];currentName:string;currentUser?:CurrentUser;loaded:boolean;error:string;onRetry:()=>void;
- onOpenTask:(task:Work)=>void;onArrange:()=>void;onCalendar:(date:string)=>void;onProjects:(projectId?:string)=>void};
-export function WorkManagementOverview({rows,projects,currentName,currentUser,loaded,error,onRetry,onOpenTask,onArrange,onCalendar,onProjects}:Props) {
+ onOpenTask:(task:Work)=>void;onRemind?:(task:Work)=>void;onArrange:()=>void;onCalendar:(date:string)=>void;onProjects:(projectId?:string)=>void};
+export function WorkManagementOverview({rows,projects,currentName,currentUser,loaded,error,onRetry,onOpenTask,onRemind,onArrange,onCalendar,onProjects}:Props) {
  const data=useMemo(()=>teamProgress(rows,projects),[rows,projects]);
  const [picked,setPicked]=useState('');
  if(!loaded)return error?<PageState error className="wm-state" onRetry={onRetry}><p>{error}</p></PageState>:<WorkbenchLoading local title="正在读取团队工作"/>;
  if(!rows.length)return <OverviewEmpty/>;
  const {trend,todo,rings,nextWeek}=data;
  const avatar=(task:Work)=>!ownedByMe(task,currentName,currentUser)&&<OwnerAvatar work={task} currentName={currentName} currentUser={currentUser}/>;
+ const today=beijingDay(new Date()),reminded=(task:Work)=>Boolean(task.reminded)&&beijingDay(new Date(task.reminded!.at))===today;
  const day=nextWeek.days.find(item=>item.date===picked)??nextWeek.days.find(item=>item.tasks.length>0);
  const most=Math.max(1,...nextWeek.days.map(item=>item.tasks.length));
  return <div className="wmo-page">
@@ -36,7 +37,8 @@ export function WorkManagementOverview({rows,projects,currentName,currentUser,lo
    <header><h2 id="wmo-todo">今天要处理</h2><span className="wmo-count">{todo.length} 件</span></header>
    {todo.length?<ul className="wmo-list">{todo.slice(0,4).map(item=>{const Icon=TODO_ICONS[item.kind];return <li key={item.task.id}><button type="button" onClick={()=>onOpenTask(item.task)}>
      <span className={'wmo-mark is-'+item.kind} aria-hidden="true"><Icon size={18} strokeWidth={1.75}/></span>
-     <span className="wmo-text"><strong title={item.task.title}>{item.task.title}</strong><small><TodoNote item={item}/></small></span>{avatar(item.task)}</button></li>;})}</ul>
+     <span className="wmo-text"><strong title={item.task.title}>{item.task.title}</strong><small><TodoNote item={item} owner={!ownedByMe(item.task,currentName,currentUser)}/></small></span></button>
+     {onRemind&&item.task.canRemind&&<button type="button" className={'secondary-button wmo-remind'+(reminded(item.task)?' is-sent':'')} aria-label={(reminded(item.task)?'再提醒':'提醒')+item.task.owner+'：'+item.task.title} onClick={()=>onRemind(item.task)}>{reminded(item.task)?'已提醒':'提醒'}</button>}</li>;})}</ul>
     :<EmptyState compact icon={ListTodo} title="今天没有要处理的"/>}
    {todo.length>4&&<button type="button" className="wmo-link wmo-all" onClick={onArrange}>查看全部 {todo.length} 件<ChevronRight size={14} strokeWidth={1.75}/></button>}
   </DashboardPanel>

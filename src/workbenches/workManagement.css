@@ -233,12 +233,12 @@
 .wm-field label, .wm-control > span { font: var(--type-label-sm); color: rgb(var(--c-on-surface-variant)); }
 .wm-form .wm-field input:not([type=checkbox]) { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-default); background: rgb(var(--c-surface-container-lowest)); font: var(--type-body-sm); }
 .wm-form .wm-field input:not([type=checkbox]) { height: var(--control-md); padding: 0 var(--space-2); }
-.wm-form .wm-field input[type=date] { font: var(--type-mono-sm); font-variant-numeric: tabular-nums; }
 .wm-control > details > summary { width: 100%; justify-content: space-between; }
 .wm-tag { max-width: 100%; overflow-wrap: anywhere; }
 .wm-field small { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
 .wm-form [role=alert] { color: rgb(var(--c-error)); }
 .wm-form .ui-form-footer { position: sticky; bottom: calc(-1 * var(--space-6)); z-index: 2; margin-bottom: calc(-1 * var(--space-6)); padding-block: var(--space-2) var(--space-6); background: rgb(var(--c-surface-container-low)); }
+html[data-keyboard] .wm-form .ui-form-footer { position: static; }
 .wm-form .ui-form-footer__status:empty { display: none; }
 .wm-form .ui-form-footer__actions { flex: 1; flex-wrap: nowrap; }
 

@@ -4,6 +4,7 @@ import {ChevronLeft,ChevronRight,X} from 'lucide-react';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
 import {beijingDay,weekdayOf,addDays} from './workManagementProgress';
 import {dayText} from './workManagementShared';
+import './workManagementTask.css';
 
 function Calendar({start='',end='',focus,onPick}:{start?:string;end?:string;focus:string;onPick:(date:string)=>void}) {
  const today=beijingDay(new Date());
