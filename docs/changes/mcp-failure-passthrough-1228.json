@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "收紧 8091 上游错误透传为显式业务错误码白名单并前置权限判定，避免内部大写错误码泄露或外层权限拒绝被内层参数错误覆盖",
+  "permissions": "不变：沿用 mcp_business 现有白名单、只读资源校验、token 鉴权与超时限制，不新增任何资源或权限。",
+  "data": "不变：不改动查询参数、SQL、上游请求体与返回数据结构，仅调整读取失败时抛出的 McpReadError 提示文本。",
+  "lifecycle": "_failure 先解析 JSON 字符串与外层 error 信封，再按原有 401/403 与权限关键词分支判定；其后仅当 code 匹配大写业务错误码正则、message 为 500 字内单行且不含 SQL/堆栈标记时返回带错误码的 McpReadError，否则保持原有通用报错。",
+  "exits": "仍以抛出 McpReadError 结束失败读取，调用方 business_tools 捕获与重试/去重逻辑完全不变。",
+  "compatibility": "401/403 与权限类报错文案优先级保持原样；通用报错文案保持原样；仅上游已明确给出干净业务错误码（如参数非法、粒度缺失）时提示更具体。",
+  "recovery": "回滚 api/mcp_business.py 本文件改动即可恢复原有通用报错行为，无数据库或前端迁移依赖。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/mcp_business.py"
+  ],
+  "consumers": [
+    "api/answer_evidence.py",
+    "api/business_tools.py",
+    "api/codex_runtime.py",
+    "api/reply_panels.py"
+  ],
+  "verification": {
+    "api": [
+      "tests/test_mcp_business.py::test_employee_resource_discovery_and_upstream_cursor",
+      "tests/test_mcp_business.py::test_upstream_response_codes_and_timeouts_keep_private_transport_details_out_of_errors",
+      "tests/test_mcp_business.py::test_mixed_http_responses_preserve_only_each_failed_posts_own_status",
+      "tests/test_mcp_business.py::test_sample_counts_resolve_customer_split_inclusive_dates_and_deduplicate_headers",
+      "tests/test_mcp_business.py::test_missing_unit_truncation_and_upstream_failure_do_not_return_ranking",
+      "tests/test_mcp_business.py::test_device_ranking_requires_explicit_permission",
+      "tests/test_mcp_business.py::test_non_machine_resource_warning_does_not_block_ranking",
+      "tests/test_mcp_business.py::test_device_ranking_preserves_units_ties_and_checks_upstream_aggregates",
+      "tests/test_mcp_business.py::test_employee_read_over_ceiling_is_clamped_not_rejected",
+      "tests/test_mcp_business.py::test_employee_read_follows_upstream_pages_in_one_request",
+      "tests/test_mcp_business.py::test_truncated_scene_without_paging_is_split_by_date",
+      "tests/test_mcp_business.py::test_visits_are_counted_by_program_over_every_record",
+      "tests/test_mcp_business.py::test_protective_limits_are_reported_instead_of_hidden",
+      "tests/test_mcp_business.py::test_partial_rows_trimmed_to_size_keep_a_usable_next_offset",
+      "tests/test_mcp_business.py::test_service_instructions_are_read_live_and_kept_apart_from_records",
+      "tests/test_mcp_business.py::test_our_own_guides_do_not_choose_views_scenes_or_metrics",
+      "tests/test_mcp_business.py::test_query_performance_is_whitelisted_and_returned_as_is",
+      "tests/test_mcp_business.py::test_dashboard_checks_performance_allowlist_before_connecting",
+      "tests/test_mcp_business.py::test_structured_business_errors_pass_through_actionable_code_and_message",
+      "tests/test_mcp_business.py::test_unstructured_or_internal_error_details_remain_generic",
+      "tests/test_mcp_business.py::test_internal_uppercase_error_codes_are_never_passed_through",
+      "tests/test_mcp_business.py::test_outer_permission_denial_wins_over_inner_business_error"
+    ],
+    "node": [],
+    "browser": []
+  }
+}
