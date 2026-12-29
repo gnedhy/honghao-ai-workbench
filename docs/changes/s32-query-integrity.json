@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "查询产品和业绩时减少重复尝试。结果不完整时重新取数，遇到权限限制时停止当前轮对该来源的查询。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/business_tools.py",
+    "api/codex_runtime.py",
+    "api/mcp_business.py",
+    "api/query_governance.py"
+  ],
+  "consumers": [
+    "src/chat/MessageBody.tsx"
+  ],
+  "permissions": "保留查询前后身份检查。明确拒绝后同轮停止该来源，后续轮次重新检查权限。",
+  "data": "只使用内存缓存，按用户、会话、查询与授权隔离。无数据库迁移。",
+  "lifecycle": "直接请求已知工具，校验参数和授权，再核对结果覆盖范围。专题按版本取用。",
+  "exits": "无新增 HTTP 入口，沿用现有业务查询工具。",
+  "compatibility": "兼容旧调用。覆盖状态缺失或不完整时重新查询。",
+  "recovery": "切回上一版代码目录即可恢复，无数据库迁移回滚。",
+  "verification": {
+    "api": [
+      "tests/test_stage23_q01_q05.py::test_cache_concurrent_eviction_and_isolation",
+      "tests/test_stage23_q01_q05.py::test_cache_owner_and_conversation_boundary",
+      "tests/test_stage23_q01_q05.py::test_q03_upstream_permission_denial_stops_tool_switching_in_run"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

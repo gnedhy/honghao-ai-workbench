@@ -1,6 +1,7 @@
 """Read the employee-facing CRM/MES resources and verify coverage before aggregation."""
 import asyncio
 import contextvars
+import difflib
 import hashlib
 import json
 import logging
@@ -123,8 +124,11 @@ def _derive_reads(native):
 READS = _derive_reads(NATIVE)
 TITLES = {'crm': 'CRM 客户资料', 'mes': 'MES 生产记录'}
 # 只说明怎么调用和我们自己加的功能。业务口径、该用哪个视图由 MCP 服务自己的说明负责，不写在这里
-GUIDE = ('crm 是 CRM 客户与销售资料，mes 是 MES 生产记录。本轮第一次查 crm 或 mes 之前，先用该来源的 tools 读一次（arguments 留空）：'
-         '返回的 service_instructions 是该服务自带的最新使用说明，data 是当前可用的资源和参数；选哪个资源、视图、场景和口径都以它们为准。'
+GUIDE = ('crm 是 CRM 客户与销售资料，mes 是 MES 生产记录。'
+         '已知目标指标或资源且参数明确时直接调用目标资源（如 ask_metric、query_performance、resolve_product），'
+         '首次直调会在返回结果外层自动附带 service_instructions（该服务最新使用说明），不必先读 tools 目录；'
+         '选哪个资源、视图、场景和口径以工具定义及 service_instructions 为准。'
+         '只有不确定可用资源、视图名、参数结构或口径，或直调返回资源/参数类错误时，再用该来源的 tools（arguments 留空）查询目录。'
          '说明里的工具名带来源前缀，如 crm_query_view 在这里填 scope=crm、resource=query_view；data 里没有列出的工具不可用。分页由程序自动取完。'
          '只有明确支持企微通讯录筛选的资源才按当前名单筛选人员：department 含子部门，job_title 可用顿号写几个，部门经理、负责人填“部门负责人”。')
 GUIDES = {
@@ -179,9 +183,17 @@ class McpQuery(BaseModel):
     def validate_read(self):
         if self.resource not in ('tools', *READS[self.scope]):
             raise McpReadError('此服务未授权所选只读资源。')
-        if len(json.dumps(self.arguments, ensure_ascii=False).encode()) > 4096 or (
-                self.resource == 'tools' and self.arguments):
-            raise McpReadError('查询参数无效。')
+        payload_bytes = len(json.dumps(self.arguments, ensure_ascii=False).encode())
+        if payload_bytes > 4096:
+            raise McpReadError(
+                f'查询参数无效：arguments 序列化后为 {payload_bytes} 字节，超过单次 4096 字节上限；'
+                '请精简筛选条件（减少字段或缩小时间/部门范围，或改用汇总类资源）后重试。',
+                code='INVALID_PARAMETER')
+        if self.resource == 'tools' and self.arguments:
+            raise McpReadError(
+                f'查询参数无效：resource=tools（工具目录）不接受筛选参数，当前多传了 {"、".join(sorted(map(str, self.arguments)))}；'
+                '请把 arguments 改为空对象 {} 后重新调用。',
+                code='INVALID_PARAMETER')
         if self.resource == ROSTER and (not self.arguments or self.arguments.keys() - set(WHO) or not all(map(_string, self.arguments.values()))):
             raise McpReadError('请填写 name、department、job_title 中的一项或几项。')
         if self.resource in DERIVED:
@@ -506,6 +518,105 @@ def _emit_layer2_trace(tool_name, args, tmeta, duration_ms, exc, decoded):
         pass
 
 
+# 常见误写参数名到规范参数名的映射；仅在目标参数确实存在于该工具定义时才给出建议
+_PARAM_ALIAS_HINTS = {
+    'start_date': ('date_from', 'period_from'), 'date_start': ('date_from', 'period_from'),
+    'begin_date': ('date_from', 'period_from'), 'from_date': ('date_from', 'period_from'),
+    'period_start': ('period_from', 'date_from'),
+    'end_date': ('date_to', 'period_to'), 'date_end': ('date_to', 'period_to'),
+    'finish_date': ('date_to', 'period_to'), 'to_date': ('date_to', 'period_to'),
+    'period_end': ('period_to', 'date_to'),
+    'view': ('view_name',), 'view_id': ('view_name',),
+    'metric': ('metric_id',), 'metric_name': ('metric_id',), 'metricid': ('metric_id',),
+    'product': ('product_id', 'product_kw'), 'productid': ('product_id',), 'item_id': ('item_id', 'product_id'),
+    'docname': ('doc_name',), 'doc_name_filter': ('doc_name',), '品名': ('doc_name',),
+    'dept': ('department',), 'department_name': ('department',), 'depart_name': ('department',),
+    'group': ('group_by',), 'groupby': ('group_by',),
+}
+_JSON_TYPE_LABELS = {
+    'string': '字符串 string', 'integer': '整数 integer', 'number': '数字 number',
+    'object': 'JSON 对象（dict）', 'array': '数组 list', 'boolean': '布尔值 true/false',
+}
+
+
+def _json_type_cn(value):
+    if value is None:
+        return 'null'
+    if isinstance(value, bool):
+        return '布尔值（应改为字符串或整数，不要把 true/false 当数字）'
+    if isinstance(value, dict):
+        return 'object（JSON 对象）'
+    if isinstance(value, list):
+        return 'array（数组）'
+    if isinstance(value, str):
+        return 'string（字符串）'
+    if isinstance(value, int):
+        return 'integer（整数）'
+    if isinstance(value, float):
+        return 'number（小数）'
+    return type(value).__name__
+
+
+def _unknown_param_hints(unknown, fields):
+    parts = []
+    for key in sorted(map(str, unknown)):
+        targets = _PARAM_ALIAS_HINTS.get(key.lower(), ())
+        sugg = []
+        for target in targets:
+            if target in fields and target not in sugg:
+                sugg.append(target)
+        for cand in difflib.get_close_matches(key, list(fields), n=2, cutoff=0.6):
+            if cand not in sugg:
+                sugg.append(cand)
+        if sugg:
+            parts.append(f'{key}（是否应改为 {sugg[0]}' + (f' 或 {sugg[1]}' if len(sugg) > 1 else '') + '）')
+        else:
+            parts.append(key)
+    return f"没有这些参数：{'、'.join(parts)}。可用参数：{'、'.join(fields)}。"
+
+
+def _schema_error_details(errors, fields):
+    """把 JSON Schema 校验错误转成不含实例原文/SQL 痕迹的「字段+原因+修正方式」列表。"""
+    items = []
+    for err in errors[:3]:
+        path = '.'.join(str(p) for p in err.absolute_path)
+        validator = err.validator
+        val = err.validator_value
+        if validator == 'required':
+            m = re.search(r"'([^']+)' is a required property", str(err.message))
+            miss = m.group(1) if m else path
+            label = f'{path}.{miss}' if path and miss else (miss or '必填参数')
+            items.append(f'缺少必填字段 {label}：请在 arguments 中补充 {miss}')
+            continue
+        label = path or 'arguments'
+        if validator == 'type':
+            expected_list = val if isinstance(val, list) else [val]
+            expected_txt = ' 或 '.join(_JSON_TYPE_LABELS.get(str(t), str(t)) for t in expected_list)
+            reason = f'字段 {label} 类型不符：当前传入 {_json_type_cn(err.instance)}，期望 {expected_txt}'
+            inst = err.instance
+            if isinstance(inst, dict) and any(t in expected_list for t in ('string',)):
+                reason += f'；若 {label} 是 filters 等筛选对象，请先用 JSON 序列化成字符串再传入'
+            elif isinstance(inst, str) and any(t in expected_list for t in ('integer', 'number')):
+                reason += f'；请把字符串形式的数字改为 JSON 数字（去掉引号）'
+            items.append(reason)
+        elif validator == 'enum':
+            allowed = '、'.join(json.dumps(v, ensure_ascii=False) for v in list(val)[:10])
+            items.append(f'字段 {label} 取值不合法：当前为 {_json_type_cn(err.instance)}，允许值仅限 [{allowed}]，请从中选择')
+        elif validator in ('minimum', 'maximum'):
+            op = '最小值' if validator == 'minimum' else '最大值'
+            items.append(f'字段 {label} 超出范围：当前数值不满足 {op} {val} 的约束，请把数值调整到 {op} {val} 范围内')
+        elif validator == 'additionalProperties':
+            m = re.search(r"'([^']+)'", str(err.message))
+            extra = m.group(1) if m else ''
+            items.append(f'字段 {label} 包含未定义的子参数 {extra}：请删除该子参数，按对象字段定义重新传入')
+        else:
+            brief = re.sub(r'\s+', ' ', str(err.message))[:80]
+            if any(mark in brief.lower() for mark in _UNSAFE_ERR_MARKERS):
+                brief = '不满足 schema 约束'
+            items.append(f'字段 {label} 校验未通过（{validator}：{brief}），请对照该工具参数定义修正')
+    return items
+
+
 class Reader:
     def __init__(self, session, tools):
         self.session = session
@@ -519,15 +630,17 @@ class Reader:
         fields = tool.input_schema.get('properties', {})
         args = args.copy()
         if args.keys() - fields.keys():
-            raise McpReadError(f"没有这些参数：{'、'.join(sorted(args.keys() - fields.keys()))}。可用参数：{'、'.join(fields)}。")
+            raise McpReadError(_unknown_param_hints(args.keys() - fields.keys(), fields), code='INVALID_PARAMETER')
         if 'limit' in fields:
             limit = args.setdefault('limit', READ_LIMIT)
             if type(limit) is not int or limit < 1:
-                raise McpReadError(f'limit 应为 1–{READ_LIMIT} 的整数；更多记录用 offset / next_offset 分页续取。')
+                raise McpReadError(f'limit 应为 1–{READ_LIMIT} 的整数；更多记录用 offset / next_offset 分页续取。', code='INVALID_PARAMETER')
             # 要多了就按上限取，并在覆盖信息里提示续取，而不是直接失败
             args['limit'] = min(limit, READ_LIMIT)
-        if not Draft202012Validator(tool.input_schema).is_valid(args):
-            raise McpReadError('查询参数与上游只读工具的定义不符。')
+        schema_errors = list(Draft202012Validator(tool.input_schema).iter_errors(args))
+        if schema_errors:
+            details = '；'.join(_schema_error_details(schema_errors, fields))
+            raise McpReadError(f'查询参数与上游工具定义不符（共 {len(schema_errors)} 处）：{details}。请按上述字段修正后重试。', code='INVALID_PARAMETER')
         if self.calls >= 512:
             raise Incomplete('已达本轮只读查询上限，未覆盖全部记录。')
         self.calls += 1
