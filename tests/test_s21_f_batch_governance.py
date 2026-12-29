@@ -36,6 +36,22 @@ def test_f01_retraction_switch_and_denial_of_reported_consent(text, target, expe
     assert len(all_g) <= 1
 
 
+def test_f01_targetless_denial_inheritance_and_question_carveout():
+    # Self-audit follow-up: denial clauses omitting the metric name must bind to focused target
+    for text in ('同意改用毛额，但未授权使用', '同意改用毛额，我没有同意', '同意改用毛额，不同意继续'):
+        st = qg.metric_substitution_consent(text, origin_metric='order_amount', target_key='gross')
+        assert not st['granted'] and st['status'] == 'denied', text
+    # Question clauses without denial never revoke a prior explicit grant
+    assert qg.metric_substitution_consent('同意改用毛额，这样可以吗', target_key='gross')['granted']
+    st_q = qg.metric_substitution_consent('同意改用毛额，为什么不用净额', target_key='gross')
+    assert st_q['granted']
+    st_n = qg.metric_substitution_consent('同意改用毛额，为什么不用净额', target_key='sales_net')
+    assert not st_n['granted'] and st_n['status'] == 'question'
+    # Denial naming another metric denies only that metric
+    assert qg.metric_substitution_consent('同意改用毛额，不可以用净额', target_key='gross')['granted']
+    assert not qg.metric_substitution_consent('同意改用毛额，不可以用净额', target_key='sales_net')['granted']
+
+
 def test_f01_bare_consent_requires_real_proposal_not_numeric_statement():
     # Assistant stated a factual number only -> '同意' must NOT grant metric substitution
     st_stmt = qg.metric_substitution_consent('同意', target_key='gross', assistant_proposal='昨天出库毛额为500元。')

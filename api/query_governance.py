@@ -1436,12 +1436,15 @@ def parse_metric_substitution_intent(current_text: str, origin_metric: str = 'or
                 if affected:
                     proposal_reason = '当前轮已明确撤回替代指标授权'
                 continue
-            # 3. Bare denial without metric name ('不同意了') -> applies to focused target
-            if _BARE_DENIAL_RE.match(core_cl) and active_target:
+            # 3. Denial without metric name ('不同意了', '未授权使用', '我没有同意') -> applies to focused target.
+            # Question clauses ('为什么不能用毛额吗' / '这样可以吗') never trigger denial inheritance.
+            named = [k for k, sp in SUB_METRIC_SPECS.items() if sp['target_re'].search(core_cl)]
+            is_bare_deny = bool(_BARE_DENIAL_RE.match(core_cl))
+            is_implicit_deny = bool(not named and _DENIAL_RE.search(core_cl) and not _QUESTION_RE.search(core_cl))
+            if (is_bare_deny or is_implicit_deny) and active_target:
                 _set_rec(active_target, 'denied', seq, cl, f'当前轮否定对目标指标 {active_target} 的替代授权', 'reject')
                 proposal_reason = f'当前轮对目标指标 {active_target} 为否定，未授权'
                 continue
-            named = [k for k, sp in SUB_METRIC_SPECS.items() if sp['target_re'].search(core_cl)]
             if named:
                 # If clause has explicit denial/question, apply to named targets; affirm verbs apply to named target(s)
                 for k in named:

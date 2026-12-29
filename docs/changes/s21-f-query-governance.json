@@ -21,6 +21,7 @@
   "verification": {
     "api": [
       "tests/test_s21_f_batch_governance.py::test_f01_bare_consent_requires_real_proposal_not_numeric_statement",
+      "tests/test_s21_f_batch_governance.py::test_f01_targetless_denial_inheritance_and_question_carveout",
       "tests/test_s21_f_batch_governance.py::test_f02_wiki_only_vs_real_business_query_and_visual_table_consistency",
       "tests/test_s21_f_batch_governance.py::test_f03_chinese_numerals_visual_and_table",
       "tests/test_query_governance.py::test_w31_zero_query_future_no_data_assertion_removed"
