@@ -73,7 +73,7 @@ export function ConversationScreen({onNewChat,onOpenConversation,inspector,saved
   const inspectorTab=projectId?inspector?.tab??'会话状态':'会话状态';
   const sourceCache=useAnswerSourceCache(ownerId,conversationId,grantKey,inspector?.scopes,workspace.handleLost);
   const {messagesState,projectAssociation}=workspace;
-  useEffect(()=>{if(messagesState!=='ready')return;const timer=setTimeout(()=>{preloadReply();preloadParts();},3000);return ()=>clearTimeout(timer);},[messagesState]);
+  useEffect(()=>{if(messagesState!=='ready')return;let cancelPreload:(()=>void)|undefined;const timer=setTimeout(()=>{cancelPreload=preloadReply();preloadParts();},3000);return ()=>{clearTimeout(timer);cancelPreload?.();};},[messagesState]);
   const panel=useRef<HTMLElement>(null);
   const [dropping,setDropping]=useState(false);const dragDepth=useRef(0);const presetText=useRef('');
   const presentation=workbenchChat?.presentation;

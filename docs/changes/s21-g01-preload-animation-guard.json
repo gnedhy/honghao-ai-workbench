@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "修复会话空闲预加载在弹窗过渡动画期间同步求值 1.8MB 图表模块导致主线程阻塞约 300ms、过渡帧采样偶发不足的根因（G01）：图表预加载改为等待浏览器空闲且无进行中有限动画、无打开弹窗或浮层后分两段执行，组件卸载时取消未完成预加载。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "src/chat/preloadIdle.ts",
+    "src/chat/LazyMessageBody.ts",
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx",
+    "src/chat/MessageBody.tsx"
+  ],
+  "permissions": "不改变任何模块或文件访问权限判断。",
+  "data": "不涉及数据读写变更。",
+  "lifecycle": "会话消息就绪 3 秒后开始尝试预加载；若弹窗、浮层或有限时长过渡动画活跃则延后至界面空闲且浏览器 idle 时执行，组件卸载或消息状态变化时取消未执行步骤。",
+  "exits": "入口与交互路径不变。",
+  "compatibility": "不支持 requestIdleCallback 的环境自动回退为短延迟定时器；无限循环动画不阻塞预加载，避免加载指示器导致预加载永不执行；真实图表渲染仍按需即时加载。",
+  "recovery": "切回上一版前端构建即可恢复。",
+  "verification": {
+    "api": [
+      "tests/test_workspace_files_ui.py::test_browser_workspace_files_actual_consumers"
+    ],
+    "node": [
+      {
+        "file": "tests_ui/retry.test.ts",
+        "id": "reply preload defers for open dialog, open popover or running finite transition but not infinite spinner"
+      },
+      {
+        "file": "tests_ui/retry.test.ts",
+        "id": "idle preload scheduler defers while blocked and cancels cleanly before running"
+      }
+    ],
+    "browser": []
+  }
+}
