@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "修复阶段菜单关闭时顶层 popover 未同步收起导致双 Escape 漏关抽屉的问题（G01）：closeMenu 立即同步调用 hidePopover 收起面板，不再仅依赖异步 onToggle。",
+  "modules": [
+    "workmanagement"
+  ],
+  "files": [
+    "src/components/WorkbenchMenus.tsx"
+  ],
+  "consumers": [
+    "src/workbenches/WorkManagementWorkbench.tsx"
+  ],
+  "permissions": "不改变任何按钮或菜单的可见权限判断。",
+  "data": "不涉及数据读写变更。",
+  "lifecycle": "用户关闭阶段下拉菜单时同步关闭其 popover 浮层，随后可正常用 Escape 或关闭按钮关闭抽屉。",
+  "exits": "入口与交互路径不变。",
+  "compatibility": "面板未展开为顶层 popover 时自动跳过 hidePopover，兼容非弹出层渲染模式。",
+  "recovery": "切回上一版前端构建即可恢复。",
+  "verification": {
+    "api": [
+      "tests/test_work_management_ui.py::test_browser_work_management"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

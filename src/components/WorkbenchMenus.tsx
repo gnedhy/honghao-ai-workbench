@@ -8,6 +8,10 @@ import { useBackStep } from "./backStep";
 function closeMenu(element: HTMLDetailsElement | null, focus = false) {
   if (!element) return;
   element.open = false;
+  // 同步收起顶层 popover，不等异步 onToggle；否则紧跟的第二次 Escape 会被尚未退栈的 popover 吞掉
+  for (const panel of element.querySelectorAll<HTMLElement>(":scope > [popover]")) {
+    if (panel.matches(":popover-open")) panel.hidePopover();
+  }
   if (focus) element.querySelector("summary")?.focus({preventScroll:true});
 }
 
