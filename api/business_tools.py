@@ -309,11 +309,16 @@ def execute(controller,run,config,name,arguments,deadline):
         revision = None if external else _read_revision(db)
         directory = wecom_directory.load(db) if external else None
         if external and query.resource in ('ask_metric','query_performance'):
+            cur_row=db.execute(
+                "SELECT m.content FROM task_runs t JOIN conversation_messages m ON m.id=t.input_message_id WHERE t.id=%s",
+                (run.get('id'),)).fetchone()
             user_texts=[r[0] for r in db.execute(
                 "SELECT content FROM conversation_messages WHERE conversation_id=%s AND role='user' ORDER BY created_at",
                 (run.get('conversation_id'),)).fetchall() if r and r[0]]
-            w35_ok,cleaned_args,w35_note=query_governance.verify_user_base(query.arguments,user_texts)
-            if not w35_ok and 'compare 参数不支持 custom' in w35_note:
+            cur_user_text=(str(cur_row[0]).strip() if cur_row and cur_row[0] else '') or (user_texts[-1].strip() if user_texts else '')
+            w35_ok,cleaned_args,w35_note=query_governance.verify_user_base(
+                query.arguments,user_texts,current_text=cur_user_text or None)
+            if not w35_ok:
                 return invalid(w35_note)
             if cleaned_args != query.arguments:
                 query=query.model_copy(update={'arguments':cleaned_args})

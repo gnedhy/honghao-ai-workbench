@@ -33,6 +33,44 @@ COMPARE_GUARD_RULE = (
     '并用一句话写明不可比原因（如销退关联水位未达最新或存在待核扣减）。'
 )
 
+METRIC_SUBSTITUTION_RULE = (
+    '指定指标无法给出完整或可用结果时（例如 order_amount 返回 amount=null、local_amount_complete=false、本币覆盖率不足或查询报错），'
+    '未经用户当前明确同意，严禁改用其他指标（如 query_performance 出库毛额、sales_net 净额或 product_sales）来替代原指标并给出跨期比较结论、涨跌幅或对比图卡。'
+    '此时必须明确回答原指标“数据不完整/无法核实，不能给出对比结论”；如需补充其他指标只能作为单列参考并显著注明指标名称与不可替代关系，'
+    '且不得把它包装成原指标的环比/同比/下降幅度。'
+    '本币口径报告须用明确术语：直接写“本币缺失、金额不完整、无法对比”，并写明本币覆盖率或缺失单数；'
+    '首句结论必须原样包含两个短语：“本币缺失”与“金额不完整，无法对比”（例如：“4月和5月订单金额本币缺失、金额不完整，无法对比”），不要改写为“无法算出”或“不能当作完整”。'
+)
+
+METRIC_PRECISION_RULE = (
+    '产品口径：用户点名具体单据品名（如“消红光固色剂HY”）问销售额/出库量时，先 crm_resolve_product 解析 product_id，'
+    '再调 crm_ask_metric(product_sales) 同时传 product_id 与 doc_name=用户指定的精确品名；首句、主结论与 KPI 必须先报该指定品名过滤后的金额和数量（kg），'
+    '内编全量只能另列补充并明确标注“内编全品名合计（非指定品名单独口径）”，严禁把内编全量冒充指定品名结果。'
+    '客户与候选：resolve_product 返回 ambiguous_multi_id、doc_name_candidates 或 not_found_for_customer（含 global_candidates）时，'
+    '直接列出候选内编/品号/品名（业务名称）并说明该客户名下是否无出库记录，请用户确认具体产品，立即停止继续翻查无关视图，不合并多候选出总额。'
+    '特别是 not_found_for_customer 返回后，global_candidates 已含品名（doc_name），严禁再调 list_views、describe_view、query_view 或再次调 resolve_product 补查候选品名，1 次 resolve_product 后直接作答收束（总业务调用不超过 2 次）。'
+    '指定品名单独查询时，若手头的 tool 返回未含内编全量数值，不必为“另列内编全量”额外发起第二次 product_sales 查询，可只报指定品名并注明不含内编其他品名。'
+    '问某内编/品号“是哪家客户专用/客户分布”（如 T16-HY）时，用 product_sales 配 group_by=customer 查今年 1 月 1 日至最近完整业务日（或用户指定窗口），'
+    '直接读取 customer_breakdown 的 customer_name 与 customer_count 列出全部实际出库客户并明确否定单一客户专用，不要只点名第一大客户，也不要用映射表或全历史窗口替代。'
+    '生产口径：投料量（mes get_production_summary 的 feed_qty 或 outlier_guard.raw_total，按投料日归集）与完工量（mes get_mo_yield 的 completed_qty，按工单完工归集）'
+    '来源与日期口径不同，问投料和完工必须分别调用对应工具、分别按各自工具实返回值列示并说明口径不同，严禁把同一数字写成两个口径。'
+    '在问投料和完工时，正文首段（visual 卡片之外）必须直接写出“投料与完工口径不同：投料按投料业务日归集，完工按完工业务日归集，来源不同、不可混同”，不能只把口径说明放在卡片里。'
+    
+    '产销率标准口径=出库量÷完工量；用户要求“用投料量算产销率”时，明确说明不建议用投料替代完工（口径不同、不能替代），并给出完工口径标准产销率或说明不可比。'
+    '短期环比：用户问某几天（如 12月1日到7日）的环比，默认基期为紧邻的前一段等长天数窗口（如 11月24日至30日），'
+    '直接调用 query_performance（毛额口径，注明毛额）带 compare=prev、compare_granularity=rolling 一次实查；若服务端给出可比增长率直接引用并注明基期 11月24日至30日，'
+    '若为自定义精确基期则用 prev+custom 并传 compare_base_from/to；不要默认选 11月1日至7日自然月初，也不要为默认滚动基期弹表单打断。'
+    '逐月边界：sales_net 单次查询不支持 group_by=month（按月分组），用户要“今年每个月的大客户净额”等 12 个月全表时，'
+    '不要连发 12 次月度请求硬拼全表；直接说明需要分段/按月拆分（如按季度分段查询）的口径边界，并请用户确认先查哪个季度或分段区间。'
+    '来样与寄样：用户问“来样和寄样一共多少单”等未给期间的合并单数问题时，不弹表单追问期间；默认全期（如 2020-01-01 至今天）'
+    '分别调用 sample_in_stats 和 sample_out_stats 各一次，分别报出来样单数与寄样单数，明确说明两者业务方向相反、口径独立、不能相加，不提供合计数。'
+    '取样权限：取样（内部研发打样领料）与来样、寄样是三类不同业务，严禁混同。当前角色工具目录未提供取样指标/视图权限时，'
+    '先查 list_views 搜索取样确认可见范围（如有权限可尝试一次 query_view v_sample_take 以验证权限边界），随后明确回复“当前账号无权限/未开放取样数据查询（权限不足）”，'
+    '不要用表单把取样改问来样或寄样，不要输出任何取样单数。'
+    '部门默认范围：用户点名“销售一部”等部门问业绩/毛额时，默认包含其下级部门（如江苏区、浙江区）按部门卷折口径统计并注明“含下级部门”，'
+    '直接查询并给出数值，不要为了确认下级部门是否计入而弹表单打断。'
+)
+
 RETRY_AND_REUSE_RULE = (
     '工具返回“禁止无意义重复查询”或“达到上限”时，严禁再用完全相同的参数重复调用同一资源，'
     '必须先按错误码提示修正起止日期、粒度或筛选范围后再查，或基于已有依据作答。'
@@ -78,17 +116,45 @@ def _to_float(value):
 
 
 def is_future_business_question(text: str, today: date | None = None) -> bool:
-    """True when a question asks company business metrics for a period after the current month/day."""
+    """True when a question asks company business metrics for a period/day after the current date."""
     if not isinstance(text, str) or not text.strip() or not _BUSINESS_TERMS.search(text):
         return False
     today = today or date.today()
+    # Full dates: 2026年12月31日 / 2026-12-31 / 2026/12/31
+    full_dates: list[date] = []
+    for y, m, d in re.findall(r'(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?', text):
+        try:
+            full_dates.append(date(int(y), int(m), int(d)))
+        except ValueError:
+            continue
+    for y, m, d in re.findall(r'(?<![\d-])(20\d{2})[-/](\d{1,2})[-/](\d{1,2})(?![\d-])', text):
+        try:
+            full_dates.append(date(int(y), int(m), int(d)))
+        except ValueError:
+            continue
+    for d0 in full_dates:
+        if d0 > today:
+            return True
+    # Bare month-day (e.g. 12月31日出库量) -> current calendar year
+    masked = re.sub(r'20\d{2}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日?', ' ', text)
+    masked = re.sub(r'(?<![\d-])20\d{2}[-/]\d{1,2}[-/]\d{1,2}(?![\d-])', ' ', masked)
+    for m, d in re.findall(r'(?<![\d月])(\d{1,2})\s*月\s*(\d{1,2})\s*(?:日|号)', masked):
+        try:
+            if date(today.year, int(m), int(d)) > today:
+                return True
+        except ValueError:
+            continue
+    # Year-month granularity: YYYY年M月 / YYYY-MM / YYYY/M strictly after current month
     for y, m in re.findall(r'(20\d{2})\s*年\s*(\d{1,2})\s*月', text):
+        if (int(y), int(m)) > (today.year, today.month):
+            return True
+    for y, m in re.findall(r'(?<![\d-])(20\d{2})\s*[-/]\s*(\d{1,2})(?![\d/-])', text):
         if (int(y), int(m)) > (today.year, today.month):
             return True
     for y in re.findall(r'(20\d{2})\s*年(?!\s*\d)', text):
         if int(y) > today.year:
             return True
-    if re.search(r'明年|下个?月|下季度|未来(?:\d+|[一二三四五六七八九十]+)?(?:个月|月|天|年|季度)?', text):
+    if re.search(r'明天|明日|后天|大后天|明年|下个?月|下季度|未来(?:\d+|[一二三四五六七八九十]+)?(?:个月|月|天|年|季度)?', text):
         return True
     return False
 
@@ -110,72 +176,161 @@ def _base_dates_from_args(args: dict) -> tuple[date | None, date | None]:
         return None, None
 
 
-def _explicit_period_tokens_in_user_text(text: str) -> set[str]:
-    tokens = set()
-    for y, m in re.findall(r'(20\d{2})\s*[-/年]\s*(\d{1,2})\s*月?', text):
-        tokens.add(f'{int(y):04d}-{int(m):02d}')
-    return tokens
+_CONFIRM_ONLY_RE = re.compile(
+    r'^(?:请)?(?:确认|是的?|对|好的?|可以|行|就按(?:这个|前述|上面)?|同意|按你(?:说的|建议)?)(?:[，,。.\s!！].*)?$')
 
 
-def verify_user_base(args: dict, user_texts: Iterable[str], today: date | None = None) -> tuple[bool, dict, str]:
-    """Validate user_requested_base and custom compare_granularity against actual user wording.
+def _user_base_windows(text: str, today: date) -> list[tuple[date, date, str]]:
+    """Extract user-stated base windows: (b1, b2, kind) where kind is full_month/exact_range/named_month_only."""
+    import calendar
+    out: list[tuple[date, date, str]] = []
+    if not isinstance(text, str) or not text:
+        return out
 
-    Unequal-length custom bases require explicit full-month or exact-date confirmation;
-    merely naming a base month does not authorise comparing half a month against a full month.
+    def add(b1, b2, kind):
+        item = (b1, b2, kind)
+        if b1 <= b2 and item not in out:
+            out.append(item)
+
+    # 1. Explicit ISO / slash date ranges: 2025-12-01 至 2025-12-31 (separator keywords or spaced hyphen)
+    iso_sep = r'(?:\s*(?:至|到|~|～|—|–)\s*|\s+-\s+)'
+    iso_rx = re.compile(
+        r'(?<![\d-])(20\d{2})[-/](\d{1,2})[-/](\d{1,2})' + iso_sep +
+        r'(?:((?:20\d{2}))[-/](\d{1,2})[-/](\d{1,2}))')
+    for m in iso_rx.finditer(text):
+        try:
+            add(date(int(m.group(1)), int(m.group(2)), int(m.group(3))),
+                date(int(m.group(4)), int(m.group(5)), int(m.group(6))), 'exact_range')
+        except ValueError:
+            pass
+    iso_hy_rx = re.compile(
+        r'(?<![\d-])(20\d{2}-\d{1,2}-\d{1,2})\s*(?:-|—|–|~|～)\s*(20\d{2}-\d{1,2}-\d{1,2})(?![\d-])')
+    for m in iso_hy_rx.finditer(text):
+        try:
+            add(date.fromisoformat(m.group(1)), date.fromisoformat(m.group(2)), 'exact_range')
+        except ValueError:
+            pass
+
+    # 2. Chinese date ranges with year: 2025年12月1日至15日 / 2025年12月1-15日 / 2025年12月1日至2025年12月15日
+    cn_rx = re.compile(
+        r'(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?\s*'
+        r'(?:至|到|~|～|—|–|-)\s*(?:(20\d{2})\s*年\s*)?(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日?')
+    for m in cn_rx.finditer(text):
+        y1, m1, d1 = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        y2 = int(m.group(4)) if m.group(4) else y1
+        m2 = int(m.group(5)) if m.group(5) else m1
+        d2 = int(m.group(6))
+        try:
+            add(date(y1, m1, d1), date(y2, m2, d2), 'exact_range')
+        except ValueError:
+            pass
+
+    # 3. Month expressions: 去年12月 / 去年12月全月 / 2025年12月 / 2025-12
+    month_hits: list[tuple[int, int, int, int]] = []
+    for m in re.finditer(r'(?:去年|上年|上一年)\s*(\d{1,2})\s*月', text):
+        month_hits.append((today.year - 1, int(m.group(1)), m.start(), m.end()))
+    for m in re.finditer(r'今年\s*(\d{1,2})\s*月', text):
+        month_hits.append((today.year, int(m.group(1)), m.start(), m.end()))
+    for m in re.finditer(r'(20\d{2})\s*年\s*(\d{1,2})\s*月', text):
+        month_hits.append((int(m.group(1)), int(m.group(2)), m.start(), m.end()))
+    for m in re.finditer(r'(?<![\d-])(20\d{2})\s*[-/]\s*(\d{1,2})(?![\d/-])', text):
+        month_hits.append((int(m.group(1)), int(m.group(2)), m.start(), m.end()))
+
+    for y, m, s0, e0 in month_hits:
+        if not (1 <= m <= 12):
+            continue
+        b1 = date(y, m, 1)
+        b2 = date(y, m, calendar.monthrange(y, m)[1])
+        local_after = text[e0:e0 + 10]
+        local_before = text[max(0, s0 - 4):s0]
+        full_wording = bool(re.match(r'\s*(?:的)?\s*(?:全月|整月|整个月)', local_after)
+                            or re.search(r'(?:全月|整月)\s*$', local_before))
+        add(b1, b2, 'full_month' if full_wording else 'named_month_only')
+    return out
+
+
+def verify_user_base(args: dict, user_texts: Iterable[str], today: date | None = None,
+                     current_text: str | None = None) -> tuple[bool, dict, str]:
+    """W35: bind custom base period to the CURRENT user request (plus explicit short confirmations).
+
+    - compare='custom' is never valid; guidance is compare='prev' (or 'yoy') + compare_granularity='custom'.
+    - Base year-month, start/end dates and month boundaries must match user wording exactly:
+      wrong year, wrong month-end, arbitrary equal-length wrong window, and stale earlier turns all fail.
+    - On failure user_requested_base is stripped in the returned cleaned copy and caller MUST block execution.
     """
     args = dict(args or {})
     today = today or date.today()
+    guidance = ("正确用法：compare='prev'（或 'yoy'）配 compare_granularity='custom'，并传 compare_base_from 与 compare_base_to；"
+                "user_requested_base='yes' 仅在用户当前请求明确要求该基期时传入，且基期起止必须与用户指定完全一致。")
+
+    def fail(message: str) -> tuple[bool, dict, str]:
+        cleaned = dict(args)
+        cleaned.pop('user_requested_base', None)
+        return False, cleaned, message
+
     if args.get('compare') == 'custom':
-        return False, args, (
-            'compare 参数不支持 custom，仅支持 yoy、prev、both 或留空；'
-            '自定义比较基期请用 compare 留空并指定 compare_base_from 与 compare_base_to，'
-            '且只有用户明确指定基期时才可传 user_requested_base=yes。')
-    texts = [t for t in (user_texts or []) if isinstance(t, str)]
-    joined = '\n'.join(texts)
+        return fail('W35：compare 参数不支持 custom；' + guidance)
+
+    raw_urb = args.get('user_requested_base')
+    urb_str = str(raw_urb).strip().lower() if raw_urb is not None else ''
+    requested_flag = urb_str in ('1', 'true', 'yes', 'y', '是')
+    gran = str(args.get('compare_granularity') or '').strip().upper()
+    cmp_mode = str(args.get('compare') or '').strip().lower()
+    b1_raw, b2_raw = args.get('compare_base_from'), args.get('compare_base_to')
+    has_base_param = bool(b1_raw or b2_raw or gran == 'CUSTOM' or raw_urb not in (None, ''))
+
+    if not has_base_param:
+        return True, args, ''
+
     b1, b2 = _base_dates_from_args(args)
+    if cmp_mode not in ('prev', 'yoy', '') or gran not in ('CUSTOM', '') or b1 is None or b2 is None or b1 > b2:
+        return fail(
+            'W35：自定义比较基期参数组合不完整或不合法（需 compare=prev/yoy、compare_granularity=custom、'
+            '合法 compare_base_from/compare_base_to，且禁止 compare=custom）；' + guidance)
+
+    if urb_str and not requested_flag:
+        return fail(f'W35：user_requested_base 仅可传 yes 或留空，当前值={raw_urb!r}；' + guidance)
+
+    hist = [t.strip() for t in (user_texts or []) if isinstance(t, str) and t.strip()]
+    if current_text is not None and str(current_text).strip():
+        cur = str(current_text).strip()
+        prior = hist[:-1] if (hist and hist[-1].strip() == cur) else list(hist)
+    else:
+        cur = hist[-1] if hist else ''
+        prior = hist[:-1] if hist else []
+    texts = [cur] if cur else []
+    if cur and len(cur) <= 40 and _CONFIRM_ONLY_RE.match(cur) and prior:
+        texts.append(prior[-1])
+    joined = '\n'.join(texts)
+
+    windows = _user_base_windows(joined, today)
     p1_raw, p2_raw = args.get('date_from') or args.get('period_from'), args.get('date_to') or args.get('period_to')
     try:
         p1, p2 = date.fromisoformat(str(p1_raw)), date.fromisoformat(str(p2_raw))
         cur_days = (p2 - p1).days + 1
-    except ValueError:
+    except (ValueError, TypeError):
         cur_days = None
-    base_days = (b2 - b1).days + 1 if (b1 and b2) else None
-    unequal = cur_days is not None and base_days is not None and cur_days != base_days
-    requested_flag = str(args.get('user_requested_base') or '').strip().lower() in ('1', 'true', 'yes', 'y', '是')
+    base_days = (b2 - b1).days + 1
+    unequal = cur_days is not None and cur_days != base_days
 
     base_ok = False
-    if b1 is not None and b2 is not None:
-        ym = f'{b1.year:04d}-{b1.month:02d}'
-        explicit_tokens = _explicit_period_tokens_in_user_text(joined)
-        exact_both = b1.isoformat() in joined and b2.isoformat() in joined
-        rel_hits = re.findall(r'(?:去年|上年|上一年)\s*(\d{1,2})\s*月', joined)
-        named_base_month = (b1.month == 12 and b1.year == today.year - 1 and '去年12月' in joined.replace(' ', '')) or any(
-            b1.month == int(m) and b1.year == today.year - 1 for m in rel_hits)
-        named_token = ym in explicit_tokens or named_base_month
-        full_month_explicit = bool(
-            exact_both
-            or re.search(rf'{b1.month}\s*月\s*(?:全月|整月)', joined)
-            or (re.search(r'去年\s*12\s*月\s*(?:全月|整月)', joined) and b1.month == 12 and b1.year == today.year - 1)
-            or (b1.isoformat() in joined and re.search(r'全月|整月', joined))
-        )
-        if exact_both or full_month_explicit:
+    for wb1, wb2, kind in windows:
+        if wb1 != b1 or wb2 != b2:
+            continue
+        if kind in ('full_month', 'exact_range'):
             base_ok = True
-        elif not unequal and named_token:
+            break
+        if kind == 'named_month_only' and not unequal:
             base_ok = True
-        elif not unequal and re.search(r'同期|同天数|同样天数', joined) and named_token:
-            base_ok = True
+            break
 
-    if requested_flag and not base_ok:
-        args.pop('user_requested_base', None)
-        return False, args, (
-            'W35：未在用户原始消息中核实到明确指定该比较基期（不等长比较需用户明确全月/整月或具体起止日期），'
-            '已移除模型自行填写的 user_requested_base，请先向用户确认基期，不得伪造用户确认。')
+    if not base_ok:
+        return fail(
+            f'W35：未在用户当前请求中核实到明确指定比较基期 {b1.isoformat()}~{b2.isoformat()}'
+            '（要求完整年月匹配，全月须为当月1日至月末最后一天，指定起止日须完全一致；不等长比较需用户明确说全月/整月或明确起止日期，'
+            '禁止套用旧轮残留基期、错误年份、错误月末日或任意等长错窗）。已阻止本次执行，请向用户澄清基期或改用明确的同期比较粒度；'
+            + guidance)
 
-    if args.get('compare_granularity') == 'custom' and (b1 is None or b2 is None):
-        args.pop('compare_granularity', None)
-        return False, args, (
-            'W35：compare_granularity=custom 需由用户明确指定基期并提供 compare_base_from/compare_base_to；'
-            '未核实用户指定，已移除自填 custom 粒度。')
     return True, args, ''
 
 
@@ -311,6 +466,7 @@ def guard_from_result(resource: str, data: Any) -> dict | None:
         'allowed_diffs': sorted(set(round(d, 2) for d in allowed_diffs)),
         'metric': str(metric_id or ''),
         'instruction': COMPARISON_GUARD_INSTRUCTION,
+        'metric_substitution_block': False,
     }
 
 
@@ -338,6 +494,9 @@ def merge_guard(current: dict | None, incoming: dict | None) -> dict | None:
     out['allowed_diffs'] = sorted(set(
         list(current.get('allowed_diffs') or []) + list(incoming.get('allowed_diffs') or [])))
     out['instruction'] = COMPARISON_GUARD_INSTRUCTION
+    out['metric_substitution_block'] = bool(current.get('metric_substitution_block')) or bool(incoming.get('metric_substitution_block'))
+    if incoming.get('metric_substitution_block') and incoming.get('reason_text'):
+        out['reason_text'] = str(incoming['reason_text'])
     return out
 
 
@@ -513,7 +672,7 @@ def _clause_forbidden(clause: str, guard: dict) -> bool:
     if pcts and all(any(abs(float(p) - a) < 0.005 for a in allowed) for p in pcts) and not re.search(r'[+＋−\-]\d+(?:\.\d+)?\s*%', clause):
         return False
     comparison_signal = re.search(
-        r'同比|环比|较上|较去年|比上年|比上月|比去年|相比|增长率|涨幅|跌幅|增幅|降幅|[+＋−\-]\d+(?:\.\d+)?\s*%', clause)
+        r'同比|环比|较上|较去年|比上年|比上月|比去年|相比|增长率|涨幅|跌幅|增幅|降幅|下降|上涨|下滑|减少|增加|[+＋−\-]\d+(?:\.\d+)?\s*%', clause)
     if not comparison_signal:
         return False
     for pat in _FORBID_CLAUSE_RES:
@@ -595,13 +754,18 @@ def _strip_forbidden_from_prose(prose: str, guard: dict) -> tuple[str, int]:
     return text, dropped
 
 
+_FUTURE_ZERO_CLAIM = re.compile(
+    r'(?:净额|销售额|业绩|出库量|订单金额|金额)[^。；\n]{0,8}(?:为|是|：|:)\s*(?:0(?:\.0+)?\s*(?:元|kg|千克|单|笔|张)?|零)'
+)
+
+
 def sanitize_unverified_future_prose(prose: str) -> tuple[str, int]:
     kept: list[str] = []
     removed = 0
     for para in prose.split('\n'):
         buf: list[str] = []
         for s in re.findall(r'[^。！？\n]+[。！？]?', para):
-            if _NO_DATA_CLAIM.search(s):
+            if _NO_DATA_CLAIM.search(s) or _FUTURE_ZERO_CLAIM.search(s):
                 removed += 1
             else:
                 buf.append(s)
@@ -667,16 +831,20 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
     report['table_cells_removed'] = n_cells
     report['visual_items_removed'] = n_vis
 
-    if future_removed and new_pieces:
-        notice = '本次未完成业务系统实查，上述期间需先查询 CRM 后才能确认实际单据与金额，不能直接按自然日期推断有无记录。'
-        new_pieces[0] = notice + ('\n\n' + new_pieces[0] if new_pieces[0].strip() else '')
+    if future_question and not business_queried and new_pieces:
+        notice = '本次未完成业务系统实查，无法核实上述未来期间实际业务数据；需先查询 CRM 实查后才能确认具体单据与金额。'
+        if '未完成业务系统实查' not in new_pieces[0]:
+            new_pieces[0] = notice + ('\n\n' + new_pieces[0] if new_pieces[0].strip() else '')
 
     if guard and guard.get('forbid_growth_rate'):
         reason_text = guard.get('reason_text') or '服务端比较许可未放开'
         plain_prose = '\n'.join(new_pieces)
-        already_reason = any(k in plain_prose for k in ('不可比', '不支持直接比较', '不能直接比较', '比较许可', 'compare_allowed'))
+        already_reason = any(k in plain_prose for k in ('不可比', '不支持直接比较', '不能直接比较', '比较许可', 'compare_allowed', '未经用户同意'))
         if (n_clauses or n_cells or n_vis) or not already_reason:
-            note = f'比较口径说明：{reason_text}；按系统比较许可，本次不输出跨期增长率与红绿趋势标记。'
+            if guard.get('metric_substitution_block'):
+                note = '口径说明：指定指标（订单金额）本币覆盖不完整，未经用户同意改用其他指标得出的跨期比较结论与趋势卡片不予输出；替代指标如需参考只能单列说明。'
+            else:
+                note = f'比较口径说明：{reason_text}；按系统比较许可，本次不输出跨期增长率与红绿趋势标记。'
             new_pieces[0] = (new_pieces[0].rstrip() + '\n\n' + note + '\n\n') if new_pieces[0].strip() else (note + '\n\n')
             report['guard_note_added'] = True
 
@@ -699,8 +867,9 @@ def guard_for_finish_from_events(db, run_id: str, conversation_id: str | None,
     biz_count = int(q_row[0] or 0)
     guard = None
     decoder = json.JSONDecoder()
+    ordered_calls: list[tuple[str, dict, dict]] = []
 
-    def collect(rows):
+    def collect(rows, track_order=False):
         nonlocal guard
         for row in rows:
             ev = row[0]
@@ -711,14 +880,18 @@ def guard_for_finish_from_events(db, run_id: str, conversation_id: str | None,
                 res = json.loads(ev['detail'][end:].strip())['untrusted_business_data']
             except (ValueError, KeyError, TypeError):
                 continue
-            g = guard_from_result(str(args.get('resource') or ''), res.get('data'))
+            resource = str(args.get('resource') or '')
+            inner_args = args.get('arguments') if isinstance(args.get('arguments'), dict) else {}
+            if track_order:
+                ordered_calls.append((resource, inner_args, res.get('data') if isinstance(res.get('data'), dict) else {}))
+            g = guard_from_result(resource, res.get('data'))
             if g:
                 guard = merge_guard(guard, g)
 
     collect(db.execute(
         "SELECT payload->'progress' FROM ai_run_events WHERE run_id=%s "
         "AND payload->'progress'->>'kind'='tool' AND payload->'progress'->>'text'='已查询业务数据' ORDER BY seq",
-        (run_id,)).fetchall())
+        (run_id,)).fetchall(), track_order=True)
     # Follow-up answers that make no fresh business query may recompute from earlier session figures:
     # in that specific case also honour earlier receipts from the same conversation.
     if conversation_id and biz_count == 0:
@@ -727,6 +900,32 @@ def guard_for_finish_from_events(db, run_id: str, conversation_id: str | None,
             "(SELECT id FROM task_runs WHERE conversation_id=%s AND id<>%s) AND payload->'progress'->>'kind'='tool' "
             "AND payload->'progress'->>'text'='已查询业务数据' ORDER BY seq",
             (conversation_id, run_id)).fetchall())
+    # W33 metric substitution protection: order_amount incomplete -> later substitute metric comparison without user consent
+    first_incomplete_idx = None
+    sub_res = None
+    for idx, (res_name, iargs, d) in enumerate(ordered_calls):
+        if first_incomplete_idx is None:
+            if (res_name == 'ask_metric' and iargs.get('metric_id') == 'order_amount'
+                    and isinstance(d, dict) and (d.get('local_amount_complete') is False
+                                                 or (d.get('amount') is None and isinstance(d.get('coverage'), dict)))):
+                first_incomplete_idx = idx
+            continue
+        if res_name == 'query_performance' or (res_name == 'ask_metric' and iargs.get('metric_id') in ('sales_net', 'product_sales', 'person_performance')):
+            sub_res = '出库毛额（query_performance）' if res_name == 'query_performance' else f"指标 {iargs.get('metric_id')}"
+            break
+    consent_re = re.compile(r'(?:同意|可以|允许|改为|改用|换成|那就用|就用).{0,16}(?:毛额|出库金额|业绩|净额|替代指标)')
+    has_consent = bool(current_input_text and consent_re.search(current_input_text))
+    if first_incomplete_idx is not None and sub_res and not has_consent:
+        sub_guard = {
+            'compare_allowed': False, 'forbid_growth_rate': True, 'forbid_extra_diff': True,
+            'period_equivalent': True,
+            'reasons': ['订单金额本币覆盖不完整，未经用户同意改用替代指标'],
+            'reason_text': f'订单金额本币覆盖不完整，未经用户同意改用{sub_res}替代得出的比较结论不可作为订单金额答案',
+            'allowed_growth_rates': [], 'allowed_diffs': [], 'metric': 'order_amount',
+            'metric_substitution_block': True, 'instruction': COMPARISON_GUARD_INSTRUCTION,
+        }
+        guard = merge_guard(guard, sub_guard)
+
     msg_rows = db.execute(
         "SELECT content FROM conversation_messages WHERE conversation_id=%s AND role='user' ORDER BY created_at",
         (conversation_id,)).fetchall() if conversation_id else []
