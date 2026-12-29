@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "指标替代确认改为跨分句状态机并绑定提议消息 ID（F01）：撤回、改口、未同意表述不再误判授权，纯“同意”仅在上一轮助手确有比较口径提议时继承；未来期间事实值与目标值按子句拆分保护（F02），中文金额/数量/排名及 visual、表格混排一致拦截（F03）。",
+  "modules": [
+    "chat"
+  ],
+  "files": [
+    "api/query_governance.py"
+  ],
+  "consumers": [
+    "api/codex_runtime.py",
+    "src/chat/MessageBody.tsx"
+  ],
+  "permissions": "沿用现有只读业务查询权限与比较许可边界，不扩大任何数据访问权限。",
+  "data": "不新增数据库表或迁移；仅在守卫审计信息中记录替代指标确认状态与提议消息 ID。",
+  "lifecycle": "用户提问进入模型轮次；回答完成入库前由 apply_finish_guard 结合当前提问与最近一条助手消息执行单次状态机判定和未来事实清洗。",
+  "exits": "无新增 HTTP 入口或前端路由。",
+  "compatibility": "metric_substitution_consent 保留原函数名与默认参数兼容旧调用；无未来违规内容或未触发替代口径时原文输出保持不变。",
+  "recovery": "切回上一版代码目录即可恢复，无数据库迁移回滚。",
+  "verification": {
+    "api": [
+      "tests/test_s21_f_batch_governance.py::test_f01_bare_consent_requires_real_proposal_not_numeric_statement",
+      "tests/test_s21_f_batch_governance.py::test_f02_wiki_only_vs_real_business_query_and_visual_table_consistency",
+      "tests/test_s21_f_batch_governance.py::test_f03_chinese_numerals_visual_and_table",
+      "tests/test_query_governance.py::test_w31_zero_query_future_no_data_assertion_removed"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

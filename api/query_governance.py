@@ -935,32 +935,105 @@ _FUTURE_ZERO_CLAIM = re.compile(
     r'(?:净额|销售额|业绩|出库量|订单金额|金额)[^。；\n]{0,8}(?:为|是|：|:)\s*(?:0(?:\.0+)?\s*(?:元|kg|千克|单|笔|张)?|零)'
 )
 
-# A05: unverified future concrete value assertions (positive/negative money, order/unit counts, ranks, rates)
-_FUTURE_MONEY_CLAIM = re.compile(
-    r'[-+＋－]?\d[\d,]*(?:\.\d+)?\s*(?:亿元|万元|万|亿|元|块钱|块)(?![\d年月日/])')
-_FUTURE_QTY_CLAIM = re.compile(
-    r'[-+＋－]?\d[\d,]*(?:\.\d+)?\s*(?:单|笔|张|件|吨|千克|公斤|kg|KG|箱|桶|套|台)(?![\d])')
-_FUTURE_RANK_CLAIM = re.compile(
-    r'排名第|位列第|位居第|排在第|排第\s*\d|第\s*\d+\s*名|第\s*[一二三四五六七八九十]+\s*名|名次为\s*\d|[Tt][Oo][Pp]\s*\d+')
-_FUTURE_RATE_CLAIM = re.compile(
-    r'(?:增长|下降|上涨|下跌|减少|增加|同比|环比|涨幅|跌幅|增长率)[^。！？\n]{0,10}?[+＋\-－]?\d+(?:\.\d+)?\s*%')
+# F03: Chinese numerals + Arabic numerals for money / quantity / rank / rate claims
+_CN_NUM_BODY = r'[零〇一二两三四五六七八九十百千万亿]+'
+_CN_NUM_DEC = rf'{_CN_NUM_BODY}(?:点[零〇一二两三四五六七八九]+)?'
+_AR_NUM = r'\d[\d,]*(?:\.\d+)?'
+_ANY_NUM = rf'(?:{_AR_NUM}|{_CN_NUM_DEC})'
 
-# Preserve hypotheses, targets, plans and user-provided figures explanations
+_FUTURE_MONEY_CLAIM = re.compile(
+    rf'[-+＋－负]?\s*{_ANY_NUM}\s*(?:亿元|万元|万亿元|万|亿|元|块钱|块)(?![\d零〇一二两三四五六七八九十百千万亿年月日个/])')
+_FUTURE_QTY_CLAIM = re.compile(
+    rf'(?<![统同唯])[-+＋－负]?\s*{_ANY_NUM}\s*(?:单|笔|张|件|吨|千克|公斤|kg|KG|箱|桶|套|台)(?!\d)')
+_FUTURE_RANK_CLAIM = re.compile(
+    r'排名第|位列第|位居第|排在第|排第\s*(?:\d+|[零〇一二两三四五六七八九十百]+)|'
+    r'第\s*[零〇一二两三四五六七八九十百\d]+\s*名|名次为\s*(?:\d+|[零〇一二两三四五六七八九十百]+)|[Tt][Oo][Pp]\s*\d+')
+_FUTURE_RATE_CLAIM = re.compile(
+    rf'(?:增长|下降|上涨|下跌|减少|增加|同比|环比|涨幅|跌幅|增长率)[^。！？\n]{{0,12}}?'
+    rf'(?:[+＋\-－]?\d+(?:\.\d+)?\s*%|[+＋\-－]?{_CN_NUM_DEC}\s*(?:%|个百分点)|百分之\s*{_CN_NUM_DEC})')
+
+# Sentence-scope exemptions govern the whole reasoning chain (assumptions, simulations, user-supplied figures)
+_SENTENCE_EXEMPT_RE = re.compile(
+    r'假设|假如|如果|若(?:是|按|以|为)?|按假设|情景测算|敏感性|示例|举例|试算|'
+    r'你提供|您提供|你提到|您提到|你给出|您给出|你给的|您给的|用户提供|给定数字|给定金额')
+# Local target/plan exemptions apply ONLY to their own target clause/sub-clause, never to sibling actual-value clauses
+_TARGET_MARKER_RE = re.compile(r'(?:目标|计划(?:数|为|值|销量|销售额)?|预算|考核)')
+_LOCAL_EXEMPT_RE = _TARGET_MARKER_RE
+
 _FUTURE_EXEMPT_CONTEXT = re.compile(
-    r'假设|假如|如果|若(?:是|按|以|为)?|目标|计划(?:数|为|值|销量|销售额)?|预算|考核|你提供|您提供|你提到|您提到|你给出|您给出|你给的|您给的|'
-    r'用户提供|给定数字|给定金额|示例|举例|试算|按假设|情景测算|敏感性')
+    _SENTENCE_EXEMPT_RE.pattern + '|' + _TARGET_MARKER_RE.pattern)
 
 _FUTURE_CLAIM_PATTERNS = (_FUTURE_MONEY_CLAIM, _FUTURE_QTY_CLAIM, _FUTURE_RANK_CLAIM, _FUTURE_RATE_CLAIM)
 
 
-def is_unverified_future_claim_sentence(sentence: str) -> bool:
-    if not isinstance(sentence, str) or not sentence.strip():
+def _split_fact_and_target(clause: str) -> tuple[str, str]:
+    """Split one comma/semicolon clause into (non-target head, target statement tail)."""
+    m = _TARGET_MARKER_RE.search(clause)
+    if not m:
+        return clause, ''
+    return clause[:m.start()], clause[m.start():]
+
+
+def _fragment_has_unverified_fact(frag: str, table_context: str = '') -> bool:
+    s = (frag or '').strip().strip('|').strip()
+    if not s:
         return False
-    if _FUTURE_EXEMPT_CONTEXT.search(sentence):
+    if _SENTENCE_EXEMPT_RE.search(s):
         return False
-    if _NO_DATA_CLAIM.search(sentence) or _FUTURE_ZERO_CLAIM.search(sentence):
+    if _NO_DATA_CLAIM.search(s) or _FUTURE_ZERO_CLAIM.search(s):
         return True
-    return any(rx.search(sentence) for rx in _FUTURE_CLAIM_PATTERNS)
+    if any(rx.search(s) for rx in _FUTURE_CLAIM_PATTERNS):
+        return True
+    if table_context:
+        cells = [c.strip() for c in s.strip('|').split('|')]
+        numeric_cells = [c for c in cells if re.fullmatch(rf'[-+＋－]?{_ANY_NUM}', c) and not re.fullmatch(r'20\d{2}', c)]
+        if numeric_cells and any(k in table_context for k in ('销售', '净额', '金额', '业绩', '出库', '订单', '排名', '单', '量')):
+            return True
+    return False
+
+
+def _process_future_prose_sentence(sentence: str, table_context: str = '') -> tuple[bool, str, int]:
+    """Return (has_unverified_fact, cleaned_sentence, removed_fact_clause_count)."""
+    if not isinstance(sentence, str) or not sentence.strip():
+        return False, sentence if isinstance(sentence, str) else '', 0
+    if _SENTENCE_EXEMPT_RE.search(sentence):
+        return False, sentence, 0
+    end_p = ''
+    core = sentence
+    if core[-1] in '。！？':
+        end_p, core = core[-1], core[:-1]
+    parts = re.split(r'([，,；;])', core)
+    pairs = []
+    for i in range(0, len(parts), 2):
+        delim = parts[i + 1] if i + 1 < len(parts) else ''
+        pairs.append((parts[i], delim))
+    kept: list[tuple[str, str]] = []
+    removed = 0
+    found_fact = False
+    for clause, delim in pairs:
+        head, tail = _split_fact_and_target(clause)
+        head_clean = re.sub(r'(?:但|但是|而|且|和|与|及)\s*$', '', head.strip())
+        if head_clean and _fragment_has_unverified_fact(head, table_context):
+            found_fact = True
+            removed += 1
+            tail_clean = tail.strip().lstrip('，,；; ')
+            if tail_clean and re.search(r'[\d零〇一二两三四五六七八九十百千万亿]', tail_clean):
+                kept.append((tail_clean, delim))
+            # otherwise drop clause together with its comma
+        else:
+            if clause.strip():
+                kept.append((clause, delim))
+    if not kept:
+        return found_fact, '', (1 if found_fact else 0)
+    out = ''.join(txt + d for txt, d in kept)
+    out = re.sub(r'^[，,；;\s]+', '', out)
+    out = (re.sub(r'[，,；;]+$', '', out) + end_p) if end_p else re.sub(r'[，,；;]+$', '', out)
+    return found_fact, out, (1 if removed > 0 else 0)
+
+
+def is_unverified_future_claim_sentence(sentence: str) -> bool:
+    found, _, _ = _process_future_prose_sentence(sentence)
+    return found
 
 
 def sanitize_unverified_future_prose(prose: str) -> tuple[str, int]:
@@ -973,31 +1046,123 @@ def sanitize_unverified_future_prose(prose: str) -> tuple[str, int]:
             continue
         buf: list[str] = []
         for s in re.findall(r'[^。！？\n]+[。！？]?', para):
-            if is_unverified_future_claim_sentence(s):
-                removed += 1
-            else:
-                buf.append(s)
+            _, cleaned, cnt = _process_future_prose_sentence(s)
+            removed += cnt
+            if cleaned.strip():
+                buf.append(cleaned)
         kept.append(''.join(buf) if buf else '')
     result = '\n'.join(kept)
+    result = re.sub(r'\n{3,}', '\n\n', result).strip()
     result = re.sub(r'\n{3,}', '\n\n', result).strip()
     return result, removed
 
 
-def _table_has_future_claim(table_lines: list[str]) -> bool:
-    joined = '\n'.join(table_lines)
-    if _FUTURE_EXEMPT_CONTEXT.search(joined):
+def _row_has_unverified_future_fact(row: str, table_context: str) -> bool:
+    if _SENTENCE_EXEMPT_RE.search(row):
         return False
-    body_rows = [ln for ln in table_lines if not re.match(r'^\s*\|[\s:|-]+\|\s*$', ln)]
-    # Header + numeric body cells or explicit unit cells in data rows
-    for row in body_rows[1:]:
-        if _FUTURE_MONEY_CLAIM.search(row) or _FUTURE_QTY_CLAIM.search(row) or _FUTURE_RANK_CLAIM.search(row) or re.search(r'\d+\s*%', row):
+    head, tail = _split_fact_and_target(row)
+    if head.strip(' |') and _fragment_has_unverified_fact(head, table_context):
+        return True
+    if not head.strip(' |') and tail:
+        # Pure target row -> keep; if target tail itself embeds a non-target fact claim check patterns excluding target label
+        return False
+    return False
+
+
+def _filter_future_table_block(table_lines: list[str]) -> tuple[list[str], int]:
+    """Remove fact-bearing rows; keep target/assumption rows. Returns (kept_lines, rows_removed_metric)."""
+    if not table_lines:
+        return [], 0
+    joined = '\n'.join(table_lines)
+    if _SENTENCE_EXEMPT_RE.search(joined):
+        return list(table_lines), 0
+    sep_lines = [ln for ln in table_lines if re.match(r'^\s*\|[\s:|-]+\|\s*$', ln)]
+    non_sep = [ln for ln in table_lines if not re.match(r'^\s*\|[\s:|-]+\|\s*$', ln)]
+    if not non_sep:
+        return list(table_lines), 0
+    header = non_sep[0]
+    data_rows = non_sep[1:]
+    kept_rows = [r for r in data_rows if not _row_has_unverified_future_fact(r, header + '\n' + joined)]
+    removed_count = len(data_rows) - len(kept_rows)
+    if removed_count == 0:
+        return list(table_lines), 0
+    if not kept_rows:
+        # All data rows unverified -> drop entire table block (header + separators + rows)
+        return [], len(table_lines)
+    out = [header] + sep_lines[:1] + kept_rows
+    return out, removed_count
+
+
+def _table_has_future_claim(table_lines: list[str]) -> bool:
+    _, n = _filter_future_table_block(table_lines)
+    return n > 0
+
+
+_VISUAL_COMPONENT_KINDS = ('Kpi', 'Hero', 'Rank', 'BeforeAfter', 'Waterfall', 'Bar', 'Line', 'Pie', 'Chart', 'Table', 'Card', 'Metric')
+_VISUAL_ASSIGN_RE = re.compile(r'^\s*(\w+)\s*=\s*([A-Za-z_]\w*)\s*\(')
+
+
+def _visual_line_has_unverified_fact(line: str) -> bool:
+    if _SENTENCE_EXEMPT_RE.search(line):
+        return False
+    m = _VISUAL_ASSIGN_RE.match(line)
+    label_m = re.search(r'"([^"]*)"', line)
+    label = label_m.group(1) if label_m else ''
+    if label and _TARGET_MARKER_RE.search(label):
+        # Component explicitly labelled as target/plan/budget -> keep (its value is the target value)
+        return False
+    if m and m.group(2) in _VISUAL_COMPONENT_KINDS:
+        if _NO_DATA_CLAIM.search(line) or _FUTURE_ZERO_CLAIM.search(line) or any(rx.search(line) for rx in _FUTURE_CLAIM_PATTERNS):
             return True
-        # Plain numeric data cell (e.g. | 2027-01 | 350000 | 12 |)
-        cells = [c.strip() for c in row.strip().strip('|').split('|')]
-        numeric_cells = [c for c in cells if re.fullmatch(r'[-+]?\d[\d,]*(?:\.\d+)?', c) and not re.fullmatch(r'20\d{2}', c)]
-        if len(numeric_cells) >= 1 and any(k in joined for k in ('销售', '净额', '金额', '业绩', '出库', '订单', '排名')):
+        # Visual numeric value args (e.g. Kpi("明天销售额", "123456", {change: 12.5})) without unit suffix
+        if re.search(r'["\(\[,\s][-+]?\d[\d,]*(?:\.\d+)?', line) or re.search(_CN_NUM_BODY + r'\s*(?:万|亿|元|单|%)', line):
             return True
     return False
+
+
+def _filter_future_visual_block(block: str) -> tuple[str | None, int]:
+    """Drop unverified factual visual components while retaining target components and valid refs.
+
+    Returns (new_block_or_None_if_fully_empty, removed_component_count).
+    """
+    parts = block.split('\n')
+    inner_lines = parts[1:-1]
+    kept_lines: list[str] = []
+    drop_vars: set[str] = set()
+    removed_components = 0
+    for ln in inner_lines:
+        m = _VISUAL_ASSIGN_RE.match(ln)
+        if m and _visual_line_has_unverified_fact(ln):
+            drop_vars.add(m.group(1))
+            removed_components += 1
+            continue
+        kept_lines.append(ln)
+    if not drop_vars and removed_components == 0:
+        return block, 0
+    # Prune references to dropped variables (e.g. root = Kpis([k1]) -> drop or filter list)
+    changed = True
+    while changed:
+        changed = False
+        for ln in list(kept_lines):
+            vm = re.match(r'^(\s*)(\w+)(\s*=\s*Kpis\(\s*\[)([A-Za-z0-9_,\s]*)(\]\s*\).*)$', ln)
+            if vm:
+                refs = [x.strip() for x in vm.group(4).split(',') if x.strip()]
+                live_refs = [r for r in refs if r not in drop_vars]
+                if not live_refs:
+                    kept_lines.remove(ln)
+                    if vm.group(2) not in drop_vars:
+                        drop_vars.add(vm.group(2))
+                        changed = True
+                    if removed_components == 0:
+                        removed_components += 1
+                elif len(live_refs) != len(refs):
+                    kept_lines[kept_lines.index(ln)] = vm.group(1) + vm.group(2) + vm.group(3) + ', '.join(live_refs) + vm.group(5)
+                    changed = True
+    non_empty = [ln for ln in kept_lines if ln.strip()]
+    if not non_empty:
+        return None, max(1, removed_components)
+    new_block = parts[0] + '\n' + '\n'.join(kept_lines) + '\n' + parts[-1]
+    return new_block, removed_components
 
 
 _VISUAL_FENCE_RE = re.compile(r'```visual[^\n]*\n.*?```', re.S)
@@ -1012,7 +1177,8 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
     """
     report = {'future_assertion_removed': 0, 'visual_items_removed': 0, 'prose_clauses_removed': 0,
               'table_cells_removed': 0, 'guard_note_added': False,
-              'future_visual_blocks_removed': 0, 'future_table_rows_removed': 0}
+              'future_visual_blocks_removed': 0, 'future_table_rows_removed': 0,
+              'future_visual_items_removed': 0}
     if not isinstance(text, str) or not text:
         return text, report
     if not guard and (business_queried or not future_question):
@@ -1020,11 +1186,11 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
 
     pieces = _VISUAL_FENCE_RE.split(text)
     fences = _VISUAL_FENCE_RE.findall(text)
-    future_removed = n_clauses = n_cells = n_vis = future_vis_blocks = future_tbl_rows = 0
+    future_removed = n_clauses = n_cells = n_vis = future_vis_blocks = future_tbl_rows = future_vis_items = 0
     new_pieces: list[str] = []
     for seg in pieces:
         if not business_queried and future_question and seg.strip():
-            # A06: remove Markdown fact tables with unverified numeric business figures
+            # F02/F03: row-level table guard, clause-level prose guard (keeps explicit target sub-clauses)
             lines = seg.split('\n')
             out_lines: list[str] = []
             i = 0
@@ -1035,8 +1201,10 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
                     while j < len(lines) and lines[j].lstrip().startswith('|'):
                         block.append(lines[j])
                         j += 1
-                    if _table_has_future_claim(block):
-                        future_tbl_rows += len(block)
+                    kept_tbl, tbl_removed = _filter_future_table_block(block)
+                    if tbl_removed:
+                        future_tbl_rows += tbl_removed
+                        out_lines.extend(kept_tbl)
                     else:
                         out_lines.extend(block)
                     i = j
@@ -1066,13 +1234,15 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
     new_fences: list[str] = []
     for block in fences:
         if not business_queried and future_question:
-            # A06: never emit factual visual KPI/charts for an unqueried future period
-            inner = '\n'.join(block.split('\n')[1:-1])
-            if not _FUTURE_EXEMPT_CONTEXT.search(inner):
+            # F02/F03: per-component protection; retain target/assumption cards and prune dangling refs
+            new_block, removed_items = _filter_future_visual_block(block)
+            if removed_items:
+                future_vis_items += removed_items
+            if new_block is None:
                 future_vis_blocks += 1
-                n_vis += max(1, len(re.findall(r'\b(?:Kpi|Hero|Rank|BeforeAfter|Waterfall|Bar|Line|Pie|Chart|Table)\s*\(', inner)))
                 new_fences.append('')
                 continue
+            block = new_block
         if guard and guard.get('forbid_growth_rate'):
             lines = block.split('\n')
             cleaned_inner, removed_items = sanitize_visual_lines('\n'.join(lines[1:-1]), guard)
@@ -1086,6 +1256,7 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
     report['prose_clauses_removed'] = n_clauses
     report['table_cells_removed'] = n_cells
     report['visual_items_removed'] = n_vis
+    report['future_visual_items_removed'] = future_vis_items
 
     if future_question and not business_queried and (new_pieces or fences):
         notice = '本次未完成业务系统实查，无法核实上述未来期间实际业务数据；未实查前不输出具体金额、单数、排名及事实性 KPI/图表，需先查询 CRM 实查后才能确认。'
@@ -1094,7 +1265,7 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
         if first_nonempty is not None:
             if '未完成业务系统实查' not in new_pieces[first_nonempty]:
                 new_pieces[first_nonempty] = notice + ('\n\n' + new_pieces[first_nonempty].strip() + '\n\n')
-        elif future_removed or future_vis_blocks or future_tbl_rows:
+        elif future_removed or future_vis_blocks or future_tbl_rows or future_vis_items:
             new_pieces = [notice + '\n\n'] + new_pieces
 
     if guard and guard.get('forbid_growth_rate'):
@@ -1147,10 +1318,27 @@ SUB_METRIC_SPECS: dict[str, dict] = {
 
 _QUESTION_RE = re.compile(r'[?？]|吗|么|呢|为什么|为何|能否|能不能|可不可以|行不行|行吗|好吗|是否|是不是|难道|如何|怎么')
 _DENIAL_RE = re.compile(
-    r'不同意|不许可|不允许|不准|拒绝|不可以|不可|不能用|不可用|不得|别用|不要|不用|不想|不采用|不改为|不替换|不行|否决')
+    r'不同意|不许可|不允许|不准|拒绝|不可以|不可|不能用|不可用|不得|别用|不要|不用|不想|不采用|不改为|不替换|不行|否决|'
+    r'没说(?:过)?同意|没有同意|没同意|未同意|未经(?:同意|授权)|未授权|并不(?:同意|授权)')
 _AFFIRM_VERB_RE = re.compile(
     r'(?:同意(?:改用|改为|采用|使用|换用|按|用)?|允许(?:改用|改为|采用|使用|按|用)|'
-    r'可以(?:改用|采用|使用|按|用)|那就(?:改用|按|用)|这次就(?:用|按|改用)|改用|换成|就用)')
+    r'可以(?:改用|采用|使用|按|用)|那就(?:改用|按|用)|这次就(?:用|按|改用)|还是(?:改用|换用|用|按)|改用|换成|就用)')
+
+# F01: assistant proposal intent (excludes bare numeric statements like '昨天出库毛额为500元。')
+_PROPOSAL_INTENT_RE = re.compile(
+    r'是否(?:同意|可以|改用|换用|采用|使用|授权)|可否|能否|要不要|可不可以|能不能|'
+    r'建议(?:改用|改为|采用|使用|换用|按)|提议|如果(?:您|你)?同意|如(?:您|你)?同意|'
+    r'(?:改用|换用|采用|使用)[^。！？\n]{0,30}(?:吗|？|\?)|替代(?:指标|口径)')
+
+# F01: bare correction/retraction clauses that act on the currently focused target even without naming it
+_PURE_CORRECTION_RE = re.compile(r'^(?:不|不对|不行|不是|算了|等等|等一下|慢着|别|打住|当我没说|收回|撤回)[。.!\s]*$')
+_RETRACT_PHRASE_RE = re.compile(
+    r'不要这么做|不要这样做|别这么做|别这样做|先别这么|不这么做|先不这么|还是不换|先不换|不换了|别换了|先不换了|'
+    r'撤回|收回(?:刚才)?(?:的)?(?:提议|授权|决定|确认)?|当我没说|反悔|不这么改了|取消改用|取消换用|取消替换')
+_BARE_DENIAL_RE = re.compile(r'^(?:不(?:同意|授权|采用|换|用)了?|不同意了|不授权了)[。.!\s]*$')
+_BARE_AFFIRM_CLAUSE_RE = re.compile(r'^(?:同意|确认|好的?|可以|行|是的?)[。.!\s]*$')
+
+_UC_LABELS = {'agree': '同意', 'reject': '拒绝', 'withdraw': '撤回', 'switch': '改口', 'unclear': '未明确', 'none': '未确认'}
 
 
 def _eval_clause_for_substitution(clause: str, target_key: str) -> str:
@@ -1162,69 +1350,192 @@ def _eval_clause_for_substitution(clause: str, target_key: str) -> str:
     if _DENIAL_RE.search(clause):
         return 'denied'
     for m in _AFFIRM_VERB_RE.finditer(clause):
-        # Reject verb preceded by negation character (e.g. 不同意 matched from index 1 -> guarded by _DENIAL_RE, double-check here)
         prev_ch = clause[m.start() - 1] if m.start() > 0 else ''
         if prev_ch in ('不', '非', '别'):
             continue
-        # Target must be mentioned in the clause (already checked); grant applies to named target
         return 'granted'
     return 'none'
 
 
-def metric_substitution_consent(current_text: str, origin_metric: str = 'order_amount',
-                                target_key: str | None = None,
-                                assistant_proposal: str | None = None) -> dict:
-    """Explicit consent state for metric substitution, bound to origin, target and current user turn.
+def _assistant_proposal_targets(assistant_proposal: str | None) -> tuple[list[str], str]:
+    """Return (candidate target keys, reason_if_empty) for a genuine substitution proposal."""
+    prop = (assistant_proposal or '').strip()
+    if not prop:
+        return [], '上一轮助手无提议消息'
+    prop_keys = [k for k, sp in SUB_METRIC_SPECS.items() if sp['target_re'].search(prop)]
+    if not prop_keys:
+        return [], '上一轮助手消息未提及任何受控替代指标'
+    if not _PROPOSAL_INTENT_RE.search(prop):
+        return [], '上一轮助手消息只是指标数值陈述而非替代指标提议'
+    return prop_keys, ''
 
-    - Only explicit affirmative naming the target metric grants consent (e.g. '同意改用出库毛额').
-    - Negation, question, rhetorical question -> never consent.
-    - Pure short confirmation ('同意'/'好的'/'确认') binds ONLY to target metric explicitly proposed in the
-      immediately preceding assistant message (current-turn state binding, never older user turns).
-    - Switching target invalidates earlier target ('同意改用毛额' does NOT authorize sales_net).
+
+def parse_metric_substitution_intent(current_text: str, origin_metric: str = 'order_amount',
+                                     target_key: str | None = None,
+                                     assistant_proposal: str | None = None,
+                                     assistant_proposal_id: str | None = None) -> dict:
+    """F01 single-pass cross-target state machine for metric-substitution consent.
+
+    Parses once across all candidate targets so that clause-level retraction without a metric name
+    ('不要这么做了', '不'), target switching ('改用净额') and denial of reported consent ('我没说同意')
+    all resolve into one coherent per-target state. Pure '同意' binds ONLY to a genuine substitution
+    proposal in the immediately preceding assistant message, never to a plain numeric statement.
     """
     origin_metric = origin_metric or 'order_amount'
     cur = (current_text or '').strip()
-    base = {'granted': False, 'origin_metric': origin_metric, 'target_metric': target_key,
-            'turn_ref': 'current_input_text', 'status': 'none', 'reason': '', 'matched_clause': ''}
+    records: dict[str, dict] = {
+        k: {'granted': False, 'status': 'none', 'reason': '', 'matched_clause': '',
+            'seq': -1, 'user_confirmation': 'none', 'ever_granted': False}
+        for k in SUB_METRIC_SPECS
+    }
+    prop_keys, prop_empty_reason = _assistant_proposal_targets(assistant_proposal)
+    effective_proposal_target = prop_keys[0] if len(prop_keys) == 1 else None
+    scope = 'current_question'
+    scope_label = '当前问题'
+    bound_proposal_id: str | None = None
+    active_target: str | None = None
+    proposal_reason = f'当前轮未找到针对目标指标 {target_key} 的明确肯定授权'
 
-    if target_key not in SUB_METRIC_SPECS:
-        base['reason'] = '目标替代指标未指定或不在受控替代指标集合内'
-        return base
+    def _set_rec(k: str, status: str, seq: int, clause: str, reason: str, uc: str):
+        r = records[k]
+        r.update(status=status, granted=(status == 'granted'), seq=seq, matched_clause=clause[:120],
+                 reason=reason, user_confirmation=uc)
+        if status == 'granted':
+            r['ever_granted'] = True
 
-    # Pure confirmation on current turn -> must match immediately preceding assistant proposal
     if _PURE_CONSENT_RE.match(cur):
-        if assistant_proposal:
-            prop_keys = [k for k, sp in SUB_METRIC_SPECS.items() if sp['target_re'].search(assistant_proposal)]
-            if _DENIAL_RE.search(assistant_proposal):
-                prop_keys = []
-            if target_key in prop_keys:
-                # If assistant proposed multiple distinct targets, a bare '同意' is ambiguous -> only grant if unambiguous
-                if len(prop_keys) == 1:
-                    base.update(granted=True, status='granted',
-                                reason=f'当前轮纯确认语绑定上一轮助手明确提议的唯一替代指标 {target_key}',
-                                matched_clause=assistant_proposal[-80:])
-                    return base
-        base['reason'] = '当前轮为纯确认语但上一轮助手未明确提议唯一匹配的替代指标'
-        base['status'] = 'none'
-        return base
-
-    clauses = [c.strip() for c in re.split(r'(?:[，,。；;！!\n]|但是|但)', cur) if c and c.strip()]
-    statuses = []
-    for cl in clauses:
-        st = _eval_clause_for_substitution(cl, target_key)
-        if st != 'none':
-            statuses.append((st, cl))
-    if not statuses:
-        base['reason'] = f'当前轮未找到针对目标指标 {target_key} 的明确肯定授权'
-        return base
-    # If any explicit denial/question exists, denial wins over loose match in the same turn unless a later affirmative switch explicitly re-authorizes
-    # Evaluate by clause order: last definitive (granted vs denied/question) decision wins for target switching semantics
-    last_st, last_cl = statuses[-1]
-    if last_st == 'granted':
-        base.update(granted=True, status='granted', reason=f'当前轮明确肯定授权目标指标 {target_key}', matched_clause=last_cl)
+        if len(prop_keys) == 1 and target_key in prop_keys:
+            _set_rec(target_key, 'granted', 1, prop_keys[0] and (assistant_proposal or '')[-80:],
+                     f'当前轮纯确认语绑定上一轮助手明确提议的唯一替代指标 {target_key}', 'agree')
+            scope = 'explicit_inherited_followup'
+            scope_label = '当前问题及明确继承的紧邻追问（绑定提议消息）'
+            bound_proposal_id = assistant_proposal_id
+            active_target = target_key
+        else:
+            proposal_reason = '当前轮为纯确认语但' + (prop_empty_reason or '上一轮助手未明确提议唯一匹配的替代指标')
+            if len(prop_keys) > 1:
+                proposal_reason = '上一轮助手同时提议多个替代指标，纯确认语指代不明，须明确指定目标指标'
     else:
-        base.update(granted=False, status=last_st, reason=f'当前轮对目标指标 {target_key} 为{"否定" if last_st == "denied" else "疑问/反问"}，未授权', matched_clause=last_cl)
+        clauses = [c.strip() for c in re.split(r'(?:[，,。；;！!\n]|但是|但)', cur) if c and c.strip()]
+        seq = 0
+        for cl in clauses:
+            seq += 1
+            core_cl = cl.strip()
+            # 1. Pure correction token ('不', '算了', '等等') -> retract currently focused target
+            if _PURE_CORRECTION_RE.match(core_cl):
+                if active_target and active_target in records:
+                    _set_rec(active_target, 'retracted', seq, cl, f'当前轮在目标 {active_target} 后撤回/反悔，未授权', 'withdraw')
+                    proposal_reason = f'替代指标授权已被当前轮后续分句撤回（{active_target}）'
+                continue
+            # 2. Retraction phrases (may or may not name target)
+            if _RETRACT_PHRASE_RE.search(core_cl):
+                named = [k for k, sp in SUB_METRIC_SPECS.items() if sp['target_re'].search(core_cl)]
+                affected = named or ([active_target] if active_target else [])
+                for k in affected:
+                    _set_rec(k, 'retracted', seq, cl, f'当前轮撤回对目标指标 {k} 的替代授权', 'withdraw')
+                if affected:
+                    proposal_reason = '当前轮已明确撤回替代指标授权'
+                continue
+            # 3. Bare denial without metric name ('不同意了') -> applies to focused target
+            if _BARE_DENIAL_RE.match(core_cl) and active_target:
+                _set_rec(active_target, 'denied', seq, cl, f'当前轮否定对目标指标 {active_target} 的替代授权', 'reject')
+                proposal_reason = f'当前轮对目标指标 {active_target} 为否定，未授权'
+                continue
+            named = [k for k, sp in SUB_METRIC_SPECS.items() if sp['target_re'].search(core_cl)]
+            if named:
+                # If clause has explicit denial/question, apply to named targets; affirm verbs apply to named target(s)
+                for k in named:
+                    st = _eval_clause_for_substitution(core_cl, k)
+                    if st == 'none' and len(named) > 1:
+                        # Clause mentions multiple targets without explicit verb (e.g. '毛额或净额') -> ambiguous question/none
+                        if _QUESTION_RE.search(core_cl) or '或' in core_cl:
+                            st = 'question'
+                    if st != 'none':
+                        uc = {'granted': 'agree', 'denied': 'reject', 'question': 'unclear'}[st]
+                        lbl = {'granted': '明确肯定授权', 'denied': '否定', 'question': '疑问/反问'}[st]
+                        _set_rec(k, st, seq, cl, f'当前轮对目标指标 {k} 为{lbl}，' + ('已授权' if st == 'granted' else '未授权'), uc)
+                active_target = named[-1]
+            elif _BARE_AFFIRM_CLAUSE_RE.match(core_cl):
+                # Bare affirmative inside a multi-clause turn inherits current focused target (never old user turns)
+                if active_target:
+                    _set_rec(active_target, 'granted', seq, cl, f'当前轮在明确上下文中对聚焦目标指标 {active_target} 确认授权', 'agree')
+                elif effective_proposal_target:
+                    _set_rec(effective_proposal_target, 'granted', seq, cl, '当前轮确认语绑定上一轮明确提议的唯一替代指标', 'agree')
+                    scope = 'explicit_inherited_followup'
+                    bound_proposal_id = assistant_proposal_id
+                    active_target = effective_proposal_target
+
+        # Supersede earlier granted target(s) by the final granted target (改口 / target switch)
+        granted_list = [k for k, r in records.items() if r['granted']]
+        if len(granted_list) > 1:
+            last_granted = max(granted_list, key=lambda k: records[k]['seq'])
+            for k in granted_list:
+                if k != last_granted:
+                    _set_rec(k, 'superseded', records[k]['seq'],
+                             records[k]['matched_clause'],
+                             f'当前轮先提 {k} 后改口指定 {last_granted}，原目标授权失效', 'switch')
+            active_target = last_granted
+        elif len(granted_list) == 1:
+            active_target = granted_list[0]
+
+        # Mark status for a target that was previously granted/retracted then superseded by a later target grant
+        final_granted = [k for k, r in records.items() if r['granted']]
+        if len(final_granted) == 1:
+            gk = final_granted[0]
+            for k, r in records.items():
+                if k != gk and r['ever_granted'] and r['status'] != 'granted' and r['seq'] < records[gk]['seq']:
+                    if r['status'] == 'retracted':
+                        r.update(status='superseded', user_confirmation='switch',
+                                 reason=f'当前轮改口改用 {gk}，先前目标 {k} 授权已被取代')
+
+    # Resolve proposal/pending fields for the requested target_key
+    target_for_out = target_key if target_key in records else None
+    rec = records.get(target_key, {}) if target_for_out else {}
+    pending_status = 'not_pending'
+    uc = rec.get('user_confirmation', 'none') if target_for_out else 'none'
+    if target_for_out:
+        st_out = rec['status']
+        if st_out == 'granted':
+            pending_status = 'confirmed'
+        elif st_out == 'denied':
+            pending_status = 'rejected'
+        elif st_out in ('retracted', 'superseded'):
+            pending_status = 'retracted'
+        elif target_for_out in prop_keys and effective_proposal_target == target_for_out:
+            pending_status = 'pending_confirmation'
+        if not rec.get('reason'):
+            rec['reason'] = proposal_reason
+
+    base = {
+        'granted': bool(rec.get('granted')) if target_for_out else False,
+        'origin_metric': origin_metric,
+        'target_metric': target_key,
+        'proposal_target_metric': active_target if active_target else (effective_proposal_target if len(prop_keys) == 1 else None),
+        'turn_ref': 'current_input_text',
+        'status': rec.get('status', 'none') if target_for_out else 'none',
+        'pending_status': pending_status,
+        'proposal_message_id': bound_proposal_id if (bound_proposal_id or (target_for_out and target_for_out in prop_keys)) else None,
+        'assistant_proposal_id_seen': assistant_proposal_id,
+        'user_confirmation': uc,
+        'user_confirmation_label': _UC_LABELS.get(uc, '未确认'),
+        'scope': scope,
+        'scope_label': scope_label,
+        'reason': rec.get('reason', '目标替代指标未指定或不在受控替代指标集合内') if target_for_out else '目标替代指标未指定或不在受控替代指标集合内',
+        'matched_clause': rec.get('matched_clause', '') if target_for_out else '',
+        'all_targets': {k: {'granted': r['granted'], 'status': r['status'], 'user_confirmation': r['user_confirmation']}
+                        for k, r in records.items()},
+    }
     return base
+
+
+def metric_substitution_consent(current_text: str, origin_metric: str = 'order_amount',
+                                target_key: str | None = None,
+                                assistant_proposal: str | None = None,
+                                assistant_proposal_id: str | None = None) -> dict:
+    """Explicit consent state for metric substitution (F01 state-machine wrapper, backward-compatible)."""
+    return parse_metric_substitution_intent(
+        current_text, origin_metric=origin_metric, target_key=target_key,
+        assistant_proposal=assistant_proposal, assistant_proposal_id=assistant_proposal_id)
 
 
 # Resources that are catalog exploration, wiki reading or product identity resolution, NOT business fact queries.
@@ -1306,18 +1617,22 @@ def guard_for_finish_from_events(db, run_id: str, conversation_id: str | None,
 
     if first_incomplete_idx is not None and sub_res and sub_key:
         assistant_proposal = ''
+        assistant_proposal_id = None
         if conversation_id:
             try:
                 arow = db.execute(
-                    "SELECT content FROM conversation_messages WHERE conversation_id=%s AND role='assistant' ORDER BY created_at DESC LIMIT 1",
+                    "SELECT id, content FROM conversation_messages WHERE conversation_id=%s AND role='assistant' ORDER BY created_at DESC, _order DESC LIMIT 1",
                     (conversation_id,)).fetchone()
-                if arow and arow[0]:
-                    assistant_proposal = str(arow[0])
+                if arow:
+                    # Compatible with legacy 1-tuple stubs returning only content
+                    assistant_proposal_id = str(arow[0]) if len(arow) > 1 and arow[0] is not None else None
+                    raw_content = arow[1] if len(arow) > 1 else arow[0]
+                    assistant_proposal = str(raw_content) if raw_content else ''
             except Exception:
                 assistant_proposal = ''
         consent_state = metric_substitution_consent(
             current_input_text or '', origin_metric='order_amount', target_key=sub_key,
-            assistant_proposal=assistant_proposal or None)
+            assistant_proposal=assistant_proposal or None, assistant_proposal_id=assistant_proposal_id)
         if not consent_state['granted']:
             sub_guard = {
                 'compare_allowed': False, 'forbid_growth_rate': True, 'forbid_extra_diff': True,
