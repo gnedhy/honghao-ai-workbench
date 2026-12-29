@@ -372,6 +372,13 @@ try {
     await card.click();await detail.waitFor();
     assert.equal(await detail.getByRole('button',{name:'删除'}).count(),0);
     assert.equal(await detail.getByLabel('写一条节点').count(),0,'待验收时不能再记节点');await detail.locator('a[href="https://example.com/result"]').waitFor();await detail.locator('.wm-files a').filter({hasText:'结果.csv'}).waitFor();
+    // Preserve the real consecutive-Escape path as well as the close-button path.
+    await detail.locator('summary[aria-label="状态"]').click();
+    await editor.keyboard.press('Escape');
+    assert.equal(await detail.isVisible(),true,'第一次 Escape 只应关闭状态菜单');
+    await editor.keyboard.press('Escape');
+    await detail.waitFor({state:'hidden'});
+    await card.click();await detail.waitFor();
     const statusSummary=detail.locator('summary[aria-label="状态"]');await statusSummary.click();assert.equal(await detail.locator('[data-option="已完成"]:visible').count(),0,'自己不能通过');
     await statusSummary.press('Escape');await editor.waitForFunction(()=>{const s=[...document.querySelectorAll('summary[aria-label="状态"]')].find(el=>el.closest('dialog')?.open);const d=s?.parentElement;if(!d)return true;return !d.open&&![...d.querySelectorAll('div')].some(p=>p.matches(':popover-open'));});
     await detail.getByRole('button',{name:'关闭详情',exact:true}).click();await detail.waitFor({state:'hidden'});

@@ -963,7 +963,13 @@ _LOCAL_EXEMPT_RE = _TARGET_MARKER_RE
 _FUTURE_EXEMPT_CONTEXT = re.compile(
     _SENTENCE_EXEMPT_RE.pattern + '|' + _TARGET_MARKER_RE.pattern)
 
-_FUTURE_CLAIM_PATTERNS = (_FUTURE_MONEY_CLAIM, _FUTURE_QTY_CLAIM, _FUTURE_RANK_CLAIM, _FUTURE_RATE_CLAIM)
+# Currency symbols carry the unit even when the amount has no suffix.
+_CURRENCY_AMOUNT = re.compile(
+    r'(?:[￥¥]|人民币|RMB|CNY)\s*[:：]?\s*[-+＋－负]?\s*[\d零〇一二两三四五六七八九十百千万亿]', re.I)
+_COMPLETION_RATE = re.compile(
+    r'(?:完成度|完成率|达成率|达成度|占比)\s*(?:为|是|[:：])?\s*[-+＋－]?\d+(?:\.\d+)?\s*[%％]')
+_GROUPED_AMOUNT = re.compile(r'\d{1,3}(?:,\d{3})+(?:\.\d+)?')
+_FUTURE_CLAIM_PATTERNS = (_GROUPED_AMOUNT, _CURRENCY_AMOUNT, _COMPLETION_RATE, _FUTURE_MONEY_CLAIM, _FUTURE_QTY_CLAIM, _FUTURE_RANK_CLAIM, _FUTURE_RATE_CLAIM)
 
 
 def _split_fact_and_target(clause: str) -> tuple[str, str]:
@@ -1002,7 +1008,8 @@ def _process_future_prose_sentence(sentence: str, table_context: str = '') -> tu
     core = sentence
     if core[-1] in '。！？':
         end_p, core = core[-1], core[:-1]
-    parts = re.split(r'([，,；;])', core)
+    # Do not tear a grouped number into separate facts, leaving a numeric fragment.
+    parts = re.split(r'([，；;]|(?<!\d),|,(?!\d{3}(?!\d)))', core)
     pairs = []
     for i in range(0, len(parts), 2):
         delim = parts[i + 1] if i + 1 < len(parts) else ''
@@ -1334,7 +1341,7 @@ _PROPOSAL_INTENT_RE = re.compile(
 _PURE_CORRECTION_RE = re.compile(r'^(?:不|不对|不行|不是|算了|等等|等一下|慢着|别|打住|当我没说|收回|撤回)[。.!\s]*$')
 _RETRACT_PHRASE_RE = re.compile(
     r'不要这么做|不要这样做|别这么做|别这样做|先别这么|不这么做|先不这么|还是不换|先不换|不换了|别换了|先不换了|'
-    r'撤回|收回(?:刚才)?(?:的)?(?:提议|授权|决定|确认)?|当我没说|反悔|不这么改了|取消改用|取消换用|取消替换')
+    r'撤回|撤销|取消|作废|收回(?:刚才)?(?:的)?(?:提议|授权|决定|确认)?|当我没说|反悔|不这么改了')
 _BARE_DENIAL_RE = re.compile(r'^(?:不(?:同意|授权|采用|换|用)了?|不同意了|不授权了)[。.!\s]*$')
 _BARE_AFFIRM_CLAUSE_RE = re.compile(r'^(?:同意|确认|好的?|可以|行|是的?)[。.!\s]*$')
 
@@ -1349,6 +1356,9 @@ def _eval_clause_for_substitution(clause: str, target_key: str) -> str:
         return 'question'
     if _DENIAL_RE.search(clause):
         return 'denied'
+    # Quoting an assertion about consent is not an instruction to switch.
+    if re.search(r'(?:你|您|他|她|系统|助手|对方|别人|有人|我之前|我刚才).{0,6}(?:说|声称|表示|认为|告诉|提到|写道|转述)|[“「『"‘]', clause):
+        return 'none'
     for m in _AFFIRM_VERB_RE.finditer(clause):
         prev_ch = clause[m.start() - 1] if m.start() > 0 else ''
         if prev_ch in ('不', '非', '别'):

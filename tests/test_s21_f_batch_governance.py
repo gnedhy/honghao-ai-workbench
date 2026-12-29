@@ -89,6 +89,9 @@ class _SubFakeDBWithMsgId(_SubFakeDB):
 
 
 @pytest.mark.parametrize('user_text,assistant_last,target,should_block', [
+    ('同意改用毛额，但我撤销刚才的授权', '', 'gross', True),
+    ('同意改用毛额，但取消', '', 'gross', True),
+    ('我不同意，你却说我同意改用毛额', '', 'gross', True),
     ('我没说同意改用毛额', '', 'gross', True),
     ('同意改用毛额，但不要这么做了', '', 'gross', True),
     ('同意改用毛额，不，改用净额', '', 'gross', True),
@@ -178,3 +181,31 @@ def test_f03_chinese_numerals_visual_and_table():
     tbl = '| 指标 | 明天数值 |\n| --- | --- |\n| 销售额 | 三十五万元 |\n| 目标销售额 | 五十万元 |\n'
     out_t, _ = qg.apply_finish_guard(tbl, business_queried=False, guard=None, future_question=True)
     assert '三十五万元' not in out_t and '五十万元' in out_t
+
+
+@pytest.mark.parametrize("text", [
+    "同意改用毛额，但我撤销刚才的授权", "同意改用毛额，但取消",
+    "我不同意，你却说我同意改用毛额", "他说我同意改用毛额",
+    "同意改用毛额，但这项授权作废", "“同意改用毛额”是他的话",
+])
+def test_no_reported_or_retracted_consent(text):
+    assert not qg.metric_substitution_consent(text, target_key="gross")["granted"]
+
+
+@pytest.mark.parametrize("text", [
+    "明天销售额￥123,000。", "明天完成度80%，销售收入￥123,000。",
+    "明天销售收入¥-123,000。", "明天出库金额CNY 123,000。", "明天达成率80％。",
+])
+def test_unverified_symbol_or_percentage(text):
+    apply = qg.apply_finish_guard
+    cleaned, _ = apply(text, business_queried=False, guard=None, future_question=True)
+    assert "未完成" in cleaned and not any(c.isdigit() for c in cleaned)
+    assert apply(text, business_queried=True, guard=None, future_question=True)[0] == text
+
+
+def test_grouped_amount_not_split_from_target():
+    for actual in ("￥123,456", "123,456元", "123,456", "¥1,234,567.89"):
+        text = f"明天销售额{actual}，目标为￥200,000。"
+        result, _ = qg.apply_finish_guard(text, business_queried=False, guard=None, future_question=True)
+        assert result.endswith("目标为￥200,000。")
+        assert "".join(c for c in result if c.isdigit()) == "200000"
