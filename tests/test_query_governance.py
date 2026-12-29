@@ -173,7 +173,10 @@ def test_w35_forged_user_requested_base_stripped_for_unequal_custom():
 
 
 def test_w35_explicit_full_month_or_exact_dates_accepted():
+    # Explicit server-compatible custom combo (compare='prev'+compare_granularity='custom') at pure-function level;
+    # omitted-key defaulting is tested at business_tools.execute level.
     args = {'period_from': '2026-01-01', 'period_to': '2026-01-15',
+            'compare': 'prev', 'compare_granularity': 'custom',
             'compare_base_from': '2025-12-01', 'compare_base_to': '2025-12-31', 'user_requested_base': 'yes'}
     ok, cleaned, _ = qg.verify_user_base(args, ['确认跟去年12月全月比'], today=date(2026, 12, 29))
     assert ok and cleaned['user_requested_base'] == 'yes'
@@ -181,6 +184,7 @@ def test_w35_explicit_full_month_or_exact_dates_accepted():
     assert ok2
     # Equal-length custom base named by user is accepted.
     eq_args = {'period_from': '2026-01-01', 'period_to': '2026-01-15',
+               'compare': 'prev', 'compare_granularity': 'custom',
                'compare_base_from': '2025-12-01', 'compare_base_to': '2025-12-15', 'user_requested_base': 'yes'}
     ok3, cleaned3, _ = qg.verify_user_base(eq_args, ['跟2025年12月1-15日同期比'], today=date(2026, 12, 29))
     assert ok3 and cleaned3['user_requested_base'] == 'yes'  # equal-length named month with explicit 1-15 date range accepted

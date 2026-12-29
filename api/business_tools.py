@@ -316,8 +316,16 @@ def execute(controller,run,config,name,arguments,deadline):
                 "SELECT content FROM conversation_messages WHERE conversation_id=%s AND role='user' ORDER BY created_at",
                 (run.get('conversation_id'),)).fetchall() if r and r[0]]
             cur_user_text=(str(cur_row[0]).strip() if cur_row and cur_row[0] else '') or (user_texts[-1].strip() if user_texts else '')
+            w35_input=dict(query.arguments)
+            # Deterministically fill omitted optional keys so server receives compatible prev+custom combo;
+            # explicitly supplied incompatible values (e.g. compare='' or 'yoy') are still rejected by verify_user_base.
+            if w35_input.get('compare_base_from') or w35_input.get('compare_base_to'):
+                if 'compare' not in w35_input:
+                    w35_input['compare']='prev'
+                if 'compare_granularity' not in w35_input:
+                    w35_input['compare_granularity']='custom'
             w35_ok,cleaned_args,w35_note=query_governance.verify_user_base(
-                query.arguments,user_texts,current_text=cur_user_text or None)
+                w35_input,user_texts,current_text=cur_user_text or None)
             if not w35_ok:
                 return invalid(w35_note)
             if cleaned_args != query.arguments:

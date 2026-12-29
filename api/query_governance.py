@@ -40,6 +40,7 @@ METRIC_SUBSTITUTION_RULE = (
     '且不得把它包装成原指标的环比/同比/下降幅度。'
     '本币口径报告须用明确术语：直接写“本币缺失、金额不完整、无法对比”，并写明本币覆盖率或缺失单数；'
     '首句结论必须原样包含两个短语：“本币缺失”与“金额不完整，无法对比”（例如：“4月和5月订单金额本币缺失、金额不完整，无法对比”），不要改写为“无法算出”或“不能当作完整”。'
+    '只有用户在当前轮明确肯定并点名替代指标（如“同意改用出库毛额”）才视为同意替换；“不同意”“不可以用”“可以告诉我为什么不能用……吗”等否定、疑问或反问一律视为未授权，禁止借正则模糊匹配放行。'
 )
 
 METRIC_PRECISION_RULE = (
@@ -177,55 +178,91 @@ def _base_dates_from_args(args: dict) -> tuple[date | None, date | None]:
 
 
 _CONFIRM_ONLY_RE = re.compile(
-    r'^(?:请)?(?:确认|是的?|对|好的?|可以|行|就按(?:这个|前述|上面)?|同意|按你(?:说的|建议)?)(?:[，,。.\s!！].*)?$')
+    r'^(?:请)?(?:确认|是的?|对|好的?|可以|行|就按(?:这个|前述|上面)?|同意|按你(?:说的|建议)?)(?:[。.\s!！]*)$')
+
+_PURE_CONSENT_RE = re.compile(
+    r'^(?:请)?(?:确认|是的?|对|好的?|可以|行|同意|就按(?:这个|前述|上面)?)(?:[。.\s!！]*)$')
+
+_NO_COMPARE_PHRASE_RE = re.compile(
+    r'(?:不用比(?:了|较)?|不要比(?:了|较)?|别比(?:了)?|不比了|不需要比较|无需比较|取消比较|取消对比|不用对比|不要对比|不比了|先不比较|先不比)')
+
+_NEG_BEFORE_RE = re.compile(
+    r'(?:不要|不得|别|不用|无需|不必|不想|禁止|严禁|排除|剔除|不予|不跟|不和|不与|不比)')
+
+_NEG_AFTER_RE = re.compile(
+    r'^\s*(?:的)?\s*(?:全月|整月)?\s*(?:不用|不要|别|不)(?:再)?[^，,。；;]{0,3}(?:比|比较|对比)')
+
+_SWITCH_WORDS_RE = re.compile(r'(?:改和|改跟|改按|改成|改为|换和|换成|换成和|而是|而是和)')
+
+_CMP_CONTEXT_RE = re.compile(r'比|比较|对比|基期|基准|环比|同比')
+
+_CLAUSE_SPLIT_RE = re.compile(r'[^，,。；;！!？?\n]+')
 
 
-def _user_base_windows(text: str, today: date) -> list[tuple[date, date, str]]:
-    """Extract user-stated base windows: (b1, b2, kind) where kind is full_month/exact_range/named_month_only."""
+def _span_overlaps(a1: int, a2: int, b1: int, b2: int) -> bool:
+    return a1 < b2 and b1 < a2
+
+
+def _user_base_window_spans(text: str, today: date) -> list[tuple[date, date, str, int, int]]:
+    """Position-ordered windows: (b1, b2, kind, start_pos, end_pos)."""
     import calendar
-    out: list[tuple[date, date, str]] = []
     if not isinstance(text, str) or not text:
-        return out
+        return []
+    raw: list[tuple[date, date, str, int, int]] = []
 
-    def add(b1, b2, kind):
-        item = (b1, b2, kind)
-        if b1 <= b2 and item not in out:
-            out.append(item)
+    def push(b1, b2, kind, s0, e0):
+        try:
+            if b1 <= b2:
+                raw.append((b1, b2, kind, s0, e0))
+        except TypeError:
+            return
 
-    # 1. Explicit ISO / slash date ranges: 2025-12-01 至 2025-12-31 (separator keywords or spaced hyphen)
     iso_sep = r'(?:\s*(?:至|到|~|～|—|–)\s*|\s+-\s+)'
     iso_rx = re.compile(
         r'(?<![\d-])(20\d{2})[-/](\d{1,2})[-/](\d{1,2})' + iso_sep +
         r'(?:((?:20\d{2}))[-/](\d{1,2})[-/](\d{1,2}))')
     for m in iso_rx.finditer(text):
         try:
-            add(date(int(m.group(1)), int(m.group(2)), int(m.group(3))),
-                date(int(m.group(4)), int(m.group(5)), int(m.group(6))), 'exact_range')
+            push(date(int(m.group(1)), int(m.group(2)), int(m.group(3))),
+                 date(int(m.group(4)), int(m.group(5)), int(m.group(6))), 'exact_range', m.start(), m.end())
         except ValueError:
             pass
     iso_hy_rx = re.compile(
         r'(?<![\d-])(20\d{2}-\d{1,2}-\d{1,2})\s*(?:-|—|–|~|～)\s*(20\d{2}-\d{1,2}-\d{1,2})(?![\d-])')
     for m in iso_hy_rx.finditer(text):
         try:
-            add(date.fromisoformat(m.group(1)), date.fromisoformat(m.group(2)), 'exact_range')
+            push(date.fromisoformat(m.group(1)), date.fromisoformat(m.group(2)), 'exact_range', m.start(), m.end())
         except ValueError:
             pass
-
-    # 2. Chinese date ranges with year: 2025年12月1日至15日 / 2025年12月1-15日 / 2025年12月1日至2025年12月15日
     cn_rx = re.compile(
         r'(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?\s*'
         r'(?:至|到|~|～|—|–|-)\s*(?:(20\d{2})\s*年\s*)?(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日?')
+    range_spans = [(r[3], r[4]) for r in raw]
     for m in cn_rx.finditer(text):
         y1, m1, d1 = int(m.group(1)), int(m.group(2)), int(m.group(3))
         y2 = int(m.group(4)) if m.group(4) else y1
         m2 = int(m.group(5)) if m.group(5) else m1
         d2 = int(m.group(6))
         try:
-            add(date(y1, m1, d1), date(y2, m2, d2), 'exact_range')
+            push(date(y1, m1, d1), date(y2, m2, d2), 'exact_range', m.start(), m.end())
         except ValueError:
             pass
+    rel_cn_rx = re.compile(
+        r'(?<!\d)(今年|去年|上年|上一年)?\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?\s*'
+        r'(?:至|到|~|～|—|–)\s*(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日?')
+    for m in rel_cn_rx.finditer(text):
+        rel = m.group(1)
+        y1 = today.year - 1 if rel in ('去年', '上年', '上一年') else today.year
+        m1, d1 = int(m.group(2)), int(m.group(3))
+        m2 = int(m.group(4)) if m.group(4) else m1
+        d2 = int(m.group(5))
+        y2 = y1 if m2 >= m1 else y1 + 1
+        try:
+            push(date(y1, m1, d1), date(y2, m2, d2), 'exact_range', m.start(), m.end())
+        except ValueError:
+            pass
+    range_spans = [(r[3], r[4]) for r in raw if r[2] == 'exact_range']
 
-    # 3. Month expressions: 去年12月 / 去年12月全月 / 2025年12月 / 2025-12
     month_hits: list[tuple[int, int, int, int]] = []
     for m in re.finditer(r'(?:去年|上年|上一年)\s*(\d{1,2})\s*月', text):
         month_hits.append((today.year - 1, int(m.group(1)), m.start(), m.end()))
@@ -239,58 +276,169 @@ def _user_base_windows(text: str, today: date) -> list[tuple[date, date, str]]:
     for y, m, s0, e0 in month_hits:
         if not (1 <= m <= 12):
             continue
+        if any(_span_overlaps(s0, e0, rs, re_) for rs, re_ in range_spans):
+            continue
+        if re.match(r'\s*\d{1,2}\s*[日号]', text[e0:e0 + 10]):
+            # Specific day (e.g. 今年1月1日 or 去年12月1日) is not a month window
+            continue
         b1 = date(y, m, 1)
         b2 = date(y, m, calendar.monthrange(y, m)[1])
         local_after = text[e0:e0 + 10]
         local_before = text[max(0, s0 - 4):s0]
         full_wording = bool(re.match(r'\s*(?:的)?\s*(?:全月|整月|整个月)', local_after)
                             or re.search(r'(?:全月|整月)\s*$', local_before))
-        add(b1, b2, 'full_month' if full_wording else 'named_month_only')
-    return out
+        push(b1, b2, 'full_month' if full_wording else 'named_month_only', s0, e0)
+
+    # Sort by text position; prefer exact_range/full_month over named_month_only for same window
+    prio = {'exact_range': 0, 'full_month': 1, 'named_month_only': 2}
+    raw.sort(key=lambda r: (r[3], prio.get(r[2], 9), r[0]))
+    dedup: list[tuple[date, date, str, int, int]] = []
+    seen = set()
+    for r in raw:
+        k = (r[0], r[1])
+        if k in seen:
+            continue
+        seen.add(k)
+        dedup.append(r)
+    dedup.sort(key=lambda r: r[3])
+    return dedup
+
+
+def _is_window_negated(text: str, s0: int, e0: int) -> bool:
+    before = text[max(0, s0 - 18):s0]
+    # Cut at last punctuation boundary or switch word so prior clause negation does not leak
+    m_bound = None
+    for m in re.finditer(r'[，,。；;！!？?\n]|' + _SWITCH_WORDS_RE.pattern, before):
+        m_bound = m.end()
+    seg_before = before[m_bound:] if m_bound is not None else before
+    if _NEG_BEFORE_RE.search(seg_before):
+        return True
+    after = text[e0:e0 + 16]
+    if _NEG_AFTER_RE.search(after):
+        return True
+    return False
+
+
+_QUESTION_CLAUSE_RE = re.compile(r'(?:吗|是不是|是否|能否|可不可以|要不要|[？?])')
+
+
+def _is_window_question(text: str, s0: int, e0: int) -> bool:
+    # Locate clause containing window: cut on commas/sentences/newlines
+    left = max(text.rfind(p, 0, s0) for p in ('，', ',', '。', '；', ';', '\n')) + 1
+    rights = [p for p in (text.find(c, e0) for c in ('，', ',', '。', '；', ';', '\n')) if p != -1]
+    right = min(rights) if rights else len(text)
+    clause = text[left:right]
+    return bool(_QUESTION_CLAUSE_RE.search(clause))
+
+
+def _has_cmp_context(text: str, s0: int, e0: int) -> bool:
+    before = text[max(0, s0 - 8):s0]
+    after = text[e0:e0 + 8]
+    return bool(_CMP_CONTEXT_RE.search(before) or _CMP_CONTEXT_RE.search(after))
+
+
+def _user_base_windows(text: str, today: date) -> list[tuple[date, date, str]]:
+    return [(r[0], r[1], r[2]) for r in _user_base_window_spans(text, today)]
+
+
+def classify_user_base_intent(text: str, today: date) -> dict:
+    """Classify current user text regarding base period: affirmative windows, negated windows, no_compare."""
+    today = today or date.today()
+    if not isinstance(text, str):
+        text = ''
+    affirmative = []
+    negated = []
+    for b1, b2, kind, s0, e0 in _user_base_window_spans(text, today):
+        entry = (b1, b2, kind)
+        if _is_window_negated(text, s0, e0):
+            negated.append(entry)
+        elif _is_window_question(text, s0, e0):
+            # Interrogative mentions are not confirmed base choices
+            continue
+        else:
+            cmp_ctx = _has_cmp_context(text, s0, e0)
+            affirmative.append((b1, b2, kind, cmp_ctx))
+
+    no_cmp = False
+    if _NO_COMPARE_PHRASE_RE.search(text):
+        # Explicit no-compare phrase wins unless user explicitly switched to a new comparison base
+        has_aff_cmp = any(x[3] for x in affirmative)
+        no_cmp = not (has_aff_cmp and bool(_SWITCH_WORDS_RE.search(text)))
+    # Last explicit comparison-bound affirmative window (or last affirmative window if switch/negation present)
+    last_aff = None
+    for b1, b2, kind, cmp_ctx in affirmative:
+        if cmp_ctx:
+            last_aff = (b1, b2, kind)
+    if last_aff is None and affirmative and _SWITCH_WORDS_RE.search(text):
+        switch_aff = []
+        for b1, b2, kind, s0, e0 in _user_base_window_spans(text, today):
+            if not _is_window_negated(text, s0, e0) and _SWITCH_WORDS_RE.search(text[max(0, s0 - 8):s0]):
+                switch_aff.append((b1, b2, kind))
+        if switch_aff:
+            last_aff = switch_aff[-1]
+    has_switch_or_neg = bool(negated or _SWITCH_WORDS_RE.search(text))
+    return {
+        'affirmative': affirmative,
+        'negated': negated,
+        'no_compare': no_cmp,
+        'last_explicit_base': last_aff,
+        'enforce_last_explicit': bool(last_aff and has_switch_or_neg),
+    }
+
+
+def _base_matches_user_window(b1: date, b2: date, windows_aff, unequal: bool) -> bool:
+    for wb1, wb2, kind, *_ in windows_aff:
+        if wb1 != b1 or wb2 != b2:
+            continue
+        if kind in ('full_month', 'exact_range'):
+            return True
+        if kind == 'named_month_only' and not unequal:
+            return True
+    return False
+
+
+def _base_hits_negated(b1: date, b2: date, negated) -> bool:
+    for nb1, nb2, kind in negated:
+        if b1 == nb1 and b2 == nb2:
+            return True
+        if kind == 'full_month' and nb1 <= b1 and b2 <= nb2:
+            return True
+    return False
 
 
 def verify_user_base(args: dict, user_texts: Iterable[str], today: date | None = None,
                      current_text: str | None = None) -> tuple[bool, dict, str]:
-    """W35: bind custom base period to the CURRENT user request (plus explicit short confirmations).
+    """W35: bind custom base period to the CURRENT user request.
 
-    - compare='custom' is never valid; guidance is compare='prev' (or 'yoy') + compare_granularity='custom'.
-    - Base year-month, start/end dates and month boundaries must match user wording exactly:
-      wrong year, wrong month-end, arbitrary equal-length wrong window, and stale earlier turns all fail.
-    - On failure user_requested_base is stripped in the returned cleaned copy and caller MUST block execution.
+    Rules (A01/A02):
+    - Negated base windows are rejected even if also mentioned; corrections use last explicit affirmative base.
+    - Explicit no-compare mode blocks carrying compare/compare_granularity/compare_base_*/user_requested_base.
+    - Only server-compatible custom combination allowed: compare='prev' + compare_granularity='custom'
+      + compare_base_from + compare_base_to + user_requested_base in ('', 'yes').
     """
     args = dict(args or {})
     today = today or date.today()
-    guidance = ("正确用法：compare='prev'（或 'yoy'）配 compare_granularity='custom'，并传 compare_base_from 与 compare_base_to；"
-                "user_requested_base='yes' 仅在用户当前请求明确要求该基期时传入，且基期起止必须与用户指定完全一致。")
+    guidance = ("正确用法：自定义基期仅支持 compare='prev' 配 compare_granularity='custom'，并传 compare_base_from 与 compare_base_to"
+                "（同比 compare='yoy' 时 compare_granularity 必须留空；compare='both' 不支持 custom）；"
+                "user_requested_base 仅可传 'yes' 或留空（不支持 true/1 等值），且仅在用户当前请求明确要求该基期时传入；"
+                "若用户已表示不比，请去掉 compare、compare_granularity、compare_base_from、compare_base_to、user_requested_base 全部比较参数。")
 
     def fail(message: str) -> tuple[bool, dict, str]:
         cleaned = dict(args)
         cleaned.pop('user_requested_base', None)
         return False, cleaned, message
 
-    if args.get('compare') == 'custom':
-        return fail('W35：compare 参数不支持 custom；' + guidance)
-
+    cmp_mode = str(args.get('compare') or '').strip().lower()
+    gran = str(args.get('compare_granularity') or '').strip().upper()
     raw_urb = args.get('user_requested_base')
     urb_str = str(raw_urb).strip().lower() if raw_urb is not None else ''
-    requested_flag = urb_str in ('1', 'true', 'yes', 'y', '是')
-    gran = str(args.get('compare_granularity') or '').strip().upper()
-    cmp_mode = str(args.get('compare') or '').strip().lower()
     b1_raw, b2_raw = args.get('compare_base_from'), args.get('compare_base_to')
-    has_base_param = bool(b1_raw or b2_raw or gran == 'CUSTOM' or raw_urb not in (None, ''))
+    has_base_param = bool(b1_raw or b2_raw or gran == 'CUSTOM' or (raw_urb is not None and str(raw_urb).strip() != ''))
 
-    if not has_base_param:
-        return True, args, ''
+    if cmp_mode == 'custom':
+        return fail('W35：compare 参数不支持 custom；' + guidance)
 
-    b1, b2 = _base_dates_from_args(args)
-    if cmp_mode not in ('prev', 'yoy', '') or gran not in ('CUSTOM', '') or b1 is None or b2 is None or b1 > b2:
-        return fail(
-            'W35：自定义比较基期参数组合不完整或不合法（需 compare=prev/yoy、compare_granularity=custom、'
-            '合法 compare_base_from/compare_base_to，且禁止 compare=custom）；' + guidance)
-
-    if urb_str and not requested_flag:
-        return fail(f'W35：user_requested_base 仅可传 yes 或留空，当前值={raw_urb!r}；' + guidance)
-
+    # Resolve current user turn text and short pure-confirmation inheritance
     hist = [t.strip() for t in (user_texts or []) if isinstance(t, str) and t.strip()]
     if current_text is not None and str(current_text).strip():
         cur = str(current_text).strip()
@@ -298,12 +446,44 @@ def verify_user_base(args: dict, user_texts: Iterable[str], today: date | None =
     else:
         cur = hist[-1] if hist else ''
         prior = hist[:-1] if hist else []
-    texts = [cur] if cur else []
-    if cur and len(cur) <= 40 and _CONFIRM_ONLY_RE.match(cur) and prior:
-        texts.append(prior[-1])
-    joined = '\n'.join(texts)
 
-    windows = _user_base_windows(joined, today)
+    intent = classify_user_base_intent(cur, today)
+    source_text = cur
+    if cur and len(cur) <= 20 and _CONFIRM_ONLY_RE.match(cur) and prior and not intent['no_compare']:
+        prior_intent = classify_user_base_intent(prior[-1], today)
+        if not prior_intent['no_compare']:
+            intent = prior_intent
+            source_text = prior[-1]
+
+    # A02: explicit no-compare mode -> forbid comparison parameters even non-custom
+    has_any_compare_param = bool(cmp_mode or gran or b1_raw or b2_raw or (raw_urb is not None and str(raw_urb).strip() != ''))
+    if intent['no_compare'] and has_any_compare_param:
+        return fail('W35：用户当前请求明确表示不需要比较，禁止携带 compare、compare_granularity、compare_base_from/to 或 user_requested_base 参数；'
+                    + guidance)
+
+    if not has_base_param:
+        # Non-custom granularity with base params / user_requested_base consistency
+        if gran and gran != 'CUSTOM' and (b1_raw or b2_raw or urb_str):
+            return fail('W35：非 custom 粒度不得携带 compare_base_from/compare_base_to 或 user_requested_base；' + guidance)
+        if raw_urb is not None and str(raw_urb).strip() != '' and urb_str != 'yes':
+            return fail(f'W35：user_requested_base 仅可传 yes 或留空，当前值={raw_urb!r}；' + guidance)
+        return True, args, ''
+
+    b1, b2 = _base_dates_from_args(args)
+    if not cmp_mode or cmp_mode != 'prev' or gran != 'CUSTOM' or b1 is None or b2 is None or b1 > b2:
+        return fail(
+            'W35：自定义比较基期参数组合与服务端契约不兼容（仅允许 compare=prev、compare_granularity=custom、'
+            'compare_base_from 与 compare_base_to 齐全且起止合法；compare=yoy/both/空 配 custom 均被禁止）；' + guidance)
+
+    if urb_str not in ('', 'yes'):
+        return fail(f'W35：user_requested_base 仅可传 yes 或留空，当前值={raw_urb!r}；' + guidance)
+
+    if intent['negated'] and _base_hits_negated(b1, b2, intent['negated']):
+        return fail(
+            f'W35：用户已明确否定/排除基期 {b1.isoformat()}~{b2.isoformat()}，禁止使用该被否定期间作为比较基期；'
+            f'请以用户最后明确指定的基期为准（当前最后明确基期={intent["last_explicit_base"][:2] if intent["last_explicit_base"] else "无"}）。已阻止本次执行；'
+            + guidance)
+
     p1_raw, p2_raw = args.get('date_from') or args.get('period_from'), args.get('date_to') or args.get('period_to')
     try:
         p1, p2 = date.fromisoformat(str(p1_raw)), date.fromisoformat(str(p2_raw))
@@ -313,22 +493,19 @@ def verify_user_base(args: dict, user_texts: Iterable[str], today: date | None =
     base_days = (b2 - b1).days + 1
     unequal = cur_days is not None and cur_days != base_days
 
-    base_ok = False
-    for wb1, wb2, kind in windows:
-        if wb1 != b1 or wb2 != b2:
-            continue
-        if kind in ('full_month', 'exact_range'):
-            base_ok = True
-            break
-        if kind == 'named_month_only' and not unequal:
-            base_ok = True
-            break
+    windows_aff = [(x[0], x[1], x[2], x[3]) for x in intent['affirmative']]
+    if intent['enforce_last_explicit'] and intent['last_explicit_base'] is not None:
+        lb1, lb2 = intent['last_explicit_base'][:2]
+        if (b1, b2) != (lb1, lb2):
+            return fail(
+                f'W35：用户当前已改口/切换比较基期，最后明确指定的基期为 {lb1.isoformat()}~{lb2.isoformat()}，'
+                f'本次传入 {b1.isoformat()}~{b2.isoformat()} 不是最终指定基期，已拒绝。' + guidance)
 
-    if not base_ok:
+    if not _base_matches_user_window(b1, b2, windows_aff, unequal):
         return fail(
             f'W35：未在用户当前请求中核实到明确指定比较基期 {b1.isoformat()}~{b2.isoformat()}'
             '（要求完整年月匹配，全月须为当月1日至月末最后一天，指定起止日须完全一致；不等长比较需用户明确说全月/整月或明确起止日期，'
-            '禁止套用旧轮残留基期、错误年份、错误月末日或任意等长错窗）。已阻止本次执行，请向用户澄清基期或改用明确的同期比较粒度；'
+            '禁止套用旧轮残留基期、被否定基期、错误年份、错误月末日或任意等长错窗）。已阻止本次执行，请向用户澄清基期或改用明确的同期比较粒度；'
             + guidance)
 
     return True, args, ''
@@ -758,14 +935,45 @@ _FUTURE_ZERO_CLAIM = re.compile(
     r'(?:净额|销售额|业绩|出库量|订单金额|金额)[^。；\n]{0,8}(?:为|是|：|:)\s*(?:0(?:\.0+)?\s*(?:元|kg|千克|单|笔|张)?|零)'
 )
 
+# A05: unverified future concrete value assertions (positive/negative money, order/unit counts, ranks, rates)
+_FUTURE_MONEY_CLAIM = re.compile(
+    r'[-+＋－]?\d[\d,]*(?:\.\d+)?\s*(?:亿元|万元|万|亿|元|块钱|块)(?![\d年月日/])')
+_FUTURE_QTY_CLAIM = re.compile(
+    r'[-+＋－]?\d[\d,]*(?:\.\d+)?\s*(?:单|笔|张|件|吨|千克|公斤|kg|KG|箱|桶|套|台)(?![\d])')
+_FUTURE_RANK_CLAIM = re.compile(
+    r'排名第|位列第|位居第|排在第|排第\s*\d|第\s*\d+\s*名|第\s*[一二三四五六七八九十]+\s*名|名次为\s*\d|[Tt][Oo][Pp]\s*\d+')
+_FUTURE_RATE_CLAIM = re.compile(
+    r'(?:增长|下降|上涨|下跌|减少|增加|同比|环比|涨幅|跌幅|增长率)[^。！？\n]{0,10}?[+＋\-－]?\d+(?:\.\d+)?\s*%')
+
+# Preserve hypotheses, targets, plans and user-provided figures explanations
+_FUTURE_EXEMPT_CONTEXT = re.compile(
+    r'假设|假如|如果|若(?:是|按|以|为)?|目标|计划(?:数|为|值|销量|销售额)?|预算|考核|你提供|您提供|你提到|您提到|你给出|您给出|你给的|您给的|'
+    r'用户提供|给定数字|给定金额|示例|举例|试算|按假设|情景测算|敏感性')
+
+_FUTURE_CLAIM_PATTERNS = (_FUTURE_MONEY_CLAIM, _FUTURE_QTY_CLAIM, _FUTURE_RANK_CLAIM, _FUTURE_RATE_CLAIM)
+
+
+def is_unverified_future_claim_sentence(sentence: str) -> bool:
+    if not isinstance(sentence, str) or not sentence.strip():
+        return False
+    if _FUTURE_EXEMPT_CONTEXT.search(sentence):
+        return False
+    if _NO_DATA_CLAIM.search(sentence) or _FUTURE_ZERO_CLAIM.search(sentence):
+        return True
+    return any(rx.search(sentence) for rx in _FUTURE_CLAIM_PATTERNS)
+
 
 def sanitize_unverified_future_prose(prose: str) -> tuple[str, int]:
     kept: list[str] = []
     removed = 0
     for para in prose.split('\n'):
+        if para.lstrip().startswith('|'):
+            # Markdown tables handled explicitly in apply_finish_guard
+            kept.append(para)
+            continue
         buf: list[str] = []
         for s in re.findall(r'[^。！？\n]+[。！？]?', para):
-            if _NO_DATA_CLAIM.search(s) or _FUTURE_ZERO_CLAIM.search(s):
+            if is_unverified_future_claim_sentence(s):
                 removed += 1
             else:
                 buf.append(s)
@@ -773,6 +981,23 @@ def sanitize_unverified_future_prose(prose: str) -> tuple[str, int]:
     result = '\n'.join(kept)
     result = re.sub(r'\n{3,}', '\n\n', result).strip()
     return result, removed
+
+
+def _table_has_future_claim(table_lines: list[str]) -> bool:
+    joined = '\n'.join(table_lines)
+    if _FUTURE_EXEMPT_CONTEXT.search(joined):
+        return False
+    body_rows = [ln for ln in table_lines if not re.match(r'^\s*\|[\s:|-]+\|\s*$', ln)]
+    # Header + numeric body cells or explicit unit cells in data rows
+    for row in body_rows[1:]:
+        if _FUTURE_MONEY_CLAIM.search(row) or _FUTURE_QTY_CLAIM.search(row) or _FUTURE_RANK_CLAIM.search(row) or re.search(r'\d+\s*%', row):
+            return True
+        # Plain numeric data cell (e.g. | 2027-01 | 350000 | 12 |)
+        cells = [c.strip() for c in row.strip().strip('|').split('|')]
+        numeric_cells = [c for c in cells if re.fullmatch(r'[-+]?\d[\d,]*(?:\.\d+)?', c) and not re.fullmatch(r'20\d{2}', c)]
+        if len(numeric_cells) >= 1 and any(k in joined for k in ('销售', '净额', '金额', '业绩', '出库', '订单', '排名')):
+            return True
+    return False
 
 
 _VISUAL_FENCE_RE = re.compile(r'```visual[^\n]*\n.*?```', re.S)
@@ -786,7 +1011,8 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
     Returns original text byte-for-byte when no rule fires.
     """
     report = {'future_assertion_removed': 0, 'visual_items_removed': 0, 'prose_clauses_removed': 0,
-              'table_cells_removed': 0, 'guard_note_added': False}
+              'table_cells_removed': 0, 'guard_note_added': False,
+              'future_visual_blocks_removed': 0, 'future_table_rows_removed': 0}
     if not isinstance(text, str) or not text:
         return text, report
     if not guard and (business_queried or not future_question):
@@ -794,10 +1020,30 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
 
     pieces = _VISUAL_FENCE_RE.split(text)
     fences = _VISUAL_FENCE_RE.findall(text)
-    future_removed = n_clauses = n_cells = n_vis = 0
+    future_removed = n_clauses = n_cells = n_vis = future_vis_blocks = future_tbl_rows = 0
     new_pieces: list[str] = []
     for seg in pieces:
         if not business_queried and future_question and seg.strip():
+            # A06: remove Markdown fact tables with unverified numeric business figures
+            lines = seg.split('\n')
+            out_lines: list[str] = []
+            i = 0
+            while i < len(lines):
+                if lines[i].lstrip().startswith('|'):
+                    j = i
+                    block = []
+                    while j < len(lines) and lines[j].lstrip().startswith('|'):
+                        block.append(lines[j])
+                        j += 1
+                    if _table_has_future_claim(block):
+                        future_tbl_rows += len(block)
+                    else:
+                        out_lines.extend(block)
+                    i = j
+                    continue
+                out_lines.append(lines[i])
+                i += 1
+            seg = '\n'.join(out_lines)
             seg, fn = sanitize_unverified_future_prose(seg)
             future_removed += fn
         if guard and guard.get('forbid_growth_rate') and seg.strip():
@@ -819,6 +1065,14 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
 
     new_fences: list[str] = []
     for block in fences:
+        if not business_queried and future_question:
+            # A06: never emit factual visual KPI/charts for an unqueried future period
+            inner = '\n'.join(block.split('\n')[1:-1])
+            if not _FUTURE_EXEMPT_CONTEXT.search(inner):
+                future_vis_blocks += 1
+                n_vis += max(1, len(re.findall(r'\b(?:Kpi|Hero|Rank|BeforeAfter|Waterfall|Bar|Line|Pie|Chart|Table)\s*\(', inner)))
+                new_fences.append('')
+                continue
         if guard and guard.get('forbid_growth_rate'):
             lines = block.split('\n')
             cleaned_inner, removed_items = sanitize_visual_lines('\n'.join(lines[1:-1]), guard)
@@ -827,14 +1081,21 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
         new_fences.append(block)
 
     report['future_assertion_removed'] = future_removed
+    report['future_visual_blocks_removed'] = future_vis_blocks
+    report['future_table_rows_removed'] = future_tbl_rows
     report['prose_clauses_removed'] = n_clauses
     report['table_cells_removed'] = n_cells
     report['visual_items_removed'] = n_vis
 
-    if future_question and not business_queried and new_pieces:
-        notice = '本次未完成业务系统实查，无法核实上述未来期间实际业务数据；需先查询 CRM 实查后才能确认具体单据与金额。'
-        if '未完成业务系统实查' not in new_pieces[0]:
-            new_pieces[0] = notice + ('\n\n' + new_pieces[0] if new_pieces[0].strip() else '')
+    if future_question and not business_queried and (new_pieces or fences):
+        notice = '本次未完成业务系统实查，无法核实上述未来期间实际业务数据；未实查前不输出具体金额、单数、排名及事实性 KPI/图表，需先查询 CRM 实查后才能确认。'
+        # Also allow hypothesis/target explanations to remain after the notice
+        first_nonempty = next((i for i, p in enumerate(new_pieces) if p.strip()), None)
+        if first_nonempty is not None:
+            if '未完成业务系统实查' not in new_pieces[first_nonempty]:
+                new_pieces[first_nonempty] = notice + ('\n\n' + new_pieces[first_nonempty].strip() + '\n\n')
+        elif future_removed or future_vis_blocks or future_tbl_rows:
+            new_pieces = [notice + '\n\n'] + new_pieces
 
     if guard and guard.get('forbid_growth_rate'):
         reason_text = guard.get('reason_text') or '服务端比较许可未放开'
@@ -842,7 +1103,7 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
         already_reason = any(k in plain_prose for k in ('不可比', '不支持直接比较', '不能直接比较', '比较许可', 'compare_allowed', '未经用户同意'))
         if (n_clauses or n_cells or n_vis) or not already_reason:
             if guard.get('metric_substitution_block'):
-                note = '口径说明：指定指标（订单金额）本币覆盖不完整，未经用户同意改用其他指标得出的跨期比较结论与趋势卡片不予输出；替代指标如需参考只能单列说明。'
+                note = '口径说明：指定指标（订单金额）本币覆盖不完整，未经用户同意改用其他指标得出的跨期比较结论与趋势卡片不予输出（须当前轮明确授权；替代指标如需参考只能单列说明）。'
             else:
                 note = f'比较口径说明：{reason_text}；按系统比较许可，本次不输出跨期增长率与红绿趋势标记。'
             new_pieces[0] = (new_pieces[0].rstrip() + '\n\n' + note + '\n\n') if new_pieces[0].strip() else (note + '\n\n')
@@ -860,11 +1121,133 @@ def apply_finish_guard(text: str, *, business_queried: bool, guard: dict | None,
     return combined, report
 
 
+# ---------------------------------------------------------------------------
+# A03/A04: metric substitution explicit consent state machine
+# Bound to (origin_metric, target_metric, current user turn). Negation/question/rhetorical never consent.
+# ---------------------------------------------------------------------------
+
+SUB_METRIC_SPECS: dict[str, dict] = {
+    'gross': {
+        'label': '出库毛额（query_performance）',
+        'target_re': re.compile(r'出库毛额|出库金额|毛额|实销毛额|\bgross\b', re.I),
+    },
+    'sales_net': {
+        'label': '销售净额（sales_net）',
+        'target_re': re.compile(r'销售净额|净销售额|净额|sales_net', re.I),
+    },
+    'product_sales': {
+        'label': '产品销售额（product_sales）',
+        'target_re': re.compile(r'产品销售额|产品销售|品名销售额|product_sales', re.I),
+    },
+    'person_performance': {
+        'label': '个人业绩（person_performance）',
+        'target_re': re.compile(r'个人业绩|人员业绩|人均业绩|person_performance', re.I),
+    },
+}
+
+_QUESTION_RE = re.compile(r'[?？]|吗|么|呢|为什么|为何|能否|能不能|可不可以|行不行|行吗|好吗|是否|是不是|难道|如何|怎么')
+_DENIAL_RE = re.compile(
+    r'不同意|不许可|不允许|不准|拒绝|不可以|不可|不能用|不可用|不得|别用|不要|不用|不想|不采用|不改为|不替换|不行|否决')
+_AFFIRM_VERB_RE = re.compile(
+    r'(?:同意(?:改用|改为|采用|使用|换用|按|用)?|允许(?:改用|改为|采用|使用|按|用)|'
+    r'可以(?:改用|采用|使用|按|用)|那就(?:改用|按|用)|这次就(?:用|按|改用)|改用|换成|就用)')
+
+
+def _eval_clause_for_substitution(clause: str, target_key: str) -> str:
+    spec = SUB_METRIC_SPECS.get(target_key)
+    if not spec or not spec['target_re'].search(clause):
+        return 'none'
+    if _QUESTION_RE.search(clause):
+        return 'question'
+    if _DENIAL_RE.search(clause):
+        return 'denied'
+    for m in _AFFIRM_VERB_RE.finditer(clause):
+        # Reject verb preceded by negation character (e.g. 不同意 matched from index 1 -> guarded by _DENIAL_RE, double-check here)
+        prev_ch = clause[m.start() - 1] if m.start() > 0 else ''
+        if prev_ch in ('不', '非', '别'):
+            continue
+        # Target must be mentioned in the clause (already checked); grant applies to named target
+        return 'granted'
+    return 'none'
+
+
+def metric_substitution_consent(current_text: str, origin_metric: str = 'order_amount',
+                                target_key: str | None = None,
+                                assistant_proposal: str | None = None) -> dict:
+    """Explicit consent state for metric substitution, bound to origin, target and current user turn.
+
+    - Only explicit affirmative naming the target metric grants consent (e.g. '同意改用出库毛额').
+    - Negation, question, rhetorical question -> never consent.
+    - Pure short confirmation ('同意'/'好的'/'确认') binds ONLY to target metric explicitly proposed in the
+      immediately preceding assistant message (current-turn state binding, never older user turns).
+    - Switching target invalidates earlier target ('同意改用毛额' does NOT authorize sales_net).
+    """
+    origin_metric = origin_metric or 'order_amount'
+    cur = (current_text or '').strip()
+    base = {'granted': False, 'origin_metric': origin_metric, 'target_metric': target_key,
+            'turn_ref': 'current_input_text', 'status': 'none', 'reason': '', 'matched_clause': ''}
+
+    if target_key not in SUB_METRIC_SPECS:
+        base['reason'] = '目标替代指标未指定或不在受控替代指标集合内'
+        return base
+
+    # Pure confirmation on current turn -> must match immediately preceding assistant proposal
+    if _PURE_CONSENT_RE.match(cur):
+        if assistant_proposal:
+            prop_keys = [k for k, sp in SUB_METRIC_SPECS.items() if sp['target_re'].search(assistant_proposal)]
+            if _DENIAL_RE.search(assistant_proposal):
+                prop_keys = []
+            if target_key in prop_keys:
+                # If assistant proposed multiple distinct targets, a bare '同意' is ambiguous -> only grant if unambiguous
+                if len(prop_keys) == 1:
+                    base.update(granted=True, status='granted',
+                                reason=f'当前轮纯确认语绑定上一轮助手明确提议的唯一替代指标 {target_key}',
+                                matched_clause=assistant_proposal[-80:])
+                    return base
+        base['reason'] = '当前轮为纯确认语但上一轮助手未明确提议唯一匹配的替代指标'
+        base['status'] = 'none'
+        return base
+
+    clauses = [c.strip() for c in re.split(r'(?:[，,。；;！!\n]|但是|但)', cur) if c and c.strip()]
+    statuses = []
+    for cl in clauses:
+        st = _eval_clause_for_substitution(cl, target_key)
+        if st != 'none':
+            statuses.append((st, cl))
+    if not statuses:
+        base['reason'] = f'当前轮未找到针对目标指标 {target_key} 的明确肯定授权'
+        return base
+    # If any explicit denial/question exists, denial wins over loose match in the same turn unless a later affirmative switch explicitly re-authorizes
+    # Evaluate by clause order: last definitive (granted vs denied/question) decision wins for target switching semantics
+    last_st, last_cl = statuses[-1]
+    if last_st == 'granted':
+        base.update(granted=True, status='granted', reason=f'当前轮明确肯定授权目标指标 {target_key}', matched_clause=last_cl)
+    else:
+        base.update(granted=False, status=last_st, reason=f'当前轮对目标指标 {target_key} 为{"否定" if last_st == "denied" else "疑问/反问"}，未授权', matched_clause=last_cl)
+    return base
+
+
+# Resources that are catalog exploration, wiki reading or product identity resolution, NOT business fact queries.
+NON_FACT_RESOURCE_NAMES = (
+    'tools', 'list_views', 'describe_view', 'list_scenes', 'list_tables', 'describe_table',
+    'read_topic', 'resolve_product',
+)
+
+
 def guard_for_finish_from_events(db, run_id: str, conversation_id: str | None,
                                  current_input_text: str = '') -> tuple[bool, dict | None, bool]:
-    """Collect (business_queried, merged_guard, future_question) for _finish using existing tables only."""
-    q_row = db.execute('SELECT count(*) FROM ai_business_queries WHERE run_id=%s', (run_id,)).fetchone()
-    biz_count = int(q_row[0] or 0)
+    """Collect (business_queried, merged_guard, future_question) for _finish using existing tables only.
+
+    A05: business_queried counts only real business data queries (excludes read_topic, catalog discovery,
+    and product identity resolution so wiki-only reads cannot bypass future-period guards).
+    A03/A04: metric substitution consent evaluated via explicit state machine bound to current turn & target.
+    """
+    q_row = db.execute(
+        'SELECT count(*) FROM ai_business_queries WHERE run_id=%s '
+        "AND coalesce(parameters->>'resource', '') NOT IN ("
+        + ','.join(['%s'] * len(NON_FACT_RESOURCE_NAMES)) + ')',
+        (run_id, *NON_FACT_RESOURCE_NAMES)).fetchone()
+    biz_count = int(q_row[0] or 0) if q_row else 0
     guard = None
     decoder = json.JSONDecoder()
     ordered_calls: list[tuple[str, dict, dict]] = []
@@ -900,9 +1283,11 @@ def guard_for_finish_from_events(db, run_id: str, conversation_id: str | None,
             "(SELECT id FROM task_runs WHERE conversation_id=%s AND id<>%s) AND payload->'progress'->>'kind'='tool' "
             "AND payload->'progress'->>'text'='已查询业务数据' ORDER BY seq",
             (conversation_id, run_id)).fetchall())
-    # W33 metric substitution protection: order_amount incomplete -> later substitute metric comparison without user consent
+
+    # W33 / A03-A04 metric substitution protection: order_amount incomplete -> later substitute metric without explicit consent
     first_incomplete_idx = None
     sub_res = None
+    sub_key = None
     for idx, (res_name, iargs, d) in enumerate(ordered_calls):
         if first_incomplete_idx is None:
             if (res_name == 'ask_metric' and iargs.get('metric_id') == 'order_amount'
@@ -910,21 +1295,40 @@ def guard_for_finish_from_events(db, run_id: str, conversation_id: str | None,
                                                  or (d.get('amount') is None and isinstance(d.get('coverage'), dict)))):
                 first_incomplete_idx = idx
             continue
-        if res_name == 'query_performance' or (res_name == 'ask_metric' and iargs.get('metric_id') in ('sales_net', 'product_sales', 'person_performance')):
-            sub_res = '出库毛额（query_performance）' if res_name == 'query_performance' else f"指标 {iargs.get('metric_id')}"
+        if res_name == 'query_performance':
+            sub_key = 'gross'
+            sub_res = SUB_METRIC_SPECS['gross']['label']
             break
-    consent_re = re.compile(r'(?:同意|可以|允许|改为|改用|换成|那就用|就用).{0,16}(?:毛额|出库金额|业绩|净额|替代指标)')
-    has_consent = bool(current_input_text and consent_re.search(current_input_text))
-    if first_incomplete_idx is not None and sub_res and not has_consent:
-        sub_guard = {
-            'compare_allowed': False, 'forbid_growth_rate': True, 'forbid_extra_diff': True,
-            'period_equivalent': True,
-            'reasons': ['订单金额本币覆盖不完整，未经用户同意改用替代指标'],
-            'reason_text': f'订单金额本币覆盖不完整，未经用户同意改用{sub_res}替代得出的比较结论不可作为订单金额答案',
-            'allowed_growth_rates': [], 'allowed_diffs': [], 'metric': 'order_amount',
-            'metric_substitution_block': True, 'instruction': COMPARISON_GUARD_INSTRUCTION,
-        }
-        guard = merge_guard(guard, sub_guard)
+        if res_name == 'ask_metric' and iargs.get('metric_id') in ('sales_net', 'product_sales', 'person_performance'):
+            sub_key = str(iargs.get('metric_id'))
+            sub_res = SUB_METRIC_SPECS[sub_key]['label']
+            break
+
+    if first_incomplete_idx is not None and sub_res and sub_key:
+        assistant_proposal = ''
+        if conversation_id:
+            try:
+                arow = db.execute(
+                    "SELECT content FROM conversation_messages WHERE conversation_id=%s AND role='assistant' ORDER BY created_at DESC LIMIT 1",
+                    (conversation_id,)).fetchone()
+                if arow and arow[0]:
+                    assistant_proposal = str(arow[0])
+            except Exception:
+                assistant_proposal = ''
+        consent_state = metric_substitution_consent(
+            current_input_text or '', origin_metric='order_amount', target_key=sub_key,
+            assistant_proposal=assistant_proposal or None)
+        if not consent_state['granted']:
+            sub_guard = {
+                'compare_allowed': False, 'forbid_growth_rate': True, 'forbid_extra_diff': True,
+                'period_equivalent': True,
+                'reasons': [f'订单金额本币覆盖不完整，未经用户同意改用{sub_res}替代（当前状态={consent_state["status"]}，须当前轮明确授权）'],
+                'reason_text': f'订单金额本币覆盖不完整，未经用户同意改用{sub_res}替代得出的比较结论不可作为订单金额答案（须当前轮明确授权）',
+                'allowed_growth_rates': [], 'allowed_diffs': [], 'metric': 'order_amount',
+                'metric_substitution_block': True, 'metric_substitution_state': consent_state,
+                'instruction': COMPARISON_GUARD_INSTRUCTION,
+            }
+            guard = merge_guard(guard, sub_guard)
 
     msg_rows = db.execute(
         "SELECT content FROM conversation_messages WHERE conversation_id=%s AND role='user' ORDER BY created_at",

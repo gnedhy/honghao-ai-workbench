@@ -117,7 +117,17 @@ def native_app_server(controlled,monkeypatch,tmp_path,native_agent_binary):
         # Harness picks bwrap from PATH before its bundled fallback.
         helper = binary.parent.parent / 'codex-resources' / 'bwrap'
         assert os.access(helper, os.X_OK) and hashlib.sha256(helper.read_bytes()).hexdigest() == runtime.BWRAP_HASH
-        process_env['PATH'] = os.pathsep.join([str(helper.parent), *os.get_exec_path()])
+        # Harness 0.179 inner bwrap mounts <pkg>/bin read-only but looks up the bare
+        # name `codex-linux-sandbox` via PATH. Expose the multicall binary under that
+        # alias inside the package bin dir and add that dir to PATH (test tree only).
+        sandbox_alias = binary.parent / 'codex-linux-sandbox'
+        if not sandbox_alias.exists():
+            try:
+                sandbox_alias.symlink_to(binary.name)
+            except OSError:
+                sandbox_alias.write_text(f'#!/bin/sh\nexec -a codex-linux-sandbox "{binary}" "$@"\n')
+                sandbox_alias.chmod(0o755)
+        process_env['PATH'] = os.pathsep.join([str(helper.parent), str(binary.parent), *os.get_exec_path()])
     def environment(_, home,token):
         return {**process_env,'CODEX_HOME':str(home),'HOME':str(home),
                 'APPDATA':str(tmp_path),'LOCALAPPDATA':str(tmp_path),'USERPROFILE':str(home),'TEMP':str(tmp_path),'TMP':str(tmp_path),'NO_PROXY':'127.0.0.1,localhost','HONGHAO_MODEL_TOKEN':token}
