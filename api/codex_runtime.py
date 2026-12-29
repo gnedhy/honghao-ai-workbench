@@ -216,6 +216,7 @@ BUSINESS_INSTRUCTIONS = (
     + ' ' + query_governance.RETRY_AND_REUSE_RULE
     + ' ' + query_governance.METRIC_SUBSTITUTION_RULE
     + ' ' + query_governance.METRIC_PRECISION_RULE
+    + ' ' + query_governance.PERMISSION_DENIED_RULE
 )
 
 

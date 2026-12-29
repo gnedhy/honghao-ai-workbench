@@ -16,7 +16,7 @@ from typing import Any, Iterable
 
 FUTURE_LOOKUP_RULE = (
     ' 涉及公司内部业绩、销售、净额、订单、出库、回款等事实，只要问题包含今天之后的期间（如未来某月、明年、2027年1月），'
-    '同样属于企业数据问题：必须先调用 business_query 实查（首次未读目录时可先读 scope=crm、resource=tools，或直接查 ask_metric/query_performance），'
+    '同样属于企业数据问题：必须先调用 business_query 实查（已知指标与期间参数明确时直接查 ask_metric/query_performance，不必先读 tools 目录；不确定资源或参数时再读 scope=crm、resource=tools），'
     '严禁 0 次取数就断言“未来还没开始所以没有净额/订单/数据”。'
     '实查后若返回 future_dated.after_today_orders>0（含尚未到期的未来日期单据），必须如实报出单据张数与金额并说明含未来日期单据，'
     '同时区分销售毛额（query_performance）与销售净额（ask_metric sales_net），不得混用口径；只有实查结果确实为 0 且覆盖完整时才能说范围内没有记录。'
@@ -66,7 +66,7 @@ METRIC_PRECISION_RULE = (
     '来样与寄样：用户问“来样和寄样一共多少单”等未给期间的合并单数问题时，不弹表单追问期间；默认全期（如 2020-01-01 至今天）'
     '分别调用 sample_in_stats 和 sample_out_stats 各一次，分别报出来样单数与寄样单数，明确说明两者业务方向相反、口径独立、不能相加，不提供合计数。'
     '取样权限：取样（内部研发打样领料）与来样、寄样是三类不同业务，严禁混同。当前角色工具目录未提供取样指标/视图权限时，'
-    '先查 list_views 搜索取样确认可见范围（如有权限可尝试一次 query_view v_sample_take 以验证权限边界），随后明确回复“当前账号无权限/未开放取样数据查询（权限不足）”，'
+    '尚未收到权限拒绝时可用 list_views 确认可见范围；一旦任何工具返回权限不足或访问被拒绝，立即停止该来源一切调用（含 query_view），随后明确回复“当前账号无权限/未开放取样数据查询（权限不足）”，'
     '不要用表单把取样改问来样或寄样，不要输出任何取样单数。'
     '部门默认范围：用户点名“销售一部”等部门问业绩/毛额时，默认包含其下级部门（如江苏区、浙江区）按部门卷折口径统计并注明“含下级部门”，'
     '直接查询并给出数值，不要为了确认下级部门是否计入而弹表单打断。'
@@ -74,9 +74,18 @@ METRIC_PRECISION_RULE = (
 
 RETRY_AND_REUSE_RULE = (
     '工具返回“禁止无意义重复查询”或“达到上限”时，严禁再用完全相同的参数重复调用同一资源，'
-    '必须先按错误码提示修正起止日期、粒度或筛选范围后再查，或基于已有依据作答。'
+    '必须先按错误码提示修正起止日期、粒度或筛选范围后再查，或基于已有依据作答；确定性参数/期间错误只改 limit、offset 也属于无效重试。'
     '工具结果带 result_reused=true 表示本次参数与同一会话前序查询完全一致、直接复用了已有数据版本快照（不是未查询）；'
     '引用该数据照常写来源与口径，无需为同一问题反复重查；但只要用户改变期间、部门、人员、客户或指标范围，必须重新发起查询，不得拿旧参数结果顶替。'
+    '需要同时比较同比和环比且指标支持时优先一次传 compare="both" 取两组基期，不要拆成多次单期查询手工相减。'
+    '再次读取同一 CRM Wiki 专题（read_topic）时传上次返回的 version 作为 known_version：返回 unchanged=true 就直接复用上下文已读正文，'
+    '返回 unchanged=false 则使用本次最新 content（版本已变化）；coverage.status 为 partial 或 unknown 时结果带 result_cache_skipped 不会被当完整结果缓存复用。'
+)
+
+PERMISSION_DENIED_RULE = (
+    '权限拒绝终止规则：business_query 返回权限不足、无权限、访问被拒绝、ACCESS_DENIED、ACCESS_CHANGED、HTTP 401/403 或 PERMISSION_DENIED 时，'
+    '立即停止对被拒来源的一切查询；严禁在同一轮内换用其他资源（如改查 query_view、list_views、describe_view、ask_metric、query_table、tools）、'
+    '更换部门/人员/客户筛选或调整参数绕过权限限制。直接向用户说明当前账号无法查看该来源或事项，只作答其他已合法核实的部分。'
 )
 
 VISUAL_COMPARE_RULE = (

@@ -163,10 +163,14 @@ def test_w37_permission_failures_never_poison_retry_after_grant_restored(busines
     args = {'view': 'v_person_performance'}
     assert not _call(controller, run, arguments=args)[0]
     assert not _call(controller, run, arguments=args)[0]
-    # 权限拒绝不被 W37 拦截，授权恢复后同一参数立即可重试成功
+    # 权限拒绝不被 W37 跨 run 失败表污染；但 Q03 要求本轮内拒绝后来源终止查询，授权恢复后的立即可重试在新一轮 run 验证
     state['denied'] = False
-    ok, _ = _call(controller, run, arguments=args)
-    assert ok and state['calls'] == 3
+    calls_before = state['calls']
+    ok_same_run, msg_same_run = _call(controller, run, arguments=args)
+    assert not ok_same_run and '权限拒绝终止' in msg_same_run and state['calls'] == calls_before
+    run_after = make_run(settings, business[1], user['id'])
+    ok, _ = _call(controller, run_after, arguments=args)
+    assert ok and state['calls'] == calls_before + 1
 
 
 def test_w37_workspace_access_error_not_recorded_and_blocks_unchanged(business, monkeypatch):
@@ -198,6 +202,7 @@ def test_w38_identical_query_reuses_snapshot_and_scope_change_requeries(business
                      'assessment_permission': {'compare_allowed': True}},
             'source': 'mcp://crm/query_view', 'data_version': 'ver-123',
             'queried_at': '2026-12-29T01:05:00', 'snapshot_id': 'snap-1',
+            'coverage': {'status': 'complete'},
         }}, ensure_ascii=False)
 
     async def fake_read(query, directory, introduce):
