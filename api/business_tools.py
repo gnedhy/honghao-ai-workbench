@@ -2,13 +2,16 @@
 import asyncio
 import hashlib
 import json
+import threading
 import time
+from datetime import date, datetime
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 from psycopg.types.json import Jsonb
 from fastapi import HTTPException
-from api import airesults_reads, business_sources, directory as wecom_directory, mcp_business
+from api import airesults_reads, business_sources, directory as wecom_directory, mcp_business, query_governance
 from api.database import WorkspaceAccessError, _actor
 from api.postgres import transaction
 
@@ -120,6 +123,120 @@ def note_failed_call(run,call_id,name,arguments,message):
     run.setdefault('pending_business_failures',{})[call_id] = (key,fingerprint)
 
 
+_RESULT_CACHE_LOCK = threading.Lock()
+_RESULT_CACHE_MAX = 512
+
+
+def _canonical_json(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), default=str)
+
+
+def _external_key(query):
+    return hashlib.sha256(_canonical_json([query.scope, query.resource, query.arguments]).encode()).hexdigest()
+
+
+def _error_code_of(error):
+    code = getattr(error, 'code', None)
+    if isinstance(code, str) and code:
+        return code
+    head = str(error).split('：', 1)[0].strip()
+    if head and len(head) <= 64 and head.isascii() and head.isupper() and all(c.isalnum() or c == '_' for c in head):
+        return head
+    return None
+
+
+def _is_transient_failure(code, message):
+    if code and (code.startswith('HTTP_5') or code in ('UPSTREAM_TIMEOUT', 'UPSTREAM_UNAVAILABLE')):
+        return True
+    if any(k in message for k in ('权限', '拒绝', '无权', '未授权')):
+        return False
+    return any(k in message for k in ('超时', '暂不可用', '连接或响应异常'))
+
+
+def _merge_failure_records(*sources):
+    merged = {}
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        for k, v in src.items():
+            if not isinstance(v, dict) or not isinstance(v.get('attempts'), int):
+                continue
+            prev = merged.get(k)
+            if prev is None or v.get('ts', 0) >= prev.get('ts', 0):
+                merged[k] = v
+    return merged
+
+
+def _load_external_failures(db, conversation_id):
+    if not conversation_id:
+        return {}
+    rows = db.execute(
+        "SELECT native_sources->'business_query_failures' FROM task_runs "
+        "WHERE conversation_id=%s AND native_sources ? 'business_query_failures' "
+        "ORDER BY started_at ASC LIMIT 50", (conversation_id,)).fetchall()
+    return _merge_failure_records(*(row[0] for row in rows))
+
+
+def _record_external_failure(controller, run, eff_key, error, *, retryable=None):
+    code = _error_code_of(error)
+    msg = str(error)
+    # 权限/授权拒绝不写失败缓存：授权一旦调整，用户原参数重试必须能立即到达上游重新鉴权。
+    if code in ('PERMISSION_DENIED', 'HTTP_401', 'HTTP_403') or any(k in msg for k in ('权限', '拒绝', '未授权', '无权')):
+        return
+    is_retry = _is_transient_failure(code, msg) if retryable is None else bool(retryable)
+    with transaction(controller.url, write=True) as db:
+        row = db.execute(
+            "UPDATE task_runs SET native_sources=COALESCE(native_sources,'{}'::jsonb) "
+            "|| jsonb_build_object('business_query_failures', "
+            "COALESCE(native_sources->'business_query_failures','{}'::jsonb) || jsonb_build_object(%s::text, "
+            "jsonb_build_object('code', %s::text, 'head', %s::text, "
+            "'attempts', COALESCE((native_sources->'business_query_failures'->%s->>'attempts')::int, 0) + 1, "
+            "'retryable', %s::boolean, 'ts', %s::float8))) "
+            "WHERE id=%s RETURNING native_sources->'business_query_failures'->%s",
+            (eff_key, code, msg[:120], eff_key, is_retry, time.time(), run['id'], eff_key)).fetchone()
+    entry = row[0] if row and isinstance(row[0], dict) else {
+        'code': code, 'head': msg[:120], 'attempts': 1, 'retryable': is_retry, 'ts': time.time()}
+    run.setdefault('external_failure_records', {})[eff_key] = entry
+
+
+def _cache_ttl_seconds(arguments):
+    raw = arguments.get('date_to') or arguments.get('period_to')
+    try:
+        end = date.fromisoformat(str(raw)) if raw else None
+    except ValueError:
+        end = None
+    today = datetime.now(ZoneInfo('Asia/Shanghai')).date()
+    return 3600.0 if end is not None and end < today else 120.0
+
+
+def _result_cache(controller):
+    with _RESULT_CACHE_LOCK:
+        cache = getattr(controller, '_wb_result_cache', None)
+        if cache is None:
+            cache = controller._wb_result_cache = {}
+        return cache
+
+
+def _cache_lookup(controller, ckey):
+    cache = _result_cache(controller)
+    entry = cache.get(ckey)
+    if not entry:
+        return None
+    if time.monotonic() - entry['ts'] > entry['ttl']:
+        cache.pop(ckey, None)
+        return None
+    return entry
+
+
+def _cache_store(controller, ckey, encoded, version, ttl):
+    cache = _result_cache(controller)
+    with _RESULT_CACHE_LOCK:
+        if len(cache) >= _RESULT_CACHE_MAX and ckey not in cache:
+            oldest = min(cache, key=lambda k: cache[k]['ts'])
+            cache.pop(oldest, None)
+        cache[ckey] = {'encoded': encoded, 'version': version, 'ts': time.monotonic(), 'ttl': ttl}
+
+
 def needs_final_answer(run,inputs):
     """Count model decisions, not tool events. A productive or changed batch breaks the streak."""
     previous,signature,count = run.get('business_retry_streak',(None,None,0))
@@ -178,6 +295,10 @@ def execute(controller,run,config,name,arguments,deadline):
     except ValueError as error:
         return invalid('查询参数无效：' + str(error))
     usage=str(uuid4())
+    w35_note=''
+    eff_key=key.hex() if isinstance(key,bytes) else str(key)
+    ckey=None
+    reused=False
     with transaction(controller.url,write=True) as db:
         current=controller._current(run,db)
         if current['stop_requested'] or time.monotonic() >= deadline:
@@ -187,6 +308,42 @@ def execute(controller,run,config,name,arguments,deadline):
         except WorkspaceAccessError: return False,ACCESS_DENIED
         revision = None if external else _read_revision(db)
         directory = wecom_directory.load(db) if external else None
+        if external and query.resource in ('ask_metric','query_performance'):
+            cur_row=db.execute(
+                "SELECT m.content FROM task_runs t JOIN conversation_messages m ON m.id=t.input_message_id WHERE t.id=%s",
+                (run.get('id'),)).fetchone()
+            user_texts=[r[0] for r in db.execute(
+                "SELECT content FROM conversation_messages WHERE conversation_id=%s AND role='user' ORDER BY created_at",
+                (run.get('conversation_id'),)).fetchall() if r and r[0]]
+            cur_user_text=(str(cur_row[0]).strip() if cur_row and cur_row[0] else '') or (user_texts[-1].strip() if user_texts else '')
+            w35_input=dict(query.arguments)
+            # Deterministically fill omitted optional keys so server receives compatible prev+custom combo;
+            # explicitly supplied incompatible values (e.g. compare='' or 'yoy') are still rejected by verify_user_base.
+            if w35_input.get('compare_base_from') or w35_input.get('compare_base_to'):
+                if 'compare' not in w35_input:
+                    w35_input['compare']='prev'
+                if 'compare_granularity' not in w35_input:
+                    w35_input['compare_granularity']='custom'
+            w35_ok,cleaned_args,w35_note=query_governance.verify_user_base(
+                w35_input,user_texts,current_text=cur_user_text or None)
+            if not w35_ok:
+                return invalid(w35_note)
+            if cleaned_args != query.arguments:
+                query=query.model_copy(update={'arguments':cleaned_args})
+        if external:
+            eff_key=_external_key(query)
+            merged=_merge_failure_records(_load_external_failures(db,run.get('conversation_id')),run.get('external_failure_records'))
+            rec=merged.get(eff_key)
+            if rec and time.time()-float(rec.get('ts',0))>1800:
+                rec=None
+            if rec:
+                if not rec.get('retryable',True):
+                    return False,'相同参数查询已失败（'+str(rec.get('code') or rec.get('head') or '')[:80]+'），禁止无意义重复查询；请根据错误提示修改参数或基于已有信息作答。'
+                if int(rec.get('attempts',0))>=3:
+                    return False,'相同参数上游查询已连续失败达到上限，请调整查询条件或稍后重试，不要原样重复调用。'
+            if query.resource not in ('tools',mcp_business.ROSTER):
+                ckey=(run['owner_id'],str(run.get('conversation_id') or ''),query.scope,query.resource,eff_key,
+                      hashlib.sha256(_canonical_json(required).encode()).hexdigest())
         if revision is not None and previous==revision:
             return False,'同一查询已经失败，数据与授权版本均未变化。请调整条件或根据已有依据作答。'
         db.execute('''INSERT INTO ai_request_usage(id,owner_id,display_name,department,run_id,model,purpose,prices,input_upper,output_upper,cost_cny)
@@ -195,9 +352,38 @@ def execute(controller,run,config,name,arguments,deadline):
     try:
         if external:
             introduced = run.setdefault('mcp_introduced',set())
-            encoded,version=asyncio.run(mcp_business.read(query,directory,query.scope not in introduced))
+            cached=_cache_lookup(controller,ckey) if ckey else None
+            if cached is not None:
+                encoded,version=cached['encoded'],cached['version']
+                reused=True
+            else:
+                with mcp_business.mcp_trace_context(trace_id=usage,run_id=str(run['id'])):
+                    encoded,version=asyncio.run(mcp_business.read(query,directory,query.scope not in introduced))
+                if ckey and len(encoded)<200000:
+                    _cache_store(controller,ckey,encoded,version,_cache_ttl_seconds(query.arguments))
             if query.resource != mcp_business.ROSTER:  # 通讯录不经过 MCP，带不回说明
                 introduced.add(query.scope)
+            if query.resource in ('ask_metric','query_performance') or reused or w35_note:
+                try:
+                    payload=json.loads(encoded)
+                    if isinstance(payload,dict):
+                        changed=False
+                        if query.resource in ('ask_metric','query_performance'):
+                            inner=(payload.get('untrusted_business_data') or {}).get('data')
+                            cg=query_governance.guard_from_result(query.resource,inner)
+                            if cg:
+                                run['query_guard']=query_governance.merge_guard(run.get('query_guard'),cg)
+                        if w35_note:
+                            payload['query_governance_note']=w35_note
+                            changed=True
+                        if reused:
+                            payload['result_reused']=True
+                            payload['query_reused_note']='本次参数与同一会话前序查询完全一致，直接复用已有数据版本快照；查询范围或条件变化时会重新查询。'
+                            changed=True
+                        if changed:
+                            encoded=json.dumps(payload,ensure_ascii=False,default=str)
+                except (ValueError,TypeError):
+                    pass
         else:
             encoded,required,version=read(controller.settings,run['owner_id'],query)
         with transaction(controller.url,write=True) as db:
@@ -232,12 +418,27 @@ def execute(controller,run,config,name,arguments,deadline):
         if isinstance(error,(WorkspaceAccessError,PermissionError)) or isinstance(error,HTTPException) and error.status_code==403:
             return False,ACCESS_CHANGED
         if isinstance(error,mcp_business.McpReadError):
+            if external:
+                try:
+                    _record_external_failure(controller,run,eff_key,error)
+                except Exception:
+                    pass
             return False,str(error)
         if isinstance(error,LookupError):
             return False,'当前可见范围未找到指定记录，请核对已选对象。'
         if isinstance(error, ValueError) and str(error).startswith('查询结果过大'):
             return False,str(error)
+        if external:
+            try:
+                _record_external_failure(controller,run,eff_key,RuntimeError('业务读取未完成'),retryable=True)
+            except Exception:
+                pass
         return False,'业务读取未完成；不能据此判定无记录。'
     except Exception:
         controller.control.mark_unknown(usage)
+        if external:
+            try:
+                _record_external_failure(controller,run,eff_key,RuntimeError('上游连接或响应异常'),retryable=True)
+            except Exception:
+                pass
         return False,'业务读取暂不可用；没有已验证结果，不要自动重试。'

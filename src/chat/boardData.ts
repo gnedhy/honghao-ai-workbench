@@ -3,7 +3,7 @@ export type Period='month'|'last_month'|'quarter'|'year';
 export const PERIODS:{id:Period;name:string}[]=[{id:'month',name:'本月'},{id:'last_month',name:'上月'},{id:'quarter',name:'本季度'},{id:'year',name:'今年'}];
 type Totals={total:number;orders:number|null;people:number|null};
 export type Department={name:string;value:number;base:number};
-export type Summary=Totals&{period:Period;title:string;against:string;scope:string;start:string;end:string;base_start:string;base_end:string;open:boolean;as_of:string|null;base:Totals;departments:Department[]};
+export type Summary=Totals&{period:Period;title:string;against:string;scope:string;start:string;end:string;base_start:string;base_end:string;open:boolean;as_of:string|null;compare_allowed?:boolean;compare_reason?:string;base:Totals;departments:Department[]};
 export type Point={start:string;end:string;value:number};
 export type Slot={state:'loading'|'ready'|'failed';summary?:Summary;items?:Point[];error?:string};
 export type Slots=Partial<Record<Period,Slot>>;
@@ -63,13 +63,14 @@ export function moment(value:string|null):string {
   return `${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
 export type Figure={key:'total'|'orders'|'average'|'people';name:string;value:string;unit:string;change:number|null};
-export function figures({total,orders,people,base}:Summary):Figure[] {
-  const each=orders?total/orders:null,before=base.orders?base.total/base.orders:null;
+export function figures({total,orders,people,base,compare_allowed}:Summary):Figure[] {
+  const allowed=compare_allowed!==false,each=orders?total/orders:null,before=base.orders?base.total/base.orders:null;
+  const delta=(a:number|null,b:number|null)=>allowed?rate(a,b):null;
   const found:(Figure|false)[]=[
-    {key:'total',name:'出库实销',value:wan(total),unit:'万元',change:rate(total,base.total)},
-    orders!==null&&{key:'orders',name:'出库单',value:orders.toLocaleString('zh-CN'),unit:'单',change:rate(orders,base.orders)},
-    each!==null&&{key:'average',name:'平均每单',value:(each/1e4).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}),unit:'万元',change:rate(each,before)},
-    people!==null&&{key:'people',name:'有业绩人数',value:people.toLocaleString('zh-CN'),unit:'人',change:rate(people,base.people)},
+    {key:'total',name:'出库实销',value:wan(total),unit:'万元',change:delta(total,base.total)},
+    orders!==null&&{key:'orders',name:'出库单',value:orders.toLocaleString('zh-CN'),unit:'单',change:delta(orders,base.orders)},
+    each!==null&&{key:'average',name:'平均每单',value:(each/1e4).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}),unit:'万元',change:delta(each,before)},
+    people!==null&&{key:'people',name:'有业绩人数',value:people.toLocaleString('zh-CN'),unit:'人',change:delta(people,base.people)},
   ];
   return found.filter(item=>item!==false);
 }
@@ -105,13 +106,18 @@ export function groups(summary:Summary,items:Point[]):{name:string;value:number}
   return found.map(({name,start,end,value})=>({name:name||dates(start,end),value}));
 }
 export function remark(summary:Summary,items?:Point[]):string {
+  if(summary.compare_allowed===false)return '出库实销，未扣退货；按系统比较许可不与前期比较。';
   const gap=items?summary.total-items.reduce((sum,item)=>sum+item.value,0):0;
   return `出库实销，未扣退货；${summary.against}为 ${dates(summary.base_start,summary.base_end)}。${Math.abs(gap)>=100?`各段合计与总额差 ${wan(Math.abs(gap))} 万元，查询期间数据有更新。`:''}`;
 }
 /** 复制成文字 */
 export function summaryText(summary:Summary):string {
   const change=(value:number|null)=>value===null?'':`（较${summary.against} ${percent(value)}）`;
-  return [`### ${summary.title}销售看板（${summary.scope}）`,figures(summary).map(item=>`- ${item.name}：${item.value} ${item.unit}${change(item.change)}`).join('\n'),
-    ['| 部门 | 实销（万元） | '+summary.against+' | 变化 |','| --- | --- | --- | --- |',...summary.departments.map(row=>`| ${row.name.replace(/\|/g,'\\|')} | ${wan(row.value)} | ${wan(row.base)} | ${percent(rate(row.value,row.base))} |`)].join('\n'),
-    [remark(summary),moment(summary.as_of)&&`数据截至 ${moment(summary.as_of)}`].filter(Boolean).join('')].join('\n\n');
+  const allowed=summary.compare_allowed!==false;
+  const table=allowed?['| 部门 | 实销（万元） | '+summary.against+' | 变化 |','| --- | --- | --- | --- |',...summary.departments.map(row=>`| ${row.name.replace(/\|/g,'\\|')} | ${wan(row.value)} | ${wan(row.base)} | ${percent(rate(row.value,row.base))} |`)]:
+    ['| 部门 | 实销（万元） |','| --- | --- |',...summary.departments.map(row=>`| ${row.name.replace(/\|/g,'\\|')} | ${wan(row.value)} |`)];
+  const note=allowed?'':`比较口径说明：${summary.compare_reason||'当前口径不可比较'}；不输出跨期差额与增长率。`;
+  return [`### ${summary.title}销售看板（${summary.scope}）`,note,figures(summary).map(item=>`- ${item.name}：${item.value} ${item.unit}${change(item.change)}`).filter(Boolean).join('\n'),
+    table.join('\n'),
+    [remark(summary),moment(summary.as_of)&&`数据截至 ${moment(summary.as_of)}`].filter(Boolean).join('')].filter(Boolean).join('\n\n');
 }

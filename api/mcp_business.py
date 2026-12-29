@@ -1,5 +1,6 @@
 """Read the employee-facing CRM/MES resources and verify coverage before aggregation."""
 import asyncio
+import contextvars
 import hashlib
 import json
 import logging
@@ -7,6 +8,7 @@ import os
 import re
 import time
 from collections import defaultdict
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Literal
@@ -15,7 +17,7 @@ import httpx2
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field
 
-from api import business_summary, directory as wecom_directory, mcp_connections
+from api import business_summary, directory as wecom_directory, mcp_connections, query_governance
 from api.modules import effective_module_mode
 
 
@@ -153,7 +155,11 @@ def _dumps(value):
 
 
 class McpReadError(ValueError):
-    """Only fixed messages safe to return to the caller."""
+    """Only fixed messages safe to return to the caller; optional safe .code for retry policy."""
+
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        self.code = code
 
 
 class Incomplete(Exception):
@@ -226,29 +232,99 @@ def _coverage(page):
 
 def _http_error(status):
     if status == 401:
-        return McpReadError('上游服务的身份认证未通过（HTTP 401），本次读取未完成。')
+        return McpReadError('上游服务的身份认证未通过（HTTP 401），本次读取未完成。', code='HTTP_401')
     if status == 403:
-        return McpReadError('上游服务拒绝了此项查询的访问权限（HTTP 403）。')
+        return McpReadError('上游服务拒绝了此项查询的访问权限（HTTP 403）。', code='HTTP_403')
     if isinstance(status, int) and 500 <= status <= 599:
-        return McpReadError(f'上游服务暂不可用（HTTP {status}），本次读取未完成。')
+        return McpReadError(f'上游服务暂不可用（HTTP {status}），本次读取未完成。', code=f'HTTP_{status}')
     return None
 
 
-def _failure(payload):
-    if isinstance(payload, dict):
-        for key in ('status_code', 'status', 'code'):
-            status = str(payload.get(key))
+# 仅放行 8085/8086 明确面向调用方返回的可纠正业务参数/口径/资源定位错误码（C.fail 产生）。
+# 内部/运维/权限类错误码（QUERY_FAILED、DB_CONTRACT_MISMATCH、POLICY_NOT_LOADED、
+# REGISTRY_UNAVAILABLE、SDK_ERROR、FORBIDDEN、NO_GRANT、ENTRYPOINT_DENIED、TABLE_NOT_ALLOWED 等）
+# 即使符合大写下划线命名也绝不透传。
+_BUSINESS_ERR_CODES = frozenset({
+    'AMBIGUOUS_DEPARTMENT', 'AMBIGUOUS_PRODUCT', 'BAD_REQUEST',
+    'COMPARE_GRANULARITY_REQUIRED', 'COMPARE_MODE_INVALID',
+    'CUSTOMER_AMBIGUOUS', 'CUSTOMER_NOT_FOUND', 'DEPARTMENT_NOT_FOUND',
+    'FILTER_NOT_ALLOWED', 'GRANULARITY_INVALID', 'INVALID_PARAMETER',
+    'METRIC_COMPARE_NOT_SUPPORTED', 'METRIC_GROUP_BY_NOT_SUPPORTED',
+    'METRIC_NOT_AVAILABLE', 'METRIC_NOT_ENABLED', 'METRIC_PERIOD_NOT_SUPPORTED',
+    'METRIC_SCOPE_NOT_SUPPORTED', 'MACHINE_POSTINGS_ONLY', 'OPTION_NOT_ALLOWED',
+    'PERIOD_NOT_ALIGNED', 'PERIOD_NOT_DAY', 'PERIOD_NOT_MONTH', 'PERIOD_NOT_MTD',
+    'PERIOD_NOT_QTD', 'PERIOD_NOT_QUARTER', 'PERIOD_NOT_YEAR', 'PERIOD_NOT_YTD',
+    'PERIOD_REVERSED', 'PRODUCT_NOT_FOUND', 'PRODUCT_NOT_RESOLVED',
+    'SCENE_INVALID', 'SCENE_NOT_FOUND', 'TABLE_NOT_FOUND', 'TOPIC_UNAVAILABLE',
+    'VIEW_NOT_FOUND',
+})
+_DENIED_ERR_CODES = frozenset({
+    'FORBIDDEN', 'NO_GRANT', 'ENTRYPOINT_DENIED', 'UNAUTHORIZED',
+    'PERMISSION_DENIED', 'TABLE_NOT_ALLOWED',
+})
+_PERMISSION_MARKERS = ('forbidden', 'unauthorized', 'permission denied', 'access denied',
+                       '无权限', '权限不足', '未授权', '无权', '拒绝访问')
+_UNSAFE_ERR_MARKERS = ('traceback', 'psycopg', 'sqlstate', 'file "/', 'select ', 'insert ', 'update ', 'delete from', 'pg_')
+
+
+def _permission_failure(layers):
+    # 权限与 401/403 判断必须先于内层 error 解包：外层权限拒绝绝不能被内层参数错误覆盖。
+    for layer in layers:
+        for key in ('status_code', 'status'):
+            status = str(layer.get(key))
             if status in ('401', '403'):
                 return _http_error(int(status))
-    detail = str(payload).lower()
-    if any(x in detail for x in ('forbidden', 'unauthorized', 'permission denied', 'access denied',
-                                  '无权限', '权限不足', '未授权', '无权', '拒绝访问')):
-        return McpReadError('上游服务拒绝了此项查询的访问权限。')
-    return McpReadError('上游服务查询失败，本次没有可用统计结果。')
+        code_val = layer.get('code')
+        if str(code_val) in _DENIED_ERR_CODES or str(code_val) in ('401', '403'):
+            return McpReadError('上游服务拒绝了此项查询的访问权限。', code='PERMISSION_DENIED')
+    return None
+
+
+def _failure(payload, *, outer=None):
+    if isinstance(payload, str):
+        text = payload.strip()
+        if text.startswith('{') and len(text) <= 20000:
+            try:
+                decoded = json.loads(text)
+            except Exception:
+                decoded = None
+            if isinstance(decoded, dict):
+                payload = decoded
+    if not isinstance(payload, dict):
+        return McpReadError('上游服务查询失败，本次没有可用统计结果。', code='UPSTREAM_QUERY_FAILED')
+    layers = [outer, payload] if outer is not None else [payload]
+    nested = payload.get('error')
+    if isinstance(nested, str) and len(nested) <= 20000 and nested.lstrip().startswith('{'):
+        try:
+            nested = json.loads(nested)
+        except ValueError:
+            pass
+    if isinstance(nested, dict):
+        layers.append(nested)
+    denied = _permission_failure(layers)
+    if denied:
+        return denied
+    detail = str(layers).lower()
+    if any(x in detail for x in _PERMISSION_MARKERS):
+        return McpReadError('上游服务拒绝了此项查询的访问权限。', code='PERMISSION_DENIED')
+    # 透传错误码与处置提示（如 include_subdepartments 必填、期间需完整月等），使模型能按提示一次改正，
+    # 不再把可纠正的参数错误吞成通用失败引发盲目重试。仅限显式白名单业务码且无内部痕迹的单行文本。
+    err_obj = nested if isinstance(nested, dict) else payload
+    code = err_obj.get('code')
+    message = err_obj.get('message')
+    if (isinstance(code, str) and code in _BUSINESS_ERR_CODES
+            and isinstance(message, str)):
+        clean = message.strip()
+        low = clean.lower()
+        if (0 < len(clean) <= 500 and chr(10) not in clean and chr(13) not in clean
+                and not any(m in low for m in _UNSAFE_ERR_MARKERS)):
+            return McpReadError(f'{code}：{clean}', code=code)
+    return McpReadError('上游服务查询失败，本次没有可用统计结果。', code='UPSTREAM_QUERY_FAILED')
 
 
 def _decode(reply, *, exact_numbers=False):
     parse_number = Decimal if exact_numbers else float
+    outer = None
     body = reply.structured_content
     if body is None:
         body = ''.join(x.text for x in reply.content if x.type == 'text')
@@ -258,9 +334,12 @@ def _decode(reply, *, exact_numbers=False):
         body = json.loads(body, parse_float=parse_number)
     if isinstance(body, dict):
         if body.get('error') or body.get('success') is False:
-            raise _failure(body.get('error') or body)
+            raise _failure(body, outer=outer)
         if 'result' in body:
             outer, body = body, body['result']
+            denied = _permission_failure([outer])
+            if denied:
+                raise denied
             if isinstance(body, str):
                 body = json.loads(body, parse_float=parse_number)
             if isinstance(body, dict):
@@ -271,7 +350,7 @@ def _decode(reply, *, exact_numbers=False):
     if body is None:
         raise McpReadError('上游未返回有效的业务查询结果。')
     if isinstance(body, dict) and (body.get('error') or body.get('success') is False):
-        raise _failure(body.get('error') or body)
+        raise _failure(body, outer=outer)
     return body
 
 
@@ -280,6 +359,151 @@ def _tool_parameters(resource):
     if resource == 'sample_counts':
         props['customer'] = {'type': 'string', 'minLength': 1}
     return {'type': 'object', 'properties': props, 'required': list(props), 'additionalProperties': False}
+
+
+_MCP_TRACE_CTX = contextvars.ContextVar('honghao_mcp_trace_ctx', default=None)
+_SAFE_TRACE_CHARS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-')
+
+
+def _trace_token(value):
+    return isinstance(value, str) and 1 <= len(value) <= 64 and value.isascii() and all(ch in _SAFE_TRACE_CHARS for ch in value)
+
+
+@contextmanager
+def mcp_trace_context(trace_id=None, run_id=None):
+    """LOG09：为当前上下文设置 L2/L3 关联标识（trace_id 复用 ai_request_usage.id），无有效标识时零副作用。"""
+    tid = trace_id if _trace_token(trace_id) else None
+    rid = run_id if _trace_token(run_id) else None
+    if tid is None and rid is None:
+        yield
+        return
+    tok = _MCP_TRACE_CTX.set({'trace_id': tid, 'run_id': rid})
+    try:
+        yield
+    finally:
+        _MCP_TRACE_CTX.reset(tok)
+
+
+def _trace_meta_for_call(seq):
+    ctx = _MCP_TRACE_CTX.get() or {}
+    meta = {}
+    if ctx.get('trace_id'):
+        meta['trace_id'] = ctx['trace_id']
+    if ctx.get('run_id'):
+        meta['run_id'] = ctx['run_id']
+    if not meta:
+        return None
+    meta['wb_call_seq'] = int(seq)
+    return meta
+
+
+_BIZ_SCALAR_KEYS = (
+    'metric', 'metric_id', 'date_from', 'date_to', 'period', 'period_from', 'period_to',
+    'compare', 'compare_granularity', 'group_by', 'granularity', 'year', 'month',
+)
+_BIZ_LABEL_RE = re.compile(r'^[A-Za-z0-9_一-鿿.:-]{1,40}$')
+
+
+def _intent_for_tool(tool_name):
+    name = (tool_name or '').lower()
+    if 'ask_metric' in name:
+        return 'metric_query'
+    if 'query_performance' in name or 'performance' in name:
+        return 'performance_query'
+    if 'view' in name:
+        return 'view_query'
+    if 'product' in name or 'item_catalog' in name:
+        return 'product_query'
+    if 'account_profile' in name or 'customer_orders' in name or 'scene' in name:
+        return 'customer_or_scene_query'
+    if 'topic' in name:
+        return 'wiki_topic_query'
+    if any(k in name for k in ('mo_', 'machine_output', 'production_summary')):
+        return 'production_query'
+    if 'qms' in name:
+        return 'quality_query'
+    if 'warehouse' in name or 'check_wait' in name:
+        return 'warehouse_query'
+    return 'other_read' if tool_name else None
+
+
+def _l2_business_summary(tool_name, args):
+    out = {'intent': _intent_for_tool(tool_name)}
+    src = args if isinstance(args, dict) else {}
+    for k in _BIZ_SCALAR_KEYS:
+        v = src.get(k)
+        if isinstance(v, (str, int)) and not isinstance(v, bool) and _BIZ_LABEL_RE.match(str(v)):
+            out[k] = str(v)
+    return out
+
+
+def _l2_row_count(obj, depth=0):
+    if depth > 3:
+        return None
+    if isinstance(obj, list):
+        return len(obj)
+    if not isinstance(obj, dict):
+        return None
+    for k in ('row_count', 'total_count', 'total'):
+        v = obj.get(k)
+        if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10**12:
+            return v
+    for k in ('data', 'rows', 'items', 'result'):
+        v = obj.get(k)
+        if isinstance(v, list):
+            return len(v)
+        if isinstance(v, dict):
+            n = _l2_row_count(v, depth + 1)
+            if n is not None:
+                return n
+    return None
+
+
+def _l2_error_code(exc):
+    code = getattr(exc, 'code', None)
+    if isinstance(code, str) and code and _BIZ_LABEL_RE.match(code):
+        return code
+    head = str(exc).split('：', 1)[0].strip()
+    if head and len(head) <= 64 and head.isascii() and head.isupper() and all(ch.isalnum() or ch == '_' for ch in head):
+        return head
+    return None
+
+
+def _emit_layer2_trace(tool_name, args, tmeta, duration_ms, exc, decoded):
+    try:
+        path = os.environ.get('HONGHAO_MCP_TRACE_JSONL', '').strip()
+        if not path:
+            return
+        tmeta = tmeta or {}
+        rec = {
+            'ts': datetime.now(UTC).isoformat(),
+            'layer': 2,
+            'trace_id': tmeta.get('trace_id'),
+            'run_id': tmeta.get('run_id'),
+            'tool': tool_name,
+            'wb_call_seq': tmeta.get('wb_call_seq'),
+            'args_sha256': hashlib.sha256(_dumps(args).encode('utf-8')).hexdigest(),
+            'duration_ms': duration_ms,
+            'ok': exc is None,
+            'error_code': _l2_error_code(exc) if exc is not None else None,
+            'exc_type': type(exc).__name__ if exc is not None else None,
+            'row_count': _l2_row_count(decoded) if (exc is None and decoded is not None) else None,
+        }
+        for k, v in _l2_business_summary(tool_name, args).items():
+            if v is not None:
+                rec[k] = v
+        line = json.dumps(rec, ensure_ascii=False, separators=(',', ':')) + '\n'
+        raw = line.encode('utf-8')
+        if len(raw) > 3500:
+            return
+        # LOG13：单写 O_APPEND 原子追加，新建文件 0640；日志失败绝不阻断业务读取。
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o640)
+        try:
+            os.write(fd, raw)
+        finally:
+            os.close(fd)
+    except Exception:
+        pass
 
 
 class Reader:
@@ -307,7 +531,22 @@ class Reader:
         if self.calls >= 512:
             raise Incomplete('已达本轮只读查询上限，未覆盖全部记录。')
         self.calls += 1
-        return _decode(await self.session.call_tool(tool.name, args), exact_numbers=internal)
+        tmeta = _trace_meta_for_call(self.calls)
+        t0 = time.monotonic()
+        exc = None
+        decoded = None
+        try:
+            if tmeta is not None:
+                reply = await self.session.call_tool(tool.name, args, meta=tmeta)
+            else:
+                reply = await self.session.call_tool(tool.name, args)
+            decoded = _decode(reply, exact_numbers=internal)
+            return decoded
+        except Exception as err:
+            exc = err
+            raise
+        finally:
+            _emit_layer2_trace(tool.name, args, tmeta, round((time.monotonic() - t0) * 1000, 1), exc, decoded)
 
     async def page_all(self, name, args):
         # 模型只发一次请求：由这里取到全部记录，省掉模型逐页续取的轮次
@@ -569,7 +808,7 @@ def _safe_error(error):
     if found:
         return found
     if isinstance(error, (TimeoutError, httpx2.TimeoutException)):
-        return McpReadError('上游服务查询超时，本次读取未完成。')
+        return McpReadError('上游服务查询超时，本次读取未完成。', code='UPSTREAM_TIMEOUT')
     return None
 
 
@@ -792,7 +1031,7 @@ async def performance(queries):
                     raise McpReadError('上游响应异常，本次读取未完成。')
             found += rows
     except Exception as exc:
-        raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。')) from None
+        raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。', code='UPSTREAM_UNAVAILABLE')) from None
     return found
 
 
@@ -857,7 +1096,7 @@ async def read(query, directory=None, introduce=False):
                     else:
                         raise McpReadError('这项数据没有人员栏，不能按部门筛选。')
     except Exception as exc:
-        raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。')) from None
+        raise (_safe_error(exc) or McpReadError('上游连接或响应异常，本次读取未完成。', code='UPSTREAM_UNAVAILABLE')) from None
     version = hashlib.sha256(_dumps(data).encode()).hexdigest()  # 按取到的全部记录算，不受展示条数影响
     found, covered = data, coverage
     try:
@@ -883,5 +1122,10 @@ async def read(query, directory=None, introduce=False):
                                    '记录太多时改用汇总类资源或缩小时间范围，不要只凭首页下结论。')
     # 说明来自管理员配置的服务本身，不是业务记录，所以放在业务数据之外
     guide = _string(getattr(hello, 'instructions', None)) if introduce or query.resource == 'tools' else ''
-    return json.dumps({**({'service_instructions': guide} if guide else {}), 'untrusted_business_data': result},
+    # W32/W33: promote compare_allowed / period_equivalent restrictions to system-level metadata
+    # alongside service_instructions (outside untrusted_business_data) so the model treats it as a hard rule.
+    guard = query_governance.guard_from_result(query.resource, data)
+    return json.dumps({**({'service_instructions': guide} if guide else {}),
+                       **({'comparison_guard': guard} if guard else {}),
+                       'untrusted_business_data': result},
                       ensure_ascii=False, default=str), version

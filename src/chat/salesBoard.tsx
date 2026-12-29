@@ -29,12 +29,12 @@ function Count({value}:{value:string}) {
   },[value]);
   return <span ref={node}>{value}</span>;
 }
-function Figures({items,against}:{items:Figure[];against:string}) {
+function Figures({items,against,allowed=true}:{items:Figure[];against:string;allowed?:boolean}) {
   return <dl className="vz-figures" style={{'--vz-count':items.length} as CSSProperties}>{items.map(item=>{const Icon=ICONS[item.key];return <div key={item.key}><dt><i><Icon size={14} strokeWidth={1.75} aria-hidden="true"/></i>{item.name}</dt><dd><b><Count value={item.value}/><small>{item.unit}</small></b></dd>
-    <dd>{item.change===null?<span>{against}没有可比的数</span>:<><Change value={item.change} tone={Math.abs(item.change)<.05?undefined:item.change>0?'good':'bad'}/><span>较{against}</span></>}</dd></div>;})}</dl>;
+    <dd>{item.change===null?<span>{allowed?`${against}没有可比的数`:'不与前期比较'}</span>:<><Change value={item.change} tone={Math.abs(item.change)<.05?undefined:item.change>0?'good':'bad'}/><span>较{against}</span></>}</dd></div>;})}</dl>;
 }
 const Bar=({value,top}:{value:number;top:number})=><div className="vz-track"><i style={{width:`${top>0?Math.max(0,value)/top*100:0}%`}}/></div>;
-const Moved=({row}:{row:Department})=>{const change=rate(row.value,row.base);return <em data-down={row.value<row.base||undefined}>{change===null?(row.value>0?'新增':'—'):percent(change)}</em>;};
+const Moved=({row,allowed=true}:{row:Department;allowed?:boolean})=>{if(!allowed)return <em>—</em>;const change=rate(row.value,row.base);return <em data-down={row.value<row.base||undefined}>{change===null?(row.value>0?'新增':'—'):percent(change)}</em>;};
 
 // 按天是小方格，按周和按月是整根柱子；写数时每柱标出金额
 function Plot({summary,items,grow,labels}:{summary:Summary;items:Point[];grow:boolean;labels?:boolean}) {
@@ -51,19 +51,19 @@ const SHOWN=8,PER_PAGE=16,PER_CHART=31;
 type View={summary:Summary;items?:Point[];error?:string;retry:()=>void;grow:boolean;now:string};
 
 function Overview({summary,items,error,retry,grow,now,all}:View&{all:()=>void}) {
-  const {departments,against,total}=summary,top=Math.max(0,...departments.map(row=>row.value)),down=falling(departments),rest=departments.slice(SHOWN),most=Math.max(0,...down.slice(0,4).map(row=>row.base));
+  const allowed=summary.compare_allowed!==false,{departments,against,total}=summary,top=Math.max(0,...departments.map(row=>row.value)),down=allowed?falling(departments):[],rest=departments.slice(SHOWN),most=Math.max(0,...down.slice(0,4).map(row=>row.base));
   const chart=items&&bars(summary,items),sum=departments.reduce((value,row)=>value+row.value,0);
-  return <><Figures items={figures(summary)} against={against}/><div className="vz-sales"><div className="vz-sales__plot"><Head title={chart?.title??(summary.period==='quarter'?'每周实销':summary.period==='year'?'每月实销':'每日实销')} note={chart?.cell?`每格 ${wan(chart.cell)} 万元`:chart?'万元':undefined}>{summary.open&&chart&&<span className="vz-board__key"><i/>未结束</span>}</Head>
+  return <><Figures items={figures(summary)} against={against} allowed={allowed}/>{!allowed&&<p className="vz-board__compare-note" role="note">比较口径说明：{summary.compare_reason||'当前口径不可比较'}；按系统比较许可，本看板不展示涨跌、差额与红绿趋势。</p>}<div className="vz-sales"><div className="vz-sales__plot"><Head title={chart?.title??(summary.period==='quarter'?'每周实销':summary.period==='year'?'每月实销':'每日实销')} note={chart?.cell?`每格 ${wan(chart.cell)} 万元`:chart?'万元':undefined}>{summary.open&&chart&&<span className="vz-board__key"><i/>未结束</span>}</Head>
       {items?<Plot key={summary.period} summary={summary} items={items} grow={grow}/>:<div className="vz-days vz-days--wait" role="status">{error?<button type="button" className="vz-board__button" onClick={retry}>没查到，点此重试</button>:'正在查每段的金额…'}</div>}</div>
-    <div className="vz-sales__down"><Head title={`比${against}下降最多`}>{down.length>0&&<button type="button" onClick={all}>列出全部</button>}</Head>
-      {down.length?<table><thead><tr><th>部门</th><th>{now}</th><th>{against}</th><th>差额</th><th>变化</th></tr></thead><tbody>{down.slice(0,4).map(row=><tr key={row.name}><td>{row.name}</td><td data-name={now}>{wan(row.value,most)} 万</td><td data-name={against}>{wan(row.base,most)} 万</td><td>{wan(row.value-row.base,most).replace('-','−')} 万</td><td data-down>{percent(rate(row.value,row.base))}</td></tr>)}</tbody></table>:<p>没有部门下降</p>}</div>
+    <div className="vz-sales__down">{allowed?<><Head title={`比${against}下降最多`}>{down.length>0&&<button type="button" onClick={all}>列出全部</button>}</Head>
+      {down.length?<table><thead><tr><th>部门</th><th>{now}</th><th>{against}</th><th>差额</th><th>变化</th></tr></thead><tbody>{down.slice(0,4).map(row=><tr key={row.name}><td>{row.name}</td><td data-name={now}>{wan(row.value,most)} 万</td><td data-name={against}>{wan(row.base,most)} 万</td><td>{wan(row.value-row.base,most).replace('-','−')} 万</td><td data-down>{percent(rate(row.value,row.base))}</td></tr>)}</tbody></table>:<p>没有部门下降</p>}</>:<><Head title="前期对比已隐藏"/><p>当前期间不满足系统比较许可，不展示部门前期金额、差额与变化百分比。</p></>}</div>
     <div className="vz-sales__side"><Head title="部门排名" note={`共 ${departments.length} 个`}>{departments.length>0&&<button type="button" onClick={all}>列出全部</button>}</Head>
-      <ol>{departments.slice(0,SHOWN).map((row,index)=><li key={index}><div><span>{row.name}</span><Moved row={row}/><b>{wan(row.value,top)}</b></div><Bar value={row.value} top={top}/></li>)}</ol>
+      <ol>{departments.slice(0,SHOWN).map((row,index)=><li key={index}><div><span>{row.name}</span><Moved row={row} allowed={allowed}/><b>{wan(row.value,top)}</b></div><Bar value={row.value} top={top}/></li>)}</ol>
       <dl>{rest.length>0&&<div><dt>其他 {rest.length} 个部门</dt><dd>{wan(rest.reduce((value,row)=>value+row.value,0),top)}</dd></div>}{Math.abs(total-sum)>=100&&<div><dt>未归到部门</dt><dd>{wan(total-sum,top)}</dd></div>}<div><dt>合计（万元）</dt><dd>{wan(total)}</dd></div></dl></div></div></>;
 }
 function Departments({summary,from,now}:{summary:Summary;from:number;now:string}) {
-  const rows=summary.departments.slice(from,from+PER_PAGE),top=Math.max(0,...summary.departments.map(row=>row.value)),half=Math.max(8,Math.ceil(rows.length/2));
-  return <><Head title="全部部门" note={`共 ${summary.departments.length} 个，单位万元`}/><div className="vz-all">{[rows.slice(0,half),rows.slice(half)].map((part,side)=>part.length>0&&<table key={side}><thead><tr><th/><th>部门</th><th/><th>{now}</th><th>{summary.against}</th><th>变化</th></tr></thead><tbody>{part.map((row,index)=><tr key={index}><td>{from+side*half+index+1}</td><td>{row.name}</td><td><Bar value={row.value} top={top}/></td><td>{wan(row.value,top)}</td><td>{wan(row.base,top)}</td><td><Moved row={row}/></td></tr>)}</tbody></table>)}</div></>;
+  const allowed=summary.compare_allowed!==false,rows=summary.departments.slice(from,from+PER_PAGE),top=Math.max(0,...summary.departments.map(row=>row.value)),half=Math.max(8,Math.ceil(rows.length/2));
+  return <><Head title="全部部门" note={`共 ${summary.departments.length} 个，单位万元`}/><div className="vz-all">{[rows.slice(0,half),rows.slice(half)].map((part,side)=>part.length>0&&<table key={side}><thead><tr><th/><th>部门</th><th/><th>{now}</th>{allowed&&<><th>{summary.against}</th><th>变化</th></>}</tr></thead><tbody>{part.map((row,index)=><tr key={index}><td>{from+side*half+index+1}</td><td>{row.name}</td><td><Bar value={row.value} top={top}/></td><td>{wan(row.value,top)}</td>{allowed&&<><td>{wan(row.base,top)}</td><td><Moved row={row} allowed={allowed}/></td></>}</tr>)}</tbody></table>)}</div></>;
 }
 function Days({summary,items,error,retry,grow}:View) {
   const parts=items?groups(summary,items):[],title=items?bars(summary,items).title:'每段实销';
