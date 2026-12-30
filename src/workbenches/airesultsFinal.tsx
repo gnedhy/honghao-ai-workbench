@@ -15,7 +15,7 @@ export type FinalItem={id:string;name:string;people:string[];department:string;t
  before:string;after:string;/** 成效数字，没有就空着 */gain:string;gain_note:string;why:string;check:string;exception:string};
 type Reward={money:number;pbc:number};
 export type FinalResult={month:string;total:number;sent_by:string;sent_at:string;published:boolean;items:FinalItem[];
- /** 各档每人的奖金和 PBC 加分；没设就不显示 */rewards:Record<1|2|3,Reward>|null;
+ /** 各档每项的奖金和 PBC 加分；没设就不显示 */rewards:Record<1|2|3,Reward>|null;
  /** 写到一半的点评 */draft:{overall:string;comments:Record<string,string>};/** 要全员确定时，还差谁 */waiting:string[];
  done:{name:string;at:string;mine:boolean;/** 对整份名单的点评 */overall:string;/** 对某一项的点评 */comments:Record<string,string>}|null};
 
@@ -43,6 +43,8 @@ const Mini=({item}:{item:FinalItem})=><svg className="fin-mini" viewBox="78 38 1
 
 /* ---------- 侧栏里的内容 ---------- */
 const TierTag=({item}:{item:FinalItem})=><span className={tierClass(TIER_NAMES[item.tier])}>{TIER_NAMES[item.tier]}</span>;
+/** 联名的奖金平分，PBC 只加给主要负责人，也就是排在第一位的提报人。 */
+const shared=(item:FinalItem)=>item.people.length>1?`${item.people.length} 人平分奖金，PBC 加给${item.people[0]}`:'';
 const who=(item:FinalItem)=>[item.people.join('、'),item.department].filter(Boolean).join(' · ');
 const Change=({item}:{item:FinalItem})=><div className="air-detail-story"><dl className="air-before-after"><div><dt>原来</dt><dd>{item.before}</dd></div><div><dt>现在</dt><dd>{item.after}</dd></div>{item.gain&&<div className="air-detail__figrow"><dt>成效</dt><dd><span className="air-detail__fig"><b>{item.gain}</b></span>{item.gain_note&&<small>{item.gain_note}</small>}</dd></div>}</dl></div>;
 /** 点评写了就留着，确定时一起交回；确定以后只显示。 */
@@ -56,7 +58,7 @@ function Detail({item,reward,...talk}:Notes&{item:FinalItem;reward?:Reward}){
   <section className="air-pcard"><h3>成果概览<span className="air-pcard__tags"><TierTag item={item}/></span></h3>
    <dl className="air-facts3"><div><dt><UserRound size={14} strokeWidth={1.75} aria-hidden="true"/>提报人</dt><dd>{item.people.join('、')}<small>{item.department}</small></dd></div>
     <div><dt><Star size={14} strokeWidth={1.75} aria-hidden="true"/>总分</dt><dd>{item.score} 分<small>满分 100</small></dd></div>
-    {reward&&<div><dt><Award size={14} strokeWidth={1.75} aria-hidden="true"/>{item.people.length>1?'每人奖励':'奖励'}</dt><dd>{reward.money} 元<small>PBC +{reward.pbc}</small></dd></div>}</dl>
+    {reward&&<div><dt><Award size={14} strokeWidth={1.75} aria-hidden="true"/>奖励</dt><dd>{reward.money} 元{item.people.length>1&&<small>{item.people.length} 人平分</small>}<small>PBC +{reward.pbc}{item.people.length>1&&`，加给${item.people[0]}`}</small></dd></div>}</dl>
    <Change item={item}/></section>
   <section className="air-pcard"><h3>五维得分<small>外圈是满分</small></h3><Radar items={[item]}/></section>
   <section className="air-pcard"><h3>评审意见</h3><div className="fin-views">
@@ -97,7 +99,7 @@ export function FinalPage({data,onDraft,onConfirm}:{data:FinalResult;onDraft:Sav
  const [picks,setPicks]=useState<string[]|null>(null);const [versus,setVersus]=useState(false);
  const [sure,setSure]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const top=useRef<HTMLElement>(null);
  const items=[...data.items].sort((a,b)=>a.tier-b.tier||b.score-a.score),done=data.done,said=Object.fromEntries(Object.entries(notes).filter(([,text])=>text.trim()).map(([id,text])=>[id,text.trim()])),count=Object.keys(said).length;
- const people=items.reduce((sum,item)=>sum+item.people.length,0),rewards=data.rewards,money=rewards?items.reduce((sum,item)=>sum+item.people.length*rewards[item.tier].money,0):0;
+ const people=items.reduce((sum,item)=>sum+item.people.length,0),rewards=data.rewards,money=rewards?items.reduce((sum,item)=>sum+rewards[item.tier].money,0):0;
  const place=items.findIndex(item=>item.id===open),shown=items[place],chosen=items.filter(item=>picks?.includes(item.id)),body=useRef<HTMLDivElement>(null);
  /* 点评停下来就存一份，离开页面前补存；切到别的页面、下次再点开都还在 */
  const latest=useRef(onDraft);latest.current=onDraft;const pending=useRef<(()=>void)|null>(null),text=JSON.stringify([overall.trim(),said]),kept=useRef(text);
@@ -115,11 +117,11 @@ export function FinalPage({data,onDraft,onConfirm}:{data:FinalResult;onDraft:Sav
    <header className="air-pcard fin-head"><div className="fin-head__title"><BrandMark/><div><h1>{data.month} AI 成果获奖名单</h1><p>{data.sent_by} · <span className="num">{shortTime(data.sent_at)}</span> 送审</p></div><span className={'air-status '+(done?'air-status--ok':'air-status--warn')}>{done?'已终审':'待终审'}</span></div>
     <dl className="air-facts3 fin-sum"><div><dt>参评</dt><dd><span><b>{data.total}</b> 项</span></dd></div><div><dt>拟获奖</dt><dd><span><b>{items.length}</b> 项</span></dd></div><div><dt>获奖人</dt><dd><span><b>{people}</b> 名</span></dd></div>{rewards&&<div><dt>奖金合计</dt><dd><span><b>{money.toLocaleString('zh-CN')}</b> 元</span></dd></div>}</dl></header>
    <div className="fin-tool"><span>{picks?`点选 2 到 ${MOST} 项放在一起看`:done?'点一项看详情':'点一项看详情和写点评'}</span>{items.length>1&&!picks&&<button type="button" className="secondary-button" onClick={()=>setPicks([])}><Columns2 size={16} strokeWidth={1.75} aria-hidden="true"/>对比</button>}</div>
-   {([1,2,3] as const).map(tier=>{const list=items.filter(item=>item.tier===tier),reward=rewards?.[tier];return list.length>0&&<section key={tier} className="air-pcard fin-tier"><h2><TierTag item={list[0]}/><span>{list.length} 项</span>{reward&&<small>每人 <b>{reward.money}</b> 元，PBC <b>+{reward.pbc}</b></small>}</h2>
+   {([1,2,3] as const).map(tier=>{const list=items.filter(item=>item.tier===tier),reward=rewards?.[tier];return list.length>0&&<section key={tier} className="air-pcard fin-tier"><h2><TierTag item={list[0]}/><span>{list.length} 项</span>{reward&&<small>每项 <b>{reward.money}</b> 元，PBC <b>+{reward.pbc}</b></small>}</h2>
     <ul>{list.map(item=>{const on=Boolean(picks?.includes(item.id)),full=!on&&chosen.length>=MOST;return <li key={item.id}><button type="button" role={picks?'checkbox':undefined} aria-checked={picks?on:undefined} disabled={full} className={open===item.id?'is-open':''} onClick={()=>tap(item.id)}>
-      {picks&&<span className="fin-tick" aria-hidden="true">{on&&<Check size={14} strokeWidth={2.5}/>}</span>}<Mini item={item}/><span className="fin-row"><strong>{item.name}</strong><small>{who(item)}</small><span>{item.why}</span></span>
+      {picks&&<span className="fin-tick" aria-hidden="true">{on&&<Check size={14} strokeWidth={2.5}/>}</span>}<Mini item={item}/><span className="fin-row"><strong>{item.name}</strong><small>{who(item)}{reward&&shared(item)&&` · ${shared(item)}`}</small><span>{item.why}</span></span>
       {said[item.id]&&<MessageSquareText size={16} strokeWidth={1.75} aria-label="已点评"/>}<span className="fin-got"><b>{item.score}</b> 分</span>{!picks&&<ChevronRight className="fin-go" size={16} strokeWidth={1.75} aria-hidden="true"/>}</button></li>;})}</ul></section>;})}
-   {rewards&&<p className="fin-foot">奖金和 PBC 按人计，联名成果每人一份。</p>}
+   {rewards&&<p className="fin-foot">一项成果一份奖金，联名的平分；PBC 只加给主要负责人。</p>}
   </main>
   {picks?<div className="fin-bar"><div><span role="status">{chosen.length<2?'至少选 2 项':<>已选 <b className="num">{chosen.length}</b> 项{chosen.length>=MOST&&'，最多选这些'}</>}</span><div className="fin-bar__act"><button type="button" className="secondary-button" onClick={()=>setPicks(null)}>退出对比</button><button type="button" className="primary-button" disabled={chosen.length<2} onClick={()=>setVersus(true)}>开始对比</button></div></div></div>
    :!done&&<div className="fin-bar fin-bar--say"><div><label htmlFor="fin-overall">点评<Optional/>{error?<span role="alert" className="is-error">{error}</span>:count>0&&<span role="status">另有 <b className="num">{count}</b> 项单独点评</span>}</label><input id="fin-overall" type="text" autoComplete="off" maxLength={1000} value={overall} onChange={e=>setOverall(e.target.value)} placeholder="对整份名单的看法"/><button type="button" className="primary-button" disabled={busy} onClick={()=>setSure(true)}>确定</button></div></div>}
