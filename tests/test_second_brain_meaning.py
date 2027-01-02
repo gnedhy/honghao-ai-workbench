@@ -61,6 +61,13 @@ def test_broken_or_missing_model_falls_back_to_words(world, tmp_path, monkeypatc
     url, brain, ids = world
     brain.put(ids["alead"], layer="department", title="寄样", body="样品寄出前先登记")
     assert brain.search(ids["a1"], "样品登记", data_dir=tmp_path) and meaning.catch_up(url, tmp_path) == 0  # 没放模型
+    # 数据目录里没有时，找 Python 环境里的那份
+    used = []
+    with monkeypatch.context() as patch:
+        patch.setattr(meaning.sys, "prefix", str(tmp_path / "env"))
+        patch.setattr(meaning, "Meaning", lambda found: used.append(found) or "model")
+        (tmp_path / "env" / meaning.FOLDER).mkdir(parents=True)
+        assert meaning.load_model(tmp_path / "empty") == "model" and used == [tmp_path / "env" / meaning.FOLDER]
     folder = tmp_path / "other" / meaning.FOLDER
     folder.mkdir(parents=True)
     for name in meaning.FILES:

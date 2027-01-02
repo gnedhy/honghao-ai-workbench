@@ -1,12 +1,13 @@
 """按意思查找：在本机用一个小的中文模型，把文字变成一串数字，意思相近的数字也相近。文字不发到外面，不用显卡。
 
-模型是 bge-small-zh-v1.5（MIT 许可），两个文件放在数据目录的 models/bge-small-zh-v1.5，不进仓库。没有放、文件不对或出错时，查找退回只按字词。
+模型是 bge-small-zh-v1.5（MIT 许可），两个文件放在数据目录或 Python 环境的 models/bge-small-zh-v1.5，不进仓库。没有放、文件不对或出错时，查找退回只按字词。
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
+import sys
 import threading
 import unicodedata
 from pathlib import Path
@@ -118,6 +119,8 @@ def load_model(data_dir: Path | None) -> Meaning | None:
     if data_dir is None:
         return None
     folder = Path(data_dir) / FOLDER
+    if not folder.is_dir():  # 也可以和服务装在同一个 Python 环境里
+        folder = Path(sys.prefix) / FOLDER
     with _lock:
         if str(folder) not in _loaded:
             try:
