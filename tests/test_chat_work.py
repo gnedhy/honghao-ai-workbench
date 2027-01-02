@@ -153,4 +153,5 @@ def test_card_signals_follow_the_memory_switch_and_are_cleared_with_it(controlle
     assert client.patch('/api/personalization', json={'revision': now['revision'], 'memory_enabled': False}).status_code == 200
     assert client.post(url, json=body).status_code == 204 and len(kept()) == 1
     login(client, 'bob'); client.post(url, json=body); assert len(kept()) == 2
+    assert client.get('/api/personalization').json()['card_signal_count'] == 1
     assert client.delete('/api/personalization/memories').status_code in (200, 204) and len(kept()) == 1

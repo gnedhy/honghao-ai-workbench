@@ -43,7 +43,7 @@ export function General({me,onUserChanged,ownerId,fontSize,onFontSize,loading,no
   const again=()=>setReload(value=>value+1);
   if(top?.id==='memory'&&settings)return <Memory settings={settings} items={items} error={itemsError} blocked={blocked} ownerId={ownerId} onReload={again} onItems={setItems}
     onSwitch={values=>run(async()=>{setSettings(await updatePersonalization({revision:settings.revision,...values},ownerId));})}
-    onClear={()=>run(async()=>{await clearPersonalMemories(ownerId);setItems([]);setSettings({...settings,memory_count:0,legacy_memory_count:0});say('个人记忆已全部清除');})}/>;
+    onClear={()=>run(async()=>{await clearPersonalMemories(ownerId);setItems([]);setSettings({...settings,memory_count:0,legacy_memory_count:0,card_signal_count:0});say('个人记忆已全部清除');})}/>;
   if(top?.id==='instructions'&&settings) {
     const record=(value:PersonalizationSettings):TextRecord=>({content:value.instructions,revision:value.revision,updated_at:value.updated_at});
     const take=(value:PersonalizationSettings)=>{setSettings(value);return record(value);};
@@ -94,7 +94,7 @@ function Memory({settings,items,error,blocked,ownerId,onReload,onItems,onSwitch,
       back();sayBad(failureText(reason));
     }),back);
   };
-  const legacy=settings.legacy_memory_count,nothing=!(items?.length??settings.memory_count)&&!legacy;
+  const legacy=settings.legacy_memory_count,cards=settings.card_signal_count,nothing=!(items?.length??settings.memory_count)&&!legacy&&!cards;
   const text=(content:string)=><div className="sx-doc"><Suspense fallback={<p>正在显示</p>}><MessageBody pending still content={content}/></Suspense></div>;
   const out=()=>save(kept,files),shown=details.find(part=>part.id===open);
   return <div className="sx-page sx-page--fill">
@@ -102,7 +102,7 @@ function Memory({settings,items,error,blocked,ownerId,onReload,onItems,onSwitch,
       :<><button type="button" className="sx-btn" disabled={!items.length} onClick={out}>导出</button><button type="button" className="sx-btn" disabled={busy||blocked} onClick={()=>setClearing(true)}>全部清除</button></>}</Tools>}
     <div className="sx-card sx-three">{SWITCHES.map(([key,title,note])=><div key={key}><span>{title}<Toggle label={title} on={settings[key]} disabled={blocked} busy={busy} onChange={()=>void onSwitch({[key]:!settings[key]})}/></span><small>{note}</small></div>)}</div>
     {error?<div className="sx-card sx-fill"><Fail title="个人记忆无法读取" note={error} onAction={onReload}/></div>:!items?<div className="sx-card sx-fill"><Wait/></div>
-      :!items.length?<div className="sx-card sx-fill"><None icon={ClockBack} title="暂无个人记忆" note={legacy?`另有 ${legacy} 条旧版记忆，可在「全部清除」时一并删除`:'对 AI 说「记住」即可保存，聊天一段时间后也会自动整理'}/></div>
+      :!items.length?<div className="sx-card sx-fill"><None icon={ClockBack} title="暂无个人记忆" note={legacy?`另有 ${legacy} 条旧版记忆，可在「全部清除」时一并删除`:cards?`另有 ${cards} 条卡片修改记录，可在「全部清除」时一并删除`:'对 AI 说「记住」即可保存，聊天一段时间后也会自动整理'}/></div>
       :<div className="sx-cols" data-one={!files.length||undefined}>
         <section className="sx-card"><h3>你要求记住的<small>{kept.length} 条</small></h3>{kept.length?<ul className="sx-rows">{kept.map(item=><li key={item.id}><span>{item.content}</span><small>{dayText(item.updated_at)}</small>{phone?<MoreMenu label={`更多：${item.content}`} align="r" options={[{value:'no',label:'不再记住'}]} onSelect={()=>forget(item)}/>:<button type="button" className="sx-btn" disabled={blocked} aria-label={`不再记住：${item.content}`} onClick={()=>forget(item)}>不再记住</button>}</li>)}</ul>:<p className="sx-dim">暂无。对 AI 说「记住」即可保存。</p>}
           {legacy>0&&<p className="sx-dim">另有 {legacy} 条旧版记忆，「全部清除」时一并删除。</p>}</section>
@@ -110,7 +110,7 @@ function Memory({settings,items,error,blocked,ownerId,onReload,onItems,onSwitch,
           :<><h3>AI 整理{summary&&<small>{dayText(summary.updated_at)} 更新</small>}</h3><div className="sx-scroll">{summary?text(summary.content):<p className="sx-dim">暂无概要。</p>}</div>
           {details.length>0&&<div className="sx-details"><h3>详细内容<small>{details.length} 段</small></h3><div>{details.map(part=><button key={part.id} type="button" onClick={()=>setOpen(part.id)}><span>{part.title}</span><small>{dayText(part.day)}</small><ChevronRight size={16} aria-hidden="true"/></button>)}</div></div>}</>}</section>}
       </div>}
-    {clearing&&<Sure title="清除全部个人记忆？" note="清除后无法恢复。聊天仍会保留，后续聊天中可能重新记住。" yes="全部清除" busy={busy} onClose={()=>setClearing(false)} onYes={()=>void onClear().finally(()=>setClearing(false))}/>}
+    {clearing&&<Sure title="清除全部个人记忆？" note="清除后无法恢复，卡片修改记录也会一起删除。聊天仍会保留，后续聊天中可能重新记住。" yes="全部清除" busy={busy} onClose={()=>setClearing(false)} onYes={()=>void onClear().finally(()=>setClearing(false))}/>}
   </div>;
 }
 
