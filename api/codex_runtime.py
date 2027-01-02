@@ -1568,6 +1568,7 @@ class CodexRuntime:
             writing_item = None  # 正在写、还没写完的那段正文
             commentary_items = set()
             commentary_chars = 0
+            last_note = ''  # 最近一段过程说明；整轮没有正文时拿它当回答，不留空白
             summary_chars = 0
             last_plan_progress = None
             summary_key = None
@@ -1892,6 +1893,7 @@ class CodexRuntime:
                         text=item.get('text')
                         _require(isinstance(text,str) and '\x00' not in text,'protocol_error')
                         text = text[:65536]
+                        last_note = text.strip() or last_note
                         with transaction(self.url,write=True) as db:
                             _actor(db,run['owner_id'])
                             # The completed item is authoritative; phase can arrive after the deltas.
@@ -1997,6 +1999,8 @@ class CodexRuntime:
                     if status == 'completed' and resumed_from_bytes is not None:
                         _require(output_bytes > resumed_from_bytes, 'output_limit')
                     reason = None if status == 'completed' else 'user_stop' if status == 'stopped' else 'model_failed'
+                    if status == 'completed' and not file_work and not output_bytes and last_note:
+                        append_answer('last-note', last_note)
                     if status=='completed' and mode=='goal':
                         goal=rpc.call('thread/goal/get',{'threadId':thread},deadline).get('goal')
                         _require(goal is not None,'protocol_error');goal_status=goal['status']
@@ -2553,7 +2557,7 @@ if sys.argv[4]=="plan":
                         headers_sent = True
                     stream_started = False
                     web_calls = {}
-                    aside = {'other': False, 'dropped': set(), 'renamed': set()}
+                    aside = {'said': set(), 'dropped': set(), 'renamed': set()}
                     extracting_facts = False
                     while True:
                         line = response.readline(1048577)
@@ -2743,7 +2747,7 @@ NO_TOOL = 'not_available'
 
 
 def _set_aside(event, names, seen):
-    """模型有时多调用一个没开放的工具。话已经说了、或还有别的调用时，丢掉那一次；只有它时换成不存在的名字，让模型知道用不了。
+    """模型有时多调用一个没开放的工具。话已经说完、或还有别的调用时，丢掉那一次；只有它、或前面只是开场白时换成不存在的名字，让模型知道用不了，接着写完。
 
     返回 False 表示这条上游事件不转给 Harness。没开放的名字不会原样传过去。
     """
@@ -2752,11 +2756,15 @@ def _set_aside(event, names, seen):
             return True
         key = item.get('id')
         if item['type'] != 'function_call' or item.get('name') in names:
-            seen['other'] = True
+            # 标成「过程中的说明」的不算正文；这个标记有时写完才给
+            if item.get('phase') != 'commentary':
+                seen['said'].add(key)
+            else:
+                seen['said'].discard(key)
             return True
         if not isinstance(key, str) or not isinstance(item.get('name'), str):
             return True  # 认不出来的照旧由后面的检查拦下
-        if key not in seen['renamed'] and (seen['other'] or key in seen['dropped']):
+        if key not in seen['renamed'] and (seen['said'] or key in seen['dropped']):
             seen['dropped'].add(key)
             return False
         seen['renamed'].add(key)

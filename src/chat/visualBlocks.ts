@@ -52,6 +52,7 @@ export function placed(source:string){
 
 // 追问按钮常和图表写在同一块里。拆成单独一块，统一排在回答的操作按钮下面
 export function apart(parts:Segment[]):Segment[]{
+  let asked=false;  // 模型偶尔写两块追问，只留第一块
   return parts.flatMap<Segment>(part=>{
     if(part.kind==='text'||onlyFollowUps(part.source))return [part];
     const lines=part.source.split('\n'),block=lines.map(line=>line.match(/^\s*(\w+)\s*=\s*FollowUpBlock\s*\(/)?.[1]).find(Boolean),root=lines.findIndex(line=>/^\s*root\s*=/.test(line));
@@ -60,7 +61,7 @@ export function apart(parts:Segment[]):Segment[]{
     if(without===lines[root])return [part];
     const asks=lines.filter(line=>/^\s*\w+\s*=\s*FollowUp(?:Block|Item)\s*\(/.test(line));
     return [{...part,source:lines.map((line,index)=>index===root?without:line).filter(line=>!asks.includes(line)).join('\n')},{...part,source:[`root = Card([${block}])`,...asks].join('\n')}];
-  });
+  }).filter(part=>part.kind==='text'||!onlyFollowUps(part.source)||!asked&&(asked=true));
 }
 
 // 有图表、表格这类内容才值得转成图片；要用户填的表单和只有追问按钮的不算

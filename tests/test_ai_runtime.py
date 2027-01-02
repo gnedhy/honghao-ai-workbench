@@ -1458,7 +1458,7 @@ def test_title_starts_from_the_question_not_the_quote():
 
 
 def test_extra_call_to_a_closed_tool_does_not_spoil_the_answer():
-    seen = lambda: {'other': False, 'dropped': set(), 'renamed': set()}
+    seen = lambda: {'said': set(), 'dropped': set(), 'renamed': set()}
     call = lambda key, name: {'type': 'function_call', 'id': key, 'name': name, 'call_id': 'c-' + key, 'arguments': '{}'}
     # 话已经说完，又多调用了一个没开放的工具：那一次整个丢掉
     state = seen()
@@ -1472,3 +1472,9 @@ def test_extra_call_to_a_closed_tool_does_not_spoil_the_answer():
     assert runtime._set_aside(event, ('remember',), state) and event['item']['name'] == runtime.NO_TOOL
     end = {'type': 'response.completed', 'response': {'output': [call('y', 'exec_command'), call('z', 'remember')]}}
     assert runtime._set_aside(end, ('remember',), state) and [item['name'] for item in end['response']['output']] == [runtime.NO_TOOL, 'remember']
+    # 只说了开场白就去调用：不能丢，丢了这一轮就没有正文
+    state = seen()
+    for kind in ('added', 'done'):
+        assert runtime._set_aside({'type': 'response.output_item.' + kind, 'item': {'type': 'message', 'id': 'm', **({'phase': 'commentary'} if kind == 'done' else {})}}, ('remember',), state)
+    event = {'type': 'response.output_item.added', 'item': call('w', 'exec_command')}
+    assert runtime._set_aside(event, ('remember',), state) and event['item']['name'] == runtime.NO_TOOL

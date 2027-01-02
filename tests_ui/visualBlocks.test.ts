@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync,readdirSync} from 'node:fs';
-import {actionMessage,cleanProps,hasBoard,onlyFollowUps,safeLink,segments,toCopy} from '../src/chat/visualBlocks.ts';
+import {actionMessage,apart,cleanProps,hasBoard,onlyFollowUps,safeLink,segments,toCopy} from '../src/chat/visualBlocks.ts';
 import {loadingText} from '../src/chat/messagePresentation.ts';
 
 const reply='合计 24 万元。\n```visual forest\nroot = Card([a])\na = CardHeader("本月费用")\n```';
@@ -29,6 +29,11 @@ test('notes the model writes after the follow-up buttons stay hidden',()=>{
   const leaked='你名下有 1 件任务。\n\n'+asks+'\n\nWait—can I handle it? Use follow-ups I can handle.'+asks;
   for(let end=leaked.indexOf('Wait')+1;end<=leaked.length;end++)assert.deepEqual(segments(leaked.slice(0,end)).map(part=>part.kind),['text','visual']);
   assert.deepEqual(segments(asks+'\n补一句：都没过期。').map(part=>part.kind),['visual','text']);
+});
+test('only the first set of follow-up buttons is shown',()=>{
+  const ask=(name:string)=>`root = Card([${name}])\n${name} = FollowUpBlock([FollowUpItem("谁超期最多")])`,block=(source:string)=>'```visual ocean\n'+source+'\n```';
+  const shown=apart(segments('结论。\n'+block('root = Card([head, next])\nhead = CardHeader("超期任务")\nnext = FollowUpBlock([FollowUpItem("谁超期最多")])')+'\n'+block(ask('next2'))));
+  assert.deepEqual(shown.map(part=>part.kind==='text'?'text':onlyFollowUps(part.source)?'asks':'visual'),['text','visual','asks']);
 });
 test('submitted form values become a readable message',()=>{
   const state={报名:{姓名:{value:'张三',componentType:'Input'},场次:{value:['上午','下午']},需要:{value:{午餐:true,停车:false}},备注:{value:''}},别的:{x:{value:1}}};

@@ -122,6 +122,7 @@ const tableColumns=(props:Props):Item[]=>(array(props.columns) as Item[]).map((c
   const own=column?.props;if(!own||Array.isArray(own.data)||!/^(string|number|bar)$/.test(String(own.data)))return column;
   return {...column,props:{...own,type:own.data,data:Array.isArray(own.type)?own.type:array(props.rows).map(row=>array(row)[index]??'')}};
 });
+const short=(value:unknown):value is string=>typeof value==='string'&&/^(?:(?:\d{4}-)?\d{1,2}-\d{1,2}|.{2,4})$/.test(value);
 const widened:Record<string,z.ZodRawShape>={Card:{children:list},Carousel:{children:z.array(list)},TabItem:{content:list},AccordionItem:{content:list},SectionItem:{content:list},Col:{type:any.optional()},Table:{columns:list,rows:any.optional()},Tabs:{items:list},Accordion:{items:list},SectionBlock:{sections:list},Steps:{items:list},StepsItem:{more:any.optional()}};
 const marks={info:Info,neutral:Info,success:CircleCheck,warning:TriangleAlert,danger:CircleX};
 const library=createLibrary({root:base.root,componentGroups:base.componentGroups,components:[...extra,...Object.values(base.components).map(entry=>{
@@ -137,7 +138,9 @@ const library=createLibrary({root:base.root,componentGroups:base.componentGroups
     if(entry.name==='Table')props.columns=tableColumns(props).map(column=>{
       const cells=array(column?.props?.data),label=column?.props?.label;
       if(column?.props?.type==='bar'){const max=barMax(cells);return {...column,props:{...column.props,data:cells.map(value=>({type:'element',typeName:'BarCell',props:{value,max}}))}};}
-      return cells.some(value=>isElement(value)&&value.typeName==='Trend')?{...column,props:{...column.props,label:<span className="vz-trend-head">{text(label)}</span>}}:column;
+      if(cells.some(value=>isElement(value)&&value.typeName==='Trend'))return {...column,props:{...column.props,label:<span className="vz-trend-head">{text(label)}</span>}};
+      // 日期和两三个字的状态不从中间断开
+      return cells.some(short)?{...column,props:{...column.props,data:cells.map((value,index)=>short(value)?<span key={index} style={{whiteSpace:'nowrap'}}>{value}</span>:value)}}:column;
     });
     // 步骤可以带时长和标签：时长写在步骤名后面，标签写在说明下面
     if(entry.name==='Steps')props.items=(array(props.items) as Item[]).filter(item=>item?.props).map(item=>{
