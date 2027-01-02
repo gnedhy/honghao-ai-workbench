@@ -45,14 +45,35 @@ def _day(value: Any) -> str | None:
         return None
 
 
-def items(db, user: dict[str, Any], store, found: Any, ai: bool) -> list[dict[str, Any]]:
+def _plain(text: str) -> str:
+    return "".join(text.split()).casefold()
+
+
+def which(said: str, text: str, projects: list[dict[str, Any]]) -> str | None:
+    """归到哪个项目：AI 填了就按填的对；没填就看话里有没有提到项目名，空格和大小写不算。分不清是哪个就空着。"""
+    want, whole = _plain(said), _plain(text)
+    names = [(_plain(project["name"]), project["id"]) for project in projects]
+    if want:
+        like = [one for one in names if one[0] == want] or [one for one in names if want in one[0] or one[0] in want]
+        if len(like) == 1:
+            return like[0][1]
+    told = sorted((one for one in names if len(one[0]) > 2 and one[0] in whole), key=lambda one: -len(one[0]))
+    return told[0][1] if told and all(one[0] in told[0][0] for one in told) and [one[0] for one in told].count(told[0][0]) == 1 else None
+
+
+def open_projects(access: Access, me: Person, store, db) -> list[dict[str, Any]]:
+    """这个人看得到、还没结束的团队项目。"""
+    return [project for project in store._seen_projects(access, me, store._projects(db), store._visible(access, me, store._rows(db))) if not project["ended"]]
+
+
+def items(db, user: dict[str, Any], store, found: Any, ai: bool, sentence: str = "") -> list[dict[str, Any]]:
     """AI 拆好的几件，对上人和项目。没有团队工作权限的返回空。"""
     access = Access(db)
     me = access.people.get(user["id"])
     if me is None or not isinstance(found, list):
         return []
     people = [person for person in access.people.values() if access.may_receive(me, person)]
-    projects = [project for project in store._seen_projects(access, me, store._projects(db), store._visible(access, me, store._rows(db))) if not project["ended"]]
+    projects = open_projects(access, me, store, db)
     result = []
     for item in found[:MAX_ITEMS]:
         if not isinstance(item, dict) or not isinstance(item.get("title"), str) or not item["title"].strip():
@@ -70,12 +91,11 @@ def items(db, user: dict[str, Any], store, found: Any, ai: bool) -> list[dict[st
             likely = [me]
             if text["owner"] not in title:
                 title = f"请{text['owner']}{title}"
-        named = [project for project in projects if text["project"] and text["project"] == project["name"]] or [
-            project for project in projects if text["project"] and (text["project"] in project["name"] or project["name"] in text["project"])]
         result.append({
             "title": title[:200], "note": text["note"][:2000], "due": _day(item.get("due")), "said": text["owner"][:40],
             "owner_id": AI_OWNER if to_ai and ai else likely[0].id if len(likely) == 1 else None, "likely": [person.id for person in likely] if len(likely) > 1 else [], "missed": missed,
-            "project_id": named[0]["id"] if len(named) == 1 else None, "priority": text["priority"],
+            # 一句话只说了一件事，整句都算；说了几件就各看各的
+            "project_id": which(text["project"], f"{title}\n{text['note']}\n{sentence if len(found) == 1 else ''}", projects), "priority": text["priority"],
             # 没写哪天就排不出下一次
             "repeat": "weekly" if item.get("repeat") == "weekly" and _day(item.get("due")) else "",
         })

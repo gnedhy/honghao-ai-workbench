@@ -50,7 +50,7 @@ type SidebarProps = {
   /** 在团队项目里新建聊天 */ onTeamChat:(id:string)=>void;
   onTeamLook:(id:string,look:Pick<Project,'icon'|'color'>)=>Promise<void>;
   /** 「归到项目」能选的，含团队项目 */ picks:Project[];
-  onProjectNewConversation: (id:string) => void;
+  onProjectNewConversation: (id:string|null) => void;
   onDataRetry:()=>void;
   /** peek：悬停时先看，移开就收 */ onSearchOpen: (peek:boolean) => void;
   /** 只收起悬停出来的搜索，点开的不动 */ onSearchLeave: () => void;
@@ -329,7 +329,7 @@ export function Sidebar({
             {dataState === "ready" && projects.length === 0 && <p className="sidebar-empty">还没有项目</p>}
             {projects.map(row=>projectRow(row))}
             </SidebarGroup>
-            <SidebarGroup title="最近" expanded={recentOpen} onToggle={()=>setRecentOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu label="最近列表操作" value="" display={<MoreHorizontal size={18}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'archived',label:'归档的聊天',icon:<Archive size={20}/>}]} onSelect={onOpenArchived}/></div>}>
+            <SidebarGroup title="最近" expanded={recentOpen} onToggle={()=>setRecentOpen(open=>!open)} action={<div className="sidebar-header-actions"><WorkbenchOptionMenu label="最近列表操作" value="" display={<MoreHorizontal size={18}/>} className="ai-project-menu sidebar-header-menu" options={[{value:'archived',label:'归档的聊天',icon:<Archive size={20}/>}]} onSelect={onOpenArchived}/><button type="button" className="sidebar-group__action" aria-label="新建聊天" data-tooltip="新建聊天" onClick={()=>{onProjectNewConversation(null);onMobileClose();}}><Pencil size={18}/></button></div>}>
             {dataState === "ready" && filteredRecent.length === 0 && <p className="sidebar-empty">暂无聊天</p>}
             {filteredRecent.map(row=>conversationRow(row))}
             </SidebarGroup>

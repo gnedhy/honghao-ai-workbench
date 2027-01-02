@@ -118,9 +118,14 @@ export async function fetchServiceHealth(signal?: AbortSignal): Promise<ServiceH
   return health;
 }
 
+/** 存成功一次就发一声，铃铛听到马上重取，处理完的那条不用等下一轮 */
+export const SAVED = "dazi:saved";
+
 export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   // 连不上时浏览器给的是英文，换成大家看得懂的
-  return responseJson<T>(await fetch(path, init).catch((error: unknown) => { throw error instanceof TypeError ? new TypeError("网断了") : error; }));
+  const result = await responseJson<T>(await fetch(path, init).catch((error: unknown) => { throw error instanceof TypeError ? new TypeError("网断了") : error; }));
+  if (init?.method && init.method !== "GET" && path !== "/api/notices/seen") window.dispatchEvent(new Event(SAVED));
+  return result;
 }
 
 export async function responseJson<T>(response: Response): Promise<T> {

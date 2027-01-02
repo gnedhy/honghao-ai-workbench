@@ -1,5 +1,5 @@
 /* 我的账号 */
-.ac { display: grid; min-height: 0; flex: 1; gap: 16px; grid-template: minmax(0, 1fr) / 232px minmax(0, 1fr); }
+.ac { display: grid; flex: 1 0 auto; gap: 16px; grid-template: 1fr / 232px minmax(0, 1fr); }
 .ac-who { position: relative; display: flex; min-height: 0; flex-direction: column; overflow: hidden auto; padding: 44px 20px 8px; text-align: center; }
 .ac[data-short] > .ac-who { align-self: start; }
 .ac-band { position: absolute; top: 0; left: 0; width: 100%; height: 88px; background: linear-gradient(#FDFDFC, #F4F4F1); fill: #ECEBE6; } /* ds-allow: 照定稿 */
@@ -22,8 +22,8 @@
 .ac-who > .ac-acts { margin-top: auto; border-top: 1px solid var(--ds-line); }
 .ac[data-short] .ac-who > .ac-acts { margin-top: 0; }
 .ac[data-short] .ac-facts .ac-line { min-height: 48px; }
-.ac-right { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 16px; }
-.ac-usage { display: flex; min-height: 0; flex: 1; flex-direction: column; padding: 0 20px 16px; }
+.ac-right { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
+.ac-usage { display: flex; flex: 1 0 auto; flex-direction: column; padding: 0 20px 16px; }
 .ac[data-short] .ac-usage { flex: none; }
 :is(.ac-usage, .ac-can) > header { display: flex; height: 56px; flex: none; align-items: center; justify-content: space-between; }
 .ac-can > header { height: 48px; }

@@ -102,7 +102,8 @@ export function WorkCard({work,line,owner,selection,library,onChange,onOpen,onLo
 /** 卡片上起了名字、还没建的项目 */
 const NEW='new:';
 /** 话里说的项目：先找同名的，再找唯一一个名字对得上的 */
-const named=(projects:Project[],said:string|undefined,text:string)=>{const open=projects.filter(item=>!item.removed);if(!said){const told=open.filter(item=>item.title.length>2&&text.includes(item.title)),[most]=[...told].sort((a,b)=>b.title.length-a.title.length);return most&&told.every(item=>most.title.includes(item.title))&&told.filter(item=>item.title===most.title).length===1?most.id:null;}const same=open.filter(item=>item.title===said),like=same.length?same:open.filter(item=>item.title.includes(said)||said.includes(item.title));return like.length===1?like[0].id:null;};
+const plain=(text:string)=>text.replace(/\s+/g,'').toLowerCase();
+const named=(projects:Project[],said:string|undefined,text:string)=>{const open=projects.filter(item=>!item.removed);if(!said){const told=open.filter(item=>plain(item.title).length>2&&plain(text).includes(plain(item.title))),[most]=[...told].sort((a,b)=>b.title.length-a.title.length);return most&&told.every(item=>most.title.includes(item.title))&&told.filter(item=>item.title===most.title).length===1?most.id:null;}const same=open.filter(item=>item.title===said),like=same.length?same:open.filter(item=>item.title.includes(said)||said.includes(item.title));return like.length===1?like[0].id:null;};
 /** 明说换话题时，不默认带上前面聊的 */
 const NEW_TOPIC=/换(?:一?个)?话题|(?:聊|说)(?:点|个|件)?别的/;
 export type HandOffDraft={text:string;sorted:Sorted|null;/** 从哪条回复接着交代；没有就取最近一条 */answer?:string;messages:number;notes:string[];/** 接着一件做好的事往下做：上次的成果一起带上 */from?:WorkFrom;/** 和上次有什么不一样 */differs?:string};

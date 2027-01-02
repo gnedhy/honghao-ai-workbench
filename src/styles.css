@@ -34,7 +34,9 @@ html[data-font-size="5"] { --ui-font-offset: 3px; }
 html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
 body { min-height: 100vh; min-height: 100dvh; overflow: hidden; }
 button, input, textarea { font: inherit; color: inherit; }
-button { border: 0; font: var(--ds-text-15); }
+button { align-items: normal; border: 0; font: var(--ds-text-15); } /* 企业微信和苹果的内核默认让按钮内容靠边收缩 */
+/* 企业微信电脑版的旧内核画字偏淡约一成，描一圈细边补回来；新内核认得 :open，不受影响 */
+@supports not selector(:open) { @media (max-resolution: 1.9dppx) { body { -webkit-text-stroke: .12px; } } }
 :root { -webkit-tap-highlight-color: transparent; }
 button:focus-visible:where(html:not([data-input-modality="pointer"]) *), input:focus-visible:where(html:not([data-input-modality="pointer"]) *), textarea:focus-visible:where(html:not([data-input-modality="pointer"]) *), select:focus-visible:where(html:not([data-input-modality="pointer"]) *), summary:focus-visible:where(html:not([data-input-modality="pointer"]) *), a:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid var(--ds-ink); outline-offset: 2px; }
 button:disabled { cursor: default; }

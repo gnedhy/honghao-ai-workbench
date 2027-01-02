@@ -1,5 +1,6 @@
 import {useMemo,useState,type CSSProperties} from 'react';
 import {RotateCw} from '../icons';
+import {lessMotion} from '../motion';
 import {SuggestIcon,type SuggestIconName} from '../components/SuggestIcon';
 import {ProjectMark} from '../components/ProjectMark';
 import {useNotices} from '../notices/notices';
@@ -46,6 +47,8 @@ const WORK_SCOPE:Partial<Record<Scope,PresetPrompt[]>>={
 };
 
 const SHOWN=3;
+/** 换一条时圆圈跟着转一圈 */
+const turn=(button:Element)=>{if(!lessMotion())button.querySelector('svg')?.animate({rotate:['0deg','360deg']},{duration:520,easing:'cubic-bezier(.3,.7,.2,1)'});};
 export default function HomePrompts({owner,onJust,scopes,mcp,disabled,onSelect}:{owner:string;/** 点了刚安排好的那一件 */onJust?:(just:Just)=>void;scopes:readonly Scope[];mcp:boolean;disabled:boolean;onSelect:(item:PresetPrompt)=>void}){
   // 按内容比较：后台刷新会换一个内容相同的新数组，不能因此重排预设、重放入场动画
   const scopeKey=scopes.join(',');
@@ -71,7 +74,7 @@ export default function HomePrompts({owner,onJust,scopes,mcp,disabled,onSelect}:
     {current.shown.map((index,slot)=>{const item=pool[index];
       return <div key={slot} className="home-prompts__item" style={{'--i':slot} as CSSProperties}>
         <button key={index} type="button" className="home-prompts__pick" disabled={disabled} title={item.prompt} onClick={()=>onSelect(item)}><SuggestIcon name={item.icon}/><span>{item.title}</span><small>{item.from??'常用'}</small></button>
-        {pool.length>SHOWN&&<button type="button" className="home-prompts__swap" disabled={disabled} aria-label={`换一条：${item.title}`} onClick={()=>swap(slot)}><RotateCw size={20} aria-hidden="true"/><span>换一条</span></button>}
+        {pool.length>SHOWN&&<button type="button" className="home-prompts__swap" disabled={disabled} aria-label={`换一条：${item.title}`} onClick={event=>{turn(event.currentTarget);swap(slot);}}><RotateCw size={20} aria-hidden="true"/><span>换一条</span></button>}
       </div>;})}
   </div>;
 }

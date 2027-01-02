@@ -1,4 +1,5 @@
 """聊天里交给 AI 的事。每件事是一段单独的后台会话，聊天里只放一张卡；两边是同一件，在哪边处理都一样。"""
+import json
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -34,6 +35,9 @@ kind 是 "arrange" 时填 items，一件事一项，按说的顺序，否则给�
 - note：要求和补充，包括具体几点；说到的日子不是这件事的期限时（例如“约客户下周来看”），也写在这里；没有就留空，不要自己编。
 - project：说了属于哪个项目才写项目名；priority：说了急不急、重不重要才填。
 - repeat：说了每周都要做（“每周五交巡检表”“每个礼拜一开例会”）填 "weekly"，due 写接下来最近的那一天；其他都留空。
+'''
+PROJECT_PROMPT = '''用户能选的项目：{names}
+project 只能从这些里选，照写全名。话里说了全名、简称或其中有辨识度的几个字，指的又确实是这个项目（例如有个项目叫“展厅改造”，说“跟进展厅改造的报价”“展厅那个项目”），就填上；只是碰巧有相同的字（“去展厅搬椅子”）、话里没提到，或者分不清是哪一个，留空。一句话拆成几件、各说各的项目时，每件填自己的那个。
 '''
 PAGES = {'team': '用户正在「团队工作」页：说了要办的事、没有说清要 AI 做的，当作 "arrange"；问进度、问情况仍然是 "ask"。', 'task': '用户正在「AI工作」页：说了要做的事、没有提到人的，当作 "work"。', 'award': '用户正在「AI成果共享」页：讲自己或同事用 AI 做成了什么、想把它报成成果、找别人的做法，都是 "ask"；明确要 AI 现在写一份新东西的才是 "work"。', '': ''}
 _TEXT = {'type': 'string'}
@@ -71,11 +75,11 @@ class Signal(BaseModel):
     changes: Annotated[list[Change], Field(max_length=20)] = []
 
 
-def sort(model, actor, text, page='', *, team=False, ai=True, wecom=False):
+def sort(model, actor, text, page='', *, team=False, ai=True, wecom=False, projects=()):
     """这句话要回答、要 AI 做，还是安排人做。AI 没答上来就当提问，不挡着用户。"""
     today = datetime.now(ZoneInfo('Asia/Shanghai'))
     day = {'today': today.date().isoformat(), 'weekday': '星期' + '一二三四五六日'[today.weekday()]}
-    prompt = SORT_PROMPT + (TEAM_PROMPT.format(**day) if team else '') + (wecom_cards.PROMPT.format(**day) if wecom else '') + PAGES[page if team or page != 'team' else ''] + '\n只输出一个 JSON 对象。'
+    prompt = SORT_PROMPT + (TEAM_PROMPT.format(**day) if team else '') + (wecom_cards.PROMPT.format(**day) if wecom else '') + (PROJECT_PROMPT.format(names=json.dumps(list(projects), ensure_ascii=False)) if projects else '') + PAGES[page if team or page != 'team' else ''] + '\n只输出一个 JSON 对象。'
     try:
         answer = model.ask(actor, prompt, [{'type': 'input_text', 'text': text}], 'sentence', _schema(team, wecom), effort='low', output=3000 if team else 2000, seconds=20)
     except (ReviewFailed, WorkspaceAccessError, WorkspaceConflictError):
@@ -224,15 +228,18 @@ def create_router(runtime, current_user, allowed, require_feature, model, team):
         user = current_user(request)
         ai = allowed('tasks', user)
         with transaction(runtime.url) as db:
-            member = user['id'] in arrange.Access(db).people
+            access = arrange.Access(db)
+            member = user['id'] in access.people
+            names = [project['name'] for project in arrange.open_projects(access, access.people[user['id']], team, db)] if member else []
+            names += [title for title, in db.execute('SELECT title FROM projects WHERE owner_id=%s AND team_id IS NULL AND NOT removed ORDER BY _order', (user['id'],))]
         wecom = sentence.wecom and bool(runtime.wecom.command) and allowed('mcp', user)
         if not user['ai_enabled'] or not ai and not member and not wecom:
             raise HTTPException(403, 'Permission denied')
-        found = sort(model, user['id'], sentence.text, sentence.page, team=member, ai=ai, wecom=wecom)
+        found = sort(model, user['id'], sentence.text, sentence.page, team=member, ai=ai, wecom=wecom, projects=dict.fromkeys(names))
         if found['kind'] != 'arrange':
             return found
         with transaction(runtime.url) as db:
-            rows = arrange.items(db, user, team, found['items'], ai)
+            rows = arrange.items(db, user, team, found['items'], ai, sentence.text)
         return {**found, 'items': rows} if rows else NOTHING
 
     @router.post('/api/conversation-work/signals', status_code=204)

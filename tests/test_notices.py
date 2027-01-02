@@ -122,3 +122,13 @@ def test_a_sentence_becomes_arrangements_with_people_matched(tmp_path, monkeypat
         with transaction(config.database_url, write=True) as db:
             db.execute("UPDATE identity_users SET ai_enabled=0")
         assert ask(lead, row("我")).status_code == 403
+
+
+def test_project_is_recognised_when_only_mentioned():
+    from api.work_management_arrange import which
+    projects = [{"id": "a", "name": "展厅 Work OS"}, {"id": "b", "name": "展厅"}, {"id": "c", "name": "官网改版"}, {"id": "d", "name": "官网改版二期"}]
+    assert which("", "跟进展厅 work os首个演示的落地", projects) == "a"  # 没说属于哪个项目，只是提到；空格大小写不算
+    assert which("官网改版", "", projects) == "c" and which("展厅workos", "", projects) == "a"
+    assert which("", "把官网改版二期的首页定了", projects) == "d"  # 名字套名字时取长的
+    assert which("", "官网改版和展厅 Work OS 各写一份", projects) is None  # 说了两个，让人选
+    assert which("", "去展厅搬椅子", projects) is None and which("", "约客户吃饭", projects) is None

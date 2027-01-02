@@ -72,7 +72,7 @@ from api.update_notice import UpdateNotice, create_update_notice_router
 from api.access_notice import ASK_LIMIT, TEXT_LIMIT, TITLE_LIMIT, AccessNotice, NoticeUnavailable
 
 
-API_VERSION = "1.2.0"
+API_VERSION = "1.2.1"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
 
