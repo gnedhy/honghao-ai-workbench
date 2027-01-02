@@ -6,7 +6,7 @@ import {MoreMenu} from '../components/MoreMenu';
 import {useSheetMode} from '../components/sheet';
 import {ChevronRight,ClockBack} from '../icons';
 import {setMotion,useMotion} from '../motion';
-import {previewLines} from '../personalization/previewText';
+import {memoryText,previewLines} from '../personalization/previewText';
 import type {CurrentUser,PersonalMemory,PersonalizationSettings} from '../types';
 import {CompanionRows} from './CompanionRows';
 import {Fail,None,Sure,Tools,Wait,Warn} from './frame';
@@ -31,7 +31,7 @@ export function General({me,onUserChanged,ownerId,fontSize,onFontSize,loading,no
     if(!usable)return;
     const controller=new AbortController(),live=()=>!controller.signal.aborted;
     void fetchPersonalization(controller.signal,ownerId).then(value=>{if(live()){setSettings(value);setError('');setBlocked(false);}}).catch(reason=>{if(live()){setError(failureText(reason));setBlocked(denied(reason));}});
-    void fetchPersonalMemories(controller.signal,ownerId).then(value=>{if(live()){setItems(value.items);setItemsError('');}}).catch(reason=>{if(live())setItemsError(failureText(reason));});
+    void fetchPersonalMemories(controller.signal,ownerId).then(value=>{if(live()){setItems(value.items.map(item=>item.id.endsWith('.md')?{...item,content:memoryText(item.content)}:item));setItemsError('');}}).catch(reason=>{if(live())setItemsError(failureText(reason));});
     return()=>controller.abort();
   },[usable,reload,ownerId]);
   const writing=useRef(false);

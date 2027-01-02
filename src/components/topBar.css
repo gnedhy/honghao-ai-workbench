@@ -5,7 +5,6 @@
 .screen-header__headline { display: flex; min-width: 0; align-items: center; gap: var(--space-2); }
 .screen-header__headline > strong { overflow: hidden; font: var(--ds-text-17); font-weight: 500; line-height: var(--ds-line-17); text-overflow: ellipsis; white-space: nowrap; }
 .screen-header__title > span { overflow: hidden; color: var(--ds-ink-3); font: var(--ds-text-14); text-overflow: ellipsis; white-space: nowrap; }
-.screen-header__menu { display: none; }
 .screen-header__tabs { display: flex; min-width: 0; align-items: center; }
 .screen-header__tabs:not(:empty) { margin-left: var(--space-5); padding-left: var(--space-5); background: linear-gradient(var(--ds-line), var(--ds-line)) 0 50% / 1px 14px no-repeat; }
 .screen-header__actions { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--space-1_5); margin-left: auto; padding-left: var(--space-3); }
@@ -18,7 +17,6 @@
 /* 标题和右边的按钮跟内容同一条边线，窗口再宽也不散到两头；聊天和主页的顶栏另排。右边让 12，图标的边才对齐内容的边 */
 @media (min-width: 768px) { .screen-header:not(.screen-header--minimal, :has(.thread-title)) { padding-inline: max(36px, calc(50% - var(--ds-wide) / 2)) max(var(--space-6), calc(50% - var(--ds-wide) / 2 - 12px)); } }
 @media (min-width: 768px) { .screen-header--minimal .screen-header__title { visibility: hidden; } }
-@media (max-width: 1179px) and (min-width: 768px) { .screen-header__title > span { display: none; } }
 @media (max-width: 767px) {
   .screen-header { display: grid; align-content: start; grid-template-columns: minmax(var(--ds-touch), 1fr) auto minmax(var(--ds-touch), 1fr); row-gap: var(--space-2); min-height: calc(68px + var(--safe-top)); padding: calc(12px + var(--safe-top)) max(var(--space-4), var(--safe-right)) 0 max(var(--space-4), var(--safe-left)); background: linear-gradient(var(--ds-page) calc(100% - 10px), transparent); }
   .screen-header__identity { display: contents; }

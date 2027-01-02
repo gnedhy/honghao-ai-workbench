@@ -224,8 +224,11 @@ p.run-activity__found { margin: 2px 0 0 24px; } /* ds-allow: 间距照定稿 */
   .thread-jump > button { height: 40px; min-width: 40px; padding: 0 12px; } /* ds-allow: 照定稿 */
   .conversation-map { display: none; }
   .user-message-edit > footer button { height: var(--ds-touch); }
-  :root .thread-title > summary:not(#_) { max-width: calc(100vw - 204px); gap: 0; }
-  .screen-header:has(.thread-title) .screen-header__title { position: absolute; grid-area: auto; top: calc(16px + var(--safe-top)); left: 50%; max-width: none; translate: -50% 0; }
+  :root .thread-title > summary:not(#_) { max-width: 100%; gap: 0; }
+  /* 标题只用两边按钮中间的地方：放得下就在正中，放不下往空的一边让 */
+  .screen-header:has(.thread-title):not(#_) { grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); }
+  .screen-header:has(.thread-title) .screen-header__title:not(#_) { justify-self: stretch; }
+  .screen-header__headline > :has(> .thread-title) { min-width: 0; }
   :root .header-new-chat.icon-button:not(#_) svg { width: 22px; height: 22px; }
   /* 四列以内的表格在手机上每条两行字，不左右拖；更宽的左右拖，第一列不动 */
   .message-body__table[data-narrow] thead { display: none; }
@@ -244,7 +247,6 @@ p.run-activity__found { margin: 2px 0 0 24px; } /* ds-allow: 间距照定稿 */
   /* 标题在页面正中，两边的按钮不影响它 */
   .screen-header:has(.thread-title) { position: relative; min-height: 48px; } /* ds-allow: 照定稿 */
   .screen-header:has(.thread-title) .screen-header__title { position: absolute; top: 50%; left: 50%; translate: -50% -50%; }
-  .screen-header:has(.thread-title) .screen-header__title > span { display: none; }
 }
 
 /* 猜你想问跟在按钮下面 */

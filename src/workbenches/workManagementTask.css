@@ -1,6 +1,6 @@
 /* 任务详情：电脑上贴着点的那张卡，手机从底部升上来。 */
 @property --wd-dim { syntax: '<number>'; inherits: true; initial-value: 1; }
-dialog.wd { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--ds-ink); }
+dialog.wd { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; overflow: clip; border: 0; background: none; color: var(--ds-ink); }
 dialog.wd::backdrop { background: none; }
 dialog.wd::before { content: ''; position: absolute; inset: 0; background: var(--ds-scrim-task); opacity: var(--wd-dim); pointer-events: none; }
 .wd-lit { position: absolute; pointer-events: none; }
