@@ -81,7 +81,7 @@
 .pjs-card__bar > span { position: absolute; inset: 0; border-radius: 5px; background: var(--pj-idle); overflow: hidden; } /* ds-allow: 照定稿 */
 .pjs-card__bar > q { position: absolute; top: -6px; bottom: -6px; width: 2px; border-radius: 1px; background: var(--ds-ink-3); quotes: none; } /* ds-allow: 照定稿 */
 .pjs-card__ends { position: relative; display: flex; justify-content: space-between; padding-top: 4px; color: var(--ds-ink-3); font: var(--ds-text-12); line-height: var(--ds-read-12); font-variant-numeric: tabular-nums; }
-.pjs-card__ends b { position: absolute; color: var(--ds-ink-2); font-weight: 400; transform: translateX(-50%); }
+.pjs-card__ends b { position: absolute; white-space: nowrap; color: var(--ds-ink-2); font-weight: 400; transform: translateX(-50%); }
 .pjs-card__list { margin: 12px 0 -8px; }
 .pjs-cards .pjs-line { display: flex; width: 100%; min-height: 46px; align-items: center; gap: 8px; border-top: 1px solid var(--ds-line); font: var(--ds-text-15); } /* ds-allow: 照定稿 */
 .pjs-line > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

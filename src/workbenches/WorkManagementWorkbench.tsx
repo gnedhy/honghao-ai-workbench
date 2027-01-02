@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {Search} from '../icons';
 import {onDemand} from '../components/onDemand';
-import {Blank} from '../components/Blank';
+import {Blank,NotRead} from '../components/Blank';
 import {WorkbenchLoading} from '../components/WorkbenchLayout';
 import {useFadingScrollbars} from '../components/Interaction';
 import {HeaderCreate} from '../components/TopBar';
@@ -14,7 +14,7 @@ import {fetchWorkManagementState, remindWorkTask, saveWorkManagementState, type 
 import type {CurrentUser,WorkManagementPage} from '../types';
 import {arrival,blank,toApi,WORK_SAVED,fromApi,mayMove,priorityIndex,projectFromApi,reviewAsk,type Stage,type Work} from './workManagementShared';
 import {beijingDay,weekdayOf,type Project} from './workManagementProgress';
-import {ALWAYS,EVERYONE,facesOf,inSpan,isWho,matches,nobody,NOTHING,ProjectTools,TaskTools,useNotes,WhoPanel,WhoPicker,type Find,type ProjectView,type Span,type View,type Who} from './WorkManagementTools';
+import {ALWAYS,EVERYONE,facesOf,inSpan,isWho,matches,nobody,NOTHING,ONGOING,Stale,TaskTools,useNotes,WhoPanel,WhoPicker,type Find,type Span,type View,type Who} from './WorkManagementTools';
 import {MAKE_PROJECT,openProjectCard,planDay,type ProjectAsk} from './projectAsk';
 import {WorkManagementBoard,type Drop} from './WorkManagementBoard';
 import type {Insertion} from './WorkManagementCalendar';
@@ -45,6 +45,7 @@ function rebase(next:Work[],before:Work[],fresh:Work[]):Work[]|null {
 type Props={currentName?:string; currentUser:CurrentUser; actionSlot?:HTMLElement|null; page?:WorkManagementPage; onPageChange?:(page:WorkManagementPage)=>void};
 const Overview=onDemand(()=>import('./WorkManagementOverview').then(module=>module.WorkManagementOverview),<WorkbenchLoading title="正在加载概览"/>);
 const Projects=onDemand(()=>import('./WorkManagementProjects').then(module=>module.WorkManagementProjects),<WorkbenchLoading skeleton="list" title="正在加载项目进度"/>);
+const ProjectTools=onDemand(()=>import('./WorkManagementProjects').then(module=>module.ProjectTools));
 const WorkManagementCalendar=onDemand(()=>import('./WorkManagementCalendar').then(module=>module.WorkManagementCalendar),<WorkbenchLoading skeleton="text" title="正在加载日历"/>);
 const ProjectCard=onDemand(()=>import('./ProjectCard').then(module=>module.default));
 const Weekly=onDemand(()=>import('./WorkManagementWeekly').then(module=>module.WorkManagementWeekly),<WorkbenchLoading skeleton="text" title="正在加载每周总结"/>);
@@ -69,7 +70,7 @@ export function WorkManagementWorkbench({currentName='自己',currentUser,action
  function setView(next:View) {setViewState(next);if(next==='日历')setSpan(ALWAYS);else setFind(old=>({...old,stage:''}));try {localStorage.setItem(viewKey,next);} catch {/* 存储不可用时只在本次有效 */}}
  const [month,setMonth]=useState(()=>beijingDay(new Date()).slice(0,7));
  const [calendarFocus,setCalendarFocus]=useState('');
- const [find,setFind]=useState<Find>(NOTHING),[span,setSpan]=useState<Span>(ALWAYS),[who,setWho]=useState<Who>(EVERYONE),[projectView,setProjectView]=useState<ProjectView>('open'),[notes,setNotes]=useNotes(),[projectAsk,setProjectAsk]=useState<ProjectAsk|null>(null);
+ const [find,setFind]=useState<Find>(NOTHING),[span,setSpan]=useState<Span>(ALWAYS),[who,setWho]=useState<Who>(EVERYONE),[projectPick,setProjectPick]=useState(ONGOING),[notes,setNotes]=useNotes(),[projectAsk,setProjectAsk]=useState<ProjectAsk|null>(null);
  const [edit,setEdit]=useState<Work|null>(null);
  const [unscheduledOpen,setUnscheduledOpen]=useState(false);
  const [saving,setSaving]=useState(false);
@@ -156,7 +157,7 @@ export function WorkManagementWorkbench({currentName='自己',currentUser,action
  useEffect(()=>{window.addEventListener(WORK_SAVED,reload);return()=>window.removeEventListener(WORK_SAVED,reload);},[reload]);
  // 从别处带着要看的人、项目或草稿过来：读完一次就清掉
  const toPerson=()=>{if(!loaded||!arrival.person)return;const name=arrival.person;arrival.person=undefined;clearAll();const face=faces.find(item=>item.name===name);if(face)setWho({kind:'person',id:face.id,name});};
- const toProject=()=>{if(!loaded||!arrival.project||!projects.some(project=>project.id===arrival.project))return;setProjectFocus(arrival.project);arrival.project=undefined;setProjectView('open');setWho(EVERYONE);};
+ const toProject=()=>{if(!loaded||!arrival.project||!projects.some(project=>project.id===arrival.project))return;setProjectFocus(arrival.project);arrival.project=undefined;setProjectPick(ONGOING);setWho(EVERYONE);};
  const toDraft=()=>{if(!loaded||!arrival.draft)return;const draft=arrival.draft;arrival.draft=undefined;open({...blank(),...draft});};
  const land=useRef(()=>{});land.current=()=>{toPerson();toProject();toDraft();};
  useEffect(()=>land.current());
@@ -255,7 +256,7 @@ export function WorkManagementWorkbench({currentName='自己',currentUser,action
   const make=(event:Event)=>{if(!people.length)return;event.preventDefault();openProjectCard({...projectForm(),said:(event as CustomEvent<string>).detail});};
   window.addEventListener(MAKE_PROJECT,make);return()=>window.removeEventListener(MAKE_PROJECT,make);
  });
- const seenAs=who.kind==='all'?'':who.kind+(who.kind==='person'?who.id:who.name),scene=[seenAs,month,projectView].join('|'),drawn=useRef(scene);
+ const seenAs=who.kind==='all'?'':who.kind+(who.kind==='person'?who.id:who.name),scene=[seenAs,month,projectPick.view].join('|'),drawn=useRef(scene);
  useLayoutEffect(()=>{if(drawn.current!==scene){drawn.current=scene;refresh(rootRef.current);}},[scene]);
  /* 看板读到以后，灰块换成真卡片 */
  const waiting=useRef<Element|null>(null);
@@ -267,7 +268,7 @@ export function WorkManagementWorkbench({currentName='自己',currentUser,action
  const none=noMatch?<Blank icon={<Search size={24}/>} title="没有符合条件的任务" action={<button type="button" onClick={clearAll}>清除筛选</button>}>换个条件，或者看全部</Blank>:undefined;
  return <section ref={rootRef} className={'wm is-'+page+(page==='arrange'&&view==='看板'?' is-board':page==='arrange'&&view==='日历'?' is-calendar':'')} aria-label="团队工作">
   {actionSlot&&loaded&&createPortal(<div className="wt">
-  {page==='projects'&&<ProjectTools value={projectView} onChange={next=>{setProjectView(next);setProjectFocus(undefined);}}/>}
+  {page==='projects'&&<ProjectTools value={projectPick} onChange={next=>{setProjectPick(next);setProjectFocus(undefined);}}/>}
   {page==='arrange'&&<TaskTools {...{view,span,find,today,notes}} onView={setView} onSpan={setSpan} onFind={setFind} onNotes={setNotes} projects={[...new Set(seen.map(projectName).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'))}
    month={month} onMonth={setMonth} undated={unscheduled.filter(work=>work.stage!=='已完成').length} undatedOpen={unscheduledOpen} onUndated={()=>setUnscheduledOpen(open=>!open)}
    canReview={rows.some(work=>work.canReview)} canGive={rows.some(work=>work.canAssign||nobody(work))}/>}
@@ -277,13 +278,14 @@ export function WorkManagementWorkbench({currentName='自己',currentUser,action
  {page==='overview'&&<Overview {...{rows:seen,projects,people,who,faces,currentName,currentUser,departmentOf,loaded}} error={remoteError} onRetry={reload}
   onOpenTask={open} onStage={askToStage} onSchedule={(id,date)=>void schedule(id,date)} onAssign={assign} onRemind={notices.reminded?remindFrom:undefined} onWho={next=>{setWho(next);rootRef.current?.parentElement?.scrollTo(0,0);}} onWeekly={()=>onPageChange?.('weekly')}
   onFind={next=>{setSpan(ALWAYS);setFind({...NOTHING,due:next.due??'',stage:next.stage??''});setViewState('看板');onPageChange?.('arrange');}}
-  onCalendar={date=>{showCalendar(date);onPageChange?.('arrange');}} onProjects={id=>{setProjectView('open');setProjectFocus(id);onPageChange?.('projects');}}/>}
- {page==='projects'&&<Projects rows={rows} projects={projects} currentName={currentName} currentUser={currentUser} wide={new Set(faces.map(face=>face.department)).size>1} who={who} view={projectView} loaded={loaded} error={remoteError} focusId={projectFocus} mayCreate={people.length>0} departmentOf={departmentOf} onRetry={reload} onOpenTask={open}
+  onCalendar={date=>{showCalendar(date);onPageChange?.('arrange');}} onProjects={id=>{setProjectPick(ONGOING);setProjectFocus(id);onPageChange?.('projects');}}/>}
+ {page==='projects'&&<Projects rows={rows} projects={projects} currentName={currentName} currentUser={currentUser} wide={new Set(faces.map(face=>face.department)).size>1} who={who} {...projectPick} loaded={loaded} error={remoteError} focusId={projectFocus} mayCreate={people.length>0} departmentOf={departmentOf} onRetry={reload} onOpenTask={open}
   onEdit={project=>{const ask=projectForm(project);if(composed)openProjectCard(ask);else setProjectAsk(ask);}}/>}
  {projectAsk&&createPortal(<div className="page-dock" data-at="foot"><div className="page-composer" data-card=""><ProjectCard ask={projectAsk} me={currentUser} onClose={()=>setProjectAsk(null)}/></div></div>,document.querySelector('.app-shell')??document.body)}
  {page==='weekly'&&<Weekly rows={rows} projects={projects} who={who} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} onRetry={reload} onOpenTask={open} onArrange={()=>onPageChange?.('arrange')}/>}
  {page==='arrange'&&<>
- {!loaded?(remoteError?<Blank icon={<Search size={24}/>} title="没有读出来" action={<button type="button" onClick={()=>void reload()}>再试</button>}>网络可能断了一下</Blank>:<WorkbenchLoading skeleton={view==='看板'?'board':'text'} title="正在读取团队工作"/>):
+ {loaded&&remoteError&&<Stale onRetry={reload}/>}
+ {!loaded?(remoteError?<NotRead onRetry={reload}/>:<WorkbenchLoading skeleton={view==='看板'?'board':'text'} title="正在读取团队工作"/>):
   none&&view!=='看板'?none:
   view==='看板'?<WorkManagementBoard scene={seenAs} none={none} {...{rows:filtered,projectName,today,notes,movable,notices,currentName,currentUser}} narrowed={narrowing} onOpen={open} onStage={askToStage} onOrder={(id,target)=>void move(id,target)}/>
   :<WorkManagementCalendar {...{rows:filtered,projectName,today,notes,movable,currentName,currentUser,month}} project={projects.find(item=>item.name===find.project)} onMonth={setMonth} focus={calendarFocus} onFocused={focused} undatedOpen={unscheduledOpen} onUndatedClose={()=>setUnscheduledOpen(false)}

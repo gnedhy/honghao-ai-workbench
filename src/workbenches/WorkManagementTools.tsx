@@ -1,7 +1,8 @@
 // 「待办」标题右边的工具：看板和日历、时间、月份、筛选、看谁的。四页共用。
 import {useMemo,useRef,useState,type ReactNode} from 'react';
-import {Check,ChevronDown,ChevronLeft,ChevronRight,Filter,X} from '../icons';
+import {ChevronDown,ChevronLeft,ChevronRight,Filter,X} from '../icons';
 import {PopPanel} from '../components/PopPanel';
+import {PageState} from '../components/WorkbenchLayout';
 import {useSheetMode} from '../components/sheet';
 import {onDemand} from '../components/onDemand';
 import type {WorkPerson} from '../api';
@@ -19,6 +20,8 @@ export type Span={kind:'all'|'week'|'month'|'range';step:number;from:string;to:s
 export type DueKey='overdue'|'today'|'week'|'review'|'returned'|'nobody'|'undated';
 export type Find={query:string;project:string;due:string;stage:string};
 export type ProjectView='open'|'late'|'ended';
+export type ProjectPick={view:ProjectView;query:string};
+export const ONGOING:ProjectPick={view:'open',query:''};
 export const ALWAYS:Span={kind:'all',step:0,from:'',to:''},NOTHING:Find={query:'',project:'',due:'',stage:''};
 const DUES:[string,string][]=[['overdue','超期'],['today','今天到期'],['week','本周到期'],['review','等我验收'],['returned','已退回'],['nobody','没人负责'],['undated','没定日期']];
 
@@ -107,18 +110,13 @@ function SpanFields({span,today,onSpan}:{span:Span;today:string;onSpan:(span:Spa
    <p>{!span.from?'点开始那天，再点结束那天':!span.to?`从 ${short(span.from)} 开始，再点结束那天`:`${spanText([span.from,span.to])}，共 ${Math.round((Date.parse(span.to)-Date.parse(span.from))/864e5)+1} 天`}</p></>}
  </div>;
 }
-function FilterIcon({count,open,onOpen,button}:{count:number;open:boolean;onOpen:()=>void;button:React.RefObject<HTMLButtonElement|null>}) {
+export function FilterIcon({count,open,onOpen,button}:{count:number;open:boolean;onOpen:()=>void;button:React.RefObject<HTMLButtonElement|null>}) {
  return <button ref={button} type="button" className="wt-filter" data-on={count||undefined} aria-haspopup="dialog" aria-expanded={open} aria-label={count?`筛选，已选 ${count} 项`:'筛选'} data-tooltip="筛选" onClick={onOpen}><Filter size={20}/></button>;
 }
 
-/** 项目页：进行中、有超期的、已结束 */
-export function ProjectTools({value,onChange}:{value:ProjectView;onChange:(value:ProjectView)=>void}) {
- const [open,setOpen]=useState(false),button=useRef<HTMLButtonElement>(null);
- return <><FilterIcon button={button} count={value==='open'?0:1} open={open} onOpen={()=>setOpen(true)}/>
-  {open&&<PopPanel plain sheet label="筛选项目" className="wt-choices" width={180} anchor={()=>button.current} onClose={()=>setOpen(false)}>
-   {([['open','进行中'],['late','有超期的'],['ended','已结束']] as const).map(([key,name])=><button key={key} type="button" aria-pressed={key===value} onClick={()=>{setOpen(false);onChange(key);}}>{name}{key===value&&<Check size={18}/>}</button>)}
-  </PopPanel>}</>;
-}
+/** 换页时没刷新成功：旧内容留着，说一声 */
+export const Stale=({onRetry,className}:{onRetry:()=>void;className?:string})=><PageState error className={className} onRetry={onRetry}><span>没有刷新成功，下面是上次读到的内容。</span></PageState>;
+export const FindField=({label,value,onChange}:{label:string;value:string;onChange:(value:string)=>void})=><label className="wt-find"><input type="text" placeholder={label} aria-label={label} enterKeyHint="search" value={value} onChange={event=>onChange(event.target.value)}/>{value&&<button type="button" aria-label="清空" onClick={()=>onChange('')}><X size={16}/></button>}</label>;
 
 export type TaskToolsProps={view:View;onView:(view:View)=>void;span:Span;onSpan:(span:Span)=>void;find:Find;onFind:(find:Find)=>void;projects:string[];today:string;
  month:string;onMonth:(month:string)=>void;undated:number;undatedOpen:boolean;onUndated:()=>void;notes:boolean;onNotes:(on:boolean)=>void;canReview:boolean;canGive:boolean};
@@ -145,7 +143,7 @@ function FilterFields({phone,calendar,view,onView,span,onSpan,find,onFind,projec
   return group(key,name,value?key==='stage'?value[0]:value[1]:'全部',Boolean(value),<div className="wt-choice">{([['','全部'],...items] as [string,ReactNode][]).map(([id,label])=><button key={id} type="button" aria-pressed={find[key]===id} onClick={()=>onFind({...find,[key]:find[key]===id?'':id})}>{label}</button>)}</div>);};
  const switcher=<button type="button" className="wt-row wt-switch" role="switch" aria-checked={notes} onClick={()=>onNotes(!notes)}>显示进展<i/></button>;
  return <>
-  <label className="wt-find"><input type="text" placeholder="按名称、项目筛" aria-label="按名称、项目筛" enterKeyHint="search" value={find.query} onChange={event=>onFind({...find,query:event.target.value})}/>{find.query&&<button type="button" aria-label="清空" onClick={()=>onFind({...find,query:''})}><X size={16}/></button>}</label>
+  <FindField label="按名称、项目筛" value={find.query} onChange={query=>onFind({...find,query})}/>
   {phone&&!dues&&<div className="wt-row">查看方式<Segments label="查看方式" className="is-end" value={view} items={VIEWS} onChange={onView}/></div>}
   {phone&&!calendar&&!dues&&switcher}
   {phone&&!calendar&&group('time','时间',span.kind==='all'?'全部':spanLabel(span,today),span.kind!=='all',<SpanFields span={span} today={today} onSpan={onSpan}/>)}

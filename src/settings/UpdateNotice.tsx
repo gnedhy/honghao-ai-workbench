@@ -19,11 +19,14 @@ const dated=(at:string)=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shangha
 export const sentLine=({at,people}:SentNotice)=>`${dated(at)===dated(new Date().toISOString())?'今天':`${dated(at)}`}发给 ${people} 人`;
 
 type How='all'|'some'|'feature';
+type Draft={notice:{title:string;text:string}|null;told:number[];how:How|'';departments:string[];people:string[];features:string[]};
+/** 关掉再打开，改过的内容和选的人还在；发出去以后清掉 */
+const drafts=new Map<string,Draft>();
 /** 把一版更新发给同事：挑讲哪些，AI 写好能改，再选发给谁。改过的内容不会被 AI 盖掉。 */
 export function UpdateNotice({entry,desk,onSent,onClose}:{entry:ChangelogEntry;desk:NoticeDesk;onSent:()=>void;onClose:()=>void}) {
-  const [id]=useState(()=>crypto.randomUUID()),[told,setTold]=useState<number[]>([]),[notice,setNotice]=useState({title:'',text:''});
-  const [writing,setWriting]=useState<'ai'|'done'|'failed'|'mine'>('ai'),[turn,setTurn]=useState(0),mine=useRef(false),stopper=useRef<AbortController|null>(null);
-  const [how,setHow]=useState<How|''>(''),[departments,setDepartments]=useState<string[]>([]),[people,setPeople]=useState<string[]>([]),[features,setFeatures]=useState<string[]>([]),[query,setQuery]=useState('');
+  const [id]=useState(()=>crypto.randomUUID()),was=useState(()=>drafts.get(entry.date))[0],[told,setTold]=useState(was?.told??[]),[notice,setNotice]=useState(was?.notice??{title:'',text:''});
+  const [writing,setWriting]=useState<'ai'|'done'|'failed'|'mine'>(was?.notice?'mine':'ai'),[turn,setTurn]=useState(0),mine=useRef(Boolean(was?.notice)),stopper=useRef<AbortController|null>(null);
+  const [how,setHow]=useState<How|''>(was?.how??''),[departments,setDepartments]=useState(was?.departments??[]),[people,setPeople]=useState(was?.people??[]),[features,setFeatures]=useState(was?.features??[]),[query,setQuery]=useState('');
   const [busy,setBusy]=useState<''|'test'|'send'>(''),[sure,setSure]=useState(false);
   const key=told.join();
   useEffect(()=>{
@@ -35,6 +38,8 @@ export function UpdateNotice({entry,desk,onSent,onClose}:{entry:ChangelogEntry;d
       .then(next=>{setNotice(next);setWriting('done');},()=>{if(!stop.signal.aborted)setWriting('failed');}),300);
     return()=>{clearTimeout(timer);stop.abort();};
   },[key,turn,entry]);
+  const sent=useRef(false);
+  useEffect(()=>{if(!sent.current)drafts.set(entry.date,{notice:writing==='mine'?notice:null,told,how,departments,people,features});},[entry.date,writing,notice,told,how,departments,people,features]);
   const edit=(next:Partial<typeof notice>)=>{mine.current=true;stopper.current?.abort();setWriting('mine');setNotice({...notice,...next});};
   const rewrite=()=>{mine.current=false;setTurn(value=>value+1);};
   const flip=(list:string[],value:string)=>list.includes(value)?list.filter(item=>item!==value):[...list,value];
@@ -54,7 +59,7 @@ export function UpdateNotice({entry,desk,onSent,onClose}:{entry:ChangelogEntry;d
     try{
       const {people:count,missed}=await post<{people:number;missed:string[]}>('',{id,...body,everyone:how==='all',departments:how==='some'?departments:[],people:how==='some'?people:[],features:how==='feature'?features:[]});
       if(missed.length)sayBad(`发给了 ${count} 人，其中 ${missed.slice(0,3).join('、')}${missed.length>3?`等 ${missed.length} 人`:''}没有收到`);else say(`发给了 ${count} 人`);
-      onSent();
+      sent.current=true;drafts.delete(entry.date);onSent();
     }catch(reason){sayBad(reasonOf(reason,'没有发出去，再试一次'));setSure(false);}finally{setBusy('');}
   };
   const line=!desk.can_send?'还没有接企业微信，发不了':sure?`发给 ${to.length} 人，发出后不能撤回`:!to.length?'还没有选发给谁':`发给 ${to.length} 人，${alone?`${alone} 人没有企业微信，只在铃铛里收到`:'铃铛里也有一条'}`;

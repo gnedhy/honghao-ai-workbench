@@ -4,13 +4,13 @@ import {useMemo,useState,type ReactNode} from 'react';
 import {GoRight,Folder,List} from '../icons';
 import type {WorkPerson} from '../api';
 import {Blank,NotRead} from '../components/Blank';
-import {PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
+import {WorkbenchLoading} from '../components/WorkbenchLayout';
 import {useSheetMode} from '../components/sheet';
 import type {CurrentUser} from '../types';
 import {ListPanel} from './WorkManagementCalendar';
 import {PersonMenu} from './WorkManagementPeople';
 import {addDays,beijingDay,briefOf,daysBetween,isLate,isUrgent,stuckOf,unitsOf,weekdayOf,type Project,type ProjectBrief,type UnitBrief} from './workManagementProgress';
-import {ownerKey,type DueKey,type Face,type Who} from './WorkManagementTools';
+import {ownerKey,Stale,type DueKey,type Face,type Who} from './WorkManagementTools';
 import {mayDrag,mayMove,ownedByMe,StageMark,type Stage,type Work} from './workManagementShared';
 import {DayPanel} from './WorkManagementTask';
 
@@ -50,7 +50,7 @@ export function WorkManagementOverview(props:Props) {
  const orphans=nobody.filter(work=>!late.includes(work)&&!toReview.includes(work));
  const todo=view==='one'?[...late,...dueToday,...ahead,...undated]:view==='team'?[...late,...dueToday.filter(work=>!orphans.includes(work)),...orphans,...toReview]:[...late.filter(work=>daysBetween(work.due,today)>=STALE||nobody.includes(work)),...orphans,...toReview];
  return <div className="wo">
-  {error&&<PageState error className="wo-stale" onRetry={onRetry}><span>没有刷新成功，下面是上次读到的内容。</span></PageState>}
+  {error&&<Stale className="wo-stale" onRetry={onRetry}/>}
   <header className="wo-lead"><div><h2>{head}</h2><p>{say}</p></div>
    <div className="wo-numbers">{numbers.map(([label,count,bad,go])=><button type="button" key={label} onClick={go}><Rolling as="strong" name={label} className={bad&&count?'wo-bad':undefined} value={count}/><span>{label}</span></button>)}</div></header>
   <Panel name="项目" note={(view==='one'?name+'参与的 '+mine.length+' 个':view==='team'?mine.length+' 个':mine.length+' 个，'+slowProjects+' 个慢了')+'，竖线是今天'} more="全部" onMore={()=>onProjects()}>

@@ -1,21 +1,22 @@
 // 「待办」的「项目」：一行一个项目，左边进展和卡在哪，右边时间条，点开看任务；手机一张卡一个项目。
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {ChevronLeft,ChevronRight,Folder,MoreDots,Plus} from '../icons';
+import {Check,ChevronLeft,ChevronRight,Folder,MoreDots,Plus} from '../icons';
 import {Blank,NotRead} from '../components/Blank';
 import {DiscardChangesDialog} from '../components/Interaction';
 import {ProjectMark,projectLook} from '../components/ProjectMark';
+import {PopPanel} from '../components/PopPanel';
 import {useSheetMode} from '../components/sheet';
 import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
-import {PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
+import {WorkbenchLoading} from '../components/WorkbenchLayout';
 import {toast} from '../components/Toaster';
 import {saveWorkManagementProject} from '../api';
 import type {CurrentUser} from '../types';
 import {addDays,beijingDay,daysBetween,mondayOf,type Project} from './workManagementProgress';
 import {projectFromApi,StageMark,WORK_SAVED,type Work} from './workManagementShared';
-import {isWho,nobody,ownerKey,type ProjectView,type Who} from './WorkManagementTools';
+import {FilterIcon,FindField,isWho,nobody,ownerKey,Stale,type ProjectPick,type ProjectView,type Who} from './WorkManagementTools';
 
-type Props={rows:Work[];projects:Project[];currentUser:CurrentUser;currentName:string;/** 一次看好几个部门时，第二行写部门 */wide:boolean;who:Who;view:ProjectView;loaded:boolean;error:string;focusId?:string;/** 能不能新建 */mayCreate:boolean;departmentOf:(owner:string|undefined)=>string;
+type Props={rows:Work[];projects:Project[];currentUser:CurrentUser;currentName:string;/** 一次看好几个部门时，第二行写部门 */wide:boolean;who:Who;view:ProjectView;query:string;loaded:boolean;error:string;focusId?:string;/** 能不能新建 */mayCreate:boolean;departmentOf:(owner:string|undefined)=>string;
  onRetry:()=>void;onOpenTask:(task:Work)=>void;onEdit:(project?:Project)=>void};
 type Item={project:Project;tasks:Work[];mine?:Work[];done:number;behind:number};
 const WEEKS=8,DAYS=WEEKS*7,short=(date:string)=>date.slice(5);
@@ -32,17 +33,19 @@ async function onEnd(project:Project) {
   toast(project.ended?'已重新打开':'已结束「'+project.name+'」',project.ended||!saved?{tone:'success'}:{tone:'success',action:{label:'撤销',onClick:()=>void change(saved,false).catch((error:Error)=>toast('没有撤销：'+error.message,{tone:'error'}))}});
  } catch(reason) {toast('没有保存：'+(reason as Error).message,{tone:'error'});window.dispatchEvent(new Event(WORK_SAVED));}
 }
-export function WorkManagementProjects({rows,projects,currentUser,currentName,wide,who,view,loaded,error,focusId,mayCreate,departmentOf,onRetry,onOpenTask,onEdit}:Props) {
+export function WorkManagementProjects({rows,projects,currentUser,currentName,wide,who,view,query,loaded,error,focusId,mayCreate,departmentOf,onRetry,onOpenTask,onEdit}:Props) {
  const phone=useSheetMode(),today=beijingDay(new Date()),home=addDays(mondayOf(today),-14),[from,setFrom]=useState(home);
  const [opened,setOpened]=useState<string|null>(focusId??null),[doneOpen,setDoneOpen]=useState(''),[ending,setEnding]=useState<Project|null>(null),root=useRef<HTMLDivElement>(null);
  useEffect(()=>{setOpened(focusId??null);},[focusId,who,view]);
  useEffect(()=>{if(loaded&&focusId)root.current?.querySelector('[data-project="'+CSS.escape(focusId)+'"]')?.scrollIntoView({block:'nearest'});},[loaded,focusId]);
+ const word=query.trim().toLowerCase();
  const items=useMemo(()=>projects.map((project):Item|null=>{
+  if(word&&![project.name,project.owner,project.ownerUserId===currentUser.id?'我':''].join(' ').toLowerCase().includes(word))return null;
   const own=rows.filter(work=>work.projectId===project.id),mine=who.kind==='person'?own.filter(work=>ownerKey(work,currentUser)===who.id):undefined,tasks=who.kind==='department'?own.filter(work=>isWho(work,who,currentUser)):own;
   if(who.kind==='person'&&!mine!.length||who.kind==='department'&&!tasks.length&&departmentOf(project.ownerUserId)!==who.name)return null;
   return {project,tasks,mine,done:tasks.filter(isDone).length,behind:tasks.filter(work=>isDue(work,today)).length};
  }).filter((item):item is Item=>Boolean(item)&&(view==='ended'?item!.project.ended:!item!.project.ended&&(view==='open'||item!.tasks.some(work=>isLate(work,today))||item!.project.id===focusId)))
-  .sort((a,b)=>b.behind-a.behind||Number(!a.tasks.length)-Number(!b.tasks.length)||a.project.end.localeCompare(b.project.end)||a.project.name.localeCompare(b.project.name,'zh-CN')),[projects,rows,who,view,today,currentUser,departmentOf,focusId]);
+  .sort((a,b)=>b.behind-a.behind||Number(!a.tasks.length)-Number(!b.tasks.length)||a.project.end.localeCompare(b.project.end)||a.project.name.localeCompare(b.project.name,'zh-CN')),[projects,rows,who,view,word,today,currentUser,departmentOf,focusId]);
  const shown=opened??items[0]?.project.id??'',flip=(id:string)=>{setOpened(shown===id?'':id);setDoneOpen('');};
  const name=(id:string|undefined,text:string)=>id===currentUser.id||!id&&text===currentName||!text?'我':text;
  const gap=(item:Item)=>item.behind?<Red>差 {item.behind} 件</Red>:item.tasks.length&&!item.project.ended?'按计划':'';
@@ -52,14 +55,14 @@ export function WorkManagementProjects({rows,projects,currentUser,currentName,wi
   const open=item.tasks.filter(work=>!isDone(work)).sort(byDue),stuck=open.find(work=>isLate(work,today)),wait=open.find(work=>work.stage==='待验收'&&work.canReview&&isDue(work,today)),next=open.find(work=>work.stage!=='待验收'&&work.due),place=wide&&departmentOf(item.project.ownerUserId);
   return <>{place||(item.project.owner?'负责人是'+name(item.project.ownerUserId,item.project.owner):'没人负责')}{'　'}{stuck?<>卡在：{stuck.title}，{nobody(stuck)?<Red>没人负责</Red>:`超 ${daysBetween(stuck.due,today)} 天`}</>:wait?`卡在：${wait.title}，等你验收`:next?`下一件：${next.title}，${near(next.due,today)}`:item.tasks.length?'没有卡住的':'还没有任务'}</>;
  };
- const empty=<Blank whole={view==='open'} icon={<Folder size={24}/>} title={view==='ended'?'还没有结束的项目':view==='late'?'没有超期的项目':'还没有项目'}>{view==='open'?mayCreate?'新建一个，把任务和资料放在一起':'有人把任务放进项目后会出现在这里':'到「进行中」看别的项目'}</Blank>;
+ const empty=word?<Blank icon={<Folder size={24}/>} title="没有找到">换个名字，或到「筛选」里看别的项目</Blank>:<Blank whole={view==='open'} icon={<Folder size={24}/>} title={view==='ended'?'还没有结束的项目':view==='late'?'没有超期的项目':'还没有项目'}>{view==='open'?mayCreate?'新建一个，把任务和资料放在一起':'有人把任务放进项目后会出现在这里':'到「进行中」看别的项目'}</Blank>;
  const more=(project:Project)=>project.canEdit&&<WorkbenchOptionMenu label={project.name+'：更多'} value="" className="pjs-more" display={<MoreDots size={phone?20:18}/>} options={project.ended?[{value:'end',label:'重新打开'}]:[{value:'edit',label:'编辑项目'},{value:'end',label:'结束项目'}]} onSelect={value=>{if(value==='edit')onEdit(project);else if(project.ended)void onEnd(project);else setEnding(project);}}/>;
  const unfinished=ending?rows.filter(work=>work.projectId===ending.id&&!isDone(work)).length:0;
  const sure=ending&&createPortal(<DiscardChangesDialog at={root.current?.querySelector(`[data-project="${CSS.escape(ending.id)}"] .pjs-more > summary`)} title={`结束「${ending.name}」？`} description={`${unfinished?`还有 ${unfinished} 件没做完。`:''}任务都留着，之后在「已结束」里可以重新打开。`} cancelLabel="取消" confirmLabel="结束" onCancel={()=>setEnding(null)} onDiscard={()=>{setEnding(null);void onEnd(ending);}}/>,document.querySelector('.app-shell')??document.body);
  const mark=(project:Project)=><ProjectMark {...projectLook(project.id,project)} size={24}/>;
  const lists=(item:Item)=>({open:item.tasks.filter(work=>!isDone(work)).sort(byDue),done:item.tasks.filter(isDone).sort((a,b)=>(b.completedAt??'').localeCompare(a.completedAt??''))});
  if(!loaded)return error?<NotRead onRetry={onRetry}/>:<WorkbenchLoading skeleton="list" title="正在读取项目"/>;
- const stale=error&&<PageState error className="pjs-stale" onRetry={onRetry}><span>没有刷新成功，下面是上次读到的内容。</span></PageState>;
+ const stale=error&&<Stale onRetry={onRetry}/>;
  const create=view==='open'&&mayCreate&&<button type="button" className="pjs-new" onClick={()=>onEdit()}><Plus size={18}/>新建项目</button>;
 
  if(phone)return <div ref={root} className="pjs-cards">{stale}{items.map(item=>{
@@ -93,4 +96,14 @@ export function WorkManagementProjects({rows,projects,currentUser,currentName,wi
    </section>;})}
   {!items.length&&empty}{create}{sure}
  </div>;
+}
+
+/** 项目页：按名称、负责人找；进行中、有超期的、已结束 */
+export function ProjectTools({value,onChange}:{value:ProjectPick;onChange:(value:ProjectPick)=>void}) {
+ const [open,setOpen]=useState(false),button=useRef<HTMLButtonElement>(null);
+ return <><FilterIcon button={button} count={[value.view!=='open',value.query.trim()].filter(Boolean).length} open={open} onOpen={()=>setOpen(true)}/>
+  {open&&<PopPanel plain sheet label="筛选项目" className="wt-choices" width={240} anchor={()=>button.current} onClose={()=>setOpen(false)}>
+   <FindField label="按名称、负责人找" value={value.query} onChange={query=>onChange({...value,query})}/>
+   {([['open','进行中'],['late','有超期的'],['ended','已结束']] as const).map(([key,name])=><button key={key} type="button" aria-pressed={key===value.view} onClick={()=>{setOpen(false);onChange({...value,view:key});}}>{name}{key===value.view&&<Check size={18}/>}</button>)}
+  </PopPanel>}</>;
 }

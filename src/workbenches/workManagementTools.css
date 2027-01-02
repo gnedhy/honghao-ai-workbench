@@ -112,6 +112,7 @@
 .wt-choices > button:is(:hover, [aria-pressed=true]) { background: var(--ds-pill); }
 .pop-panel.wt-filters { max-height: calc(100% - 90px); padding: 6px 16px; overflow: auto; } /* ds-allow: 照定稿 */
 .wt-find { display: flex; align-items: center; border-bottom: 1px solid var(--ds-line); }
+.wt-choices .wt-find { margin: 0 14px 8px; } /* ds-allow: 和下面选项的字对齐 */
 :root .wt-find input:not(#_) { height: 46px; font: var(--ds-text-14); } /* ds-allow: 照定稿 */
 .wt-find button { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -8px; border-radius: 50%; color: var(--ds-ink-3); }
 .wt-filters .wt-row { display: flex; width: 100%; min-height: 46px; align-items: center; font: var(--ds-text-14); text-align: left; } /* ds-allow: 照定稿 */

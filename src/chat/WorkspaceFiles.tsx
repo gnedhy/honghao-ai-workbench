@@ -56,7 +56,7 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
     batch.current=null;setError('');
     setEntries(current=>[...current,...chosen.map(({file,path})=>({id:createClientId(),path,local:file}))]);
   };
-  const choose=(chosen:FileList|null)=>{
+  const choose=(chosen:FileList|File[]|null)=>{
     if(!chosen||working.current)return;
     try{select(Array.from(chosen,file=>({file,path:file.webkitRelativePath||file.name})));}catch(error){setError(fileError(error));toast(fileError(error),{tone:'error'});}
   };
@@ -139,6 +139,9 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
     control:(disabled:boolean,actions?:PlusActions)=>(allowed||actions)&&<><PlusMenu owner={owner} off={disabled||busy} actions={actions} upload={allowed?pick:undefined}
       picked={entries.flatMap(row=>row.version?.id??[])} onPicked={file=>selectSaved([file])} onUnpicked={id=>{const row=entries.find(entry=>entry.version?.id===id);if(row)remove(row.id);}}/>{allowed&&pickers}</>,
     // 拖到聊天界面松开即添加：和选文件一样，放进输入框后直接上传
+    /** 粘贴进来的截图都叫 image.png，按时间起名，连着贴几张也分得清 */
+    pasteFiles:(list:File[])=>{if(working.current){toast('这批还在传，传完再贴',{tone:'info'});return;}if(!limits){toast('正在准备，过几秒再贴',{tone:'info'});return;}
+      const at=new Date().toTimeString().slice(0,8).replaceAll(':','');choose(list.map((file,index)=>/^image\.\w+$/.test(file.name)?new File([file],`截图${at}${index?`-${index+1}`:''}.${file.name.split('.').pop()}`,{type:file.type}):file));},
     dropFiles:(items:DataTransferItemList)=>{if(working.current){toast('这批还在传，传完再拖进来',{tone:'info'});return;}if(!limits){toast('正在准备，过几秒再传',{tone:'info'});return;}void drop(items);},
     chips,
     panel:(()=>{const row=entries.find(entry=>entry.id===previewId);return row&&<ChipPreview file={row.version} local={row.local} path={row.path} owner={owner} onAccessLost={onAccessLost} onClose={()=>setPreviewId(null)}/>;})()};

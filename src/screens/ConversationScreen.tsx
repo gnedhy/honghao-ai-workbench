@@ -13,7 +13,7 @@ import type {Scope} from '../chat/ChatFacts';
 import {useAnswerSourceCache} from '../chat/useAnswerSourceCache';
 import {ModuleAccess} from '../moduleAccess';
 import {loadingText,messageText} from '../chat/messagePresentation';
-import {startTransition,Fragment,lazy,Suspense,useCallback,useContext,useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState,type DragEvent} from 'react';
+import {startTransition,Fragment,lazy,Suspense,useCallback,useContext,useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState,type ClipboardEvent,type DragEvent} from 'react';
 import {useSheetMode} from '../components/sheet';
 import {ChevronDown,ChevronUp,ChevronLeft,Maximize,Pencil,List,MessageCircle,Target,X} from '../icons';
 import {createClientId} from '../clientId';
@@ -428,6 +428,8 @@ export function ConversationScreen({projectPage,picks,onNewChat,onPlugins,onNoti
     onDrop:(event:DragEvent<HTMLElement>)=>{dragDepth.current=0;setDropping('');if(!acceptsDrop(event))return;event.preventDefault();
       if(toPage(event)){const items=[...event.dataTransfer.items].map(item=>({folder:item.webkitGetAsEntry?.()?.isDirectory,file:item.getAsFile()})),chosen=items.flatMap(item=>item.file&&!item.folder?[item.file]:[]);if(chosen.length<items.length)toast('文件夹放不进来，压缩成 zip 再拖',{tone:'error'});if(chosen.length)pageFiles.current!(chosen);return;}
       files.dropFiles(event.dataTransfer.items);},
+    // 从表格里复制的内容同时带着文字和图，那时照常贴文字
+    onPaste:(event:ClipboardEvent<HTMLElement>)=>{const list=[...event.clipboardData.files];if(!list.length||event.defaultPrevented||!access.library||readonly||draftLocked||event.clipboardData.types.includes('text/plain')||!(event.target as Element).closest('.composer'))return;event.preventDefault();files.pasteFiles(list);},
   };
   const workRows=(index:number)=>workSpots.get(index)?.map(({work,line})=>{
     const first=line||!workSpots.get(index)!.some(spot=>spot.line&&spot.work===work)&&![...workSpots.values()].flat().some(spot=>spot.line&&spot.work===work);
