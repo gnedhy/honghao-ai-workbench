@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/readme/banner.webp" width="100%" alt="AI小组，企业智能运营工作台">
+  <img src="docs/assets/readme/banner.webp" width="100%" alt="搭子，企业智能运营工作台">
 </p>
 
 <p align="center">
@@ -10,22 +10,22 @@
   <a href="docs/README.md">文档</a>
 </p>
 
-AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，提问、交办任务、查资料，也可以提报自己的 AI 做法，评审后进入案例库供大家借鉴。每个人能看到的功能和数据，以管理员给账号的授权为准。
+搭子是公司内部使用的 AI 工作台。员工从企业微信进入，在输入框里说一句：是问题就直接回答，是要办的事就出一张卡片，看一眼、点确认就办。每个人能看到的功能和数据，以管理员给账号的授权为准。
 
 ## 能做什么
 
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/assets/readme/icon-chat.svg" width="36" alt=""><br><strong>聊天</strong><br>问问题、读文件、联网查资料。数据类回答配图表，标明来源，可以接着问。</td>
-    <td width="50%" valign="top"><img src="docs/assets/readme/icon-work.svg" width="36" alt=""><br><strong>工作与任务面板</strong><br>交办一件事，AI 分步完成，做出 Word、PDF、PPT。进度和待验收的任务在面板里看。</td>
+    <td width="50%" valign="top"><img src="docs/assets/readme/icon-work.svg" width="36" alt=""><br><strong>待办</strong><br>给同事安排的、交给 AI 的都在这里。AI 分步完成，做出 Word、PDF、PPT，由人验收。</td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/assets/readme/icon-cases.svg" width="36" alt=""><br><strong>AI 成果案例库</strong><br>按期提报 AI 成果，按类型、部门查往期案例，看清原来怎么做、现在怎么做。</td>
     <td valign="top"><img src="docs/assets/readme/icon-review.svg" width="36" alt=""><br><strong>成果评审</strong><br>AI 先初审，给出分数、依据和要核实的事，再由评审人审核、定奖和公布。</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/assets/readme/icon-library.svg" width="36" alt=""><br><strong>资料库</strong><br>文件、成果、知识放在一处，可以预览、下载，也能在对话里引用。</td>
-    <td valign="top"><img src="docs/assets/readme/icon-plugin.svg" width="36" alt=""><br><strong>插件</strong><br>把常用做法存成技能，重复使用；通过 MCP 连接 CRM、MES，查询已授权的业务数据。</td>
+    <td valign="top"><img src="docs/assets/readme/icon-library.svg" width="36" alt=""><br><strong>资料库</strong><br>文件和成果放在一处，可以预览、下载，也能在对话里引用。</td>
+    <td valign="top"><img src="docs/assets/readme/icon-plugin.svg" width="36" alt=""><br><strong>插件</strong><br>把常用做法存成技能，重复使用；连接 CRM、MES，查询已授权的业务数据。</td>
   </tr>
 </table>
 
@@ -35,15 +35,15 @@ AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，�
 
 <img src="docs/assets/readme/chat.webp" width="100%" alt="聊天页面：根据问卷分析培训满意度，回答包含结论、指标和走势图">
 
-### 把事情交出去，在面板里验收
+### 把事情交出去，再回来验收
 
-任务按待执行、处理中、待跟进、待验收、已完成排列。做好的文件可以直接打开核对，不满意就继续提要求。
+任务按待执行、处理中、待跟进、待验收、已完成排列。做好的文件可以直接打开核对，不满意就写明哪里要改，让 AI 接着做。
 
-<img src="docs/assets/readme/tasks.webp" width="100%" alt="任务面板：五列看板，显示各项任务的状态、所属项目和日期">
+<img src="docs/assets/readme/tasks.webp" width="100%" alt="AI 工作：五列看板，显示各项任务的状态、所属项目和日期">
 
 ### 好用的做法，大家都能查到
 
-案例库按技能、自动化、应用、知识库、智能体分类。每张卡片写明原来和现在的做法，点开可以看步骤和适用场景。
+案例库按类型和部门查找。每张卡片写明原来和现在的做法，点开可以看步骤和适用场景。
 
 <img src="docs/assets/readme/cases.webp" width="100%" alt="AI成果共享案例库：按期次和类型浏览成果卡片">
 
@@ -63,8 +63,8 @@ AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，�
 
 ## 开始使用
 
-- **员工**　在企业微信工作台打开 AI小组，免登录进入。左侧是已开通的功能，没开通的列在「未授权模块」。
-- **管理员**　从头像进入「系统设置」，管理功能模块、员工授权、模型接入和预算提醒。
+- **员工**　在企业微信工作台打开「搭子」，免登录进入。左侧是已开通的功能。
+- **管理员**　从头像进入「设置」，管理功能、员工能用什么、AI 模型和预算提醒。
 
 ## 版本
 
@@ -72,6 +72,10 @@ AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，�
 
 | 版本 | 上线日期 | 主要内容 |
 | --- | --- | --- |
+| [1.2.0](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.2.0) | 2027‑01‑02 | 平台改名「搭子」，页面全部换新，说一句话直接出卡片 |
+| [1.1.2](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.1.2) | 2026‑12‑28 | 手机左滑一级一级返回，选中文字就能追问，打开更快 |
+| [1.1.1](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.1.1) | 2026‑12‑27 | 账号登录更安全，AI 账号有标签，问数更懂产品和口径 |
+| [1.1.0](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.1.0) | 2026‑12‑26 | 深色界面，团队工作上线，AI 能翻看以前的对话 |
 | [1.0.9](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.9) | 2026‑12‑25 | 系统设置换新版面，授权前先确认，有新回复会提醒 |
 | [1.0.8](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.8) | 2026‑12‑24 | AI成果共享可以在系统里评审，图表回复可以转成图片发出去 |
 | [1.0.7](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.7) | 2026‑12‑23 | 查指定时间段、部门的销售业绩，文字回答也能接着问 |
@@ -83,7 +87,7 @@ AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，�
 | [1.0.1](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.1) | 2026‑12‑17 | 各页面适配手机和平板，包括企业微信内置浏览器 |
 | [1.0.0](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.0) | 2026‑12‑16 | 新名字、新界面，问 AI 可以查公司数据 |
 
-[最新 Release](https://github.com/gnedhy/honghao-ai-workbench/releases/latest) · [全部 Release](https://github.com/gnedhy/honghao-ai-workbench/releases) · 日常更新在系统内「关于系统 → 更新日志」查看
+[最新 Release](https://github.com/gnedhy/honghao-ai-workbench/releases/latest) · [全部 Release](https://github.com/gnedhy/honghao-ai-workbench/releases) · 日常更新在系统内「设置 → 关于 → 更新日志」查看
 
 ## 开发与文档
 
@@ -94,6 +98,6 @@ AI小组是公司内部使用的 AI 工作台。员工从企业微信进入，�
 | 在本机安装、启动、跑检查 | [本地开发](docs/本地开发.md) |
 | 部署、备份和恢复 | [运行与维护](docs/运行与维护.md) |
 | 了解业务范围和术语 | [产品范围](PRODUCT.md) · [领域约定](docs/agents/domain.md) |
-| 改界面 | [设计规范](design-system/DESIGN_SYSTEM.md) · [组件索引](docs/components.md) |
+| 改界面 | [设计判断](design-system/DESIGN_JUDGEMENT.md) · [设计系统](design-system/DESIGN_SYSTEM.md) · [组件索引](docs/components.md) |
 | 参与开发 | [项目规则](AGENTS.md) · [协作指引](docs/agents/skill-workflow.md) · [持续质量保障](docs/agents/continuous-quality.md) |
 | 找其他文档 | [文档导航](docs/README.md) |

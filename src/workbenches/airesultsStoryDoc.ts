@@ -74,5 +74,3 @@ export function revert(doc:Doc,base:Doc,key:string):Doc{
 /** 选中的部分换成接口认的写法：编号变成第几项。 */
 export const targetOf=(doc:Doc,key:string)=>{const [kind,a,b]=key.split(':');const step=(id:string)=>doc.steps.findIndex(x=>x.id===Number(id)),scene=(id:string)=>doc.scenes.findIndex(x=>x.id===Number(id));
  return kind==='step'?`step:${step(a)}`:kind==='scene'?`scene:${scene(a)}`:kind==='cell'?`cell:${scene(a)}:${step(b)}`:key;};
-/** 一处所在的卡片。 */
-export const cardOf=(key:string)=>{const kind=key.split(':')[0];return ['before','after','note'].includes(kind)?'overview':['summary','step'].includes(kind)?'idea':['pattern','watch','scene','cell'].includes(kind)?'reuse':'';};

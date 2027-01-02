@@ -91,3 +91,21 @@ def test_migration_does_not_invent_human_acceptance(tmp_path, pg_targets):
         assert client.get('/api/tasks/old-task').json()['status'] == 'review'
         assert client.get('/api/conversations/old/messages').json()[0]['content'] == 'keep objective'
         assert client.post('/api/tasks/old-task/acceptance', json={'revision': 2, 'run_id': 'no-run'}).status_code == 403
+
+
+def test_acceptance_can_be_undone_once_by_its_owner(controlled):
+    _, client, _, _ = controlled
+    first = submit(client); task_path = '/api/tasks/' + first['task']['id']; path = task_path + '/acceptance'
+    client.post(endpoint(first), json={}); finished = ended(client, endpoint(first))
+    task = client.get(task_path).json()
+    assert client.post(path + '/undo', json={'revision': task['revision']}).status_code == 409
+    accepted = client.post(path, json={'revision': task['revision'], 'run_id': finished['id']}).json()
+    assert client.post(path + '/undo', json={'revision': task['revision']}).status_code == 409
+    login(client, 'bob'); assert client.post(path + '/undo', json={'revision': accepted['revision']}).status_code == 404
+    login(client, 'alice')
+    undone = client.post(path + '/undo', json={'revision': accepted['revision']}); assert undone.status_code == 200
+    assert undone.json()['status'] == 'review' and undone.json()['revision'] == accepted['revision'] + 1
+    run = client.get(task_path + '/runs').json()[0]
+    assert run['accepted_at'] is None and run['accepted_by'] is None
+    assert client.post(path + '/undo', json={'revision': undone.json()['revision']}).status_code == 409
+    assert client.post(path, json={'revision': undone.json()['revision'], 'run_id': finished['id']}).status_code == 200

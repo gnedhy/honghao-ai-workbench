@@ -1,0 +1,66 @@
+/* AI工作：卡片和详情里 AI 才有的几样，尺寸照定稿 */
+.ai-ring { display: block; width: 12px; height: 12px; flex: none; box-sizing: border-box; border: 2px solid light-dark(#dbe6fd, #2b3a5c); border-top-color: var(--ds-doing); border-radius: 50%; animation: ai-ring 1s linear infinite; } /* ds-allow: 照定稿 */
+@keyframes ai-ring { to { rotate: 360deg; } }
+.wd-step > i.ai-ring { width: 18px; height: 18px; border-radius: 50%; box-shadow: none; }
+.ai-stale { display: flex; width: fit-content; max-width: 100%; min-height: 44px; align-items: center; gap: 12px; box-sizing: border-box; margin: 0 0 -4px; padding: 4px 8px 4px 16px; border-radius: var(--ds-radius-tile); background: var(--ds-pill); font: var(--ds-text-14); } /* ds-allow: 照定稿 */
+.ai-stale > button { height: 32px; flex: none; padding: 0 14px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-card); color: inherit; font: var(--ds-text-14); cursor: pointer; } /* ds-allow: 照定稿 */
+
+.wd.is-ai .wd-head em { color: var(--ds-ink-3); font-style: normal; }
+.wd-panel .chat-work__answer { margin: 0; }
+.wd-panel .message-body, .wd-panel .message-body__text { margin: 0; padding: 0; font: inherit; line-height: inherit; }
+.wd-panel .message-body__text :is(p, li, blockquote) { font: inherit; line-height: inherit; }
+.wd-panel .message-body__text > :first-child { margin-top: 0; }
+.wd-panel .message-body__text > :last-child { margin-bottom: 0; }
+.ai-waiting { display: grid; gap: 8px; }
+.ai-waiting > i { height: 12px; border-radius: var(--ds-radius-tag); background: var(--ds-fill); }
+.ai-waiting > i + i { width: 60%; }
+.ai-failed { display: flex; align-items: center; gap: 8px; margin-top: 20px; color: var(--ds-ink-3); font: var(--ds-text-13); }
+.wd-panel .ai-failed > button { color: var(--ds-ink); }
+.wd-panel .ai-log { padding: 0; text-align: left; overflow-wrap: anywhere; }
+.wd-plan { counter-reset: plan; }
+.wd-plan > li { display: flex; gap: 10px; padding: 6px 0; counter-increment: plan; } /* ds-allow: 照定稿 */
+.wd-plan > li::before { content: counter(plan); width: 18px; flex: none; color: var(--ds-ink-3); font-variant-numeric: tabular-nums; }
+.wd-panel .chat-work { width: auto; margin: 0; padding: 0; background: none; box-shadow: none; }
+.wd-panel .ai-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } /* ds-allow: 照定稿 */
+.wd-panel .ai-choices > button { min-height: 36px; padding: 6px 14px; border-radius: var(--ds-radius-tile); background: var(--ds-pill); font: var(--ds-text-14); text-align: left; } /* ds-allow: 照定稿 */
+.wd-panel .ai-choices > button[aria-pressed=true] { background: var(--ds-ink); color: var(--ds-on-ink); }
+.wd-panel .ai-keep { display: flex; align-items: center; gap: 8px; height: 32px; margin-top: 8px; color: var(--ds-ink-2); font: var(--ds-text-14); }
+.ai-keep > i { display: grid; width: 18px; height: 18px; place-items: center; border-radius: var(--ds-radius-tag); box-shadow: inset 0 0 0 1.5px var(--ds-dot); } /* ds-allow: 描边画法照定稿 */
+.ai-keep[aria-checked=true] > i { background: var(--ds-ink); box-shadow: none; color: var(--ds-on-ink); }
+
+.ai-results { margin-top: 10px; overflow: hidden; border-radius: 14px; background: light-dark(#fff, #26262a); box-shadow: inset 0 0 0 1px var(--ds-field-line); } /* ds-allow: 照定稿 */
+.ai-results > button { display: flex; width: 100%; box-sizing: border-box; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wd-panel .ai-results > button:active { scale: none; }
+.ai-results > .ai-face { position: relative; display: block; height: 172px; overflow: hidden; } /* ds-allow: 照定稿 */
+.ai-face::after { content: ''; position: absolute; inset: auto 0 0; height: 40px; background: linear-gradient(transparent, light-dark(#fff, #26262a)); } /* ds-allow: 照定稿 */
+.ai-face > .file-text { display: block; padding: 16px 20px; font: var(--ds-text-12); line-height: var(--ds-line-14); pointer-events: none; opacity: 0; transition: opacity var(--ds-motion-show); } /* ds-allow: 照定稿 */
+.ai-face[data-ready] > .file-text { opacity: 1; }
+.ai-face > .file-text p { color: inherit; }
+.ai-face > .file-text > h2 { margin: 7px 0 0; font: inherit; font-weight: 600; } /* ds-allow: 照定稿 */
+.ai-face > .file-text.is-docx > h2:first-child { margin: 0; color: var(--ds-ink); font: var(--ds-text-14); font-weight: 600; line-height: var(--ds-read-14); } /* ds-allow: 照定稿 */
+.ai-face > .file-text.is-md > :is(h1, h2, h3, h4, h5, h6) { margin: 7px 0 0; font: inherit; font-weight: 600; } /* ds-allow: 照定稿 */
+.ai-face > .file-text.is-md > :is(h1, h2):first-child { margin: 0; font: var(--ds-text-14); font-weight: 600; line-height: var(--ds-read-14); } /* ds-allow: 照定稿 */
+.ai-face > .file-text.is-md > :is(p, ul, ol, blockquote) { margin: 0; }
+.ai-face > .file-text.is-md .scroll { margin: 6px 0; overflow: hidden; } /* ds-allow: 缩略图里收紧 */
+.ai-face > .file-text.is-md :is(th, td) { height: 29px; padding: 5px 10px; box-sizing: border-box; } /* ds-allow: 缩略图里收紧 */
+.ai-face > .file-text:is(.is-xlsx, .is-csv) { padding: 0; }
+.ai-face > .file-text table { width: 100%; min-width: 0; font: inherit; }
+.ai-face > .file-text td { height: 33px; min-width: 0; padding: 7px 14px; box-sizing: border-box; } /* ds-allow: 照定稿 */
+.ai-face > img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.ai-results > .ai-file { height: 42px; align-items: center; gap: 8px; padding: 0 14px 1px; font: var(--ds-text-13); } /* ds-allow: 照定稿 */
+.ai-results > * + .ai-file { border-top: 1px solid var(--ds-line); }
+.ai-file > svg { flex: none; }
+.ai-file > b { min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.ai-file > em { flex: none; color: var(--ds-ink-3); font-style: normal; }
+.ai-file > s { flex: none; margin-left: auto; text-decoration: none; }
+.ai-old .pane__body { padding: 20px 24px 32px; font: var(--ds-text-15); }
+@media (hover: hover) { .ai-stale > button:hover, .wd-panel .ai-choices > button:hover:not([aria-pressed=true]), .ai-results > .ai-file:hover { background: var(--ds-hover); } .wd-panel .ai-log:hover { text-decoration: underline; text-underline-offset: 3px; } }
+@media (max-width: 767px) { .ai-face > .file-text { padding: 14px 16px; } .ai-old .pane__body { padding: 16px 16px 40px; } } /* ds-allow: 照定稿 */
+@media (prefers-reduced-motion: reduce) { .ai-ring { animation-duration: 3s; } }
+@media (max-width: 767px) { .ai-stale { width: auto; justify-content: space-between; margin: 0 0 12px; padding-right: 6px; } } /* ds-allow: 照定稿 */
+/* 手机上筛选和状态标签排在同一行 */
+@media (max-width: 767px) {
+  .app-main:has(.wm.is-ai) > .screen-header { min-height: calc(64px + var(--safe-top)); }
+  :root .app-main:has(.wm.is-ai) > .screen-header .screen-header__actions:has(.wt):not(#_, #_) { position: absolute; grid-area: auto; top: calc(68px + var(--safe-top)); right: 16px; margin: 0; } /* ds-allow: 照定稿 */
+  .wm.is-ai .wmp-tabs { margin-right: 32px; padding-right: 24px; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); } /* ds-allow: 照定稿 */
+}

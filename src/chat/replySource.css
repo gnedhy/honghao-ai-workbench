@@ -1,0 +1,14 @@
+/* 带上的聊天：一轮一行，点开看原文 */
+.reply-talk .pane__body { padding: 6px 20px 24px; overflow-wrap: anywhere; }
+.reply-talk__turn + .reply-talk__turn { border-top: 1px solid var(--ds-line); }
+.reply-talk__turn > button { display: flex; width: 100%; min-height: 52px; align-items: center; gap: 12px; padding: 8px 4px; border: 0; background: none; color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; }
+.reply-talk__turn > button > span { display: grid; min-width: 0; flex: 1; }
+.reply-talk__turn b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.reply-talk__turn small { overflow: hidden; color: var(--ds-ink-3); font: var(--ds-text-13); text-overflow: ellipsis; white-space: nowrap; }
+.reply-talk__turn > button > svg { flex: none; color: var(--ds-ink-3); transition: rotate var(--ds-motion-fold); }
+.reply-talk__turn > button[aria-expanded=true] > svg { rotate: 180deg; }
+.reply-talk__turn .ui-collapse > div { min-height: 0; overflow: hidden; }
+.reply-talk .chat-turn--user { margin: 4px 0 16px; }
+.reply-talk .chat-turn--assistant { padding: 0 4px 16px; }
+.reply-talk__more { display: block; min-height: var(--ds-touch); margin: 0 auto; padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); font: var(--ds-text-14); cursor: pointer; }
+.reply-talk__more:hover { background: var(--ds-hover); }

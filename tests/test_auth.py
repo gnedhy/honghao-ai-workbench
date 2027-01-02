@@ -57,6 +57,9 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path,monkeypatch) -
         "ai_enabled": True,
         "scope_levels": dict.fromkeys(AI_SCOPES, 2),
         "avatar_id": login.json()["avatar_id"],
+        "companion": None,
+        "nickname": "",
+        "welcomed": False,
     }
     assert 1 <= login.json()["avatar_id"] <= 100
     assert current.status_code == 200
@@ -64,6 +67,31 @@ def test_admin_can_log_in_and_read_current_session(tmp_path: Path,monkeypatch) -
     assert "HttpOnly" in login.headers["set-cookie"]
     assert "SameSite=strict" in login.headers["set-cookie"]
     assert "Correct-Horse-2026" not in login.text
+
+
+def test_companion_and_nickname_belong_to_the_member(tmp_path: Path) -> None:
+    settings = Settings.from_data_dir(tmp_path / "data")
+    with TestClient(create_app(settings)) as client:
+        create_admin(settings)
+        client.post("/api/login", json={"username": "admin", "password": "Correct-Horse-2026"})
+        picked = client.patch("/api/me/companion", json={"companion": "cat", "nickname": " 小林 "})
+        assert picked.status_code == 200 and (picked.json()["companion"], picked.json()["nickname"]) == ("cat", "小林")
+        client.patch("/api/me/companion", json={"companion": "none"})
+        assert client.get("/api/me").json()["nickname"] == "小林", "只换伙伴时称呼不动"
+        for fits in ("四个汉字", "Jonathan", "小高abcd"):
+            assert client.patch("/api/me/companion", json={"nickname": fits}).json()["nickname"] == fits
+        cleared = client.patch("/api/me/companion", json={"nickname": ""}).json()
+        assert (cleared["companion"], cleared["nickname"]) == ("none", "")
+        assert cleared["welcomed"] is False
+        assert client.patch("/api/me/companion", json={"welcomed": True}).json()["welcomed"] is True
+        assert client.patch("/api/me/companion", json={"companion": "owl"}).json()["welcomed"] is True, "看过的记着，不会变回去"
+        for wrong in ({"welcomed": False}, {"companion": "dog"}, {"nickname": "字" * 5}, {"nickname": "abcdefghi"}, {"nickname": "小高abcde"}, {"nickname": "<b>"}, {"nickname": "a", "user_id": "other"}):
+            assert client.patch("/api/me/companion", json=wrong).status_code == 422
+        client.patch("/api/me/companion", json={"nickname": "小林"})
+        listed = client.get("/api/users")
+        assert listed.status_code == 200 and "小林" not in listed.text and "companion" not in listed.text
+        client.cookies.clear()
+        assert client.patch("/api/me/companion", json={"nickname": "小林"}).status_code == 401
 
 
 def test_member_picks_a_preset_avatar(tmp_path: Path) -> None:
@@ -386,7 +414,7 @@ def test_personal_ai_grants_leave_other_accounts_and_admin_controls_intact(tmp_p
         assert next(user for user in client.get("/api/users").json() if user["id"] == other["id"]) == other
         login = client.post("/api/login", json={"username": "second", "password": "Member-Password-2026"})
         assert login.status_code == 200
-        assert login.json() == {k: v for k, v in other.items() if k not in ("is_active", "source", "wecom_userid", "left_directory")}
+        assert login.json() == {k: v for k, v in other.items() if k not in ("is_active", "source", "wecom_userid", "left_directory")} | {"companion": None, "nickname": "", "welcomed": False}
         assert {x["name"] for x in client.get("/api/mcp-connections").json()} == {"CRM","MES"}
 
 

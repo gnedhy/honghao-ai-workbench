@@ -179,7 +179,7 @@ def test_replies_are_judged_and_preselected(settings, clock, model, monkeypatch)
         again = judge.get(path).json()
         assert again["again"] and [(block["to"], block["userids"], block["department_ids"], block["text"]) for block in again["blocks"]] == [("peer", [], waiting, "你们用过吗？" if waiting else "")]
 
-        assert "【今天】2026-12-" in said[-1][1] and "- 问黎五、财务部：你们用过吗？" in said[-1][1] and "问提报人本人" not in said[-1][1]
+        assert said[-1][1].startswith("【今天】") and "- 问黎五、财务部：你们用过吗？" in said[-1][1] and "问提报人本人" not in said[-1][1]
 
         # 字段写错时重看一次；还不对就算没看成，不当成「看不出来」。
         for second, want in (({"verify": "used", "note": "在用"}, "done"), ({"type": "used", "note": "在用"}, "failed")):

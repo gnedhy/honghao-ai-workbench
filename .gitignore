@@ -15,10 +15,6 @@ output/
 .codex-tmp/
 .scratch/
 ci-reports/
-# Local browser evidence and data-bearing prototypes; retain on this machine.
-.impeccable/review/
-.impeccable/mocks/
-
 # Retired originals remain local.
 /开工文档/
 /设计概念/

@@ -1,33 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useId, type ReactNode } from "react";
-import {lessMotion} from '../motion';
-import { openModal } from "./backStep";
+import { Pop } from "./Pop";
 
 export function useFadingScrollbars(container: { current: HTMLElement | null }) {
   useEffect(() => {
     const body = container.current;
     if (!body) return;
     const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
-    const edgeSelector = ".admin-user-scroll,.personal-profile__scroll,.settings-timeline,.audit-list";
-    const updateEdges = () => {
-      body.querySelectorAll<HTMLElement>(edgeSelector).forEach(element => {
-        element.style.setProperty("--scroll-fade-top", element.scrollTop > 1 ? "14px" : "0px");
-        element.style.setProperty("--scroll-fade-bottom", element.scrollHeight - element.clientHeight - element.scrollTop > 1 ? "14px" : "0px");
-        element.style.setProperty("--scroll-gutter", `${Math.max(0, element.offsetWidth - element.clientWidth)}px`);
-      });
-    };
-    const observed = new Set<Element>();
-    const resize = new ResizeObserver(updateEdges);
-    const observeEdges = () => {
-      const targets = new Set<Element>();
-      body.querySelectorAll(edgeSelector).forEach(element => { targets.add(element); Array.from(element.children).forEach(child => targets.add(child)); });
-      observed.forEach(element => { if (!targets.has(element)) { resize.unobserve(element); observed.delete(element); } });
-      targets.forEach(element => { if (!observed.has(element)) { resize.observe(element); observed.add(element); } });
-      updateEdges();
-    };
-    const contentChanges = new MutationObserver(observeEdges);
-    contentChanges.observe(body, { childList: true, subtree: true, characterData: true });
-    observeEdges();
-    body.addEventListener("scroll", updateEdges, true);
     const reveal = (event: Event) => {
       let element = event.target instanceof HTMLElement ? event.target : null;
       while (element) {
@@ -46,9 +24,6 @@ export function useFadingScrollbars(container: { current: HTMLElement | null }) 
     body.addEventListener("scroll", reveal, true);
     body.addEventListener("wheel", reveal, { capture: true, passive: true });
     return () => {
-      body.removeEventListener("scroll", updateEdges, true);
-      resize.disconnect();
-      contentChanges.disconnect();
       body.removeEventListener("scroll", reveal, true);
       body.removeEventListener("wheel", reveal, true);
       timers.forEach((timer, element) => { clearTimeout(timer); delete element.dataset.scrolling; });
@@ -56,27 +31,18 @@ export function useFadingScrollbars(container: { current: HTMLElement | null }) 
   }, [container]);
 }
 
-export function DiscardChangesDialog({ onCancel, onDiscard, title = "放弃未保存的修改？", description = "继续后，本次操作涉及的未保存修改将不会保留。", cancelLabel = "继续编辑", confirmLabel = "放弃修改", disabled = false, confirmDisabled = false, children, intent = "danger" }: { onCancel: () => void; onDiscard: () => void; title?: string; description?: ReactNode; cancelLabel?: string; confirmLabel?: string; disabled?: boolean; confirmDisabled?: boolean; children?: ReactNode; intent?: "danger" | "primary" }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const previousFocus = useRef(document.activeElement as HTMLElement | null);
-  const titleId = useId();
-  const descriptionId = useId();
-  useEffect(() => {
-    const previous = previousFocus.current;
-    const element = dialog.current;
-    if (element) openModal(element);
-    return () => { element?.close(); if (previous?.isConnected) previous.focus(); };
-  }, []);
-  return <dialog ref={dialog} className="settings-discard-dialog" role="alertdialog" aria-labelledby={titleId} aria-describedby={descriptionId}
-    onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!disabled) onCancel(); }}
-    onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}>
+/** 做之前问一句：挨着刚点的按钮，一句标题、一句说明、两个按钮。删除和放弃是红的，其余是黄的。 */
+export function DiscardChangesDialog({ at, onCancel, onDiscard, title = "放弃没保存的修改？", description = "离开以后，刚改的不会保留。", cancelLabel = "继续编辑", confirmLabel = "放弃修改", disabled = false, confirmDisabled = false, children, intent = "danger" }: { at?: Element | null; onCancel: () => void; onDiscard: () => void; title?: string; description?: ReactNode; cancelLabel?: string; confirmLabel?: string; disabled?: boolean; confirmDisabled?: boolean; children?: ReactNode; intent?: "danger" | "primary" }) {
+  const titleId = useId(), descriptionId = useId();
+  const danger = intent === "danger" && /删除|放弃|不要/.test(confirmLabel);
+  return <Pop role="alertdialog" labelledBy={titleId} describedBy={description ? descriptionId : undefined} width={300} busy={disabled} at={at} onClose={onCancel} className="pop--sure settings-discard-dialog">
     <h2 id={titleId}>{title}</h2>
-    <p id={descriptionId}>{description}</p>{children}
-    <div className="admin-form-actions"><button autoFocus type="button" className="secondary-button" disabled={disabled} onClick={onCancel}>{cancelLabel}</button><button type="button" className={intent === "primary" ? "primary-button" : "secondary-button settings-discard-action"} disabled={disabled || confirmDisabled} onClick={onDiscard}>{confirmLabel}</button></div>
-  </dialog>;
+    {description && <p id={descriptionId}>{description}</p>}{children}
+    <div className="pop__acts"><button autoFocus type="button" disabled={disabled} onClick={onCancel}>{cancelLabel}</button><button type="button" className={danger ? "is-danger" : "is-main"} disabled={disabled || confirmDisabled} onClick={onDiscard}>{confirmLabel}</button></div>
+  </Pop>;
 }
 
-export function useUnsavedChanges(dirty: boolean, busy: boolean, description: string, eventName?: string) {
+export function useUnsavedChanges(dirty: boolean, busy: boolean, description: string, eventName?: string, words?: {title: string; confirm: string; cancel: string}) {
   const [pending, setPending] = useState(false);
   const resolver = useRef<((value: boolean) => void) | null>(null);
   const request = useCallback(() => {
@@ -99,7 +65,7 @@ export function useUnsavedChanges(dirty: boolean, busy: boolean, description: st
     window.addEventListener("beforeunload", unload);
     return () => { window.removeEventListener(eventName, leave); window.removeEventListener("beforeunload", unload); };
   }, [dirty, busy, eventName, request]);
-  return { request, confirmation: pending && <DiscardChangesDialog description={description} disabled={busy} onCancel={() => finish(false)} onDiscard={() => finish(true)}/> };
+  return { request, confirmation: pending && <DiscardChangesDialog title={words?.title} confirmLabel={words?.confirm} cancelLabel={words?.cancel} description={description} disabled={busy} onCancel={() => finish(false)} onDiscard={() => finish(true)}/> };
 }
 
 export function useUnloadGuard(dirty: boolean, busy?: {current: boolean}) {
@@ -110,30 +76,6 @@ export function useUnloadGuard(dirty: boolean, busy?: {current: boolean}) {
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
   }, [dirty, busy]);
-}
-
-export function exitTransitionDuration(token = "--motion-exit") {
-  if (lessMotion()) return 0;
-  const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
-  // Production CSS may shorten 140ms to .14s.
-  const duration = parseFloat(value);
-  return Number.isFinite(duration) ? duration * (value.endsWith("s") && !value.endsWith("ms") ? 1000 : 1) : 140;
-}
-
-export function useExitTransition(onClosed: () => void, durationToken = "--motion-exit") {
-  const [closing, setClosing] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const callback = useRef(onClosed);
-  callback.current = onClosed;
-  const token = useRef(durationToken);
-  token.current = durationToken;
-  useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
-  const close = () => {
-    if (timer.current !== null) return;
-    setClosing(true);
-    timer.current = setTimeout(() => callback.current(), exitTransitionDuration(token.current));
-  };
-  return { closing, close };
 }
 
 export function useMeasuredContent(active = true) {

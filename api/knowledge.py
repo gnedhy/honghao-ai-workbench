@@ -54,7 +54,7 @@ class KnowledgeStore:
         if user is None or not user["is_active"]:
             raise PermissionError("账号已失效，请重新登录")
         if not user["is_system_admin"] and (administrator or user["scope_levels"].get("knowledge", 0) < 3):
-            raise PermissionError("知识操作权限已变化，请刷新后重试")
+            raise PermissionError("知识操作权限已变化，刷新后再试一次")
 
     def create_source(
         self,

@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { expandSheet } from "./scripts/expand-is.ts";
 
 const moduleFiles = readdirSync(new URL('./src',import.meta.url),{recursive:true,encoding:'utf8'}).filter(file=>file.endsWith('.module.css')).map(file=>'src/'+file.replaceAll('\\','/')).sort();
 const classNames = new Map<string, Map<string,string>>();
@@ -161,9 +162,26 @@ function showLoadingFirst() {
   };
 }
 
+// 见 scripts/expand-is.ts：让浏览器算样式时能先按类名筛，手机上开聊天、开搜索少卡三分之一。
+const unusedCharts = ["calendar-heatmap", "heatmap-chart", "funnel-chart"];
+function fasterSelectors(): Plugin {
+  return {
+    name: "faster-selectors",
+    apply: "build",
+    enforce: "post",
+    generateBundle(_, bundle) {
+      const files = Object.values(bundle);
+      // 官方把所有图表的样式放在一个文件里；这几种图没有打包进来，样式也不带。
+      const used = unusedCharts.filter(name => files.some(file => file.type === "chunk" && file.code.includes(name)));
+      if (used.length) throw new Error("这些图表已经在用，要把样式加回来：" + used.join("、"));
+      for (const file of files) if (file.type === "asset" && file.fileName.endsWith(".css")) file.source = expandSheet(String(file.source), unusedCharts.map(name => ".openui-" + name));
+    },
+  };
+}
+
 export default defineConfig({
   optimizeDeps: { rolldownOptions: { plugins: [localizeReplies()] } },
-  plugins: [react(), shareChartHelpers(), localizeReplies(), showLoadingFirst(), changelogMergeTimes(), {
+  plugins: [react(), shareChartHelpers(), localizeReplies(), showLoadingFirst(), fasterSelectors(), changelogMergeTimes(), {
     name: "compact-static-icon-keys",
     enforce: "pre",
     apply: "build",
@@ -249,9 +267,12 @@ export default defineConfig({
       // Keep the shared Recharts wrapper with its library. Otherwise the common UI chunk
       // imports Area while Recharts imports its own transitive dependencies from that chunk.
       { name: "charts-vendor", test: /(?:node_modules[\\/](?:recharts|recharts-scale)[\\/])/, priority: 20, includeDependenciesRecursively: false },
+      // 回复里的图标由模型从整套 lucide 里挑，用到才下载。一个图标一个文件会有一千六百多个，按前两个字母合成一包；
+      // 组件自己固定用到的几个不进这些包，免得打开回复就把整包带下来。
+      { name: id => `icons-${id.match(/([^\\/]{1,2})[^\\/]*\.js$/)![1]}`, test: /react-ui[\\/]node_modules[\\/]lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?!(?:circle-alert|calendar-days|check|check-check|chevron-(?:down|up|left|right)|copy|info|link|list|rotate-ccw|type|x)\.js$)[^\\/]+\.js$/, priority: 30, includeDependenciesRecursively: false },
       { name: "initial", tags: ["$initial"] },
       // Keep tiny shared controls together instead of separate sub-kilobyte chunks.
-      { name: "shared-controls", test: /(?:src[\\/]screens[\\/]AIRunList\.tsx|src[\\/]components[\\/]LedgerPagination\.tsx|lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?:copy|grip-vertical)\.mjs)$/, includeDependenciesRecursively: false },
+      { name: "shared-controls", test: /(?:src[\\/]screens[\\/]AIRunList\.tsx|lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/](?:copy|grip-vertical)\.mjs)$/, includeDependenciesRecursively: false },
     ] } } },
   },
   server: {

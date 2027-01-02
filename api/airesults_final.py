@@ -25,9 +25,9 @@ class FinalDesk:
         rows = airesults_review.final_rows(db, period_id)
         mine = next((row for row in rows if user.get("wecom_userid") and row["userid"] == user["wecom_userid"]), None)
         if not mine:
-            raise PermissionError("这份结果没有发给你，只有收到送审消息的人能打开")
+            raise PermissionError("这份结果没有发给您，只有收到送审消息的人能打开")
         if not period["locked_at"]:
-            raise airesults.Closed("这份结果正在修改，改好后会重新发给你")
+            raise airesults.Closed("这份结果正在修改，改好后会重新发给您")
         return period, rows, mine
 
     @staticmethod
@@ -40,13 +40,12 @@ class FinalDesk:
     def _page(self, db, user: dict[str, Any], period_id: str) -> dict[str, Any]:
         period, rows, mine = self._open(db, user, period_id)
         rule, sent_at, sent_by = db.execute("SELECT p.final_rule,p.final_sent_at,u.display_name FROM airesults_periods p LEFT JOIN identity_users u ON u.id=p.locked_by WHERE p.id=%s", (period_id,)).fetchone()
-        rewards = db.execute("SELECT rewards FROM airesults_review_rules WHERE rewards IS NOT NULL ORDER BY _order DESC LIMIT 1").fetchone()
         reviews = airesults_review._reviews(db, "s.period_id=%s AND s.status='submitted'", (period_id,))
         listed = {row["id"]: row for row in self.store._submissions(db, "s.period_id=%s AND s.status='submitted'", (period_id,))}
         done = self._done(rule, rows, mine)
         return {"month": period["label"].removesuffix("期"), "total": len(reviews), "sent_by": sent_by or "", "sent_at": sent_at, "published": period["stage"] == "published",
                 "items": [_item(listed[review["submission_id"]], review) for review in reviews if review["outcome"] in airesults_review.AWARDS],
-                "rewards": rewards[0] if rewards else None, "draft": {"overall": mine["overall"], "comments": mine["comments"]},
+                "rewards": airesults_review.rewards(db), "draft": {"overall": mine["overall"], "comments": mine["comments"]},
                 "waiting": [row["name"] for row in rows if not row["confirmed_at"]] if period["final_waiting"] else [],
                 "done": {"name": done["name"], "at": done["confirmed_at"], "mine": done is mine, "overall": done["overall"], "comments": done["comments"]} if done else None}
 
@@ -84,7 +83,7 @@ def _item(submission: dict[str, Any], review: dict[str, Any]) -> dict[str, Any]:
     for item in review["items"]:
         axes[item["axis"]] = axes.get(item["axis"], 0) + final["scores"][item["key"]]
     return {"id": submission["id"], "name": submission["name"], "people": airesults_review.split_names(submission["owner_name"]),
-            "department": submission["owner_department"], "tier": int(review["outcome"]), "score": final["total"], "axes": axes,
+            "department": submission["owner_department"], "kind": story.get("main_kind") or next(iter(submission["kinds"] or []), ""), "tier": int(review["outcome"]), "score": final["total"], "axes": axes,
             "before": story.get("before_text", ""), "after": story.get("after_text", ""),
             "gain": " ".join(filter(None, (cover.get("fig"), cover.get("unit")))), "gain_note": cover.get("note", ""), "why": final["reason"],
             "check": ai.get("verify", "") if final["verify"] == "todo" else "",

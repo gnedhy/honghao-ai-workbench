@@ -1,6 +1,7 @@
 import {Suspense,useEffect,useState,type ReactNode} from 'react';
-import {GitBranch,Pencil} from 'lucide-react';
+import {GitBranch,Pencil} from '../icons';
 import {MessageEdit} from './onDemand';
+import './thread.css';
 import {CopyButton} from './CopyButton';
 import {splitQuote,withQuote} from './quoted';
 
@@ -24,8 +25,8 @@ export function Said({children}:{children:string}){
 
 /** 用户消息：气泡，以及悬停（手机上点一下）才出现的时间、新开会话、修改和复制。 */
 export function UserMessage({text:said,sentAt,busy,onFork,onEdit:save,children}:{text:string;sentAt:string;busy?:boolean;onFork?:()=>void;onEdit?:(text:string)=>Promise<void>;children?:ReactNode}){
-  const {quote,text}=splitQuote(said);
-  const onEdit=save&&((value:string)=>save(quote?withQuote(quote,value):value));// 修改时只改自己的话，引用保留
+  const {quote,text,quoted,rest}=splitQuote(said);
+  const onEdit=save&&((value:string)=>save((quoted?withQuote(quote,value):value)+rest));// 修改时只改自己的话，引用保留
   const [now,setNow]=useState(Date.now);
   // 记下改的是哪一版：发送成功后内容换了，编辑框自然收起；失败时内容没变，改到一半的文字还在
   const [edit,setEdit]=useState<{of:string;value:string}|null>(null);
@@ -37,9 +38,9 @@ export function UserMessage({text:said,sentAt,busy,onFork,onEdit:save,children}:
   const bubble=<div className="user-message" tabIndex={-1}><Said>{said}</Said>
     {children&&<div className="user-attachments">{children}</div>}
     <div className="user-message-meta"><time dateTime={sentAt} title={new Date(sentAt).toLocaleString('zh-CN')}>{sentTime(sentAt,now)}</time>
-      {onFork&&<button className="icon-button message-body__copy" type="button" aria-label="从这条消息新开会话" data-tooltip="从这里新开会话" disabled={busy} onClick={onFork}><GitBranch size={14}/></button>}
-      {onEdit&&<button className="icon-button message-body__copy" type="button" aria-label="修改消息" data-tooltip="修改后重新发送" disabled={busy} onClick={()=>setDraft(text)}><Pencil size={14}/></button>}
-      <CopyButton label="复制消息" side="left" text={()=>text}/></div>
+      <CopyButton label="复制消息" text={()=>text}/>
+      {onEdit&&<button className="message-body__copy" type="button" aria-label="改一改，重新问" data-tooltip="改一改，重新问" disabled={busy} onClick={()=>setDraft(text)}><Pencil size={18}/></button>}
+      {onFork&&<button className="message-body__copy" type="button" aria-label="从这里新开聊天" data-tooltip="从这里新开聊天" disabled={busy} onClick={onFork}><GitBranch size={18}/></button>}</div>
   </div>;
   return editing?<Suspense fallback={bubble}><MessageEdit text={text} draft={draft} busy={Boolean(busy)} onDraft={setDraft} onSend={onEdit}/></Suspense>:bubble;
 }

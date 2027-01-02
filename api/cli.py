@@ -20,7 +20,7 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
     parser = argparse.ArgumentParser(prog="python -m api.cli")
     subcommands = parser.add_subparsers(dest="command", required=True)
     subcommands.add_parser("create-admin", help="交互创建本地系统管理员")
-    reset = subcommands.add_parser("reset-password", help="给账号生成临时密码，用于主管理员自己进不去时")
+    reset = subcommands.add_parser("reset-password", help="给账号生成临时密码，用于管理员自己无法登录时")
     reset.add_argument("username")
     subcommands.add_parser("migrate", help="使用迁移账号显式迁移 PostgreSQL 结构")
     backup = subcommands.add_parser("backup", help="创建完整数据快照")
@@ -76,7 +76,7 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
                     for module_id, mode in runtime_settings.module_modes.items()
                     if mode != "off"
                 ) or "无"
-            print(f"AI小组 {API_VERSION} · {environment_label} · 数据目录 {data_label}")
+            print(f"搭子 {API_VERSION} · {environment_label} · 数据目录 {data_label}")
             print(f"监听 http://{args.host}:{args.port} · 运行模块 {enabled}")
             uvicorn.run(
                 application,

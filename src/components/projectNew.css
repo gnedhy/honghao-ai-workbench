@@ -1,0 +1,8 @@
+.project-new__name { display: flex; align-items: center; gap: 10px; }
+.project-new__name > button { display: grid; width: var(--ds-touch); height: var(--ds-touch); flex: none; place-items: center; padding: 0; border: 0; border-radius: var(--ds-radius-field); background: var(--ds-well); cursor: pointer; }
+:root .project-new__name input:not(#_) { min-width: 0; flex: 1; }
+.project-new__who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.project-new__who button { height: var(--ds-tool); padding: 0; border: 0; border-radius: var(--ds-radius-pill); background: light-dark(#f3f3f5, #26262a); color: var(--ds-ink); font: var(--ds-text-14); cursor: pointer; } /* ds-allow: 照定稿 */
+.project-new__who button[aria-pressed=true] { background: var(--ds-ink); color: var(--ds-on-ink); }
+@media (max-width: 767px) { .project-new__who button { height: var(--ds-touch); } }
+.project-new__name .project-mark { width: 24px; height: 24px; }

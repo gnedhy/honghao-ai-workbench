@@ -56,10 +56,11 @@ export function dates(start:string,end:string) {
   const a=day(start),b=day(end);
   return start===end?`${a.month} 月 ${a.date} 日`:a.month===b.month?`${a.month} 月 ${a.date}–${b.date} 日`:`${a.month} 月 ${a.date} 日至 ${b.month} 月 ${b.date} 日`;
 }
+const stampParts=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export function moment(value:string|null):string {
   const time=value?new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value)?value:value+'Z'):null;
   if(!time||Number.isNaN(time.getTime()))return '';
-  const part=Object.fromEntries(new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(time).map(item=>[item.type,item.value]));
+  const part=Object.fromEntries(stampParts.formatToParts(time).map(item=>[item.type,item.value]));
   return `${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
 export type Figure={key:'total'|'orders'|'average'|'people';name:string;value:string;unit:string;change:number|null};

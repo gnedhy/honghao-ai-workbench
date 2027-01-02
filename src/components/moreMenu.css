@@ -1,0 +1,27 @@
+details.more-menu > summary, details.pill-menu > summary { border: 0; box-shadow: none; }
+details:is(.more-menu, .pill-menu) > summary > svg { display: none; }
+details.more-menu > summary { display: grid; width: var(--ds-tool); height: var(--ds-tool); place-items: center; padding: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); }
+.pane details.more-menu > summary { color: var(--ds-ink); }
+details.more-menu > summary > span { display: grid; }
+details.more-menu:is([open], :hover) > summary { background: var(--ds-hover); }
+details.pill-menu { flex: 0 1 auto; min-width: 0; }
+details.pill-menu > summary { height: var(--ds-button); padding: 0 8px 0 10px; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); }
+details.pill-menu > summary > span { display: flex; min-width: 0; align-items: center; gap: 4px; }
+details.pill-menu > summary b { overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+details.pill-menu > summary > span > svg { flex: none; }
+details.pill-menu > summary > span > svg:last-child { color: var(--ds-ink-3); transition: rotate var(--ds-motion-show); }
+details.pill-menu[open] > summary > span > svg:last-child { rotate: 180deg; }
+details.pill-menu[inert] > summary { opacity: .5; }
+@media (max-width: 767px) {
+  details.more-menu > summary { width: var(--ds-touch); height: var(--ds-touch); }
+  details.pill-menu > summary { position: relative; }
+  details.pill-menu > summary::before { content: ""; position: absolute; inset: -6px 0; }
+}
+
+details.more-menu { flex: none; }
+.pill-menu .workbench-option-description { display: block; color: var(--ds-ink-3); font: var(--ds-text-13); }
+.pill-menu > div > button:has(.workbench-option-description) { height: 52px; }
+/* 「…」点开的：宽 190，图标 20、字 16 */
+details.more-menu > div[popover] { width: max-content; min-width: 190px; }
+details.more-menu > div[popover] > button { font: var(--ds-text-16); line-height: var(--ds-line-16); }
+details.more-menu > div[popover] .workbench-option-label { gap: 12px; } /* ds-allow: 照定稿 */

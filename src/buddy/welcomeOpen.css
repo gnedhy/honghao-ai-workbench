@@ -1,0 +1,72 @@
+/* 开场：只出现一次，比别处慢。版式照品牌手册：左边大字，右边一整块积木立在白底板上，整页只有它是黄的 */
+.wopen { --type: clamp(46px, min(6vw, 10.4vh), 88px); --logo: 60px; --gap: 8px; --left: max(6vw, 50vw - 560px); --top: 36px; --brick: clamp(230px, min(29vw, 48vh), 460px); --from: 2; --x: calc(50vw + min(28vw, 380px)); --y: calc(51% + var(--brick) * .285); --snap: 3.4s; position: relative; height: 100%; min-height: 480px; margin: 0; overflow: hidden; background: radial-gradient(120% 120% at 74% 24%, light-dark(#FFF, #202024), light-dark(#F5F4F1, #111113) 78%); } /* ds-allow: 瓷白底，光从上面来 */
+.wopen__logos { position: absolute; top: var(--top); left: var(--left); }
+.wopen__logos img { height: var(--logo); }
+.wopen__logos .brand-pair i { height: calc(var(--logo) / 2); margin: 0 var(--gap); }
+.wopen__say { position: absolute; top: 52%; left: var(--left); translate: 0 -50%; }
+.wopen .wopen__say h1 { display: grid; margin: 0; gap: .16em; font-size: var(--type); line-height: 1.3; font-weight: 300; white-space: nowrap; } /* ds-allow: 开篇大字用细体 */
+.wopen__line { display: flex; align-items: center; gap: .2em; }
+.wopen .wopen__say [type=submit] { height: 48px; margin-top: 48px; padding: 0 36px; border-radius: var(--ds-radius-pill); background: var(--ds-ink); color: var(--ds-on-ink); font: var(--ds-text-16); font-weight: 500; transition: opacity var(--ds-motion-tint), scale var(--ds-motion-press); }
+.wopen__say [type=submit]:active { scale: .97; }
+
+/* 重播：跟在「搭子」后面，词停住了才出来 */
+.wopen .wopen__again { position: absolute; top: calc(var(--type) * 2.11); left: calc(var(--type) * 4.84); display: grid; width: var(--ds-touch); height: var(--ds-touch); margin-top: calc(var(--ds-touch) / -2); place-items: center; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-3); opacity: 0; visibility: hidden; transition: opacity var(--ds-motion-show), visibility var(--ds-motion-show), background var(--ds-motion-tint), color var(--ds-motion-tint); }
+.wopen .wopen__again[data-on] { opacity: 1; visibility: visible; transition-delay: .5s, .5s, 0s, 0s; }
+
+/* 空格：圆角虚线框，和积木上面那块虚线是一回事，都是还空着的位置 */
+.wopen__blank { position: relative; width: 2.5em; height: 1.3em; flex: none; }
+.wopen__blank svg { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); overflow: visible; fill: light-dark(rgb(255 255 255 / .7), rgb(255 255 255 / .04)); } /* ds-allow: 空格里的底 */
+.wopen__blank rect { rx: .2em; stroke: light-dark(#A9A7A0, #76767E); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 1.2 1.3; } /* ds-allow: 虚线 */
+.wopen__blank > span { position: absolute; inset: 0; overflow: hidden; }
+.wopen__word { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.wopen__word b { font-weight: inherit; }
+
+/* 底板：正面最亮，左侧受光，右侧背光 */
+.brick-scene > .wopen__board { top: calc(var(--brick) * -1.1547); left: calc(var(--brick) * -1.9246); width: calc(var(--brick) * 3.8491); }
+.wopen__board ellipse { stroke: light-dark(#D9D7D1, #3A3A41); } /* ds-allow: 底板 */
+#wopen-face stop:first-child { stop-color: light-dark(#F8F7F5, #222226); } #wopen-face stop:last-child { stop-color: light-dark(#FFF, #2C2C31); } /* ds-allow: 底板 */
+#wopen-left stop:first-child { stop-color: light-dark(#F1F0EC, #1B1B1F); } #wopen-left stop:last-child { stop-color: light-dark(#E6E4DE, #17171A); } /* ds-allow: 底板 */
+.wopen__board .is-face { fill: url(#wopen-face); }
+.wopen__board .is-left { fill: url(#wopen-left); }
+.wopen__board .is-right { fill: light-dark(#DAD7D0, #121215); } /* ds-allow: 底板 */
+.wopen__board .is-edge { stroke: light-dark(#FFF, #3E3E45); stroke-width: 2; } /* ds-allow: 底板 */
+.wopen__board .is-under { fill: light-dark(rgb(70 62 46 / .17), rgb(0 0 0 / .6)); } /* ds-allow: 底板的影子 */
+.wopen__board .is-glow { fill: light-dark(rgb(255 210 63 / .75), rgb(255 210 63 / .26)); } /* ds-allow: 积木透出来的光 */
+.wopen__board .is-shade { fill: light-dark(rgb(122 84 12 / .5), rgb(0 0 0 / .6)); } /* ds-allow: 积木的影子 */
+
+.wopen:not([data-show]) > * { visibility: hidden; }
+.wopen[data-show] .wopen__logos img:first-child { animation: wopen-rise .7s var(--ds-ease) backwards, wopen-aside .8s var(--ds-ease) .9s backwards; } /* ds-allow: 开场放慢 */
+.wopen[data-show] .brand-pair i { animation: wopen-draw .5s var(--ds-ease) 1.2s backwards; } /* ds-allow: 开场放慢 */
+.wopen[data-show] .wopen__logos img:last-child { animation: wopen-beside .8s var(--ds-ease) 1.15s backwards; } /* ds-allow: 开场放慢 */
+.wopen[data-show] .wopen__logos { animation: wopen-settle 1s var(--ds-ease) 2.1s backwards; } /* ds-allow: 开场放慢 */
+.wopen[data-show] .brick-scene { animation: wopen-scene 1.1s var(--ds-ease) 2.3s backwards; } /* ds-allow: 开场放慢 */
+.wopen[data-show] h1 { animation: wopen-up .8s var(--ds-ease) 2.5s backwards; } /* ds-allow: 开场放慢 */
+.wopen[data-show] .wopen__say [type=submit] { animation: wopen-up .6s var(--ds-ease) 4s backwards; } /* ds-allow: 开场放慢 */
+.wopen__word[data-move=first] b { animation: wopen-in .62s var(--ds-spring-soft) 3.35s backwards; } /* ds-allow: 开场放慢 */
+.wopen__word[data-move=in] b { animation: wopen-in .62s var(--ds-spring-soft) .18s backwards; } /* ds-allow: 一拍一换 */
+.wopen__word[data-move=out] b { animation: wopen-out .42s var(--ds-ease) forwards; } /* ds-allow: 一拍一换 */
+.wopen__word[data-move=out] b + b { animation-delay: .06s; }
+.wopen__word[data-move=in] b + b { animation-delay: .25s; }
+.wopen > * { transition: opacity var(--ds-motion-fold), translate var(--ds-motion-fold); }
+.wopen[data-gone] > * { opacity: 0; transition-delay: .06s; }
+
+@media (hover: hover) { .wopen .wopen__again:hover { background: var(--ds-hover); color: var(--ds-ink); } .wopen__say [type=submit]:hover { opacity: .86; } }
+/* 手机：上面大字，中间积木，按钮在最下面 */
+@media (max-width: 767px) {
+  .wopen { --type: min(54px, 13.8vw); --logo: 48px; --gap: 4px; --left: 28px; --top: calc(20px + env(safe-area-inset-top)); --brick: min(60vw, 31vh); --from: 1.55; }
+  .wopen__say { top: calc(var(--top) + 15vh); right: var(--left); bottom: calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: space-between; translate: none; }
+  .wopen .wopen__say [type=submit] { margin: 0; }
+  .wopen { --x: 52vw; --y: calc(100% - 128px - env(safe-area-inset-bottom) - var(--brick) * .29); }
+}
+@keyframes wopen-rise { from { opacity: 0; scale: .94; } }
+/* 搭子和中间那条线占的宽度，一半就是宏昊要先往右站的距离 */
+@keyframes wopen-aside { from { translate: calc((var(--logo) * 1.728 + var(--gap) * 2 + 1px) / 2) 0; } }
+@keyframes wopen-draw { from { scale: 1 0; } }
+@keyframes wopen-beside { from { opacity: 0; translate: -36px 0; } }
+/* 先在整页正中亮相，再缩到角上 */
+@keyframes wopen-settle { from { transform: translate(calc(50vw - var(--left) - 50%), calc(50vh - var(--top) - 50%)) scale(var(--from)); } }
+@keyframes wopen-scene { from { opacity: 0; transform: translateY(28px) scale(.96); } }
+@keyframes wopen-up { from { opacity: 0; translate: 0 14px; } }
+@keyframes wopen-in { from { opacity: 0; transform: translateY(86%); } }
+@keyframes wopen-out { to { opacity: 0; transform: translateY(-86%); } }
+@media (prefers-reduced-motion: reduce) { .wopen, .wopen * { animation: none !important; transition: none !important; } }

@@ -119,16 +119,19 @@ export async function fetchServiceHealth(signal?: AbortSignal): Promise<ServiceH
 }
 
 export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  return responseJson<T>(await fetch(path, init));
+  // 连不上时浏览器给的是英文，换成大家看得懂的
+  return responseJson<T>(await fetch(path, init).catch((error: unknown) => { throw error instanceof TypeError ? new TypeError("网断了") : error; }));
 }
 
 export async function responseJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { detail?: unknown } | null;
     const detail = payload?.detail;
-    const message = typeof detail === "string" ? detail : Array.isArray(detail)
-      ? detail.map(item => typeof item?.msg === "string" ? item.msg : "输入格式不正确").join("；")
-      : `请求未完成（${response.status}），请核对输入后重试`;
+    // 服务器有些报错是英文，界面上不照搬
+    const message = typeof detail === "string" && /[\u4e00-\u9fa5]/.test(detail) ? detail : Array.isArray(detail)
+      ? detail.map(item => /[\u4e00-\u9fa5]/.test(item?.msg ?? "") ? String(item.msg).replace(/^Value error, /, "") : "").find(Boolean) || "有一处内容太长或格式不对，改一下再试"
+      : typeof detail === "string" && detail.startsWith("Version changed") ? "别处刚改过，载入最新内容后再保存"
+      : response.status >= 500 ? "服务器没有回应，再试一次" : "没有成功，再试一次";
     throw Object.assign(new Error(message), { status: response.status });
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>;
@@ -176,11 +179,14 @@ export function resetMyPassword(input: { new_password: string; confirm_password:
   return fetchJson("/api/me/password/reset", workspaceJson('POST', input));
 }
 
-/** 主管理员给别人生成临时密码，只返回这一次。 */
+/** 管理员给别人生成临时密码，只返回这一次。 */
 export function issueTemporaryPassword(userId: string): Promise<{ temporary_password: string; expires_at: string }> {
   return fetchJson(`/api/users/${userId}/temporary-password`, workspaceJson('POST', {}));
 }
 
+export function updateMyCompanion(changes: { companion?: 'owl' | 'cat' | 'none'; nickname?: string; welcomed?: true }): Promise<import('./types').CurrentUser> {
+  return fetchJson("/api/me/companion", workspaceJson('PATCH', changes));
+}
 export function updateMyAvatar(avatar_id: number): Promise<import('./types').CurrentUser> {
   return fetchJson("/api/me/avatar", workspaceJson('PATCH', { avatar_id }));
 }
@@ -198,10 +204,6 @@ export function fetchModules(signal?: AbortSignal): Promise<ModuleStatus[]> {
 }
 
 /** 服务器开着、但当前账号没权限的模块编号（/api/modules 只列有权限的）。 */
-export function fetchLockedModules(signal?: AbortSignal): Promise<ModuleId[]> {
-  return fetchJson<ModuleId[]>("/api/modules/locked", { signal });
-}
-
 export function fetchAdminModuleSettings(): Promise<AdminModuleSettings> {
   return fetchJson<AdminModuleSettings>("/api/admin/module-settings");
 }
@@ -272,7 +274,7 @@ export function openWecomAccount(userid: string): Promise<ManagedUser> {
   return fetchJson(`/api/admin/directory/members/${encodeURIComponent(userid)}/account`, workspaceJson('POST', {}));
 }
 
-export function fetchAuditEvents(query: { category: string; actor?: string; since?: string; hide_logins: boolean; attention_only: boolean; page: number; limit: number }, signal?: AbortSignal): Promise<AuditPage> {
+export function fetchAuditEvents(query: { category: string; actor?: string; since?: string; until?: string; hide_logins: boolean; attention_only: boolean; page: number; limit: number }, signal?: AbortSignal): Promise<AuditPage> {
   const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
   return fetchJson<AuditPage>(`/api/admin/audit-events?${params}`, { signal });
 }
@@ -284,6 +286,10 @@ export function fetchMessages(conversationId: string, signal?: AbortSignal, acto
 export function createProject(title: string, submissionKey?: string, actor?:string, options:Pick<Project,'icon'|'color'>&{instructions?:string}={}): Promise<Project> {
   return fetchJson<Project>("/api/projects", workspaceJson('POST', { title, submission_key: submissionKey, ...options }, actor));
 }
+
+/** 团队项目下自己的聊天归处，没有就建好。 */
+export const openTeamProject=(team:string,actor:string):Promise<Project>=>fetchJson<Project>('/api/projects/team/'+encodeURIComponent(team),workspaceJson('POST',{},actor));
+export const saveTeamProjectLook=(team:string,look:Pick<Project,'icon'|'color'>):Promise<WorkManagementState>=>fetchJson<WorkManagementState>('/api/workbenches/workmanagement/projects/'+encodeURIComponent(team)+'/look',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(look)});
 
 export function renameProject(project: Project, title: string, appearance:Pick<Project,'icon'|'color'|'removed'>={}): Promise<Project> {
   return fetchJson(`/api/projects/${project.id}`, workspaceJson('PATCH', {title,revision:project.revision,...appearance}, project.owner_id));
@@ -300,6 +306,9 @@ export type TaskRun = {
 };
 export function acceptTask(task:TaskItem,runId:string,actor:string):Promise<TaskItem> {
   return fetchJson(`/api/tasks/${task.id}/acceptance`,workspaceJson('POST', {revision:task.revision,run_id:runId}, actor));
+}
+export function undoAcceptance(task:TaskItem,actor:string):Promise<TaskItem> {
+  return fetchJson(`/api/tasks/${task.id}/acceptance/undo`,workspaceJson('POST', {revision:task.revision}, actor));
 }
 export function fetchTaskRuns(taskId:string, signal?:AbortSignal,actor?:string):Promise<TaskRun[]> {
   return fetchJson(`/api/tasks/${taskId}/runs`, workspaceRead(signal, actor));
@@ -340,9 +349,8 @@ export function createConversationSubmission(
   fileIds?:string[],
   executionMode?:import("./types").ExecutionMode,
   skillIds?:string[],
-  sourceAnswer?:string,
 ): Promise<{ conversation: Conversation; message: ConversationMessage; task: TaskItem | null }> {
-  return fetchJson("/api/conversation-submissions", workspaceJson('POST', { title, project_id: projectId, mode, content, source_answer_id:sourceAnswer, submission_key: submissionKey, file_ids: fileIds, execution_mode:executionMode, skill_ids:skillIds }, actor));
+  return fetchJson("/api/conversation-submissions", workspaceJson('POST', { title, project_id: projectId, mode, content, submission_key: submissionKey, file_ids: fileIds, execution_mode:executionMode, skill_ids:skillIds }, actor));
 }
 
 export const fetchPersonalization = (signal?:AbortSignal,actor?:string) => fetchJson<import('./types').PersonalizationSettings>('/api/personalization',workspaceRead(signal, actor));
@@ -358,10 +366,10 @@ export const clearPersonalMemories = (actor?:string) => fetchJson<void>('/api/pe
 export type WorkFile = {id: string; name: string; image: boolean; size: number};
 /** 提交验收时写的完成情况，或退回原因。 */
 export type WorkReview = {note: string; files: WorkFile[]; by: string; mine?: boolean; at: string};
-export type WorkManagementApiSub = {id: string; title: string; done: boolean; due: string | null; files?: WorkFile[]};
-export type WorkManagementApiTask = {id: string; title: string; stage: string; start: string | null; due: string | null; priority: string; tags: string[]; note: string; follow_up: string; owner_user_id: string | null; owner_name: string; board_order: number; unscheduled_order: number | null; revision: number; project_id: string | null; completed_at: string | null; subs: WorkManagementApiSub[]; department_id: string | null; department: string; can_edit: boolean; can_delete: boolean; needs_reason: boolean; edited: {by: string; changes: string[]; reason: string; at: string} | null; can_assign: boolean; can_review: boolean; can_withdraw: boolean; can_log?: boolean; submission?: WorkReview | null; returned?: WorkReview | null; reviewers: string[]; unreachable: string[]; owner_left: boolean; needs_owner: boolean; can_remind?: boolean; reminded?: {by: string; mine: boolean; at: string} | null; owner_unbound?: boolean; assigned: {from: string; by: string; at: string} | null};
-export type WorkManagementApiProject = {id: string; name: string; owner_user_id: string | null; owner_name: string; owner_avatar_id: number | null; start: string; end: string; ended: boolean; revision: number; can_edit: boolean};
-export type WorkPerson = {id: string; name: string; department: string; reviewers?: string[]};
+export type WorkManagementApiSub = {id: string; title: string; done: boolean; due: string | null; files?: WorkFile[]; step?: boolean};
+export type WorkManagementApiTask = {id: string; title: string; stage: string; start: string | null; due: string | null; priority: string; tags: string[]; note: string; follow_up: string; owner_user_id: string | null; owner_name: string; board_order: number; unscheduled_order: number | null; revision: number; project_id: string | null; completed_at: string | null; repeat?: ''|'weekly'; subs: WorkManagementApiSub[]; files?: WorkFile[]; department_id: string | null; department: string; can_edit: boolean; can_delete: boolean; needs_reason: boolean; edited: {by: string; changes: string[]; reason: string; at: string} | null; can_assign: boolean; can_review: boolean; can_withdraw: boolean; can_log?: boolean; submission?: WorkReview | null; returned?: WorkReview | null; reviewers: string[]; unreachable: string[]; owner_left: boolean; needs_owner: boolean; can_remind?: boolean; reminded?: {by: string; mine: boolean; at: string} | null; owner_unbound?: boolean; assigned: {from: string; by: string; at: string} | null};
+export type WorkManagementApiProject = {id: string; name: string; owner_user_id: string | null; owner_name: string; owner_avatar_id: number | null; start: string; end: string; ended: boolean; revision: number; can_edit: boolean; icon?: import("./types").ProjectIcon | null; color?: import("./types").ProjectColor | null};
+export type WorkPerson = {id: string; name: string; department: string; avatar_id?: number | null; reviewers?: string[]};
 /** people：能选作负责人的人，一线只有自己。 */
 export type WorkManagementState = {tasks: WorkManagementApiTask[]; projects: WorkManagementApiProject[]; level: number; people: WorkPerson[]; notices: WorkNotices; notice?: {sent: string[]; failed: string[]} | null};
 /** 哪些改动会发企业微信；notice 是这次保存发给了谁、没送达谁。 */
@@ -376,9 +384,22 @@ export const fetchWorkManagementState = (signal?: AbortSignal) => fetchJson<Work
 /** 新建（没有 id）或修改项目，返回最新的任务和项目。 */
 export const workFileUrl = (id: string, download = false) => "/api/workbenches/workmanagement/files/" + id + (download ? "?download=true" : "");
 export const uploadWorkFile = (task: string, file: File) => fetchJson<WorkFile>("/api/workbenches/workmanagement/tasks/" + encodeURIComponent(task) + "/files?filename=" + encodeURIComponent(file.name), {method: "PUT", headers: {"Content-Type": "application/octet-stream"}, body: file});
+/** 团队项目页：共用的说明、谁能写、项目资料。leads：我是项目负责人；task：任务里的附件，在这里不能删。 */
+export type TeamProjectFile = {id: string; name: string; image: boolean; size: number; by: string; mine: boolean; at: string; task: {id: string; title: string} | null; can_delete: boolean};
+export type TeamProjectPage = {note: {text: string; revision: number; by: string; at: string | null}; can_write: boolean; leads: boolean; members: {id: string; name: string; avatar_id: number | null; writes: boolean}[]; faces: Record<string, number | null>; can_add: boolean; files: TeamProjectFile[]};
+const teamProjectUrl = (id: string, part: string) => "/api/workbenches/workmanagement/projects/" + encodeURIComponent(id) + "/" + part;
+const teamProjectJson = (id: string, part: string, body: unknown) => fetchJson<TeamProjectPage>(teamProjectUrl(id, part), {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+export const fetchTeamProjectPage = (id: string, signal?: AbortSignal) => fetchJson<TeamProjectPage>(teamProjectUrl(id, "page"), {signal});
+export const saveTeamProjectNote = (id: string, revision: number, note: string) => teamProjectJson(id, "note", {revision, note});
+export const saveTeamProjectWriters = (id: string, people: string[]) => teamProjectJson(id, "writers", {user_ids: people});
+export const teamProjectFileUrl = (id: string, file: string) => teamProjectUrl(id, "files/" + file);
+export const addTeamProjectFile = (id: string, file: File) => fetchJson<TeamProjectPage>(teamProjectUrl(id, "files?filename=" + encodeURIComponent(file.name)), {method: "PUT", headers: {"Content-Type": "application/octet-stream"}, body: file});
+export const shareToTeamProject = (id: string, file: string) => fetchJson<TeamProjectPage>(teamProjectUrl(id, "files/from/" + file), {method: "POST"});
+export const removeTeamProjectFile = (id: string, file: string) => fetchJson<TeamProjectPage>(teamProjectUrl(id, "files/" + file), {method: "DELETE"});
+export const restoreTeamProjectFile = (id: string, file: string) => fetchJson<TeamProjectPage>(teamProjectUrl(id, "files/" + file + "/restore"), {method: "POST"});
 /** 用企业微信提醒负责人；notice 说明送达了没有。 */
 export const remindWorkTask = (task: string, note: string, revision: number) => fetchJson<WorkManagementState>("/api/workbenches/workmanagement/tasks/" + encodeURIComponent(task) + "/remind", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({note, revision})});
-export const saveWorkManagementProject = ({id, name, ownerUserId, start, end, ended, revision}: {id?: string; name: string; ownerUserId?: string; start: string; end: string; ended: boolean; revision?: number}) => fetchJson<WorkManagementState>("/api/workbenches/workmanagement/projects" + (id ? "/" + encodeURIComponent(id) : ""), {method: id ? "PUT" : "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name, owner_id: ownerUserId ?? null, start, end, ended, revision})});
+export const saveWorkManagementProject = ({id, name, ownerUserId, start, end, ended, revision, icon, color}: {id?: string; name: string; ownerUserId?: string; start: string; end: string; ended: boolean; revision?: number; icon?: import("./types").ProjectIcon; color?: import("./types").ProjectColor}) => fetchJson<WorkManagementState>("/api/workbenches/workmanagement/projects" + (id ? "/" + encodeURIComponent(id) : ""), {method: id ? "PUT" : "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name, owner_id: ownerUserId ?? null, start, end, ended, revision, icon, color})});
 export const saveWorkManagementState = (tasks: unknown[], known: {id: string; revision: number}[]) => fetchJson<WorkManagementState>("/api/workbenches/workmanagement/state", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tasks, known})});
 /** 每周总结：week 是那一周的周一。写稿在后台跑，job 有值时表示正在写或没写成。 */
 export type WorkManagementBasis = {id: string; title: string; stage: string; due: string | null; completed_at: string | null; follow_up: string; gone: boolean};

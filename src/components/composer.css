@@ -1,0 +1,123 @@
+/* 全站唯一的输入框。三种样子：rest 一行、one 一行带发送、tall 文字在上按钮在下 */
+.conversation-composer { width: 100%; max-width: 720px; flex: none; margin: 0 auto; }
+.composer { --draft-top: 16px; --draft-text: var(--ds-text-16); --draft-line: 26px; --draft-side: 20px; --rest: 48px; position: relative; z-index: 1; width: 100%; height: calc(var(--draft) + var(--above) + 78px); border-radius: var(--ds-radius-float); background: var(--ds-card); box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06)), 0 6px 30px light-dark(rgb(0 0 0 / .07), rgb(0 0 0 / .4)); overflow: hidden; transition: height .3s var(--ds-ease), box-shadow var(--ds-motion-tone); } /* ds-allow: 输入框长高的时间照定稿 */
+.composer[data-live] { box-shadow: var(--ds-shadow-focus); }
+.composer[data-place=home] { --draft-top: 13px; --draft-line: 24px; height: calc(var(--draft) + var(--above) + 72px); }
+.composer[data-place=page] { --draft-text: var(--ds-text-15); }
+.composer:not([data-shape=tall]) { --draft-line: 24px; }
+.composer > kbd { position: absolute; top: 12px; right: 12px; height: 24px; padding: 0 8px; border-radius: var(--ds-radius-tag); background: var(--ds-pill); color: var(--ds-ink-3); font: var(--ds-text-12); font-weight: 500; line-height: 24px; pointer-events: none; }
+@media (max-width: 767px), (hover: none) { .composer > kbd { display: none; } }
+.composer:not([data-shape=tall]) { height: var(--rest); border-radius: calc(var(--rest) / 2); }
+
+.composer .draft-field { position: absolute; top: calc(var(--draft-top) + var(--above)); right: var(--draft-side); left: var(--draft-side); height: var(--draft); overflow: hidden; }
+.composer .draft-field :is(textarea, .draft-measure), .composer .draft-probe { box-sizing: border-box; display: block; width: 100%; min-width: 0; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ds-ink); font: var(--draft-text); line-height: var(--draft-line); text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; resize: none; }
+.composer .draft-field textarea { height: 100%; scrollbar-width: none; }
+.composer .draft-measure { position: absolute; inset: 0 0 auto; }
+.composer .draft-measure { visibility: hidden; pointer-events: none; }
+.composer .draft-measure::after, .composer .draft-probe::after { content: "b"; }
+.composer .draft-probe { position: absolute; right: 134px; left: 50px; width: auto; max-height: 2px; overflow: hidden; line-height: 1px; visibility: hidden; pointer-events: none; } /* ds-allow: 只用来量字宽，看不见 */
+.composer .draft-expand { position: absolute; top: calc(var(--above) + 8px); right: 8px; }
+.composer:has(.draft-expand) .draft-field { right: 48px; }
+.composer .draft-count { position: absolute; bottom: 20px; left: 58px; color: var(--ds-ink-3); font: var(--ds-text-12); font-variant-numeric: tabular-nums; }
+.composer:not([data-shape=tall]) .draft-field { top: 0; right: 50px; left: 50px; height: 100%; }
+.composer:not([data-shape=tall]) .draft-field textarea { padding: calc((var(--rest) - 24px) / 2) 0; line-height: 24px; white-space: nowrap; } /* ds-allow: 单行居中，和上面的内边距一起算 */
+.composer[data-shape=one] .draft-field { right: 90px; }
+
+.composer__hint { position: absolute; top: calc(var(--draft-top) + var(--above) + var(--draft-line) / 2); left: var(--draft-side); max-width: 70%; overflow: hidden; color: var(--ds-ink-3); font: var(--draft-text); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; translate: 0 -50%; animation: composer-hint var(--ds-motion-hint); transition: left .4s var(--ds-spring-soft), translate .4s var(--ds-spring-soft), opacity var(--ds-motion-peek); } /* ds-allow: 节奏照定稿 */
+.composer[data-filled] .composer__hint { opacity: 0; }
+.composer:not([data-shape=tall]) .composer__hint { top: 50%; left: 50px; }
+@keyframes composer-hint { from { opacity: 0; } }
+
+.composer :is(.composer__left, .composer__right) { position: absolute; bottom: 10px; display: flex; height: var(--ds-tool); align-items: center; gap: 4px; }
+.composer .composer__left { left: 10px; max-width: calc(100% - 258px); gap: 6px; }
+.composer:has(.composer__tag) .composer__left { overflow-x: auto; scrollbar-width: none; }
+.composer .composer__tag + .composer__tag { margin-left: 2px; }
+.composer .composer__right { right: 10px; }
+.composer:not([data-shape=tall]) :is(.composer__left, .composer__right) { bottom: calc((var(--rest) - var(--ds-tool)) / 2); }
+.composer:not([data-shape=tall]) .composer__left { left: 8px; }
+.composer:not([data-shape=tall]) .composer__right { right: 6px; }
+.composer[data-shape=rest]:not([data-running]) .composer__right, .composer[data-shape=rest] .composer__right > .conversation-model-controls { opacity: 0; visibility: hidden; pointer-events: none; }
+.composer__right { transition: opacity var(--ds-motion-tone); }
+
+.composer .composer__send { position: relative; display: grid; width: var(--ds-tool); height: var(--ds-tool); flex: none; place-items: center; padding: 0; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-ink); color: var(--ds-on-ink); cursor: pointer; transition: background var(--ds-motion-tone), color var(--ds-motion-tone), opacity var(--ds-motion-tone); }
+.composer .composer__send.composer__send:disabled { background: var(--ds-pill); color: var(--ds-ink-3); cursor: default; }
+.composer .composer__send::after, .composer .composer__left summary::after { content: ""; position: absolute; inset: -5px; }
+
+/* 「+」和模型 */
+.composer .workspace-file-menu > summary { position: relative; display: grid; width: var(--ds-tool); height: var(--ds-tool); min-width: 0; min-height: 0; place-items: center; margin: 0; padding: 0; border: 0; border-radius: var(--ds-radius-tile); background: none; box-shadow: none; color: var(--ds-ink); }
+.composer .workspace-file-menu > summary > svg { display: none; }
+.composer .workspace-file-menu > summary > span { display: grid; transition: rotate .4s var(--ds-spring-soft); } /* ds-allow: 节奏照定稿 */
+.composer .workspace-file-menu[open] > summary > span { rotate: 45deg; }
+:root .composer .workspace-file-menu[open] > summary:not(#_) { background: none; }
+.composer .conversation-reasoning-menu > summary { display: flex; height: var(--ds-tool); min-width: 0; min-height: 0; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--ds-radius-tile); background: none; box-shadow: none; color: var(--ds-ink); font: var(--ds-text-15); white-space: nowrap; }
+.composer .conversation-reasoning-menu > summary > span { display: flex; align-items: center; gap: 6px; }
+.composer .conversation-reasoning-menu > summary :is(strong, small) { color: inherit; font: inherit; }
+.composer .conversation-reasoning-menu > summary small { color: var(--ds-ink-3); }
+.composer .conversation-reasoning-menu > summary .model-brand-icon { width: 18px; height: 18px; flex: none; }
+.composer .conversation-reasoning-menu > summary > svg { width: 20px; height: 20px; margin: 0 -4.5px 0 -2.5px; color: var(--ds-ink-3); rotate: none; transform: rotate(90deg); transition: transform .3s var(--ds-ease); } /* ds-allow: 间距、节奏照定稿 */
+.composer .conversation-reasoning-menu[open] > summary > svg { transform: rotate(270deg); }
+.composer .conversation-reasoning-menu[open] > summary { background: var(--ds-hover); }
+@media (hover: hover) { .composer :is(.workspace-file-menu, .conversation-reasoning-menu) > summary:hover { background: var(--ds-hover); } }
+.composer[data-shape=one] .conversation-reasoning-menu > summary { width: var(--ds-tool); justify-content: center; padding: 0; }
+.composer[data-shape=one] .conversation-reasoning-menu > summary :is(strong, small), .composer[data-shape=one] .conversation-reasoning-menu > summary > svg { display: none; }
+
+/* 计划、目标模式的小牌 */
+.composer__tag { display: inline-flex; height: 34px; min-width: 0; align-items: center; gap: 4px; padding-left: 10px; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); white-space: nowrap; animation: composer-tag var(--ds-motion-tap); } /* ds-allow: 比旁边的按钮矮 2，照定稿 */
+.composer__tag > svg { width: 18px; height: 18px; flex: none; }
+.composer__tag:has(> .plugin-icon) { max-width: 160px; padding-left: 6px; }
+.composer__tag > .plugin-icon { border-radius: 50%; }
+.composer__tag:has(> .plugin-icon) > button { width: 24px; }
+.composer__tag:has(> svg:not(.plugin-icon)) { flex: none; }
+.composer__tag:has(> svg:not(.plugin-icon)):not(:last-child) > span { display: none; }
+.composer__tag > span:not(.plugin-icon) { overflow: hidden; text-overflow: ellipsis; }
+.composer__tag > button { display: grid; width: 32px; height: 34px; flex: none; place-items: center; padding: 0; border: 0; background: none; color: var(--ds-ink-3); cursor: pointer; } /* ds-allow: 尺寸照定稿 */
+@media (max-width: 767px) { .composer__tag:has(> .plugin-icon):not(:last-child) { flex: none; gap: 0; } .composer__tag:has(> .plugin-icon):not(:last-child) > span:not(.plugin-icon) { display: none; } .composer__tag:has(> .plugin-icon):last-child { min-width: 80px; } }
+@keyframes composer-tag { from { opacity: 0; transform: scale(.8); } }
+
+/* 引用 */
+.composer-quote { position: absolute; top: 10px; right: 12px; left: 12px; display: flex; height: 36px; align-items: center; gap: 8px; padding: 0 2px 0 12px; border-radius: var(--ds-radius-field); background: var(--ds-well); color: var(--ds-ink-2); font: var(--ds-text-14); } /* ds-allow: 引用条高 36，照定稿 */
+.composer-quote > svg { width: 16px; height: 16px; flex: none; }
+.composer-quote > p { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root .composer-quote > .icon-button:not(#_) { width: 34px; height: 34px; min-height: 0; flex: none; color: var(--ds-ink-3); } /* ds-allow: 尺寸照定稿 */
+:root .composer-quote > .icon-button > svg:not(#_) { width: 14px; height: 14px; } /* ds-allow */
+
+@media (max-width: 767px) {
+  .composer { --rest: 45px; --draft-text: var(--ds-text-17); --type-input-touch: calc(17px + var(--type-delta)); background: var(--ds-composer-glass); backdrop-filter: blur(20px) saturate(1.6); transition: height .26s var(--ds-ease), border-radius .3s, box-shadow var(--ds-motion-tone); } /* ds-allow: 同上 */
+  .dark .composer { background: rgb(30 30 34 / .78); } /* ds-allow: 手机深色输入框要比页面亮一点，照定稿 */
+  .composer[data-place] { --draft-top: 16px; --draft-line: 26px; --draft-text: var(--ds-text-17); }
+  .composer[data-place=home][data-shape=tall] { height: calc(var(--draft) + var(--above) + 78px); }
+  .composer:not([data-shape=tall]) .composer__hint { left: 50%; translate: -50% -50%; }
+  .composer:not([data-shape=tall]) .composer__left { left: 2px; bottom: .5px; height: var(--ds-touch); }
+  .composer:not([data-shape=tall]) .workspace-file-menu > summary { width: var(--ds-touch); height: var(--ds-touch); }
+  .composer:not([data-shape=tall]) .draft-field { right: 46px; left: 46px; }
+  .composer:not([data-shape=tall]) .composer__right { right: 5px; }
+  .composer .conversation-reasoning-menu > summary > svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .composer, .composer * { animation: none !important; transition: none !important; } }
+
+/* 选好的文件：一排放在文字上面，多了左右滑 */
+.composer-files { position: absolute; top: 12px; right: 12px; left: 12px; display: flex; height: 36px; gap: 8px; overflow-x: auto; scrollbar-width: none; } /* ds-allow: 照定稿 */
+.composer-quote ~ .composer-files { top: 52px; }
+.composer-files > span { display: flex; flex: none; max-width: 240px; height: 36px; align-items: center; gap: 8px; padding-left: 10px; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); animation: composer-tag var(--ds-motion-tap); } /* ds-allow: 照定稿 */
+.composer-files > [data-state=uploading], .composer-files > [data-state=waiting] { color: var(--ds-ink-2); }
+.composer-files > [data-state=failed] { max-width: none; color: #D9363E; } /* ds-allow: 颜色照定稿 */ 
+
+.composer-files button { position: relative; height: 100%; flex: none; padding: 0; border: 0; background: none; color: var(--ds-ink-3); font: inherit; cursor: pointer; }
+.composer-files .composer-files__name { min-width: 0; flex: 0 1 auto; overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.composer-files > [data-state=failed] .composer-files__name { max-width: 110px; }
+.composer-files .composer-files__again { padding: 0 2px 0 4px; color: inherit; font: var(--ds-text-13); }
+.composer-files .composer-files__drop { display: grid; width: 32px; place-items: center; }
+.composer-files > span > [role=status] { width: 16px; height: 16px; flex: none; margin: 0 2px; animation: sidebar-spin 1s linear infinite; }
+.composer__busy { animation: sidebar-spin 1s linear infinite; }
+@media (max-width: 767px) {
+  .composer:has(.composer__tag) .composer__left { max-width: calc(100% - 128px); }
+  .composer:has(.composer__tag) .conversation-reasoning-menu > summary strong { display: none; }
+  .composer-files > [data-state=failed] { max-width: 200px; }
+  .composer-files > [data-state=failed] .composer-files__name { max-width: 84px; }
+}
+/* 没有「+」的人，字从最左边开始 */
+.composer:not([data-shape=tall], :has(.composer__left :is(button, summary))) :is(.draft-probe, .draft-field) { left: 20px; }
+@media (min-width: 768px) { .composer:not([data-shape=tall], :has(.composer__left :is(button, summary))) .composer__hint { left: 20px; } }
+
+.workspace-file-trigger { display: flex; flex: none; }
+.workspace-file-trigger[aria-disabled="true"] { opacity: .5; }

@@ -28,7 +28,7 @@ def test_department_hierarchy_membership_and_permissions(tmp_path):
         assert changed.json()['scope_levels'] == buyer['scope_levels']
         for bad in [dict(membership, primary_department_id=None), dict(membership, additional_department_ids=[child['id']]), dict(membership, additional_department_ids=[root['id'], root['id']]), dict(membership, primary_department_id='missing')]:
             assert client.put(url, json=bad).status_code == 422
-            assert store.get_user(buyer['id']) == changed.json()
+            assert store.get_user(buyer['id']) == changed.json() | {'companion': None, 'nickname': '', 'welcomed': False}
         assert client.delete('/api/departments/'+purchase['id']).status_code == 422
         assert client.delete('/api/departments/'+child['id']).status_code == 422
         renamed = client.patch('/api/departments/'+child['id'], json={'name': '原料采购组', 'parent_id': root['id']})

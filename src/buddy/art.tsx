@@ -1,0 +1,26 @@
+/** 克老师（owl）和克同学（cat）的画，脚都踩在画的最下沿。表情和动作在 pal.css 里。 */
+export type Companion='owl'|'cat';
+
+const FACE='M550 405C556 405 562 398 570 388C612 340 668 315 730 315C830 315 899 390 899 495C899 640 760 760 550 760C345 760 202 640 202 495C202 390 270 315 370 315C436 315 492 342 530 388C538 398 544 405 550 405z';
+const BROW='M223 440C222 428 226 420 232 412C262 380 300 363 348 363C424 363 480 405 480 466C450 430 410 408 360 408C320 408 290 424 270 446C260 459 250 462 240 461C230 459 224 452 223 440z';
+const BEAK='M546 579C570 579 588 586 588 602C588 632 566 672 546 672C526 672 504 632 504 602C504 586 522 579 546 579z';
+const OHEAD='M158 530C158 312 338 128 570 128C800 128 976 310 976 560C976 740 800 846 570 846C330 846 158 740 158 530z';
+const OBODY='M206 690C176 760 172 830 192 872C204 900 226 912 262 912L980 912C1060 912 1096 890 1092 842C1086 780 1062 722 1016 678C994 656 982 636 972 606L900 520L300 560z';
+const OWING='M520 912C560 872 600 850 660 822C710 798 742 774 772 744C796 720 814 700 836 690C850 684 866 684 884 690C934 704 982 728 1022 758C1062 788 1088 814 1092 842C1096 890 1060 912 980 912z';
+const eyeO=(x:number,s:string)=><g className="p-eye" key={s}><g className="p-blink" style={{transformOrigin:`${x}px 537px`}}><circle className="o-ink" cx={x} cy="537" r="60"/></g></g>;
+const arcs=(x:number,y:number,w:number)=><g key={'a'+x}><path className="p-shut" d={`M${x-w} ${y}q${w} ${w*.72} ${w*2} 0`}/><path className="p-glad" d={`M${x-w} ${y+w*.38}q${w} ${-w} ${w*2} 0`}/></g>;
+const OwlFace=()=><g className="p-head"><path className="o-edge" d={OHEAD}/><g className="p-face"><path className="o-cream" d={FACE}/>{eyeO(387,'l')}{eyeO(713,'r')}{arcs(387,538,56)}{arcs(713,538,56)}<path className="o-ink p-bl" d={BROW}/><g transform="translate(1100 0) scale(-1 1)"><path className="o-ink p-br" d={BROW}/></g><path className="o-open" d="M512 640C520 694 532 712 546 712C560 712 572 694 580 640z"/><path className="o-beak" d={BEAK}/></g></g>;
+const foot=(x:number,s:string)=><g className={'p-foot '+s} key={s}><path className="o-toe" d={`M${x-66} 920C${x-86} 888 ${x-58} 866 ${x-36} 880C${x-26} 858 ${x+26} 858 ${x+36} 880C${x+58} 866 ${x+86} 888 ${x+66} 920z`}/></g>;
+export const Owl=()=><svg className="pal-svg" viewBox="120 90 1000 830"><g className="p-all"><g className="p-breathe"><path className="o-edge" d={OBODY}/><g className="p-wing"><path className="o-wing" d={OWING}/></g>{foot(372,'is-l')}{foot(600,'is-r')}<OwlFace/></g></g></svg>;
+
+const CSHAPE=<><g className="p-el"><path d="M34 350C10 236 18 112 74 96C126 82 204 146 252 210L150 360z"/></g><g className="p-er"><path d="M586 350C610 236 602 112 546 96C494 82 416 146 368 210L470 360z"/></g><path d="M310 176C404 176 480 192 538 238C598 286 624 356 624 438C624 588 486 680 310 680C134 680 -4 588 -4 438C-4 356 22 286 82 238C140 192 216 176 310 176z"/></>;
+const eyeC=(x:number)=><g key={x} className="p-blink" style={{transformOrigin:`${x}px 352px`}}><g className="p-open"><ellipse className="c-cream" cx={x} cy="352" rx="62" ry="66"/><g className="p-eye"><ellipse className="c-ink" cx={x+(x<310?7:-7)} cy="355" rx="35" ry="44"/></g></g></g>;
+const M:[string,string][]=[['smile','M242 502C254 580 360 580 380 488'],['flat','M258 536Q311 548 366 530'],['sad','M264 562C284 514 340 512 360 556'],['side','M266 530C292 560 344 554 376 500'],['wave','M252 532q19 -24 38 2t38 4t38 2']];
+const CatFace=()=><g className="p-head"><g className="c-rim">{CSHAPE}</g><g className="c-fur">{CSHAPE}</g><g className="p-face"><path className="c-cream" d="M40 464C36 428 64 410 100 416C146 424 168 458 216 454C258 450 274 424 310 424C346 424 362 450 404 454C452 458 474 424 520 416C556 410 584 428 580 464C568 558 456 646 310 646C164 646 52 558 40 464z"/>{eyeC(190)}{eyeC(430)}<g className="is-cat">{arcs(190,356,50)}{arcs(430,356,50)}</g>
+ {M.map(([n,d])=><path key={n} className="c-mouth" data-m={n} d={d}/>)}<ellipse className="c-mouth is-fill" data-m="oh" cx="311" cy="544" rx="25" ry="31"/><g className="c-mouth is-fill" data-m="grin"><path d="M232 494Q312 520 392 490C394 590 348 624 312 624C274 624 232 590 232 494z"/><path className="c-tongue" d="M262 594C280 562 344 562 362 594C346 618 328 624 312 624C296 624 276 616 262 594z"/></g></g></g>;
+const TAIL='M540 716C640 728 706 690 700 620C697 588 706 566 728 556';
+const CBODY='M52 700C48 604 130 536 310 536C490 536 572 604 568 700Q568 746 524 746L96 746Q52 746 52 700z';
+const pawC=(x:number,s:string)=><g className={'p-foot '+s} key={s}><path className="c-fur" d={`M${x-54} 752V676C${x-54} 628 ${x+54} 628 ${x+54} 676V752z`}/><path className="c-cream" d={`M${x-54} 752C${x-56} 706 ${x-30} 698 ${x} 698C${x+30} 698 ${x+56} 706 ${x+54} 752z`}/><path className="c-claw" d={`M${x-17} 728v22M${x+17} 728v22`}/></g>;
+export const Cat=()=><svg className="pal-svg" viewBox="-60 60 840 694"><g className="p-all"><g className="p-breathe"><g className="p-tail"><path className="c-tail is-rim" d={TAIL}/><path className="c-tail" d={TAIL}/></g><path className="c-rim" d={CBODY}/><path className="c-fur" d={CBODY}/>{pawC(206,'is-l')}{pawC(414,'is-r')}<CatFace/></g></g></svg>;
+export const OwlHead=()=><svg className="pal-svg" viewBox="110 90 920 800"><g className="p-all"><OwlFace/></g></svg>;
+export const CatHead=()=><svg className="pal-svg" viewBox="-50 60 720 650"><g className="p-all"><CatFace/></g></svg>;

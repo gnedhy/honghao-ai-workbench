@@ -1,29 +1,18 @@
+import {lessMotion} from '../motion';
 import {useEffect,useRef,useState} from 'react';
-import {ArrowUpRight,Award,Database,FileText,Globe} from 'lucide-react';
+import {Award,Database,FileText,Globe,MessageCircle} from '../icons';
 import {fetchJson} from '../api';
-import type {WebReference,WorkbenchId} from '../types';
+import type {PastChat,WebReference,WorkbenchId} from '../types';
 export type {WebReference};
-import {sourceCards,type Evidence,type SourceCard} from './sourceCards';
+import {sourceCards,type Evidence} from './sourceCards';
 export type {Evidence};
-import './AnswerEvidence.css';
 
 export type Evaluation={expected:string;included_at:string};
-// 日期段单独包起来，窄屏换行时不从日期中间断开
-const DATES=/(\d{4}-\d\d-\d\d(?: 至 \d{4}-\d\d-\d\d)?)/;
 const ICONS={system:Database,results:Award,web:Globe,file:FileText};
-/** 所有来源共用的卡片：上面是系统名和查询时间，下面每种内容一行。新增来源类型时只在 sourceCards 里填内容，不另写排版。 */
-function Card({card,onOpen}:{card:SourceCard;onOpen?:()=>void}){
- const Icon=ICONS[card.kind];
- return <section className="answer-source" aria-label={card.title}><header><Icon size={16} aria-hidden="true"/><strong>{card.title}</strong>{card.when&&<span>{card.when}</span>}
-  {onOpen&&<button type="button" className="source-link" onClick={onOpen}>打开<ArrowUpRight size={14} aria-hidden="true"/></button>}</header>
-  <ul>{card.lines.map((line,index)=>{const body=<><span className="answer-source__name">{line.name}{line.count&&<small>{line.count} 次</small>}</span>{line.scope&&<span className="answer-source__scope">{line.scope.split(DATES).map((text,part)=>part%2?<time key={part}>{text}</time>:text)}</span>}
-   {line.href?<ArrowUpRight size={14} aria-hidden="true"/>:line.state&&<span className="answer-source__state" data-warn={line.warn||undefined}>{line.state}</span>}</>;
-   return <li key={index}>{line.href?<a href={line.href} target="_blank" rel="noopener noreferrer">{body}</a>:<div>{body}</div>}</li>})}</ul></section>;
-}
-export default function AnswerEvidence({messageId,data,onAccessLost,onOpenSource,initialOpen=false}:{initialOpen?:boolean;messageId?:string;data?:Evidence;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void}){
+export default function AnswerEvidence({chats=[],openable,onOpenChat,messageId,data,onAccessLost,onOpenSource,initialOpen=false}:{/** 这次翻看过的以前对话 */chats?:PastChat[];openable?:(id:string)=>boolean;onOpenChat?:(id:string)=>void;initialOpen?:boolean;messageId?:string;data?:Evidence;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void}){
  const [open,setOpen]=useState(initialOpen),[loaded,setLoaded]=useState<Evidence|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  // 按钮进入视口时先读取一次依据，以便直接显示来源数量；展开后再随窗口聚焦刷新。
- const root=useRef<HTMLDetailsElement>(null),[seen,setSeen]=useState(false);
+ const root=useRef<HTMLButtonElement>(null),[seen,setSeen]=useState(false);
  // 父组件每次渲染都会传入新的 onAccessLost；放进 ref，避免它变化时重复读取依据。
  const accessLost=useRef(onAccessLost);accessLost.current=onAccessLost;
  useEffect(()=>{const node=root.current;if(seen||data||!messageId||!node)return;
@@ -37,18 +26,23 @@ export default function AnswerEvidence({messageId,data,onAccessLost,onOpenSource
    if(!open)return;setError(e.message);if([401,403,404].includes(e.status))accessLost.current?.()});
   void read();if(open)window.addEventListener('focus',read);return()=>{controller.abort();window.removeEventListener('focus',read)};
  },[messageId,open,seen,data,retry]);
- const value=data??loaded,cards=value?sourceCards(value):[],count=cards.reduce((total,card)=>total+card.lines.length,0);
+ const value=data??loaded,cards=value?sourceCards(value):[],count=cards.reduce((total,card)=>total+card.lines.length,chats.length);
  // 对话里后台读完依据后，若没有任何来源、参考链接，也没有「未完成」「权限受限」要提醒，就不显示按钮：点开只会是一句空话。
  // 反馈详情等直接传入 data 的地方照常显示，供核对。
  if(!data&&loaded&&!count&&!loaded.denied_queries&&!loaded.failed_queries)return null;
- return <details ref={root} className="answer-evidence" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary aria-label={count?`查看来源，共 ${count} 项`:'查看来源'}>来源{count>0&&<span className="answer-evidence__count" aria-hidden="true">{count}</span>}</summary>{open&&<div className="answer-evidence-content">
- {!value&&!error&&<p role="status">正在读取依据…</p>}{error&&<p role="alert">{error}<button type="button" className="source-link" onClick={()=>setRetry(n=>n+1)}>重试</button></p>}
- {cards.map(card=><Card key={card.key} card={card} onOpen={onOpenSource&&card.kind==='results'?()=>onOpenSource(card.key as WorkbenchId):undefined}/>)}
- {cards.some(card=>card.when)&&<p>数据按查询时间为准，现在的记录可能已经更新。</p>}
- {Boolean(value?.sources.length)&&!cards.length&&<p>本轮只看了可查内容的目录，没有查到具体数据。</p>}
- {Boolean(value?.denied_queries)&&<p>本轮有 {value!.denied_queries} 次业务查询因权限受限。</p>}
- {Boolean(value?.failed_queries)&&<p>本轮有 {value!.failed_queries} 次业务查询未完成，可展开处理记录查看。</p>}
- {value?.no_business_calls&&<p>本轮未调用业务查询工具。</p>}
- {!value?.references?.length&&value?.state==='none'&&!value.no_business_calls&&!value.failed_queries&&!value.denied_queries&&<p>缺少可核对的业务查询记录。</p>}
- </div>}</details>;
+ return <><button ref={root} type="button" className="answer-evidence" aria-expanded={open} aria-label={count?`查看来源，共 ${count} 项`:'查看来源'} onClick={()=>{setOpen(value=>!value);
+   // 展开以后刚好露出来就行，不把这条回答推走
+   if(!open)setTimeout(()=>{const list=root.current?.parentElement?.querySelector('.answer-sources'),page=root.current?.closest<HTMLElement>('.work-thread__messages');if(!list||!page)return;const over=list.getBoundingClientRect().bottom+20-page.getBoundingClientRect().bottom;if(over>0)page.scrollBy({top:over,behavior:lessMotion()?'instant':'smooth'});},lessMotion()?0:260);
+  }}>来源{count>0&&` ${count}`}</button>{open&&<div className="answer-sources">
+  {count>0&&<ul>{cards.flatMap(card=>{const Icon=ICONS[card.kind];return card.lines.map((line,index)=>{
+    const body=<><Icon size={20} aria-hidden="true"/><span><b title={line.name}>{line.name}</b><small>{[card.kind!=='web'&&card.title,line.scope,line.count&&`${line.count} 次`,line.state,card.when].filter(Boolean).join(' · ')}</small></span></>;
+    return <li key={card.key+index}>{line.href?<a href={line.href} target="_blank" rel="noopener noreferrer">{body}</a>:onOpenSource&&card.kind==='results'?<button type="button" onClick={()=>onOpenSource(card.key as WorkbenchId)}>{body}</button>:<div>{body}</div>}</li>;});})}{chats.map(chat=>{const body=<><MessageCircle size={20} aria-hidden="true"/><span><b title={chat.title}>{chat.title}</b><small>聊天 · {chat.date.replace(new Date().getFullYear()+'-','')}</small></span></>;return <li key={chat.id}>{openable?.(chat.id)?<button type="button" onClick={()=>onOpenChat?.(chat.id)}>{body}</button>:<div>{body}</div>}</li>;})}</ul>}
+  {!value&&!error&&Boolean(messageId)&&<p role="status">正在读取来源…</p>}{error&&<p role="alert">{error}<button type="button" onClick={()=>setRetry(n=>n+1)}>重试</button></p>}
+  {count>0&&<p>内容按查询时间为准，现在可能已经更新</p>}
+  {Boolean(value?.sources.length)&&!cards.length&&<p>这次只看了能查哪些内容，没有查到具体数据。</p>}
+  {Boolean(value?.denied_queries)&&<p>有 {value!.denied_queries} 次查询因为没有权限没查成。</p>}
+  {Boolean(value?.failed_queries)&&<p>有 {value!.failed_queries} 次查询没有完成，可以展开上面的过程看。</p>}
+  {value?.no_business_calls&&<p>这次没有查业务系统。</p>}
+  {!value?.references?.length&&value?.state==='none'&&!value.no_business_calls&&!value.failed_queries&&!value.denied_queries&&<p>没有可以核对的查询记录。</p>}
+ </div>}</>;
 }

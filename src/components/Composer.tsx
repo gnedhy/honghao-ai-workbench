@@ -1,151 +1,87 @@
-import {ArrowUp,FolderClosed,LoaderCircle,Square,X} from 'lucide-react';
-import {WorkbenchOptionMenu} from './WorkbenchMenus';
-import {ProjectMark} from './ProjectMark';
-import type {Project} from '../types';
-import {useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
+import './composer.css';
+import {ArrowUp,LoaderCircle,Quote,Square,X} from '../icons';
+import {useComposerShape} from '../chat/cardMotion';
+import {useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {LibraryIcon} from './FileIcons';
-import {Drawer} from './Drawer';
 import {useSheetMode} from './sheet';
 import {useMeasuredContent} from './Interaction';
-import {SkillTextField,type DraftSelection,type InlineFileAction,type InlineFileState,type InlineSkillRef} from './SkillTextField';
 
-type SkillDraft={
-  refs:InlineSkillRef[];selection:RefObject<DraftSelection>;focusRequest:number;locked:boolean;
-  onEdit:(value:string,refs:InlineSkillRef[])=>void;onRemove:(id:string)=>void;onExpand?:(id:string)=>void;fileState?:(id:string)=>InlineFileState|null;onFileAction?:(id:string,action:InlineFileAction)=>void;
-};
-
-function GrowingDraft({skillDraft,value,onChange,onSubmit,label,placeholder,readOnly,maxLength,chat}: {
-  skillDraft?:SkillDraft;value:string;onChange:(value:string)=>void;onSubmit:()=>void;label:string;placeholder:string;readOnly?:boolean;maxLength:number;chat?:boolean;
+function GrowingDraft({value,onChange,onSubmit,label,readOnly,maxLength,oneRow,wide,onWide,onSize}: {
+  value:string;onChange:(value:string)=>void;onSubmit:()=>void;label:string;readOnly?:boolean;maxLength:number;/** 现在排成一行 */oneRow:boolean;/** 点了展开：框变高，回车只换行 */wide:boolean;onWide:(wide:boolean)=>void;/** 内容多高、一行放不放得下 */onSize:(height:number,wraps:boolean)=>void;
 }) {
-  const inline=useRef<HTMLElement|null>(null);
-  const editor=useRef<HTMLElement|null>(null);
-  const localSelection=useRef<DraftSelection>({start:0,end:0});
-  const selection=skillDraft?.selection??localSelection;
-  const rich=Boolean(skillDraft?.refs.length);
-  const [editing,setEditing]=useState(false);
-  const {contentRef,height}=useMeasuredContent();
-  const length=value.length;
-  const probe=useMeasuredContent(Boolean(chat));
-
-  // 没有胶囊时输入框是普通 textarea：收到聚焦请求（如点了预设题）也要把光标放回指定位置
-  const focusRequest=skillDraft?.focusRequest,handledFocus=useRef(focusRequest);
-  useLayoutEffect(()=>{
-    if(focusRequest===handledFocus.current)return;
-    handledFocus.current=focusRequest;
-    const field=editing?editor.current:inline.current;
-    if(!(field instanceof HTMLTextAreaElement))return;
-    const {start,end}=selection.current;
-    field.focus({preventScroll:true});field.setSelectionRange(start,end);
-  },[focusRequest,editing,selection]);
-  const previous=useRef({rich,editing});
-  useLayoutEffect(()=>{
-    const field=editing?editor.current:inline.current;
-    if(field instanceof HTMLTextAreaElement&&(previous.current.rich||previous.current.editing!==editing)){
-      const {start,end}=selection.current;
-      field.setSelectionRange(start,end);
-      field.focus({preventScroll:true});
-    }
-    previous.current={rich,editing};
-  },[rich,editing,selection]);
-  function field(expanded:boolean) {
-    const ref=expanded?editor:inline;
-    // 记住光标位置：附件和技能胶囊插在这里
-    const remember=(target:HTMLTextAreaElement)=>{if(expanded===editing)selection.current={start:target.selectionStart,end:target.selectionEnd};};
-    if(skillDraft&&rich)return <SkillTextField {...skillDraft} value={value} editorRef={ref} selection={selection}
-      restoreSelection={editing===expanded?skillDraft.focusRequest:undefined} readOnly={Boolean(readOnly)} label={label}
-      placeholder={placeholder} maxLength={maxLength} onSubmit={expanded?undefined:onSubmit}/>;
-    return <textarea ref={element=>{ref.current=element;}} rows={chat?1:2} aria-label={label} placeholder={placeholder}
-      readOnly={readOnly} maxLength={maxLength} value={value} onChange={event=>{remember(event.currentTarget);onChange(event.currentTarget.value);}}
-      onSelect={({currentTarget})=>remember(currentTarget)} onKeyUp={({currentTarget})=>remember(currentTarget)} onClick={({currentTarget})=>remember(currentTarget)}
-      style={!expanded&&chat&&probe.height<2?{overflowY:'hidden'}:undefined}
-      onKeyDown={event=>{if(!expanded&&event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();onSubmit();}}}/>;
-  }
-  // 探针按纯文字估算是否该换成多行布局；胶囊比同样的字宽（图标、内边距、上传状态），按字宽补上，
-  // 这样预设、附件和文字叠在一起时，和打字变长一样自然换行、输入框跟着变高
-  const probeText=skillDraft?.refs.length?[...skillDraft.refs].sort((a,b)=>b.start-a.start).reduce((text,ref)=>
-    text.slice(0,ref.start)+'中'.repeat(ref.file?6:ref.prompt!==undefined?3:1)+text.slice(ref.start),value):value;
-  return <>{chat&&<div ref={probe.contentRef} className="draft-probe" aria-hidden="true">{probeText}</div>}
-  <div className="draft-field" style={{height:Math.min(height,350)}}>
-    <div ref={contentRef} className="draft-measure" aria-hidden={rich?undefined:true}>{rich?field(false):value}</div>
-    {!rich&&field(false)}
+  const {contentRef,height}=useMeasuredContent(),probe=useMeasuredContent();
+  const report=useRef(onSize);report.current=onSize;
+  useLayoutEffect(()=>report.current(height,probe.height>1),[height,probe.height]);
+  return <><div ref={probe.contentRef} className="draft-probe" aria-hidden="true">{value}</div>
+  <div className="draft-field">
+    <div ref={contentRef} className="draft-measure" aria-hidden="true">{value}</div>
+    <textarea rows={1} aria-label={label} readOnly={readOnly} maxLength={maxLength} value={value} onChange={event=>onChange(event.currentTarget.value)}
+      style={oneRow?{overflowY:'hidden'}:undefined}
+      onKeyDown={event=>{if(!wide&&event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();onSubmit();}}}/>
   </div>
-  {(chat?probe.height>1:height>72)&&<button type="button" className="icon-button draft-expand" aria-label="展开编辑" data-tooltip="展开编辑" onClick={()=>setEditing(true)}><LibraryIcon name="expand" size={16}/></button>}
-  {editing&&<Drawer title="编辑草稿" className="draft-editor" mobileSheet={false} closeIcon="shrink" closeLabel="收起编辑" restoreFocus={()=>inline.current} onClose={()=>setEditing(false)}>
-    {field(true)}
-    <small data-near={length>=maxLength*.9||undefined}>{length.toLocaleString()} / {maxLength.toLocaleString()}</small>
-  </Drawer>}</>;
+  {(wide||height>120)&&<button type="button" className="icon-button draft-expand" aria-label={wide?'收起':'展开'} data-tooltip={wide?'收起':'展开'} aria-expanded={wide} onClick={()=>onWide(!wide)}><LibraryIcon name={wide?'shrink':'expand'} size={18}/></button>}
+  {value.length>=maxLength*.9&&<small className="draft-count">{value.length.toLocaleString()} / {maxLength.toLocaleString()}</small>}</>;
 }
 
+/** 输入框里「+」右边的小牌：选好的技能，开着的计划、目标模式，点叉去掉。 */
 export function RemovableTag({label,action,icon,disabled,onRemove,busy,description}: {
   label:string;action:string;icon:ReactNode;disabled:boolean;onRemove:()=>void;busy?:boolean;description?:string;
 }) {
-  const phone=useSheetMode();
-  const glyph=<><span className="composer__project-icon-default">{icon}</span><span className="composer__project-icon-remove"><X size={14} strokeWidth={1.75}/></span></>;
-  const text=<span>{label}</span>;
-  const props={type:'button' as const,disabled,'aria-label':action,onClick:onRemove};
-  // 手机没有悬停，看不出「点图标就关闭」：图标只作标识，关闭用行尾明确的 ×。
-  if(phone)return <span className="composer__project composer-plan-preview composer-plan-preview--phone" title={description}>
-    <span className="composer__project-icon" aria-hidden="true">{icon}</span>{text}
-    <button {...props} className="composer__project-icon composer-plan-close" aria-busy={busy}><X size={14} strokeWidth={1.75}/></button>
-  </span>;
-  if(description)return <span className="composer__project composer-plan-preview" title={description}>
-    <button {...props} className="composer__project-icon composer-plan-close">{glyph}</button>{text}
-  </span>;
-  return <button {...props} className="composer__project composer__project--selected" aria-busy={busy} title={action}>
-    <span className="composer__project-icon" aria-hidden="true">{glyph}</span>{text}
-  </button>;
+  return <span className="composer__tag" title={description}>{icon}<span>{label}</span>
+    <button type="button" aria-label={action} aria-busy={busy} disabled={disabled} onClick={onRemove}><X size={14}/></button></span>;
 }
 
-export function Composer({placeholder,compact,empty,mode,value,onChange,onSubmit,onStop,steering,stopDisabled,projects,projectId,onProjectChange,busy,disabled,readOnly,projectSaving,modeControl,workActions,sourceContext,maxLength=10000,modelControl,fileControl,skillDraft}: {
-  placeholder?:string;compact?:boolean;empty?:boolean;mode:'聊天'|'工作';value:string;onChange:(value:string)=>void;onSubmit:()=>void;
-  steering?:boolean;onStop?:()=>void;stopDisabled?:boolean;projects:Project[];projectId?:string|null;onProjectChange?:(id:string|null)=>void;busy?:boolean;disabled?:boolean;readOnly?:boolean;projectSaving:boolean;
-  modeControl?:ReactNode; workActions?:ReactNode;
-  sourceContext?:ReactNode;
-  maxLength?:number;skillDraft?:SkillDraft;
+/**
+ * 全站只有这一个输入框。主页两行、聊天一行起、页面底部收成一行；手机上没点进去时都是一行。
+ * 点进去或有内容才展开，模型和发送这时出现。
+ */
+export function Composer({place,placeholder,value,onChange,onSubmit,onStop,steering,stopDisabled,busy,disabled,readOnly,saving=false,tags,quote,onUnquote,files,maxLength=10000,modelControl,fileControl}: {
+  place:'home'|'chat'|'page';placeholder:string;value:string;onChange:(value:string)=>void;onSubmit:()=>void;
+  steering?:boolean;onStop?:()=>void;stopDisabled?:boolean;busy?:boolean;disabled?:boolean;readOnly?:boolean;saving?:boolean;
+  /** 选好的技能和模式，在「+」右边 */
+  tags?:ReactNode;
+  /** 引用的一段话，在文字上面；下面再是选好的文件 */
+  quote?:string;onUnquote?:()=>void;files?:ReactNode;
+  maxLength?:number;
   modelControl?:ReactNode;fileControl?:ReactNode;
 }) {
-  const work=mode==='工作';
   const phone=useSheetMode();
-
-  const project=projects.find(project=>project.id===projectId);
-  const availableProjects=projects.filter(project=>!project.removed);
-  const projectControl=project?<RemovableTag label={project.title} action={`移除项目：${project.title}`} icon={<ProjectMark icon={project.icon} color={project.color}/>}
-    disabled={projectSaving} busy={projectSaving} onRemove={()=>onProjectChange?.(null)}/>:<WorkbenchOptionMenu className="composer__project-picker" label="选择项目" value="" side="right" anchorSelector=".composer__project-picker"
-    display={<><FolderClosed size={14}/><span>选择项目</span></>}
-    options={availableProjects.length?availableProjects.map(project=>({value:project.id,label:project.title,disabled:projectSaving})):[{value:'unavailable',label:'暂无可选项目',disabled:true}]}
-    onSelect={id=>{if(!projectSaving)onProjectChange?.(id);}}/>;
-  const text=value.trim();
-  const canSubmit=text.length>0&&text.length<=maxLength&&!busy&&(steering||(!onStop&&!disabled&&!projectSaving));
-  const sendLabel=steering?'发送本轮补充':work?'交给智能体执行':'发送消息';
-  const input=<GrowingDraft label={work?'输入工作要求':'输入聊天消息'} placeholder={steering?'补充本轮要求…':work?empty?'描述任务目标和交付要求…':'补充信息，或输入下一步要求…':placeholder??'有什么想问的…'} chat={compact}
-      value={value} readOnly={readOnly} maxLength={maxLength} onChange={onChange} skillDraft={skillDraft} onSubmit={()=>{if(canSubmit)onSubmit();}}/>;
-  const sendIcon=<ArrowUp size={16} strokeWidth={1.75}/>;
-  const submit=<div className="draft-actions">{steering&&text&&<button className="icon-button" type="button" disabled={!canSubmit} aria-label={sendLabel} data-tooltip={sendLabel} onClick={onSubmit}>{sendIcon}</button>}
-    <button className="round-action composer__submit" type="button" aria-busy={busy}
-    aria-label={onStop?'停止执行':sendLabel} title={onStop?'停止回复':undefined}
-    disabled={onStop?readOnly||stopDisabled:!canSubmit} onClick={onStop??onSubmit}>
-    {busy&&(!onStop||stopDisabled)?<LoaderCircle size={16} strokeWidth={1.75} className="composer__busy"/>:onStop?<Square size={16} strokeWidth={1.75} fill="currentColor"/>:sendIcon}
-  </button></div>;
-  // 手机上不放输入框下方那一栏：文件、插件已在「+」里；项目放在模型左边。项目下的新对话也在这里显示所属项目。
-  // 手机没有悬停，已选项目不能「点一下就移除」：点开面板换项目，面板里给「不关联项目」
-  const phonePicker=<WorkbenchOptionMenu className="composer__project-picker" label="选择项目" value={project?.id??''} side="right" anchorSelector=".composer__project-picker"
-    display={project?<><ProjectMark icon={project.icon} color={project.color}/><span>{project.title}</span></>:<><FolderClosed size={14}/><span>选择项目</span></>}
-    options={[...(project?[{value:'',label:'不关联项目',disabled:projectSaving}]:[]),...(availableProjects.length?availableProjects.map(item=>({value:item.id,label:item.title,disabled:projectSaving})):[{value:'unavailable',label:'暂无可选项目',disabled:true}])]}
-    onSelect={id=>{if(!projectSaving&&id!==(project?.id??''))onProjectChange?.(id||null);}}/>;
-  const phoneProject=empty&&(work?phonePicker:project&&<span className="composer__project composer__project--static" title={project.title}>
-    <span className="composer__project-icon" aria-hidden="true"><ProjectMark icon={project.icon} color={project.color}/></span><span>{project.title}</span></span>);
-  // 计划/目标模式单独放在输入框上方一行：和项目、模型挤在同一行时，窄屏上三个胶囊都会被压到只剩图标。
-  const phoneMode=work&&modeControl&&<div className="composer__phone-mode">{modeControl}</div>;
-  const phoneContext=phoneProject&&<div className="composer__phone-context">{phoneProject}</div>;
+  const [live,setLive]=useState(false),[wide,setWide]=useState(false),[size,setSize]=useState({height:0,wraps:false});
+  const text=value.trim(),filled=value.length>0,extra=Boolean(quote||files||tags);
+  const canSubmit=text.length>0&&text.length<=maxLength&&!busy&&(steering||(!onStop&&!disabled&&!saving));
+  const sendLabel=steering?'补充一句':'发送';
+  // 电脑上页面底部的框，点进去还是一行；写满一行才变高
+  const single=place==='page'&&!phone&&!size.wraps&&!extra;
+  const tall=!single&&(live||filled||extra||!phone&&place!=='page');
+  const shape=tall?'tall':single&&(live||filled)?'one':'rest';
+  const sendIcon=<ArrowUp size={20}/>;
+  // 发出去或清空后回到原来的大小
+  if(wide&&!filled)setWide(false);
+  const height=Math.max(place==='home'&&!phone?48:26,Math.min(size.height,208));
+  const shell=useRef<HTMLDivElement>(null);useComposerShape(shell);
   return <div className="conversation-composer">
-    <div className={`composer${compact?' composer--compact':''}`}>
-      {sourceContext}
-      {phone&&phoneMode}
-      {!compact&&<div className="draft-body">{input}</div>}
-      <div className={compact?'chat-entry':'composer__toolbar'}>
-        {fileControl}{compact&&input}{phone?phoneContext:!empty&&work&&modeControl}{modelControl}{submit}
+    <div ref={shell} className="composer" data-place={place} data-shape={shape} data-live={live||undefined} data-filled={filled||undefined} data-wide={wide||undefined} data-running={onStop?'':undefined}
+      style={{'--draft':wide?'min(520px, 100dvh - 260px - var(--keyboard-inset, 0px))':`${height}px`,'--above':`${(quote?44:0)+(files?44:0)}px`} as CSSProperties}
+      onFocus={event=>{if((event.target as Element).matches('textarea'))setLive(true);}}
+      onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setLive(false);}}
+      onMouseDown={event=>{
+        // 点「+」、模型、发送时光标留在字里，框和键盘不会忽上忽下
+        if(document.activeElement?.matches('.composer textarea')&&!(event.target as Element).closest('textarea,input,dialog'))event.preventDefault();
+      }}
+      onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.querySelector<HTMLElement>('.draft-field textarea')?.focus();}}>
+      {quote&&<div className="composer-quote"><Quote size={16} aria-hidden="true"/><p title={quote}>{quote}</p><button type="button" className="icon-button" aria-label="取消引用" data-tooltip="取消引用" onClick={onUnquote}><X size={14}/></button></div>}
+      {files}
+      <GrowingDraft label="输入消息" oneRow={!tall} wide={wide} onWide={setWide} onSize={(next,wraps)=>setSize(old=>old.height===next&&old.wraps===wraps?old:{height:next,wraps})}
+        value={value} readOnly={readOnly} maxLength={maxLength} onChange={onChange} onSubmit={()=>{if(canSubmit)onSubmit();}}/>
+      <span key={placeholder} className="composer__hint" aria-hidden="true">{placeholder}</span>
+      {place==='page'&&shape==='rest'&&<kbd aria-hidden="true">Tab</kbd>}
+      <div className="composer__left">{fileControl}{tags}</div>
+      <div className="composer__right">{modelControl}
+        {steering&&text&&<button className="composer__send" type="button" disabled={!canSubmit} aria-label={sendLabel} data-tooltip={sendLabel} onClick={onSubmit}>{sendIcon}</button>}
+        <button className="composer__send composer__submit" type="button" aria-busy={busy} aria-label={onStop?'停止执行':sendLabel} title={onStop?'停止回复':undefined}
+          disabled={onStop?readOnly||stopDisabled:!canSubmit} onClick={onStop??onSubmit}>
+          {busy&&(!onStop||stopDisabled)?<LoaderCircle size={18} className="composer__busy"/>:onStop?<Square size={14} fill="currentColor"/>:sendIcon}</button>
       </div>
     </div>
-    {!phone&&empty&&work&&<div className="conversation-composer__context">{projectControl}{workActions}{modeControl}</div>}
   </div>;
 }

@@ -51,7 +51,7 @@ try {
     assert.equal(await page.evaluate(() => isSecureContext), host === "127.0.0.1");
     assert.equal(await page.evaluate(() => typeof crypto.randomUUID), host === "127.0.0.1" ? "function" : "undefined");
     await page.locator("textarea").fill("重试同一条消息");
-    const send = page.getByRole("button", { name: "发送消息", exact: true });
+    const send = page.getByRole("button", { name: "发送", exact: true });
     await send.click();
     await send.click();
     assert.equal(await page.locator("textarea").inputValue(), "");

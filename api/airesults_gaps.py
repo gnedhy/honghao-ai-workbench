@@ -105,7 +105,7 @@ def find_gaps(client, actor: str, rule: str, submission: dict[str, Any], ai: dic
     content = f"【提报人】{submission['owner_name']}\n{airesults_review.statement(submission)}\n\n{_scored(ai, items)}"
     answer = client.ask(actor, rule + GAPS_FORMAT.format(limit=LIMIT), [{"type": "input_text", "text": content}], "gaps", gaps_schema(keys))
     if not isinstance(answer.get("gaps"), list):
-        raise airesults_review.ReviewFailed("模型没有写完结果，请重试")
+        raise airesults_review.ReviewFailed("模型没有写完结果，再试一次")
     found = []
     for gap in answer["gaps"]:
         what = airesults_review._line(gap.get("what"), 80) if isinstance(gap, dict) else ""
@@ -183,7 +183,7 @@ def ask_again(client, actor: str, submission: dict[str, Any], gaps: list[dict[st
             return text
         content += f"\n\n【刚才写的「{text}」不合要求，重写】{wrong}"
     if not text or text in past:
-        raise airesults_review.ReviewFailed("AI 这次没有写出新的问法，请重试或自己写")
+        raise airesults_review.ReviewFailed("AI 这次没有写出新的问法，再试一次，或自己写")
     return text
 
 

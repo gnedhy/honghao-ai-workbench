@@ -1,0 +1,20 @@
+.file-cards { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 420px; gap: 8px; margin-top: 14px; }
+.file-card { display: flex; min-height: 60px; align-items: center; gap: 4px; padding-right: 10px; border-radius: var(--ds-radius-tile); background: var(--ds-card); box-shadow: var(--ds-shadow-card); color: var(--ds-ink); }
+.file-card button { border: 0; background: none; color: inherit; cursor: pointer; }
+.file-card > button:first-child { display: flex; min-width: 0; flex: 1; align-items: center; gap: 12px; padding: 10px 0 10px 14px; text-align: left; }
+.file-card > button:first-child > svg { flex: none; }
+.file-card span { min-width: 0; }
+.file-card b { display: block; overflow: hidden; font: var(--ds-text-15); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.file-card small { display: block; color: var(--ds-ink-3); font: var(--ds-text-13); font-variant-numeric: tabular-nums; }
+.file-card__change { display: flex; height: 28px; flex: none; align-items: center; gap: 6px; padding: 0 10px; border-radius: var(--ds-radius-pill); font: var(--ds-text-13); font-variant-numeric: tabular-nums; }
+.file-card > .file-card__change { background: var(--ds-fill); color: var(--ds-ink-3); }
+.file-card > .file-card__change:hover { background: var(--ds-pill); }
+.file-card__change i { font-style: normal; }
+.file-card__change [data-op=added] { color: var(--ds-done); }
+.file-card__change [data-op=removed] { color: var(--ds-bad-text); }
+.file-card__tool { display: grid; width: var(--ds-touch); height: var(--ds-touch); flex: none; place-items: center; padding: 0; border-radius: var(--ds-radius-field); }
+.file-card > .file-card__tool { color: var(--ds-ink-3); }
+.file-card > .file-card__tool:hover:enabled { background: var(--ds-hover); color: var(--ds-ink); }
+.file-cards__failed { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: var(--ds-ink-3); font: var(--ds-text-14); }
+.file-cards__failed button { height: var(--ds-button); padding: 0 14px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: inherit; cursor: pointer; }
+.user-attachments .file-cards { width: 100%; margin: 0; }

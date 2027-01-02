@@ -1,5 +1,5 @@
 import {fetchJson,workspaceHeaders} from '../api.ts';
-import type {FileVersion} from './WorkspaceFiles';
+import type {FileVersion} from './fileVersions';
 
 export type SearchRecord={id:string;sourceId:string;kind:'workbench'|'file';scope:'工作台'|'文件';title:string;meta:string;file?:FileVersion};
 // 工作台目前只有 AI成果共享，它没有可搜索的台账；远程搜索只查资料库文件。
@@ -11,6 +11,6 @@ export async function searchRecords(query:string,files:boolean,owner:string,sign
     return {rows:rows.sort((a,b)=>a.id.localeCompare(b.id)),error:''};
   }catch(error){
     if(signal.aborted||[403,404].includes((error as {status?:number}).status??0))return {rows:[],error:''};
-    return {rows:[],error:'资料库读取失败，请重新搜索。'};
+    return {rows:[],error:'资料库没有读出来，再搜一次'};
   }
 }

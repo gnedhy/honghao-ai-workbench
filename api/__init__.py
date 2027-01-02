@@ -1,1 +1,1 @@
-"""AI小组 local API."""
+"""搭子 local API."""

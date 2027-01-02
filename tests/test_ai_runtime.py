@@ -1448,3 +1448,33 @@ def test_refused_start_keeps_the_question_and_reply(controlled, monkeypatch, act
     after = _messages(client, conversation)
     assert len(after) == 2 and after[1]['id'] != before[1]['id']
     assert after[0]['content'] == body.get('content', '第一问')
+
+
+def test_title_starts_from_the_question_not_the_quote():
+    asked = runtime._asked
+    assert asked('> 第二大脑《先查排产》\n> 先看排在哪天\n\n说给新同事听') == '说给新同事听'
+    assert asked('整理成表\n\n接着「报价」做。上次的结果：\n一二三') == '整理成表'
+    assert asked('> 只有引用') == '> 只有引用'
+
+
+def test_extra_call_to_a_closed_tool_does_not_spoil_the_answer():
+    seen = lambda: {'said': set(), 'dropped': set(), 'renamed': set()}
+    call = lambda key, name: {'type': 'function_call', 'id': key, 'name': name, 'call_id': 'c-' + key, 'arguments': '{}'}
+    # 话已经说完，又多调用了一个没开放的工具：那一次整个丢掉
+    state = seen()
+    assert runtime._set_aside({'type': 'response.output_item.added', 'item': {'type': 'message', 'id': 'm'}}, ('remember',), state)
+    assert not runtime._set_aside({'type': 'response.output_item.added', 'item': call('x', 'exec_command')}, ('remember',), state)
+    assert not runtime._set_aside({'type': 'response.function_call_arguments.delta', 'item_id': 'x', 'delta': '{'}, ('remember',), state)
+    end = {'type': 'response.completed', 'response': {'output': [{'type': 'message', 'id': 'm'}, call('x', 'exec_command')]}}
+    assert runtime._set_aside(end, ('remember',), state) and [item['id'] for item in end['response']['output']] == ['m']
+    # 只有这一次调用：换成不存在的名字，原来的名字不会传给 Harness
+    state, event = seen(), {'type': 'response.output_item.added', 'item': call('y', 'exec_command')}
+    assert runtime._set_aside(event, ('remember',), state) and event['item']['name'] == runtime.NO_TOOL
+    end = {'type': 'response.completed', 'response': {'output': [call('y', 'exec_command'), call('z', 'remember')]}}
+    assert runtime._set_aside(end, ('remember',), state) and [item['name'] for item in end['response']['output']] == [runtime.NO_TOOL, 'remember']
+    # 只说了开场白就去调用：不能丢，丢了这一轮就没有正文
+    state = seen()
+    for kind in ('added', 'done'):
+        assert runtime._set_aside({'type': 'response.output_item.' + kind, 'item': {'type': 'message', 'id': 'm', **({'phase': 'commentary'} if kind == 'done' else {})}}, ('remember',), state)
+    event = {'type': 'response.output_item.added', 'item': call('w', 'exec_command')}
+    assert runtime._set_aside(event, ('remember',), state) and event['item']['name'] == runtime.NO_TOOL

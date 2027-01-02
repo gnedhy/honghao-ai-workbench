@@ -1,0 +1,16 @@
+.account-panel { position: absolute; z-index: 2; bottom: calc(100% - 2.5px); left: 0; width: 288px; padding: 16px 8px 8px; border-radius: var(--ds-radius-float); background: var(--ds-card); box-shadow: var(--ds-shadow-pop); transform-origin: 16% 100%; transition: opacity var(--ds-motion-tap), transform var(--ds-motion-tap); } /* ds-allow: 照定稿内边距 */
+@starting-style { .account-panel { opacity: 0; transform: translateY(12px) scale(.94); } }
+.account-panel__head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 14px; }
+.account-panel__head b { font: var(--ds-text-15); font-weight: 500; }
+.account-panel__head span { color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-read-13); }
+.account-panel dl { display: flex; justify-content: space-between; margin: 14px 14px 0; }
+.account-panel dd { margin: 0; font: var(--ds-text-20); font-weight: 500; line-height: var(--ds-line-20); font-variant-numeric: tabular-nums; }
+.account-panel dt { color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-line-13); }
+.account-panel__bars { display: flex; height: 40px; align-items: flex-end; gap: 4px; margin: 14px 14px 10px; padding-bottom: 10px; border-bottom: 1px solid var(--ds-line); box-sizing: content-box; } /* ds-allow: 照定稿内边距 */
+.account-panel__bars i { height: 7%; flex: 1; border-radius: 3px; background: color-mix(in srgb, var(--ds-ink) 18%, var(--ds-card)); } /* ds-allow: 细柱子 */
+.account-panel__bars i[data-none] { background: var(--ds-line); }
+.account-panel__bars i:last-child { background: var(--ds-accent); }
+.account-panel > button { display: flex; width: 100%; height: 46px; align-items: center; gap: 12px; padding: 0 14px; border-radius: var(--ds-radius-tile); background: none; font: var(--ds-text-15); text-align: left; } /* ds-allow: 和其他菜单行一样高 */
+.account-panel > button:hover { background: var(--ds-hover); }
+.account-panel > button small { margin-left: auto; color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-read-13); }
+@media (max-width: 767px) { .account-panel { width: 100%; } }

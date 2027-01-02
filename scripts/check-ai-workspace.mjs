@@ -3,6 +3,7 @@ import {mkdirSync} from 'node:fs';
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
 import {chromium} from 'playwright';
+import {signIn} from './signed-in.mjs';
 // CI 里偶尔一直等不到动画结束或下一帧，会拖到整个用例超时；这类等待都要有上限，触发时留一行记录
 const settleAnimations=async page=>{if(!await page.evaluate(()=>Promise.race([Promise.all(document.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity&&a.effect.target?.checkVisibility()).map(a=>a.finished.catch(()=>{}))).then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),5000))])))console.error('frame wait capped');};
 
@@ -21,14 +22,13 @@ try {
   const origin=server.resolvedUrls.local[0];
   async function run(name, username, width, check) {
     const context=await browser.newContext({viewport:{width,height:1000}});
-    const page=await context.newPage();
+    const page=await context.newPage();page.setDefaultTimeout(Number(process.env.UI_WAIT)||30000);
     const errors=[];page.on('pageerror',error=>errors.push(error.name));
-    const login=await context.request.post(origin+'api/login',{data:{username,password:process.env.H03_TEST_PASSWORD}});
-    assert.equal(login.status(),200);
+    await signIn(context.request,origin,username,process.env.H03_TEST_PASSWORD);
     const get=async path=>{const r=await context.request.get(origin+path);assert.equal(r.status(),200);return r.json();};
     try {
       await page.goto(origin);
-      await page.locator('.sidebar__brand').waitFor();
+      await page.locator('#root .app-main, #root main').first().waitFor();
       await check({page,context,get,origin});
       assert.deepEqual(errors,[]);
       // 只等看得见的动画：收起的 <details> 里的动画（如模型菜单的强度文字）播完也不触发 finished，会一直等下去。
@@ -38,33 +38,31 @@ try {
     } catch(error) {await page.screenshot({path:`${output}/${width}-${name}-failed.png`,fullPage:true});throw error;}
     finally {await context.close();}
   }
+  /** 代替模型把一句话认成「交给 AI 的事」，其余都走真实接口 */
+  const sortAsWork=(page,title)=>page.route('**/api/conversation-work/sort',route=>route.fulfill({json:{kind:'work',title,questions:[],items:[]}}));
+  const openAiWork=async page=>{await page.locator('.sidebar [data-nav="todo"]').click();await page.getByRole('region',{name:'AI工作'}).waitFor();};
   await run('h03-actual-app-task-continuity','h03-alice',1440,async({page,get,origin})=>{
-    await page.getByRole('button',{name:'新聊天',exact:true}).click();
-    await page.getByRole('tab',{name:'工作',exact:true}).click();
-    await page.getByLabel('输入工作要求',{exact:true}).fill('H03 synthetic first goal');
-    await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
-    await page.locator('.conversation-entry[id^="message-"]').filter({hasText:'H03 synthetic first goal'}).waitFor();
-    const first=await get('api/tasks');assert.equal(first.length,1);
-    await page.getByLabel('输入工作要求',{exact:true}).fill('H03 synthetic supplement');
-    await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
-    await page.locator('.conversation-entry[id^="message-"]').filter({hasText:'H03 synthetic supplement'}).waitFor();
-    const tasks=await get('api/tasks');assert.equal(tasks.length,1);assert.equal(tasks[0].id,first[0].id);
-    await page.waitForFunction(()=>document.querySelector('.composer__submit')?.getAttribute('aria-busy')==='false');
-    await page.getByRole('button',{name:'任务面板',exact:true}).click();
-    await page.getByRole('button',{name:'列表',exact:true}).click();
-    await page.locator('tr').filter({hasText:'H03 synthetic first goal'}).waitFor();
-    assert.equal(await page.locator('tbody tr').filter({hasText:'H03 synthetic first goal'}).count(),1);
+    await sortAsWork(page,'H03 synthetic first goal');
+    const draft=page.getByLabel('输入消息',{exact:true});
+    await draft.fill('整理 H03 synthetic first goal');await page.locator('.composer__submit:enabled').waitFor();await draft.press('Enter');
+    const handOff=page.getByRole('dialog',{name:'交给 AI 的事'});await handOff.waitFor();
+    assert.equal((await get('api/tasks')).length,0,'卡片上点了开始才创建');
+    await handOff.getByRole('button',{name:'开始',exact:true}).click();await handOff.waitFor({state:'detached'});
+    await page.locator('.chat-work').filter({hasText:'H03 synthetic first goal'}).waitFor();
+    const tasks=await get('api/tasks');assert.equal(tasks.length,1);
+    const conv=(await get('api/conversations')).find(row=>row.id!==tasks[0].conversation_id);
+    assert.equal(await page.locator('.conversation-row').count(),1,'AI 在后台做事的那段会话不列在侧栏');
     const create=await page.request.post(origin+'api/projects',{data:{title:'H03 synthetic project'}});
     assert.equal(create.status(),201);
     const project=await create.json();
-    const conv=(await get('api/conversations'))[0];
+
+    // 刷新后从侧栏打开：消息没读到之前不能发，草稿在归到项目、遇到冲突时都留着
     let releaseHistory,historyReceived,releaseAssociation,associationReceived;
-    const heldHistory=new Promise(resolve=>{releaseHistory=resolve;});
-    const historyCaptured=new Promise(resolve=>{historyReceived=resolve;});
-    const heldAssociation=new Promise(resolve=>{releaseAssociation=resolve;});
-    const associationCaptured=new Promise(resolve=>{associationReceived=resolve;});
+    const heldHistory=new Promise(resolve=>{releaseHistory=resolve;}),historyCaptured=new Promise(resolve=>{historyReceived=resolve;});
+    const heldAssociation=new Promise(resolve=>{releaseAssociation=resolve;}),associationCaptured=new Promise(resolve=>{associationReceived=resolve;});
     const conversationPath='/api/conversations/'+conv.id;
     let holdHistory=true,holdAssociation=true;
+    await page.reload();
     await page.route(url=>url.pathname===conversationPath||url.pathname===conversationPath+'/messages',async route=>{
       const path=new URL(route.request().url()).pathname;
       if(holdHistory&&path===conversationPath+'/messages'&&route.request().method()==='GET'){
@@ -75,91 +73,76 @@ try {
       }
       return route.continue();
     });
-    await page.reload();
-    await page.locator('.conversation-row').filter({hasText:'H03 synthetic first goal'}).click();
+    await page.locator('.conversation-row').filter({hasText:conv.title}).click();
     await historyCaptured;
-    assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
-    assert.equal(await page.getByRole('button',{name:'交给智能体执行',exact:true}).isDisabled(),true);
+    assert.equal(await page.locator('.composer__submit').last().isDisabled(),true);
     releaseHistory();
-    await page.getByLabel('输入工作要求',{exact:true}).waitFor();
-    assert.equal(await page.getByRole('tablist',{name:'会话模式',exact:true}).count(),0);
-    await page.getByLabel('输入工作要求',{exact:true}).fill('H03 loaded work draft');
-    assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H03 loaded work draft');
-    await page.getByLabel('输入工作要求',{exact:true}).fill('');
+    await page.locator('.chat-work').filter({hasText:'H03 synthetic first goal'}).waitFor();
+    const reply=page.getByLabel('输入消息',{exact:true});await reply.fill('H03 before reassociation');
     const external=await page.request.patch(origin+`api/conversations/${conv.id}`,{data:{project_id:null,revision:conv.revision}});
     assert.equal(external.status(),200);
-    await page.getByLabel('输入工作要求',{exact:true}).fill('H03 before reassociation');
-    assert.equal(await page.locator('.conversation-composer').getByLabel('选择项目',{exact:true}).count(),0);
-    const selectProject=async(row,choice)=>{
-      await row.getByLabel(conv.title+'会话操作',{exact:true}).click();
-      await row.getByRole('button',{name:'项目',exact:true}).click();
-      await row.getByRole('button',{name:choice,exact:true}).click();
+    const row=()=>page.locator('.sidebar-conversation').filter({hasText:conv.title});
+    const selectProject=async choice=>{
+      await row().hover();await row().getByLabel(conv.title+'会话操作',{exact:true}).click();
+      await page.getByRole('button',{name:'归到项目',exact:true}).click();
+      await page.getByRole('button',{name:choice,exact:true}).last().click();
     };
-    const recent=page.locator('.sidebar-conversation').filter({has:page.locator('.conversation-row').filter({hasText:conv.title})});
-    await selectProject(recent,project.title);await associationCaptured;
-    assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H03 before reassociation');
-    await page.getByLabel('输入工作要求',{exact:true}).fill('H03 after conflict');releaseAssociation();
-    await page.getByRole('alert').filter({hasText:'已重新读取当前项目归属'}).waitFor();
-    assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H03 after conflict');
-    await selectProject(recent,project.title);
-    const inProject=page.locator('.project-entry .sidebar-conversation').filter({has:page.locator('.project-thread').filter({hasText:conv.title})});
-    await inProject.waitFor();
-    assert.equal((await get('api/conversations')).find(row=>row.id===conv.id).project_id,project.id);
-    await selectProject(inProject,'移出当前项目');await inProject.waitFor({state:'detached'});
-    assert.equal((await get('api/conversations')).find(row=>row.id===conv.id).project_id,null);
-    assert.equal(await page.getByLabel('输入工作要求',{exact:true}).inputValue(),'H03 after conflict');
-    await page.getByRole('button',{name:'交给智能体执行',exact:true}).click();
-    await page.locator('.conversation-entry[id^="message-"]').filter({hasText:'H03 after conflict'}).waitFor();
-    const afterConflict=await get('api/tasks');assert.equal(afterConflict.length,1);assert.equal(afterConflict[0].id,first[0].id);
-    assert.ok((await get(`api/conversations/${conv.id}/messages`)).every(message=>message.task_id===first[0].id));
+    await selectProject(project.title);await associationCaptured;
+    assert.equal(await reply.inputValue(),'H03 before reassociation');
+    await reply.fill('H03 after conflict');releaseAssociation();
+    await page.getByText('没有改成，再试一次').first().waitFor();
+    assert.equal(await reply.inputValue(),'H03 after conflict');
+    await selectProject(project.title);
+    await page.getByText(`已归到「${project.title}」`).first().waitFor();
+    assert.equal((await get('api/conversations')).find(item=>item.id===conv.id).project_id,project.id);
+    await page.locator('.project-entry').filter({hasText:conv.title}).waitFor();
+    await selectProject('不归项目');
+    await page.getByText('已移出项目').first().waitFor();
+    assert.equal((await get('api/conversations')).find(item=>item.id===conv.id).project_id,null);
+    assert.equal(await reply.inputValue(),'H03 after conflict');
+    await reply.fill('');
 
-    await page.waitForFunction(()=>document.querySelector('.composer__submit')?.getAttribute('aria-busy')==='false');
-    await page.getByRole('button',{name:'任务面板',exact:true}).click();
-    await page.getByRole('button',{name:'列表',exact:true}).click();
-    await page.locator('tr').filter({hasText:'H03 synthetic first goal'}).waitFor();
-    assert.equal(await page.locator('tbody tr').filter({hasText:'H03 synthetic first goal'}).count(),1);
-    await page.reload();
-    await page.getByRole('button',{name:'任务面板',exact:true}).click();
-    await page.getByRole('button',{name:'列表',exact:true}).click();
-    await page.locator('tr').filter({hasText:'H03 synthetic first goal'}).waitFor();
-    assert.equal(tasks[0].latest_run,null);
+    const onBoard=async()=>{
+      await openAiWork(page);
+      const card=page.locator('.wm-card.is-ai').filter({hasText:'H03 synthetic first goal'});await card.waitFor();assert.equal(await card.count(),1);return card;
+    };
+    await (await onBoard()).click();
+    await page.getByRole('dialog',{name:'H03 synthetic first goal'}).getByText('整理 H03 synthetic first goal').waitFor();
+    await page.reload();await page.locator('.sidebar__brand').waitFor();await onBoard();
+    const after=await get('api/tasks');assert.equal(after.length,1);assert.equal(after[0].id,tasks[0].id);assert.equal(after[0].latest_run,null);
   });
   await run('h03-private-app-reader','h03-bob',390,async({page,get})=>{
     assert.deepEqual(await get('api/tasks'),[]);
     assert.deepEqual(await get('api/conversations'),[]);
-    await page.getByRole('button',{name:'打开导航',exact:true}).click();
-    await page.getByRole('button',{name:'新聊天',exact:true}).click();
-    await page.getByRole('tab',{name:'工作',exact:true}).click();
     assert.equal(await page.locator('.conversation-entry').count(),0);
-    await page.getByLabel('输入工作要求',{exact:true}).fill('H03 private mobile draft');
+    const draft=page.getByLabel('输入消息',{exact:true});await draft.fill('H03 private mobile draft');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
   });
   await run('h03-account-ai-grant-with-exit-protection','test-admin',1440,async({page,get})=>{
     await page.locator('.profile-trigger').click();
-    await page.getByRole('menuitem',{name:'系统设置'}).click();
-    await page.getByRole('button',{name:'用户管理',exact:true}).click();
-    await page.getByRole('button').filter({hasText:'h03-new'}).click();
-    const permission=page.getByRole('switch',{name:'聊天使用权',exact:true});
-    await permission.click();assert.equal(await permission.getAttribute('aria-checked'),'true');
-    await page.getByRole('button',{name:'关闭设置',exact:true}).click();
+    await page.getByRole('menuitem',{name:/^设置/}).click();
+    const settings=page.getByRole('dialog',{name:'设置',exact:true});
+    await settings.getByRole('button',{name:/^用户/}).click();
+    await settings.getByRole('button').filter({hasText:'h03-new'}).first().click();
+    const chat=settings.getByRole('switch',{name:'聊天',exact:true});
+    await chat.click();assert.equal(await chat.getAttribute('aria-checked'),'true');
+    await settings.getByRole('button',{name:'关闭',exact:true}).first().click();
     await page.getByRole('button',{name:'继续编辑',exact:true}).click();
-    assert.equal(await permission.getAttribute('aria-checked'),'true');
+    assert.equal(await chat.getAttribute('aria-checked'),'true');
     await settleAnimations(page);
     await page.screenshot({path:output+'/1440-ai-grant-editor.png',fullPage:true});
     await page.setViewportSize({width:390,height:844});
-    await permission.scrollIntoViewIfNeeded();
-    await permission.focus();await permission.press('Space');
-    assert.equal(await permission.getAttribute('aria-checked'),'false');
-    await permission.press('Space');assert.equal(await permission.getAttribute('aria-checked'),'true');
-    const box=await permission.boundingBox();assert.ok(box && box.x>=0 && box.x+box.width<=390);
+    await chat.scrollIntoViewIfNeeded();
+    await chat.focus();await chat.press('Space');
+    assert.equal(await chat.getAttribute('aria-checked'),'false');
+    await chat.press('Space');assert.equal(await chat.getAttribute('aria-checked'),'true');
+    const box=await chat.boundingBox();assert.ok(box && box.x>=0 && box.x+box.width<=390);
     await page.screenshot({path:output+'/390-ai-grant-editor.png',fullPage:true});
     await page.setViewportSize({width:1440,height:1000});
-    await page.getByRole('button',{name:'保存授权',exact:true}).click();
-    const dialog=page.locator('dialog.access-confirm');await dialog.waitFor();
-    await dialog.getByRole('button',{name:'确定',exact:true}).click();
-    await page.locator('.admin-save-bar').waitFor({state:'hidden'});
-    const account=(await get('api/users')).find(user=>user.username==='h03-new');
-    assert.equal(account.ai_enabled,true);
-    await page.getByRole('button',{name:'关闭设置',exact:true}).click();
+    await settings.getByRole('button',{name:'保存',exact:true}).click();
+    await page.locator('.pe-confirm').getByRole('button',{name:'确定',exact:true}).click();
+    await page.getByText('权限已保存').first().waitFor();
+    assert.equal((await get('api/users')).find(user=>user.username==='h03-new').ai_enabled,true);
   });
   console.log(JSON.stringify(evidence));
 } finally {await browser?.close();await server.close();}

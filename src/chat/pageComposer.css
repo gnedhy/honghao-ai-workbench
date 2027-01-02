@@ -1,0 +1,27 @@
+/* 页面底部的输入框：一行高 48，写长了变高；铃铛跟在右边 */
+.page-dock[data-at=foot] { right: auto; left: 50%; display: flex; width: 498px; max-width: calc(100% - 48px); align-items: flex-end; gap: 10px; translate: -50% 0; }
+.page-composer { position: relative; flex: 1; min-width: 0; }
+.page-composer__tips > button { height: var(--ds-tool); padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-card); box-shadow: var(--ds-shadow-card); color: var(--ds-ink); font: var(--ds-text-14); cursor: pointer; }
+.page-composer[data-away] { visibility: hidden; }
+.page-composer__tips { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 8px; animation: hand-off-in var(--ds-motion-show); }
+.page-composer__tips > button:hover { background: var(--ds-fill); }
+.app-shell:has(.page-composer) .workspace-layout { scroll-padding-bottom: 96px; }
+.app-shell:has(.page-composer) .workspace-layout::after { content: ""; display: block; flex: none; height: 88px; }
+/* 看板的几列到输入框上面为止 */
+.app-shell:has(.page-composer) .workspace-layout:has(.wm.is-board, .wm.is-calendar)::after { display: none; }
+.page-composer .hand-off__lead { display: none; }
+@media (min-width: 768px) {
+  /* 内容滚到输入框后面时淡下去，左右铺满这一页 */
+  .page-dock[data-at=foot]::before { content: ""; position: absolute; z-index: -1; inset: auto -100vw -15px; height: 112px; background: linear-gradient(transparent, var(--ds-page) 62px); pointer-events: none; }
+  .page-composer .hand-off { width: 440px; max-width: 100%; }
+}
+@media (max-width: 767px) {
+  .page-dock[data-at=foot] { position: fixed; right: 15px; bottom: calc(var(--nav-gap) + 10px); left: 15px; width: auto; max-width: none; translate: none; }
+  html:not([data-keyboard]) .page-dock[data-at=foot]:has(.composer[data-live]) { bottom: 15px; }
+  html[data-keyboard] .page-dock[data-at=foot] { bottom: calc(var(--keyboard-inset, 0px) + 8px); }
+  .page-composer .hand-off__card { max-height: calc(100dvh - 300px); }
+  .page-dock[data-at=foot]::before { content: ""; position: absolute; z-index: -1; inset: -32px -15px -10px; background: linear-gradient(transparent, var(--ds-page) 32px); pointer-events: none; }
+  .page-dock[data-at=foot]:has(.composer[data-live])::before { bottom: -15px; }
+  .page-dock[data-at=foot]:has([data-card])::before { top: auto; height: 168px; }
+  .app-shell:has(.page-composer) .workspace-layout::after { height: 124px; }
+}

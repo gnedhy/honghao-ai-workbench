@@ -112,6 +112,7 @@ def test_requests_for_images(question):
 @pytest.mark.parametrize('question',[
     '不要联网搜图','帮我分析这张图片','画一张熊猫的图','请给我生成一张熊猫图片','不要再发照片',
     '提供本季度销售走势图','请放大刚才的图片','帮我裁剪这张照片','图片上传失败怎么办','改成表格',
+    '样品数是 12、18、15、24，帮我看看趋势，画个图','给我做个柱状图','出一张对比图给我看看','帮我画图看看各部门占比','看看三个部门谁增长最快，各占多少，用图说清楚',
 ])
 def test_operations_that_must_not_trigger_public_images(question):
     assert not public_images.explicitly_requests(question)

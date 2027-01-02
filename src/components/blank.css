@@ -1,0 +1,15 @@
+/* 空的、没找到、打不开 */
+.blank { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 40px 16px; color: var(--ds-ink); text-align: center; }
+.blank > i { display: grid; margin-bottom: 6px; color: var(--ds-ink-2); }
+.blank > .blank__card { position: relative; align-content: center; gap: 8px; width: 150px; height: 64px; margin: 40px 0 10px; padding: 0 18px; box-sizing: border-box; border-radius: var(--ds-radius-tile); background: var(--ds-card); box-shadow: var(--ds-shadow-card); } /* ds-allow: 照定稿 */
+.blank__card > s { height: 8px; border-radius: var(--ds-radius-pill); background: var(--ds-pill); }
+.blank__card > s + s { width: 60%; }
+.blank > b { font: var(--ds-text-15); overflow-wrap: anywhere; }
+.blank > small { color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-read-13); }
+.blank__row { display: flex; gap: 8px; }
+.blank button { position: relative; height: var(--ds-button); margin-top: 8px; padding: 0 14px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); cursor: pointer; }
+@media (max-width: 767px) {
+  .blank button { height: var(--ds-button-phone); }
+  .blank button::before { content: ""; position: absolute; inset: -4px 0; }
+}
+.app-main > .not-read { display: grid; flex: 1; min-height: 60vh; place-content: center; }

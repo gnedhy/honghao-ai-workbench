@@ -14,13 +14,13 @@ from typing import Any, Literal
 from uuid import UUID, uuid4
 
 import psycopg
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from api import airesults_check, airesults_final, airesults_news, airesults_review
+from api import airesults_card, airesults_check, airesults_final, airesults_news, airesults_review
 from api.authorization import AuthorizationStore
 from api.identity import wecom_avatar
 from api.postgres import transaction
@@ -38,7 +38,7 @@ TIERS = {1: "一档", 2: "二档", 3: "三档"}
 ROLES = {"file": "成果文件", "proof": "佐证材料", "deck": "分享 PPT"}
 FILE_LIMIT = 20_000_000
 FILES_PER_ROLE = 10
-DOCUMENT_TYPES = (".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv")
+DOCUMENT_TYPES = (".pdf", ".docx", ".xlsx", ".pptx", ".html", ".txt", ".md", ".csv")
 EXTENSIONS = (*IMAGE_FORMATS, *DOCUMENT_TYPES, ".zip")
 DECK_EXTENSIONS = (".pptx", ".pdf")
 # 界面上的时间都按公司所在时区填写和显示。
@@ -50,9 +50,9 @@ NOTICE_DEFAULTS = {
     "open": ("AI成果共享 · {期次}开始征集", "{截止时间} 截止，点开直接进入申报表。"),
     "nudge": ("AI成果共享 · {期次}提报提醒", "距离截止还有 {剩余天数} 天（{截止时间}）。把你用 AI 做成的工具、方法和成果提报上来，点开直接进入申报表。"),
     "remind": ("AI成果共享 · {期次}即将截止", "将于 {截止时间} 截止。你还有没提交的草稿，或成果文件、佐证材料、说明没补齐的提报，请在截止前补充并提交。"),
-    "publish": ("AI成果共享 · {期次}评审结果已发布", "可以到 AI小组 的「AI成果共享」查看。"),
+    "publish": ("AI成果共享 · {期次}评审结果已发布", "可以到「搭子」的「AI成果共享」查看。"),
 }
-NOTICE_BUTTONS = {"open": "去提报", "nudge": "去提报", "remind": "去补充", "publish": "查看", "final": "查看结果", "confirmed": "去查看"}  # final 是锁定时发给审核人的，内容见 airesults_review.py；confirmed 是终审确定后发给管理员的
+NOTICE_BUTTONS = {"open": "去提报", "nudge": "去提报", "remind": "去补充", "publish": "查看", "final": "查看结果", "confirmed": "去查看", "judge": "去评审"}  # final 是锁定时发给审核人的，内容见 airesults_review.py；confirmed 是终审确定后发给管理员的
 # 这三条的发送范围可以设：全员（默认），或指定部门和成员；截止前补充提醒发给要补充的提报人，范围固定。
 SCOPED_NOTICES = ("open", "nudge", "publish")
 EVERYONE = {"everyone": True, "department_ids": [], "userids": []}
@@ -66,14 +66,14 @@ PERIOD_COLUMNS = ("id,opens_at,closes_at,soon_days,closed_tip,review_started_at,
                   "notify_open,notify_remind,notify_publish,share_at,share_place,"
                   "notify_open_sent_at,notify_remind_sent_at,notify_publish_sent_at,notice_texts,locked_at")
 SUBMISSION_COLUMNS = ("s.id,s.period_id,s.code,s.owner_user_id,s.owner_name,s.owner_department,s.owner_department_path,"
-                      "s.name,s.kinds,s.problem,s.usage,s.effect,s.reuse_scope,s.status,s.submitted_at,s.created_at,s.updated_at")
+                      "s.name,s.kinds,s.problem,s.usage,s.effect,s.reuse_scope,s.scope_note,s.status,s.submitted_at,s.created_at,s.updated_at")
 RESULT_COLUMNS = ("r.main_kind,r.sub_kinds,r.legacy_forms,r.rank,r.score,r.tier,r.standing,r.recommended,r.share_order,"
                   "r.before_text,r.after_text,r.effect_text,r.method_text,r.playbook,r.rubric,r.review_comment,r.review_ask,r.review_compare")
 
 
-# 公司下面直接挂、不属于任何中心的这几个部门，排行和部门覆盖里合成「职能中心」（2026-12-15 确认）。
+# 公司下面直接挂、不属于任何中心的这几个部门，排行和部门覆盖里合成「职能中心」。
 FUNCTION_CENTER = "职能中心"
-# 不算进部门覆盖和排行榜中心／部门榜的顶级部门：「其他」放未分配人员，宏昊生物不参加本活动的部门统计；成员的提报照常收录。2026-12-15 定
+# 不算进部门覆盖和排行榜中心／部门榜的顶级部门：「其他」放未分配人员，宏昊生物不参加本活动的部门统计；成员的提报照常收录。
 UNGROUPED_DEPARTMENTS = ("其他", "宏昊生物")
 FUNCTION_DEPARTMENTS = ("总经办", "财务部", "人事行政部", "采购部", "IT部")
 
@@ -464,13 +464,17 @@ class AiResultsStore:
         if submissions:
             # 提报人头像：有账号用账号现在的头像（本人换了这里跟着换；提报还没归到账号时按企业微信成员 ID 找账号）；
             # 还没开账号的按成员 ID 固定算一个，开账号时给的也是这一个。
-            avatars = {row[0]: row[1] or (wecom_avatar(row[2]) if row[2] else None) for row in db.execute(
-                "SELECT s.id,COALESCE(u.avatar_id,w.avatar_id),s.owner_wecom_userid FROM airesults_submissions s "
+            found = {row[0]: row[1:] for row in db.execute(
+                "SELECT s.id,COALESCE(u.avatar_id,w.avatar_id),s.owner_wecom_userid,"
+                "(SELECT json_agg(json_build_object('id',m.id,'name',m.display_name) ORDER BY p._order) "
+                "FROM airesults_partners p JOIN identity_users m ON m.id=p.user_id WHERE p.submission_id=s.id) FROM airesults_submissions s "
                 "LEFT JOIN identity_users u ON u.id=s.owner_user_id "
                 "LEFT JOIN identity_users w ON s.owner_user_id IS NULL AND w.wecom_userid=s.owner_wecom_userid "
                 "WHERE s.id = ANY(%s)", ([submission["id"] for submission in submissions],))}
             for submission in submissions:
-                submission["owner_avatar_id"] = avatars.get(submission["id"])
+                avatar, member, partners = found.get(submission["id"], (None, None, None))
+                submission["owner_avatar_id"] = avatar or (wecom_avatar(member) if member else None)
+                submission["partners"] = partners or []
         return submissions
 
     def _submission(self, db, submission_id: str, *, lock: bool = False) -> dict[str, Any]:
@@ -481,10 +485,15 @@ class AiResultsStore:
             raise KeyError("没有这项提报")
         return found[0]
 
-    def _owned(self, db, user: dict[str, Any], submission_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
-        """本人在征集期内才能改自己的提报。"""
+    @staticmethod
+    def _shares(submission: dict[str, Any], user: dict[str, Any]) -> bool:
+        """一起做的人：提交以后才看得到。"""
+        return submission["status"] == "submitted" and any(person["id"] == user["id"] for person in submission["partners"])
+
+    def _owned(self, db, user: dict[str, Any], submission_id: str, *, lead: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+        """征集期内，提报人和一起做的人能改；撤回、删除和改一起做的人只有提报人可以（lead）。"""
         submission = self._submission(db, submission_id, lock=True)
-        if submission["owner_user_id"] != user["id"]:
+        if submission["owner_user_id"] != user["id"] and (lead or not self._shares(submission, user)):
             raise KeyError("没有这项提报")
         period = self._period(db, submission["period_id"])
         if period["stage"] != "collecting":
@@ -520,11 +529,35 @@ class AiResultsStore:
             if body["reuse_scope"] and body["reuse_scope"] not in REUSE_SCOPES:
                 raise ValueError("复用范围不对")
             values["reuse_scope"] = body["reuse_scope"]
+        if "scope_note" in body:
+            values["scope_note"] = body["scope_note"].strip()
         return values
+
+    @staticmethod
+    def _set_partners(db, user: dict[str, Any], submission_id: str, chosen: list[str], owner: str) -> str:
+        """换成这几位一起做的人，返回写进提报的姓名：提报人在前，其他人用顿号接在后面。"""
+        chosen = [key for key in dict.fromkeys(chosen) if key != user["id"]]
+        found = dict(db.execute("SELECT id,display_name FROM identity_users WHERE id = ANY(%s) AND is_active=1", (chosen,)).fetchall())
+        if set(chosen) - set(found):
+            raise ValueError("有一起做的同事已经找不到了，请重新选")
+        db.execute("DELETE FROM airesults_partners WHERE submission_id=%s AND NOT (user_id = ANY(%s))", (submission_id, chosen))
+        for key in chosen:
+            db.execute("INSERT INTO airesults_partners (submission_id,user_id) VALUES (%s,%s) ON CONFLICT DO NOTHING", (submission_id, key))
+        return "、".join([owner, *(found[key] for key in chosen)])
+
+    def colleagues(self, user: dict[str, Any], find: str) -> list[dict[str, Any]]:
+        """选一起做的人：没搜时先列同部门的，搜的时候按姓名和部门找。"""
+        self.require(user)
+        text = find.strip()
+        with transaction(self.url) as db:
+            where, params = ("(strpos(lower(display_name),lower(%s))>0 OR strpos(lower(coalesce(department,'')),lower(%s))>0)", (text, text)) if text \
+                else ("department=%s", (user.get("department") or "",))
+            return [{"id": key, "name": name, "department": department or ""} for key, name, department in db.execute(
+                f"SELECT id,display_name,department FROM identity_users WHERE is_active=1 AND NOT is_ai AND id<>%s AND {where} ORDER BY _order LIMIT 12", (user["id"], *params))]
 
     def create_submission(self, user: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
         self.require(user)
-        values = self._fields(body)
+        values, partners = self._fields(body), body.get("partners")
         with transaction(self.url, write=True) as db:
             period = self._current(self._periods(db))
             if period is None or period["stage"] != "collecting":
@@ -535,6 +568,8 @@ class AiResultsStore:
                       "owner_name": name, "owner_department": department, "owner_department_path": path,
                       "status": "draft", "created_at": now, "updated_at": now, **values}
             db.execute(f"INSERT INTO airesults_submissions ({','.join(values)}) VALUES ({','.join(['%s'] * len(values))})", tuple(values.values()))
+            if partners:
+                db.execute("UPDATE airesults_submissions SET owner_name=%s WHERE id=%s", (self._set_partners(db, user, submission_id, partners, name), submission_id))
             return self._submission(db, submission_id)
 
     def update_submission(self, user: dict[str, Any], submission_id: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -543,6 +578,10 @@ class AiResultsStore:
         with transaction(self.url, write=True) as db:
             submission, _ = self._owned(db, user, submission_id)
             airesults_news.recall(db, submission)
+            if body.get("partners") is not None and [person["id"] for person in submission["partners"]] != body["partners"]:
+                if submission["owner_user_id"] != user["id"]:
+                    raise PermissionError("一起做的人由提报人来改")
+                values["owner_name"] = self._set_partners(db, user, submission_id, body["partners"], user["display_name"])
             if values:
                 assignments = ",".join(f"{column}=%s" for column in values)
                 db.execute(f"UPDATE airesults_submissions SET {assignments},updated_at=%s WHERE id=%s", (*values.values(), _text(_now()), submission_id))
@@ -556,7 +595,7 @@ class AiResultsStore:
     def submit(self, user: dict[str, Any], submission_id: str) -> dict[str, Any]:
         self.require(user)
         with transaction(self.url, write=True) as db:
-            submission, period = self._owned(db, user, submission_id)
+            submission, period = self._owned(db, user, submission_id, lead=True)
             if submission["missing"]:
                 raise ValueError("还差必填项：" + "、".join(submission["missing"]))
             if submission["status"] == "draft":
@@ -566,6 +605,7 @@ class AiResultsStore:
                     code = f"{period['id']}-{sequence:03d}"
                 # 提交时再记一次姓名和部门：草稿期间调过部门的以提交时为准。
                 name, department, path, wecom_userid = self._owner(db, user)
+                name = "、".join([name, *(person["name"] for person in submission["partners"])])
                 now = _text(_now())
                 db.execute("UPDATE airesults_submissions SET status='submitted',code=%s,submitted_at=%s,updated_at=%s,owner_name=%s,owner_department=%s,"
                            "owner_department_path=%s,owner_wecom_userid=%s WHERE id=%s", (code, now, now, name, department, path, wecom_userid, submission_id))
@@ -576,7 +616,7 @@ class AiResultsStore:
         """撤回后变回草稿，编号保留，再次提交沿用。"""
         self.require(user)
         with transaction(self.url, write=True) as db:
-            submission, _ = self._owned(db, user, submission_id)
+            submission, _ = self._owned(db, user, submission_id, lead=True)
             if submission["status"] == "submitted":
                 db.execute("UPDATE airesults_submissions SET status='draft',submitted_at=NULL,updated_at=%s WHERE id=%s", (_text(_now()), submission_id))
                 self._audit(db, "airesults.submission.withdrawn", user, "submission", submission_id)
@@ -585,7 +625,7 @@ class AiResultsStore:
     def delete_submission(self, user: dict[str, Any], submission_id: str) -> None:
         self.require(user)
         with transaction(self.url, write=True) as db:
-            submission, _ = self._owned(db, user, submission_id)
+            submission, _ = self._owned(db, user, submission_id, lead=True)
             if submission["status"] != "draft":
                 raise Closed("已提交的提报要先撤回才能删除")
             db.execute("DELETE FROM airesults_submissions WHERE id=%s", (submission_id,))
@@ -595,7 +635,7 @@ class AiResultsStore:
         level = self.require(user)
         with transaction(self.url) as db:
             submission = self._submission(db, submission_id)
-            if submission["owner_user_id"] != user["id"] and level < 3:
+            if submission["owner_user_id"] != user["id"] and level < 3 and not self._shares(submission, user):
                 raise KeyError("没有这项提报")
             return submission
 
@@ -617,7 +657,10 @@ class AiResultsStore:
             periods = self._periods(db)
             current = self._current(periods)
             by_id = {period["id"]: period for period in periods}
-            submissions = self._submissions(db, "s.owner_user_id=%s", (user["id"],))
+            submissions = self._submissions(db, "s.owner_user_id=%s OR s.status='submitted' AND EXISTS (SELECT 1 FROM airesults_partners p WHERE p.submission_id=s.id AND p.user_id=%s)",
+                                            (user["id"], user["id"]))
+            for submission in submissions:
+                submission["lead"] = submission["owner_user_id"] == user["id"]
             results = self._public_results(db, [s["id"] for s in submissions if by_id[s["period_id"]]["stage"] == "published"])
             # 没获奖的原因类别只告诉提报人本人；分数、评语和破例说明都不给。
             outcomes = airesults_review.reasons(db, list(results))
@@ -644,7 +687,7 @@ class AiResultsStore:
             if role == "deck":
                 # 分享 PPT 在结果发布后由分享人或评审人补传。
                 submission = self._submission(db, submission_id, lock=True)
-                if submission["owner_user_id"] != user["id"] and level < 3:
+                if submission["owner_user_id"] != user["id"] and level < 3 and not self._shares(submission, user):
                     raise KeyError("没有这项提报")
                 shared = db.execute("SELECT share_order FROM airesults_results WHERE submission_id=%s", (submission_id,)).fetchone()
                 if self._period(db, submission["period_id"])["stage"] != "published" or shared is None or shared[0] is None:
@@ -689,7 +732,8 @@ class AiResultsStore:
             if row is None:
                 raise KeyError("没有这个附件")
             attachment = dict(zip(("id", "submission_id", "role", "filename", "content_type"), row))
-            if row[5] != user["id"] and level < 3:
+            if row[5] != user["id"] and level < 3 and not db.execute("SELECT 1 FROM airesults_partners p JOIN airesults_submissions s ON s.id=p.submission_id "
+                                                                     "WHERE p.submission_id=%s AND p.user_id=%s AND s.status='submitted'", (row[1], user["id"])).fetchone():
                 public = row[7] and self._period(db, row[6])["stage"] == "published"
                 if not public or not (attachment["content_type"].startswith("image/") or attachment["role"] == "deck"):
                     raise KeyError("没有这个附件")
@@ -713,22 +757,24 @@ class AiResultsStore:
         from openpyxl.styles import Alignment, Font
 
         listing = self.period_submissions(user, period_id)
+        awards = self._awards(user, period_id, listing)
+        extra = (["获奖结果", "总分"] + (["每项奖金（元）"] if self.level(user) >= 4 else [])) if awards else []
         book = Workbook()
         sheet = book.active
         sheet.title = "提报"
-        headers = ("提报编号", "状态", "提报人", "所属部门", "部门全称", "成果名称", "AI成果类型", "成果解决了什么工作问题", "成果如何使用",
-                   "成果取得了哪些效果", "复用范围", "成果文件", "佐证材料", "提交时间", "最后修改")
+        headers = ("提报编号", "状态", "提报人", "所属部门", "部门全称", "成果名称", "AI成果类型", *extra, "成果解决了什么工作问题", "成果如何使用",
+                   "成果取得了哪些效果", "复用范围", "谁在用", "成果文件", "佐证材料", "提交时间", "最后修改")
         sheet.append(headers)
         for cell in sheet[1]:
             cell.font = Font(bold=True)
         for item in listing["items"]:
             names = {role: "\n".join(a["filename"] for a in item["attachments"] if a["role"] == role) for role in ("file", "proof")}
             sheet.append([item["code"] or "", "已提交" if item["status"] == "submitted" else "草稿", item["owner_name"], item["owner_department"],
-                          item["owner_department_path"], item["name"], "、".join(KINDS[kind] for kind in item["kinds"]), item["problem"], item["usage"],
-                          item["effect"], REUSE_SCOPES.get(item["reuse_scope"], ""), names["file"], names["proof"],
+                          item["owner_department_path"], item["name"], "、".join(KINDS[kind] for kind in item["kinds"]), *awards.get(item["id"], ("", "", ""))[:len(extra)], item["problem"], item["usage"],
+                          item["effect"], REUSE_SCOPES.get(item["reuse_scope"], ""), item["scope_note"], names["file"], names["proof"],
                           _local(item["submitted_at"]), _local(item["updated_at"])])
-        for column, width in zip("ABCDEFGHIJKLMNO", (14, 8, 10, 14, 28, 28, 20, 48, 48, 20, 20, 28, 28, 18, 18)):
-            sheet.column_dimensions[column].width = width
+        for column, width in enumerate((14, 8, 14, 14, 28, 28, 20, *(14,) * len(extra), 48, 48, 20, 20, 28, 28, 28, 18, 18), 1):
+            sheet.column_dimensions[sheet.cell(1, column).column_letter].width = width
         for row in sheet.iter_rows(min_row=2):
             for cell in row:
                 cell.alignment = Alignment(vertical="top", wrap_text=True)
@@ -736,6 +782,25 @@ class AiResultsStore:
         output = io.BytesIO()
         book.save(output)
         return output.getvalue()
+
+    def _awards(self, user: dict[str, Any], period_id: str, listing: dict[str, Any]) -> dict[str, tuple[Any, ...]]:
+        """每一项的结果、总分和奖金；名单锁定或公布以后才有，没定之前不写。一项只有一份奖金，几个人一起做的平分。"""
+        period, found = listing["period"], {}
+        if period["stage"] == "published":
+            for item in listing["items"]:
+                if result := item["result"]:
+                    found[item["id"]] = (result["tier"], TIERS.get(result["tier"]) or result["standing"] or "未入选", result["score"])
+        elif period["locked_at"]:
+            with transaction(self.url) as db:
+                for row in airesults_review._reviews(db, "s.period_id=%s AND s.status='submitted'", (period_id,)):
+                    final, outcome = airesults_review.draft_of(row), row["outcome"]
+                    found[row["submission_id"]] = (int(outcome) if outcome in airesults_review.AWARDS else None,
+                                                   airesults_review.OUTCOMES.get(outcome, ""), final["total"] if final else None)
+        if not found:
+            return {}
+        with transaction(self.url) as db:
+            rewards = (airesults_review.rewards(db) if self.level(user) >= 4 else None) or {}
+        return {key: (name, score, rewards.get(str(tier), {}).get("money")) for key, (tier, name, score) in found.items()}
 
     def export_archive(self, user: dict[str, Any], period_id: str) -> Path:
         """本期已提交提报的全部附件，按「编号 成果名／类别」分目录打包。调用方负责删掉返回的临时文件。"""
@@ -773,7 +838,7 @@ class AiResultsStore:
         """按期次的通知设置拼一张卡片；给了 title、text 时用给的（测试发送和手动发送用界面上正在改的内容）。"""
         notice = period["notices"].get(kind) or {"title": "", "text": ""}
         return {"title": _render(title.strip() or notice["title"], period), "text": _render(text.strip() or notice["text"], period),
-                "url": self._link({"publish": "awards", "final": f"final&period={period['id']}", "confirmed": "review"}.get(kind, "submit")), "button": NOTICE_BUTTONS[kind]}
+                "url": self._link({"publish": "awards", "final": f"final&period={period['id']}", "confirmed": "review", "judge": "review"}.get(kind, "submit")), "button": NOTICE_BUTTONS[kind]}
 
     def _notice(self, db, period: dict[str, Any], kind: str) -> tuple[dict[str, Any] | None, dict[str, str]]:
         """一条期次通知发给谁、卡片写什么；{} 是全员，None 是没有要发的人。"""
@@ -881,6 +946,7 @@ class AiResultsStore:
                     with transaction(self.url, write=True) as db:
                         db.execute(f"UPDATE airesults_periods SET notify_{kind}_sent_at=%s WHERE id=%s AND notify_{kind}_sent_at IS NULL", (_text(_now()), period_id))
                 self._send_confirmed()
+                self._tell_partners()
                 # 定时的提报提醒：到点且本期还在征集中时发给全员；截止后没发的留着显示「未发送」。
                 with transaction(self.url) as db:
                     periods = {period["id"]: period for period in self._periods(db, now)}
@@ -899,6 +965,21 @@ class AiResultsStore:
                         db.execute("UPDATE airesults_nudges SET sent_at=%s WHERE _order=%s AND sent_at IS NULL", (_text(_now()), order))
             except (psycopg.Error, OSError, RuntimeError, ValueError, KeyError):
                 pass
+
+    def _tell_partners(self) -> None:
+        """提交以后告诉一起做的人，每人每项只发一次；没绑定企业微信的记为已处理。"""
+        with transaction(self.url) as db:
+            due = [(*row, self._period(db, row[2])) for row in db.execute(
+                "SELECT p.submission_id,p.user_id,s.period_id,s.name,u.wecom_userid,o.display_name FROM airesults_partners p JOIN airesults_submissions s ON s.id=p.submission_id "
+                "JOIN identity_users u ON u.id=p.user_id JOIN identity_users o ON o.id=s.owner_user_id WHERE p.told_at IS NULL AND s.status='submitted' ORDER BY p._order").fetchall()]
+        for submission_id, user_id, _, name, userid, owner, period in due:
+            try:
+                if userid and period["stage"] == "collecting":
+                    self._send(self._card(period, "remind", "AI成果共享 · 你有一项一起做的成果", f"{owner}提报了《{name}》，写了和你一起做。你也能看、能改，{_deadline(period)} 截止。"), userids=[userid])
+            except (WeComError, ValueError):
+                continue
+            with transaction(self.url, write=True) as db:
+                db.execute("UPDATE airesults_partners SET told_at=%s WHERE submission_id=%s AND user_id=%s", (_text(_now()), submission_id, user_id))
 
     def _send_confirmed(self) -> None:
         """终审按规则确定以后，告诉管理员可以发布了；每次送审只发一次，没发成的下次再试。"""
@@ -933,7 +1014,7 @@ class AiResultsStore:
             lacking = _lacking(submission)
             if lacking:
                 owner = owners.setdefault(submission["owner_user_id"] or "name:" + submission["owner_name"], {
-                    "owner_user_id": submission["owner_user_id"], "owner_name": submission["owner_name"], "department": submission["owner_department"],
+                    "owner_user_id": submission["owner_user_id"], "owner_name": submission["owner_name"].split("、")[0], "department": submission["owner_department"],
                     "owner_wecom_userid": None, "reminded_at": reminded.get(submission["owner_user_id"]), "message": "", "items": []})
                 owner["owner_wecom_userid"] = owner["owner_wecom_userid"] or userids[submission["id"]]
                 owner["items"].append({"id": submission["id"], "code": submission["code"], "name": submission["name"],
@@ -1048,36 +1129,40 @@ class AiResultsStore:
         with transaction(self.url) as db:
             period = self._period(db, period_id)
             listed = db.execute("SELECT id,name,parent_id FROM organization_departments WHERE wecom_id IS NOT NULL ORDER BY _order").fetchall()
-            rows = db.execute("SELECT status,owner_department_path,kinds FROM airesults_submissions WHERE period_id=%s", (period_id,)).fetchall()
+            rows = db.execute("SELECT s.status,s.owner_department_path,s.kinds,s.id,r.tier FROM airesults_submissions s LEFT JOIN airesults_results r ON r.submission_id=s.id "
+                              "WHERE s.period_id=%s", (period_id,)).fetchall()
         names, children, groups = _center_groups(listed)
         roots = children.get(None, [])
         company = roots[0] if len(roots) == 1 and children.get(roots[0]) else None
         matched: set[int] = set()
+        places: dict[str, str] = {}
 
-        def department(key: str) -> dict[str, Any]:
+        def department(key: str, center: str) -> dict[str, Any]:
             # 提报里记的路径可能带公司名（系统内提报），也可能不带（线下导入），两种都认。
             full = _path(names, key)
             paths = {full, full.split(" / ", 1)[1]} if company and key != company else {full}
-            counts = {"submitted": 0, "draft": 0}
-            for index, (status, path, _) in enumerate(rows):
+            counts = {"submitted": 0, "draft": 0, "awarded": 0}
+            for index, (status, path, _, submission_id, tier) in enumerate(rows):
                 if any(path == prefix or path.startswith(prefix + " / ") for prefix in paths):
                     counts[status] += 1
+                    counts["awarded"] += 1 if period["stage"] == "published" and tier else 0
                     matched.add(index)
+                    places[submission_id] = center
             return {"id": key, "name": names[key][0], **counts,
                     "status": "submitted" if counts["submitted"] else "draft" if counts["draft"] else "none"}
 
         centers = []
         for name, key, members in groups:
-            departments = sorted((department(child) for child in members), key=lambda item: ("submitted", "draft", "none").index(item["status"]))
+            departments = sorted((department(child, name) for child in members), key=lambda item: ("submitted", "draft", "none").index(item["status"]))
             centers.append({"id": key or FUNCTION_CENTER, "name": name, "total": len(departments),
                             "submitted": sum(1 for item in departments if item["status"] == "submitted"), "departments": departments})
         everyone = [item for center in centers for item in center["departments"]]
-        first_kinds = [kinds[0] for status, _, kinds in rows if status == "submitted" and kinds]
+        first_kinds = [kinds[0] for status, _, kinds, _, _ in rows if status == "submitted" and kinds]
         return {"period": period,
                 "totals": {"departments": len(everyone), **{status: sum(1 for item in everyone if item["status"] == status) for status in ("submitted", "draft", "none")}},
                 "centers": centers, "missing": [item["name"] for item in everyone if item["status"] != "submitted"],
-                # 提报人直接挂在公司或中心下、对不上任何部门的提报数。
-                "unmatched": len(rows) - len(matched),
+                # 已提交、但提报人直接挂在公司或中心下，对不上任何部门的项数；草稿不算。
+                "unmatched": sum(1 for index, row in enumerate(rows) if row[0] == "submitted" and index not in matched), "places": places,
                 "kinds": [{"kind": kind, "label": label, "count": first_kinds.count(kind)} for kind, label in KINDS.items()]}
 
     # ---- 案例库 ----
@@ -1141,15 +1226,17 @@ class AiResultsStore:
             periods = self._periods(db)
             current = self._current(periods)
             submitted = db.execute("SELECT s.id,s.period_id,s.code,s.name,s.owner_name,s.owner_department,s.owner_department_path,s.kinds,s.submitted_at,"
-                                   "s.owner_user_id,r.tier,r.main_kind,r.recommended FROM airesults_submissions s LEFT JOIN airesults_results r ON r.submission_id=s.id "
+                                   "s.owner_user_id,r.tier,r.main_kind,r.recommended,CASE WHEN EXISTS (SELECT 1 FROM airesults_partners p WHERE p.submission_id=s.id) "
+                                   "THEN split_part(s.owner_name,'、',1) ELSE s.owner_name END FROM airesults_submissions s LEFT JOIN airesults_results r ON r.submission_id=s.id "
                                    "WHERE s.status='submitted' ORDER BY s.submitted_at DESC").fetchall()
             listed = db.execute("SELECT id,name,parent_id FROM organization_departments WHERE wecom_id IS NOT NULL").fetchall()
             drafts = db.execute("SELECT count(*) FROM airesults_submissions WHERE owner_user_id=%s AND status='draft' AND period_id=%s",
                                 (user["id"], current["id"] if current else "")).fetchone()[0]
+            keys = ("id", "period_id", "code", "name", "owner_name", "owner_department", "owner_department_path", "kinds", "submitted_at", "owner_user_id", "tier", "main_kind", "recommended", "lead_name")
+            rows = [dict(zip(keys, row)) for row in submitted]
+            current_rows = [row for row in rows if current and row["period_id"] == current["id"]]
+            card = airesults_card.card(db, self, user, level, periods, current, rows)
         published = {p["id"] for p in periods if p["stage"] == "published"}
-        keys = ("id", "period_id", "code", "name", "owner_name", "owner_department", "owner_department_path", "kinds", "submitted_at", "owner_user_id", "tier", "main_kind", "recommended")
-        rows = [dict(zip(keys, row)) for row in submitted]
-        current_rows = [row for row in rows if current and row["period_id"] == current["id"]]
         library = [row for row in rows if row["period_id"] in published and row["main_kind"]]
         latest_published = max(published, default=None)
 
@@ -1163,29 +1250,40 @@ class AiResultsStore:
             return [sum(1 for day in days if day <= start + timedelta(days=offset)) for offset in range(max((end - start).days + 1, 0))]
 
         previous = next((p for p in periods if current and p["id"] < current["id"]), None)
-        board: dict[tuple[str, str], dict[str, Any]] = {}
-        for row in rows:
-            # 榜单只算已发布的期次和当前期；评审中的期次结果还没公开。
-            if row["period_id"] in published or (current and row["period_id"] == current["id"]):
-                entry = board.setdefault((row["owner_name"], row["owner_department"]), {
-                    "owner_name": row["owner_name"], "department": row["owner_department"], "department_path": row["owner_department_path"], "submitted": 0, "awarded": 0})
+
+        def board(of: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            """谁提报了几项。没公布的期次只数提报，不带获奖。"""
+            entries: dict[tuple[str, str], dict[str, Any]] = {}
+            for row in of:
+                entry = entries.setdefault((row["lead_name"], row["owner_department"]), {
+                    "owner_name": row["lead_name"], "department": row["owner_department"], "department_path": row["owner_department_path"], "submitted": 0, "awarded": 0})
                 entry["submitted"] += 1
                 entry["awarded"] += 1 if row["period_id"] in published and row["tier"] else 0
+            return sorted(entries.values(), key=lambda entry: (-entry["submitted"], -entry["awarded"], entry["owner_name"]))
+
+        # 每一期的数：新一期开放以后，还在评审的上一期照样算在里面。
+        history = []
+        for period in reversed([p for p in periods if p["stage"] != "upcoming"]):
+            own = [row for row in rows if row["period_id"] == period["id"]]
+            history.append({"id": period["id"], "published": period["id"] in published, "submitted": len(own), "awarded": sum(1 for r in own if r["tier"]) if period["id"] in published else None,
+                            "submitters": len({(r["lead_name"], r["owner_department"]) for r in own}), "daily": daily(period), "leaderboard": board(own)})
+        running = {period["id"] for period in periods if period["stage"] in ("collecting", "closed", "reviewing")} or ({current["id"]} if current else set())
+        latest = [row for row in rows if row["period_id"] in running][:10]
         # 排行榜「参与部门 x/y」的 y：通讯录里每个中心下有几个部门
         center_sizes = {name: len(keys) for name, _, keys in _center_groups(listed)[2]}
         return {
-            "period": current, "level": level, "center_sizes": center_sizes,
-            "current": {"submitted": len(current_rows), "submitters": len({(r["owner_name"], r["owner_department"]) for r in current_rows}),
+            "period": current, "level": level, "center_sizes": center_sizes, "card": card,
+            "current": {"submitted": len(current_rows), "submitters": len({(r["lead_name"], r["owner_department"]) for r in current_rows}),
                         "departments": len({r["owner_department"] for r in current_rows if r["owner_department"]}), "daily": daily(current)},
             "previous": {"period": previous, "daily": daily(previous)} if previous else None,
             "mine": {"submitted": sum(1 for r in current_rows if r["owner_user_id"] == user["id"]), "drafts": drafts},
             # 提报内容评审后才公开：这里只有名称、提报人和类型。
             "latest": [{"id": r["id"], "name": r["name"], "owner_name": r["owner_name"], "department": r["owner_department"], "kinds": r["kinds"],
-                        "submitted_at": r["submitted_at"]} for r in current_rows[:10]],
+                        "submitted_at": r["submitted_at"], "period_id": r["period_id"], "mine": r["owner_user_id"] == user["id"]} for r in latest],
             "library": {"total": len(library), "awarded": sum(1 for r in library if r["tier"]),
                         "recommended": sum(1 for r in library if r["recommended"]), "latest_period": latest_published,
                         "latest_added": sum(1 for r in library if r["period_id"] == latest_published)},
-            "leaderboard": sorted(board.values(), key=lambda entry: (-entry["submitted"], -entry["awarded"], entry["owner_name"])),
+            "leaderboard": board([row for row in rows if any(row["period_id"] == period["id"] for period in history)]), "history": history,
         }
 
     def state(self, user: dict[str, Any]) -> dict[str, Any]:
@@ -1448,6 +1546,8 @@ class SubmissionBody(BaseModel):
     usage: str | None = Field(default=None, max_length=5000)
     effect: str | None = Field(default=None, max_length=100)
     reuse_scope: str | None = Field(default=None, max_length=20)
+    scope_note: str | None = Field(default=None, max_length=200)
+    partners: list[str] | None = Field(default=None, max_length=10)
 
 
 class NotifyBody(BaseModel):
@@ -1622,16 +1722,23 @@ def create_airesults_router(store: AiResultsStore, settings, desk: airesults_rev
     def create_submission(request: Request, body: SubmissionBody):
         return run(store.create_submission, actor(request), filled(body))
 
+    @router.get("/colleagues")
+    def colleagues(request: Request, q: str = Query(default="", max_length=40)):
+        return run(store.colleagues, actor(request), q)
+
     @router.get("/submissions/{submission_id}")
     def submission(request: Request, submission_id: UUID):
         return run(store.submission, actor(request), str(submission_id))
 
     @router.patch("/submissions/{submission_id}")
-    def update_submission(request: Request, submission_id: UUID, body: SubmissionBody):
+    def update_submission(request: Request, submission_id: UUID, body: SubmissionBody, background: BackgroundTasks):
+        if body.partners:
+            background.add_task(store.send_due_notifications)
         return run(store.update_submission, actor(request), str(submission_id), filled(body))
 
     @router.post("/submissions/{submission_id}/submit")
-    def submit(request: Request, submission_id: UUID):
+    def submit(request: Request, submission_id: UUID, background: BackgroundTasks):
+        background.add_task(store.send_due_notifications)  # 告诉一起做的人
         return run(store.submit, actor(request), str(submission_id))
 
     @router.post("/submissions/{submission_id}/withdraw")

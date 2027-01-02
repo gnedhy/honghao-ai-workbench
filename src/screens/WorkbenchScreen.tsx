@@ -1,12 +1,21 @@
-import { EmptyState, WorkbenchLoading } from "../components/WorkbenchLayout";
-import { ArrowLeft, CheckCircle2, ChevronRight, Database, FlaskConical, ShieldCheck,  } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Blank } from "../components/Blank";
+import { NotRead } from "../components/Blank";
+import { onDemand } from "../components/onDemand";
+import { NewsDot } from "../components/NewsBadge";
+import { newsText, type PageNews } from "../components/newsText";
+import { PageTabs, TodoTitle, type TodoSwitch } from "../components/PageTabs";
 import { TopBar, type ScreenChromeProps } from "../components/TopBar";
+import {ChevronLeft,LayoutGrid,Search} from "../icons";
+import type { AppFindSource } from "./AppGrid";
+import type { CurrentUser, WorkbenchId, WorkbenchPageChange, WorkbenchPages, WorkbenchStatus } from "../types";
+import { visibleWorkbenchPages, workbenches, workbenchLabels } from "../workbenchRegistry";
 import { WorkbenchModuleSlot } from "../workbenches/WorkbenchModuleSlot";
-import { type CurrentUser, type WorkbenchId, type WorkbenchPageChange, type WorkbenchPages, type WorkbenchStatus } from "../types";
+import { leaveApp } from "./appFlight";
+import "./appHome.css";
 
-
-import {workbenches,workbenchLabels,workbenchPageLabel,type WorkbenchDefinition} from "../workbenchRegistry";
+const AppGrid = onDemand(() => import("./AppGrid").then(module => module.default, () => AppsMissing as unknown as typeof import("./AppGrid")["default"]));
+function AppsMissing() { return <NotRead title="应用没有打开" onRetry={() => window.location.reload()}/>; }
 
 type WorkbenchScreenProps = ScreenChromeProps & {
   currentUser: CurrentUser;
@@ -20,119 +29,51 @@ type WorkbenchScreenProps = ScreenChromeProps & {
   onWorkbenchPageChange: WorkbenchPageChange;
   airesultsLanding?: boolean;
   onEnterWorkbench: (id: WorkbenchId | null) => void;
+  /** 栏目上的新消息数。 */
+  pageNews: PageNews;
+  todoSwitch?: TodoSwitch;
+  /** 应用页底部的搜索还能搜会话和资料 */
+  find: AppFindSource;
 };
 
-export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, workbenchPages, onWorkbenchPageChange, airesultsLanding, onEnterWorkbench, ...chrome }: WorkbenchScreenProps) {
+/** 应用页：没打开时是一格格的应用卡片，打开后是那个应用自己的页面。 */
+export function WorkbenchScreen({ currentUser, statuses, dataState, selectedId, onSelectedIdChange, openedWorkbenchId, onOpenedWorkbenchIdChange, workbenchPages, onWorkbenchPageChange, airesultsLanding, onEnterWorkbench, pageNews, todoSwitch, find, ...chrome }: WorkbenchScreenProps) {
   const [actionSlot, setActionSlot] = useState<HTMLSpanElement | null>(null);
-  const modes = new Map(statuses.map((status) => [status.id, status.mode]));
-  const visibleWorkbenches = dataState === "ready"
-    ? workbenches.filter((item) => {
-        const mode = modes.get(item.id);
-        return mode === "prototype" || mode === "active";
-      })
-    : [];
-  const selected = visibleWorkbenches.find((item) => item.id === selectedId) ?? visibleWorkbenches[0] ?? null;
+  const [editing, setEditing] = useState(false);
+  const modes = new Map(statuses.map(status => [status.id, status.mode]));
+  const visible = dataState === "ready" ? workbenches.filter(item => ["prototype", "active"].includes(modes.get(item.id) ?? "off")) : [];
+  const selected = visible.find(item => item.id === selectedId) ?? visible[0] ?? null;
+  useEffect(() => { if (selected && selected.id !== selectedId) onSelectedIdChange(selected.id); }, [onSelectedIdChange, selected, selectedId]);
 
-  useEffect(() => {
-    if (selected && selected.id !== selectedId) onSelectedIdChange(selected.id);
-  }, [onSelectedIdChange, selected, selectedId]);
-
-  const active = visibleWorkbenches.filter(item => modes.get(item.id) === "active");
-  const subtitle = dataState === "loading"
-    ? "正在读取模块状态"
-    : dataState === "error"
-      ? "模块状态暂不可用"
-      : `${(active.length || visibleWorkbenches.length)} 个工作台`;
-
-  const opened=openedWorkbenchId===selected?.id && dataState==="ready" && modes.get(selected.id)==="active"?openedWorkbenchId:null;
-  // 有已启用的工作台时，首页每个工作台一张卡片，按 workbenchRegistry 的顺序排（docs/business/AI成果共享.md「工作台首页卡片」）；功能原型不出现。
-  const cardHome = !opened && active.length > 0;
-  const slot = (item: WorkbenchDefinition, view: "preview" | "full", onEnter: () => void) => <WorkbenchModuleSlot
-    workbenchId={item.id}
-    title={item.title}
-    currentUser={currentUser}
-    view={view}
-    workbenchPages={workbenchPages}
-    onWorkbenchPageChange={onWorkbenchPageChange}
-    airesultsLanding={airesultsLanding}
-    actionSlot={view === "full" ? actionSlot : null}
-    onEnter={onEnter}
-  />;
-
+  const opened = selected && openedWorkbenchId === selected.id && modes.get(selected.id) === "active" ? selected : null;
+  const edit = editing && !opened;
+  // 团队工作在「待办」里，不在这里再放一张
+  const apps = visible.filter(item => item.id !== "workmanagement").map(item => ({ item, mode: modes.get(item.id)! }));
+  const back = () => {
+    leaveApp(opened!.id);
+    // 工作台内还有下一级（如申报表）时由它先处理返回
+    if (window.dispatchEvent(new Event("workbench-back", { cancelable: true }))) onOpenedWorkbenchIdChange(null);
+  };
   return (
     <main className="app-main">
-      <TopBar {...chrome} leading={opened && <button className="icon-button" type="button" aria-label="返回工作台首页" data-tooltip="返回工作台首页" onClick={() => { /* 工作台内还有下一级（如申报表）时由它先处理返回 */ if (window.dispatchEvent(new Event("workbench-back", { cancelable: true }))) onOpenedWorkbenchIdChange(null); }}><ArrowLeft size={18} /></button>} title={opened?workbenchLabels[opened]:"工作台"} subtitle={opened ? workbenchPageLabel(opened, workbenchPages) : subtitle} tabs={null} action={opened ? <span ref={setActionSlot} className="workbench-actions" /> : undefined} contextEnabled={false} />
-      {cardHome ? <section className="workspace-layout workspace-layout--workbench is-card-home"><div className="workbench-cards">
-        {active.map(item => <div className="workbench-cards__item" key={item.id}>{slot(item, "preview", () => onEnterWorkbench(item.id))}</div>)}
-      </div></section> : <section className={`workspace-layout workspace-layout--workbench${opened ? " is-module-open" : ""}`}>
-        {!opened && <aside className="workspace-list-panel workbench-index">
-          <div className="workbench-list" role="list" aria-label="工作台">
-            {dataState === "loading" && <WorkbenchState title="正在载入工作台" detail="正在确认各职能模块的运行状态。" />}
-            {dataState === "error" && <div><WorkbenchState title="模块状态不可用" detail="未能读取工作台状态，请重新加载页面后重试。" /><button className="secondary-button" onClick={() => window.location.reload()}>重新加载页面</button></div>}
-            {dataState === "ready" && visibleWorkbenches.length === 0 && <EmptyState icon={ShieldCheck} className="workspace-empty" title="暂无可用工作台">请联系管理员确认启用状态与访问范围。</EmptyState>}
-            {dataState === "ready" && visibleWorkbenches.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  className={`workbench-list-item${selected.id === item.id ? " is-active" : ""}`}
-                  type="button"
-                  key={item.id}
-                  onClick={() => onSelectedIdChange(item.id)}
-                  aria-pressed={selected.id === item.id}
-                >
-                  <Icon size={18} />
-                  <span>
-                    <small>{item.department}</small>
-                    <strong>{item.title}</strong>
-                    <em>{item.summary}</em>
-                  </span>
-                  <ChevronRight size={16} />
-                </button>
-              );
-            })}
-          </div>
-        </aside>}
-        {dataState === "loading" ? <WorkbenchLoading /> : dataState !== "ready" || !selected
-          ? <article className="workbench-detail workspace-detail-empty"><ShieldCheck size={20} /><strong>工作台未加载</strong></article>
-          : modes.get(selected.id) === "active"
-            ? slot(selected, openedWorkbenchId === selected.id ? "full" : "preview", () => onOpenedWorkbenchIdChange(selected.id))
-            : <PrototypeWorkbenchDetail selected={selected} />}
-      </section>}
+      <TopBar {...chrome} title={opened ? workbenchLabels[opened.id] : "应用"}
+        leading={opened && opened.id !== "workmanagement" && <button className="icon-button page-home page-home--app" type="button" aria-label="返回应用" data-tooltip="返回应用" onClick={back}><ChevronLeft size={22} /></button>}
+        titleSwitch={opened?.id === "workmanagement" && todoSwitch ? <TodoTitle {...todoSwitch}/> : undefined}
+        tabs={opened && <PageTabs label={workbenchLabels[opened.id]} value={workbenchPages[opened.id] as string} onChange={page => onWorkbenchPageChange(opened.id, page as never)}
+          items={visibleWorkbenchPages(opened.id, currentUser).map(page => ({ id: page.id, label: page.label, badge: <NewsDot count={pageNews[opened.id]?.[page.id]}/>, hint: newsText(pageNews[opened.id]?.[page.id]) }))}/>}
+        action={opened ? <span ref={setActionSlot} className="workbench-actions" /> : edit ? <button type="button" className="app-home__done" onClick={() => setEditing(false)}>完成</button> : undefined} />
+      {opened ? <section className="workspace-layout workspace-layout--workbench is-module-open">
+        <WorkbenchModuleSlot workbenchId={opened.id} title={opened.title} currentUser={currentUser} workbenchPages={workbenchPages} onWorkbenchPageChange={onWorkbenchPageChange} airesultsLanding={airesultsLanding} actionSlot={actionSlot} />
+      </section>
+        : dataState === "loading" ? <div className="app-home__note" role="status" aria-label="正在读取应用"><i className="app-home__wait" /></div>
+        : dataState === "error" ? <div className="app-home__note" role="alert"><Blank icon={<Search size={24} />} title="应用没有读出来" action={<button type="button" onClick={() => window.location.reload()}>再试</button>}>网络可能断了一下</Blank></div>
+        : !apps.length ? <div className="app-home__note"><Blank whole icon={<LayoutGrid size={24} />} title="还没有能用的应用">需要用的话，请找管理员开通</Blank></div>
+        : <AppGrid user={currentUser} find={find} apps={apps} edit={edit} onEdit={setEditing} onOpen={onEnterWorkbench} onGo={to => {
+          // 申报表和揭晓由那一页打开后自己接着做
+          if (to === "new" || to === "reveal") sessionStorage.setItem(`airesults:${to}`, "1");
+          onWorkbenchPageChange("airesults", to === "new" ? "submit" : to === "reveal" ? "overview" : to);
+          onEnterWorkbench("airesults");
+        }} />}
     </main>
-  );
-}
-
-function WorkbenchState({ title, detail }: { title: string; detail: string }) {
-  return <div className="workspace-empty"><ShieldCheck size={20} /><strong>{title}</strong><p>{detail}</p></div>;
-}
-
-function PrototypeWorkbenchDetail({ selected }: { selected: WorkbenchDefinition }) {
-  return (
-    <article className="workbench-detail">
-      <header className="workbench-detail__header">
-        <div className="workbench-detail__eyebrow">
-          <span>{selected.department}</span>
-          <span>功能原型</span>
-        </div>
-        <h1>{selected.title}</h1>
-        <p>{selected.summary}</p>
-        <div className="workbench-prototype-note"><FlaskConical size={14} /><span>当前为界面与业务结构原型，尚未开放使用。</span></div>
-      </header>
-      <div className="workbench-detail-grid">
-        <section className="workbench-section">
-          <div className="workbench-section__heading"><div><span>功能范围</span><h2>核心模块</h2></div></div>
-          <ul className="workbench-module-list">
-            {selected.modules.map((module) => <li key={module}><CheckCircle2 size={16} /><span>{module}</span></li>)}
-          </ul>
-        </section>
-        <section className="workbench-section workbench-boundary">
-          <div className="workbench-section__heading"><div><span>迁移准备</span><h2>数据与确认边界</h2></div></div>
-          <dl>
-            <div><Database size={16} /><dt>数据来源</dt><dd>{selected.source}</dd></div>
-            <div><ShieldCheck size={16} /><dt>形成结果</dt><dd>{selected.output}</dd></div>
-          </dl>
-        </section>
-      </div>
-    </article>
   );
 }

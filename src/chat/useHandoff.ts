@@ -10,7 +10,7 @@ export function useReplyContext<T>(url:string|null,owner:string,lost:(error:unkn
     const controller=new AbortController();
     fetchJson<T>(url,{...(prepare?workspaceJson('POST',{},owner):workspaceRead(undefined,owner)),signal:controller.signal})
       .then(data=>{if(!controller.signal.aborted)setState({key,data});})
-      .catch(error=>{if(!controller.signal.aborted&&!lost(error))setState({key,error:error.message||'读取失败'});});
+      .catch(error=>{if(!controller.signal.aborted&&!lost(error))setState({key,error:error.message||'没有读出来'});});
     return ()=>controller.abort();
   },[url,owner,key,lost,prepare]);
   return {...(state?.key===key?state:undefined),retry:()=>retry(n=>n+1)};

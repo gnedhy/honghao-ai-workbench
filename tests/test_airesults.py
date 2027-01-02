@@ -162,6 +162,35 @@ def test_submission_lifecycle(settings, clock):
             client.close()
 
 
+def test_partners_share_one_submission(settings, clock):
+    with authenticated_client(settings) as admin:
+        staff, mate, other = (member(admin, settings, key, 2, name) for key, name in (("liang", "凌四"), ("huang", "黄五"), ("wu", "吴六")))
+        admin.post(f"{BASE}/periods")
+        found = staff.get(f"{BASE}/colleagues", params={"q": "黄"}).json()
+        assert [person["name"] for person in found] == ["黄五"]
+        mate_id = found[0]["id"]
+        draft = staff.post(f"{BASE}/submissions", json={**FIELDS, "scope_note": "仓库两人每天用", "partners": [mate_id]}).json()
+        assert (draft["owner_name"], draft["scope_note"]) == ("凌四、黄五", "仓库两人每天用")
+        assert draft["partners"] == [{"id": mate_id, "name": "黄五"}]
+        # 草稿只有提报人看得到；提交以后一起做的人能看、能改，别人不行。
+        assert mate.get(f"{BASE}/submissions/mine").json()["current"] == []
+        proof = upload(staff, draft["id"], "proof").json()["id"]
+        upload(staff, draft["id"], "file")
+        assert staff.post(f"{BASE}/submissions/{draft['id']}/submit").json()["owner_name"] == "凌四、黄五"
+        assert [item["lead"] for item in mate.get(f"{BASE}/submissions/mine").json()["current"]] == [False]
+        assert mate.get(f"{BASE}/attachments/{proof}").status_code == 200 and other.get(f"{BASE}/attachments/{proof}").status_code == 404
+        assert mate.patch(f"{BASE}/submissions/{draft['id']}", json={"problem": "原来要 40 分钟"}).json()["problem"] == "原来要 40 分钟"
+        assert other.patch(f"{BASE}/submissions/{draft['id']}", json={"problem": "x"}).status_code == 404
+        # 撤回和改一起做的人只有提报人可以。
+        assert mate.post(f"{BASE}/submissions/{draft['id']}/withdraw").status_code == 404
+        assert mate.patch(f"{BASE}/submissions/{draft['id']}", json={"partners": []}).status_code == 403
+        board = staff.get(f"{BASE}/overview").json()["leaderboard"]
+        assert [(row["owner_name"], row["submitted"]) for row in board] == [("凌四", 1)]
+        assert staff.patch(f"{BASE}/submissions/{draft['id']}", json={"partners": []}).json()["owner_name"] == "凌四"
+        assert mate.get(f"{BASE}/submissions/mine").json()["current"] == []
+        assert staff.patch(f"{BASE}/submissions/{draft['id']}", json={"partners": ["不存在"]}).status_code in (400, 422)
+
+
 def test_period_settings(settings, clock):
     with authenticated_client(settings) as admin:
         clock["now"] = datetime(2026, 11, 25, tzinfo=UTC)
@@ -500,10 +529,10 @@ def test_notifications_followups_and_coverage(settings, clock, monkeypatch):
         assert [(item["manual"], item["sent_at"] is not None) for item in kept] == [(True, True), (True, True), (False, True), (False, True)]
         sent_count = len(fake.sent)
 
-        # 部门覆盖：中心下的部门按提报里的部门路径对上；直接挂在中心下和没有部门的不计入。
+        # 部门覆盖：中心下的部门按提报里的部门路径对上；直接挂在中心下和没有部门的不计入，其中只数已提交的。
         assert li.get(f"{BASE}/periods/2026-12/coverage").status_code == 403
         coverage = admin.get(f"{BASE}/periods/2026-12/coverage").json()
-        assert coverage["totals"] == {"departments": 3, "submitted": 1, "draft": 1, "none": 1} and coverage["unmatched"] == 2
+        assert coverage["totals"] == {"departments": 3, "submitted": 1, "draft": 1, "none": 1} and coverage["unmatched"] == 1
         assert [(c["name"], c["submitted"], c["total"], [(d["name"], d["status"]) for d in c["departments"]]) for c in coverage["centers"]] == [
             ("研发部", 0, 1, [("配方组", "draft")]), ("职能中心", 1, 2, [("总经办", "submitted"), ("财务部", "none")])]
         assert coverage["missing"] == ["配方组", "财务部"]

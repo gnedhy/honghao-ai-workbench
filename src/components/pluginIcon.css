@@ -1,0 +1,3 @@
+/* 底是瓷白，深色模式下也一样，和应用图标同一套 */
+.plugin-icon { display: block; flex: none; border-radius: 24%; background: linear-gradient(#FFF, #FAF9F7); box-shadow: 0 0 0 .5px rgb(60 52 36 / .16), 0 1px 3px rgb(60 52 36 / .06); } /* ds-allow: 图标自带的颜色 */
+.plugin-icon :is(rect, circle, [fill^="url"]) { stroke: none; }

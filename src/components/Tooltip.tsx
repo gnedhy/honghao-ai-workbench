@@ -10,7 +10,7 @@ const OPEN_DELAY = 500;
 const WARM_MS = 300;
 const GAP = 6;
 
-type Tip = { text: string; x: number; y: number; side: "top" | "bottom" };
+type Tip = { text: string; x: number; y: number; side: "top" | "bottom" | "right" };
 
 export function TooltipLayer() {
   const [tip, setTip] = useState<Tip | null>(null);
@@ -25,6 +25,9 @@ export function TooltipLayer() {
       const text = node.dataset.tooltip?.trim();
       if (!text) return null;
       const rect = node.getBoundingClientRect();
+      // 收起的侧栏：写在图标右边，不压住上下的图标
+      const folded = node.closest(".sidebar.is-folded");
+      if (folded) return { text, x: folded.getBoundingClientRect().right + 10, y: rect.top + rect.height / 2, side: "right" };
       const side = rect.top > 48 ? "top" : "bottom";
       return { text, x: rect.left + rect.width / 2, y: side === "top" ? rect.top - GAP : rect.bottom + GAP, side };
     };
@@ -42,7 +45,7 @@ export function TooltipLayer() {
     };
     const target = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tooltip]") : null);
     const over = (event: PointerEvent) => { if (event.pointerType === "touch") return; const node = target(event); if (node && node !== trigger.current) show(node); else if (!node) hide(); };
-    const focus = (event: FocusEvent) => { const node = target(event); if (node && document.documentElement.dataset.inputModality !== "pointer") show(node); };
+    const focus = (event: FocusEvent) => { if (matchMedia("(hover: none)").matches) return; const node = target(event); if (node && document.documentElement.dataset.inputModality !== "pointer") show(node); };
     const blur = (event: FocusEvent) => { if (target(event) === trigger.current) hide(); };
     // 触屏没有悬停：纯说明图标（data-tooltip-tap）点一下就显示，点别处收起；写 "brief" 的（无文字的开关）点完报一下结果，自己收起。
     const tap = (event: MouseEvent) => {
@@ -84,7 +87,7 @@ export function TooltipLayer() {
     node.showPopover();
     // 贴着视口边缘时往里收。
     const width = node.offsetWidth;
-    const left = Math.min(Math.max(8, tip.x - width / 2), window.innerWidth - width - 8);
+    const left = Math.min(Math.max(8, tip.side === "right" ? tip.x : tip.x - width / 2), window.innerWidth - width - 8);
     node.style.left = `${left}px`;
   }, [tip]);
 

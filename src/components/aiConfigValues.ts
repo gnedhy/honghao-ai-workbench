@@ -2,11 +2,11 @@
 type Amount = string | number;
 
 export function aiAmountError(value: string, maximum: number, optional: boolean): string {
-  if (value === '') return optional ? '' : '请填写金额';
+  if (value === '') return optional ? '' : '请输入金额';
   const parts = value.match(/^(?:\d+(?:\.(\d*))?|\.(\d+))(?:e([+-]?\d+))?$/i);
-  if (!parts || !Number.isFinite(Number(value)) || Number(value) < 0) return '请输入有效非负金额';
+  if (!parts || !Number.isFinite(Number(value)) || Number(value) < 0) return '请输入不小于 0 的金额';
   if (Number(value) > maximum) return `金额不能超过 ${maximum.toLocaleString('zh-CN')} 元`;
-  if ((parts[1]?.length ?? parts[2]?.length ?? 0) - Number(parts[3] ?? 0) > 12) return '金额最多支持十二位小数';
+  if ((parts[1]?.length ?? parts[2]?.length ?? 0) - Number(parts[3] ?? 0) > 12) return '金额最多保留 12 位小数';
   return '';
 }
 

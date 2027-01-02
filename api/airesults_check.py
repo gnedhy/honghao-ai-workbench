@@ -320,7 +320,8 @@ class CheckDesk:
                 # 问本人的只有一个问题、没有选项；试发时按正在改的那一种显示。ask 是主问题，detail 是问同事时回答框上面那句。
                 form = "own" if own or asked["own"] else "peer"
                 ask = ASK.format(f"「{submission['name']}」") if form == "peer" else self._own_ask(submission, asked, userid, units) if sent else asked["text"]
-                return {"name": submission["name"], "owner_name": submission["owner_name"], "about": submission["problem"], "own": own, "test": not sent,
+                return {"name": submission["name"], "owner_name": submission["owner_name"], "department": submission["owner_department"], "kinds": submission["kinds"],
+                        "before": submission["problem"], "after": submission["usage"], "own": own, "test": not sent,
                         "form": form, "ask": ask, "detail": asked["text"] if form == "peer" else "", "who": form == "own" and bool(WHO.search(ask)), "sent_name": asked.get("sent_name", ""), "sent_at": asked.get("sent_at", ""),
                         "answers": ANSWERS, "closed": period["stage"] != "reviewing" or bool(period["locked_at"]),
                         "limits": {"file_bytes": airesults.FILE_LIMIT, "extensions": airesults.EXTENSIONS},
@@ -341,7 +342,8 @@ class CheckDesk:
         with transaction(self.url) as db:
             self._asked(db, user, submission_id)
             submission = self.store._submission(db, submission_id)
-            shown = {key: submission[key] for key in ("id", "code", "owner_name", "owner_department", "name", "kinds", "problem", "usage", "effect", "reuse_scope", "status", "submitted_at", "updated_at")}
+            shown = {key: submission[key] for key in ("id", "code", "owner_name", "owner_department", "name", "kinds", "problem", "usage", "effect", "reuse_scope", "scope_note", "status", "submitted_at",
+                                                     "updated_at")}
             return {"submission": {**shown, "missing": [], "attachments": self._pictures(db, submission)}, "kinds": airesults.KINDS, "reuse_scopes": airesults.REUSE_SCOPES}
 
     def open_picture(self, user: dict[str, Any], submission_id: str, attachment_id: str) -> tuple[dict[str, Any], Path]:

@@ -39,6 +39,7 @@ export function dependencyFindings(sources, policy) {
       const target = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find(candidate => Object.hasOwn(sources, candidate));
       if (!target) { findings.push(`${file}: unresolved local module ${specifier}`); return; }
       edges.add(target); // Type imports also participate in architectural cycles.
+      if (target === 'src/components/AirIcon.tsx' && !['src/components/appIcons.tsx', 'src/components/NavIcon.tsx'].includes(file)) findings.push(`${file}: workbench icons come from src/components/appIcons.tsx`);
       const names = node.type === 'TSImportType' ? [node.qualifier?.name ?? '*'] : node.specifiers?.map(row => row.type === 'ImportDefaultSpecifier' ? 'default' : row.type === 'ImportNamespaceSpecifier' ? '*' : row.imported?.name ?? row.imported?.value ?? row.local?.name ?? '*') ?? ['*'];
       const businessComponent = Object.hasOwn(policy.businessComponents, target);
       if (file.startsWith('src/components/') && !Object.hasOwn(policy.businessComponents, file)
@@ -92,12 +93,23 @@ export function reactDiagnostics(files) {
   return output.diagnostics;
 }
 
+/** 样式括号不配对时浏览器不报错，只是后面整段失效。 */
+export function styleFindings(sources) {
+  return Object.entries(sources).flatMap(([file, text]) => {
+    let depth = 0;
+    for (const mark of text.replace(/\/\*[\s\S]*?\*\/|"[^"\n]*"|'[^'\n]*'/g, '').match(/[{}]/g) ?? []) if ((depth += mark === '{' ? 1 : -1) < 0) break;
+    return depth ? [`${file}: unbalanced braces; rules after the break are silently ignored`] : [];
+  });
+}
+
 function main() {
   const policy = JSON.parse(readFileSync('scripts/frontend-boundaries.json', 'utf8'));
   for (const row of [...Object.values(policy.businessComponents), ...policy.compatibility]) assert.ok(row.reason && row.maintainer && row.removeWhen);
   const files = readdirSync('src', { recursive: true }).filter(file => /\.tsx?$/.test(file)).map(file => 'src/' + file.replaceAll('\\', '/')).sort();
   const sources = Object.fromEntries(files.map(file => [file, readFileSync(file, 'utf8')]));
   const findings = dependencyFindings(sources, policy);
+  const styles = readdirSync('src', { recursive: true }).filter(file => file.endsWith('.css')).map(file => 'src/' + file.replaceAll('\\', '/'));
+  findings.push(...styleFindings(Object.fromEntries(styles.map(file => [file, readFileSync(file, 'utf8')]))));
   for (const [file, text] of Object.entries(sources)) if (/(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable/.test(text)) findings.push(`${file}: inline lint suppression requires explicit review, not a hidden exception`);
   for (const row of reactDiagnostics(files)) findings.push(`${row.filename.replaceAll('\\', '/')}:${row.labels?.[0]?.span.line ?? '?'}: React violation: ${row.code}: ${row.message}`);
   if (findings.length) { console.error(findings.join('\n')); process.exitCode = 1; }

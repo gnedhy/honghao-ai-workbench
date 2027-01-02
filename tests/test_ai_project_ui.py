@@ -1,4 +1,4 @@
-"""H05 safe DTOs and project receipts on the dedicated PostgreSQL fixture."""
+"""Safe DTOs and project receipts on the dedicated PostgreSQL fixture."""
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -54,7 +54,7 @@ def test_project_removal_preserves_history_and_continuation(controlled):
     before=records()
     path='/api/projects/'+project['id'];body={'title':project['title'],'revision':project['revision'],'removed':True}
     assert client.patch(path,json={'title':project['title'],'removed':True}).status_code==428
-    assert client.patch(path,json={**body,'removed':False}).status_code==422
+    assert client.patch(path,json={**body,'removed':False}).status_code==409
     assert client.patch(path,json={**body,'title':'accidental rename'}).status_code==409
     for name in ('bob','test-admin'):
         login(client,name)
@@ -71,6 +71,12 @@ def test_project_removal_preserves_history_and_continuation(controlled):
     assert records()==before
     assert client.post('/api/conversations',json={'title':'new','project_id':project['id']}).status_code==409
     assert client.patch(path,json={'title':'rename removed','revision':saved['revision']}).status_code==409
+    # 撤销移除：原样回来，聊天还归在里面
+    undo={**body,'revision':saved['revision'],'removed':False}
+    back=client.patch(path,json=undo).json()
+    assert not back['removed'] and (back['title'],back['icon'],back['color'])==(saved['title'],saved['icon'],saved['color'])
+    assert client.patch(path,json=undo).status_code==409 and records()==before
+    saved=client.patch(path,json={**body,'revision':back['revision']}).json()
     independent=client.post('/api/conversations',json={'title':'independent'}).json()
     assert client.patch('/api/conversations/'+independent['id'],json={'revision':independent['revision'],'project_id':project['id']}).status_code==409
     source=first['conversation']

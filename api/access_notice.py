@@ -15,7 +15,7 @@ TEXT_LIMIT = CARD_TEXT_LIMIT
 ASK_LIMIT = 500
 BUTTON = "查看"
 
-REVISE_PROMPT = """你帮系统管理员修改一条发给同事的企业微信通知，内容是告诉对方他在「AI小组」工作台的权限有了变化。
+REVISE_PROMPT = """你帮系统管理员修改一条发给同事的企业微信通知，内容是告诉对方他在「搭子」工作台的权限有了变化。
 先给现在的标题和正文，再给管理员的要求（可能没有）。标题是管理员定的，以它为准改正文，让正文说的事和语气跟标题一致；有要求时按要求改，仍以标题为准。
 - 新增、调整、取消了哪些权限是事实，以现在的正文为准：名称和角色（如 提报、评审）照原文写，新增、调整、取消不能互相换，不增不减，不因为标题或要求而改变。
 - 标题和这些事实不符时，正文照实写，不为了配合标题硬凑，也不解释哪里不符。
@@ -87,5 +87,5 @@ class AccessNotice:
             new_title = answer.get("title") if isinstance(answer.get("title"), str) else ""
         new_text = answer.get("text") if isinstance(answer.get("text"), str) else ""
         if not new_title.strip() or not new_text.strip():
-            raise NoticeUnavailable("AI 没有写完，请重试")
+            raise NoticeUnavailable("AI 没有写完，再试一次")
         return {"title": new_title.strip()[:TITLE_LIMIT], "text": new_text.strip()[:TEXT_LIMIT]}

@@ -1,181 +1,63 @@
-.emptyState.emptyState { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--empty-min-h); padding: var(--space-6) var(--space-4); color: rgb(var(--c-on-surface-variant)); text-align: center; font: var(--type-body-sm); }
-.emptyState.emptyState > p { margin: 0; padding: 0; max-width: 40ch; overflow-wrap: anywhere; color: rgb(var(--c-on-surface)); font: var(--type-label-md); }
-.emptyState > .emptyStateIcon { display: grid; flex: none; place-items: center; width: 48px; height: 48px; margin: 0 0 var(--space-1); color: rgb(var(--c-on-surface-variant) / .55); }
-.emptyStateIcon > svg { width: 40px; height: 40px; } /* ds-allow: 空状态插画为 40px。 */
-.emptyStateDetail { display: grid; justify-items: center; gap: var(--space-3); max-width: 32em; margin-top: var(--space-1_5); font: var(--type-body-sm); text-wrap: balance; }
+/* 没内容、没找到：24 图标、一句事实、一句下一步，样子照定稿 */
+.emptyState.emptyState { display: flex; min-height: var(--empty-min-h); flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 40px 16px; color: var(--ds-ink-3); font: var(--ds-text-13); text-align: center; }
+.emptyState.emptyState > p { max-width: 40ch; margin: 0; padding: 0; color: var(--ds-ink); font: var(--ds-text-15); overflow-wrap: anywhere; }
+.emptyState > .emptyStateIcon { display: grid; flex: none; margin: 0 0 6px; color: var(--ds-ink-2); }
+.emptyStateIcon > svg { width: 24px; height: 24px; }
+.emptyStateDetail { display: grid; max-width: 32em; justify-items: center; gap: 8px; color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-read-13); text-wrap: balance; }
 .emptyStateDetail > p { margin: 0; }
-.compactEmptyState.compactEmptyState { min-height: var(--empty-min-h-sm); gap: var(--space-1_5); padding: var(--space-4); }
-.compactEmptyState.compactEmptyState > p { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
-.compactEmptyState > .emptyStateIcon { width: 24px; height: 24px; margin: 0; }
-.compactEmptyState > .emptyStateIcon > svg { width: 24px; height: 24px; }
-.inlineEmptyState.inlineEmptyState { min-height: 0; align-items: flex-start; padding: var(--space-2) var(--space-3); text-align: left; }
-.inlineEmptyState.inlineEmptyState > p { color: rgb(var(--c-on-surface-variant)); font: var(--type-body-sm); }
-.dashboardPanel {
-  min-width: 0;
-  padding: var(--space-4);
-  border: 1px solid rgb(var(--c-outline-variant) / .8);
-  border-radius: var(--radius-md);
-  background: rgb(var(--c-surface-container-lowest) / .95);
-  backdrop-filter: blur(12px);
-  box-shadow: var(--shadow-card);
-}
-.dashboardPanel:hover { border-color: rgb(var(--c-outline) / .7); }
-/* Backdrop blur isolates each card. Let an open menu cover neighboring cards. */
-.dashboardPanel:has(.columnMenu[open]) { position: relative; z-index: 1; }
+.compactEmptyState.compactEmptyState { min-height: var(--empty-min-h-sm); padding: 16px; }
+.inlineEmptyState.inlineEmptyState { min-height: 0; align-items: flex-start; padding: 8px 12px; text-align: left; }
+.inlineEmptyState.inlineEmptyState > p { color: var(--ds-ink-3); font: var(--ds-text-14); }
+
 .personMenu > summary > svg { transform: rotate(90deg); }
-.personMenu > div > button, .personMenu .optionRow > button:first-child { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: var(--control-md); padding: var(--space-1_5) var(--space-2_5); border-radius: var(--radius-default); color: rgb(var(--c-on-surface)); background: transparent; font: var(--type-body-sm); text-align: left; cursor: pointer; }
-.personMenu > div > button:hover, .personMenu .optionRow > button:hover { background: rgb(var(--c-on-surface) / .045); }
-.personMenu > div > button:focus-visible:where(html:not([data-input-modality="pointer"]) *), .personMenu .optionRow > button:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid rgb(var(--c-on-primary-tint)); outline-offset: -2px; }
-.optionRow { display: flex; align-items: center; gap: var(--space-0_5); }
-.optionRow > button:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.optionRow > .optionDelete { display: grid; flex: none; width: 30px; min-height: var(--control-md); place-items: center; padding: 0; border: 0; border-radius: var(--radius-default); background: transparent; color: rgb(var(--c-on-surface-variant)); cursor: pointer; }
-@media (max-width: 600px) {
-  .personMenu > div { left: 0; right: auto; }
-}
-.columnMenu > summary {
-  display: flex; height: var(--control-md); align-items: center; gap: var(--space-2); padding: 0 var(--space-2_5);
-  border: 1px solid rgb(var(--c-outline-field)); border-radius: var(--radius-default);
-  color: rgb(var(--c-on-surface-variant)); background: rgb(var(--c-surface-container-lowest)); font: var(--type-label-sm);
-  transition: border-color var(--motion-micro) var(--ease-out), box-shadow var(--motion-micro) var(--ease-out);
-}
-.columnMenu[open] > summary { border-color: rgb(var(--c-outline)); box-shadow: var(--field-ring); }
+.personMenu > div > button{ display: flex; width: 100%; height: auto; min-height: 46px; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 14px; border: 0; border-radius: var(--ds-radius-tile); background: none; color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; } /* ds-allow: 菜单行高 46，照定稿 */
+.personMenu > div > button[data-apart] { position: relative; margin-top: 9px; } /* ds-allow: 间距照定稿 */
+.personMenu > div > button[data-apart]::before { content: ""; position: absolute; top: -5px; right: 14px; left: 14px; height: 1px; background: var(--ds-line); }
+.personMenu > div > button[data-back] { min-height: 44px; justify-content: flex-start; } /* ds-allow: 照定稿 */
+.personMenu > div > button > svg { flex: none; color: var(--ds-ink-3); }
+.personMenu > div > button[aria-pressed=true] > svg { color: var(--ds-ink); }
+.personMenu > div > button[aria-expanded=true] { background: rgb(128 128 128 / .12); } /* ds-allow: 展开的那一行比指上去深一点，照定稿 */
+/* 旁边那一层：图标占 28，和上面带说明的行对齐 */
+.personMenu > div[popover=manual] { box-sizing: border-box; width: 272px; transition: opacity var(--ds-motion-hide), display var(--ds-motion-hide) allow-discrete, overlay var(--ds-motion-hide) allow-discrete; }
+.personMenu > div[popover=manual]:popover-open { animation: beside .16s var(--ds-ease); } /* ds-allow: 照定稿 */
+@keyframes beside { from { opacity: 0; transform: translateX(-8px); } }
+.personMenu > div[popover=manual] > button { padding: 4px 12px; }
+.personMenu > div[popover=manual] > button[data-apart] { min-height: var(--ds-touch); }
+.personMenu > div[popover=manual] > button[data-apart]::before { right: 12px; left: 12px; }
+.personMenu > div[popover=manual] :global(.workbench-option-label) > svg[width="22"] { margin: 0 3px; } /* ds-allow: 间距照定稿 */
+@media (max-width: 767px) { .personMenu > div > button { font: var(--ds-text-16); } } /* ds-allow */
+@media (hover: hover) { .personMenu > div > button:not([aria-expanded=true]):hover{ background: var(--ds-hover); } }
+.personMenu > div[data-inline] > button[data-back] { background: none; }
+.personMenu > div > button:focus-visible:where(html:not([data-input-modality="pointer"]) *){ outline: 2px solid var(--ds-ink); outline-offset: -2px; }
+.columnMenu > summary { display: flex; height: 36px; align-items: center; gap: 8px; padding: 0 14px; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); } /* ds-allow: 照定稿 */
 .columnMenu { position: relative; }
 .columnMenu > summary { list-style: none; cursor: pointer; }
 .columnMenu > summary::-webkit-details-marker { display: none; }
-.columnMenu > div { position: absolute; top: 40px; right: 0; z-index: 3; display: grid; width: max-content; min-width: 180px; max-width: min(320px, calc(100vw - 32px)); padding: var(--space-2); border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-md); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); }
-.columnMenu > div[popover] { position: fixed; inset: auto; margin: 0; }
+/* 菜单：样子和动效照定稿。位置由 place.ts 算 */
+.columnMenu > div { position: fixed; inset: auto; width: max-content; min-width: 212px; max-width: min(320px, calc(100vw - 24px)); margin: 0; padding: 8px; border: 0; border-radius: var(--ds-radius-float); background: var(--ds-menu); box-shadow: var(--ds-shadow-pop); color: var(--ds-ink); overflow: hidden; }
+.columnMenu > div[data-swap] { width: 220px; }
+.columnMenu > div[data-swap] button[aria-pressed=true] { background: var(--ds-pill); }
+.columnMenu .optionHead { margin: 0; padding: 8px 12px 4px; color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-line-13); }
 .columnMenu > div[popover]:not(:popover-open) { display: none; }
-.columnMenu[data-open-up="true"] > div { top: auto; bottom: calc(100% + 4px); }
-/* 浮层进退场（Tone popover）：打开时从触发点方向 -4px、.95 弹到原位，220ms 弹簧；
-   关闭时 details 内容再保留 120ms，面板淡出并轻收回。不支持 ::details-content 的浏览器关闭仍即时收起。 */
 /* 只在关闭时延迟收起内容；打开时内容立即可见，定位才能量到真实高度，选项也立即可点、可读 */
-.columnMenu:not([open])::details-content { transition: content-visibility var(--motion-dismiss) allow-discrete; }
-.columnMenu > div { transform-origin: top right; }
-.columnMenu[data-open-up="true"] > div { transform-origin: bottom right; }
-.columnMenu[open] > div:not([popover]), .columnMenu > div:popover-open { opacity: 1; transform: none; transition: opacity var(--motion-surface) var(--ease-out), transform var(--motion-surface) var(--ease-spring-snappy), display var(--motion-surface) allow-discrete, overlay var(--motion-surface) allow-discrete; }
-.columnMenu:not([open]) > div, .columnMenu > div[popover]:not(:popover-open) { opacity: 0; transform: translateY(-4px) scale(.97); pointer-events: none; transition: opacity var(--motion-dismiss) var(--ease-out), transform var(--motion-dismiss) var(--ease-out), display var(--motion-dismiss) allow-discrete, overlay var(--motion-dismiss) allow-discrete; }
-.columnMenu[data-open-up="true"]:not([open]) > div { transform: translateY(4px) scale(.97); }
+.columnMenu:not([open])::details-content { transition: content-visibility var(--ds-motion-shut) allow-discrete; }
+.columnMenu > div:popover-open { opacity: 1; transform: none; transition: opacity var(--ds-motion-tap), transform var(--ds-motion-tap), display var(--ds-motion-tap) allow-discrete, overlay var(--ds-motion-tap) allow-discrete; }
+.columnMenu:not([open]) > div, .columnMenu > div[popover]:not(:popover-open) { opacity: 0; transform: scale(.92); pointer-events: none; transition: opacity var(--ds-motion-shut), transform var(--ds-motion-shut), display var(--ds-motion-shut) allow-discrete, overlay var(--ds-motion-shut) allow-discrete; }
 @starting-style {
-  .columnMenu[open] > div:not([popover]), .columnMenu > div:popover-open { opacity: 0; transform: translateY(-4px) scale(.95); }
-  .columnMenu[data-open-up="true"][open] > div:not([popover]) { transform: translateY(4px) scale(.95); }
+  .columnMenu > div:popover-open { opacity: 0; transform: scale(.5); }
 }
 /* 键盘操作时菜单不做装饰性动效，焦点移动立即可见 */
 html:not([data-input-modality="pointer"]) .columnMenu > div, html:not([data-input-modality="pointer"]) .columnMenu::details-content { transition: none !important; } /* ds-allow */
-.columnMenu > div label { display: flex; min-height: var(--control-md); align-items: center; gap: var(--space-2); padding: 0 var(--space-1_5); border-radius: var(--radius-default); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
-.columnMenu > div label:hover { background: rgb(var(--c-on-surface) / .045); }
-.columnMenu summary em { display: inline-flex; min-width: 17px; height: 17px; align-items: center; justify-content: center; border-radius: var(--radius-default); color: rgb(var(--c-inverse-on-surface)); background: rgb(var(--c-outline)); font: var(--type-caption); font-style: normal; }
-.personMenu > div { padding: var(--space-1); gap: 0; max-height: min(480px, 65dvh); overflow-y: auto; }
-/* 手机宽度：菜单改为底部面板（Tone mobileSheet）。顶部拖拽条可下拉关闭，选项 48px，底部留安全区。 */
-.sheetGrip { display: none; }
-@media (max-width: 767px) {
-  .columnMenu > div[data-sheet][popover] {
-    inset: auto 0 0; z-index: 40; width: auto; min-width: 0; max-width: none; max-height: calc(100dvh - var(--safe-top) - var(--space-8) - var(--space-4));
-    padding: 0 var(--space-3) max(var(--space-4), var(--safe-bottom)); overflow-y: auto; overscroll-behavior: contain;
-    border-width: 1px 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; transform-origin: bottom center;
-  }
-  .columnMenu > div[data-sheet]:popover-open { opacity: 1; transform: none; transition: transform var(--motion-sheet) var(--ease-drawer), translate var(--motion-sheet) var(--ease-drawer), display var(--motion-sheet) allow-discrete, overlay var(--motion-sheet) allow-discrete; }
-  .columnMenu > div[data-sheet][popover]:not(:popover-open) { opacity: 1; transform: translateY(100%); transition: transform var(--motion-sheet-exit) var(--ease-drawer), display var(--motion-sheet-exit) allow-discrete, overlay var(--motion-sheet-exit) allow-discrete; }
-  @starting-style { .columnMenu > div[data-sheet]:popover-open { opacity: 1; transform: translateY(100%); } }
-  .columnMenu > div[data-sheet]::backdrop { background: var(--scrim-light); opacity: 1; transition: opacity var(--motion-sheet) var(--ease-out), display var(--motion-sheet) allow-discrete, overlay var(--motion-sheet) allow-discrete; }
-  .columnMenu > div[data-sheet]:not(:popover-open)::backdrop { opacity: 0; transition-duration: var(--motion-sheet-exit); }
-  @starting-style { .columnMenu > div[data-sheet]:popover-open::backdrop { opacity: 0; } }
-  .sheetGrip { position: sticky; top: 0; z-index: 1; display: grid; justify-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-3)) var(--space-1); padding: var(--space-2) var(--space-6) var(--space-2); background: inherit; touch-action: none; cursor: grab; }
-  .sheetGrip > span { width: calc(var(--space-8) + var(--space-2)); height: var(--space-1); border-radius: var(--radius-full); background: rgb(var(--c-outline-variant)); }
-  .sheetGrip > strong { justify-self: start; color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
-  .columnMenu > div[data-sheet] > button, .columnMenu > div[data-sheet] .optionRow > button:first-child { min-height: var(--sheet-item-h); padding-inline: var(--space-3); font: var(--type-body-md); }
-}
-.displayMenu > div { display: flex; flex-direction: column; width: 288px; gap: var(--space-1); overflow: visible; overscroll-behavior: contain; }
-.displayMenu > div > * { flex: none; }
-.menuLabel { color: rgb(var(--c-on-surface-variant)); font: var(--type-caption); }
-.menuLabel { display: block; margin: var(--space-1_5) var(--space-1_5) var(--space-0_5); }
-.displayMenu .ledgerMode { width: auto; margin-inline: var(--space-2); }
-.displayMenu .ledgerMode button { flex: 1; }
-.ledgerMode { composes: sliding-segments from global; flex: none; }
-.paginationBar { display: flex; min-height: 48px; flex: none; align-items: center; gap: var(--space-4); padding: var(--space-1_5) var(--space-2_5); border: 1px solid rgb(var(--c-outline-variant)); border-top: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); color: rgb(var(--c-on-surface-variant)); background: rgb(var(--c-surface-container-lowest)); font: var(--type-label-sm); }
-.paginationBar > span { margin-right: auto; white-space: nowrap; }
-.paginationBar { border: 0; border-top: 1px solid rgb(var(--c-outline-variant)); border-radius: 0; background: transparent; }
 .columnMenu > summary[aria-disabled="true"] { cursor: default; }
-dialog.drawer::backdrop { background: var(--scrim-light); opacity: 1; transition: opacity var(--motion-drawer) var(--ease-out); }
-.drawer { position: absolute; top: 0; right: 0; display: flex; width: min(520px, calc(100vw - 292px)); height: 100%; flex-direction: column; overflow: hidden; border-left: 1px solid rgb(var(--c-outline-variant)); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-overlay); }
-.drawer, dialog.drawer { transform: translateX(0); transition: transform var(--motion-drawer) var(--ease-drawer); }
-dialog.drawer.closing::backdrop { opacity: 0; transition-duration: var(--motion-exit); }
-dialog.drawer.closing { transform: translateX(100%); transition-duration: var(--motion-exit); }
-@starting-style { dialog.drawer[open]::backdrop { opacity: 0; } .drawer, dialog.drawer[open] { transform: translateX(100%); } }
-dialog.drawer:not([open]) { display: none; }
-dialog.drawer[data-still]:not(#_), dialog.drawer[data-still]:not(#_)::backdrop { transition: none; }
-.drawerHeader { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 68px; padding: var(--space-3_5) var(--space-4); border-bottom: 1px solid rgb(var(--c-outline-variant)); }
-.drawerHeader > div:first-child { min-width: 0; }
-.drawerHeader span { color: rgb(var(--c-on-surface-variant)); font: var(--type-label-sm); }
-.drawerHeader h2 { overflow: hidden; margin: var(--space-1) 0 0; font: var(--type-title-md); text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 560px) {
-  .drawerHeader { flex-wrap: wrap; gap: var(--space-2_5); }
-  .drawerHeader > div:first-child { flex-basis: 100%; }
-}
-.drawerBody { min-height: 0; flex: 1; overflow: auto; padding: var(--space-4); }
 @media (max-width: 767px) {
   .columnMenu { flex: 1 1 calc(50% - 4px); }
   .columnMenu > summary { justify-content: center; }
-  .displayMenu > div { max-height: min(470px, calc(100dvh - 190px)); overflow-y: auto; }
-  .ledgerMode { flex: 1 1 100%; }
-  .ledgerMode button { flex: 1; }
-  .paginationBar { align-items: flex-start; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
-  .paginationBar > span { width: 100%; margin-right: 0; }
-  .drawer { width: 100%; border-left: 0; box-shadow: none; }
-  .drawerHeader { min-height: 62px; padding-inline: var(--space-3_5); }
-  .drawerBody { padding: var(--space-3_5); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .columnMenu > div, .columnMenu:not([open]) > div, .columnMenu > div[popover]:not(:popover-open) { transform: none !important; }
-  .drawer, dialog.drawer::backdrop { transition-duration: .01ms; }
-  .drawer, dialog.drawer[open], dialog.drawer.closing { transform: none; }
 }
-
-.paginationBar > .pageNumber { width: auto; margin: 0; }
-
-.drawerDialog { position: fixed; inset: 0 0 0 auto; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; border-left: 1px solid rgb(var(--c-outline-variant)); color: rgb(var(--c-on-surface)); }
-.drawerDialog[open] { display: flex; flex-direction: column; visibility: visible; }
-.drawerDialog:has(.drawerDialog[open]), .drawerDialog:has(.drawerDialog[open])::backdrop { visibility: hidden; }
-.drawerDialog:has(.drawerDialog[open]) { transform: translateX(100%); transition: none; }
-.drawerDialog:has(.drawerDialog[open])::backdrop { opacity: 0; transition: none; }
-@media (prefers-reduced-motion: reduce) { .drawerDialog:has(.drawerDialog[open]) { transform: none; } }
-.drawerTitle { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.drawerTitle h2 { white-space: normal; overflow-wrap: anywhere; }
-.drawerHeadingWithBack { display: flex; align-items: center; gap: var(--space-2_5); }
-.drawerHeadingWithBack > div { min-width: 0; }
-.drawerHeader:has(> .drawerHeadingWithBack) { flex-wrap: nowrap; }
-.drawerHeader > .drawerHeadingWithBack:first-child { flex: 1 1 auto; }
 
 .loadingSpinner { animation: workbenchSpin var(--spin-duration) linear infinite; }
 @keyframes workbenchSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .loadingSpinner { animation: none; } }
-
-:where(.dashboardPanel) { transition: background-color var(--motion-micro) var(--ease-out), border-color var(--motion-micro) var(--ease-out), color var(--motion-micro) var(--ease-out); }
-
-/* 手机宽度：抽屉与对话框改为底部面板（Tone mobileSheet）。高度随内容，最高留出顶部 48px；顶部拖拽条与标题栏可下拉关闭。
-   全屏预览（expandable）与草稿编辑器不走这里。 */
-@media (max-width: 767px) {
-  dialog.drawerDialog[data-sheet][open] {
-    inset: auto 0 0; width: 100%; max-width: 100%; height: auto; max-height: calc(100dvh - var(--safe-top) - var(--space-8) - var(--space-4));
-    margin: 0; padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left); border: 0; border-top: 1px solid rgb(var(--c-outline-variant));
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-overlay);
-    opacity: 1; transform: none; transition: transform var(--motion-sheet) var(--ease-drawer), translate var(--motion-sheet) var(--ease-drawer);
-  }
-  /* 键盘弹出：底边停在键盘上方，面板往上顶，多露出几格。 */
-  html[data-keyboard] dialog.drawerDialog[data-sheet][open] { bottom: var(--keyboard-inset, 0px); max-height: calc(100dvh - var(--keyboard-inset, 0px) - var(--safe-top) - var(--space-2)); }
-  dialog.drawerDialog[data-sheet].closing { transform: translateY(100%); transition-duration: var(--motion-sheet-exit); }
-  @starting-style { dialog.drawerDialog[data-sheet][open] { transform: translateY(100%); } }
-  dialog.drawerDialog[data-sheet]::backdrop { background: var(--scrim-light); }
-  dialog.drawerDialog[data-sheet] > .sheetGrip { position: static; flex: none; margin: 0; padding: var(--space-2) 0 0; background: transparent; }
-  dialog.drawerDialog[data-sheet] > .drawerHeader { min-height: 0; padding-top: var(--space-1); padding-bottom: var(--space-3); touch-action: none; }
-  dialog.drawerDialog[data-sheet] > .drawerBody { min-height: 0; overscroll-behavior: contain; }
-}
-@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
-  dialog.drawerDialog[data-sheet][open], dialog.drawerDialog[data-sheet].closing { transition-duration: .01ms; }
-  @starting-style { dialog.drawerDialog[data-sheet][open] { transform: none; } }
-}
-/* 键盘操作时底部面板不做滑入滑出，与桌面弹窗一致 */
-@media (max-width: 767px) {
-  html[data-input-modality="keyboard"] dialog.drawerDialog[data-sheet]:is([open], .closing) { transition: none; }
-  @starting-style { html[data-input-modality="keyboard"] dialog.drawerDialog[data-sheet][open] { transform: none; } }
-}

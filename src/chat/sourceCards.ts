@@ -10,7 +10,7 @@ const CATALOG='可查内容目录';
 const STATES:Record<string,string>={complete:'已取全',empty:'没有匹配记录',partial:'只查了一部分',ambiguous_customer:'客户没有确定',customer_not_found:'没找到这个客户'};
 const unique=(items:string[])=>[...new Set(items.filter(Boolean))];
 const clock=(value:number)=>new Date(value).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
-const day=(value?:string)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric'}):'';
+const day=(value?:string)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'}).replace(new Date().getFullYear()+'-',''):'';
 
 /** 同类查询的范围合成一句：对象最多列两个；日期段多于两段时写起止和段数，不假装是连续的一整段。 */
 export function scopeText(records:string[]){

@@ -11,7 +11,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 from typing import Literal
 from xml.etree import ElementTree as ET
@@ -33,6 +33,7 @@ LIMITS = dict(file_bytes=20_000_000, batch_bytes=20_000_000*10, batch_files=10,
               account_bytes=250*1024**2, extracted_bytes=256*1024, chat_bytes=128*1024)
 OUTPUT_LIMITS = dict(file_bytes=10*1024**2, batch_bytes=50*1024**2, batch_files=50)
 EXTENSIONS = ('.txt', '.md', '.csv', '.pdf', '.docx', '.xlsx', '.pptx', '.html', *IMAGE_FORMATS)
+UPLOADS = (*EXTENSIONS, '.zip')
 # 企业微信等内置浏览器按类型决定用什么打开文件；网页和其余格式仍按普通文件下载
 DOWNLOAD_TYPES = {
     '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.pdf': 'application/pdf', '.zip': 'application/zip',
@@ -73,7 +74,7 @@ def relative_path(value, extensions=EXTENSIONS):
 
 def inspect_content(name, raw, *, preview=None):
     """Parse actual content without executing formulas, macros, links or embedded code."""
-    suffix=PurePosixPath(relative_path(name)).suffix.lower()
+    suffix=PurePosixPath(relative_path(name,UPLOADS)).suffix.lower()
     if not 0<len(raw)<=LIMITS['file_bytes']:
         raise FileValidationError('文件为空或超过单文件大小限制')
     try:
@@ -85,6 +86,16 @@ def inspect_content(name, raw, *, preview=None):
                 raise FileValidationError(str(error)) from error
             text=f'{image_format} 图片，{width} × {height} 像素。仅提供图片属性，未提取画面内容或文字。'
             return text,{'format':suffix[1:],'width':width,'height':height}
+        if suffix=='.zip':
+            from api.archive_text import read_archive
+            try:
+                names,text=read_archive(raw,inspect_content,tuple(ext for ext in EXTENSIONS if ext not in IMAGE_FORMATS))
+            except ValueError as error:
+                raise FileValidationError(str(error)) from error
+            if preview is not None:
+                preview('heading',f'里面有 {len(names)} 个文件')
+                for item in names[:300]: preview('p',item)
+            return text,{'format':'zip','files':len(names)}
         if suffix in ('.txt','.md','.csv','.html'):
             text=raw.decode('utf-8-sig')
             if '\x00' in text or any(ord(c)<32 and c not in '\n\r\t' for c in text):
@@ -250,7 +261,7 @@ class WorkspaceFiles:
             raise FileValidationError('上传批次超过文件数量或总大小限制')
         paths=set()
         for entry in entries:
-            name=relative_path(entry['path'])
+            name=relative_path(entry['path'],UPLOADS)
             if name.casefold() in paths or type(entry['size']) is not int or not 0<entry['size']<=LIMITS['file_bytes']:
                 raise FileValidationError('批次含重名、空文件或超限文件')
             paths.add(name.casefold())
@@ -288,12 +299,16 @@ class WorkspaceFiles:
             stored_file(self.data_dir,existing['storage_path'],actor,digest)
             return {k:v for k,v in existing.items() if k!='storage_path'}
         namespace=self.data_dir/'controlled-work/workspace-files'/UUID(actor).hex
-        used=0
+        self._purge(db,actor)
+        # 刚删的还留一天给撤销用，不占个人空间
+        used=-db.execute("SELECT COALESCE(sum(size_bytes),0) FROM workspace_files WHERE owner_id=%s AND removed_at IS NOT NULL AND storage_path NOT LIKE 'purged/%%'",(actor,)).fetchone()[0]
         if namespace.exists():
             for path_on_disk in namespace.rglob('*'):
                 if path_on_disk.is_symlink() or path_on_disk.is_junction(): raise FileValidationError('文件链接不可访问')
                 if path_on_disk.is_file(): used+=path_on_disk.stat().st_size
         if used+len(raw)>LIMITS['account_bytes']: raise FileValidationError('个人文件空间已达上限')
+        # 成果挪过项目的，后面的版本跟着它走
+        if existing and kind=='artifact': project=existing['project_id']
         file_id=str(uuid4());relative=self._write(actor,file_id,path,raw)
         return _one(db,f'INSERT INTO workspace_files(id,owner_id,project_id,kind,run_id,scope_key,path,version,sha256,size_bytes,storage_path,extracted_text,validation,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {PUBLIC}',
                     (file_id,actor,project,kind,run,scope,path,existing['version']+1 if existing else 1,digest,len(raw),relative,text,Jsonb(validation),datetime.now(UTC).isoformat()))
@@ -334,7 +349,7 @@ class WorkspaceFiles:
         if len(ids)>LIMITS['batch_files'] or len(ids)!=len(set(ids)): raise FileValidationError('文件选取无效')
         rows=[]
         for file_id in ids:
-            row=_one(db,f'SELECT {PUBLIC},owner_id,storage_path,extracted_text FROM workspace_files WHERE id=%s AND owner_id=%s',(file_id,actor))
+            row=_one(db,f'SELECT {PUBLIC},owner_id,storage_path,extracted_text FROM workspace_files WHERE id=%s AND owner_id=%s AND removed_at IS NULL',(file_id,actor))
             if not row: raise WorkspaceNotFoundError('所选文件不存在')
             from api.business_sources import require_file
             require_file(db,actor,row['id'])
@@ -343,6 +358,59 @@ class WorkspaceFiles:
         if mode=='chat' and sum(len(r['extracted_text'].encode()) for r in rows)>LIMITS['chat_bytes']:
             raise FileValidationError('聊天所选文字超过128KiB，请减少文件或切换工作')
         return rows
+
+    def kept(self,db,actor,ids):
+        """聊天里带过的文件：还在的编号，和已经删掉的名字。"""
+        gone={row[0]:row[1] for row in db.execute('SELECT id,path FROM workspace_files WHERE owner_id=%s AND id=ANY(%s) AND removed_at IS NOT NULL',(actor,list(ids)))}
+        return [i for i in ids if i not in gone],[gone[i] for i in ids if i in gone]
+
+    def _purge(self,db,actor):
+        limit=(datetime.now(UTC)-timedelta(days=1)).isoformat()
+        for row in _rows(db,"SELECT id,storage_path FROM workspace_files WHERE owner_id=%s AND removed_at<%s AND storage_path NOT LIKE 'purged/%%'",(actor,limit)):
+            stored_file(self.data_dir,row['storage_path'],actor).unlink(missing_ok=True)
+            db.execute("UPDATE workspace_files SET storage_path='purged/'||id,extracted_text='' WHERE id=%s",(row['id'],))
+            db.execute('DELETE FROM second_brain_readings WHERE file_id=%s',(row['id'],)) # 从图片里抄出来的文字也不留
+
+    def edit(self,actor,ids,*,name=None,project=None,move=False,removed=None):
+        """改名、换项目、删除和撤销，都对同一个文件的全部版本生效。"""
+        ids=list(dict.fromkeys(ids))
+        with transaction(self.url,write=True) as db:
+            _actor(db,actor)
+            from api.business_sources import require_file
+            families={}
+            for file_id in ids:
+                row=_one(db,'SELECT id,scope_key,kind,path,removed_at,storage_path FROM workspace_files WHERE id=%s AND owner_id=%s FOR UPDATE',(file_id,actor))
+                if not row or bool(row['removed_at'])!=(removed is False) or row['storage_path'].startswith('purged/'):
+                    raise WorkspaceNotFoundError('文件已经不在了')
+                require_file(db,actor,file_id);families[row['scope_key']]=row
+            if name is not None and len(families)!=1: raise FileValidationError('一次只能改一个文件的名字')
+            if move: self._project(db,actor,project)
+            for scope,row in families.items():
+                key=json.loads(scope);path=row['path'];now=None
+                if name is not None:
+                    old=PurePosixPath(path);end='.skill.zip' if path.lower().endswith('.skill.zip') else old.suffix
+                    if '/' in name: raise FileValidationError('名字里不能有 / 这样的符号')
+                    try: path=relative_path(str(old.with_name(name.strip()+end)),None)
+                    except ValueError: raise FileValidationError('这个名字用不了，换一个试试') from None
+                    key[3]=path.casefold()
+                if move and row['kind']=='original': key[2]=project
+                if removed is not None:
+                    key=key[:4]
+                    if removed: now=datetime.now(UTC).isoformat();key+=['removed',str(uuid4())]
+                key=json.dumps(key)
+                if key!=scope and db.execute('SELECT 1 FROM workspace_files WHERE scope_key=%s',(key,)).fetchone():
+                    raise WorkspaceConflictError('那里已经有同名的文件，先换个名字')
+                db.execute('UPDATE workspace_files SET scope_key=%s,path=%s,project_id=CASE WHEN %s THEN %s ELSE project_id END,removed_at=%s WHERE scope_key=%s',(key,path,move,project,now,scope))
+            if removed: self._purge(db,actor)
+
+    def _works(self,db,actor,rows):
+        """成果是哪件工作里做的：叫什么、当时那句话、在哪段聊天。"""
+        from api.database import TASK_TITLE_SQL
+        found={row['run']:row for row in _rows(db,f'''SELECT r.id AS run,t.id,t.objective AS ask,t.conversation_id,{TASK_TITLE_SQL} AS title
+            FROM task_runs r JOIN tasks t ON t.id=r.task_id WHERE r.owner_id=%s AND r.id=ANY(%s)''',(actor,list({row['run_id'] for row in rows})))}
+        for row in rows:
+            work=found.get(row['run_id'])
+            row['work']={key:work[key] for key in ('id','title','ask','conversation_id')} if work else None
 
     def library_projects(self,actor,kind):
         from api.business_sources import allowed
@@ -355,7 +423,7 @@ class WorkspaceFiles:
                 FROM ai_business_file_sources s JOIN ai_business_queries q ON q.id=s.query_id
                 WHERE s.file_id=f.id AND q.owner_id=f.owner_id
             ),'[]'::jsonb) FROM workspace_files f JOIN projects p ON p.id=f.project_id
-            WHERE f.owner_id=%s AND f.kind=%s AND (p.owner_id=%s OR (%s AND p.owner_id IS NULL))""",
+            WHERE f.owner_id=%s AND f.kind=%s AND f.removed_at IS NULL AND (p.owner_id=%s OR (%s AND p.owner_id IS NULL))""",
             (actor,kind,actor,admin)).fetchall()
             visible=set()
             for project,requirements in rows:
@@ -374,7 +442,7 @@ class WorkspaceFiles:
             family=None
             if history_of:
                 require_file(db,actor,history_of)
-                anchor=_one(db,'SELECT scope_key FROM workspace_files WHERE id=%s AND owner_id=%s',(history_of,actor))
+                anchor=_one(db,'SELECT scope_key FROM workspace_files WHERE id=%s AND owner_id=%s AND removed_at IS NULL',(history_of,actor))
                 if not anchor: raise WorkspaceNotFoundError('文件不存在')
                 family=anchor['scope_key']
             cursor=None
@@ -385,7 +453,7 @@ class WorkspaceFiles:
             fields=PUBLIC+',md5(scope_key) AS family' if kind else PUBLIC
             visible=[]
             while len(visible)<limit:
-                rows=_rows(db,f"SELECT {fields},_order FROM workspace_files WHERE owner_id=%s AND (%s::text IS NULL OR scope_key=%s) AND (NOT %s OR project_id IS NULL) AND (%s::text IS NULL OR project_id=%s) AND (%s::text IS NULL OR run_id=%s) AND (%s::bigint IS NULL OR _order<%s) AND strpos(lower(path),lower(%s))>0 AND (%s::text IS NULL OR kind=%s) ORDER BY _order DESC LIMIT %s",(actor,family,family,unassigned,project,project,run,run,cursor,cursor,q,kind,kind,limit-len(visible)))
+                rows=_rows(db,f"SELECT {fields},_order FROM workspace_files WHERE owner_id=%s AND removed_at IS NULL AND (%s::text IS NULL OR scope_key=%s) AND (NOT %s OR project_id IS NULL) AND (%s::text IS NULL OR project_id=%s) AND (%s::text IS NULL OR run_id=%s) AND (%s::bigint IS NULL OR _order<%s) AND strpos(lower(path),lower(%s))>0 AND (%s::text IS NULL OR kind=%s) ORDER BY _order DESC LIMIT %s",(actor,family,family,unassigned,project,project,run,run,cursor,cursor,q,kind,kind,limit-len(visible)))
                 if not rows: break
                 cursor=rows[-1]['_order']
                 for row in rows:
@@ -397,11 +465,12 @@ class WorkspaceFiles:
                         counts=self.change_counts(db,actor,row['id'])
                         if counts: row['changes']=counts
                     visible.append(row)
+            if kind=='artifact' and visible: self._works(db,actor,visible)
             return visible
 
     def _versions(self,db,actor,file_id):
         """这一版和上一版提取出的文字；表格、图片这类比不出文字差异的格式不比较。"""
-        row=_one(db,'SELECT scope_key,version,extracted_text,validation FROM workspace_files WHERE id=%s AND owner_id=%s',(file_id,actor))
+        row=_one(db,'SELECT scope_key,version,extracted_text,validation FROM workspace_files WHERE id=%s AND owner_id=%s AND removed_at IS NULL',(file_id,actor))
         if not row or row['version']<2 or row['validation'].get('format') not in CHANGE_FORMATS or not row['extracted_text'].strip(): return None
         before=_one(db,'SELECT extracted_text FROM workspace_files WHERE scope_key=%s AND owner_id=%s AND version=%s',(row['scope_key'],actor,row['version']-1))
         if not before or not before['extracted_text'].strip(): return None
@@ -457,7 +526,8 @@ class WorkspaceFiles:
                     SELECT refs.id,dense_rank() OVER (PARTITION BY COALESCE(f.scope_key,refs.id)
                         ORDER BY refs.source_order DESC,refs.priority DESC) AS reference_rank
                     FROM refs LEFT JOIN workspace_files f ON f.id=refs.id
-                ) latest WHERE reference_rank=1 ORDER BY id LIMIT %s''',
+                ) latest WHERE reference_rank=1 AND NOT EXISTS(SELECT 1 FROM workspace_files gone WHERE gone.id=latest.id AND gone.removed_at IS NOT NULL)
+                ORDER BY id LIMIT %s''',
                 (actor,run['conversation_id'],run['task_id'],source['_order'],
                  actor,run['conversation_id'],run['task_id'],source['_order'],LIMITS['batch_files']+1))
             ids=[row['id'] for row in prior]
@@ -611,6 +681,14 @@ class UploadBatch(BaseModel):
     append_versions:bool=False
 
 
+class FileEdit(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    ids:list[UUID]=Field(min_length=1,max_length=OUTPUT_LIMITS['batch_files'])
+    name:str|None=Field(default=None,min_length=1,max_length=100)
+    project_id:UUID|None=None
+    removed:bool|None=None
+
+
 def create_files_router(store,current_user):
     router=APIRouter(prefix='/api/ai-files')
     upload_slots=asyncio.Semaphore(4)
@@ -618,7 +696,7 @@ def create_files_router(store,current_user):
     def limits(request:Request):
         actor=current_user(request)['id']
         with transaction(store.url) as db: _actor(db,actor)
-        return {**LIMITS,'extensions':EXTENSIONS}
+        return {**LIMITS,'extensions':UPLOADS}
     @router.post('/uploads',status_code=201)
     def create(request:Request,body:UploadBatch):
         return store.create_batch(current_user(request)['id'],str(body.id),str(body.project_id) if body.project_id else None,[x.model_dump() for x in body.files],body.append_versions)
@@ -648,6 +726,11 @@ def create_files_router(store,current_user):
                 rows=store.selection(db,current_user(request)['id'],[str(v) for v in file_id],'work')
                 return [{key:value for key,value in row.items() if key not in ('owner_id','storage_path','extracted_text')} for row in rows]
         return store.list_files(current_user(request)['id'],str(project_id) if project_id else None,str(run_id) if run_id else None,str(before) if before else None,limit,q,kind,unassigned,str(history_of) if history_of else None)
+    @router.patch('',status_code=204)
+    def edit(request:Request,body:FileEdit):
+        store.edit(current_user(request)['id'],[str(v) for v in body.ids],name=body.name,project=str(body.project_id) if body.project_id else None,
+                   move='project_id' in body.model_fields_set,removed=body.removed)
+
     @router.get('/{file_id}/preview')
     def preview_file(request:Request,file_id:UUID,actor:UUID,reader:Literal['native','pages']|None=None):
         from api.file_preview import render_preview

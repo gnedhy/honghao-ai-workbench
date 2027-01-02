@@ -79,6 +79,9 @@ if (part === 'api') {
 npm('check:regression', ['--base-ref', base]);
 npm('check:extensions', ['--base-ref', base]);
 npm('check:frontend');
+npm('check:ui');
+npm('check:old-ui');
+npm('check:comments');
 npm('test:frontend');
 npm('test:browser'); // Shared controls: retain all small mounted-consumer checks.
 for (const kind of scope === 'frontend' ? ['bundle', 'browser'] : ['bundle', 'browser', 'api']) rmSync(`.scratch/performance-budget/${kind}.json`, { force: true });

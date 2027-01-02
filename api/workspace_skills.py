@@ -4,6 +4,7 @@ import io
 import re
 import stat
 from pathlib import PurePosixPath
+from urllib.parse import quote
 from uuid import UUID, uuid4, uuid5
 from zipfile import ZipFile, BadZipFile
 
@@ -46,6 +47,13 @@ def package(raw, filename):
     return files
 
 
+def described(files):
+    """技能自己写的一句说明，在 SKILL.md 开头的 description 里。"""
+    head=re.match(r'---\r?\n(.*?)\r?\n---',base64.b64decode(files['SKILL.md']).decode('utf-8-sig'),re.S)
+    line=head and re.search(r'^description:[ \t]*(?:[|>][-+]?[ \t]*\r?\n[ \t]+)?(.+?)[ \t]*$',head[1],re.M)
+    return line[1].strip('"\'')[:200] if line else ''
+
+
 class SkillStore:
     def __init__(self,url): self.url=url
 
@@ -67,8 +75,8 @@ class SkillStore:
             _actor(db,actor)
             if project_id: _resource(db,'projects',project_id,actor)
             builtin=catalog(actor)
-            rows=_rows(db,'SELECT id,title,project_id,revision,enabled,updated_at FROM workspace_skills WHERE owner_id=%s AND (project_id IS NULL OR project_id=%s) AND id<>ALL(%s) ORDER BY _order DESC',(actor,project_id,[s['id'] for s in builtin]))
-            return [self._public(r) for r in (*rows,*builtin)]
+            rows=_rows(db,'SELECT id,title,project_id,revision,enabled,updated_at,files FROM workspace_skills WHERE owner_id=%s AND (project_id IS NULL OR project_id=%s) AND id<>ALL(%s) ORDER BY _order DESC',(actor,project_id,[s['id'] for s in builtin]))
+            return [self._public(r|{'description':described(r['files'])}) for r in rows]+[self._public(r) for r in builtin]
 
     def add(self,actor,title,files,project_id=None,id=None):
         with transaction(self.url,write=True) as db:
@@ -83,13 +91,23 @@ class SkillStore:
             return _one(db,'INSERT INTO workspace_skills(id,owner_id,project_id,title,files,sha256,enabled) VALUES(%s,%s,%s,%s,%s,%s,true) RETURNING id',(id or str(uuid4()),actor,project_id,title,Jsonb(files),digest(files)))
 
     def _public(self,row):
-        return {k:v for k,v in row.items() if k not in ('files','icon','sha256')}|{'icon_url':'/api/skills/'+row['id']+'/icon' if row.get('icon') else None}
+        return {k:v for k,v in row.items() if k not in ('files','sha256','about')}
 
     def get(self,actor,id):
         with transaction(self.url) as db:
             row=self._owned(db,actor,id)
             public=row if row.get('builtin') else {k:row[k] for k in ('id','title','enabled','revision','project_id')}
-            return self._public(public)|{'content':base64.b64decode(row['files']['SKILL.md']).decode('utf-8-sig'),'files':list(row['files'])}
+            return self._public(public)|{'content':row.get('about') or base64.b64decode(row['files']['SKILL.md']).decode('utf-8-sig'),'files':list(row['files'])}
+
+    def bundle(self,actor,id):
+        """自己加的技能打包下载；传回来还是同一个技能。"""
+        with transaction(self.url) as db:
+            row=self._owned(db,actor,id)
+            if row.get('builtin'): raise WorkspaceNotFoundError('Skill not found')
+        output=io.BytesIO()
+        with ZipFile(output,'w') as archive:
+            for name,data in row['files'].items(): archive.writestr(name,base64.b64decode(data))
+        return row['title'],output.getvalue()
 
     def change(self,actor,id,revision,enabled):
         with transaction(self.url,write=True) as db:
@@ -105,11 +123,11 @@ class SkillStore:
     def freeze(self,db,actor,project_id,selected,mode):
         _actor(db,actor)
         if mode!='work':
-            if selected: raise WorkspaceConflictError('技能仅用于工作模式')
+            if selected: raise WorkspaceConflictError('技能只能用在交给 AI 做的事里')
             return []
         builtin=catalog(actor)
         rows=_rows(db,'SELECT id,title,revision,files,sha256 FROM workspace_skills WHERE owner_id=%s AND enabled AND (project_id IS NULL OR project_id=%s) AND id<>ALL(%s) ORDER BY _order',(actor,project_id,[s['id'] for s in builtin]))
-        rows.extend({k:s[k] for k in ('id','title','revision','files','sha256')} for s in builtin)
+        rows.extend({k:s[k] for k in ('id','title','revision','files','sha256','slug') if k in s} for s in builtin)
         selected=set(selected)
         if not selected<= {r['id'] for r in rows}: raise WorkspaceConflictError('所选技能已停用、移除或不属于当前项目，请重新选择')
         return [r|{'explicit':r['id'] in selected} for r in rows]
@@ -169,14 +187,12 @@ def create_skills_router(store,current_user,artifacts):
         try: files=package(bytes(raw),filename)
         except (ValueError,KeyError,BadZipFile,UnicodeError,RuntimeError) as error: raise HTTPException(422,'技能文件无效，请检查格式、路径、编码和大小') from error
         return store.add(actor,title.strip(),files,project_id)
-    @router.get('/api/skills/{id}/icon')
-    def icon(request:Request,id:str):
-        actor=current_user(request)['id'];store.get(actor,id)
-        item=next((s for s in catalog(actor) if s['id']==id),None)
-        if not item or not item['icon']: raise HTTPException(404)
-        return Response(base64.b64decode(item['files'][item['icon']]),media_type='image/png',headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
     @router.get('/api/skills/{id}')
     def get(request:Request,id:str): return store.get(current_user(request)['id'],id)
+    @router.get('/api/skills/{id}/download')
+    def download(request:Request,id:str):
+        title,raw=store.bundle(current_user(request)['id'],id)
+        return Response(raw,media_type='application/zip',headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(title+'.zip',safe=''),'Cache-Control':'no-store'})
     @router.patch('/api/skills/{id}',status_code=204)
     def change(request:Request,id:str,body:SkillChange): store.change(current_user(request)['id'],id,body.revision,body.enabled)
     return router

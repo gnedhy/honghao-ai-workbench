@@ -1,24 +1,79 @@
-/* 首页预设问题：两行，按题目长短决定每行个数，下行末尾「换一批」。
-   换批：当前题依次轻微缩小、模糊淡出，新题依次从下方带一点模糊浮现，节奏错开 */
-.home-prompts{position:relative;display:grid;gap:var(--space-2);margin-top:var(--space-3)}
-.home-prompts__row{display:flex;justify-content:center;gap:var(--space-2);min-width:0}
-.home-prompts__ruler{position:absolute;top:0;left:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
-.home-prompts__measure{display:flex;gap:var(--space-2);width:max-content}
-.home-prompts button{--i:0;display:inline-flex;flex:0 1 auto;min-width:0;align-items:center;gap:var(--space-1);height:var(--control-md);padding:0 var(--space-2_5);border:0;border-radius:var(--radius-full);outline:1px solid rgb(var(--c-outline-variant));outline-offset:-1px;background:rgb(var(--c-surface-container-lowest));color:rgb(var(--c-on-surface-secondary));font:var(--type-label-sm);white-space:nowrap;cursor:pointer;
-  animation:home-prompts-in var(--motion-enter) var(--ease-out) both;animation-delay:calc(var(--i) * var(--motion-instant) / 2);
-  transition:background-color var(--motion-micro) var(--ease-out),color var(--motion-micro) var(--ease-out),opacity var(--motion-dismiss) var(--ease-in-out),filter var(--motion-dismiss) var(--ease-in-out),transform var(--motion-dismiss) var(--ease-in-out)}
-.home-prompts__measure button{animation:none}
-.home-prompts[data-leaving] .home-prompts__row button:not(.home-prompts__shuffle){opacity:0;filter:blur(3px);transform:scale(.96);transition-delay:calc(var(--i) * var(--motion-instant) / 4)}
-.home-prompts button>span{overflow:hidden;text-overflow:ellipsis}
-.home-prompts button>svg{flex:none;color:rgb(var(--c-on-surface-variant))}
-.home-prompts button:hover:not(:disabled){background:rgb(var(--c-surface-container-low));color:rgb(var(--c-on-surface))}
+/* 主页的三条建议：一条一行，点了只放进输入框；每条能单独换一条 */
+.home-prompts{display:grid;margin-top:var(--space-4)}
+.home-prompts--waiting{min-height:132px}
+.home-prompts__item{--i:0;position:relative;display:flex;align-items:center;border-radius:var(--ds-radius-field)}
+.home-prompts__item:is(:hover,:where([data-input-modality=keyboard]) :focus-within){background:var(--ds-hover)}
+.home-prompts__pick{display:flex;flex:1;min-width:0;height:var(--ds-touch);align-items:center;gap:14px;padding:0 16px 0 20px;border:0;border-radius:var(--ds-radius-field);background:none;color:var(--ds-ink);font:var(--ds-text-15);text-align:left;cursor:pointer;animation:home-prompts-in var(--ds-motion-show) both}
+/* 第一次出现时三条依次浮上来；换一条时只有那一条动 */
+.home-prompts:not(:has(.home-prompts__swap:focus)) .home-prompts__pick{animation-delay:calc(var(--i) * 40ms)}
+.home-prompts__pick>small{flex:none;margin-left:auto;color:var(--ds-ink-3);font:var(--ds-text-14);line-height:var(--ds-read-14)}
+.home-prompts__item:not(.home-prompts__item--just):is(:hover,:where([data-input-modality=keyboard]) :focus-within) small{opacity:0}
+.home-prompts__pick>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home-prompts__swap{position:absolute;right:8px;display:inline-flex;height:var(--ds-button);align-items:center;gap:6px;padding:0 12px 0 10px;border:0;border-radius:var(--ds-radius-pill);background:var(--ds-pill);color:var(--ds-ink-2);font:var(--ds-text-13);cursor:pointer;opacity:0}
+.home-prompts__pick>svg{flex:none;width:22px;height:22px}
+.home-prompts__swap>svg{width:16px;height:16px}
+.home-prompts__swap:hover{color:var(--ds-ink)}
+.home-prompts__item:is(:hover,:where([data-input-modality=keyboard]) :focus-within) .home-prompts__swap{opacity:1}
 .home-prompts button:disabled{cursor:default}
-/* 「换一批」是操作不是题目：无描边，图标每点一次转半圈 */
-.home-prompts .home-prompts__shuffle{flex:none;outline-color:transparent;background:transparent;color:rgb(var(--c-on-surface-variant));animation:none}
-.home-prompts__shuffle svg{transition:transform var(--motion-page) var(--ease-out)}
-@keyframes home-prompts-in{from{opacity:0;filter:blur(4px);transform:translateY(6px) scale(.97)}}
-@media(prefers-reduced-motion:reduce){
-  .home-prompts button{animation:none;transition:none}
-  .home-prompts[data-leaving] .home-prompts__row button{opacity:1;filter:none;transform:none}
-  .home-prompts__shuffle svg{transition:none}
+@media(min-width:768px){:root .home-prompts__swap:disabled:not(#_){opacity:0}}
+@keyframes home-prompts-in{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){.home-prompts__pick{animation:none}}
+/* 主页问候 */
+.home-greeting{margin:0;color:var(--ds-ink);font:var(--ds-text-24)}
+.home-hello>i{font-style:normal}
+.home-roll{display:grid;justify-items:center;text-align:center}
+.home-roll>*{grid-area:1/1}
+.home-roll>[data-in]{animation:home-roll-in var(--ds-motion-slide) both}
+.home-roll__was{animation:home-roll-out var(--ds-motion-slide) both}
+@keyframes home-roll-in{from{opacity:0;transform:translateY(70%);filter:blur(3px)}}
+@keyframes home-roll-out{to{opacity:0;transform:translateY(-70%);filter:blur(3px)}}
+@media(prefers-reduced-motion:reduce){.home-roll>[data-in]{animation:none}.home-roll__was{display:none}}
+.new-conversation-empty .hand-off__lead{display:none}
+/* 手机：问候分两行，建议之间一条细线，「换一条」一直看得到 */
+@media(max-width:767px){
+  .home-prompts--waiting{min-height:162px}
+  .home-prompts__item{border-radius:0}
+  .home-prompts__item:is(:hover,:where([data-input-modality=keyboard]) :focus-within){background:none}
+  .home-prompts__item+.home-prompts__item::before{content:"";position:absolute;top:0;right:0;left:37px;height:1px;background:var(--ds-line)}
+  .home-prompts__pick{height:54px;padding:0;font:var(--ds-text-17)}
+  .home-prompts__pick>svg{width:24px;height:24px}
+  .home-prompts__swap>svg{width:20px;height:20px}
+  .home-prompts__item--just small{display:block!important}
+  .home-prompts__swap{position:static;width:var(--ds-touch);height:var(--ds-touch);flex:none;justify-content:center;margin-right:-12px;padding:0;background:none;color:var(--ds-ink-3);opacity:1}
+  .home-prompts__swap>span{display:none}
+  .home-greeting{font:var(--ds-text-17)}
+  .home-roll{min-height:2lh;align-items:end}
+  .new-conversation-empty__content:has(.buddy[data-on]) .home-greeting[data-said] .home-roll>span:not(.home-roll__was){align-self:center}
+  .home-hello>span{display:block}
+  .home-hello>span:last-child{color:var(--ds-ink-2)}
+  .home-hello>i{display:none}
+}
+
+/* 主页：问候、输入框、通知、建议。电脑上输入框守在中间偏上，字多了上下各长一半，问候和下面几行跟着让；手机上输入框贴底 */
+.new-conversation-empty{display:flex;flex:1;min-height:0;flex-direction:column;align-items:center}
+.new-conversation-empty__content{display:flex;flex:none;width:100%;justify-content:center}
+.new-conversation-empty__input{width:min(720px,100%);flex:none}
+@media(min-width:768px){
+  .new-conversation-empty{display:grid;align-items:stretch;grid-template-rows:minmax(min-content,1fr) auto minmax(0,1fr);justify-items:center;padding:24px 36px 128px;overflow:auto}
+  .new-conversation-empty__content{align-items:flex-end;padding-bottom:32px} /* ds-allow: 间距照定稿 */
+  .new-conversation-empty__input{display:contents}
+  .new-conversation-empty:has(.hand-off){padding-top:64px;padding-bottom:24px}
+  .new-conversation-empty:has(.hand-off) .new-conversation-empty__content{padding-bottom:20px} /* ds-allow: 间距照定稿 */
+  .new-conversation-empty__input>*{width:min(720px,100%)}
+}
+@media(max-width:767px){
+  .home-prompts__pick>small{display:none}
+  .new-conversation-empty__content{flex:0 1 calc(50dvh - 181px);align-items:flex-end}
+  .new-conversation-empty__input{display:flex;flex:1 0 auto;flex-direction:column-reverse;gap:12px}
+  .new-conversation-empty{padding:0 16px 10px} /* ds-allow: 间距照定稿 */
+  .new-conversation-empty:has(.composer[data-live]){padding-bottom:16px} /* ds-allow: 间距照定稿 */
+  .new-conversation-empty__below{display:contents}
+  .new-conversation-empty .home-prompts{margin:24px 14px auto}
+}
+@media (min-width:768px){.home-prompts__item--just .home-prompts__pick{gap:14px}}
+.new-conversation-empty:has(.hand-off) .home-greeting:not(#_){font:var(--ds-text-20);font-weight:400;line-height:var(--ds-line-20);text-align:center}
+@media (max-width:767px){
+  .new-conversation-empty:has(.hand-off) .new-conversation-empty__content{flex:1 1 auto;padding-bottom:20px} /* ds-allow: 间距照定稿 */
+  .new-conversation-empty:has(.hand-off) .new-conversation-empty__input{flex:none}
+  .new-conversation-empty:has(.hand-off) .home-roll{min-height:1lh}
 }

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import logging
 import mimetypes
 import re
 from collections.abc import AsyncIterator
@@ -28,11 +29,12 @@ from api.authorization import AuthorizationStore
 from api.feedback import FeedbackStore, create_feedback_router
 from api.workspace_files import FileValidationError, create_files_router
 from api.mcp_connections import create_mcp_router
+from api.wecom_cli import create_router as create_wecom_router
 from api.workspace_skills import create_skills_router
 from api.personalization import create_personalization_router
 from api.database import Database, SubmissionConflictError, WorkspaceAccessError, WorkspaceNotFoundError, WorkspaceConflictError
 from api.identity import ADMIN_SCOPES, AVATAR_COUNT, DuplicateIdentityError, IdentityStore, LoginRefused, PASSWORD_MIN_LENGTH, SESSION_COOKIE_NAME, INITIAL_ACCOUNT_PASSWORD
-from api import wecom
+from api import chat_work, second_brain_chat, wecom, wecom_cards
 from api.knowledge import InvalidKnowledgeSourceError, KnowledgeStore
 from api.modules import (
     MODULE_IDS,
@@ -62,12 +64,15 @@ from api.workbenches import (
 from api.operations import readiness_checks, service_marker
 from api.airesults import AiResultsStore, create_airesults_router
 from api.airesults_review import ModelClient, ReviewDesk
+from api.team_project import TeamProjects, create_team_project_router
 from api.work_management import WorkManagementStore, create_work_management_router
 from api.work_management_reports import ReportStore, create_reports_router
+from api.notices import create_notices_router
+from api.update_notice import UpdateNotice, create_update_notice_router
 from api.access_notice import ASK_LIMIT, TEXT_LIMIT, TITLE_LIMIT, AccessNotice, NoticeUnavailable
 
 
-API_VERSION = "1.1.2"
+API_VERSION = "1.2.0"
 SERVICE_NAME = "honghao-ai-api"
 PUBLIC_API_PATHS = ("/api/health", "/api/readiness", "/api/login", "/api/auth/wecom/config", "/api/auth/wecom/start", "/api/auth/wecom/callback")
 
@@ -167,8 +172,31 @@ class CurrentUserResponse(BaseModel):
     scope_levels: dict[AccessScope, AccessLevel]
     avatar_id: int | None = None
     is_ai: bool = False
-    # 主管理员：只有这一位能分配系统管理员。
+    # is_owner：只有这一位能分配管理员。
     is_owner: bool = False
+
+
+class MeResponse(CurrentUserResponse):
+    # 主页上的伙伴和称呼只给本人看，管理员的人员列表里没有。companion 为空是还没选过。
+    companion: Literal["owl", "cat", "none"] | None = None
+    nickname: str = ""
+    welcomed: bool = False
+
+
+class CompanionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    companion: Literal["owl", "cat", "none"] | None = None
+    nickname: Annotated[str, StringConstraints(strip_whitespace=True, max_length=8, pattern=r"^[^\x00-\x1f\x7f<>]*$")] | None = None
+
+    welcomed: Literal[True] | None = None
+
+    @field_validator("nickname")
+    @classmethod
+    def fits_four_characters(cls, value: str | None) -> str | None:
+        # 最多 4 个中文字；英文、数字窄一半，两个算一个字。页面上 src/buddy/greet.ts 是同一个算法。
+        if value and sum(2 if ord(letter) > 255 else 1 for letter in value) > 8:
+            raise ValueError("称呼最多 4 个中文字，或 8 个字母")
+        return value
 
 
 class AvatarUpdate(BaseModel):
@@ -235,7 +263,7 @@ class AccessNoticeRevise(AccessNoticeBody):
     ask: Annotated[str, StringConstraints(max_length=ASK_LIMIT)]
 
 
-class ProfileResponse(CurrentUserResponse):
+class ProfileResponse(MeResponse):
     # 系统里没关掉的模块，不按本人权限过滤：资料页据此逐项标明「已开通／未开通」。
     running_modules: list[ModuleId] = Field(default_factory=list)
     # 能否用账号名和密码登录；不能的不显示修改密码。
@@ -279,7 +307,7 @@ class PasswordUpdate(BaseModel):
     new_password: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
     confirm_password: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 
-AuditCategory = Literal["security", "accounts", "permissions", "modules", "airesults", "workmanagement", "other"]
+AuditCategory = Literal["security", "accounts", "modules", "ai", "airesults", "workmanagement", "other"]
 
 
 class AuditEventResponse(BaseModel):
@@ -299,15 +327,22 @@ class AuditActorResponse(BaseModel):
     name: str
 
 
+class AuditDayResponse(BaseModel):
+    date: str
+    total: int
+    attention: int
+
+
 class AuditPageResponse(BaseModel):
     items: list[AuditEventResponse]
     total: int
     attention: int
+    daily: list[AuditDayResponse]
     actors: list[AuditActorResponse]
 
 
 ProjectIcon = Literal['folder','briefcase','flask','chart','code','book','lightbulb','palette','users','target','rocket','megaphone','cart','package','factory','truck','wrench','shield','graduation','calendar','mail','message','database','file','calculator','wallet','scale','heart','globe','leaf','star','zap']
-ProjectColor = Literal['blue','green','amber','violet','rose','slate']
+ProjectColor = Literal['blue','green','amber','violet','rose','slate','teal','orange']
 
 
 class ProjectCreate(BaseModel):
@@ -323,6 +358,8 @@ class ProjectResponse(BaseModel):
     icon: ProjectIcon
     color: ProjectColor
     removed: bool = False
+    # 团队项目下自己的聊天归在这里；名字和图标以团队项目为准。
+    team_id: str | None = None
 
 
 class ProjectSubmission(ProjectCreate):
@@ -336,7 +373,7 @@ class ProjectUpdate(ProjectCreate):
     revision: int | None = Field(default=None, gt=0, strict=True)
     icon: ProjectIcon | None = None
     color: ProjectColor | None = None
-    removed: Literal[True] | None = None
+    removed: bool | None = None
 
 
 class ConversationCreate(ProjectCreate):
@@ -344,6 +381,7 @@ class ConversationCreate(ProjectCreate):
 
 
 class ConversationResponse(BaseModel):
+    origin_conversation_id: str | None = None
     needs_input: bool = False
     is_running: bool = False
     pinned: bool = False
@@ -433,6 +471,12 @@ class TaskResponse(BaseModel):
     progress_label: str | None = None
     plan_ready: bool = False
     needs_input: bool = False
+    question: str | None = None
+    moved_at: str | None = None
+    ahead: int | None = None
+    stop_reason: str | None = None
+    files: list[str] | None = None
+    origin_conversation_id: str | None = None
 
 
 class TaskRunResponse(BaseModel):
@@ -463,6 +507,11 @@ class TaskAcceptance(BaseModel):
     model_config = ConfigDict(extra='forbid')
     revision: int = Field(gt=0, strict=True)
     run_id: str = Field(min_length=1, max_length=100)
+
+
+class TaskAcceptanceUndo(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    revision: int = Field(gt=0, strict=True)
 
 
 class SubmissionResponse(BaseModel):
@@ -552,10 +601,14 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     directory = wecom.DirectoryStore(runtime_settings.database_url, wecom.WeComConfig.from_environment(), identities)
     airesults = AiResultsStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
     work_management = WorkManagementStore(runtime_settings.database_url, runtime_settings.data_dir, directory.client)
+    team_projects = TeamProjects(work_management)
+    if runtime_settings.workbench_modes["workmanagement"] != "off":
+        ai_runtime.personalization.team_instructions, ai_runtime.team_brief = team_projects.instructions, team_projects.brief
     model_client = ModelClient(ai_runtime)
     review_desk = ReviewDesk(airesults, model_client)
     work_reports = ReportStore(work_management, model_client, identities.get_user)
     access_notice = AccessNotice(directory.client, model_client)
+    brain_keeper = second_brain_chat.Keeper(runtime_settings, ai_runtime)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -590,6 +643,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             while True:
                 await asyncio.sleep(60)
                 await asyncio.to_thread(airesults.send_due_notifications)  # 自己不抛错，没发成的下一轮再试。
+                await asyncio.to_thread(review_desk.start_due, identities.get_user)  # 同上
 
         airesults_task: asyncio.Task[None] | None = None
 
@@ -599,6 +653,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 await asyncio.to_thread(work_reports.write_due)  # 自己不抛错。
 
         reports_task: asyncio.Task[None] | None = None
+
+        async def run_second_brain() -> None:
+            while True:
+                await asyncio.sleep(60)
+                await asyncio.to_thread(brain_keeper.tick)  # 自己不抛错，整理在后台线程里跑。
+
+        brain_task: asyncio.Task[None] | None = None
 
         with ExitStack() as stack:
             try:
@@ -621,6 +682,9 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                     reports_task = asyncio.create_task(run_weekly_reports())
                 if runtime_settings.environment == 'production' and runtime_settings.module_modes['chat'] == 'active':
                     price_task = asyncio.create_task(run_price_sync())
+                if second_brain_chat.enabled(runtime_settings):
+                    brain_keeper.recover()
+                    brain_task = asyncio.create_task(run_second_brain())
                 if directory.config is not None:
                     directory_task = asyncio.create_task(run_directory_sync())
                     if runtime_settings.workbench_modes["airesults"] == "active":
@@ -632,14 +696,14 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             finally:
                 if getattr(app.state, 'database', None) is not None:
                     await asyncio.to_thread(ai_runtime.close)
-                for task in (directory_task, airesults_task, reports_task, price_task):
+                for task in (directory_task, airesults_task, reports_task, brain_task, price_task):
                     if task is not None:
                         task.cancel()
                         with suppress(asyncio.CancelledError):
                             await task
 
     # 接口说明页不公开。
-    app = FastAPI(title="AI小组 API", version=API_VERSION, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="搭子 API", version=API_VERSION, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(JsonCompression, minimum_size=1000, compresslevel=6)
 
     @app.exception_handler(RuntimeBlocked)
@@ -650,6 +714,8 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     @app.exception_handler(psycopg.Error)
     async def database_error(request: Request, error: psycopg.Error):
+        # 只记是哪一类错，不记语句和数据
+        logging.getLogger(__name__).error("Database error on %s %s: %s %s", request.method, request.url.path, type(error).__name__, error.sqlstate or "")
         return JSONResponse(status_code=503, content={"detail": "数据库暂时不可用，请稍后重试"})
 
     @app.exception_handler(PermissionError)
@@ -679,7 +745,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     def require_owner(actor: dict) -> None:
         if not actor["is_owner"]:
-            raise HTTPException(status_code=403, detail="只有主管理员能分配系统管理员、重新启用管理员账号，主管理员账号不能由他人停用")
+            raise HTTPException(status_code=403, detail="你的账号无法分配系统管理员、重新启用管理员账号，也无法停用此管理员账号")
 
     def require_feature(module_id: ModuleId, user: dict) -> None:
         if effective_module_mode(runtime_settings.module_modes, module_id) == "off":
@@ -688,6 +754,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             user["is_system_admin"], user["scope_levels"], module_id, "POST", ai_enabled=user["ai_enabled"]
         ):
             raise HTTPException(status_code=403, detail="Permission denied")
+
+    def feature_allowed(module_id: ModuleId, user: dict) -> bool:
+        return effective_module_mode(runtime_settings.module_modes, module_id) != "off" and authorization.has_module_access(
+            user["is_system_admin"], user["scope_levels"], module_id, "POST", ai_enabled=user["ai_enabled"])
 
     def ensure_submission_modules_available(mode: Literal["chat", "work"], user: dict) -> None:
         if mode == "work":
@@ -792,12 +862,12 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         "limited": (429, "密码错误次数过多，请 15 分钟后再试；从企业微信进入不受影响"),
         "closed": (403, "你的账号请从企业微信工作台进入"),
         "new_password": (428, "请先设定新密码"),
-        "expired": (403, "临时密码已过期，请联系主管理员重新生成"),
+        "expired": (403, "临时密码已过期，请联系管理员重新生成"),
         "invalid": (422, f"新密码至少 {PASSWORD_MIN_LENGTH} 位，且不能与当前密码相同"),
     }
 
-    @app.post("/api/login", response_model=CurrentUserResponse)
-    def login(credentials: LoginRequest, response: Response) -> CurrentUserResponse:
+    @app.post("/api/login", response_model=MeResponse)
+    def login(credentials: LoginRequest, response: Response) -> MeResponse:
         try:
             authenticated = identities.login(
                 credentials.username,
@@ -834,7 +904,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
             samesite="strict",
             path="/api",
         )
-        return CurrentUserResponse(**user)
+        return MeResponse(**user)
 
     @app.get("/api/auth/wecom/config")
     def wecom_config() -> dict[str, bool]:
@@ -894,20 +964,27 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                             httponly=True, samesite="strict", secure=config.secure_cookies, path="/api")
         return response
 
-    @app.get("/api/me", response_model=CurrentUserResponse)
-    def me(request: Request) -> CurrentUserResponse:
+    @app.get("/api/me", response_model=MeResponse)
+    def me(request: Request) -> MeResponse:
         user = current_user(request)
         if user["avatar_id"] is None:
             # 清掉旧头像后还没分配的老账号：第一次进来时随机给一个。
             user = {**user, "avatar_id": (identities.set_avatar(user["id"]) or user)["avatar_id"]}
-        return CurrentUserResponse(**user)
+        return MeResponse(**user)
 
-    @app.patch("/api/me/avatar", response_model=CurrentUserResponse)
-    def me_avatar(update: AvatarUpdate, request: Request) -> CurrentUserResponse:
+    @app.patch("/api/me/avatar", response_model=MeResponse)
+    def me_avatar(update: AvatarUpdate, request: Request) -> MeResponse:
         user = identities.set_avatar(current_user(request)["id"], update.avatar_id)
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")
-        return CurrentUserResponse(**user)
+        return MeResponse(**user)
+
+    @app.patch("/api/me/companion", response_model=MeResponse)
+    def me_companion(update: CompanionUpdate, request: Request) -> MeResponse:
+        user = identities.set_companion(current_user(request)["id"], update.model_dump(exclude_none=True))
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        return MeResponse(**user)
 
     @app.get("/api/me/profile", response_model=ProfileResponse)
     def me_profile(request: Request) -> ProfileResponse:
@@ -959,7 +1036,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
         with transaction(runtime_settings.database_url, write=True):
             actor = require_system_admin(request)
             if not actor["is_owner"]:
-                raise HTTPException(status_code=403, detail="只有主管理员能重设别人的密码")
+                raise HTTPException(status_code=403, detail="你的账号无法重置他人的密码")
             if user_id == actor["id"]:
                 raise HTTPException(status_code=422, detail="自己的密码请在“我的账号”里修改")
             target = identities.get_user(user_id)
@@ -1155,11 +1232,13 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 raise HTTPException(status_code=422, detail="No account changes supplied")
             editing_self = user_id == actor["id"]
             if editing_self and (update.is_active is not None or update.is_system_admin is not None
-                                 or (update.scope_levels is not None and set(update.scope_levels) - set(ADMIN_SCOPES))):
-                raise HTTPException(status_code=422, detail="Cannot modify the current administrator")
+                                 or (update.scope_levels is not None and any(
+                                     update.scope_levels.get(scope) != actor["scope_levels"].get(scope)
+                                     for scope in {*update.scope_levels, *actor["scope_levels"]} - set(ADMIN_SCOPES)))):
+                raise HTTPException(status_code=422, detail="不能更改自己的管理员身份和状态")
             if update.is_system_admin is not None:
                 require_owner(actor)
-            # 管理员之间可以停用；主管理员不能被他人停用，重新启用管理员等于给回权限，只由主管理员操作。
+            # 管理员之间可以停用；is_owner 那一位不能被他人停用，重新启用管理员等于给回权限，只由 is_owner 那一位操作。
             if update.is_active is not None and (target := identities.get_user(user_id)) and (
                 target["is_owner"] or (update.is_active and target["is_system_admin"])
             ):
@@ -1219,10 +1298,10 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
     @app.get("/api/admin/audit-events", response_model=AuditPageResponse)
     def list_audit_events(request: Request, category: AuditCategory | Literal["all"] = "all", actor: str | None = None,
-                          since: AwareDatetime | None = None, hide_logins: bool = False, attention_only: bool = False,
+                          since: AwareDatetime | None = None, until: AwareDatetime | None = None, hide_logins: bool = False, attention_only: bool = False,
                           page: int = Query(1, ge=1, le=1_000_000), limit: int = Query(25, ge=1, le=100)) -> dict[str, Any]:
         require_system_admin(request)
-        return authorization.list_audit_events(category=category, actor=actor, since=since, hide_logins=hide_logins,
+        return authorization.list_audit_events(category=category, actor=actor, since=since, until=until, hide_logins=hide_logins,
                                                attention_only=attention_only, page=page, limit=limit)
 
     @app.get("/api/admin/module-settings", response_model=AdminModuleSettingsResponse)
@@ -1538,6 +1617,26 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
     @app.get("/api/projects", response_model=list[ProjectResponse])
     def list_projects(request: Request) -> list[ProjectResponse]:
         return [ProjectResponse(**project) for project in request.app.state.database.list_projects(actor_id=current_user(request)["id"])]
+
+    @app.post("/api/projects/team/{team_id}", response_model=ProjectResponse)
+    def team_project(team_id: str, request: Request) -> ProjectResponse:
+        """在团队项目里新建聊天前调用：取本人在这个项目下的归处。"""
+        with transaction(runtime_settings.database_url, write=True) as db:
+            actor = current_user(request)
+            module_id = module_for_api_path(request.url.path)
+            if module_id and not authorization.has_module_access(actor["is_system_admin"], actor["scope_levels"], module_id, request.method, ai_enabled=actor["ai_enabled"]):
+                raise HTTPException(status_code=403, detail="Permission denied")
+            if runtime_settings.workbench_modes["workmanagement"] == "off":
+                raise HTTPException(status_code=404, detail="Project not found")
+            try:
+                team = work_management.seen_project(db, actor, team_id)
+            except PermissionError as error:
+                raise HTTPException(status_code=403, detail=str(error)) from error
+            except ValueError as error:
+                raise HTTPException(status_code=404, detail=str(error)) from error
+            row = request.app.state.database.team_project(team_id, team["name"], actor_id=actor["id"])
+            ai_runtime.personalization.sync_team(db, actor["id"], row)
+            return ProjectResponse(**row)
 
     @app.patch("/api/projects/{project_id}", response_model=ProjectResponse)
     def rename_project(project_id: str, update: ProjectUpdate, request: Request) -> ProjectResponse:
@@ -1896,12 +1995,39 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
                 raise HTTPException(status_code=403, detail='Permission denied')
             return TaskResponse(**request.app.state.database.accept_task(task_id, action.revision, action.run_id, actor_id=actor['id']))
 
+    @app.post('/api/tasks/{task_id}/acceptance/undo', response_model=TaskResponse)
+    def undo_acceptance(task_id: str, action: TaskAcceptanceUndo, request: Request):
+        with transaction(runtime_settings.database_url, write=True):
+            actor = current_user(request)
+            if runtime_settings.module_modes['tasks'] == 'off' or not authorization.has_module_access(actor['is_system_admin'], actor['scope_levels'], 'tasks', 'POST', ai_enabled=actor['ai_enabled']):
+                raise HTTPException(status_code=403, detail='Permission denied')
+            return TaskResponse(**request.app.state.database.undo_acceptance(task_id, action.revision, actor_id=actor['id']))
+
     app.include_router(create_airesults_router(airesults, runtime_settings, review_desk))
     app.include_router(create_work_management_router(work_management, runtime_settings))
+    app.include_router(create_team_project_router(team_projects, runtime_settings))
     app.include_router(create_reports_router(work_reports, runtime_settings))
+    app.include_router(chat_work.create_router(ai_runtime, current_user, feature_allowed, require_feature, model_client, work_management))
+    def can_use(feature: str, user: dict) -> bool:
+        def app_open(name: str) -> bool:
+            return runtime_settings.workbench_modes[name] == "active" and authorization.can_access_workbench(user["is_system_admin"], user["scope_levels"], name, user.get("disabled_workbenches") or ())
+        if feature == "airesults":
+            return app_open("airesults")
+        if feature == "todo":
+            return app_open("workmanagement") or feature_allowed("tasks", user)
+        if feature == "library":
+            return feature_allowed("library", user) or feature_allowed("knowledge", user)
+        return feature_allowed("skills" if feature == "plugins" else "chat", user)
+
+    app.include_router(create_update_notice_router(UpdateNotice(runtime_settings.database_url, directory.client, model_client, can_use, identities.list_users), require_system_admin, authorization.audit))
+    app.include_router(create_notices_router(runtime_settings, runtime_settings.database_url, work_management, airesults, feature_allowed))
+    app.include_router(second_brain_chat.create_router(runtime_settings, current_user))
     app.include_router(create_feedback_router(feedback, current_user, model_client))
     app.include_router(create_files_router(ai_runtime.files,current_user))
     app.include_router(create_mcp_router(require_system_admin, current_user))
+    app.include_router(create_wecom_router(ai_runtime.wecom, runtime_settings.database_url, current_user))
+    app.include_router(wecom_cards.create_router(ai_runtime.wecom, runtime_settings.database_url, current_user, require_feature))
+    work_management.passed = wecom_cards.finisher(ai_runtime.wecom, runtime_settings.database_url)
     app.include_router(create_skills_router(ai_runtime.skills,current_user,ai_runtime.files))
     app.include_router(create_personalization_router(ai_runtime.personalization, current_user, ai_runtime.reset_memory))
 
@@ -1912,7 +2038,7 @@ def create_app(settings: Settings | None = None, *, static_dir: Path | None = No
 
 
 def create_unready_app(static_dir: Path | None = None) -> FastAPI:
-    app = FastAPI(title="AI小组 API", version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="搭子 API", version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:

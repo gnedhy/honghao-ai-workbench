@@ -1,4 +1,4 @@
-import {fetchLockedModules, fetchModules, fetchWorkbenches} from "./api";
+import {fetchModules, fetchWorkbenches} from "./api";
 import type {AiresultsPage, WorkbenchId} from "./types";
 
 // 提报链接和二维码（?go=ai-results-submit）进入时直接落在 AI成果共享 的申报表；
@@ -10,19 +10,21 @@ const airesultsPages: Partial<Record<string, AiresultsPage>> = { "ai-results-sub
 export const airesultsTarget = airesultsPages[airesultsGo ?? ""];
 // 团队工作的通知卡片（?go=team-work&task=…）：落在工作安排，任务由工作台自己打开。
 export const workEntry = airesultsGo === "team-work";
+// 更新通知的卡片（?go=updates&day=…）：打开更新日志，停在那一天的更新。
+export const updateDay = airesultsGo === "updates" ? airesultsQuery.get("day") ?? "" : null;
 export const entryWorkbench: WorkbenchId | null = airesultsTarget ? "airesults" : workEntry ? "workmanagement" : null;
 
 /**
  * 从通知卡片或链接直接进工作台时，模块和工作台列表跟登录信息同时读，不再等登录信息回来。
  * 能不能看仍由服务端判断，主界面也照旧等权限到齐才显示；每样只用一次，没读到就按原来的方式再读。
  */
-const reads = {modules: fetchModules, locked: fetchLockedModules, workbenches: fetchWorkbenches};
+const reads = {modules: fetchModules, workbenches: fetchWorkbenches};
 type Reads = typeof reads;
 type Early = {[K in keyof Reads]?: ReturnType<Reads[K]>};
 let early: Early = {};
 
 export function readEntryEarly() {
-  early = {modules: fetchModules(), locked: fetchLockedModules(), workbenches: fetchWorkbenches()};
+  early = {modules: fetchModules(), workbenches: fetchWorkbenches()};
   for (const read of Object.values(early)) read.catch(() => {/* 用到时再读 */});
 }
 

@@ -107,6 +107,19 @@ def test_current_system_admin_cannot_remove_own_system_access(tmp_path: Path) ->
     assert response.status_code == 422
 
 
+def test_admin_can_change_own_connectors_but_not_managed_levels(tmp_path: Path) -> None:
+    settings = Settings.from_data_dir(tmp_path / "data")
+    with authenticated_client(settings) as admin:
+        path = f"/api/users/{admin.get('/api/me').json()['id']}"
+        mine = lambda: admin.get("/api/me").json()["scope_levels"]
+        # 页面会把原有的级别一起带上，没改的不算改
+        assert admin.patch(path, json={"scope_levels": {**mine(), "crm": 2}}).status_code == 200
+        assert mine()["crm"] == 2
+        other = 2 if mine().get("knowledge") == 3 else 3
+        refused = admin.patch(path, json={"scope_levels": {**mine(), "knowledge": other}})
+        assert refused.status_code == 422 and "自己" in refused.json()["detail"]
+
+
 def test_only_the_owner_hands_out_admin_rights(tmp_path: Path) -> None:
     settings = Settings.from_data_dir(tmp_path / "owner")
     with authenticated_client(settings) as owner, TestClient(create_app(settings)) as other:

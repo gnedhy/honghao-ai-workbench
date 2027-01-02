@@ -1,9 +1,9 @@
 import {useState,type CSSProperties,type PointerEvent,type ReactNode} from 'react';
-import {TriangleAlert} from 'lucide-react';
+import {TriangleAlert} from '../icons';
 import {array,Chip,clamp,Fit,format,known,loose,records,scale,short,text,Track,wide,type Tone} from './visualParts';
 import {clock,date,DAY,HOUR,lasting,monday,period,readTime,stamp} from './visualTime';
 
-// 第二批图形：热力图、控制图、漏斗、排期、时间轴、前后对比、步骤说明。约定同 visualParts
+// 更多图形：热力图、控制图、漏斗、排期、时间轴、前后对比、步骤说明。约定同 visualParts
 type Fields=Record<string,unknown>;
 const place=(from:number,to?:number)=>({left:`${clamp(from)}%`,...(to!==undefined&&{width:`${clamp(to)-clamp(from)}%`})} as CSSProperties);
 
@@ -102,7 +102,7 @@ export const readMoments=(items:unknown)=>records(items).map(item=>({time:text(i
 export const Tags=({items}:{items:string[]})=>!items.length?null:<div className="vz-tags">{items.map((tag,index)=><span key={index}>{tag}</span>)}</div>;
 export function Moments({items,icon}:{items:unknown;icon:(name:string)=>ReactNode}) {
   const rows=readMoments(items);
-  return !rows.length?null:<ol className="vz-panel vz-moments">{rows.map((row,index)=><li key={index} data-tone={row.tone}><time>{row.time}</time><i data-icon={!!row.icon||undefined}>{row.icon?icon(row.icon):row.tone==='bad'||row.tone==='warn'?<TriangleAlert size={14} strokeWidth={1.75}/>:null}</i><div><b>{row.title}</b>{row.detail&&<p>{row.detail}</p>}<Tags items={row.tags}/></div></li>)}</ol>;
+  return !rows.length?null:<ol className="vz-panel vz-moments">{rows.map((row,index)=><li key={index} data-tone={row.tone}><time>{row.time}</time><i data-icon={!!row.icon||undefined}>{row.icon?icon(row.icon):row.tone==='bad'||row.tone==='warn'?<TriangleAlert size={14}/>:null}</i><div><b>{row.title}</b>{row.detail&&<p>{row.detail}</p>}<Tags items={row.tags}/></div></li>)}</ol>;
 }
 
 // 前后对比：空心点是之前，实心点是之后

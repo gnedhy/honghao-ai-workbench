@@ -1,0 +1,29 @@
+// 主页建议的小图标：深色块 d、浅色块 l、线 w、挖白 f、外圈留缝 o；颜色只用来区分事情的种类
+import type {ReactNode} from 'react';
+import './suggestIcon.css';
+
+const ICONS={
+  mic:['#8b5cf6',<><path className="l" d="M4.700 11a1.250 1.250 0 0 1 2.500 0 4.800 4.800 0 0 0 9.600 0 1.250 1.250 0 0 1 2.500 0 7.300 7.300 0 0 1-6.050 7.200v1.100h2.200a1.250 1.250 0 0 1 0 2.500h-6.900a1.250 1.250 0 0 1 0-2.500h2.200v-1.100A7.300 7.300 0 0 1 4.700 11z"/><rect className="d o" x="7.6" y="2" width="8.8" height="13" rx="4.4"/><path className="w" d="M10.700 6.300h2.600M10.700 9.500h2.600"/></>],
+  doc:['#2f7bff',<><path className="d" d="M4.400 6A3.700 3.700 0 0 1 8.100 2.300h5.700l5.800 5.800V18a3.700 3.700 0 0 1-3.700 3.700H8.100A3.700 3.700 0 0 1 4.400 18z"/><path className="l" d="M13.800 2.300l5.800 5.800h-3.700a2.100 2.100 0 0 1-2.100-2.100z"/><path className="w" d="M8.300 12.500h7.200M8.300 16.500h4.600"/></>],
+  chart:['#22a55b',<><rect className="l" x="3" y="12.6" width="5" height="8.2" rx="1.9"/><rect className="d" x="9.5" y="3.2" width="5" height="17.6" rx="1.9"/><rect className="l" x="16" y="8.2" width="5" height="12.6" rx="1.9"/></>],
+  slides:['#f2673a',<><path className="l" d="M10.700 15.600h2.600v3.200l2.600 1.300a1 1 0 0 1-.5 1.900H8.600a1 1 0 0 1-.5-1.900l2.600-1.300z"/><rect className="d" x="2.2" y="2.8" width="19.6" height="14" rx="3.8"/><path className="w" d="M6.900 12.500l3.100-3.200 2.500 2.200 4.500-4.700"/></>],
+  find:['#2f7bff',<><path className="d" d="M15 17.200a1.550 1.550 0 0 1 2.200-2.200l4 4a1.550 1.550 0 0 1-2.200 2.200z"/><circle className="d" cx="10.3" cy="10.3" r="8.1"/><circle className="f" cx="10.3" cy="10.3" r="5.2"/><path className="l" d="M10.300 5.100a5.200 5.200 0 0 1 5.200 5.200h-5.200z"/></>],
+  edit:['#8b5cf6',<><rect className="l" x="2.6" y="4.6" width="16.2" height="16.6" rx="4.2"/><path className="d" d="M18.200 2.800a2.350 2.350 0 0 1 3.300 3.300l-8.600 8.700-4.300 1.100 1-4.400z"/><path className="w" d="M6.600 17.600h4.600"/></>],
+  list:['#10b8a0',<><rect className="d" x="3" y="3.8" width="18" height="17.6" rx="4.2"/><rect className="l" x="7.6" y="2" width="8.8" height="4.4" rx="2.1"/><path className="w" d="M7.200 10.900l1.200 1.200 2-2.200M13.400 11.100h3.600M7.200 16l1.200 1.200 2-2.200M13.400 16.200h3.600"/></>],
+  mail:['#ec5f8f',<><rect className="l" x="2.4" y="4.2" width="19.2" height="16" rx="4"/><path className="d" d="M2.400 8.200a4 4 0 0 1 4-4h11.200a4 4 0 0 1 4 4v.4l-7.700 5.100a3.400 3.400 0 0 1-3.800 0L2.400 8.600z"/></>],
+  lang:['#8b5cf6',<><rect className="l" x="9.8" y="9.8" width="12" height="12" rx="3.6"/><path className="w" d="M17.400 17.700h.01M19 17.700h.01"/><rect className="d o" x="2.2" y="2.2" width="13.4" height="13.4" rx="3.8"/><path className="w" d="M8.900 5.200v1.400M5.500 6.900h6.800M10.900 6.900c-.6 2.400-2.300 4.300-4.900 5.400M7 6.900c.7 2.400 2.300 4.300 4.900 5.400"/></>],
+  table:['#22a55b',<><rect className="l" x="2.6" y="3.6" width="18.8" height="17" rx="4"/><path className="d" d="M2.600 9.300V7.600a4 4 0 0 1 4-4h10.800a4 4 0 0 1 4 4v1.700z"/><path className="w" d="M9.200 10.600v8.800M4 15h16"/></>],
+  diff:['#ec5f8f',<><rect className="d" x="2.2" y="3.4" width="9" height="17.2" rx="3.2"/><rect className="l" x="12.8" y="3.4" width="9" height="17.2" rx="3.2"/><path className="w" d="M5.200 8.400h3M5.200 12h3M15.800 8.400h3M15.800 12h3M15.800 15.600h3"/></>],
+  send:['#2f7bff',<><path className="l" d="M21.100 2.900 10.200 13.800 3 10.700c-1.200-.5-1.100-2.100.1-2.500L19.600 2.600c.6-.2 1.200 0 1.500.3z"/><path className="d" d="M21.100 2.900c.3.300.5.900.3 1.500l-5.600 16.500c-.4 1.200-2 1.300-2.500.1l-3.100-7.200z"/></>],
+  ask:['#0ea5e9',<><path className="l" d="M6.300 16.500h8.500l-6.200 4.700c-.9.700-2.300.1-2.300-1.100z"/><rect className="d" x="2.3" y="2.6" width="19.4" height="15.6" rx="5"/><path className="w" d="M9.600 8.300a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1.100.7-1.100 1.500M12 14.700h.01"/></>],
+  idea:['#f59e0b',<><path className="l" d="M8.700 17h6.600v2a2.500 2.500 0 0 1-2.500 2.500h-1.600A2.500 2.500 0 0 1 8.700 19z"/><path className="d" d="M12 2.500a7.300 7.300 0 0 1 4.700 12.900c-.700.6-1.300 1.300-1.300 2.100H8.600c0-.8-.600-1.500-1.300-2.100A7.300 7.300 0 0 1 12 2.500z"/><path className="w" d="M9.700 10.300l2.300 1.900 2.300-1.900M12 12.200v4.300"/></>],
+  learn:['#22a55b',<><path className="l" d="M5.300 10.500h13.400v5.300c0 2.300-3 4.100-6.700 4.100s-6.700-1.800-6.700-4.100z"/><path className="d" d="M10.700 4 1.900 8.200a1.200 1.200 0 0 0 0 2.200l8.800 4.200c.8.4 1.800.4 2.600 0l8.800-4.200a1.200 1.200 0 0 0 0-2.200L13.300 4a3 3 0 0 0-2.600 0z"/></>],
+  visit:['#f2673a',<><ellipse className="l" cx="12" cy="19.3" rx="8" ry="2.7"/><path className="d" d="M12 1.900a7.300 7.300 0 0 1 7.300 7.300c0 4.100-3.300 7.700-5.900 9.900a2.200 2.200 0 0 1-2.800 0C8 16.900 4.700 13.300 4.700 9.200A7.300 7.300 0 0 1 12 1.900z"/><circle className="f" cx="12" cy="9.2" r="2.7"/></>],
+  check:['#10b8a0',<><path className="d" d="M10.900 2.300 5 4.500a3.200 3.200 0 0 0-2.100 3v4.400c0 4.700 3.100 8.100 7.800 9.700.8.300 1.800.3 2.600 0 4.700-1.600 7.800-5 7.800-9.700V7.500a3.200 3.200 0 0 0-2.100-3l-5.900-2.200a3.200 3.200 0 0 0-2.200 0z"/><path className="l" d="M12 2.100c.4 0 .8.100 1.100.2L19 4.500a3.200 3.200 0 0 1 2.100 3v4.400c0 4.700-3.100 8.100-7.800 9.700-.4.100-.9.200-1.300.2z"/><path className="w" d="M8.100 12.100l2.700 2.600 5.100-5.300"/></>],
+  clock:['#f2673a',<><path className="l" d="M3 7.900a3.200 3.200 0 0 1 4.900-4.100zM21 7.900a3.200 3.200 0 0 0-4.900-4.100z"/><circle className="d" cx="12" cy="13" r="8.7"/><path className="w" d="M12 8.500V13l3.100 2"/></>],
+} satisfies Record<string,[string,ReactNode]>;
+export type SuggestIconName=keyof typeof ICONS;
+export function SuggestIcon({name}:{name:SuggestIconName}){
+  const [color,shape]=ICONS[name];
+  return <svg className="suggest-icon" viewBox="0 0 24 24" aria-hidden="true" style={{color}}>{shape}</svg>;
+}

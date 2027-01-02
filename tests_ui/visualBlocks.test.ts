@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync,readdirSync} from 'node:fs';
-import {actionMessage,cleanProps,hasBoard,onlyFollowUps,safeLink,segments,toCopy} from '../src/chat/visualBlocks.ts';
+import {actionMessage,apart,cleanProps,hasBoard,onlyFollowUps,safeLink,segments,toCopy} from '../src/chat/visualBlocks.ts';
 import {loadingText} from '../src/chat/messagePresentation.ts';
 
 const reply='合计 24 万元。\n```visual forest\nroot = Card([a])\na = CardHeader("本月费用")\n```';
@@ -23,6 +23,17 @@ test('a visual example inside another code block stays text',()=>{
 test('copy converts visuals and works before the component library is loaded',()=>{
   assert.equal(toCopy(reply,()=>'### 本月费用'),'合计 24 万元。\n\n### 本月费用');
   assert.equal(toCopy(reply,null),'合计 24 万元。');
+});
+test('notes the model writes after the follow-up buttons stay hidden',()=>{
+  const asks='```visual ocean\nroot = Card([next])\nnext = FollowUpBlock([FollowUpItem("本月还有哪些")])\n```';
+  const leaked='你名下有 1 件任务。\n\n'+asks+'\n\nWait—can I handle it? Use follow-ups I can handle.'+asks;
+  for(let end=leaked.indexOf('Wait')+1;end<=leaked.length;end++)assert.deepEqual(segments(leaked.slice(0,end)).map(part=>part.kind),['text','visual']);
+  assert.deepEqual(segments(asks+'\n补一句：都没过期。').map(part=>part.kind),['visual','text']);
+});
+test('only the first set of follow-up buttons is shown',()=>{
+  const ask=(name:string)=>`root = Card([${name}])\n${name} = FollowUpBlock([FollowUpItem("谁超期最多")])`,block=(source:string)=>'```visual ocean\n'+source+'\n```';
+  const shown=apart(segments('结论。\n'+block('root = Card([head, next])\nhead = CardHeader("超期任务")\nnext = FollowUpBlock([FollowUpItem("谁超期最多")])')+'\n'+block(ask('next2'))));
+  assert.deepEqual(shown.map(part=>part.kind==='text'?'text':onlyFollowUps(part.source)?'asks':'visual'),['text','visual','asks']);
 });
 test('submitted form values become a readable message',()=>{
   const state={报名:{姓名:{value:'张三',componentType:'Input'},场次:{value:['上午','下午']},需要:{value:{午餐:true,停车:false}},备注:{value:''}},别的:{x:{value:1}}};
@@ -55,4 +66,12 @@ test('only a real board swaps the image button for full screen',()=>{
   assert.equal(hasBoard(block('Board("今日发货", "day", [])')),true);
   assert.equal(hasBoard(block('TextContent("Board( 是看板")')),false);
   assert.equal(hasBoard(block('Dashboard("x")')),false);
+});
+
+test('图表写了却没放进 root，按先后补到标题后面',async()=>{
+  const {placed}=await import('../src/chat/visualBlocks.ts');
+  const source=['root = Card([head, trend, table, next])','head = CardHeader("销量, [对比]")','trend = InlineHeader("走势")','line = LineChart(["Q1"], [Series("line", [1])])','table = InlineHeader("同比")','tbl = Table([Col("季度", ["Q1"])])','next = FollowUpBlock([ask])','ask = FollowUpItem("为什么")'].join('\n');
+  assert.equal(placed(source).split('\n')[0],'root = Card([head, trend, line, table, tbl, next])');
+  const whole=source.replace('trend, table, next','trend, line, table, tbl, next');
+  assert.equal(placed(whole),whole);
 });

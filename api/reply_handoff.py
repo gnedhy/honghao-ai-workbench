@@ -219,7 +219,7 @@ def _compact(runtime, actor, rows, choice, authorize):
                     if event['params']['turn']['status']=='completed' and result.get('summary'):
                         return result['summary']
                     break
-            raise WorkspaceConflictError('对话压缩未完成，请重试')
+            raise WorkspaceConflictError('对话压缩未完成，再试一次')
         finally:
             if rpc:rpc.close()
             server.shutdown()

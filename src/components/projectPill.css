@@ -1,0 +1,23 @@
+/* 归到哪个项目：一颗胶囊，左边点开换，右边的叉移出去 */
+.project-pill { display: flex; min-width: 0; align-items: center; gap: 8px; color: var(--ds-ink-3); font: var(--ds-text-14); white-space: nowrap; }
+.project-pill > span { display: flex; min-width: 0; height: 32px; align-items: center; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); }
+:root .project-pill .project-pill__menu:not(#_) { flex: 0 1 auto; width: auto; min-width: 0; margin: 0; }
+:root .project-pill .project-pill__menu > summary:not(#_) { position: relative; display: flex; width: auto; height: 32px; min-height: 0; min-width: 0; align-items: center; margin: 0; padding: 0 8px 0 12px; border: 0; border-radius: var(--ds-radius-pill); background: none; box-shadow: none; color: var(--ds-ink); font: var(--ds-text-14); } /* ds-allow: 间距照定稿 */
+:root .project-pill .project-pill__menu > summary > span:not(#_) { display: flex; min-width: 0; align-items: center; gap: 8px; } /* ds-allow: 照定稿 */
+.project-pill .project-pill__menu > summary > span > span { overflow: hidden; text-overflow: ellipsis; }
+:root .project-pill .project-pill__menu > summary > svg:not(#_) { display: none; }
+.project-pill .project-pill__menu > summary svg { flex: none; }
+.project-pill .project-pill__menu > summary > span > svg:last-child, .project-pill > span > button { color: var(--ds-ink-3); }
+.project-pill > span > button { position: relative; display: grid; width: 32px; height: 32px; flex: none; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.project-pill > span > button:hover { color: var(--ds-ink); }
+/* 放大的点按范围只给胶囊自己，菜单里的各行不放大 */
+.project-pill__menu > summary::after, .project-pill > span > button::after, .project-pill--name > button::after { content: ""; position: absolute; inset: -6px -4px; }
+.project-pill[data-plain] > span { height: 30px; margin-left: -8px; background: none; } /* ds-allow: 照定稿 */
+:root .project-pill[data-plain] .project-pill__menu > summary:not(#_) { height: 30px; padding: 0 6px 0 8px; color: var(--ds-ink-2); } /* ds-allow: 照定稿 */
+:root .project-pill[data-plain] .project-pill__menu > summary > span:not(#_) { gap: 6px; }
+:root .project-pill[data-plain] .project-pill__menu > summary:not(#_):hover, :root .project-pill[data-plain] details[open] > summary:not(#_) { background: var(--ds-hover); color: var(--ds-ink); }
+.project-pill[data-plain] .project-pill__menu > summary > span > svg:last-child { color: inherit; }
+.project-pill--name { flex: 1; height: 32px; padding-left: 10px; border-radius: var(--ds-radius-pill); background: var(--ds-pill); }
+:root .project-pill--name > input:not(#_) { flex: 1; min-width: 0; height: 32px; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; color: var(--ds-ink); caret-color: var(--ds-accent); font: var(--ds-text-14); }
+.project-pill--name > button { position: relative; display: grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--ds-ink-2); cursor: pointer; }
+.project-pill[data-plain] summary .project-mark { width: 20px; height: 20px; }

@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { NewPasswordFields, newPasswordReady } from "../components/NewPasswordFields";
 
@@ -11,27 +10,29 @@ export default function NewPasswordForm({ current, onSubmit, onBack }: { current
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitting || !newPasswordReady(password, confirm)) return;
-    if (password === current) { setError("新密码不能与当前密码相同。"); return; }
+    if (password === current) { setError("新密码不能和现在的一样"); return; }
     setSubmitting(true);
     setError("");
     const failure = await onSubmit(password);
     setSubmitting(false);
     setError(failure);
   };
-  return <form onSubmit={submit} aria-label="设定新密码">
-    <p className="login-help">你用的是初始或临时密码，设定新密码后才能进入。</p>
-    <NewPasswordFields password={password} confirm={confirm} onPassword={value => { setPassword(value); setError(""); }} onConfirm={setConfirm} disabled={submitting} autoFocus />
-    {error && <p className="login-error" role="alert">{error}</p>}
-    <button className="primary-button" type="submit" disabled={submitting || !newPasswordReady(password, confirm)}><span>{submitting ? "正在保存" : "保存并登录"}</span><ArrowRight size={16} strokeWidth={1.75} /></button>
-    <button className="secondary-button" type="button" disabled={submitting} onClick={onBack}>返回登录</button>
+  return <form onSubmit={submit} aria-label="设一个新密码">
+    <h1>设一个新密码</h1>
+    <p>你用的是初始密码或临时密码，设好新的才能进去。</p>
+    <NewPasswordFields password={password} confirm={confirm} onPassword={value => { setPassword(value); setError(""); }} onConfirm={setConfirm} disabled={submitting} />
+    {error && <p className="login__bad" role="alert">{error}</p>}
+    <button className="login__go" type="submit" disabled={submitting || !newPasswordReady(password, confirm)}>{submitting ? "正在保存" : "保存并进入"}</button>
+    <button className="login__more" type="button" disabled={submitting} onClick={onBack}>返回登录</button>
   </form>;
 }
 
-/** 忘记密码：本人从企业微信重设，用不了企业微信的找主管理员领临时密码。 */
+/** 忘记密码：本人从企业微信重设，用不了企业微信的找管理员领临时密码。 */
 export function ForgotPassword({ wecom, onBack }: { wecom: boolean; onBack: () => void }) {
-  return <div className="login-forgot">
-    {wecom && <section><h2>有企业微信</h2><p>手机或电脑上都可以：打开 AI小组，进入“我的账号”，点“重设密码”。不需要原密码。</p></section>}
-    <section><h2>{wecom ? "用不了企业微信" : "联系主管理员"}</h2><p>{wecom ? "联系主管理员，" : ""}确认是本人后领取临时密码，24 小时内有效，登录后设定新密码。</p></section>
-    <button className="secondary-button" type="button" autoFocus onClick={onBack}>返回登录</button>
-  </div>;
+  return <>
+    <h1>忘记密码</h1>
+    {wecom && <section><b>能用企业微信</b><p>在企业微信里打开「搭子」，进「我的账号」，点「重设密码」，不用填原来的密码。</p></section>}
+    <section><b>{wecom ? "用不了企业微信" : "联系管理员"}</b><p>{wecom ? "联系管理员，" : ""}确认是本人后会给你临时密码，24 小时内有效，登录后要先设新密码。</p></section>
+    <button className="login__more" type="button" autoFocus onClick={onBack}>返回登录</button>
+  </>;
 }

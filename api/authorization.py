@@ -3,7 +3,7 @@ from __future__ import annotations
 import psycopg
 from api.postgres import transaction
 from contextlib import nullcontext
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -17,8 +17,8 @@ WORKBENCH_SCOPE_IDS = ("airesults", "workmanagement")
 
 # 日志分类只看动作的开头，界面上的分类名称和图标在前端。
 AUDIT_CATEGORY = """(CASE WHEN events.action ~ '^(login|password)[.]' THEN 'security'
-    WHEN events.action ~ '^(user|department)[.]' THEN 'accounts'
-    WHEN events.action ~ '^field[.]' THEN 'permissions'
+    WHEN events.action ~ '^(user|department|directory|identity|maintenance[.]user)[.]' THEN 'accounts'
+    WHEN events.action ~ '^ai[.]' THEN 'ai'
     WHEN events.action ~ '^(module|workbench)[.]' THEN 'modules'
     WHEN events.action ~ '^airesults[.]' THEN 'airesults'
     WHEN events.action ~ '^workmanagement[.]' THEN 'workmanagement'
@@ -83,9 +83,9 @@ class AuthorizationStore:
                 (str(uuid4()), actor_user_id, action, target_type, target_id, datetime.now(UTC).isoformat()),
             )
 
-    def list_audit_events(self, *, category: str = "all", actor: str | None = None, since: datetime | None = None,
+    def list_audit_events(self, *, category: str = "all", actor: str | None = None, since: datetime | None = None, until: datetime | None = None,
                           hide_logins: bool = False, attention_only: bool = False, page: int = 1, limit: int = 25) -> dict[str, Any]:
-        """按条件取一页日志。总数按筛选后算；需留意条数和人员名单按全部记录算。
+        """按条件取一页日志。总数按筛选后算；需留意的条数不看「只看需留意」，每天的条数不看时间，人员名单按全部记录算。
 
         日志里只有编号，成果、期次、任务和项目的名称读取时现查，对象已删除就为空。
         """
@@ -97,17 +97,30 @@ class AuthorizationStore:
         if actor:
             where.append("events.actor_user_id = %(actor)s")
             values["actor"] = actor
+        if hide_logins:
+            where.append("events.action <> 'login.succeeded'")
+        # 近 30 天每天多少条，按北京时间分；翻看某一天时图还是 30 天
+        daily_condition = " AND ".join(where)
+        today = datetime.now(ZoneInfo("Asia/Shanghai")).replace(hour=0, minute=0, second=0, microsecond=0)
+        values["first_day"] = (today - timedelta(days=29)).astimezone(UTC).isoformat()
         if since:
             where.append('events.created_at COLLATE "C" >= %(since)s')
             values["since"] = since.astimezone(UTC).isoformat()
-        if hide_logins:
-            where.append("events.action <> 'login.succeeded'")
+        if until:
+            where.append('events.created_at COLLATE "C" < %(until)s')
+            values["until"] = until.astimezone(UTC).isoformat()
+        attention_condition = " AND ".join([*where, AUDIT_ATTENTION])
         if attention_only:
             where.append(AUDIT_ATTENTION)
         condition = " AND ".join(where)
         with transaction(self.url) as connection:
             total = connection.execute(f"SELECT count(*) FROM authorization_audit_events AS events WHERE {condition}", values).fetchone()[0]
-            attention = connection.execute(f"SELECT count(*) FROM authorization_audit_events AS events WHERE {AUDIT_ATTENTION}").fetchone()[0]
+            attention = connection.execute(f"SELECT count(*) FROM authorization_audit_events AS events WHERE {attention_condition}", values).fetchone()[0]
+            counted = {row[0]: row[1:] for row in connection.execute(
+                f"""SELECT to_char(events.created_at::timestamptz AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD'), count(*), count(*) FILTER (WHERE {AUDIT_ATTENTION})
+                FROM authorization_audit_events AS events WHERE {daily_condition} AND events.created_at COLLATE "C" >= %(first_day)s GROUP BY 1""",
+                values,
+            ).fetchall()}
             actors = connection.execute(
                 "SELECT id, display_name FROM identity_users WHERE id IN (SELECT actor_user_id FROM authorization_audit_events) ORDER BY display_name, id"
             ).fetchall()
@@ -129,6 +142,8 @@ class AuthorizationStore:
         return {
             "total": total,
             "attention": attention,
+            "daily": [{"date": day, "total": counted.get(day, (0, 0))[0], "attention": counted.get(day, (0, 0))[1]}
+                      for day in ((today - timedelta(days=back)).date().isoformat() for back in range(29, -1, -1))],
             "actors": [{"id": row[0], "name": row[1]} for row in actors],
             "items": [
                 {

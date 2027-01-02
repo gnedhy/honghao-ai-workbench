@@ -1,0 +1,87 @@
+import {createLucideIcon} from 'lucide-react';
+
+/* 全站唯一的图标来源：线宽统一在 styles.css 里定为 1.8。
+   自己没画过的才从 lucide 取，一个个写明，免得旧图标不知不觉混进来。 */
+export {ArrowUpRight,Bell,CircleDollarSign,CircleX,Clock3,CornerDownLeft,LoaderCircle,MapPin,Minimize,Minus,Package,ShoppingBag,TrendingDown,TrendingUp,TriangleAlert} from 'lucide-react';
+export type {LucideIcon} from 'lucide-react';
+
+export const Plus=createLucideIcon('plus',[["path",{"d":"M12 5v14M5 12h14","key":"0"}]]);
+export const X=createLucideIcon('x',[["path",{"d":"M6 6l12 12M18 6L6 18","key":"0"}]]);
+export const Search=createLucideIcon('search',[["circle",{"cx":"11","cy":"11","r":"6.5","key":"0"}],["path",{"d":"M20 20l-4.300-4.300","key":"1"}]]);
+export const Filter=createLucideIcon('filter',[["path",{"d":"M4 7h16M7 12h10M10 17h4","key":"0"}]]);
+export const MoreHorizontal=createLucideIcon('more-horizontal',[["path",{"d":"M6 12h.01M12 12h.01M18 12h.01","strokeWidth":"2.6","key":"0"}]]);
+export const Paperclip=createLucideIcon('paperclip',[["path",{"d":"M19 11.5l-7.300 7.300a4.600 4.600 0 0 1-6.500-6.500l7.800-7.800a3.100 3.100 0 0 1 4.400 4.400l-7.600 7.600a1.600 1.600 0 0 1-2.200-2.200l6.800-6.800","key":"0"}]]);
+/** 团队工作里的「…」，点大一些。 */
+export const MoreDots=createLucideIcon('more-dots',[5,12,19].map(x=>["circle",{cx:String(x),cy:"12",r:"1.8",fill:"currentColor",stroke:"none",key:String(x)}]) as Parameters<typeof createLucideIcon>[1]);
+export const Talk=createLucideIcon('message-square-more',[["path",{"d":"M7.500 4h9A3.500 3.500 0 0 1 20 7.500v6a3.500 3.500 0 0 1-3.500 3.500H12l-4.500 3.600V17A3.500 3.500 0 0 1 4 13.500v-6A3.500 3.500 0 0 1 7.500 4z","transform":"translate(0 0.39)","key":"0"}],["path",{"d":"M8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01","strokeWidth":"2.2","transform":"translate(0 0.39)","key":"1"}]]);
+export const User=createLucideIcon('user',[["circle",{"cx":"12","cy":"8","r":"4","key":"0"}],["path",{"d":"M4.500 20.500a7.500 7.500 0 0 1 15 0","key":"1"}]]);
+export const Check=createLucideIcon('check',[["path",{"d":"M5 12.5l4.500 4.500L19 7.500","key":"0"}]]);
+export const ChevronDown=createLucideIcon('chevron-down',[["path",{"d":"M7 10l5 5 5-5","key":"0"}]]);
+export const ChevronUp=createLucideIcon('chevron-up',[["path",{"d":"M7 10l5 5 5-5","transform":"rotate(180 12 12)","key":"0"}]]);
+export const ArrowRight=createLucideIcon('arrow-right',[["path",{"d":"M5 12h14M13 6l6 6-6 6","key":"0"}]]);
+export const ChevronRight=createLucideIcon('chevron-right',[["path",{"d":"M7 10l5 5 5-5","transform":"rotate(-90 12 12)","key":"0"}]]);
+/** 「全部 ›」后面那个，比菜单里的尖一点 */
+export const GoRight=createLucideIcon('go-right',[["path",{"d":"m9 6 6 6-6 6","key":"0"}]]);
+export const ChevronLeft=createLucideIcon('chevron-left',[["path",{"d":"M7 10l5 5 5-5","transform":"rotate(90 12 12)","key":"0"}]]);
+export const Pin=createLucideIcon('pin',[["path",{"d":"M14.500 3.500l6 6-1.300 1.300-1.400-.2-3.700 3.700.2 3.300-1.500 1.500-7.900-7.900 1.500-1.500 3.300.2 3.700-3.700-.2-1.400zM8.500 15.500L4 20","key":"0"}]]);
+export const Maximize=createLucideIcon('maximize',[["path",{"d":"M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500","key":"0"}]]);
+export const MessageCircle=createLucideIcon('message-circle',[["path",{"d":"M20.500 11.500a8 8 0 0 1-11.700 7.100L4 20l1.400-4.500A8 8 0 1 1 20.500 11.500z","key":"0"}]]);
+export const ArrowUp=createLucideIcon('arrow-up',[["path",{"d":"M12 19V5.500M6 11l6-6 6 6","key":"0"}]]);
+export const Upload=createLucideIcon('upload',[["path",{"d":"M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14","transform":"translate(0 -0.73)","key":"0"}]]);
+export const Folder=createLucideIcon('folder',[["path",{"d":"M2.800 7.200a3 3 0 0 1 3-3h2.900c.8 0 1.500.3 2.100.8l.9.8c.4.300.8.500 1.300.500h5.200a3 3 0 0 1 3 3V17a3 3 0 0 1-3 3H5.800a3 3 0 0 1-3-3zM2.800 10.300h18.400","key":"0"}]]);
+export const List=createLucideIcon('list',[["path",{"d":"M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01","key":"0"}]]);
+export const Target=createLucideIcon('target',[["circle",{"cx":"12","cy":"12","r":"8","key":"0"}],["circle",{"cx":"12","cy":"12","r":"3","key":"1"}]]);
+export const Pencil=createLucideIcon('pencil',[["path",{"d":"M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 3L8.500 19z","key":"0"}]]);
+export const Settings=createLucideIcon('settings',[["path",{"d":"M20.46 16.84L20.07 17.35L19.56 17.76L18.96 18.06L18.32 18.27L17.68 18.43L17.08 18.57L16.53 18.73L16.05 18.96L15.62 19.26L15.20 19.66L14.79 20.11L14.33 20.59L13.83 21.04L13.27 21.42L12.67 21.66L12.04 21.75L11.40 21.67L10.79 21.42L10.23 21.05L9.73 20.60L9.27 20.13L8.85 19.68L8.44 19.29L8.00 18.99L7.52 18.76L6.97 18.60L6.37 18.47L5.73 18.32L5.09 18.11L4.48 17.81L3.97 17.41L3.57 16.91L3.33 16.31L3.24 15.67L3.28 15.00L3.41 14.33L3.60 13.70L3.78 13.11L3.90 12.56L3.95 12.03L3.90 11.50L3.77 10.95L3.58 10.36L3.40 9.73L3.25 9.07L3.21 8.40L3.30 7.75L3.54 7.16L3.93 6.65L4.44 6.24L5.04 5.94L5.68 5.73L6.32 5.57L6.92 5.43L7.47 5.27L7.95 5.04L8.38 4.74L8.80 4.34L9.21 3.89L9.67 3.41L10.17 2.96L10.73 2.58L11.33 2.34L11.96 2.25L12.60 2.33L13.21 2.58L13.77 2.95L14.27 3.40L14.73 3.87L15.15 4.32L15.56 4.71L16.00 5.01L16.48 5.24L17.03 5.40L17.63 5.53L18.27 5.68L18.91 5.89L19.52 6.19L20.03 6.59L20.43 7.09L20.67 7.69L20.76 8.33L20.72 9.00L20.59 9.67L20.40 10.30L20.22 10.89L20.10 11.44L20.05 11.97L20.10 12.50L20.23 13.05L20.42 13.64L20.60 14.27L20.75 14.93L20.79 15.60L20.70 16.25L20.46 16.84Z","key":"0"}],["circle",{"cx":"12","cy":"12","r":"2.9","key":"1"}]]);
+export const Download=createLucideIcon('download',[["path",{"d":"M12 4v11M7.500 10.800L12 15.300l4.500-4.500M5 19.500h14","key":"0"}]]);
+export const Bot=createLucideIcon('bot',[["rect",{"x":"4","y":"7.6","width":"16","height":"12.2","rx":"4.2","transform":"translate(0 -0.36)","key":"0"}],["path",{"d":"M12 7.400V4.300M9 12.300v2M15 12.300v2M1.900 12.600v2.600M22.100 12.600v2.600","transform":"translate(0 -0.36)","key":"1"}],["circle",{"cx":"12","cy":"3.7","r":".65","fill":"currentColor","transform":"translate(0 -0.36)","key":"2"}]]);
+export const UsersRound=createLucideIcon('users-round',[["circle",{"cx":"9","cy":"8","r":"3.7","transform":"translate(0 -0.76)","key":"0"}],["path",{"d":"M2.700 18.200c0-2.700 2.700-4.500 6.300-4.500s6.300 1.800 6.300 4.500c0 1-.700 1.600-1.600 1.600H4.300c-.900 0-1.600-.600-1.600-1.600zM15.400 4.700a3.500 3.500 0 0 1 0 6.600M17.900 14.200c2.100.700 3.400 2.200 3.400 4 0 .900-.600 1.500-1.400 1.500h-1.500","transform":"translate(0 -0.76)","key":"1"}]]);
+export const CircleCheck=createLucideIcon('circle-check',[["circle",{"cx":"12","cy":"12","r":"9.6","key":"0"}],["path",{"d":"M8 12.400l2.700 2.700 5.300-5.700","key":"1"}]]);
+export const ClipboardCheck=createLucideIcon('clipboard-check',[["path",{"d":"M7.600 3.400h9.200a3.900 3.900 0 0 1 3.900 3.900v9.100","key":"0"}],["rect",{"x":"3.3","y":"6.9","width":"13.8","height":"13.8","rx":"4","key":"1"}],["path",{"d":"M7.300 14l2.100 2.100 3.800-4.100","key":"2"}]]);
+/** 列表空着的时候用 */
+export const EmptyList=createLucideIcon('empty-list',[["rect",{"x":"4.5","y":"4.5","width":"15","height":"15","rx":"4","key":"0"}],["path",{"d":"m8.500 12.200 2.400 2.400 4.700-5","key":"1"}]]);
+export const Award=createLucideIcon('award',[["path",{"d":"M22.09 14.05L21.86 14.68L21.45 15.24L20.91 15.73L20.32 16.14L19.75 16.51L19.27 16.89L18.88 17.32L18.60 17.83L18.38 18.43L18.17 19.09L17.91 19.76L17.56 20.39L17.10 20.90L16.52 21.25L15.86 21.41L15.15 21.39L14.44 21.24L13.76 21.02L13.13 20.83L12.54 20.71L11.97 20.72L11.39 20.84L10.77 21.06L10.11 21.31L9.41 21.51L8.71 21.58L8.03 21.49L7.42 21.20L6.92 20.73L6.52 20.13L6.22 19.47L5.98 18.82L5.73 18.22L5.43 17.72L5.04 17.30L4.55 16.94L3.98 16.59L3.37 16.22L2.80 15.77L2.34 15.24L2.04 14.63L1.95 13.96L2.05 13.27L2.31 12.60L2.66 11.97L3.01 11.38L3.30 10.82L3.47 10.27L3.53 9.70L3.48 9.07L3.38 8.39L3.31 7.67L3.33 6.95L3.51 6.28L3.85 5.70L4.36 5.25L4.99 4.94L5.69 4.76L6.40 4.65L7.06 4.55L7.66 4.41L8.18 4.18L8.65 3.83L9.11 3.37L9.59 2.87L10.12 2.38L10.72 1.98L11.37 1.75L12.04 1.72L12.70 1.89L13.32 2.24L13.89 2.69L14.40 3.17L14.88 3.62L15.36 3.96L15.89 4.19L16.48 4.31L17.14 4.37L17.84 4.44L18.55 4.58L19.21 4.84L19.76 5.24L20.16 5.79L20.39 6.44L20.47 7.15L20.44 7.88L20.38 8.57L20.35 9.20L20.41 9.78L20.60 10.32L20.90 10.86L21.28 11.43L21.66 12.04L21.96 12.69L22.13 13.37L22.09 14.05Z","key":"0"}],["path",{"d":"M12 7.100l1.500 3.050 3.360.49-2.430 2.370.57 3.350L12 14.780l-3 1.580.57-3.350-2.430-2.370 3.360-.49z","strokeWidth":"1.1","key":"1"}]]);
+export const FolderKanban=createLucideIcon('folder-kanban',[["path",{"d":"M9 5.900l.300-1.200a2.600 2.600 0 0 1 3.100-1.900l5.900 1.400a2.600 2.600 0 0 1 1.900 3.100l-1.900 7.900a2.600 2.600 0 0 1-1.500 1.800","transform":"translate(0 0.32)","key":"0"}],["rect",{"x":"3","y":"6.7","width":"13","height":"14","rx":"3","transform":"translate(0 0.32) rotate(-4 10 13.5)","key":"1"}]]);
+export const LayoutGrid=createLucideIcon('layout-grid',[["circle",{"cx":"7","cy":"7","r":"3.3","key":"0"}],["circle",{"cx":"17","cy":"7","r":"3.3","key":"1"}],["circle",{"cx":"7","cy":"17","r":"3.3","key":"2"}],["circle",{"cx":"17","cy":"17","r":"3.3","key":"3"}]]);
+export const Archive=createLucideIcon('archive',[["path",{"d":"M5 5h14M12 20V9M7 14l5-5 5 5","key":"0"}]]);
+export const Copy=createLucideIcon('copy',[["rect",{"x":"8.5","y":"8.5","width":"11.5","height":"11.5","rx":"3","key":"0"}],["path",{"d":"M15.500 8.500V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v5.500a3 3 0 0 0 3 3h1.500","key":"1"}]]);
+export const GitBranch=createLucideIcon('git-branch',[["circle",{"cx":"7","cy":"6","r":"2.2","key":"0"}],["circle",{"cx":"7","cy":"18","r":"2.2","key":"1"}],["circle",{"cx":"17","cy":"9","r":"2.2","key":"2"}],["path",{"d":"M7 8.200v7.600M17 11.200c0 3-4 3.300-8.200 5","key":"3"}]]);
+export const Info=createLucideIcon('info',[["circle",{"cx":"12","cy":"12","r":"8.3","key":"0"}],["path",{"d":"M12 11.300v4.700M12 8h.01","key":"1"}]]);
+export const CalendarDays=createLucideIcon('calendar-days',[["rect",{"x":"4","y":"5.5","width":"16","height":"14.5","rx":"3.5","key":"0"}],["path",{"d":"M4 10h16M8.500 3.500v4M15.500 3.500v4","key":"1"}]]);
+export const FileText=createLucideIcon('file-text',[["path",{"d":"M13.500 3.500H8a2.500 2.500 0 0 0-2.500 2.500v12A2.500 2.500 0 0 0 8 20.500h8a2.500 2.500 0 0 0 2.500-2.500V8.500z","key":"0"}],["path",{"d":"M13.500 3.500v5h5","key":"1"}]]);
+export const Columns3=createLucideIcon('columns3',[["rect",{"x":"4","y":"4","width":"6.8","height":"6.8","rx":"2","key":"0"}],["rect",{"x":"13.2","y":"4","width":"6.8","height":"6.8","rx":"2","key":"1"}],["rect",{"x":"4","y":"13.2","width":"6.8","height":"6.8","rx":"2","key":"2"}],["rect",{"x":"13.2","y":"13.2","width":"6.8","height":"6.8","rx":"2","key":"3"}]]);
+export const RotateCcw=createLucideIcon('rotate-ccw',[["path",{"d":"M4.500 11.200a7.600 7.600 0 1 1 1.900 6","key":"0"}],["path",{"d":"M4.200 5.800v5.400h5.400","key":"1"}]]);
+export const RotateCw=createLucideIcon('rotate-cw',[["path",{"d":"M19.500 11.200a7.600 7.600 0 1 0-1.900 6","key":"0"}],["path",{"d":"M19.800 5.800v5.400h-5.400","key":"1"}]]);
+export const Square=createLucideIcon('square',[["rect",{"x":"7","y":"7","width":"10","height":"10","rx":"2.5","fill":"currentColor","stroke":"none","key":"0"}]]);
+/* 设置里的分类 */
+export const ArchiveBox=createLucideIcon('archive-box',[["rect",{"x":"4","y":"5","width":"16","height":"4.5","rx":"1.5","key":"0"}],["path",{"d":"M5.500 9.500v8a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-8M10 13h4","key":"1"}]]);
+export const ToggleSwitch=createLucideIcon('toggle-switch',[["rect",{"x":"3.5","y":"7.5","width":"17","height":"9","rx":"4.5","key":"0"}],["circle",{"cx":"8","cy":"12","r":"1.8","key":"1"}]]);
+export const Sliders=createLucideIcon('sliders',[["path",{"d":"M5 7h8M17 7h2M5 12h2M11 12h8M5 17h6M15 17h4","key":"0"}],["circle",{"cx":"15","cy":"7","r":"2","key":"1"}],["circle",{"cx":"9","cy":"12","r":"2","key":"2"}],["circle",{"cx":"13","cy":"17","r":"2","key":"3"}]]);
+export const ClockBack=createLucideIcon('clock-back',[["path",{"d":"M12 7.500V12l3 2M4.500 12a7.500 7.500 0 1 0 2.300-5.400M4 4.500v3.300h3.300","key":"0"}]]);
+export const ThumbsUp=createLucideIcon('thumbs-up',[["path",{"d":"M7.500 11v9H5.500A1.500 1.500 0 0 1 4 18.500v-6A1.500 1.500 0 0 1 5.500 11zM7.500 11l4-7a2.300 2.300 0 0 1 2.300 2.600L13.300 9.500h4.900a2 2 0 0 1 2 2.400l-1.300 6.500a2 2 0 0 1-2 1.600H7.500","key":"0"}]]);
+export const ThumbsDown=createLucideIcon('thumbs-down',[["path",{"d":"M16.500 13V4h2A1.500 1.500 0 0 1 20 5.500v6a1.500 1.500 0 0 1-1.500 1.500zM16.500 13l-4 7a2.300 2.300 0 0 1-2.300-2.600l.5-2.900H5.800a2 2 0 0 1-2-2.400l1.300-6.500a2 2 0 0 1 2-1.600h9.400","key":"0"}]]);
+export const Image=createLucideIcon('image',[["rect",{"x":"4","y":"4.500","width":"16","height":"15","rx":"3.500","key":"0"}],["path",{"d":"M4.500 16l4-4 3.500 3.500 2.500-2.500 5 4.500","key":"1"}],["path",{"d":"M15 9h.01","strokeWidth":"2.400","key":"2"}]]);
+export const Quote=createLucideIcon('quote',[["path",{"d":"M10 7.500H6.500A1.500 1.500 0 0 0 5 9v3.500h5zM10 12.500c0 2.500-1.300 4-3.500 4.500M19 7.500h-3.500A1.500 1.500 0 0 0 14 9v3.500h5zM19 12.500c0 2.500-1.300 4-3.500 4.500","key":"0"}]]);
+export const Globe=createLucideIcon('globe',[["circle",{"cx":"12","cy":"12","r":"8.300","key":"0"}],["path",{"d":"M3.700 12h16.600M12 3.700c5 5.200 5 11.400 0 16.600M12 3.700c-5 5.200-5 11.400 0 16.600","key":"1"}]]);
+export const Database=createLucideIcon('database',[["ellipse",{"cx":"12","cy":"6.500","rx":"7","ry":"2.800","key":"0"}],["path",{"d":"M5 6.500v11c0 1.500 3.100 2.800 7 2.800s7-1.300 7-2.800v-11M5 12c0 1.500 3.100 2.800 7 2.800s7-1.300 7-2.800","key":"1"}]]);
+export const Zap=createLucideIcon('zap',[["path",{"d":"M13 3L5 13.500h6L10 21l8-10.500h-6z","key":"0"}]]);
+export const PanelLeft=createLucideIcon('panel-left',[["rect",{"x":"3.500","y":"4.500","width":"17","height":"15","rx":"4","key":"0"}],["path",{"d":"M9 4.500v15","key":"1"}]]);
+export const Ban=createLucideIcon('ban',[["circle",{"cx":"12","cy":"12","r":"8.3","key":"0"}],["path",{"d":"M6.200 17.800 17.800 6.200","key":"1"}]]);
+export const Palette=createLucideIcon('palette',[["path",{"d":"M12 3.800a8.200 8.200 0 1 0 0 16.400c1.300 0 2-.9 2-1.900 0-1.300-1-1.500-1-2.700 0-1 .8-1.600 1.800-1.600h2.200a3.200 3.200 0 0 0 3.200-3.200c0-4-3.700-7-8.200-7z","key":"0"}],["path",{"d":"M8 12.500h.01M9.500 8.300h.01M14.300 7.700h.01","strokeWidth":"2.4","key":"1"}]]);
+export const FolderPlain=createLucideIcon('folder-plain',[["path",{"d":"M3.500 7.500a2.500 2.500 0 0 1 2.500-2.500h3.500l2 2.500H18a2.500 2.500 0 0 1 2.500 2.500v7a2.500 2.500 0 0 1-2.500 2.500H6A2.500 2.500 0 0 1 3.500 17z","transform":"translate(0 -0.6)","key":"0"}]]);
+export const Lock=createLucideIcon('lock',[["rect",{"x":"5","y":"10.500","width":"14","height":"9.500","rx":"2.500","key":"0"}],["path",{"d":"M8 10.500V8a4 4 0 0 1 8 0v2.500","key":"1"}]]);
+export const Plug=createLucideIcon('plug',[["path",{"d":"M8.600 3v4.300M15.400 3v4.300M12 18.700v2.800M6 7.300h12a1.700 1.700 0 0 1 1.700 1.700v2a7.700 7.700 0 0 1-15.400 0V9A1.700 1.700 0 0 1 6 7.300z","transform":"translate(0 0.28)","key":"0"}]]);
+export const QrCode=createLucideIcon('qr-code',[["rect",{"x":"4","y":"4","width":"6","height":"6","rx":"1.5","key":"0"}],["rect",{"x":"14","y":"4","width":"6","height":"6","rx":"1.5","key":"1"}],["rect",{"x":"4","y":"14","width":"6","height":"6","rx":"1.5","key":"2"}],["path",{"d":"M14 14h2.500v2.500M20 14v6M14 20h3","key":"3"}]]);
+export const Retract=createLucideIcon('retract',[["path",{"d":"M5 5h14M12 20V9M7 14l5-5 5 5","key":"0"}]]);
+/** 去提问、继续聊：气泡里一个向右的箭头 */
+export const AskArrow=createLucideIcon('ask-arrow',[["path",{"d":"M20.500 11.500a8 8 0 0 1-11.700 7.100L4 20l1.400-4.500A8 8 0 1 1 20.500 11.500z","key":"0"}],["path",{"d":"M9 11.500h6M12.700 9l2.500 2.500-2.500 2.500","key":"1"}]]);
+/** 放回来 */
+export const PutBack=createLucideIcon('put-back',[["path",{"d":"M8.500 5 4.500 9l4 4","key":"0"}],["path",{"d":"M4.500 9H14a5 5 0 0 1 0 10h-3.500","key":"1"}]]);
+/** AI 做出来的文件：一页纸加一颗星 */
+export const MadeFile=createLucideIcon('made-file',[["path",{"d":"M12.500 3.500H8A2.500 2.500 0 0 0 5.500 6v12A2.500 2.500 0 0 0 8 20.500h8a2.500 2.500 0 0 0 2.500-2.500v-5.500","key":"0"}],["path",{"d":"M17.500 2.800c.3 2.200 1.300 3.200 3.500 3.500-2.200.3-3.200 1.300-3.500 3.500-.3-2.200-1.300-3.200-3.500-3.500 2.200-.3 3.200-1.300 3.500-3.500z","key":"1"}],["path",{"d":"M9 13h6M9 16.500h4","key":"2"}]]);
+/** 第二大脑 */
+export const Brain=createLucideIcon('brain',[["path",{"d":"M12 5.800a2.700 2.700 0 0 0-5.200-.9 3.200 3.200 0 0 0-2.400 4.600 3.500 3.500 0 0 0 .3 5.700 3.200 3.200 0 0 0 3.700 4A2.300 2.300 0 0 0 12 18.300z","key":"0"}],["path",{"d":"M12 5.800a2.700 2.700 0 0 1 5.200-.9 3.200 3.200 0 0 1 2.400 4.600 3.500 3.500 0 0 1-.3 5.700 3.200 3.200 0 0 1-3.700 4A2.300 2.300 0 0 1 12 18.300","key":"1"}],["path",{"d":"M8.300 10c1.100 0 1.900.7 2 1.700M15.700 13.500c-1.100 0-1.900.7-2 1.700","key":"2"}]]);
+/** 正式口径 */
+export const Seal=createLucideIcon('seal',[["path",{"d":"M12 3.200 18.600 6v5.400c0 4.300-2.700 7.700-6.600 9.400-3.900-1.700-6.600-5.100-6.600-9.400V6Z","key":"0"}],["path",{"d":"m9 11.800 2.200 2.200 3.900-4.200","key":"1"}]]);
+/** 换成图谱看 */
+export const Network=createLucideIcon('network',[["circle",{"cx":"6","cy":"7","r":"2.4","key":"0"}],["circle",{"cx":"17.5","cy":"6","r":"2.4","key":"1"}],["circle",{"cx":"13","cy":"17.5","r":"2.4","key":"2"}],["path",{"d":"M8.400 6.800 15.100 6.200M7.300 9.100l4.600 6.300M16.700 8.300l-2.700 7","key":"3"}]]);

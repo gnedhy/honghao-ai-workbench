@@ -1,0 +1,22 @@
+/* 「继续聊」：在输入框里的右边，打字、输入框展开时让开 */
+.asked-chats { position: absolute; z-index: 2; right: 6px; bottom: calc((var(--ds-composer) - var(--ds-tool)) / 2); }
+.page-composer .asked-chats { right: 50px; }
+:is(.page-find-slot:has(.page-find[data-filled]), .page-composer:has(.composer:is([data-filled], [data-shape=tall]), [data-busy])) .asked-chats { display: none; }
+.asked-chats__go { display: flex; align-items: center; gap: 6px; height: var(--ds-tool); padding: 0 14px 0 12px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); white-space: nowrap; cursor: pointer; } /* ds-allow: 照定稿 */
+.asked-chats__go > :is(svg, span, i) { flex: none; }
+.asked-chats__go > i { color: var(--ds-ink-3); font-style: normal; }
+.page-find-slot:has(.asked-chats) kbd { display: none; }
+@media (hover: hover) { .asked-chats__go:hover { background: var(--ds-fill); } }
+.asked-chats__list { position: fixed; inset: auto; box-sizing: border-box; width: 312px; max-width: calc(100vw - 24px); margin: 0; padding: 6px; border: 0; border-radius: var(--ds-radius-card); background: var(--ds-card); box-shadow: var(--ds-shadow-sheet); }
+.asked-chats__list > button { display: flex; align-items: center; gap: 12px; width: 100%; height: 42px; padding: 0 12px; border: 0; border-radius: 16px; background: none; color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; } /* ds-allow: 照定稿 */
+.asked-chats__list b { flex: 1; min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.asked-chats__list small { color: var(--ds-ink-3); font: var(--ds-text-13); }
+.asked-chats__list u { width: 7px; height: 7px; border-radius: 50%; background: var(--ds-accent); }
+@media (hover: hover) { .asked-chats__list > button:hover { background: var(--ds-pill); } }
+@media (max-width: 767px) {
+  .asked-chats { bottom: 4px; } /* ds-allow: 输入框高 45，单行居中 */
+  .page-composer .asked-chats { right: 6px; }
+  :root .page-composer:has(.asked-chats) .composer[data-shape=rest] .composer__hint:not(#_) { left: 50px; max-width: calc(100% - 158px); overflow: hidden; text-overflow: ellipsis; translate: 0 -50%; white-space: nowrap; }
+  .page-find-slot:has(.asked-chats) .page-find__hint { left: 50px; max-width: calc(100% - 158px); translate: 0 -50%; }
+  .asked-chats__list > button { height: 46px; } /* ds-allow: 照定稿 */
+}

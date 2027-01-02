@@ -1,7 +1,7 @@
-import {useCallback,useEffect,useLayoutEffect,useRef,type CSSProperties,type DragEvent,type ReactNode} from 'react';
+import {useCallback,useEffect,useRef,type CSSProperties,type DragEvent,type ReactNode} from 'react';
 import {lessMotion} from '../motion';
-import {createPortal,flushSync} from 'react-dom';
-import type {LucideIcon} from 'lucide-react';
+import {MOVE} from './settle';
+import {flushSync} from 'react-dom';
 import './BoardDrag.css';
 
 type PreviewOptions={
@@ -10,8 +10,7 @@ type PreviewOptions={
   onHeight?:(height:number)=>void;
 };
 
-const landMs=220;
-const ease='cubic-bezier(0.23, 1, 0.32, 1)';
+const landMs=MOVE.move.duration;
 const still=()=>lessMotion();
 
 /** 改动前后位置不同的卡片从原来的地方滑过去，不跳；列表回到顶部这类大段移动不滑。看板根节点要带 data-drag-board。 */
@@ -23,11 +22,11 @@ export function glide(board:Element|null|undefined,change:()=>void) {
     if(!slot.isConnected)return;
     slot.getAnimations().forEach(animation=>animation.cancel());
     const shift=top-slot.getBoundingClientRect().top;
-    if(Math.abs(shift)>=1&&Math.abs(shift)<=240)slot.animate([{transform:`translateY(${shift}px)`},{transform:'none'}],{duration:landMs,easing:ease});
+    if(Math.abs(shift)>=1&&Math.abs(shift)<=240)slot.animate([{transform:`translateY(${shift}px)`},{transform:'none'}],MOVE.move);
   });
 }
 
-/** 跟手的卡片：与原卡片同宽同高、不倾斜。只负责画面，拖动数据和落点由调用方处理。 */
+/** 跟手的卡片：与原卡片同宽同高；看板的卡片拿起来放大一点，跟着手的左右倾斜，落下时回正。只负责画面，拖动数据和落点由调用方处理。 */
 export function useDragCard() {
   const cleanup=useRef<(()=>void)|null>(null);
   const card=useRef<HTMLElement|null>(null);
@@ -45,8 +44,9 @@ export function useDragCard() {
     const held=card.current;
     if(!held||!target||still()){done();return;}
     const box=target.getBoundingClientRect();
-    held.classList.add('is-landing');
-    held.style.transform=`translate3d(${box.left}px, ${box.top}px, 0)`;
+    const from=held.style.translate,{rotate,scale}=held.style,to=`${box.left}px ${box.top}px`;
+    held.classList.add('is-landing');Object.assign(held.style,{translate:to,rotate:'',scale:''});
+    held.animate([{translate:from,rotate:rotate||'0deg',scale:scale||'1'},{translate:to,rotate:'0deg',scale:'1'}],{...MOVE.move,fill:'both'});
     const finish=()=>{clearTimeout(timer);done();};
     // 用定时器收尾：页面切到后台时动画会停，定时器不会。
     const timer=setTimeout(()=>{if(landed.current===finish)glide(board.current,stop);},landMs);
@@ -66,17 +66,22 @@ export function useDragCard() {
     const offsetX=(event.clientX-rect.left)*width/rect.width,offsetY=event.clientY-rect.top;
     // 拖动事件是一顿一顿来的，每一帧追上指针，看起来才顺；追得很快，不会拖沓。
     let x=rect.left,y=rect.top,toX=x,toY=y,last=0,frame=0;
-    const place=()=>{preview.style.transform=`translate3d(${x}px, ${y}px, 0)`;};
+    // 倾斜跟着左右挪的快慢走，停下来慢慢回正，最多 4 度
+    const tilts=preview.classList.contains('wm-card')&&!still();let lean=0,tilt=0,size=1,before=event.clientX;
+    const place=()=>{preview.style.translate=`${x}px ${y}px`;};
     const step=(now:number)=>{
       if(landed.current){frame=0;return;}
-      const pull=1-Math.exp(-Math.min(now-last,64)/24);last=now;
+      const passed=Math.min(now-last,50)/1000,pull=1-Math.exp(-Math.min(now-last,64)/24);last=now;
       x+=(toX-x)*pull;y+=(toY-y)*pull;
       const near=Math.hypot(toX-x,toY-y)<.3;
       if(near){x=toX;y=toY;}
-      place();frame=near?0:requestAnimationFrame(step);
+      if(tilts){lean*=Math.exp(-passed*7);tilt+=(lean-tilt)*(1-Math.exp(-passed*14));size+=(1.04-size)*(1-Math.exp(-passed*16));preview.style.rotate=`${tilt}deg`;preview.style.scale=String(size);}
+      const calm=!tilts||Math.abs(tilt)<.02&&Math.abs(lean)<.02&&size>1.0398;
+      place();frame=near&&calm?0:requestAnimationFrame(step);
     };
     const follow=(pointer:MouseEvent)=>{
       toX=pointer.clientX-offsetX;toY=pointer.clientY-offsetY;
+      lean=Math.max(-4,Math.min(4,lean+(pointer.clientX-before)*.16));before=pointer.clientX;
       if(still()){x=toX;y=toY;place();}
       else if(!frame&&!landed.current){last=performance.now();frame=requestAnimationFrame(step);}
     };
@@ -114,18 +119,9 @@ export function DragSlot({active,target=false,style,children}:{active:boolean;ta
   return <div className={'drag-slot'+(active?' is-active':'')+(active&&target?' is-target':'')} style={style}>{children}</div>;
 }
 
-/** 能放的列在列头下方显示的提示；对准后平滑撑开成一张卡片高的凹槽。 */
-export function DropHint({icon:Icon,hint,active,height}:{icon:LucideIcon;hint:string;active:boolean;height:number}) {
-  return <div className={'drop-hint'+(active?' is-active':'')} style={active?{height}:undefined} aria-hidden="true"><Icon size={16} strokeWidth={1.75}/><span>{hint}</span></div>;
-}
-
-/** 对准能放的列时，手里卡片的底边多出一行，写松手会发生什么；移开后收回，文字留到淡出结束。 */
 /** 和目标列列头的圆点同色。 */
 export type DropTone='idle'|'active'|'attention'|'review'|'done';
-export function DragCardLabel({card,action}:{card:HTMLElement;action:{icon:LucideIcon;release:string;tone:DropTone}|null}) {
-  const last=useRef(action);if(action)last.current=action;
-  useLayoutEffect(()=>{card.classList.toggle('is-aimed',Boolean(action));},[card,action]);
-  const shown=last.current;if(!shown)return null;
-  const Icon=shown.icon;
-  return createPortal(<span className="drag-card__label" data-tone={shown.tone}><Icon size={14} strokeWidth={1.75}/>{shown.release}</span>,card);
+/** 对准能放的列时，最上面让出一张卡片高的空位，写松手会发生什么。 */
+export function DropHint({text,tone,height}:{text:string;tone:DropTone;height:number}) {
+  return <div className="drop-hint" data-tone={tone} style={{height}} aria-hidden="true">{text}</div>;
 }

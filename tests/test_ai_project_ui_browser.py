@@ -1,4 +1,4 @@
-"""Actual H05 App/API/PostgreSQL; native/model/OS injection is synthetic."""
+"""Actual App/API/PostgreSQL; native/model/OS injection is synthetic."""
 import json
 import os
 import re

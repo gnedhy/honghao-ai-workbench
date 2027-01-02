@@ -16,7 +16,7 @@
       ],
       "owner": "AI成果共享（提报、期次、案例库）维护者",
       "permissions": "api/airesults.py 按 airesults 授权范围分级：查看为提报人，编辑为评审人，管理为管理员，系统管理员视同管理员；新成员默认提报人。提报人只能读写自己的提报，提报管理、成果评审、改案例介绍（发布后也能改）、导出和推荐要评审人，调整本期评审人、定奖、锁定和解锁、建期次、改期次、发布和安排共享会要管理员。终审页只有这次送审的收件人能打开。「有新回复」提醒要评审人，核实回复只给本期评审人，审核人确定只给管理员。侧栏对提报人不显示「提报管理」「成果评审」，接口仍各自检查",
-      "data": "airesults_ 前缀的期次、提报、附件、评审结果、催报记录表；附件在数据目录 ai-results/ 下，随快照备份。AI 初审、选定的评审稿、定奖和案例介绍存在 airesults_reviews，每位评审人的记录存在 airesults_review_records，发给同事的核实存在 airesults_review_checks，同事的回复和补充材料存在 airesults_check_replies、airesults_check_files，本期评审人存在 airesults_period_reviewers，默认终审人存在 airesults_final_reviewers，送审收件人、确定和点评存在 airesults_final_reviews，发布时才写成评审结果；催过的提报当时缺哪几项、后来补了什么存在 airesults_chased，谁看过哪条提醒存在 airesults_seen；评分规则存在 airesults_review_rules，由管理员放入数据库，不在代码里。早期期次的结果由整期导入写入",
+      "data": "airesults_ 前缀的期次、提报、附件、评审结果、催报记录表；附件在数据目录 ai-results/ 下，随快照备份。AI 初审、选定的评审稿、定奖和案例介绍存在 airesults_reviews，每位评审人的记录存在 airesults_review_records，发给同事的核实存在 airesults_review_checks，同事的回复和补充材料存在 airesults_check_replies、airesults_check_files，本期评审人存在 airesults_period_reviewers，默认终审人存在 airesults_final_reviewers，送审收件人、确定和点评存在 airesults_final_reviews，发布时才写成评审结果；催过的提报当时缺哪几项、后来补了什么存在 airesults_chased，一起做的人存在 airesults_partners，谁看过哪条提醒存在 airesults_seen；评分规则存在 airesults_review_rules，由管理员放入数据库，不在代码里。早期期次的结果由整期导入写入",
       "lifecycle": "申报表的草稿只在当前页面里，存草稿或提交时才写入；提交后截止前可改、可撤回，撤回保留编号。期次阶段由开放、截止时间和开始评审、发布动作决定，发布后进入案例库且不能撤回。airesultsData 每次写入后重新读取整份数据",
       "exits": "申报表有未保存内容时点取消会先确认；保存、上传、提交进行中按钮停用。离开页面不保留未保存的填写，已存的草稿留在「我的提报」。过期操作由接口返回 409 并说明原因",
       "compatibility": "默认 off，由系统管理员在设置里启用；启用前接口返回 404、界面不出现。提报链接 /?go=ai-results-submit 直接落在申报表，不在征集期时显示本期状态。11 月及以前的成果按整期导入，原 7 种形态对应到现在的 5 类",
@@ -51,7 +51,7 @@
         },
         {
           "file": "scripts/check-airesults.mjs",
-          "id": "manage-page-only-in-reviewer-sidebar",
+          "id": "manage-page-only-for-reviewers",
           "apiTest": "tests/test_airesults_ui.py::test_browser_airesults_submission"
         }
       ]
@@ -69,8 +69,8 @@
         "weekly"
       ],
       "owner": "团队工作维护者",
-      "permissions": "三层权限（一线、中层、高层）：看、改、指派、验收和周报范围全部由服务端 api/work_management_access.py 判断；一线只看自己负责或新建的，中层看所管部门（含下属）和组员，高层看全公司或选定的部门，改别人的任务要写原因。层级和范围先按通讯录的职位、部门负责人和直属上级带出，只有系统管理员能改。验收往上一级；还没验收时负责人可以撤回。系统管理员按所选层级算，企业微信通知的开关只有系统管理员能改。启用后显示在工作台切换中。",
-      "data": "任务、节点、提交验收和退回记录落 PostgreSQL（迁移 0070 至 0080），节点和提交的附件在数据目录 team-work/ 下、随快照备份，任务归部门，周报每个部门每周一份、可每周定时写，负责人引用 identity_users(id)，任务带版本号，整批单事务写入、冲突整批拒绝。",
+      "permissions": "三层权限（一线、中层、高层）：看、改、指派、验收和周报范围全部由服务端 api/work_management_access.py 判断；一线只看自己负责或新建的，中层看所管部门（含下属）和组员，高层看全公司或选定的部门，改别人的任务要写原因。项目页的说明只有项目负责人和负责人添加的人能写，项目资料看得到项目的人都能看、负责人和项目里有任务的人能传、传的人和负责人能删，由 api/team_project.py 判断。层级和范围先按通讯录的职位、部门负责人和直属上级带出，只有系统管理员能改。验收往上一级；还没验收时负责人可以撤回。系统管理员按所选层级算，企业微信通知的开关只有系统管理员能改。启用后显示在工作台切换中。",
+      "data": "任务、节点、提交验收和退回记录落 PostgreSQL（迁移 0070 至 0080；项目的说明、能写说明的人和资料在 0094），节点和提交的附件在数据目录 team-work/ 下、随快照备份，任务归部门，周报每个部门每周一份、可每周定时写，负责人引用 identity_users(id)，任务带版本号，整批单事务写入、冲突整批拒绝。",
       "lifecycle": "应用内保存、拖动与删除经 /api/workbenches/workmanagement/state 整批写入服务端，支持撤销与并发冲突提示；日历的项目线由所属项目的工作日期生成。",
       "exits": "新建和详情在居中弹窗里，保存后写入服务端；节点写完即存；取消丢弃当前编辑。",
       "compatibility": "默认关闭，管理员启用后显示入口。",
@@ -82,6 +82,7 @@
       ],
       "apiPatterns": [
         "test_work_management*.py",
+        "test_team_project.py",
         "test_app_ui.py",
         "test_performance_budget.py",
         "test_postgres.py"
@@ -144,7 +145,6 @@
         "src/components/SettingsDialog.tsx",
         "src/screens/ConversationScreen.tsx",
         "src/chat/useChatWorkspace.ts",
-        "src/chat/ProjectDrawer.tsx",
         "src/chat/MessageBody.tsx",
         "src/chat/RunActivity.tsx",
         "src/chat/WorkspaceFiles.tsx",
@@ -160,6 +160,7 @@
         "test_task_acceptance.py",
         "test_personalization*.py",
         "test_past_chats.py",
+        "test_second_brain*.py",
         "test_ai_control.py",
         "test_ai_queue.py",
         "test_postgres.py",
@@ -241,7 +242,7 @@
         "src/api.ts",
         "src/components/SettingsDialog.tsx",
         "src/screens/TaskBoardScreen.tsx",
-        "src/chat/useTaskRuns.ts",
+        "src/chat/useChatWorkspace.ts",
         "src/chat/WorkspaceFiles.tsx",
         "api/workspace_files.py"
       ],
@@ -255,6 +256,7 @@
         "test_task_acceptance.py",
         "test_personalization*.py",
         "test_past_chats.py",
+        "test_second_brain*.py",
         "test_ai_control.py",
         "test_ai_queue.py",
         "test_postgres.py",

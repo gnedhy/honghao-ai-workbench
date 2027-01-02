@@ -10,7 +10,7 @@ export function useConversationProject(onSaved: (value: Conversation) => void, r
   const running=useRef(false);
   const target=useRef<string|null>(null);
   const operation=useRef(Promise.resolve(true));
-  useUnsavedChanges(false,busy,'项目关联正在保存，请稍后再离开。','workbench-before-leave');
+  useUnsavedChanges(false,busy,'正在归到项目，等一下再离开','workbench-before-leave');
   useEffect(()=>{const controller=new AbortController();lifetime.current=controller;return()=>controller.abort();},[]);
   const live=()=>Boolean(lifetime.current&&!lifetime.current.signal.aborted);
   const reconcile=async(notice:string)=>{
@@ -18,7 +18,7 @@ export function useConversationProject(onSaved: (value: Conversation) => void, r
     try {
       confirmed=Boolean(await read(lifetime.current!.signal));
     } catch(error) {if(live())onAccessLost(error);}
-    if(live())setError(confirmed?notice:'项目关联结果尚未确认，请重新读取后再发送。');
+    if(live())setError(confirmed?notice:'不确定归到项目没有，先重新读一次再发');
     return confirmed;
   };
   const track=(pending:Promise<boolean>)=>{
@@ -33,7 +33,7 @@ export function useConversationProject(onSaved: (value: Conversation) => void, r
       if(live())onSaved(saved);
       return live();
     });
-    await track(write.catch(error=>live()&&!onAccessLost(error)&&reconcile('已重新读取当前项目归属，请核对后继续。')));
+    await track(write.catch(error=>live()&&!onAccessLost(error)&&reconcile('没有改成，再试一次')));
     return write;
   };
   const retry=()=>{if(!running.current)void track(reconcile(''));};

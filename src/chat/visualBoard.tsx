@@ -1,5 +1,5 @@
 import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type KeyboardEvent,type PointerEvent,type ReactNode} from 'react';
-import {Check,ChevronLeft,ChevronRight,Clock3,Maximize,Minimize} from 'lucide-react';
+import {Check,ChevronLeft,ChevronRight,Clock3,Maximize,Minimize} from '../icons';
 import {array,Change,clamp,format,known,loose,records,Status,text,Track} from './visualParts';
 import {InPicture} from './replyFiles';
 import { openModal } from "../components/backStep";
@@ -43,7 +43,7 @@ function Stage({name,look,count,top,note,body,onClose,first}:{name:string;look:s
     onPointerDown={event=>{press.current=event.pointerType==='mouse'?null:{x:event.clientX,y:event.clientY};}} onPointerUp={up} onPointerCancel={()=>{press.current=null;}}>
     <div className="vz-stage" data-small={fit.small||undefined} style={{width:size.w,height:size.h,transform:`translate(-50%,-50%) rotate(${fit.turn?90:0}deg) scale(${fit.scale})`}}><InStage value={{go}}><div className="vz-board" data-look={look}>
       {top(close)}<div className="vz-stage__page" key={now}>{body(now,size)}</div>
-      <footer className="vz-board__note"><span>{note}</span>{count>1&&<nav aria-label="翻页"><button type="button" aria-label="上一页" disabled={!now} onClick={()=>go(now-1)}><ChevronLeft size={18} strokeWidth={1.75}/></button><b aria-live="polite">{now+1} / {count}</b><button type="button" aria-label="下一页" disabled={now===count-1} onClick={()=>go(now+1)}><ChevronRight size={18} strokeWidth={1.75}/></button></nav>}</footer>
+      <footer className="vz-board__note"><span>{note}</span>{count>1&&<nav aria-label="翻页"><button type="button" aria-label="上一页" disabled={!now} onClick={()=>go(now-1)}><ChevronLeft size={18}/></button><b aria-live="polite">{now+1} / {count}</b><button type="button" aria-label="下一页" disabled={now===count-1} onClick={()=>go(now+1)}><ChevronRight size={18}/></button></nav>}</footer>
     </div></InStage></div></div></dialog>;
 }
 
@@ -56,8 +56,8 @@ export function Frame({title,scope,asOf,note,menu,look='grid',children,pages,pag
   useEffect(()=>{const element=root.current!,show=()=>ask.current();element.addEventListener(FULL,show);return ()=>element.removeEventListener(FULL,show);},[]);
   const shut=()=>{setFull(null);setTimeout(()=>root.current?.querySelector<HTMLElement>('[data-full]')?.focus({preventScroll:true}));};
   const top=(close?:()=>void)=><header className="vz-board__top"><h3>{title}{scope&&<small>{scope}</small>}</h3>
-    {asOf&&<span className="vz-board__asof"><Clock3 size={14} strokeWidth={1.75} aria-hidden="true"/>数据截至 {asOf}</span>}{!still&&menu}
-    {!still&&<button type="button" className="vz-board__button" data-full={!close||undefined} disabled={busy} onClick={()=>close?close():open()}>{close?<Minimize size={14} strokeWidth={1.75} aria-hidden="true"/>:<Maximize size={14} strokeWidth={1.75} aria-hidden="true"/>}<span>{close?'退出全屏':'全屏'}</span></button>}</header>;
+    {asOf&&<span className="vz-board__asof"><Clock3 size={14} aria-hidden="true"/>数据截至 {asOf}</span>}{!still&&menu}
+    {!still&&<button type="button" className="vz-board__button" data-full={!close||undefined} disabled={busy} onClick={()=>close?close():open()}>{close?<Minimize size={14} aria-hidden="true"/>:<Maximize size={14} aria-hidden="true"/>}<span>{close?'退出全屏':'全屏'}</span></button>}</header>;
   return <section ref={root} className="vz-board" data-look={look} aria-label={title} aria-busy={busy||undefined}>{top()}{children(open)}{note&&<footer className="vz-board__note"><span>{note}</span></footer>}
     {full!==null&&<Stage name={title} look={look} count={pages} first={full} top={top} note={note} body={page} onClose={shut}/>}</section>;
 }
@@ -163,7 +163,7 @@ export function Lanes({items,now}:{items:unknown;now:unknown}) {
 }
 export const readChecks=(items:unknown)=>records(items).map(item=>({name:text(item.name),done:item.done===true,date:text(item.date)})).filter(item=>item.name);
 export function Checklist({items}:{items:unknown}) {
-  return <ul className="vz-checks">{readChecks(items).map((item,index)=><li key={index} data-done={item.done||undefined}><i aria-hidden="true">{item.done&&<Check size={14} strokeWidth={1.75}/>}</i><span>{item.name}<span className="sr-only">{item.done?'，已完成':'，未完成'}</span></span><small>{item.date}</small></li>)}</ul>;
+  return <ul className="vz-checks">{readChecks(items).map((item,index)=><li key={index} data-done={item.done||undefined}><i aria-hidden="true">{item.done&&<Check size={14}/>}</i><span>{item.name}<span className="sr-only">{item.done?'，已完成':'，未完成'}</span></span><small>{item.date}</small></li>)}</ul>;
 }
 export const readGauges=(items:unknown)=>records(items).map(item=>({name:text(item.name),value:loose(item.value),target:loose(item.target),unit:text(item.unit),due:loose(item.due),tag:text(item.tag),tone:known(item.tone),facts:facts(item.facts)})).filter(item=>item.name&&item.value!==null);
 const RADIUS=30,LENGTH=2*Math.PI*RADIUS;

@@ -37,8 +37,14 @@ export type CurrentUser = {
   avatar_id?: number | null;
   /** AI 使用的账号，名字后显示「AI」。 */
   is_ai?: boolean;
-  /** 主管理员：只有这一位能分配系统管理员。 */
+  /** is_owner：只有这一位能分配管理员。 */
   is_owner?: boolean;
+  /** 主页上的伙伴；null 是还没选过，none 是不要。只有本人的资料里才有，别人的读不到。 */
+  companion?: 'owl' | 'cat' | 'none' | null;
+  /** 主页怎么称呼本人；空的就不带称呼。 */
+  nickname?: string;
+  /** 第一次进来的介绍看过没有。 */
+  welcomed?: boolean;
 };
 
 export type PersonalProfile = CurrentUser & { running_modules: ModuleId[]; password_login?: boolean; password_reset?: boolean };
@@ -94,8 +100,8 @@ export type DirectoryStatus = {
 export type OrganizationDepartment = { id: string; name: string; parent_id: string | null };
 export type DepartmentMembership = { primary_department_id: string | null; additional_department_ids: string[] };
 
-export type AuditCategory = "security" | "accounts" | "permissions" | "modules" | "airesults" | "workmanagement" | "other";
-export type AuditPage = { items: AuditEvent[]; total: number; attention: number; actors: { id: string; name: string }[] };
+export type AuditCategory = "security" | "accounts" | "modules" | "ai" | "airesults" | "workmanagement" | "other";
+export type AuditPage = { items: AuditEvent[]; total: number; attention: number; daily: { date: string; total: number; attention: number }[]; actors: { id: string; name: string }[] };
 export type AuditEvent = {
   category: AuditCategory;
   attention: boolean;
@@ -117,7 +123,7 @@ export type WorkDuty = {name: string; enabled: boolean; department: string | nul
 export type WorkDutyChoice = {departments: string[]; members: string[]};
 export type WorkDuties = {departments: {id: string; name: string; parent_id: string | null}[]; people: Record<string, WorkDuty>};
 export type WorkManagementPage = "overview" | "arrange" | "projects" | "weekly";
-export const WORK_MANAGEMENT_PAGE_LABELS: Record<WorkManagementPage,string> = {overview:"概览",arrange:"工作安排",projects:"项目进度",weekly:"每周总结"};
+export const WORK_MANAGEMENT_PAGE_LABELS: Record<WorkManagementPage,string> = {overview:"概览",projects:"项目",arrange:"待办",weekly:"周报"};
 /** 每个工作台当前停在哪一页；新工作台在这里加一行。 */
 export type WorkbenchPages = {airesults:AiresultsPage; workmanagement:WorkManagementPage};
 export type WorkbenchPageChange = <Id extends WorkbenchId>(id:Id,page:WorkbenchPages[Id])=>void;
@@ -132,7 +138,7 @@ export type WorkbenchStatus = {
 export type ConversationView = "new" | "existing";
 
 export type ProjectIcon = 'folder'|'briefcase'|'flask'|'chart'|'code'|'book'|'lightbulb'|'palette'|'users'|'target'|'rocket'|'megaphone'|'cart'|'package'|'factory'|'truck'|'wrench'|'shield'|'graduation'|'calendar'|'mail'|'message'|'database'|'file'|'calculator'|'wallet'|'scale'|'heart'|'globe'|'leaf'|'star'|'zap';
-export type ProjectColor = 'blue'|'green'|'amber'|'violet'|'rose'|'slate';
+export type ProjectColor = 'blue'|'green'|'amber'|'violet'|'rose'|'slate'|'teal'|'orange';
 export type Project = {
   removed?: boolean;
   owner_id?: string | null;
@@ -141,9 +147,13 @@ export type Project = {
   title: string;
   icon?: ProjectIcon;
   color?: ProjectColor;
+  /** 团队项目下自己的聊天归在这里；名字和图标以团队项目为准 */
+  team_id?: string | null;
 };
 
 export type Conversation = {
+  /** 从哪段聊天交出去的；有值时在聊天里已经有卡片，侧栏不再单独列 */
+  origin_conversation_id?: string | null;
   needs_input?: boolean;
   is_running?: boolean;
   pinned?: boolean;
@@ -194,14 +204,6 @@ export type ConversationMessage = {
   task_status: TaskStatus | null;
 };
 
-export type KnowledgeItem = {
-  title: string;
-  scope: string;
-  updated: string;
-  tags: string[];
-  project?: string;
-};
-
 export type TaskItem = {
   owner_id?: string | null;
   revision?: number;
@@ -217,11 +219,21 @@ export type TaskItem = {
   /** 最新一次运行写好了计划，还没确认执行。 */
   plan_ready?: boolean;
   needs_input?: boolean;
+  /** 停下来等回答时，问的第一句 */
+  question?: string|null;
+  /** 最近一次从什么时候开始、停下或做完 */
+  moved_at?: string|null;
+  /** 排队时前面还有几件 */
+  ahead?: number|null;
+  stop_reason?: string|null;
+  /** 做好的文件 */
+  files?: string[]|null;
+  origin_conversation_id?: string | null;
 };
 
 export type AiresultsPage = "overview" | "cases" | "submit" | "manage" | "review";
 export const AIRESULTS_PAGE_LABELS: Record<AiresultsPage,string> = {overview:"概览",cases:"案例库",submit:"我的提报",manage:"提报管理",review:"成果评审"};
-export type PersonalizationSettings = {revision:number; /** 从对话里记住 */ memory_enabled:boolean; /** 回答时参考记忆 */ memory_use:boolean; /** 参考以前的对话 */ history_search:boolean; instructions:string; /** 没写过个人指令，正在用系统默认的一份 */ instructions_default:boolean; updated_at:string|null; memory_count:number; legacy_memory_count:number};
+export type PersonalizationSettings = {revision:number; /** 从对话里记住 */ memory_enabled:boolean; /** 回答时参考记忆 */ memory_use:boolean; /** 参考以前的对话 */ history_search:boolean; instructions:string; /** 没写过个人指令，正在用系统默认的一份 */ instructions_default:boolean; updated_at:string|null; memory_count:number; legacy_memory_count:number; /** 卡片上改过什么的记录 */ card_signal_count:number};
 export type ProjectInstructions = {revision:number; content:string|null; updated_at:string|null; source:'project'|'personal'; effective_content:string};
 export type PastChat = {id:string; title:string; date:string};
 export type MemoryUpdate = {id:string; text:string; removed?:boolean; active?:boolean};

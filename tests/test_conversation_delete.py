@@ -12,7 +12,6 @@ def test_archived_delete_is_private_revision_checked_and_atomic(controlled):
     keep = submit(client, mode='chat', content='keep this unrelated conversation')
     row = next(value for value in client.get('/api/conversations').json() if value['id'] == first['conversation']['id'])
     path = '/api/conversations/' + row['id']
-    assert client.request('DELETE', path, json={'revision': row['revision']}).status_code == 409
     row = client.patch(path, json={'archived': True, 'pinned': True, 'revision': row['revision']}).json()
     assert 'trashed' not in row
     assert client.patch(path, json={'trashed': True, 'revision': row['revision']}).status_code == 422
@@ -40,6 +39,13 @@ def test_archived_delete_is_private_revision_checked_and_atomic(controlled):
         assert db.execute('SELECT count(*) FROM conversation_messages').fetchone() == (1,)
         assert db.execute("SELECT count(*) FROM conversations WHERE id='delete-legacy'").fetchone() == (1,)
     assert client.request('DELETE', path, json={'revision': row['revision']}).status_code == 404
+
+
+def test_delete_does_not_need_archive_first(controlled):
+    _, client, _, _ = controlled
+    row = submit(client, mode='chat', content='delete me directly')['conversation']; path = '/api/conversations/' + row['id']
+    assert client.request('DELETE', path, json={'revision': row['revision']}).status_code == 204
+    assert client.get(path + '/messages').status_code == 404
 
 
 def test_archived_delete_requires_stopped_run(controlled):

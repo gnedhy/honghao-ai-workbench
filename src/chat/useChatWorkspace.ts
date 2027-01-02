@@ -1,10 +1,14 @@
+import {splitQuote} from './quoted';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {createConversationSubmission,deleteConversation,fetchActiveExecution,fetchConversations,fetchMessages,fetchProjects,fetchTasks,regenerateReply,editMessage,branchConversation,startExecution,steerExecution,submitConversation,updateConversation,type ConversationUpdate,type ConversationExecution} from '../api';
 import type {Conversation,ConversationMessage,ConversationView,Project,TaskItem} from '../types';
 import {useConversationProject} from './useConversationProject';
 
+/** AI 起名以前先用问的那句；前面带的引用不算。后台按同样的办法认，两边要一致（codex_runtime._asked） */
+const titleOf=(content:string)=>{const said=splitQuote(content).text;return said.length>28?said.slice(0,28)+'…':said;};
+
 type State='loading'|'ready'|'error';
-export type Submission = {sourceAnswer?:string;steerRun?:string;sourceContext?:string;skillIds?:string[];executionMode?:import('../types').ExecutionMode;conversationId:string|null;projectId:string|null;mode:'chat'|'work';content:string;key:string;fileIds?:string[];selection?:{model:string;effort:string};taskId?:string};
+export type Submission = {steerRun?:string;sourceContext?:string;skillIds?:string[];executionMode?:import('../types').ExecutionMode;conversationId:string|null;projectId:string|null;mode:'chat'|'work';content:string;key:string;fileIds?:string[];selection?:{model:string;effort:string};taskId?:string};
 export type Acceptance={message:ConversationMessage;task:TaskItem|null;conversation?:Conversation};
 const lost=(error:unknown)=>[401,403].includes((error as {status?:number}).status??0);
 function merge<T extends {id:string;revision?:number}>(current:T[],incoming:T[]) {
@@ -15,7 +19,7 @@ function merge<T extends {id:string;revision?:number}>(current:T[],incoming:T[])
 function mergeConversations(current:Conversation[],incoming:Conversation[],replace=false) {
   const previous=new Map(current.map(row=>[row.id,row]));
   const ids=new Set(incoming.map(row=>row.id));
-  return merge(replace?current.filter(row=>ids.has(row.id)):current,incoming.map(row=>({...row,pinned:row.pinned??previous.get(row.id)?.pinned,archived:row.archived??previous.get(row.id)?.archived,mode:previous.get(row.id)?.mode==='work'?'work':row.mode??previous.get(row.id)?.mode??'chat'})));
+  return merge(replace?current.filter(row=>ids.has(row.id)):current,incoming.map(row=>({...row,origin_conversation_id:row.origin_conversation_id??previous.get(row.id)?.origin_conversation_id,last_message_at:row.last_message_at??previous.get(row.id)?.last_message_at,pinned:row.pinned??previous.get(row.id)?.pinned,archived:row.archived??previous.get(row.id)?.archived,mode:previous.get(row.id)?.mode==='work'?'work':row.mode??previous.get(row.id)?.mode??'chat'})));
 }
 function mergeTasks(current:TaskItem[],incoming:TaskItem[],replace=false) {
   const titles=new Map(current.map(row=>[row.id,row.title]));
@@ -157,7 +161,7 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     };
     await Promise.all([readTasks(),readMessages()]);
   },[readMessages,owner,handleTaskLost,conversationSaved]);
-  // 有任务在后台运行时静默更新任务，离开任务面板和来源会话也能及时提醒；失败留给下一次
+  // 有任务在后台运行时静默更新任务，离开 AI工作和来源会话也能及时提醒；失败留给下一次
   const working=tasks.some(task=>task.owner_id===owner&&(task.status==='queued'||task.status==='running'));
   useEffect(()=>{
     if(!working||!online||!tasksEnabled||!tasksAvailable)return;
@@ -205,10 +209,10 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     const content=request.sourceContext?`当前工作台：${request.sourceContext}\n\n${request.content}`:request.content;
     const receipt:Acceptance=request.conversationId
       ? await submitConversation(request.conversationId,request.mode,content,request.key,request.taskId,owner,request.fileIds,request.executionMode,request.skillIds)
-      : await createConversationSubmission(request.content.length>28?request.content.slice(0,28)+'…':request.content,request.projectId,request.mode,content,request.key,owner,request.fileIds,request.executionMode,request.skillIds,request.sourceAnswer);
+      : await createConversationSubmission(titleOf(request.content),request.projectId,request.mode,content,request.key,owner,request.fileIds,request.executionMode,request.skillIds);
     if(!allowed()||request.conversationId&&binding.current.conversationId!==request.conversationId)return receipt;
     if(receipt.conversation){listsRead.current?.abort();conversationSaved({...receipt.conversation,mode:receipt.message.mode});}
-    else if(receipt.message.mode==='work')setConversations(current=>current.map(row=>row.id===receipt.message.conversation_id?{...row,mode:'work'}:row));
+    const sentAt=new Date().toISOString();setConversations(current=>current.map(row=>row.id===receipt.message.conversation_id?{...row,last_message_at:sentAt,...(receipt.message.mode==='work'?{mode:'work'}:{})}:row));
     if(receipt.task){taskReadGeneration.current++;setTasks(current=>mergeTasks(current,[receipt.task!]));}
     messageGeneration.current++;
     if(binding.current.conversationId===request.conversationId)setMessages(current=>current.some(row=>row.id===receipt.message.id)?current:[...current,receipt.message]);
@@ -217,9 +221,9 @@ export function useChatWorkspace(owner:string,accessKey:string,chat:boolean,task
     try{
       const run=await startExecution(receipt.message.conversation_id,receipt.message.id,owner,request.selection);
       if(allowed())
-        setConversations(current=>current.map(row=>row.id===run.conversation_id?{...row,is_running:run.status==='running'||run.status==='queued',needs_input:run.status==='waiting'}:row));
+        setConversations(current=>current.map(row=>row.id===run.conversation_id?{...row,is_running:run.status==='running'||run.status==='queued',needs_input:run.status==='waiting',last_message_at:new Date().toISOString()}:row));
     }
-    catch(error){if(mounted.current&&!handleLost(error))setStartIssue([402,429].includes((error as {status?:number}).status??0)?(error as Error).message:'消息已接受，执行启动需要确认；请核对执行状态。');}
+    catch(error){if(mounted.current&&!handleLost(error))setStartIssue([402,429].includes((error as {status?:number}).status??0)?(error as Error).message:'发出去了，但 AI 还没开始');}
     finally{if(mounted.current)setExecutionRevision(value=>value+1);}
     return receipt;
   };

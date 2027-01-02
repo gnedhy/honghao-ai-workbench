@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./colorMode";
+import { lessMotion } from "./motion";
 import { fetchCurrentUser, fetchServiceHealth, login, logout } from "./api";
 import { LoginScreen } from "./screens/LoginScreen";
 import { BootScreen, finishBoot } from "./components/BootScreen";
@@ -35,6 +36,8 @@ function Root() {
       if (!target || event.button !== 0 || target.closest("[inert]")) return;
       // 可拖卡片的正文按钮要保留默认行为，拦了就拖不起来。
       if (target.matches('[draggable="true"] > button')) return;
+      // 搜索条上的「+」要让光标留在搜索框里，见 PageFind。
+      if (target.matches('.page-find__lead')) return;
       event.preventDefault();
       if (target !== document.activeElement) target.focus({ preventScroll: true });
     };
@@ -63,7 +66,10 @@ function Root() {
   if (user === null) {
     return <LoginScreen environment={health?.environment ?? null} notice={loginNotice} onLogin={async (username, password, newPassword) => {
       try {
-        setUser(await login(username, password, newPassword));
+        const next = await login(username, password, newPassword);
+        // 登录页先淡出，再换成主页
+        if (!lessMotion()) await document.querySelector(".login")?.animate({ opacity: [1, 0] }, { duration: 180, fill: "forwards" }).finished.catch(() => {});
+        setUser(next);
         setLoginNotice("");
         return null;
       } catch (failure) {
@@ -71,21 +77,25 @@ function Root() {
       }
     }} />;
   }
-  return <App currentUser={user} initialHealth={health} onUserChanged={setUser} onPasswordChanged={(message) => { setLoginNotice(message); setUser(null); }} onSessionInvalid={()=>{setUser(undefined);void fetchCurrentUser().then(setUser).catch(()=>{setLoginNotice("登录状态无法确认，请重新登录或稍后刷新。");setUser(null);});}} onLogout={async () => { try { await logout(); } finally { setUser(null); } }} />;
+  return <App currentUser={user} initialHealth={health} onUserChanged={next => setUser(now => now?.id === next.id ? { ...now, ...next } : next)} onPasswordChanged={() => { setLoginNotice("密码改好了，重新登录一次"); setUser(null); }} onSessionInvalid={()=>{setUser(undefined);void fetchCurrentUser().then(setUser).catch(()=>{setLoginNotice("登录过期了，重新登录一下。");setUser(null);});}} onLogout={async () => { try { await logout(); } finally { setUser(null); } }} />;
 }
 
-// 没有被接住的错误会让整个页面变空白，改为显示说明和重新加载；样式在 index.html
+// 没有被接住的错误会让整个页面变空白，改为显示说明和重新打开；样式在 index.html
 const showCrash = (error: unknown) => {
   console.error(error);
   finishBoot();
-  const page = document.createElement("main"), body = document.createElement("div"), text = document.createElement("p"), button = document.createElement("button");
+  const page = document.createElement("main"), body = document.createElement("div"), logo = document.createElement("img"), title = document.createElement("h1"), text = document.createElement("p"), button = document.createElement("button");
   page.className = "boot";
+  logo.src = new URL("../design-system/assets/brand/dazi-mark.webp", import.meta.url).href;
+  logo.alt = "";
+  title.textContent = "页面出了问题";
   text.setAttribute("role", "alert");
-  text.textContent = "页面出了问题，请重新加载。已发送的内容不受影响";
+  text.textContent = "重新打开就好，已经发出去的内容不受影响。";
   button.type = "button";
-  button.textContent = "重新加载";
+  button.className = "main";
+  button.textContent = "重新打开";
   button.onclick = () => location.reload();
-  body.append(text, button);
+  body.append(logo, title, text, button);
   page.append(body);
   // React 报错之后还会清空一次页面，等它清完再显示
   setTimeout(() => document.getElementById("root")!.replaceChildren(page));
@@ -98,7 +108,7 @@ const start = () => createRoot(document.getElementById("root")!, { onUncaughtErr
     <TooltipLayer />
   </StrictMode>,
 );
-// 正式构建里样式不阻塞画面（vite.config.ts），先显示 index.html 的“正在加载”，样式到齐再启动
+// 正式构建里样式不阻塞画面（vite.config.ts），先显示 index.html 的“正在打开”，样式到齐再启动
 const styles = document.querySelector<HTMLLinkElement>("#app-styles");
 const ready = () => { styles!.media = "all"; start(); };
 if (!styles) start();

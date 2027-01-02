@@ -1,0 +1,26 @@
+/* 伙伴在主页上的位置：电脑上站在输入框上沿，手机上只露头。表情和动作在 pal.css。 */
+.new-conversation-empty__content { position: relative; }
+.buddy { position: absolute; z-index: 2; pointer-events: none; }
+.buddy__body { position: relative; z-index: 1; }
+.buddy[data-on] .buddy__body { pointer-events: auto; }
+
+/* 脚踩在框上，不伸进框里 */
+.buddy[data-place=edge] { right: max(50% - 360px, 0px); bottom: 0; }
+.buddy[data-place=edge] .buddy__body { width: 58px; height: 48px; margin-right: 54px; }
+.buddy[data-place=edge][data-who=cat] .buddy__body { width: 69px; height: 57px; margin-right: 46px; } /* ds-allow: 位置照定稿 */
+.buddy[data-place=edge] .pal { height: 100%; }
+
+/* 只有头，没有底，在问候语正上方；它说话时那句只有一行，头往下靠一点 */
+.buddy[data-place=top] { left: 50%; bottom: calc(57px + 2 * var(--type-delta)); width: 76px; height: 68px; margin-left: -38px; opacity: 0; scale: .7; translate: 0 14px; visibility: hidden; transition: opacity var(--ds-motion-tone), scale var(--ds-motion-fold), translate var(--ds-motion-fold), visibility 0s .3s; }
+.buddy[data-place=top][data-on] { opacity: 1; scale: 1; translate: 0 0; visibility: inherit; transition: opacity var(--ds-motion-tone), scale var(--ds-motion-move), translate var(--ds-motion-move); }
+.new-conversation-empty__content:has(.home-greeting[data-said]) .buddy[data-place=top][data-on] { translate: 0 13px; }
+.buddy[data-place=top] :is(.buddy__body, .pal) { width: 100%; height: 100%; }
+
+/* 克同学偷懒时，克老师从框后面探出头盯着它 */
+.buddy__peek { position: absolute; }
+.buddy[data-place=edge] .buddy__peek { right: -14px; bottom: 0; width: 66px; height: 62px; overflow: hidden; }
+.buddy[data-place=edge] .buddy__peek .pal { width: 56px; height: 49px; margin: 16px 0 0 5px; translate: 0 50px; transition: translate var(--ds-motion-fold); } /* ds-allow: 照定稿 */
+.buddy[data-place=edge][data-peek] .buddy__peek .pal { translate: 0 0; transition: translate .7s var(--ds-ease); } /* ds-allow: 慢慢探出来 */
+.buddy[data-place=top] .buddy__peek { inset: 0; opacity: 0; scale: .7; transition: translate var(--ds-motion-fold), scale var(--ds-motion-fold), opacity var(--ds-motion-shut) .16s; }
+.buddy[data-place=top][data-peek] .buddy__peek { opacity: 1; scale: .88; translate: 54px -6px; transition: translate .7s var(--ds-ease), scale var(--ds-motion-move), opacity var(--ds-motion-shut); } /* ds-allow: 同上 */
+@media (prefers-reduced-motion: reduce) { .buddy, .buddy * { transition: none !important; } }

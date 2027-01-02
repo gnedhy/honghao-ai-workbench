@@ -1,0 +1,22 @@
+/* 手机底部导航：四个图标，选中的底块滑过去。键盘弹起时收起。 */
+.phone-nav { display: none; }
+@media (max-width: 767px) {
+  .phone-nav { position: fixed; z-index: 14; inset: auto 0 0; display: block; padding: 5px 0 max(25px, var(--safe-bottom)); background: var(--ds-page); --phone-nav-step: 84px; } /* ds-allow: 间距照定稿 */
+  .phone-nav > div { position: relative; display: flex; justify-content: center; gap: var(--space-5); width: max-content; margin: 0 auto; }
+  .phone-nav[data-many] { --phone-nav-step: 72px; }
+  .phone-nav[data-many] > div { gap: 8px; }
+  .phone-nav button { position: relative; display: grid; place-items: center; width: 64px; height: var(--control-lg); padding: 0; border-radius: var(--ds-radius-pill); background: none; color: light-dark(#6e6e73, #98989f); touch-action: manipulation; } /* ds-allow: 颜色照定稿 */
+  .phone-nav button::before { content: ""; position: absolute; inset: -4px -10px; }
+  .phone-nav button[aria-current] { color: var(--ds-ink); }
+  .phone-nav svg { width: var(--ds-icon-phone); height: var(--ds-icon-phone); transition: scale var(--ds-motion-knob); }
+  .phone-nav button:active svg { scale: .86; }
+  .phone-nav__thumb { position: absolute; inset: 0 auto auto 0; width: 64px; height: var(--control-lg); border-radius: var(--ds-radius-pill); background: var(--ds-pill); transition: translate var(--ds-motion-move); }
+  .app-shell.has-phone-nav :is(.app-main, .page-dock, .library-body) { --nav-gap: calc(var(--control-lg) + 5px + max(25px, var(--safe-bottom))); --nav-slide: var(--ds-motion-drawer); } /* ds-allow: 高度照定稿 */
+  .library-body { transition: --nav-gap var(--nav-slide, 0s); }
+  .app-shell.has-phone-nav .app-main { padding-bottom: var(--nav-gap); }
+  html[data-keyboard] .phone-nav, .app-shell:has(.composer[data-live], .page-find input:focus) .phone-nav { visibility: hidden; }
+  :is(html[data-keyboard] .app-shell.has-phone-nav, .app-shell.has-phone-nav:has(.composer[data-live], .page-find input:focus)) :is(.app-main, .page-dock, .library-body) { --nav-gap: 0px; }
+}
+@media (prefers-reduced-motion: reduce) { .app-shell.has-phone-nav :is(.app-main, .page-dock, .library-body) { --nav-slide: 0s; } .phone-nav__thumb, .phone-nav svg { transition: none; } }
+/* 登记成长度，导航收起、出来时输入框才能跟着滑，而不是跳。不往下继承：挂在整页上动，每一帧都要把整页重算一遍 */
+@property --nav-gap { syntax: "<length>"; inherits: false; initial-value: 0px; }

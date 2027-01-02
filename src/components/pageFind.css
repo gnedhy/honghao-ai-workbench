@@ -1,0 +1,42 @@
+/* 页面底部的搜索：高 48 的一条，铃铛跟在右边 */
+/* 这一栏的位置：和团队工作底部的输入框同一处 */
+.page-dock:has(> .page-find-slot) { right: auto; left: 50%; display: flex; width: 498px; max-width: calc(100% - 48px); align-items: flex-end; gap: 10px; translate: -50% 0; }
+/* 搜索条和旁边的铃铛同一种浅阴影 */
+.page-dock:has(> .page-find-slot) { --find-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06)), 0 1px 3px light-dark(rgb(0 0 0 / .04), rgb(0 0 0 / .3)), 0 4px 14px light-dark(rgb(0 0 0 / .05), rgb(0 0 0 / .3)); } /* ds-allow: 照定稿 */
+.page-find-slot ~ .bell > .bell__open { box-shadow: var(--find-shadow); }
+.page-find-slot { position: relative; flex: 1; min-width: 0; }
+.page-find { position: relative; height: var(--ds-composer); overflow: hidden; border-radius: var(--ds-radius-pill); background: var(--ds-card); box-shadow: var(--find-shadow); transition: box-shadow var(--ds-motion-tone); }
+.page-find__lead { position: absolute; z-index: 1; top: calc(50% - 22px); left: 4px; display: grid; width: var(--ds-touch); height: var(--ds-touch); place-items: center; padding: 0; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink); cursor: pointer; }
+.page-find__lead:hover { background: var(--ds-hover); }
+details.page-find__menu { position: absolute; z-index: 1; top: calc(50% - 22px); left: 4px; }
+details.page-find__menu > summary { display: grid; width: var(--ds-touch); height: var(--ds-touch); place-items: center; padding: 0; border: 0; border-radius: var(--ds-radius-tile); background: none; box-shadow: none; color: var(--ds-ink); }
+details.page-find__menu > summary > svg { display: none; }
+details.page-find__menu > summary > span { display: grid; transition: rotate var(--ds-motion-tap); }
+details.page-find__menu:is([open], :hover) > summary { background: var(--ds-hover); }
+details.page-find__menu[open] > summary > span { rotate: 45deg; }
+.page-find input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0 50px; border: 0; outline: 0; background: none; color: var(--ds-ink); font: var(--ds-text-15); appearance: none; }
+.page-find input::-webkit-search-cancel-button { display: none; }
+.page-find__hint { position: absolute; top: 50%; left: 50px; max-width: 70%; overflow: hidden; color: var(--ds-ink-3); font: var(--ds-text-15); pointer-events: none; text-overflow: ellipsis; white-space: nowrap; translate: 0 -50%; animation: page-find-hint var(--ds-motion-hint); }
+@keyframes page-find-hint { from { opacity: 0; } }
+.page-find[data-filled] .page-find__hint { opacity: 0; }
+.page-find kbd { position: absolute; top: 12px; right: 12px; height: 24px; padding: 0 8px; border-radius: var(--ds-radius-tag); background: var(--ds-pill); color: var(--ds-ink-3); font: var(--ds-text-12); font-weight: 500; line-height: 24px; pointer-events: none; }
+.page-find:is([data-filled], :has(input:focus)) kbd { display: none; }
+.page-dock:has(.bell[data-side=left]) .page-find { opacity: 0; pointer-events: none; transition: opacity var(--ds-motion-hide); }
+/* 内容滚到搜索条后面时淡下去，和别的页面底部一样 */
+@media (min-width: 768px) { .page-dock:has(> .page-find-slot)::before { content: ""; position: absolute; z-index: -1; inset: auto -100vw -15px; height: 112px; background: linear-gradient(transparent, var(--ds-page) 62px); pointer-events: none; } }
+@media (max-width: 767px) {
+  details.page-find__menu { left: 2px; }
+  .page-dock:has(> .page-find-slot) { position: fixed; right: 15px; bottom: calc(var(--nav-gap) + 10px); left: 15px; width: auto; max-width: none; translate: none; }
+  .page-dock:has(.page-find input:focus) { bottom: 15px; } /* ds-allow: 照定稿 */
+  html[data-keyboard] .page-dock:has(> .page-find-slot) { bottom: calc(var(--keyboard-inset, 0px) + 8px); }
+  .page-dock:has(> .page-find-slot)::before { content: ""; position: absolute; z-index: -1; inset: -32px -15px -10px; background: linear-gradient(transparent, var(--ds-page) 32px); pointer-events: none; }
+  .page-dock:has(.page-find input:focus)::before { bottom: -15px; }
+  .page-dock:has(> .page-find-slot) { --find-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06)), 0 6px 30px light-dark(rgb(0 0 0 / .07), rgb(0 0 0 / .4)); } /* ds-allow: 照定稿 */
+  .page-find { height: 45px; background: var(--ds-composer-glass); backdrop-filter: blur(20px) saturate(1.6); } /* ds-allow: 高 45，和输入框一样 */
+  .page-find kbd { display: none; }
+  .page-find input { font: var(--ds-text-17); }
+  .page-find__hint { left: 50%; font: var(--ds-text-17); translate: -50% -50%; transition: left var(--ds-motion-tap), translate var(--ds-motion-tap), opacity var(--ds-motion-peek); }
+  .page-find:is([data-filled], :has(input:focus)) .page-find__hint { left: 50px; translate: 0 -50%; }
+}
+@media (hover: none) { .page-find kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { .page-find__hint { animation: none; transition: none; } }

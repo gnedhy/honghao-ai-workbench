@@ -1,43 +1,34 @@
-import {BookOpen,BriefcaseBusiness,Calculator,CalendarDays,ChartNoAxesCombined,CodeXml,Database,Factory,FileText,FlaskConical,Folder,Globe,GraduationCap,HeartPulse,Leaf,Lightbulb,Mail,Megaphone,MessageSquare,Package,Palette,Rocket,Scale,Shield,ShoppingCart,Star,Target,Truck,Users,Wallet,Wrench,Zap} from 'lucide-react';
+// 项目图标：12 个，扁平实心、一个颜色两档深浅；侧栏收起后用同一批的线条版
+import type {ReactNode} from 'react';
 import type {ProjectColor,ProjectIcon} from '../types';
+import './suggestIcon.css';
 
-// 项目图标统一用 lucide 线性图标、同一笔画粗细；键值是用户保存的数据，只增不改。顺序即选择面板里的顺序，16 个一页
-export const projectIcons={
-  folder:{label:'文件夹',Icon:Folder},
-  briefcase:{label:'公文包',Icon:BriefcaseBusiness},
-  flask:{label:'研发',Icon:FlaskConical},
-  chart:{label:'图表',Icon:ChartNoAxesCombined},
-  code:{label:'代码',Icon:CodeXml},
-  book:{label:'书本',Icon:BookOpen},
-  lightbulb:{label:'灵感',Icon:Lightbulb},
-  palette:{label:'创意',Icon:Palette},
-  users:{label:'团队',Icon:Users},
-  target:{label:'目标',Icon:Target},
-  rocket:{label:'启动',Icon:Rocket},
-  megaphone:{label:'宣传',Icon:Megaphone},
-  cart:{label:'销售',Icon:ShoppingCart},
-  package:{label:'产品',Icon:Package},
-  factory:{label:'生产',Icon:Factory},
-  truck:{label:'物流',Icon:Truck},
-  wrench:{label:'维修',Icon:Wrench},
-  shield:{label:'安全',Icon:Shield},
-  graduation:{label:'培训',Icon:GraduationCap},
-  calendar:{label:'日程',Icon:CalendarDays},
-  mail:{label:'邮件',Icon:Mail},
-  message:{label:'沟通',Icon:MessageSquare},
-  database:{label:'数据',Icon:Database},
-  file:{label:'文档',Icon:FileText},
-  calculator:{label:'财务',Icon:Calculator},
-  wallet:{label:'费用',Icon:Wallet},
-  scale:{label:'法务',Icon:Scale},
-  heart:{label:'健康',Icon:HeartPulse},
-  globe:{label:'海外',Icon:Globe},
-  leaf:{label:'环保',Icon:Leaf},
-  star:{label:'重点',Icon:Star},
-  zap:{label:'效率',Icon:Zap}} as const;
-export const projectColors:Record<ProjectColor,string>={blue:'蓝色',green:'绿色',amber:'琥珀色',violet:'紫色',rose:'玫红',slate:'灰色'};
+/** 可以选的图标：[名称, 实心版, 线条版]。键值是用户保存的数据，只增不改 */
+export const projectIcons:Partial<Record<ProjectIcon,[string,ReactNode,ReactNode]>>={
+  briefcase:['日常',<><path className="l" d="M8.200 7.500V6.300A3.100 3.100 0 0 1 11.300 3.200h1.400a3.100 3.100 0 0 1 3.100 3.100v1.200h-2.300V6.500a1 1 0 0 0-1-1h-1a1 1 0 0 0-1 1v1z"/><rect className="d" x="2.600" y="6.800" width="18.800" height="14" rx="3.600"/><path className="f" d="M2.600 11.900h18.800v2H2.600z"/><path className="w" d="M12 11.800v2.200"/></>,<><path d="M8.600 7V6a2.500 2.500 0 0 1 2.500-2.500h1.800A2.500 2.500 0 0 1 15.400 6v1"/><rect x="3.200" y="7" width="17.600" height="13.200" rx="3.400"/><path d="M3.400 12.700h17.200M12 11.500v2.400"/></>],
+  package:['样品',<><path className="l" d="M4.300 9.500h15.400v8a3.300 3.300 0 0 1-3.300 3.300H7.600a3.300 3.300 0 0 1-3.300-3.300z"/><rect className="d" x="2.600" y="3.600" width="18.800" height="6.800" rx="2.500"/><path className="w" d="M9.700 14.200h4.600"/></>,<><rect x="3" y="4" width="18" height="5.400" rx="2"/><path d="M4.800 9.400v7.700a3 3 0 0 0 3 3h8.400a3 3 0 0 0 3-3V9.400M9.900 13.400h4.200"/></>],
+  truck:['发货',<><path className="l" d="M13.200 8.600h3.700c.9 0 1.700.4 2.200 1.200l1.900 2.800c.3.500.500 1.100.500 1.700v1.500a2 2 0 0 1-2 2h-6.300z"/><rect className="d" x="1.600" y="4.800" width="13.200" height="13" rx="3"/><circle className="d o" cx="6.900" cy="18" r="2.500"/><circle className="d o" cx="16.900" cy="18" r="2.500"/></>,<><path d="M4.400 17.200A2.200 2.200 0 0 1 2.400 15V7.600a2.400 2.400 0 0 1 2.400-2.400h7a2.400 2.400 0 0 1 2.400 2.400v9.600H9.300M14.200 9h2.700c.7 0 1.300.3 1.700.900l2.500 3.500c.3.400.5.900.5 1.400v.9a1.500 1.500 0 0 1-1.500 1.500h-.7"/><circle cx="6.900" cy="17.400" r="2.300"/><circle cx="16.900" cy="17.400" r="2.300"/></>],
+  factory:['生产',<><path className="l" d="M15.700 5.200a1.700 1.700 0 0 1 1.700-1.700h1.300a1.700 1.700 0 0 1 1.700 1.700v8h-4.700z"/><path className="d" d="M2.700 9.900c0-1.300 1.500-2 2.500-1.200l3.600 2.900V9.900c0-1.300 1.500-2 2.500-1.200l4.400 3.500h2.700a3 3 0 0 1 3 3v2.600a3 3 0 0 1-3 3H5.700a3 3 0 0 1-3-3z"/><path className="w" d="M7.500 16.500h.01M12 16.500h.01M16.500 16.500h.01"/></>,<><path d="M3.200 10.600c0-1.100 1.200-1.700 2.100-1l4.100 3.200v-2.200c0-1.100 1.200-1.700 2.100-1l4.400 3.300V5.500a1.600 1.600 0 0 1 1.600-1.600h1.700a1.600 1.600 0 0 1 1.600 1.600v12a2.700 2.700 0 0 1-2.700 2.700H5.900a2.700 2.700 0 0 1-2.700-2.700zM8 16.400h.01M12 16.400h.01M16 16.400h.01"/></>],
+  users:['客户',<><circle className="l" cx="16.300" cy="8.700" r="3.200"/><path className="l" d="M12.500 19.200c0-3.500 1.200-5.900 3.900-5.900 3 0 5.200 2.200 5.200 4.500 0 .8-.6 1.400-1.400 1.400z"/><circle className="d" cx="8.800" cy="7.700" r="4.100"/><path className="d" d="M1.900 18.600c0-3 3-5.400 6.900-5.400s6.900 2.400 6.900 5.400c0 1.200-.9 2-2 2H3.900c-1.100 0-2-.8-2-2z"/></>,<><circle cx="9" cy="8" r="3.600"/><path d="M2.800 18.300c0-2.700 2.700-4.500 6.200-4.500s6.200 1.800 6.200 4.500c0 .9-.7 1.500-1.500 1.500H4.300c-.8 0-1.500-.6-1.500-1.500zM15.300 5.100a3.200 3.200 0 0 1 0 5.900M17.600 14.200c2.200.6 3.700 2.200 3.700 4 0 .7-.5 1.200-1.200 1.200h-1.600"/></>],
+  chart:['数据',<><rect className="l" x="3" y="12.600" width="5" height="8.200" rx="1.900"/><rect className="d" x="9.500" y="3.200" width="5" height="17.600" rx="1.900"/><rect className="l" x="16" y="8.200" width="5" height="12.600" rx="1.900"/></>,<><rect x="3" y="12.300" width="4.600" height="8" rx="1.700"/><rect x="9.700" y="3.700" width="4.600" height="16.600" rx="1.700"/><rect x="16.400" y="8.300" width="4.600" height="12" rx="1.700"/></>],
+  book:['资料',<><path className="l" d="M12 6.300c1.900-1.500 4.200-2.200 6.900-2.200A2.500 2.500 0 0 1 21.400 6.600v9.900a2.300 2.300 0 0 1-2.300 2.300c-2.800 0-5.100.600-7.100 2z"/><path className="d" d="M12 6.300C10.100 4.800 7.800 4.100 5.100 4.100A2.500 2.500 0 0 0 2.600 6.600v9.900a2.300 2.300 0 0 0 2.300 2.300c2.800 0 5.100.600 7.100 2z"/><path className="w" d="M6 9c1.100.1 2 .3 2.800.7M6 12.800c1.100.1 2 .3 2.800.7"/></>,<><path d="M12 6.700C10.200 5.300 8 4.700 5.400 4.700a2.100 2.100 0 0 0-2.100 2.100v9.300a2.100 2.100 0 0 0 2.100 2.100c2.500 0 4.700.6 6.600 2 1.900-1.400 4.100-2 6.600-2a2.100 2.100 0 0 0 2.100-2.100V6.800a2.100 2.100 0 0 0-2.100-2.100c-2.600 0-4.800.6-6.600 2zM12 6.700v13.500"/></>],
+  calendar:['日程',<><rect className="l" x="2.900" y="4.300" width="18.200" height="16.700" rx="4"/><path className="d" d="M2.900 10.200V8.300a4 4 0 0 1 4-4h10.200a4 4 0 0 1 4 4v1.900z"/><path className="d" d="M7.100 3.700a1.200 1.200 0 0 1 2.400 0v2h-2.400zM14.500 3.700a1.200 1.200 0 0 1 2.400 0v2h-2.400z"/><path className="w" d="M8.500 15.500l2.400 2.300 4.600-4.700"/></>,<><rect x="3.300" y="4.800" width="17.400" height="15.600" rx="3.600"/><path d="M3.500 9.900h17M8.200 3v3M15.800 3v3M9 15l2.200 2.100 4-4.100"/></>],
+  target:['目标',<><circle className="d" cx="12" cy="12" r="9.500"/><circle className="f" cx="12" cy="12" r="6.200"/><circle className="d" cx="12" cy="12" r="3.200"/></>,<><circle cx="12" cy="12" r="8.800"/><circle cx="12" cy="12" r="4.200"/><path d="M12 12h.01"/></>],
+  rocket:['计划',<><path className="l" d="M4 3.900a1.250 1.250 0 0 1 2.500 0v16.400a1.250 1.250 0 0 1-2.500 0z"/><path className="d" d="M6.500 4.600c2.400-1.300 4.700-1.100 7 0 1.700.8 3.300 1 5 .5 1.100-.3 2.100.4 2.100 1.500v6.100c0 .8-.4 1.400-1.100 1.700-2.200.9-4.300.7-6.500-.300-2.200-1-4.300-1.100-6.500 0z"/></>,<><path d="M5.300 3.600v17M5.300 5c2.400-1.200 4.600-1 6.900 0 1.700.8 3.300.9 4.900.5 1-.3 1.900.4 1.900 1.300v5.700c0 .7-.4 1.300-1 1.500-2.100.8-4 .600-6-.300-2.200-.900-4.400-1-6.700.100"/></>],
+  star:['活动',<><path className="l" d="M4.200 11h15.600v6.800a3 3 0 0 1-3 3H7.200a3 3 0 0 1-3-3z"/><path className="k" d="M12 7.600C9 7.900 6.900 7 6.900 5.100 6.900 2.400 11 2.400 12 7.600zM12 7.600c3 .3 5.100-.6 5.100-2.500C17.100 2.400 13 2.400 12 7.600z"/><rect className="d" x="2.600" y="7.200" width="18.800" height="5" rx="1.900"/><path className="w" d="M12 14.200v3.800"/></>,<><path d="M5 12v5.700a2.700 2.700 0 0 0 2.700 2.700h8.600a2.700 2.700 0 0 0 2.700-2.700V12M12 7.900C9 8.200 7 7.300 7 5.500 7 3 11 3 12 7.900zM12 7.900c3 .3 5-.6 5-2.400C17 3 13 3 12 7.900zM12 8v12"/><rect x="3.200" y="7.900" width="17.600" height="4.200" rx="1.500"/></>],
+  lightbulb:['点子',<><path className="l" d="M8.700 17h6.600v2a2.500 2.500 0 0 1-2.500 2.500h-1.600A2.500 2.500 0 0 1 8.700 19z"/><path className="d" d="M12 2.500a7.300 7.300 0 0 1 4.700 12.900c-.700.6-1.300 1.300-1.300 2.100H8.600c0-.8-.600-1.500-1.300-2.100A7.300 7.300 0 0 1 12 2.500z"/><path className="w" d="M9.700 10.300l2.300 1.900 2.300-1.900M12 12.200v4.300"/></>,<><path d="M12 3.200a6.700 6.700 0 0 1 4.200 11.900c-.7.600-1.100 1.200-1.100 2H8.900c0-.8-.4-1.400-1.100-2A6.700 6.700 0 0 1 12 3.200zM9.400 20.500h5.200M10 10.800l2 1.600 2-1.600M12 12.400v4.500"/></>],
+};
+/** 早先还能选的图标，换成意思最近的一个 */
+const same:Partial<Record<ProjectIcon,ProjectIcon>>={'folder':'briefcase','wallet':'briefcase','flask':'lightbulb','palette':'lightbulb','leaf':'lightbulb','code':'chart','database':'chart','calculator':'chart','megaphone':'rocket','zap':'rocket','cart':'users','mail':'users','message':'users','heart':'users','wrench':'factory','shield':'target','graduation':'book','file':'book','scale':'book','globe':'truck'};
+export const projectIconOf=(icon:ProjectIcon='folder')=>projectIcons[icon]?icon:same[icon]??'briefcase';
+export const projectColors:Record<ProjectColor,string>={amber:'黄色',blue:'蓝色',teal:'青色',rose:'粉色',violet:'紫色',orange:'橙色',green:'绿色',slate:'灰色'};
+/** 团队项目自己选过图标就用选的；没选过的按编号固定配一个，哪里看到都一样 */
+export function projectLook(id:string,own?:{icon?:ProjectIcon|null;color?:ProjectColor|null}):{icon:ProjectIcon;color:ProjectColor}{
+  const sum=[...id].reduce((all,char)=>(all*31+char.charCodeAt(0))>>>0,7),icons=Object.keys(projectIcons) as ProjectIcon[],colors=['amber','blue','green','rose','violet'] as const;
+  return {icon:own?.icon||icons[sum%icons.length],color:own?.color||colors[(sum>>>4)%colors.length]};
+}
 
-export function ProjectMark({icon='folder',color='blue',size=14}: {icon?:ProjectIcon;color?:ProjectColor;size?:number}) {
-  const Icon=projectIcons[icon]?.Icon??Folder;
-  return <span className={`project-mark project-mark--${color}`} aria-hidden="true"><Icon size={size} strokeWidth={1.75}/></span>;
+export function ProjectMark({icon='folder',color='blue',size=20,line=false}:{icon?:ProjectIcon;color?:ProjectColor;size?:number;/** 线条版，跟着文字的颜色 */line?:boolean}) {
+  const shape=projectIcons[projectIconOf(icon)]!;
+  return <span className={`project-mark${line?'':` project-mark--${color}`}`} aria-hidden="true"><svg className={line?undefined:'suggest-icon'} style={{width:size,height:size}} viewBox="0 0 24 24" fill="none" stroke={line?'currentColor':undefined} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{shape[line?2:1]}</svg></span>;
 }

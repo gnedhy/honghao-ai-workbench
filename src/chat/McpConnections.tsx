@@ -1,143 +1,82 @@
-import {formatDateTime} from "../formatDateTime";
+import {useEffect,useRef,useState} from 'react';
+import {fetchJson,workspaceHeaders} from '../api';
+import {Blank} from '../components/Blank';
+import {DialogPane,PaneClose} from '../components/DialogPane';
+import {PluginIcon} from '../components/PluginIcon';
+import {PageFind} from '../components/PageFind';
+import {Plug,RotateCw,Search} from '../icons';
 import {pollVisible} from '../pollVisible';
-import {useEffect, useRef, useState} from 'react';
-import {ChevronRight, PanelsTopLeft, RefreshCw, Server, Terminal, UserRound} from 'lucide-react';
-import {fetchJson, workspaceHeaders} from '../api';
-import {Drawer} from '../components/Drawer';
-import {EmptyState, PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
-import {SearchField} from '../components/SearchField';
+import {Marked} from './Marked';
+import {Fold} from './SkillPane';
+import {Ask,Dot} from './LinkParts';
+import {LINK_TELL,linkName,toolText,toolTrouble,type LinkState} from './linkState';
+import {WecomLink} from './WecomLink';
+import {momentText} from './fileFacts';
 
-import {states, Status} from './McpStatus';
-import {PluginCount,usePluginSlots} from './pluginSlots';
-type Connection = {
-  name: string;
-  description: string;
-  state: keyof typeof states;
-  checked_at: string;
-  message: string;
-  version?: string;
-  tools?: string[];
-  tool_checks?: {name: string; status: string; reason?: string}[];
-  steps: {label: string; status: string; detail?: string; ms?: number}[];
+type Connection={
+  name:string;description:string;state:LinkState;checked_at:string;message:string;version?:string;tools?:string[];
+  tool_checks?:{name:string;status:string;reason?:string}[];
+  steps:{label:string;status:string;detail?:string;ms?:number}[];
 };
-
-// 管理员看全部服务，每次打开和每分钟都实测；员工看授权给自己的服务，平时共用服务端最近一次的结果，点「重新检测／重新测试」才实测。
-export default function McpConnections({owner,admin}: {owner:string;admin:boolean}) {
-  const note=admin?'页面打开时每分钟检测一次。':'检测结果自动更新，也可以点「重新检测」。';
-  const [rows, setRows] = useState<Connection[] | null>([]);
-  const [loading, setLoading] = useState('*');
-
-  const run = useRef<(service?: string, manual?: boolean) => void>(() => {});
-  const [search, setSearch] = useState('');
-  const [selected, setDetail] = useState<string | null>(null);
-  const detail = rows?.find(row => row.name === selected);
-  useEffect(() => {
-    const controller = new AbortController();
-    let busy = false;
-    async function check(service?: string, manual = false) {
-      if (document.hidden || busy) return;
-      busy = true;
-      setLoading(service || '*');
-      try {
-        const query = new URLSearchParams();
-        if (service) query.set('service', service);
-        if (!admin) query.set('detail', 'true');
-        if (!admin && manual) query.set('refresh', 'true');
-        const data = await fetchJson<Connection[]>((admin ? '/api/admin/mcp-connections?' : '/api/mcp-connections?') + query, {
-          headers: workspaceHeaders(owner), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(16000)]), cache: 'no-store',
-        });
-        if (!controller.signal.aborted) {
-          setRows(previous => service && previous ? previous.map(row => row.name === service ? data[0] : row) : data);
-
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setRows(null);
-          setDetail(null);
-        }
-      } finally {
-        busy = false;
-        if (!controller.signal.aborted) setLoading('');
-      }
-    }
-    run.current = check;
-    pollVisible(() => void check(), 60000, controller.signal);
-    return () => controller.abort();
-  }, [owner, admin]);
-
-  const query = search.trim().toLowerCase();
-  const visible = rows?.filter(row => (row.name + ' ' + row.description).toLowerCase().includes(query));
-  const refresh = () => run.current(undefined, true);
-  const checking = (row: Connection) => loading === '*' || loading === row.name;
-  const failed = detail?.steps.find(step => step.status === '失败')?.label;
-  const failedRow = useRef<HTMLLIElement>(null);
-  const slots = usePluginSlots();
-  useEffect(() => {
-    if (failed) failedRow.current?.scrollIntoView({block:'nearest'});
-  }, [selected, failed]);
-  // 连接器页签分两组：MCP（重新检测只管这一组）和 CLI（现在没有接入）。
-  const recheck = <button className="secondary-button connector-group__action" disabled={!!loading} onClick={refresh}><RefreshCw size={16} aria-hidden="true"/><span>重新检测</span></button>;
-  return <>
-    {slots&&rows&&<PluginCount>{rows.length} 个连接</PluginCount>}
-    <header className="skills-header">
-      {!slots&&<div className="skills-heading"><h2>连接器</h2><p>{note}</p></div>}
-      <div className="skills-toolbar">
-        <SearchField className="catalog-search" label="搜索连接器" placeholder="搜索连接名称或描述" type="search" value={search} onValue={setSearch}/>
-      </div>
-      {slots&&<p className="plugins-note">{note}</p>}
-    </header>
-    <section className="connector-group" aria-labelledby="connector-mcp-title">
-      <div className="connector-group__head"><h3 id="connector-mcp-title">MCP</h3>{recheck}</div>
-      {!rows ? <PageState error onRetry={refresh}>无法读取连接状态。</PageState>
-        : loading && !rows.length ? <WorkbenchLoading local title="正在检测连接…"/>
-        : !visible?.length ? <EmptyState compact icon={Server} title={query ? '未找到匹配的连接' : '还没有接入'}/>
-        : <div className="plugin-connections">{visible.map(row => {
-            const Icon = row.name === 'CRM' ? UserRound : PanelsTopLeft;
-            return <button className="skills-row" key={row.name} onClick={() => setDetail(row.name)}>
-              <span className="skills-icon"><Icon size={20} aria-hidden="true"/></span>
-              <span className="skills-row-text"><strong>{row.name}</strong><small>{row.description} · {formatDateTime(row.checked_at)}</small></span>
-              <span className="plugin-prepare">{row.tools && row.tools.length + ' 个工具'}</span>
-              <Status text={checking(row) ? '检测中' : states[row.state]}/>
-              <ChevronRight size={16} aria-hidden="true"/>
-            </button>;
-          })}</div>}
-    </section>
-    <section className="connector-group" aria-labelledby="connector-cli-title">
-      <div className="connector-group__head"><h3 id="connector-cli-title">CLI</h3></div>
-      <EmptyState compact icon={Terminal} title="还没有接入"/>
-    </section>
-    {detail && <Drawer panel title={detail.name + ' 连接详情'} className="skill-detail" onClose={() => setDetail(null)}
-      titleAction={<button className="secondary-button panel-title-action" disabled={!!loading} onClick={() => run.current(detail.name, true)}>重新测试</button>}>
-      <section className="panel-card mcp-overview"><h3>连接状态<Status text={checking(detail) ? '检测中' : states[detail.state]}/></h3>
-        <p>{detail.message}</p>
-        <dl className="panel-rows"><div><dt>上次检测</dt><dd>{formatDateTime(detail.checked_at)}</dd></div>
-          {detail.steps[0]?.detail && <div><dt>协议版本</dt><dd>{detail.steps[0].detail}</dd></div>}</dl>
-      </section>
-      <section className="panel-card skill-package mcp-tests">
-        <details className="ui-fold" key={failed} open={!!failed}>
-          <summary>连接测试<ChevronRight size={16} aria-hidden="true"/></summary>
-          <ol>{detail.steps.map((step, index) => <li key={step.label} ref={failed === step.label ? failedRow : undefined} data-failed={step.status === '失败'}>
-            <span>{step.label}{index > 0 && step.detail && <small>{step.detail}</small>}</span>
-            <Status text={step.status}/><small>{step.ms !== undefined ? step.ms + ' ms' : '—'}</small>
-          </li>)}</ol>
-        </details>
-      </section>
-      {!!detail.tool_checks?.length && <section className="panel-card skill-package mcp-tools"><h3>工具检测 <small>{toolSummary(detail.tool_checks)}</small></h3>
-        <p className="skill-source">完成只读实测的工具标为「调用通过」。</p>
-        <ul>{detail.tool_checks.map(tool => {
-          const label = <><span title={tool.name}>{tool.name}</span>{tool.reason && <ChevronRight size={14} aria-hidden="true"/>}<Status text={tool.status}/></>;
-          return <li key={tool.name}>{tool.reason
-            ? <details className="ui-fold"><summary>{label}</summary><p>{tool.reason}</p></details>
-            : <div>{label}</div>}</li>;
-        })}</ul>
-      </section>}
-    </Drawer>}
-  </>;
+const STEPS:Record<string,string>={建立连接:'连上系统',服务心跳:'有回应',读取工具清单:'读到能查的内容',只读调用:'试着查一次'};
+const ago=(value:string)=>{const past=Date.now()-new Date(value).getTime();return past<60000?'刚刚':past<3600000?`${Math.floor(past/60000)} 分钟前`:`${momentText(value)} `;};
+const broken=(row:Connection)=>row.tool_checks?.filter(tool=>tool.reason||/异常/.test(tool.status)).length??0;
+function tell(row:Connection){
+  if(row.state==='connected')return '能查，都正常。';
+  if(row.state==='unavailable')return '现在连不上，暂时查不到里面的内容。';
+  if(row.state==='unconfigured')return '等管理员在服务器上配置好就能用。';
+  const count=broken(row),total=row.tool_checks?.length??0;
+  return !total?'连上了，但没读到能查的内容。':count?`大部分能查，有 ${count} 项暂时查不了。`:'连上了，但检测没有全部通过。';
 }
 
-// 工具检测摘要：按结果计数，例如「1 调用通过 · 11 定义通过」。
-function toolSummary(checks: {status: string}[]) {
-  const counts = new Map<string, number>();
-  for (const check of checks) counts.set(check.status, (counts.get(check.status) ?? 0) + 1);
-  return [...counts].map(([status, count]) => `${count} ${status}`).join(' · ');
+/** 连接器：状态是真的去测出来的。管理员每次都测；其他人平时看最近一次的结果，点「重新检测」才测。 */
+export default function McpConnections({owner,admin,move,onAsk}:{owner:string;admin:boolean;move:number;onAsk?:(text:string)=>void}) {
+  const [rows,setRows]=useState<Connection[]|null>(null),[failed,setFailed]=useState(false),[checking,setChecking]=useState(''),[query,setQuery]=useState(''),[reading,setReading]=useState<string|null>(null),[,tick]=useState(0);
+  const run=useRef<(service?:string,manual?:boolean)=>void>(()=>{});
+  useEffect(()=>{
+    const stop=new AbortController();let busy=false,next:(()=>void)|null=null;
+    async function check(service?:string,manual=false){
+      if(document.hidden)return;
+      if(busy){if(manual)next=()=>void check(service,true);if(manual)setChecking(service||'*');return;}
+      busy=true;if(manual)setChecking(service||'*');
+      try{
+        const ask=new URLSearchParams();if(service)ask.set('service',service);if(!admin)ask.set('detail','true');if(!admin&&manual)ask.set('refresh','true');
+        const found=await fetchJson<Connection[]>((admin?'/api/admin/mcp-connections?':'/api/mcp-connections?')+ask,{headers:workspaceHeaders(owner),signal:AbortSignal.any([stop.signal,AbortSignal.timeout(16000)]),cache:'no-store'});
+        if(!stop.signal.aborted){setFailed(false);setRows(all=>service&&all?all.map(row=>row.name===service?found[0]:row):found);}
+      }catch{if(!stop.signal.aborted){setFailed(true);setRows(null);setReading(null);}}
+      finally{busy=false;if(!stop.signal.aborted){tick(n=>n+1);const more=next;next=null;if(more)more();else setChecking('');}}
+    }
+    run.current=(service,manual)=>void check(service,manual);
+    pollVisible(()=>void check(),60000,stop.signal);
+    return()=>stop.abort();
+  },[owner,admin]);
+  const find=query.trim(),word=find.toLowerCase(),shown=rows?.filter(row=>(linkName(row.name)+' '+row.name+' '+row.description).toLowerCase().includes(word)),wecom='企业微信 wecom 日程 会议 待办 文档 邮件'.includes(word),last=rows?.reduce((at,row)=>row.checked_at>at?row.checked_at:at,'');
+  const state=(row:Connection)=>checking==='*'||checking===row.name?'checking' as const:row.state;
+  const detail=rows?.find(row=>row.name===reading),wrong=detail?.steps.find(step=>step.status==='失败')?.label;
+  const redo=()=>{setFailed(false);run.current(undefined,true);};
+  return <>
+    <div className="library-body" data-by={move}>
+      {failed?<div className="library-box"><Blank icon={<Search size={24}/>} title="连接状态没有读出来" action={<button type="button" onClick={redo}>再试一次</button>}>可能是网断了，连上后再试一次</Blank></div>
+        :!rows||!shown?<div className="library-wait" role="status" aria-label="正在检测连接"><i className="is-list"/></div>
+        :!shown.length&&!wecom?<div className="library-box"><Blank icon={<Search size={24}/>} title={`没有找到「${find}」`}>换个词试试</Blank></div>
+        :<>
+          {(shown.length>0||!find)&&<section className="library-group"><h3>MCP</h3>
+            {shown.length?<div className="link-cards">{shown.map(row=>{const now=state(row),off=row.state==='unavailable'||row.state==='unconfigured',about=LINK_TELL[row.name];return <article key={row.name} className="link-card">
+              <div className="link-card__head"><PluginIcon name={linkName(row.name)} kind="link" size={52}/>{/* ds-allow: 卡片图标照定稿 */}<div><button type="button" className="link-card__open" onClick={()=>setReading(row.name)}><Marked text={linkName(row.name)} find={find}/></button><p>{row.state==='unavailable'?'现在查不了，过一会儿再试':row.state==='unconfigured'?'等管理员配置好就能用':about?.can??row.description}</p></div><Dot state={now}/></div>
+              {about&&onAsk&&<><h4>可以这样问</h4>{about.ask.map(text=><Ask key={text} text={text} onAsk={onAsk} disabled={off}/>)}</>}
+            </article>;})}</div>:<div className="library-box"><Blank icon={<Plug size={24}/>} title="还没有接入">接入后，AI 就能使用这些应用和系统</Blank></div>}</section>}
+          {wecom&&<section className="library-group"><h3>CLI</h3><WecomLink owner={owner} onAsk={onAsk}/></section>}
+          {shown.length>0&&<p className="link-foot" aria-live="polite">{checking?'正在检测':`${last?ago(last):'刚刚'}检测过`}<button type="button" className="icon-button" aria-label="重新检测" title="重新检测" disabled={!!checking} onClick={redo}>{checking?<i className="pane-spin"/>:<RotateCw size={18}/>}</button></p>}
+        </>}
+    </div>
+    <PageFind placeholder="搜连接器" value={query} onChange={setQuery}/>
+    {detail&&<DialogPane label={linkName(detail.name)} className="plugin-pane" onClose={()=>setReading(null)} header={close=><><PluginIcon name={linkName(detail.name)} kind="link"/><b>{linkName(detail.name)}</b>{linkName(detail.name)!==detail.name&&<em>{detail.name}</em>}<span className="pane__gap"/><PaneClose onClick={close}/></>}>
+      <div className="pane__body plugin-pane__body" tabIndex={-1}>
+        <div className="plugin-sum is-in"><p><Dot state={state(detail)}/>{state(detail)!=='checking'&&<span>{ago(detail.checked_at)}检测过</span>}</p><button type="button" className="pane-act" disabled={!!checking} onClick={()=>run.current(detail.name,true)}>{state(detail)==='checking'?'检测中':'再测一次'}</button></div>
+        <p className="plugin-about">{state(detail)==='checking'?'正在检测。':tell(detail)}</p>
+        {!!detail.tool_checks?.length&&<><h4>能查什么</h4><ul className="plugin-tools">{detail.tool_checks.map(tool=>{const off=!!tool.reason||/异常/.test(tool.status),[name,about]=toolText(tool.name);return <li key={tool.name}><span><b title={tool.name}>{name}</b>{(off||about)&&<small title={off?tool.reason:undefined}>{off?toolTrouble(tool.reason):about}</small>}</span>{off&&<span className="plugin-dot" data-state="degraded"><i/>查不了</span>}</li>;})}</ul></>}
+        {state(detail)!=='checking'&&detail.steps.length>0&&<Fold key={wrong} text="检测经过" open={!!wrong}><ol className="plugin-steps">{detail.steps.map((step,index)=><li key={step.label} data-bad={step.status==='失败'||undefined}><span>{STEPS[step.label]??step.label}{step.detail&&index===2&&<small>{step.detail.replace('个工具','样').replace('参数定义异常','写法不对')}</small>}</span><em>{step.status==='失败'?'没通过':step.status==='通过'?`${step.ms??0} 毫秒`:'没走到'}</em></li>)}</ol></Fold>}
+      </div>
+    </DialogPane>}
+  </>;
 }

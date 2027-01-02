@@ -22,7 +22,7 @@ def test_health_reports_database_schema_after_repeated_startup(tmp_path: Path) -
     expected = {
         "status": "ok",
         "service": "honghao-ai-api",
-        "api_version": "1.1.2",
+        "api_version": "1.2.0",
         "environment": "test",
     }
     assert first_response.status_code == 200
@@ -77,7 +77,7 @@ def test_readiness_reports_runtime_dependencies_and_detects_missing_database(
     assert alive.json() == {
         "status": "ok",
         "service": "honghao-ai-api",
-        "api_version": "1.1.2",
+        "api_version": "1.2.0",
         "environment": "test",
     }
 
@@ -138,7 +138,7 @@ def test_static_files_are_compressed_and_kept_by_the_browser(tmp_path: Path) -> 
     settings = Settings.from_data_dir(tmp_path / "data")
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
-    (dist / "index.html").write_text("<main>AI小组</main>", encoding="utf-8")
+    (dist / "index.html").write_text("<main>搭子</main>", encoding="utf-8")
     script = "window.ready = true;" * 500
     (dist / "assets" / "index-58xh28-o.js").write_text(script, encoding="utf-8")
     (dist / "assets" / "font-BkH0uJ1o.woff2").write_bytes(b"font")
@@ -151,7 +151,7 @@ def test_static_files_are_compressed_and_kept_by_the_browser(tmp_path: Path) -> 
         unchanged = client.get("/", headers={"If-None-Match": home.headers["etag"]})
         stale = client.get("/assets/index-00000000.js")
         missing_style = client.get("/assets/index-00000000.css")
-        (dist / "index.html").write_text("<main>AI小组 新版</main>", encoding="utf-8")
+        (dist / "index.html").write_text("<main>搭子 新版</main>", encoding="utf-8")
         updated = client.get("/", headers={"If-None-Match": home.headers["etag"]})
 
     assert asset.text == plain.text == script
@@ -200,7 +200,7 @@ def test_production_app_serves_static_assets_and_spa_routes(tmp_path: Path) -> N
     settings = Settings.from_data_dir(tmp_path / "data")
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
-    (dist / "index.html").write_text("<main>AI小组</main>", encoding="utf-8")
+    (dist / "index.html").write_text("<main>搭子</main>", encoding="utf-8")
     (dist / "assets" / "app.js").write_text("window.ready = true", encoding="utf-8")
 
     with TestClient(create_app(settings, static_dir=dist)) as client:
@@ -210,8 +210,8 @@ def test_production_app_serves_static_assets_and_spa_routes(tmp_path: Path) -> N
         missing_api = client.get("/api/not-found")
 
     assert home.status_code == 200
-    assert "AI小组" in home.text
+    assert "搭子" in home.text
     assert nested.status_code == 200
-    assert "AI小组" in nested.text
+    assert "搭子" in nested.text
     assert asset.text == "window.ready = true"
     assert missing_api.status_code == 401

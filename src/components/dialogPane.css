@@ -1,0 +1,37 @@
+.pane { position: fixed; inset: 32px 0; display: flex; width: min(760px, calc(100% - 48px)); max-width: none; height: auto; max-height: none; flex-direction: column; margin: 0 auto; padding: 0; overflow: hidden; border: 0; border-radius: var(--ds-radius-float); background: var(--ds-card); box-shadow: var(--ds-shadow-panel); color: var(--ds-ink); animation: pane-in .24s var(--ds-ease); } /* ds-allow: 节奏照定稿 */
+.pane:not([open]) { display: none; }
+.pane::backdrop { background: var(--ds-scrim); animation: pane-fade .18s linear; } /* ds-allow: 照定稿 */
+.pane[data-closing] { opacity: 0; transition: opacity .18s ease-in, transform .18s ease-in; /* ds-allow: 照定稿 */ transform: scale(.98); pointer-events: none; }
+.pane[data-closing]::backdrop { opacity: 0; transition: opacity .16s linear; } /* ds-allow: 照定稿 */
+@keyframes pane-in { from { opacity: 0; transform: scale(.97); } }
+@keyframes pane-fade { from { opacity: 0; } }
+@keyframes pane-rise { from { transform: translateY(100%); } }
+.pane[data-full] { inset: 0; width: 100%; margin: 0; border-radius: 0; }
+.pane__head { display: flex; flex: none; height: 60px; align-items: center; gap: 8px; padding: 0 14px 0 20px; border-bottom: 1px solid var(--ds-line); }
+.pane__head > b { min-width: 0; margin-left: 4px; overflow: hidden; font: var(--ds-text-15); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.pane__head > em { flex: none; margin-left: 4px; color: var(--ds-ink-3); font: var(--ds-text-13); font-style: normal; line-height: 1.5; }
+.pane__head > svg { flex: none; }
+.pane__gap { flex: 1; }
+.pane-tool { display: grid; width: var(--ds-tool); height: var(--ds-tool); flex: none; place-items: center; padding: 0; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); cursor: pointer; }
+.pane__head > .pane-tool, .pane-tool > svg, .pane__head .more-menu > summary svg { color: var(--ds-ink-2); }
+.pane-tool:hover { background: var(--ds-hover); }
+.pane-act { position: relative; display: inline-flex; height: var(--ds-tool); flex: none; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); line-height: var(--ds-read-14); cursor: pointer; white-space: nowrap; }
+.pane-act.is-dark { background: var(--ds-ink); color: var(--ds-on-ink); }
+.pane-act:disabled { opacity: .5; cursor: default; }
+.pane-spin { display: inline-block; width: 14px; height: 14px; border: 1.8px solid var(--ds-line); border-top-color: var(--ds-ink-2); border-radius: var(--ds-radius-pill); animation: pane-spin 1s linear infinite; } /* ds-allow: 照定稿 */
+:is(.is-main, .is-dark) > .pane-spin { border-color: currentcolor; border-right-color: transparent; }
+@keyframes pane-spin { to { rotate: 360deg; } }
+.pane__body { min-height: 0; flex: 1; overflow: auto; outline: 0; overscroll-behavior: contain; }
+.pane__foot { display: flex; flex: none; gap: 10px; padding: 12px 20px calc(14px + var(--safe-bottom, 0px)); border-top: 1px solid var(--ds-line); }
+.pane__foot .pane-act { height: 48px; flex: 1; border-radius: var(--ds-radius-card); font: var(--ds-text-16); }
+@media (max-width: 767px) {
+  .pane, .pane[data-full] { inset: 44px 0 0; width: 100%; margin: 0; border-radius: var(--ds-radius-sheet) var(--ds-radius-sheet) 0 0; animation: pane-rise var(--ds-motion-item); transition: translate var(--ds-motion-show); }
+  .pane[data-closing] { opacity: 1; transform: translateY(100%); transition: transform .18s ease-in; } /* ds-allow: 照定稿 */
+  .pane__head { gap: 2px; padding-right: 8px; touch-action: none; }
+  .pane-tool { width: var(--ds-touch); height: var(--ds-touch); }
+}
+@media (prefers-reduced-motion: reduce) { .pane, .pane::backdrop { animation: none; } .pane-spin { animation-duration: 2s; } }
+.pane-tool { transition: scale var(--ds-motion-press), background-color var(--ds-motion-tint); }
+.pane-tool:active { scale: .95; transition-duration: .1s; } /* ds-allow: 照定稿，按下很快 */
+@media (max-width: 767px) { .pane-tool:active { scale: .95; } }
+@media (prefers-reduced-motion: reduce) { .pane-tool:active { scale: none; } }

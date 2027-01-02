@@ -1,0 +1,5 @@
+.brand-pair { display: flex; align-items: center; }
+.brand-pair[data-mode=dark], .dark .brand-pair[data-mode=light] { display: none; }
+.dark .brand-pair[data-mode=dark] { display: flex; }
+.brand-pair img { display: block; width: auto; }
+.brand-pair i { width: 1px; background: light-dark(var(--ds-line), rgb(255 255 255 / .16)); } /* ds-allow: 照定稿 */

@@ -15,7 +15,10 @@ CONVERSATION_LAST_MESSAGE_SQL = '(SELECT max(m.created_at) FROM conversation_mes
 CONVERSATIONS_LAST_MESSAGE_JOIN = 'LEFT JOIN (SELECT m.conversation_id,max(m.created_at) AS last_message_at FROM conversation_messages m GROUP BY m.conversation_id) last ON last.conversation_id=c.id'
 CONVERSATION_RUNNING_SQL = "EXISTS (SELECT 1 FROM task_runs r WHERE r.conversation_id=c.id AND r.status IN ('queued','running'))"
 CONVERSATION_NEEDS_INPUT_SQL = "EXISTS (SELECT 1 FROM task_runs r WHERE r.conversation_id=c.id AND r.status='waiting' AND r.waiting_reason='user_input' AND r.stop_requested=0)"
-TASK_TITLE_SQL = "(SELECT COALESCE(e.payload->>'task_title',e.payload->'conversation'->>'title') FROM ai_run_events e JOIN task_runs r ON r.id=e.run_id WHERE r.task_id=t.id AND NOT e.payload ? 'title_requested' AND (e.payload ? 'task_title' OR (e.payload ? 'conversation' AND t.message_id=(SELECT id FROM conversation_messages WHERE conversation_id=t.conversation_id AND role='user' ORDER BY _order LIMIT 1))) ORDER BY r._order,e.seq LIMIT 1)"
+# 从哪段聊天交出去的；不是从聊天里来的为空。
+ORIGIN_SQL = '(SELECT w.conversation_id FROM chat_work w WHERE w.work_conversation_id={}) AS origin_conversation_id'
+# 从聊天里交出去的事，名字是用户在卡片上定的
+TASK_TITLE_SQL = "COALESCE((SELECT named.title FROM chat_work w JOIN conversations named ON named.id=w.work_conversation_id WHERE w.work_conversation_id=t.conversation_id),(SELECT COALESCE(e.payload->>'task_title',e.payload->'conversation'->>'title') FROM ai_run_events e JOIN task_runs r ON r.id=e.run_id WHERE r.task_id=t.id AND NOT e.payload ? 'title_requested' AND (e.payload ? 'task_title' OR (e.payload ? 'conversation' AND t.message_id=(SELECT id FROM conversation_messages WHERE conversation_id=t.conversation_id AND role='user' ORDER BY _order LIMIT 1))) ORDER BY r._order,e.seq LIMIT 1))"
 
 
 class SubmissionConflictError(Exception):
@@ -89,7 +92,7 @@ RUN_STEPS = """SELECT count(*) FROM (
     ) rows
 ) steps WHERE step IS DISTINCT FROM previous"""
 TASK_LATEST_JOIN = """LEFT JOIN LATERAL (
-    SELECT id,phase,waiting_reason,model_config_snapshot->>'execution_mode' AS mode FROM task_runs WHERE task_id=t.id ORDER BY _order DESC LIMIT 1
+    SELECT id,_order,status,phase,waiting_reason,stop_reason,started_at,queued_at,ended_at,model_config_snapshot->>'execution_mode' AS mode FROM task_runs WHERE task_id=t.id ORDER BY _order DESC LIMIT 1
 ) recent ON true"""
 TASK_LATEST_COLUMNS = """recent.id AS latest_run,
     CASE WHEN t.status IN ('running','waiting') THEN COALESCE((
@@ -100,19 +103,24 @@ TASK_LATEST_COLUMNS = """recent.id AS latest_run,
     ), CASE recent.phase WHEN 'starting' THEN '正在准备执行' WHEN 'generating' THEN '正在处理请求' END)
     END AS progress_label,
     (t.status='waiting' AND recent.waiting_reason='user_input') IS TRUE AS needs_input,
+    CASE WHEN t.status='waiting' THEN (SELECT e.payload->'question'->'questions'->0->>'question' FROM ai_run_events e WHERE e.run_id=recent.id AND e.payload->'question' ? 'questions' ORDER BY e.seq DESC LIMIT 1) END AS question,
+    COALESCE(recent.ended_at,CASE WHEN t.status='waiting' THEN (SELECT max(e.payload->>'at') FROM ai_run_events e WHERE e.run_id=recent.id AND e.payload ? 'question') END,recent.started_at,recent.queued_at) AS moved_at,
+    CASE WHEN t.status='queued' THEN (SELECT count(*) FROM task_runs q WHERE q.status='queued' AND q._order<recent._order) END AS ahead,
+    CASE WHEN t.status IN ('stopped','failed','blocked') THEN recent.stop_reason END AS stop_reason,
+    CASE WHEN t.status IN ('review','completed') THEN (SELECT jsonb_agg(f.path ORDER BY f.path) FROM workspace_files f WHERE f.run_id=recent.id AND f.kind='artifact' AND f.removed_at IS NULL) END AS files,
     (t.status='review' AND recent.mode='plan' AND EXISTS(SELECT 1 FROM ai_run_events e WHERE e.run_id=recent.id AND e.payload ? 'plan')) IS TRUE AS plan_ready"""
 
 
 def _task(db, row):
     if row is not None:
-        metadata = _one(db, f'SELECT {TASK_LATEST_COLUMNS},{TASK_TITLE_SQL} AS title FROM tasks t {TASK_LATEST_JOIN} WHERE t.id=%s', (row['id'],))
+        metadata = _one(db, f'SELECT {TASK_LATEST_COLUMNS},{TASK_TITLE_SQL} AS title,{ORIGIN_SQL.format("t.conversation_id")} FROM tasks t {TASK_LATEST_JOIN} WHERE t.id=%s', (row['id'],))
         row = {**row, **metadata}
     return row
 
 
 def _conversation(db, row):
     if row is not None:
-        row = {**row, **_one(db, f'SELECT {CONVERSATION_MODE_SQL} AS mode,{CONVERSATION_NEEDS_INPUT_SQL} AS needs_input,{CONVERSATION_RUNNING_SQL} AS is_running,{CONVERSATION_LAST_MESSAGE_SQL} AS last_message_at FROM conversations c WHERE c.id=%s', (row['id'],))}
+        row = {**row, **_one(db, f'SELECT {CONVERSATION_MODE_SQL} AS mode,{CONVERSATION_NEEDS_INPUT_SQL} AS needs_input,{CONVERSATION_RUNNING_SQL} AS is_running,{CONVERSATION_LAST_MESSAGE_SQL} AS last_message_at,{ORIGIN_SQL.format("c.id")} FROM conversations c WHERE c.id=%s', (row['id'],))}
     return row
 
 
@@ -196,6 +204,19 @@ class Database:
                 VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *,true AS created_now''',
                 (str(uuid4()), title, actor_id, submission_key, title if submission_key else None, icon, color, icon if submission_key else None, color if submission_key else None, instructions_digest))
 
+    def team_project(self, team_id, title, *, actor_id):
+        """本人在一个团队项目下的聊天归处，没有就建；团队项目改了名字就跟着改。"""
+        with transaction(self.url, write=True) as db:
+            _actor(db, actor_id)
+            row = _one(db, '''INSERT INTO projects(id,title,owner_id,team_id) VALUES(%s,%s,%s,%s)
+                ON CONFLICT(owner_id,team_id) WHERE team_id IS NOT NULL DO NOTHING RETURNING *''', (str(uuid4()), title, actor_id, team_id))
+            if row:
+                return row | {'changed': True}
+            row = _one(db, 'SELECT * FROM projects WHERE owner_id=%s AND team_id=%s FOR UPDATE', (actor_id, team_id))
+            if row['title'] == title and not row['removed']:
+                return row | {'changed': False}
+            return _one(db, 'UPDATE projects SET title=%s,removed=false,revision=revision+1 WHERE id=%s RETURNING *', (title, row['id'])) | {'changed': True}
+
     def list_projects(self, *, actor_id):
         with transaction(self.url) as db:
             admin = _actor(db, actor_id)
@@ -205,12 +226,14 @@ class Database:
         with transaction(self.url, write=True) as db:
             project = _resource(db, 'projects', project_id, actor_id, write=True)
             _revision(project, revision)
-            if project['removed']:
-                raise WorkspaceConflictError('Project already removed')
-            if removed:
+            if removed is not None:
+                if project['removed'] == removed:
+                    raise WorkspaceConflictError('Project already removed' if removed else 'Project is active')
                 if title != project['title'] or icon is not None or color is not None:
                     raise WorkspaceConflictError('Removal must preserve saved settings')
-                return _one(db, 'UPDATE projects SET removed=true,revision=revision+1 WHERE id=%s RETURNING *', (project_id,))
+                return _one(db, 'UPDATE projects SET removed=%s,revision=revision+1 WHERE id=%s RETURNING *', (removed, project_id))
+            if project['removed']:
+                raise WorkspaceConflictError('Project already removed')
             return _one(db, 'UPDATE projects SET title=%s,icon=COALESCE(%s,icon),color=COALESCE(%s,color),revision=revision+1 WHERE id=%s RETURNING *', (title, icon, color, project_id))
 
     def create_conversation(self, title, project_id=None, *, actor_id):
@@ -226,7 +249,7 @@ class Database:
             admin = _actor(db, actor_id)
             if project_id is not None:
                 _resource(db, 'projects', project_id, actor_id)
-            rows=_rows(db, f"SELECT c.*,{CONVERSATION_MODE_SQL} AS mode,{CONVERSATION_NEEDS_INPUT_SQL} AS needs_input,{CONVERSATION_RUNNING_SQL} AS is_running,last.last_message_at FROM conversations c {CONVERSATIONS_LAST_MESSAGE_JOIN} WHERE (c.owner_id=%s OR (%s AND c.owner_id IS NULL)) AND (%s::text IS NULL OR c.project_id=%s) ORDER BY c._order", (actor_id, admin, project_id, project_id))
+            rows=_rows(db, f"SELECT c.*,{CONVERSATION_MODE_SQL} AS mode,{CONVERSATION_NEEDS_INPUT_SQL} AS needs_input,{CONVERSATION_RUNNING_SQL} AS is_running,last.last_message_at,{ORIGIN_SQL.format('c.id')} FROM conversations c {CONVERSATIONS_LAST_MESSAGE_JOIN} WHERE (c.owner_id=%s OR (%s AND c.owner_id IS NULL)) AND (%s::text IS NULL OR c.project_id=%s) ORDER BY c._order", (actor_id, admin, project_id, project_id))
             from api.business_sources import visible_conversations
             visible=visible_conversations(db,actor_id,[r['id'] for r in rows])
             return [r for r in rows if r['id'] in visible]
@@ -254,14 +277,12 @@ class Database:
         with transaction(self.url, write=True) as db:
             row = _resource(db, 'conversations', conversation_id, actor_id, write=True)
             _revision(row, revision)
-            if not row['archived']:
-                raise WorkspaceConflictError('Archive the conversation before deleting it')
             if db.execute("SELECT 1 FROM task_runs WHERE conversation_id=%s AND status IN ('queued','running','waiting')", (conversation_id,)).fetchone():
                 raise WorkspaceConflictError('Stop the active run before deleting the conversation')
             if before_delete:
                 before_delete(db.execute('SELECT id,thread_id FROM ai_contexts WHERE conversation_id=%s AND thread_id IS NOT NULL',(conversation_id,)).fetchall())
             db.execute('UPDATE conversation_messages SET run_id=NULL WHERE conversation_id=%s', (conversation_id,))
-            db.execute("DELETE FROM workspace_files f WHERE f.run_id IN (SELECT id FROM task_runs WHERE conversation_id=%s) AND NOT EXISTS(SELECT 1 FROM conversation_messages m WHERE m.conversation_id!=%s AND m.file_ids ? f.id)",(conversation_id,conversation_id))
+            # AI 做的成果留在资料库，只是找不到当时的聊天
             db.execute('DELETE FROM ai_run_events WHERE run_id IN (SELECT id FROM task_runs WHERE conversation_id=%s)', (conversation_id,))
             # The message -> task reference is already deferred; delete the graph in one transaction.
             for table in ('task_runs', 'ai_contexts', 'tasks', 'conversation_messages'):
@@ -353,7 +374,7 @@ class Database:
             db.execute('UPDATE conversation_messages SET task_id=%s WHERE id=%s', (task['id'], message['id']))
         file_ids=intent.get('file_ids',[])
         for file_id in file_ids:
-            if not db.execute('SELECT 1 FROM workspace_files WHERE id=%s AND owner_id=%s',(file_id,owner)).fetchone():
+            if not db.execute('SELECT 1 FROM workspace_files WHERE id=%s AND owner_id=%s AND removed_at IS NULL',(file_id,owner)).fetchone():
                 raise WorkspaceNotFoundError('Selected file not found')
         if file_ids:
             db.execute('UPDATE conversation_messages SET file_ids=%s WHERE id=%s',(Jsonb(file_ids),message['id']))
@@ -415,7 +436,7 @@ class Database:
     def list_tasks(self, *, actor_id):
         with transaction(self.url) as db:
             admin = _actor(db, actor_id)
-            rows=_rows(db, f'SELECT t.*, {TASK_LATEST_COLUMNS},{TASK_TITLE_SQL} AS title FROM tasks t {TASK_LATEST_JOIN} JOIN conversations c ON c.id=t.conversation_id WHERE NOT c.archived AND (t.owner_id=%s OR (%s AND t.owner_id IS NULL)) ORDER BY t._order', (actor_id, admin))
+            rows=_rows(db, f'SELECT t.*, {TASK_LATEST_COLUMNS},{TASK_TITLE_SQL} AS title,{ORIGIN_SQL.format("t.conversation_id")} FROM tasks t {TASK_LATEST_JOIN} JOIN conversations c ON c.id=t.conversation_id WHERE NOT c.archived AND (t.owner_id=%s OR (%s AND t.owner_id IS NULL)) ORDER BY t._order', (actor_id, admin))
             from api.business_sources import visible_conversations
             visible=visible_conversations(db,actor_id,[r['conversation_id'] for r in rows])
             return [r for r in rows if r['conversation_id'] in visible]
@@ -446,6 +467,17 @@ class Database:
             db.execute('UPDATE task_runs SET accepted_at=%s,accepted_by=%s WHERE id=%s', (datetime.now(UTC).isoformat(), actor_id, run_id))
             saved = _one(db, "UPDATE tasks SET status='completed',revision=revision+1 WHERE id=%s RETURNING *", (task_id,))
             return _task(db, saved)
+
+    def undo_acceptance(self, task_id, revision, *, actor_id):
+        """刚通过又反悔：放回待验收。之后又交代过新的事就不能撤了。"""
+        with transaction(self.url, write=True) as db:
+            task = _resource(db, 'tasks', task_id, actor_id, write=True)
+            _revision(task, revision)
+            latest = _one(db, 'SELECT * FROM task_runs WHERE task_id=%s ORDER BY _order DESC LIMIT 1', (task_id,))
+            if task['status'] != 'completed' or latest is None or not latest['accepted_at']:
+                raise WorkspaceConflictError('Only an accepted result can be put back')
+            db.execute('UPDATE task_runs SET accepted_at=NULL,accepted_by=NULL WHERE id=%s', (latest['id'],))
+            return _task(db, _one(db, "UPDATE tasks SET status='review',revision=revision+1 WHERE id=%s RETURNING *", (task_id,)))
 
     def create_run(self, task_id, input_message_id, runtime_version, *, actor_id):
         """Trusted runtime controller entry; intentionally has no HTTP write route."""

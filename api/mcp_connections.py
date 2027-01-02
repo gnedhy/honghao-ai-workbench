@@ -16,7 +16,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 
-SERVERS = (("honghao-crm", "CRM", "客户业务信息"), ("honghao-mes", "MES", "生产执行信息"))
+SERVERS = (("honghao-crm", "CRM", "查客户、业绩和跟进"), ("honghao-mes", "MES", "查订单和生产进度"))
 
 
 class UpstreamHTTPError(Exception):
