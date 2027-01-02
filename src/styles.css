@@ -35,7 +35,7 @@ html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
 body { min-height: 100vh; min-height: 100dvh; overflow: hidden; }
 button, input, textarea { font: inherit; color: inherit; }
 button { border: 0; font: var(--ds-text-15); }
-button, [role="button"] { -webkit-tap-highlight-color: transparent; }
+:root { -webkit-tap-highlight-color: transparent; }
 button:focus-visible:where(html:not([data-input-modality="pointer"]) *), input:focus-visible:where(html:not([data-input-modality="pointer"]) *), textarea:focus-visible:where(html:not([data-input-modality="pointer"]) *), select:focus-visible:where(html:not([data-input-modality="pointer"]) *), summary:focus-visible:where(html:not([data-input-modality="pointer"]) *), a:focus-visible:where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid var(--ds-ink); outline-offset: 2px; }
 button:disabled { cursor: default; }
 
@@ -167,20 +167,14 @@ button:disabled { cursor: default; }
 .ui-font-range:focus-visible:where(html:not([data-input-modality="pointer"]) *)::-moz-range-thumb { outline: 2px solid var(--ds-ink); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 
-.workspace-layout--workbench { grid-template-columns: minmax(280px, 320px) minmax(0, 1fr); width: min(1320px, calc(100% - 56px)); }
 .workspace-layout--workbench.is-module-open { display: block; width: 100%; height: calc(100% - 62px); min-height: 0; margin: 0; overflow: hidden; border: 0; border-radius: 0; }
 @keyframes fade-in { from { opacity: 0; }
 to { opacity: 1; } }
 @keyframes reduced-fade-in { from { opacity: 0; }
 to { opacity: 1; } }
 
-/* 左侧有导航时，内容区不足以并排放部门列表和预览：部门列表改为顶部横向滚动。 */
-@media (min-width: 981px) and (max-width: 1279px) {
-  .workspace-layout--workbench:not(.is-module-open) { display: block; width: 100%; height: auto; min-height: 0; margin: 0; overflow: visible; border: 0; border-radius: 0; }
-}
 @media (max-width: 980px) {
   .app-shell { grid-template-columns: 250px minmax(0, 1fr); }
-  .workspace-layout--workbench:not(.is-module-open) { display: block; width: 100%; height: auto; min-height: 0; margin: 0; overflow: visible; border: 0; border-radius: 0; }
 }
 
 @media (max-width: 767px) {

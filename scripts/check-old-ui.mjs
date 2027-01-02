@@ -10,6 +10,7 @@ const RULES = [
   { name: '图标整包转出', test: /export \* from ['"]lucide-react['"]/ },
   { name: '旧动效', test: /var\(--(?:motion|ease|duration)-/ },
   { name: '旧颜色', test: /var\(--c-/, only: /\.css$/, skip: CHART },
+  { name: '正式系统是 http，只有 https 才有的写法会让页面崩；编号用 createClientId，复制用 copyText', test: /\brandomUUID\b(?! is unavailable)|crypto\.subtle|navigator\.(?:clipboard|share|serviceWorker|mediaDevices|wakeLock)\b/, only: /\.tsx?$/, skip: /copyText\.ts$/ },
   { name: '旧说法', test: /请重试|没读到(?=[，。'"`<]|$)|再读一次/, only: /\.tsx$/, skip: /settings[\/]/ },
 ];
 

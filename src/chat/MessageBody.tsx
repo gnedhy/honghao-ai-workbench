@@ -64,6 +64,12 @@ const numbered=(node?:unknown)=>{
   const rows=parts(parts(node as Cell)[1]).map(row=>parts(row).map(cell=>words(cell).trim()));
   return rows.length?rows[0].flatMap((_,index)=>rows.some(row=>NUMBER.test(row[index]??''))&&rows.every(row=>NUMBER.test(row[index]??'')||/^[….—-]+$/.test(row[index]??''))?[index+1]:[]).join(' ')||undefined:undefined;
 };
+/** 手机上三四列、字都很短的表格一行就放得下，照原样带表头，不拆成两行 */
+const fits=(node?:unknown)=>{
+  const words=(at:Cell):string=>at.value??at.children?.map(words).join('')??'',parts=(at?:Cell)=>at?.children?.filter(child=>child.type==='element')??[];
+  const rows=parts(node as Cell).flatMap(parts).map(row=>parts(row).map(cell=>[...words(cell).trim()].reduce((sum,letter)=>sum+(letter<'\u2000'?.6:1),0)));
+  return (rows[0]?.length??0)>2&&rows[0].reduce((sum,_,at)=>sum+Math.max(...rows.map(row=>row[at]??0)),0)<=15;
+};
 const columns=(node?:{children?:unknown[]}):number=>{let row:unknown=node;for(const _ of [0,1])row=(row as {children?:{type:string}[]}|undefined)?.children?.find(child=>child.type==='element');return (row as {children?:{type:string}[]}|undefined)?.children?.filter(child=>child.type==='element').length??9;};
 type Leaf={type:string;tagName?:string;value?:string;properties?:Record<string,unknown>;children?:Leaf[]};
 /** 正在写的时候，把文字按标点切成小段；新出来的那一段自己淡入，已经在的不动。 */
@@ -82,7 +88,7 @@ const FRESH=[freshText],SETTLED:typeof FRESH=[];
 export default memo(function MessageBody({content,plan,pending=false,still=false,children,messageId,rating,evidence,chats,openable,onOpenChat,onAccessLost,onOpenSource,onMakeDoc,onFollowUp,answer,review,onRegenerate,onBranch,actionBusy=false,question,sentAt}:{/** 对应的提问和回复时间，给了才能把图表回复生成图片 */question?:string;sentAt?:string;chats?:PastChat[]|null;openable?:(id:string)=>boolean;onOpenChat?:(id:string)=>void;plan?:PlanView;onRegenerate?:()=>void;onBranch?:()=>void;actionBusy?:boolean;onFollowUp?:(value:string)=>void;/** 之后用户说的那句话，填过的表单据此收成一行 */answer?:string;content:string;pending?:boolean;/** 早就写好的，不要一段段浮出来 */still?:boolean;children?:ReactNode;messageId?:string;rating?:Rating|null;evidence?:boolean;onAccessLost?:()=>void;onOpenSource?:(scope:WorkbenchId)=>void;onMakeDoc?:()=>void;review?:{done:boolean;busy:boolean;onAccept:()=>void}}) {
   const [preview,setPreview]=useState<(PreviewImage&{images:PreviewImage[]})|null>(null);
   const components=useMemo<NonNullable<import('react-markdown').Options['components']>>(()=>({
-      table:({children,node})=><div className="message-body__table" data-narrow={columns(node)<=4||undefined} data-number={numbered(node)} role="region" aria-label="回复表格" tabIndex={0}><table>{children}</table></div>,
+      table:({children,node})=><div className="message-body__table" data-narrow={columns(node)<=4&&!fits(node)||undefined} data-number={numbered(node)} role="region" aria-label="回复表格" tabIndex={0}><table>{children}</table></div>,
       td:({children,node:_,...cell})=><td {...cell} className={typeof children==='string'&&NUMBER.test(children.trim())?'message-body__number':undefined}>{children}</td>,
       a:({children,href})=><ReplyLink href={href}>{children}</ReplyLink>,
       img:({src,alt})=><ReplyImage key={src} src={src} alt={alt} onPreview={images=>setPreview({src:src!,alt:alt||'搜索结果图片',images})}/>

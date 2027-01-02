@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {fetchJson} from '../api';
+import {createClientId} from '../clientId';
 import type {ChangelogEntry} from '../components/changelogOrder';
 import {useSheetMode} from '../components/sheet';
 import {ChevronRight,X} from '../icons';
@@ -24,7 +25,7 @@ type Draft={notice:{title:string;text:string}|null;told:number[];how:How|'';depa
 const drafts=new Map<string,Draft>();
 /** 把一版更新发给同事：挑讲哪些，AI 写好能改，再选发给谁。改过的内容不会被 AI 盖掉。 */
 export function UpdateNotice({entry,desk,onSent,onClose}:{entry:ChangelogEntry;desk:NoticeDesk;onSent:()=>void;onClose:()=>void}) {
-  const [id]=useState(()=>crypto.randomUUID()),was=useState(()=>drafts.get(entry.date))[0],[told,setTold]=useState(was?.told??[]),[notice,setNotice]=useState(was?.notice??{title:'',text:''});
+  const [id]=useState(()=>createClientId()),was=useState(()=>drafts.get(entry.date))[0],[told,setTold]=useState(was?.told??[]),[notice,setNotice]=useState(was?.notice??{title:'',text:''});
   const [writing,setWriting]=useState<'ai'|'done'|'failed'|'mine'>(was?.notice?'mine':'ai'),[turn,setTurn]=useState(0),mine=useRef(Boolean(was?.notice)),stopper=useRef<AbortController|null>(null);
   const [how,setHow]=useState<How|''>(was?.how??''),[departments,setDepartments]=useState(was?.departments??[]),[people,setPeople]=useState(was?.people??[]),[features,setFeatures]=useState(was?.features??[]),[query,setQuery]=useState('');
   const [busy,setBusy]=useState<''|'test'|'send'>(''),[sure,setSure]=useState(false);

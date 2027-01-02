@@ -12,7 +12,7 @@ import './features.css';
 type SettingId=ModuleId|WorkbenchId;
 type Item={id:SettingId;can_change?:boolean;current_mode:ModuleMode;pending_mode:ModuleMode};
 const NAMES:Partial<Record<SettingId,string>>={chat:'聊天',tasks:'AI工作',plugins:'插件',skills:'技能',mcp:'连接器',library:'文件和成果',knowledge:'第二大脑',...workbenchLabels};
-const NOTES:Partial<Record<SettingId,string>>={chat:'与 AI 对话',tasks:'交给 AI 的工作',skills:'按固定流程执行',mcp:'连接应用和系统',library:'上传和 AI 生成',knowledge:'公司和个人知识',airesults:'提报、评审、案例',workmanagement:'任务、项目、周报'};
+const NOTES:Partial<Record<SettingId,string>>={chat:'与 AI 对话',tasks:'交给 AI 的工作',skills:'按固定流程执行',mcp:'连接应用和系统',library:'上传和 AI 生成',knowledge:'公司和个人知识',airesults:'提报和评审成果',workmanagement:'任务和项目进展'};
 const LATER='之后可重新开启。';
 // 和后端 effective_module_mode 一致：聊天关掉时，插件和文件也一起停用
 const CLOSING:Partial<Record<SettingId|'shelf',string>>={

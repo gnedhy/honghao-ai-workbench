@@ -5,11 +5,11 @@
 .ab-wall.is-phone { display: none; }
 .ab-brand, .ab-facts { position: relative; }
 .ab-brand .brand-pair { margin-left: -2px; }
-.ab-brand img { height: 64px; }
+.ab-brand img { height: 56px; }
 .ab-brand i { height: 32px; margin: 0 4px; }
 :root .ab-brand p:not(#_) { margin-left: 9px; color: var(--ds-ink-2); font: var(--ds-text-13); } /* ds-allow: 照定稿 */
-.ab-facts { display: flex; gap: 12px; }
-.ab-facts > div { display: flex; height: 76px; align-items: center; gap: 12px; padding: 0 20px 0 16px; border-radius: var(--ds-radius-tile); background: light-dark(#FFF, #1B1B1E); box-shadow: var(--ds-shadow-float); } /* ds-allow: 照定稿 */
+.ab-facts { display: flex; gap: 8px; }
+.ab-facts > div { display: flex; height: 76px; align-items: center; gap: 10px; padding: 0 16px 0 12px; border-radius: var(--ds-radius-tile); background: light-dark(#FFF, #1B1B1E); box-shadow: var(--ds-shadow-float); } /* ds-allow: 照定稿 */
 .ab-facts i { display: grid; width: 44px; height: 44px; flex: none; place-items: center; border-radius: var(--ds-radius-field); background: var(--ds-ink); color: var(--ds-card); } /* ds-allow: 照定稿 */
 .ab-facts .is-brick { background: light-dark(var(--ds-accent-soft), rgb(250 204 21 / .16)); color: light-dark(#E0A800, var(--ds-accent)); } /* ds-allow: 照定稿 */
 .ab-facts :is(b, small) { display: block; white-space: nowrap; }

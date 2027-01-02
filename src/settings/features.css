@@ -15,7 +15,7 @@
 .fe [data-warn] { color: var(--ds-wait-text); }
 .fe-art { display: grid; height: 168px; place-items: center; overflow: hidden; border-radius: 14px; background: linear-gradient(#FFF, #F4F4F1); box-shadow: inset 0 0 0 1px #E8E7E2; } /* ds-allow: 照定稿 */
 .dark .fe-art { background: linear-gradient(#2A2A2F, #222226); box-shadow: inset 0 0 0 1px var(--ds-line); } /* ds-allow: 照定稿 */
-.fe-art > * { transition: opacity var(--ds-motion-tint), filter var(--ds-motion-tint); }
+.fe-art > * { zoom: .84; transition: opacity var(--ds-motion-tint), filter var(--ds-motion-tint); }
 .fe-item[data-off] .fe-art > * { opacity: .42; filter: grayscale(1); }
 .dark .fe-item[data-off] .fe-pair { opacity: .3; }
 .fe-art svg:not(.plugin-icon) { --w: light-dark(#FFF, #4A4A51); --m: light-dark(#E6E5DF, #38383E); --d: light-dark(#CFCDC6, #5C5C64); --l: light-dark(#D9D8D2, #74747D); --k: #16191D; width: 160px; height: 168px; } /* ds-allow: 照定稿 */

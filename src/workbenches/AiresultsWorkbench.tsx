@@ -111,7 +111,7 @@ export function AiresultsWorkbench({accessLevel, currentUser, page, onPageChange
   // 详情里的成果跟着数据刷新（如点了推荐）
   const opened = detail ? air.cases.find(item => item.id === detail.id) ?? detail : null;
 
-  if (!air.ready || (!loaded[need] && !chunkFailed)) return air.error ? <div className="air-root"><div className="air-scroll"><div className="aw"><div className="aw-box aw-none"><NotRead onRetry={() => void loadAir()}/></div></div></div></div> : <WorkbenchLoading title="正在加载AI成果共享" />;
+  if (!air.ready || (!loaded[need] && !chunkFailed)) return air.error ? <div className="air-root"><div className="air-scroll"><div className="aw"><div className="aw-box aw-none"><NotRead onRetry={() => void loadAir()}/></div></div></div></div> : <div className="air-root"><div className="air-scroll"><div className="aw"><WorkbenchLoading title="正在加载AI成果共享" /></div></div></div>;
   // 已下载的页面直接用模块里的组件；切到还没下载完的页面时才走懒加载
   const Page = {
     Overview: loaded.overview?.Home ?? Overview,
@@ -119,7 +119,7 @@ export function AiresultsWorkbench({accessLevel, currentUser, page, onPageChange
     Submit: loaded.submit?.SubmitPage ?? SubmitPage, Manage: loaded.manage?.AdminPage ?? ManagePage, Review: loaded.review?.ReviewPage ?? ReviewPage,
   };
   return <div className="air-root">
-    <div className="air-scroll"><Suspense fallback={<WorkbenchLoading title="正在加载" />}>
+    <div className="air-scroll"><Suspense fallback={<div className="aw"><WorkbenchLoading title="正在加载" /></div>}>
       {shown === "overview" ? <Page.Overview reviewer={reviewer} onReveal={() => setRevealing(true)} onGo={go} onOpen={setDetail} onItem={(id, period) => { const found = air.cases.find(row => row.id === id); if (found) setDetail(found); else void openItem(id, period); }} onAwards={period => openCases("win", {month: period ?? ""})} onShares={() => openCases("", {ppt: true})} />
         : shown === "cases" ? <Page.Cases reviewer={reviewer} slot={actionSlot} view={view} onView={setView} onOpen={setDetail} />
         : shown === "submit" ? <Page.Submit said={said} landing={Boolean(landing) && !landed} onLanded={() => setLanded(true)} onOpenCase={setDetail} onCases={() => openCases("")} onReveal={awards.length ? () => setRevealing(true) : undefined} />
