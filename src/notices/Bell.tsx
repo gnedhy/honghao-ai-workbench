@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import {useSheetMode} from '../components/sheet';
 import {loadedNow,NOTICE_FROM,noticeTime,queueOf,settleFresh,settleDone,useNotices,type Notice} from './notices';
 import {ManyIcon,NoticeDuo,ThumbIcon} from './NoticeIcon';
 import {onDemand} from '../components/onDemand';
@@ -41,7 +42,7 @@ const shake=(node:Element|null|undefined,time={duration:950,delay:0})=>{if(!less
 /** 铃铛。主页是输入框下面的长条，直接写着要处理的事；别的页面是一个圆。 */
 export function Bell({place,onGo}:{place:'home'|'dock'|'bar';onGo:(notice:Notice)=>void}) {
   const {rows,fresh,done}=useNotices(),root=useRef<HTMLDivElement>(null),pop=useRef<HTMLDivElement>(null);
-  const [open,setOpen]=useState(false),[at,setAt]=useState<string|null>(null),[phase,setPhase]=useState<'ring'|'say'|'back'|null>(null),[side,setSide]=useState<'left'|'right'|'card'>('left'),[bare,setBare]=useState(false);
+  const sheet=useSheetMode(),[open,setOpen]=useState(false),[at,setAt]=useState<string|null>(null),[phase,setPhase]=useState<'ring'|'say'|'back'|null>(null),[side,setSide]=useState<'left'|'right'|'card'>('left'),[bare,setBare]=useState(false);
   const hover=useRef(false),busy=useRef(false),seen=useRef(0);
   const home=place==='home',unseen=rows?.filter(row=>!row.seen).length??0,queue=rows?queueOf(rows):[],keep=useRef<string|null>(null),shown=queue.find(row=>row.id===(at??keep.current))??queue[0];
   // 新消息排在最前，但长条先留着原来那条，等黄条盖过去再换
@@ -109,7 +110,9 @@ export function Bell({place,onGo}:{place:'home'|'dock'|'bar';onGo:(notice:Notice
   seen.current=unseen;
   if(!rows||home&&!shown&&!done&&!open)return null;
   const label=unseen?`打开通知，${unseen} 条没看过`:'打开通知',loud=phase!==null;
-  const list=open&&<BellList rows={rows} anchor={root} place={place} onGo={notice=>{setOpen(false);onGo(notice);}} onClose={()=>setOpen(false)}/>;
+  // 手机上先让窗口滑走再换页：挤在一起，换页一忙，窗口就停住再猛掉下去
+  const leaveFor=(notice:Notice)=>{setOpen(false);if(sheet&&!lessMotion())setTimeout(()=>onGo(notice),260);else onGo(notice);};
+  const list=open&&<BellList rows={rows} anchor={root} place={place} onGo={leaveFor} onClose={()=>setOpen(false)}/>;
   const button=<button type="button" className="bell__open" aria-label={label} data-tooltip={home||loud?undefined:'通知'} aria-expanded={open} onPointerEnter={()=>void BellList.preload()} onClick={()=>setOpen(true)}><BellMark/>{unseen>0&&!loud&&<i key={unseen} aria-hidden="true">{count(unseen)}</i>}</button>;
   const says=<span className="sr-only" role="status">{calling?fresh.length>1?`来了 ${fresh.length} 条新消息`:`${NOTICE_FROM[fresh[0].kind]}：${fresh[0].text}`:done?'都处理完了':''}</span>;
   return <div ref={root} className={`bell bell--${place}`} data-loud={!home&&loud||undefined} data-side={!home&&phase&&phase!=='ring'?side:undefined} data-bare={bare||undefined} data-open={open||undefined} onPointerEnter={event=>{hover.current=event.pointerType==='mouse';}} onPointerLeave={()=>{hover.current=false;}}>

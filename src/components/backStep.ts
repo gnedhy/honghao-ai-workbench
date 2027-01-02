@@ -23,6 +23,7 @@ let at = Number(window.history.state?.at) || 0;
 let going: ReturnType<typeof setTimeout> | null = null;
 let trim: ReturnType<typeof setTimeout> | undefined;
 let queued = false;
+let popping = false; // 后退那一刻不能再动历史：iPhone 左滑会盖着旧页面的截图，这时又记一格，要等 3 秒才撤
 
 const wanted = () => (show ? pages.length : 0) + steps.filter(step => !step.leaving).length;
 const mark = () => ({at, owner, pages});
@@ -30,7 +31,8 @@ const mark = () => ({at, owner, pages});
 function settle() {
   queued = false;
   steps = steps.filter(step => !step.alive || step.alive());
-  if (going) return;
+  // 正在回上一页时先不动历史：换完页格子正好对上；这时又弹出确认框才需要给它占一格
+  if (going || popping || turning && !steps.some(step => !step.leaving)) return;
   while (at < wanted()) { at++; window.history.pushState(mark(), ""); }
   clearTimeout(trim);
   // 多出来的格子等一下再收：关一层接着开另一层时不用来回折腾
@@ -77,6 +79,8 @@ function back() {
 }
 
 window.addEventListener("popstate", event => {
+  popping = true;
+  setTimeout(() => { popping = false; sync(); }, 0);
   const to = Number(event.state?.at) || 0, backward = to < at;
   at = to;
   if (going) { clearTimeout(going); going = null; }

@@ -15,6 +15,11 @@ const results=[];
 try {
   await server.listen();
   const context=await browser.newContext({viewport:{width:393,height:780},isMobile:true,hasTouch:true});
+  await context.addInitScript(()=>{ // 后退那一刻又动历史，iPhone 左滑会卡住，见 backStep.ts
+    window.extra=[];let inside=false;
+    window.addEventListener('popstate',()=>{inside=true;setTimeout(()=>{inside=false;},0);},true);
+    for(const name of ['pushState','go']){const run=History.prototype[name];History.prototype[name]=function(...args){if(inside)window.extra.push(name);return run.apply(this,args);};}
+  });
   const page=await context.newPage(),errors=[];
   page.setDefaultTimeout(15000);
   page.on('pageerror',error=>errors.push(error.message));
@@ -39,7 +44,7 @@ try {
   const dialogs=count=>page.waitForFunction(value=>document.querySelectorAll('dialog[open]').length===value,count);
   const box=page.getByLabel('输入消息',{exact:true});
   const ask=page.getByRole('alertdialog');
-  const scenario=async(name,fn)=>{try{await fn();}catch(error){await page.screenshot({path:'.scratch/back-step-ui/fail.png'}).catch(()=>{});error.message=name+'：'+error.message;throw error;}results.push(name);console.log('通过',name);};
+  const scenario=async(name,fn)=>{try{await fn();assert.deepEqual(await page.evaluate(()=>window.extra),[],'后退那一刻不能再动历史');}catch(error){await page.screenshot({path:'.scratch/back-step-ui/fail.png'}).catch(()=>{});error.message=name+'：'+error.message;throw error;}results.push(name);console.log('通过',name);};
   await onHome();
 
   await scenario('刚打开时不占历史',()=>depth(0));

@@ -28,9 +28,12 @@ export function useCardDialog(props:Props) {
   const {phone,place}=start.current,opener=from.current;
   const root=dialog.current!,box=panel.current!;openModal(root);place();
   if(!lessMotion()){
-   root.animate([{'--wd-dim':0},{'--wd-dim':1}] as Keyframe[],{duration:200});
+   const dim=root.animate([{'--wd-dim':0},{'--wd-dim':1}] as Keyframe[],{duration:200});
    const style=getComputedStyle(root),spring=style.getPropertyValue('--ds-spring-soft')||'ease-out';
-   if(phone)box.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:505,easing:style.getPropertyValue('--ds-spring-soft')||'ease-out'});
+   if(phone){ // 页面和任务一起画的那一下很忙，等画完再升上来，不然一帧就蹦到顶
+    const rise=box.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:505,easing:spring}),play=()=>{dim.play();rise.play();};
+    dim.pause();rise.pause();requestAnimationFrame(()=>requestAnimationFrame(play));
+   }
    else {const a=lit.current!.firstElementChild?.getBoundingClientRect(),b=box.getBoundingClientRect();box.style.transformOrigin=a?`${a.left+a.width/2-b.left}px ${a.top+a.height/2-b.top}px`:'50% 50%';box.animate({opacity:[0,1]},{duration:150,easing:'cubic-bezier(.22,1,.36,1)'});box.animate([{transform:'scale(.82)'},{transform:'none'}],{duration:410,easing:spring});}
   }
   (latest.current.first?.(box)??box).focus({preventScroll:true});
