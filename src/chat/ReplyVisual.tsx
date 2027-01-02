@@ -117,7 +117,12 @@ const extra=[
 ];
 const AskedForm=({props,draw}:{props:Props;draw:Node})=><ReplyForm props={props} draw={draw} live={useIsStreaming()}/>;
 // 组件库只允许容器里放它认识的组件，这里放开，新组件才能放进卡片、标签页和分节
-const widened:Record<string,z.ZodRawShape>={Card:{children:list},Carousel:{children:z.array(list)},TabItem:{content:list},AccordionItem:{content:list},SectionItem:{content:list},Col:{type:any.optional()},Table:{columns:list},Tabs:{items:list},Accordion:{items:list},SectionBlock:{sections:list},Steps:{items:list},StepsItem:{more:any.optional()}};
+/** 模型有时把列的类型写在内容的位置，内容按行写在后面，也照样画出来 */
+const tableColumns=(props:Props):Item[]=>(array(props.columns) as Item[]).map((column,index)=>{
+  const own=column?.props;if(!own||Array.isArray(own.data)||!/^(string|number|bar)$/.test(String(own.data)))return column;
+  return {...column,props:{...own,type:own.data,data:Array.isArray(own.type)?own.type:array(props.rows).map(row=>array(row)[index]??'')}};
+});
+const widened:Record<string,z.ZodRawShape>={Card:{children:list},Carousel:{children:z.array(list)},TabItem:{content:list},AccordionItem:{content:list},SectionItem:{content:list},Col:{type:any.optional()},Table:{columns:list,rows:any.optional()},Tabs:{items:list},Accordion:{items:list},SectionBlock:{sections:list},Steps:{items:list},StepsItem:{more:any.optional()}};
 const marks={info:Info,neutral:Info,success:CircleCheck,warning:TriangleAlert,danger:CircleX};
 const library=createLibrary({root:base.root,componentGroups:base.componentGroups,components:[...extra,...Object.values(base.components).map(entry=>{
   // 表单整张自己画；收进来的内容在 ReplyForm 里读，写错一项只少那一项
@@ -129,7 +134,7 @@ const library=createLibrary({root:base.root,componentGroups:base.componentGroups
     // 来源由回复下方的“依据”统一展示；组件库自带的来源条会向外部站点取图标
     const props:Props={...cleanProps(input.props)};if(entry.name==='Card')props.sources=undefined;
     // 表格里的条形列和走势列：条形按本列最大值算长短，走势列在手机上收起
-    if(entry.name==='Table')props.columns=(array(props.columns) as Item[]).map(column=>{
+    if(entry.name==='Table')props.columns=tableColumns(props).map(column=>{
       const cells=array(column?.props?.data),label=column?.props?.label;
       if(column?.props?.type==='bar'){const max=barMax(cells);return {...column,props:{...column.props,data:cells.map(value=>({type:'element',typeName:'BarCell',props:{value,max}}))}};}
       return cells.some(value=>isElement(value)&&value.typeName==='Trend')?{...column,props:{...column.props,label:<span className="vz-trend-head">{text(label)}</span>}}:column;
@@ -171,7 +176,7 @@ function markdown(value:unknown):string {
     case 'CardHeader':return [say('title')&&`### ${say('title')}`,say('subtitle')].filter(Boolean).join('\n\n');
     case 'InlineHeader':return `**${say('heading')}**${say('description')&&`（${say('description')}）`}`;
     case 'CodeBlock':return '```'+say('language')+'\n'+say('codeString')+'\n```';
-    case 'Table':{const cols=elements(props.columns);return table(cols.map(col=>String(col.props.label??'')),Array.from({length:Math.max(0,...cols.map(col=>array(col.props.data).length))},(_,row)=>cols.map(col=>array(col.props.data)[row])));}
+    case 'Table':{const cols=tableColumns(props).filter(isElement);return table(cols.map(col=>String(col.props.label??'')),Array.from({length:Math.max(0,...cols.map(col=>array(col.props.data).length))},(_,row)=>cols.map(col=>array(col.props.data)[row])));}
     case 'BarChart':case 'LineChart':case 'AreaChart':case 'RadarChart':case 'HorizontalBarChart':{const rows=elements(props.series);return table(['项目',...rows.map(row=>String(row.props.category??''))],array(props.labels).map((label,index)=>[label,...rows.map(row=>array(row.props.values)[index])]));}
     case 'EditableTable':{const cols=array(props.columns) as Props[];return table(cols.map(col=>String(col.header??col.key??'')),array(props.data).map(row=>array((row as Props).values)));}
     case 'ScatterChart':return table(['系列','横轴','纵轴'],elements(props.datasets).flatMap(set=>elements(set.props.points).map(point=>[set.props.name,point.props.x,point.props.y])));

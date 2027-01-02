@@ -102,7 +102,7 @@ export function WorkCard({work,line,owner,selection,library,onChange,onOpen,onLo
 /** 卡片上起了名字、还没建的项目 */
 const NEW='new:';
 /** 话里说的项目：先找同名的，再找唯一一个名字对得上的 */
-const named=(projects:Project[],said='')=>{if(!said)return null;const open=projects.filter(item=>!item.removed),same=open.filter(item=>item.title===said),like=same.length?same:open.filter(item=>item.title.includes(said)||said.includes(item.title));return like.length===1?like[0].id:null;};
+const named=(projects:Project[],said:string|undefined,text:string)=>{const open=projects.filter(item=>!item.removed);if(!said){const told=open.filter(item=>item.title.length>2&&text.includes(item.title)),[most]=[...told].sort((a,b)=>b.title.length-a.title.length);return most&&told.every(item=>most.title.includes(item.title))&&told.filter(item=>item.title===most.title).length===1?most.id:null;}const same=open.filter(item=>item.title===said),like=same.length?same:open.filter(item=>item.title.includes(said)||said.includes(item.title));return like.length===1?like[0].id:null;};
 /** 明说换话题时，不默认带上前面聊的 */
 const NEW_TOPIC=/换(?:一?个)?话题|(?:聊|说)(?:点|个|件)?别的/;
 export type HandOffDraft={text:string;sorted:Sorted|null;/** 从哪条回复接着交代；没有就取最近一条 */answer?:string;messages:number;notes:string[];/** 接着一件做好的事往下做：上次的成果一起带上 */from?:WorkFrom;/** 和上次有什么不一样 */differs?:string};
@@ -112,7 +112,7 @@ export function HandOff({draft,chat,owner,projects,projectId,onStart,onAsk,onPro
   const questions=draft.sorted?.questions??[];
   const [title,setTitle]=useCardState(draft,'title',()=>draft.sorted?.title||shortTitle(draft.text)),[content,setContent]=useCardState(draft,'content',()=>draft.text);
   const [picked,setPicked]=useCardState<number[]>(draft,'picked',()=>questions.map(item=>item.suggest)),[own,setOwn]=useCardState<string[]>(draft,'own',()=>questions.map(()=>''));
-  const [project,setProject]=useCardState(draft,'project',()=>named(projects,draft.sorted?.project)??projectId),[writing,setWriting]=useState(-1);
+  const [project,setProject]=useCardState(draft,'project',()=>named(projects,draft.sorted?.project,draft.text)??projectId),[writing,setWriting]=useState(-1);
   const [more,setMore]=useState(''),[context,setContext]=useState(Boolean(chat&&draft.messages&&!NEW_TOPIC.test(draft.text))),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const key=useRef(createClientId()),sending=useRef(false),box=useRef<HTMLElement>(null),fly=useCardShape(box);
   const source=context&&chat&&draft.answer?`/api/conversations/${chat}/messages/${draft.answer}/work-context`:null;

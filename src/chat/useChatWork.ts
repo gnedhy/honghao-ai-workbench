@@ -10,7 +10,7 @@ export type WorkOrder={title:string;content:string;submission_key:string;project
 /** 一句话里拆出来的一件安排。人和项目由后台按本人的权限对上，对不上的空着让人选。 */
 export type ArrangeItem={title:string;note:string;due:string|null;/** 原话里怎么叫这个人 */said:string;/** 'ai' 是交给 AI */owner_id:string|null;/** 这个称呼可能是这几位 */likely:string[];/** 说的人对不上：no 是有这个人但不能给他派活，none 是没找到 */missed?:''|'no'|'none';project_id:string|null;priority:string;repeat?:''|'weekly'};
 /** 问企业微信的一句话：看日程、找纪要、约会议。日期写成 YYYY-MM-DD，约会议没说哪天时空着。 */
-export type WecomAsk={what:'agenda'|'notes'|'meet';begin:string;end:string;title:string;people:string[];time:string;minutes:number;place:string};
+export type WecomAsk={what:'agenda'|'notes'|'meet';begin:string;end:string;/** 只问上午、下午或晚上 */part?:string;title:string;people:string[];time:string;minutes:number;place:string};
 export type Sorted={kind:'ask'|'work'|'arrange'|'wecom';wecom?:WecomAsk;title:string;/** 原话里说的项目名 */project?:string;questions:{question:string;options:string[];suggest:number}[];items:ArrangeItem[]};
 export type SortPage=''|'team'|'task'|'award';
 type Selection={model:string;effort:string}|undefined;

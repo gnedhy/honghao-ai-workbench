@@ -24,7 +24,8 @@ export function segments(raw:string):Segment[] {
     out.push({kind:'visual',theme:themes.includes(theme)?theme:'ocean',source:(match[2]??'').trim()});
     at=match.index+match[0].length;
   }
-  const rest=content.slice(at);
+  // 追问按钮总在最后；模型偶尔在后面接着写出自己的英文思考，不露出来
+  const last=out[out.length-1],rest=last?.kind==='visual'&&/\bFollowUpBlock\s*\(/.test(last.source)&&/^\s*[A-Za-z]/.test(content.slice(at))?'':content.slice(at);
   if(rest.trim()||!out.length)out.push({kind:'text',text:rest});
   return out;
 }

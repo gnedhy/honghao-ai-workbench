@@ -24,6 +24,12 @@ test('copy converts visuals and works before the component library is loaded',()
   assert.equal(toCopy(reply,()=>'### 本月费用'),'合计 24 万元。\n\n### 本月费用');
   assert.equal(toCopy(reply,null),'合计 24 万元。');
 });
+test('notes the model writes after the follow-up buttons stay hidden',()=>{
+  const asks='```visual ocean\nroot = Card([next])\nnext = FollowUpBlock([FollowUpItem("本月还有哪些")])\n```';
+  const leaked='你名下有 1 件任务。\n\n'+asks+'\n\nWait—can I handle it? Use follow-ups I can handle.'+asks;
+  for(let end=leaked.indexOf('Wait')+1;end<=leaked.length;end++)assert.deepEqual(segments(leaked.slice(0,end)).map(part=>part.kind),['text','visual']);
+  assert.deepEqual(segments(asks+'\n补一句：都没过期。').map(part=>part.kind),['visual','text']);
+});
 test('submitted form values become a readable message',()=>{
   const state={报名:{姓名:{value:'张三',componentType:'Input'},场次:{value:['上午','下午']},需要:{value:{午餐:true,停车:false}},备注:{value:''}},别的:{x:{value:1}}};
   assert.equal(actionMessage('提交','报名',state),'提交\n- 姓名：张三\n- 场次：上午、下午\n- 需要：午餐');

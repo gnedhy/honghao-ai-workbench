@@ -120,23 +120,25 @@ export function Sidebar({
   const [busy,setBusy]=useState<string|null>(null);
   const profileTrigger=useRef<HTMLButtonElement>(null);
   useFadingScrollbars(navigation);
-  const navigationFocus=useRef<HTMLElement|null>(null);
+  const navigationFocus=useRef<HTMLElement|null>(null),opened=useRef(false);
   useEffect(()=>{
     const node=navigation.current;if(!node)return;
     let later=0,resting=0;
     const media=window.matchMedia('(max-width: 767px)'),list=node.querySelector<HTMLElement>('.sidebar__scroll')!;
     // 手机上收起后，整列聊天不再参与计算；高度留着，再打开还在原来的位置。等滑完再换，滑的时候不停顿
-    const rest=(away:boolean)=>{
+    const rest=(away:boolean,now=false)=>{
       clearTimeout(resting);
       if(!away){list.style.contentVisibility=list.style.containIntrinsicHeight='';node.inert=false;return;}
       if(node.inert)return;
-      resting=window.setTimeout(()=>{list.style.containIntrinsicHeight=list.offsetHeight+'px';list.style.contentVisibility='hidden';node.inert=true;},380);
+      const settle=()=>{list.style.containIntrinsicHeight=list.offsetHeight+'px';list.style.contentVisibility='hidden';node.inert=true;};
+      if(now)settle();else resting=window.setTimeout(settle,380);
     };
     if(mobileOpen&&media.matches)navigationFocus.current=document.activeElement as HTMLElement;
-    const update=()=>{
+    // 刚进来、窗口变窄时没有滑出去这一段，马上让开
+    const update=(now=false)=>{
       if(!media.matches&&mobileOpen)onMobileClose();
       const focused=node.contains(document.activeElement);
-      const away=media.matches&&!mobileOpen;rest(away);
+      const away=media.matches&&!mobileOpen;rest(away,now);
       if(away&&focused){
         later=requestAnimationFrame(()=>{
           // 这一帧里别处已经拿到焦点就不抢
@@ -147,10 +149,11 @@ export function Sidebar({
         });
       }
     };
-    update();
+    update(!opened.current);opened.current=mobileOpen;
     if(mobileOpen&&media.matches)node.focus({preventScroll:true});
-    media.addEventListener('change',update);
-    return()=>{cancelAnimationFrame(later);clearTimeout(resting);media.removeEventListener('change',update);};
+    const turn=()=>update(true);
+    media.addEventListener('change',turn);
+    return()=>{cancelAnimationFrame(later);clearTimeout(resting);media.removeEventListener('change',turn);};
   },[mobileOpen,onMobileClose]);
   useSidebarRows(navigation,conversations,allProjects,dataState==='ready');
   // 撤销回来的那一行，出现的同一刻就从原位撑开

@@ -91,6 +91,9 @@ export default function WecomAskCard({ask,text,me,onLead,onAsk,onChange,onCancel
 const Top=({name,children}:{name?:string;children?:ReactNode})=><div className="hand-off__top"><PluginIcon name="企业微信" kind="link"/>{name&&<span>{name}</span>}{children??<i/>}</div>;
 const Wait=()=><p className="wecom-ask__wait" role="status"><i className="pane-spin" aria-hidden="true"/>正在查企业微信</p>;
 
+const PARTS:Record<string,[string,string]>={上午:['00:00','12:00'],下午:['12:00','18:00'],晚上:['18:00','24:00']};
+/** 全天的、跨到这一段里的都算 */
+const within=(item:Item,part:string)=>{const [from,to]=PARTS[part],begin=item.begin.slice(11,16);return item.all_day||begin<to&&(begin>=from||item.end.slice(0,10)>item.begin.slice(0,10)||item.end.slice(11,16)>from);};
 /** 看日程、找纪要：换一段时间就地重查。 */
 function Look({ask,owner,close,onLead}:{ask:WecomAsk;owner:string;close:ReactNode;onLead:(text:string)=>void}){
   const notes=ask.what==='notes',[[begin,end],setSpan]=useCardState<[string,string]>(ask,'span',()=>[ask.begin,ask.end]),[found,setFound]=useCardState<{of:string;items:Item[];partly:boolean}|null>(ask,'found',()=>null);
@@ -103,7 +106,8 @@ function Look({ask,owner,close,onLead}:{ask:WecomAsk;owner:string;close:ReactNod
       .then(rows=>keep.current({of,...rows}),reason=>{if(!stop.signal.aborted)setWrong(said(reason));});
     return()=>stop.abort();
   },[of,begin,end,ask,owner,ready,turn]);
-  const items=ready?found.items:[],when=word||(begin===end?nearText(begin):'这几天'),open=items.filter(item=>item.url).length;
+  const [whole,setWhole]=useCardState(ask,'whole',()=>false),part=!whole&&!notes&&ask.part&&begin===ask.begin&&end===ask.end?ask.part:'';
+  const all=ready?found.items:[],items=part?all.filter(item=>within(item,part)):all,when=(word||(begin===end?nearText(begin):'这几天'))+part,open=items.filter(item=>item.url).length;
   const lead=wrong?'这次没有查到':!ready?'':notes?open?`找到 ${open} 份纪要，点开看原文`:items.length?`${when}的会都没有能看的纪要`:`${when}没有${ask.title?`和「${ask.title}」有关的会`:'开过会'}`:items.length?`${when}有 ${items.length} 个会`:`${when}没有会`;
   useEffect(()=>{if(lead)tell.current(lead);},[lead]);
   const now=today(),monday=mondayOf(now),spans:[string,string,string][]=notes?[['本周',monday,addDays(monday,6)],['上周',addDays(monday,-7),addDays(monday,-1)],['最近一个月',addDays(now,-29),now]]
@@ -111,7 +115,7 @@ function Look({ask,owner,close,onLead}:{ask:WecomAsk;owner:string;close:ReactNod
   const shut=(element:Element)=>{const menu=element.closest('details');if(menu)menu.open=false;};
   return <><Top><div className="project-pill"><span>
       <WorkbenchOptionMenu label="看哪几天" className={`project-pill__menu ${more?'wm-dates quick-day':''}`} value={of} options={spans.map(([label,from,to])=>({value:`${from}/${to}`,label}))} onSelect={value=>setSpan(value.split('/') as [string,string])} onOpen={()=>setMore(false)} keepOpenOnContentChange
-        display={<><span>{[word,spanText(begin,end)].filter(Boolean).join('，')}</span><ChevronDown size={14}/></>} footer={more?undefined:<button type="button" data-option="more" onClick={()=>setMore(true)}>选别的日期</button>}>
+        display={<><span>{[word,spanText(begin,end)].filter(Boolean).join('，')+part}</span><ChevronDown size={14}/></>} footer={more?undefined:<button type="button" data-option="more" onClick={()=>setMore(true)}>选别的日期</button>}>
         {more?<div className="wm-cal" onClick={event=>{if((event.target as Element).closest('[data-day]'))shut(event.currentTarget);}}><Calendar start={begin} end={end} focus={begin} onPick={day=>setSpan([day,day])}/></div>:undefined}
       </WorkbenchOptionMenu></span></div>{close}</Top>
     {wrong?<p role="alert">{wrong} <button type="button" className="source-link" onClick={()=>setTurn(count=>count+1)}>重试</button></p>:!ready?<Wait/>
@@ -120,6 +124,7 @@ function Look({ask,owner,close,onLead}:{ask:WecomAsk;owner:string;close:ReactNod
           <span><b>{item.title}</b><small>{notes?[`${dayLabel(day)}，${item.begin.slice(11,16)}`,item.why].filter(Boolean).join('，'):[begin===end?'':dayLabel(day),item.place||'没写地点'].filter(Boolean).join('，')}</small></span>{item.url&&<ChevronRight size={16} aria-hidden="true"/>}</>;
         return <li key={index}>{item.url?<a href={item.url} target="_blank" rel="noreferrer">{body}</a>:<div data-off={notes||undefined}>{body}</div>}</li>;})}</ul>
       :<p className="wecom-ask__wait">{notes?'换一段时间再找。':'换一天看看。'}</p>}
+    {all.length>items.length&&<p><button type="button" className="source-link" onClick={()=>setWhole(true)}>看全天，还有 {all.length-items.length} 个</button></p>}
     {ready&&found.partly&&<p>有一部分没有读到，可能不全。</p>}
   </>;
 }

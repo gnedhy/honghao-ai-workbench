@@ -2362,7 +2362,7 @@ if sys.argv[4]=="plan":
                             _require(isinstance(item, dict), 'model_request')
                             if item.get('type') in ('function_call','function_call_output'):
                                 # 历史里可能留有启用 Code Mode 之前直接调用命令工具的记录，续聊时照常带上
-                                _require((bridge or _mode_tools(config)) and (item['type']=='function_call_output' or item.get('name') in (native_collaboration.NAMES if bridge else _mode_tools(config)+(FILE_TOOLS if config.get('code_mode') else ()))),'tool_unavailable')
+                                _require((bridge or _mode_tools(config)) and (item['type']=='function_call_output' or item.get('name') in (native_collaboration.NAMES if bridge else _mode_tools(config)+(NO_TOOL,)+(FILE_TOOLS if config.get('code_mode') else ()))),'tool_unavailable')
                                 messages.append(item);continue
                             if item.get('type') in ('custom_tool_call','custom_tool_call_output'):
                                 custom=() if bridge else CUSTOM_TOOLS if config.get('code_mode') else tuple(name for name in CUSTOM_TOOLS if name in _mode_tools(config))
@@ -2553,6 +2553,7 @@ if sys.argv[4]=="plan":
                         headers_sent = True
                     stream_started = False
                     web_calls = {}
+                    aside = {'other': False, 'dropped': set(), 'renamed': set()}
                     extracting_facts = False
                     while True:
                         line = response.readline(1048577)
@@ -2631,9 +2632,19 @@ if sys.argv[4]=="plan":
                                 line = b'data: ' + json.dumps(event, ensure_ascii=False).encode() + b'\n'
                             tool_calls=bool(collab_names if bridge else _mode_tools(config)) and not memory_request and not finish_repeated_query and not (root_response and (native_search or run.get('search_continuation')))
                             custom=tuple(name for name in CUSTOM_TOOLS if name in _mode_tools(config)) if tool_calls and not bridge else ()
+                            if tool_calls and not bridge and not memory_request and event.get('type')!='response.failed':
+                                before=(len(aside['dropped']),len(aside['renamed']))
+                                forward=_set_aside(event,_mode_tools(config),aside)
+                                if before!=(len(aside['dropped']),len(aside['renamed'])):
+                                    logging.getLogger(__name__).warning('Model asked for a tool that is not open: run=%s', run['id'])
+                                if not forward:
+                                    continue
+                                if aside['dropped'] or aside['renamed']:
+                                    line = b'data: ' + json.dumps(event, ensure_ascii=False).encode() + b'\n'
+                                items = ([event['item']] if event.get('item') else []) + event.get('response', {}).get('output', [])
                             patching=bool(custom)
                             allowed=('message','reasoning','compaction')+(('function_call',) if memory_request or tool_calls else ())+(('custom_tool_call',) if patching else ())
-                            names=(collab_names if bridge else _mode_tools(config)) if tool_calls else ('exec_command','write_stdin')
+                            names=(collab_names if bridge else _mode_tools(config)+(NO_TOOL,)) if tool_calls else ('exec_command','write_stdin')
                             _require(all(isinstance(item,dict) and item.get('type') in allowed and (item.get('type')!='function_call' or item.get('name') in names)
                                          and (item.get('type')!='custom_tool_call' or item.get('name') in custom) for item in items),'tool_unavailable')
                             _require(memory_request or tool_calls or 'function_call' not in event.get('type',''),'tool_unavailable')
@@ -2726,6 +2737,37 @@ if sys.argv[4]=="plan":
         server.body_started=threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         return server
+
+
+NO_TOOL = 'not_available'
+
+
+def _set_aside(event, names, seen):
+    """模型有时多调用一个没开放的工具。话已经说了、或还有别的调用时，丢掉那一次；只有它时换成不存在的名字，让模型知道用不了。
+
+    返回 False 表示这条上游事件不转给 Harness。没开放的名字不会原样传过去。
+    """
+    def keep(item):
+        if not isinstance(item, dict) or item.get('type') not in ('message', 'function_call', 'custom_tool_call'):
+            return True
+        key = item.get('id')
+        if item['type'] != 'function_call' or item.get('name') in names:
+            seen['other'] = True
+            return True
+        if not isinstance(key, str) or not isinstance(item.get('name'), str):
+            return True  # 认不出来的照旧由后面的检查拦下
+        if key not in seen['renamed'] and (seen['other'] or key in seen['dropped']):
+            seen['dropped'].add(key)
+            return False
+        seen['renamed'].add(key)
+        item['name'] = NO_TOOL
+        return True
+    if event.get('item_id') in seen['dropped'] or event.get('item') is not None and not keep(event['item']):
+        return False
+    response = event.get('response')
+    if isinstance(response, dict) and isinstance(response.get('output'), list):
+        response['output'] = [item for item in response['output'] if keep(item)]
+    return True
 
 
 def _mode_tools(config):

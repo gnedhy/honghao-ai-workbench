@@ -27,11 +27,12 @@ PROMPT = '''- kind 还可以填 "wecom"：看用户自己某天或某段时间�
 kind 是 "wecom" 时填 wecom，否则里面都留空：
 - what："agenda" 看会和日程；"notes" 找纪要；"meet" 约会议。
 - begin、end：从哪天到哪天，写成 YYYY-MM-DD，只说一天就填同一天；没说就都留空。今天是 {today}，{weekday}，一周从星期一开始。
+- part：看会和日程时说了上午、下午或晚上才填，没说就留空。
 - title：约会议时是会议的名字，12 字以内，不带人名和时间；找纪要时是说到的那场会的关键词，没说就留空。
 - people：约会议要请的人，照原话写称呼，不含用户自己。
 - time：说了几点开始才填，24 小时制 HH:MM；minutes：说了开多久才填分钟数，没说填 0；place：说了地点才填。
 '''
-SCHEMA = {'what': {'type': 'string', 'enum': ['', 'agenda', 'notes', 'meet']}, 'begin': TEXT, 'end': TEXT, 'title': TEXT,
+SCHEMA = {'what': {'type': 'string', 'enum': ['', 'agenda', 'notes', 'meet']}, 'begin': TEXT, 'end': TEXT, 'part': {'type': 'string', 'enum': ['', '上午', '下午', '晚上']}, 'title': TEXT,
           'people': {'type': 'array', 'items': TEXT}, 'time': TEXT, 'minutes': {'type': 'integer'}, 'place': TEXT}
 
 
@@ -58,6 +59,7 @@ def tidy(found):
     people = [value.strip()[:40] for value in found.get('people') or [] if isinstance(value, str) and value.strip()] if isinstance(found.get('people'), list) else []
     minutes = found.get('minutes')
     return {'what': found['what'], 'begin': begin.isoformat() if begin else '', 'end': end.isoformat() if end else '', 'title': text['title'][:80],
+            'part': found['part'] if found['what'] == 'agenda' and found.get('part') in ('上午', '下午', '晚上') else '',
             'people': list(dict.fromkeys(people))[:20], 'time': text['time'] if re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', text['time']) else '',
             'minutes': minutes if isinstance(minutes, int) and 10 <= minutes <= 480 else 60, 'place': text['place'][:40]}
 

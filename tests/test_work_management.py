@@ -949,6 +949,9 @@ def test_ai_reads_only_the_tasks_this_person_can_see(company):
     # 看不到的人，点名查也查不出来
     assert "没有符合的" in team_progress.execute(config.database_url, user_id(people["worker"]), {"person": "peer"})[1]
     assert "共 1 件" in team_progress.execute(config.database_url, user_id(people["leader"]), {"person": "我"})[1]
+    # 按状态查时也给出总数，免得把没查的说成 0；过了截止日的天数直接给出来
+    done = team_progress.execute(config.database_url, user_id(people["leader"]), {"stage": "没做完"})[1]
+    assert "做完 0" in done and "比计划慢" in done
     with transaction(config.database_url) as db:
         assert team_progress.available(config, db, user_id(people["worker"])) and not team_progress.available(config, db, "nobody")
     assert team_progress.execute(config.database_url, "nobody", {})[0] is False

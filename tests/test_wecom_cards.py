@@ -63,6 +63,12 @@ def desk(controlled):  # noqa: F811
     return settings, client, runtime, me, calls
 
 
+def test_asked_half_of_the_day_is_kept():
+    assert wecom_cards.tidy({'what': 'agenda', 'begin': '2027-01-04', 'part': '下午'})['part'] == '下午'
+    assert wecom_cards.tidy({'what': 'agenda', 'begin': '2027-01-04', 'part': '半夜'})['part'] == ''
+    assert wecom_cards.tidy({'what': 'notes', 'begin': '2027-01-04', 'part': '下午'})['part'] == ''
+
+
 def test_agenda_and_notes(desk):
     _, client, runtime, me, _ = desk
     found = client.post('/api/wecom/look', json={'what': 'agenda', 'begin': '2027-01-04', 'end': '2027-01-04'}).json()
