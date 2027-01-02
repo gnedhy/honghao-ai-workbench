@@ -668,6 +668,12 @@ def lines(db) -> dict[str, int]:
     return found[0] if found else {}
 
 
+def rewards(db) -> dict[str, dict[str, int]] | None:
+    """每一档一项的奖金和 PBC 加分；没设是 None。"""
+    found = db.execute("SELECT rewards FROM airesults_review_rules WHERE rewards IS NOT NULL ORDER BY _order DESC LIMIT 1").fetchone()
+    return found[0] if found else None
+
+
 def place(row: dict[str, Any], final: dict[str, Any], rows: list[dict[str, Any]], marks: dict[str, int]) -> str:
     """别的成果都不动时，这一项按这份评审稿该得什么结果：看分数、证据、本人有没有别的获奖，再看名额。没有分数线时留空，由人来定。"""
     if not marks:

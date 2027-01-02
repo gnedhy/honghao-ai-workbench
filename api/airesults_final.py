@@ -40,13 +40,12 @@ class FinalDesk:
     def _page(self, db, user: dict[str, Any], period_id: str) -> dict[str, Any]:
         period, rows, mine = self._open(db, user, period_id)
         rule, sent_at, sent_by = db.execute("SELECT p.final_rule,p.final_sent_at,u.display_name FROM airesults_periods p LEFT JOIN identity_users u ON u.id=p.locked_by WHERE p.id=%s", (period_id,)).fetchone()
-        rewards = db.execute("SELECT rewards FROM airesults_review_rules WHERE rewards IS NOT NULL ORDER BY _order DESC LIMIT 1").fetchone()
         reviews = airesults_review._reviews(db, "s.period_id=%s AND s.status='submitted'", (period_id,))
         listed = {row["id"]: row for row in self.store._submissions(db, "s.period_id=%s AND s.status='submitted'", (period_id,))}
         done = self._done(rule, rows, mine)
         return {"month": period["label"].removesuffix("期"), "total": len(reviews), "sent_by": sent_by or "", "sent_at": sent_at, "published": period["stage"] == "published",
                 "items": [_item(listed[review["submission_id"]], review) for review in reviews if review["outcome"] in airesults_review.AWARDS],
-                "rewards": rewards[0] if rewards else None, "draft": {"overall": mine["overall"], "comments": mine["comments"]},
+                "rewards": airesults_review.rewards(db), "draft": {"overall": mine["overall"], "comments": mine["comments"]},
                 "waiting": [row["name"] for row in rows if not row["confirmed_at"]] if period["final_waiting"] else [],
                 "done": {"name": done["name"], "at": done["confirmed_at"], "mine": done is mine, "overall": done["overall"], "comments": done["comments"]} if done else None}
 

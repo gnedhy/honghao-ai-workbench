@@ -757,10 +757,12 @@ class AiResultsStore:
         from openpyxl.styles import Alignment, Font
 
         listing = self.period_submissions(user, period_id)
+        awards = self._awards(user, period_id, listing)
+        extra = (["获奖结果", "总分"] + (["每项奖金（元）"] if self.level(user) >= 4 else [])) if awards else []
         book = Workbook()
         sheet = book.active
         sheet.title = "提报"
-        headers = ("提报编号", "状态", "提报人", "所属部门", "部门全称", "成果名称", "AI成果类型", "成果解决了什么工作问题", "成果如何使用",
+        headers = ("提报编号", "状态", "提报人", "所属部门", "部门全称", "成果名称", "AI成果类型", *extra, "成果解决了什么工作问题", "成果如何使用",
                    "成果取得了哪些效果", "复用范围", "谁在用", "成果文件", "佐证材料", "提交时间", "最后修改")
         sheet.append(headers)
         for cell in sheet[1]:
@@ -768,11 +770,11 @@ class AiResultsStore:
         for item in listing["items"]:
             names = {role: "\n".join(a["filename"] for a in item["attachments"] if a["role"] == role) for role in ("file", "proof")}
             sheet.append([item["code"] or "", "已提交" if item["status"] == "submitted" else "草稿", item["owner_name"], item["owner_department"],
-                          item["owner_department_path"], item["name"], "、".join(KINDS[kind] for kind in item["kinds"]), item["problem"], item["usage"],
+                          item["owner_department_path"], item["name"], "、".join(KINDS[kind] for kind in item["kinds"]), *awards.get(item["id"], ("", "", ""))[:len(extra)], item["problem"], item["usage"],
                           item["effect"], REUSE_SCOPES.get(item["reuse_scope"], ""), item["scope_note"], names["file"], names["proof"],
                           _local(item["submitted_at"]), _local(item["updated_at"])])
-        for column, width in zip("ABCDEFGHIJKLMNOP", (14, 8, 14, 14, 28, 28, 20, 48, 48, 20, 20, 28, 28, 28, 18, 18)):
-            sheet.column_dimensions[column].width = width
+        for column, width in enumerate((14, 8, 14, 14, 28, 28, 20, *(14,) * len(extra), 48, 48, 20, 20, 28, 28, 28, 18, 18), 1):
+            sheet.column_dimensions[sheet.cell(1, column).column_letter].width = width
         for row in sheet.iter_rows(min_row=2):
             for cell in row:
                 cell.alignment = Alignment(vertical="top", wrap_text=True)
@@ -780,6 +782,25 @@ class AiResultsStore:
         output = io.BytesIO()
         book.save(output)
         return output.getvalue()
+
+    def _awards(self, user: dict[str, Any], period_id: str, listing: dict[str, Any]) -> dict[str, tuple[Any, ...]]:
+        """每一项的结果、总分和奖金；名单锁定或公布以后才有，没定之前不写。一项只有一份奖金，几个人一起做的平分。"""
+        period, found = listing["period"], {}
+        if period["stage"] == "published":
+            for item in listing["items"]:
+                if result := item["result"]:
+                    found[item["id"]] = (result["tier"], TIERS.get(result["tier"]) or result["standing"] or "未入选", result["score"])
+        elif period["locked_at"]:
+            with transaction(self.url) as db:
+                for row in airesults_review._reviews(db, "s.period_id=%s AND s.status='submitted'", (period_id,)):
+                    final, outcome = airesults_review.draft_of(row), row["outcome"]
+                    found[row["submission_id"]] = (int(outcome) if outcome in airesults_review.AWARDS else None,
+                                                   airesults_review.OUTCOMES.get(outcome, ""), final["total"] if final else None)
+        if not found:
+            return {}
+        with transaction(self.url) as db:
+            rewards = (airesults_review.rewards(db) if self.level(user) >= 4 else None) or {}
+        return {key: (name, score, rewards.get(str(tier), {}).get("money")) for key, (tier, name, score) in found.items()}
 
     def export_archive(self, user: dict[str, Any], period_id: str) -> Path:
         """本期已提交提报的全部附件，按「编号 成果名／类别」分目录打包。调用方负责删掉返回的临时文件。"""

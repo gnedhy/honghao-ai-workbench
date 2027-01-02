@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from openpyxl import load_workbook
 from PIL import Image
 
 from api import airesults_review as review
@@ -158,11 +159,27 @@ def test_review_from_first_pass_to_publish(settings, clock, model):
         # 疑点只作提醒，不挡锁定。
         assert locked["items"][0]["review"]["ai"]["risk"] and locked["period"]["locked_at"] and locked["locked_by"] and all(check["ok"] for check in locked["checks"])
 
+        # 导出：锁定以后带结果和总分，管理员另外带奖金；解锁以后没有这几列。
+        with postgres.transaction(settings.database_url, write=True) as db:
+            db.execute("UPDATE airesults_review_rules SET rewards=%s", (json.dumps({key: {"money": 7, "pbc": 9} for key in "123"}),))
+
+        def exported(client):
+            sheet = load_workbook(io.BytesIO(client.get(f"{BASE}/periods/2026-12/export.xlsx").content)).active
+            heads, *body = [[cell.value for cell in row] for row in sheet.iter_rows()]
+            return [dict(zip(heads, values)) for values in body]
+        sheet = {row["成果名称"]: row for row in exported(admin)}
+        listed = {row["name"]: row["review"] for row in locked["items"]}
+        for name, review in listed.items():
+            assert sheet[name]["总分"] == review["final"]["total"] and sheet[name]["每项奖金（元）"] == (7 if review["outcome"] in ("1", "2", "3") else None)
+        assert {row["获奖结果"] for row in sheet.values()} >= {"二档", "证据不足"}
+        assert "获奖结果" in exported(reviewer)[0] and "每项奖金（元）" not in exported(reviewer)[0]
+
         # 锁定后都不能改，解锁后又能改。
         assert reviewer.patch(f"{item}/{first}", json={"scores": {"result": 6}}).status_code == 409
         assert admin.put(f"{item}/{first}/outcome", json={"outcome": "no"}).status_code == 409
         assert admin.put(f"{item}/{first}/story", json={"after_text": "x"}).status_code == 409
         assert admin.put(lock, json={"locked": False}).json()["period"]["locked_at"] is None
+        assert "获奖结果" not in exported(admin)[0]
         assert reviewer.patch(f"{item}/{first}", json={"scores": {"result": 6}}).status_code == 200
         assert admin.put(lock, json={"locked": True}).status_code == 200
 
@@ -177,6 +194,9 @@ def test_review_from_first_pass_to_publish(settings, clock, model):
         assert "score" not in case and "review_comment" not in case
         graded = reviewer.get(f"{BASE}/cases/{first}").json()
         assert (graded["score"], graded["rank"], graded["rubric"]) == (13, 1, ["成效 8/10", "推广 5/10"])
+
+        sheet = {row["提报编号"]: row for row in exported(admin)}
+        assert (sheet["2026-12-001"]["获奖结果"], sheet["2026-12-001"]["总分"], sheet["2026-12-001"]["每项奖金（元）"]) == ("二档", 13, 7)
 
         # 发布以后改介绍：评审人能改，同事马上看到；分数和名次不动，谁改的只给评审人看。
         book = {**case["playbook"], "watch": "先对口径，再试一周"}

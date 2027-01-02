@@ -43,8 +43,12 @@ export function useWorkspaceFiles(binding:string,owner:string,projectId:string|n
   },[allowed,owner,onAccessLost]);
   const pending=entries.filter(row=>row.local&&!row.version);
   const pendingBytes=pending.reduce((sum,row)=>sum+row.local!.size,0);
-  const select=(chosen:{file:File;path:string}[])=>{
-    if(!limits||!chosen.length)return;
+  const select=(picked:{file:File;path:string}[])=>{
+    if(!limits||!picked.length)return;
+    // 同一个文件（名字、大小、修改时间都一样）只挂一份；改过再选的照常加
+    const has=(file:File,path:string)=>entries.some(row=>row.path===path&&row.local?.size===file.size&&row.local.lastModified===file.lastModified),chosen=picked.filter(({file,path})=>!has(file,path));
+    if(chosen.length<picked.length)toast(picked.length-chosen.length===1?`「${fileName(picked.find(({file,path})=>has(file,path))!.path)}」已经加过了`:`${picked.length-chosen.length} 个文件已经加过了`,{tone:'info'});
+    if(!chosen.length)return;
     if(pending.length+chosen.length>limits.batch_files||pendingBytes+chosen.reduce((n,row)=>n+row.file.size,0)>limits.batch_bytes)throw Error('这次选得太多或太大，少选几个再传');
     const paths=new Set(pending.map(row=>row.path));
     for(const {file,path} of chosen){

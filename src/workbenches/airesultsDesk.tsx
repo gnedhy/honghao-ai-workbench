@@ -1,6 +1,7 @@
 // 成果评审：审核、定名单、送审三步走完，每一步只看当前要办的事。截止以后 AI 自动先看一遍，都审完自动排好名单。业务说明见 docs/business/AI成果共享.md。
 // 每个小项的名称和分值、各档的分数线由接口下发，不写在前端代码里。
 import {Fragment,useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
+import {useSheetMode} from '../components/sheet';
 import {WorkbenchLoading} from '../components/WorkbenchLayout';
 import {NotRead} from '../components/Blank';
 import {NewsBadge} from '../components/NewsBadge';
@@ -106,32 +107,33 @@ function Past({desk,menu,back,onOpen}:{desk:Desk;menu:ReactNode;back?:{label:str
 
 type Around={onOpenCase:(c:Case)=>void;onManage:()=>void;/** 公布以后去概览看揭晓 */onPublished:()=>void};
 export function ReviewPage(around:Around){
- const {periods,level}=useAir(),period=[...periods].filter(p=>p.stage==='closed'||p.stage==='reviewing').sort((a,b)=>a.id.localeCompare(b.id))[0];
+ const {periods,level}=useAir(),queue=periods.filter(p=>p.stage==='closed'||p.stage==='reviewing').sort((a,b)=>a.id.localeCompare(b.id)),period=queue[0],later=queue.slice(1);
  const [past,setPast]=useState<string[]|null>(null),[pick,setPick]=useState(''),asked=useAsked(),[heard,setHeard]=useState(asked);
  // 在看往期时点了侧栏的角标：回到当期
  if(asked!==heard){setHeard(asked);setPick('');}
  const published=periods.filter(p=>p.stage==='published').map(p=>p.id).join();
  useEffect(()=>{setPast(null);void airGet<string[]>('/reviews').then(setPast,()=>setPast([]));},[published]);
  const collecting=periods.find(p=>p.stage==='collecting'),old=(past??[]).filter(id=>id!==period?.id),ids=[...(period?[period.id]:[]),...old],now=ids.includes(pick)?pick:period?.id??(collecting?'':old[0]);
- if(now)return <PeriodDesk key={now} periodId={now} level={level} periods={ids.map(id=>({value:id,label:periods.find(p=>p.id===id)?.label??id}))} current={period?.id} onPeriod={setPick} {...around}/>;
+ if(now)return <PeriodDesk key={now} periodId={now} level={level} periods={[...later.map(p=>({value:p.id,label:`${p.label}，${period.label}公布后再审`,disabled:true})),...ids.map(id=>({value:id,label:periods.find(p=>p.id===id)?.label??id}))]} current={period?.id} later={later.map(p=>p.label).join('、')} onPeriod={setPick} {...around}/>;
  if(!past)return <WorkbenchLoading title="正在加载成果评审"/>;
  return <div className="aw rv"><Top menu={old.length>0?<PickMenu className="aw-qi" label="哪一期" value="" text={collecting?.label??'哪一期'} options={old.map(id=>({value:id,label:periods.find(p=>p.id===id)?.label??id}))} onSelect={setPick}/>:<b>{collecting?.label}</b>} text={collecting?`${cnDay(collecting.closes_at)}截止`:''}/>
   <Hero art="agent"><h2>{collecting?`${cnDay(collecting.closes_at)}截止后开始评审`:'现在没有要评审的'}</h2><p className="is-why">{collecting?'AI 自动先看一遍，看完一项，评审人就能审一项。谁来评审，在「提报管理」里先选好。':'期次截止后到这里评审'}</p><button type="button" className="aw-b" onClick={around.onManage}>看提报情况</button></Hero></div>;
 }
 
-function PeriodDesk({periodId,level,periods,current,onPeriod,onOpenCase,onManage,onPublished}:Around&{periodId:string;level:number;periods:{value:string;label:string}[];current?:string;onPeriod:(id:string)=>void}){
+function PeriodDesk({periodId,level,periods,current,later,onPeriod,onOpenCase,onManage,onPublished}:Around&{periodId:string;level:number;periods:{value:string;label:string;disabled?:boolean}[];current?:string;/** 已经截止、排在后面的期次 */later:string;onPeriod:(id:string)=>void}){
  const {desk,error,load,send,accept}=useDesk(periodId),air=useAir(),[picked,setPicked]=useState<number|null>(null),[open,setOpen]=useState<string|null>(null),[intro,setIntro]=useState<string|null>(null),[people,setPeople]=useState(false),[begin,setBegin]=useState(false),[filter,setFilter]=useState<Filter|null>(null),[sure,ask]=useSure(),{busy,act}=useAct();
- const first=useRef<number|null>(null),asked=useAsked(),[heard,setHeard]=useState(asked),news=useNews(),mineNews=news?.period===periodId?news:null,reading=mineNews?.replies.find(reply=>reply.id===open)?.at;
+ const phone=useSheetMode(),first=useRef<number|null>(null),asked=useAsked(),[heard,setHeard]=useState(asked),news=useNews(),mineNews=news?.period===periodId?news:null,reading=mineNews?.replies.find(reply=>reply.id===open)?.at;
  // 打开一项就算看过它的回复；停在那一项时又有人回，也算看过
  useEffect(()=>{if(open&&reading)void markSeen('reply',{[open]:reading});},[open,reading]);
  useShown('finals',Boolean(desk&&mineNews?.finals.length&&!open));
  if(!desk)return error?<div className="aw"><div className="aw-box aw-none"><NotRead onRetry={()=>void load()}/></div></div>:<WorkbenchLoading title="正在加载成果评审"/>;
  const menu=<PickMenu className="aw-qi" label="哪一期" value={periodId} text={desk.period.label} options={periods} onSelect={onPeriod}/>,ready=desk.items.filter(isReady),total=desk.items.length,mine=desk.reviewers.some(p=>p.id===desk.me),locked=!!desk.period.locked_at,admin=level>=4,over=desk.period.stage==='published';
- const row=ready.find(x=>x.id===open),writing=ready.find(x=>x.id===intro),mineDone=ready.filter(x=>mine?x.review.reviewed_at:allDone(x)).length,shown=filter??(mine&&mineDone<total?'todo':'all');
+ // 一期一期来：排在后面的已经截止了，说一声什么时候能审；手机上只写在期次菜单里
+ const next=!phone&&later?`，公布后才能审 ${later}`:'',row=ready.find(x=>x.id===open),writing=ready.find(x=>x.id===intro),mineDone=ready.filter(x=>mine?x.review.reviewed_at:allDone(x)).length,shown=filter??(mine&&mineDone<total?'todo':'all');
  const kind=(x:Ready)=>viewOf(x,desk.lines).kind,pane=row&&<OnePane row={row} rows={ready.filter(x=>!mine||shown!=='todo'||!x.review.reviewed_at||x.id===open).sort((a,b)=>kind(a)-kind(b)||byMine(a,b))} desk={desk} mine={mine} shut={locked||over} send={send} onDesk={accept} onOpen={setOpen} onIntro={()=>setIntro(row.id)}/>;
  const introPane=writing&&<AwardIntro key={writing.id} row={writing} winners={ready.filter(x=>isWin(x.review.outcome)).sort(byAward)} locked={locked} send={send} onClose={()=>setIntro(null)} onNext={()=>nextIntro(writing.id)} onScore={()=>{setIntro(null);setOpen(writing.id);}}/>;
  if(over)return <><Past desk={desk} menu={menu} back={current?{label:`回到 ${periods.find(p=>p.value===current)?.label}`,run:()=>onPeriod(current)}:undefined} onOpen={x=>{const found=air.cases.find(c=>c.id===x.id);if(found)onOpenCase(found);else setOpen(x.id);}}/>{pane}{introPane}</>;
- if(!desk.items.some(x=>x.review))return <><div className="aw rv"><Top menu={menu} text="截止了"/><Hero art="agent"><small>{total?`${total} 项提报`:'这一期'}</small><h2>{total?desk.reviewers.length?'还没有开始评审':'还没选谁来评审':'没有人提报'}</h2><p className="is-why">{total?'选好以后，AI 先看一遍，看完一项就能审一项':'没有要评审的内容'}</p>{total>0&&admin?<button type="button" className="aw-b is-main" aria-haspopup="dialog" onClick={()=>setBegin(true)}>选评审人，开始评审</button>:<button type="button" className="aw-b" onClick={onManage}>看提报情况</button>}</Hero></div>{begin&&<BeginPanel period={desk.period} onClose={()=>setBegin(false)} onDone={()=>{setBegin(false);void load();void loadAir();}}/>}</>;
+ if(!desk.items.some(x=>x.review))return <><div className="aw rv"><Top menu={menu} text={'截止了'+next}/><Hero art="agent"><small>{total?`${total} 项提报`:'这一期'}</small><h2>{total?desk.reviewers.length?'还没有开始评审':'还没选谁来评审':'没有人提报'}</h2><p className="is-why">{total?'选好以后，AI 先看一遍，看完一项就能审一项':'没有要评审的内容'}</p>{total>0&&admin?<button type="button" className="aw-b is-main" aria-haspopup="dialog" onClick={()=>setBegin(true)}>选评审人，开始评审</button>:<button type="button" className="aw-b" onClick={onManage}>看提报情况</button>}</Hero></div>{begin&&<BeginPanel period={desk.period} onClose={()=>setBegin(false)} onDone={()=>{setBegin(false);void load();void loadAir();}}/>}</>;
  const start=(id?:string)=>act('start','没有开始',()=>send('POST',`/periods/${periodId}/reviews`,{submission_id:id??null,reviewers:null}));
  const won=ready.filter(x=>isWin(x.review.outcome)).sort(byAward),sured=locked&&!desk.period.final_waiting,every=desk.reviewers.length>0&&desk.items.every(allDone);
  // 一步做完才进下一步；没轮到的点了说明还差什么
@@ -152,7 +154,7 @@ function PeriodDesk({periodId,level,periods,current,onPeriod,onOpenCase,onManage
  const body=at===0?<Manual desk={desk} ready={ready} mine={mine} admin={admin} busy={!!busy} fresh={new Map(mineNews?.replies.map(reply=>[reply.id,reply]))} filter={shown} onFilter={setFilter} onOpen={setOpen} onPeople={()=>setPeople(true)} onRetry={id=>void start(id)} onDesk={accept} onNext={()=>setPicked(1)}/>
   :at===1?<Award desk={desk} ready={ready} admin={admin} send={send} onDesk={accept} onLock={lock} onOpen={setOpen} onIntro={id=>id?setIntro(id):nextIntro()}/>
   :<Sent desk={desk} ready={ready} admin={admin} busy={!!busy} onDesk={accept} onUnlock={()=>lock(false)} onPublish={publish} onIntro={setIntro}/>;
- const text=!locked?'评审中':!desk.final_to.length?'名单锁定了':desk.period.final_waiting?'等终审确定':'可以公布了';
+ const text=(!locked?'评审中':!desk.final_to.length?'名单锁定了':desk.period.final_waiting?'等终审确定':'可以公布了')+next;
  return <><div className="aw rv"><Top menu={menu} text={text} steps={{at,count:`${mineDone} / ${total}`,done:[every,locked,sured],locks,badge:mineNews?.finals.length??0,onPick:setPicked}} right={<button type="button" className="aw-b" aria-haspopup="dialog" onClick={()=>setPeople(true)}>评审人{desk.reviewers.length>0&&` ${desk.reviewers.length}`}</button>}/>
    {at>0&&!admin&&<p className="rv-say">这一步由成果管理员来做，你可以看。</p>}
    {body}</div>

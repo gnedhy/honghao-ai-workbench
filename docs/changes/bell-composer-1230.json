@@ -578,6 +578,7 @@
       "tests/test_airesults_review.py::test_each_reviewer_keeps_a_record",
       "tests/test_airesults_review.py::test_list_is_arranged_by_itself_once_everyone_is_done",
       "tests/test_airesults_review.py::test_one_person_with_two_awards_cannot_be_locked",
+      "tests/test_airesults_review.py::test_review_from_first_pass_to_publish",
       "tests/test_airesults_review.py::test_review_starts_by_itself_when_reviewers_were_chosen",
       "tests/test_airesults_review.py::test_rules_are_not_in_the_repository",
       "tests/test_airesults_ui.py::test_browser_airesults_submission",
