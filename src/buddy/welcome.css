@@ -138,7 +138,7 @@
 
 @media (min-width: 768px) and (max-width: 1023px) { .welcome form[data-page] { gap: 36px; grid-template-columns: 260px minmax(0, 1fr); } .welcome__pair { width: 100%; max-width: 480px; } .welcome__pair button { width: auto; min-width: 0; flex: 1; gap: 8px; padding: 0 10px; } }
 @media (max-width: 767px) {
-  .welcome form[data-page] { display: flex; width: auto; height: 100%; min-height: 560px; flex-direction: column; gap: 0; padding: calc(16px + var(--safe-top, env(safe-area-inset-top))) 20px calc(20px + env(safe-area-inset-bottom)); }
+  .welcome form[data-page] { display: flex; width: auto; height: 100%; min-height: 500px; flex-direction: column; gap: 0; padding: calc(16px + var(--safe-top, env(safe-area-inset-top))) 20px calc(20px + env(safe-area-inset-bottom)); }
   .welcome__bricks { width: 60px; margin: 4px 0 8px -8px; flex: none; }
   .welcome__stage { height: auto; min-height: 0; flex: 1; order: 0; }
   .welcome__side { flex: none; padding-top: 24px; }
@@ -211,6 +211,11 @@
   .welcome__pair button { height: 100px; gap: 4px; }
   .welcome__go { margin-top: 14px; }
 }
+/* 折叠屏的外屏：又宽又矮。收起角上的积木，两张伙伴卡横着排 */
+@media (max-width: 767px) and (max-height: 599px) {
+  .welcome__bricks { display: none; }
+}
+@media (min-width: 420px) and (max-width: 767px) and (max-height: 599px) { .welcome__pair button { height: 64px; flex-direction: row; text-align: left; } } /* ds-allow: 只给又宽又矮的外屏 */
 @keyframes wl-grow { from { transform: scaleY(0); } }
 @keyframes wl-draw { from { stroke-dasharray: 0 100; } }
 @keyframes welcome-fade { from { opacity: 0; } }

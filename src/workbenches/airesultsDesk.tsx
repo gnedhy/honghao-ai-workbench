@@ -115,7 +115,7 @@ export function ReviewPage(around:Around){
  useEffect(()=>{setPast(null);void airGet<string[]>('/reviews').then(setPast,()=>setPast([]));},[published]);
  const collecting=periods.find(p=>p.stage==='collecting'),old=(past??[]).filter(id=>id!==period?.id),ids=[...(period?[period.id]:[]),...old],now=ids.includes(pick)?pick:period?.id??(collecting?'':old[0]);
  if(now)return <PeriodDesk key={now} periodId={now} level={level} periods={[...later.map(p=>({value:p.id,label:`${p.label}，${period.label}公布后再审`,disabled:true})),...ids.map(id=>({value:id,label:periods.find(p=>p.id===id)?.label??id}))]} current={period?.id} later={later.map(p=>p.label).join('、')} onPeriod={setPick} {...around}/>;
- if(!past)return <WorkbenchLoading title="正在加载成果评审"/>;
+ if(!past)return <div className="aw"><WorkbenchLoading title="正在加载成果评审"/></div>;
  return <div className="aw rv"><Top menu={old.length>0?<PickMenu className="aw-qi" label="哪一期" value="" text={collecting?.label??'哪一期'} options={old.map(id=>({value:id,label:periods.find(p=>p.id===id)?.label??id}))} onSelect={setPick}/>:<b>{collecting?.label}</b>} text={collecting?`${cnDay(collecting.closes_at)}截止`:''}/>
   <Hero art="agent"><h2>{collecting?`${cnDay(collecting.closes_at)}截止后开始评审`:'现在没有要评审的'}</h2><p className="is-why">{collecting?'AI 自动先看一遍，看完一项，评审人就能审一项。谁来评审，在「提报管理」里先选好。':'期次截止后到这里评审'}</p><button type="button" className="aw-b" onClick={around.onManage}>看提报情况</button></Hero></div>;
 }
@@ -126,7 +126,7 @@ function PeriodDesk({periodId,level,periods,current,later,onPeriod,onOpenCase,on
  // 打开一项就算看过它的回复；停在那一项时又有人回，也算看过
  useEffect(()=>{if(open&&reading)void markSeen('reply',{[open]:reading});},[open,reading]);
  useShown('finals',Boolean(desk&&mineNews?.finals.length&&!open));
- if(!desk)return error?<div className="aw"><div className="aw-box aw-none"><NotRead onRetry={()=>void load()}/></div></div>:<WorkbenchLoading title="正在加载成果评审"/>;
+ if(!desk)return error?<div className="aw"><div className="aw-box aw-none"><NotRead onRetry={()=>void load()}/></div></div>:<div className="aw"><WorkbenchLoading title="正在加载成果评审"/></div>;
  const menu=<PickMenu className="aw-qi" label="哪一期" value={periodId} text={desk.period.label} options={periods} onSelect={onPeriod}/>,ready=desk.items.filter(isReady),total=desk.items.length,mine=desk.reviewers.some(p=>p.id===desk.me),locked=!!desk.period.locked_at,admin=level>=4,over=desk.period.stage==='published';
  // 一期一期来：排在后面的已经截止了，说一声什么时候能审；手机上只写在期次菜单里
  const next=!phone&&later?`，公布后才能审 ${later}`:'',row=ready.find(x=>x.id===open),writing=ready.find(x=>x.id===intro),mineDone=ready.filter(x=>mine?x.review.reviewed_at:allDone(x)).length,shown=filter??(mine&&mineDone<total?'todo':'all');

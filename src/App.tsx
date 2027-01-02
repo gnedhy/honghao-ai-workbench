@@ -106,7 +106,7 @@ const TaskBoardMissing = missing("AI工作"), LibraryMissing = missing("资料�
 // 打开知识库才下载，给首屏让出体积
 const FileLibrary=onDemand(()=>retry(()=>import('./chat/FileLibrary')).then(module=>module.default,()=>LibraryMissing as unknown as typeof import('./chat/FileLibrary')['default']),<main className="app-main"/>);
 const Skills=onDemand(()=>retry(()=>import('./chat/Skills')).then(module=>module.default,()=>SkillsMissing as unknown as typeof import('./chat/Skills')['default']),<main className="app-main"/>);
-const KnowledgeScreen = onDemand(() => retry(() => import("./screens/KnowledgeScreen")).then(module => module.KnowledgeScreen, () => KnowledgeMissing as unknown as typeof import("./screens/KnowledgeScreen")["KnowledgeScreen"]), <main className="app-main"><WorkbenchLoading title="正在打开第二大脑" /></main>);
+const KnowledgeScreen = onDemand(() => retry(() => import("./screens/KnowledgeScreen")).then(module => module.KnowledgeScreen, () => KnowledgeMissing as unknown as typeof import("./screens/KnowledgeScreen")["KnowledgeScreen"]), <main className="app-main"/>);
 const ReplyEntry = onDemand(() => import("./workbenches/airesultsReply").then(module => module.default), <WorkbenchLoading title="正在打开" />);
 const FinalEntry = onDemand(() => import("./workbenches/airesultsFinal").then(module => module.default), <WorkbenchLoading title="正在打开终审结果" />);
 // 知道要去哪一页，就先下载那一页；工作台的在 WorkbenchModuleSlot 里先下载

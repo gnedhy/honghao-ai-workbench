@@ -63,7 +63,7 @@
 }
 @media(max-width:767px){
   .home-prompts__pick>small{display:none}
-  .new-conversation-empty__content{flex:0 1 calc(50dvh - 181px);align-items:flex-end}
+  .new-conversation-empty__content{flex:0 1 max(50dvh - 181px,140px);align-items:flex-end}
   .new-conversation-empty__input{display:flex;flex:1 0 auto;flex-direction:column-reverse;gap:12px}
   .new-conversation-empty{padding:0 16px 10px} /* ds-allow: 间距照定稿 */
   .new-conversation-empty:has(.composer[data-live]){padding-bottom:16px} /* ds-allow: 间距照定稿 */

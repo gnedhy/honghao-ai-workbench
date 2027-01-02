@@ -6,8 +6,8 @@ import { Blank } from "../components/Blank";
 import {Search} from "../icons";
 import type { CurrentUser, WorkbenchId, WorkbenchPageChange, WorkbenchPages } from "../types";
 
-const AiresultsWorkbench = onDemand(() => import("./AiresultsWorkbench").then(module => module.AiresultsWorkbench), <WorkbenchLoading title="正在加载AI成果共享" />);
-const WorkManagementWorkbench = onDemand(() => import("./WorkManagementWorkbench").then(module => module.WorkManagementWorkbench), <WorkbenchLoading title="正在加载团队工作" />);
+const AiresultsWorkbench = onDemand(() => import("./AiresultsWorkbench").then(module => module.AiresultsWorkbench), <div className="air-root"><div className="air-scroll"><div className="aw"><WorkbenchLoading title="正在加载AI成果共享" /></div></div></div>);
+const WorkManagementWorkbench = onDemand(() => import("./WorkManagementWorkbench").then(module => module.WorkManagementWorkbench), <div className="wm"><WorkbenchLoading title="正在加载团队工作" /></div>);
 // 从通知卡片或链接进来时，先把要去的工作台下载好
 if (entryWorkbench === "airesults") void AiresultsWorkbench.preload(); else if (entryWorkbench === "workmanagement") void WorkManagementWorkbench.preload();
 

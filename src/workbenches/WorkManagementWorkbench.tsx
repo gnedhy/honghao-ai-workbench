@@ -285,7 +285,7 @@ export function WorkManagementWorkbench({currentName='自己',currentUser,action
  {page==='weekly'&&<Weekly rows={rows} projects={projects} who={who} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} onRetry={reload} onOpenTask={open} onArrange={()=>onPageChange?.('arrange')}/>}
  {page==='arrange'&&<>
  {loaded&&remoteError&&<Stale onRetry={reload}/>}
- {!loaded?(remoteError?<NotRead onRetry={reload}/>:<WorkbenchLoading skeleton={view==='看板'?'board':'text'} title="正在读取团队工作"/>):
+ {!loaded?(remoteError?<NotRead onRetry={reload}/>:view==='看板'?<WorkbenchLoading skeleton="board" title="正在读取团队工作"/>:<div className="wm"><WorkbenchLoading skeleton="text" title="正在读取团队工作"/></div>):
   none&&view!=='看板'?none:
   view==='看板'?<WorkManagementBoard scene={seenAs} none={none} {...{rows:filtered,projectName,today,notes,movable,notices,currentName,currentUser}} narrowed={narrowing} onOpen={open} onStage={askToStage} onOrder={(id,target)=>void move(id,target)}/>
   :<WorkManagementCalendar {...{rows:filtered,projectName,today,notes,movable,currentName,currentUser,month}} project={projects.find(item=>item.name===find.project)} onMonth={setMonth} focus={calendarFocus} onFocused={focused} undatedOpen={unscheduledOpen} onUndatedClose={()=>setUnscheduledOpen(false)}

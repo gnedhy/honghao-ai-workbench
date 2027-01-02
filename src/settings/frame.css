@@ -149,7 +149,7 @@
 :root .sx-note :is(p, ul):not(#_) { margin-top: 10px; color: var(--ds-ink-2); font: var(--ds-text-14); line-height: var(--ds-read-14); }
 :root .sx-note > p:not(#_) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
 :root .sx-note li:not(#_) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sx-note li + li { margin-top: 6px !important; }
+.sx-note ul { display: grid; width: 100%; gap: 6px; }
 /* 个人记忆 */
 .sx-three { display: grid; flex: none; padding: 16px 0 14px; grid-template-columns: repeat(3, 1fr); }
 .sx-three > div { padding: 0 20px; }

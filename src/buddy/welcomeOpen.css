@@ -53,7 +53,7 @@
 @media (hover: hover) { .wopen .wopen__again:hover { background: var(--ds-hover); color: var(--ds-ink); } .wopen__say [type=submit]:hover { opacity: .86; } }
 /* 手机：上面大字，中间积木，按钮在最下面 */
 @media (max-width: 767px) {
-  .wopen { --type: min(54px, 13.8vw); --logo: 48px; --gap: 4px; --left: 28px; --top: calc(20px + env(safe-area-inset-top)); --brick: min(60vw, 31vh); --from: 1.55; }
+  .wopen { --type: min(54px, 13.8vw, 8.4vh); --logo: 48px; --gap: 4px; --left: 28px; --top: calc(20px + env(safe-area-inset-top)); --brick: min(60vw, 31vh, 66vh - 215px); --from: 1.55; }
   .wopen__say { top: calc(var(--top) + 15vh); right: var(--left); bottom: calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: space-between; translate: none; }
   .wopen .wopen__say [type=submit] { margin: 0; }
   .wopen { --x: 52vw; --y: calc(100% - 128px - env(safe-area-inset-bottom) - var(--brick) * .29); }
