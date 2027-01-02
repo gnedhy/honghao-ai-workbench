@@ -72,6 +72,10 @@
 
 | 版本 | 上线日期 | 主要内容 |
 | --- | --- | --- |
+| [1.2.0](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.2.0) | 2027‑01‑02 | 平台改名「搭子」，页面全部换新，说一句话直接出卡片 |
+| [1.1.2](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.1.2) | 2026‑12‑28 | 手机左滑一级一级返回，选中文字就能追问，打开更快 |
+| [1.1.1](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.1.1) | 2026‑12‑27 | 账号登录更安全，AI 账号有标签，问数更懂产品和口径 |
+| [1.1.0](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.1.0) | 2026‑12‑26 | 深色界面，团队工作上线，AI 能翻看以前的对话 |
 | [1.0.9](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.9) | 2026‑12‑25 | 系统设置换新版面，授权前先确认，有新回复会提醒 |
 | [1.0.8](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.8) | 2026‑12‑24 | AI成果共享可以在系统里评审，图表回复可以转成图片发出去 |
 | [1.0.7](https://github.com/gnedhy/honghao-ai-workbench/releases/tag/v1.0.7) | 2026‑12‑23 | 查指定时间段、部门的销售业绩，文字回答也能接着问 |

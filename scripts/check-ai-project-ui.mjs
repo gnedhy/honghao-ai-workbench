@@ -245,7 +245,8 @@ try{
     await page.reload();await open(page,'H05 first work');
     const asks=(await get(`api/conversations/${firstWork.conversation.id}/messages`)).filter(row=>row.role==='user').length;
     await page.waitForFunction(count=>document.querySelectorAll('.conversation-map__list button').length===count,asks);
-    assert.equal(await page.locator('.chat-turn--user').count(),asks);
+    // 先画最后几条，前面的随后补齐
+    await page.waitForFunction(count=>document.querySelectorAll('.chat-turn--user').length===count,asks);
     const jump=async text=>{await rail.hover();await rail.getByRole('button',{name:text,exact:true}).click();await page.mouse.move(700,450);
       await page.waitForFunction(want=>{const row=[...document.querySelectorAll('.chat-turn--user')].find(node=>node.textContent.includes(want)),box=row?.getBoundingClientRect();return Boolean(box)&&box.bottom>0&&box.top<innerHeight;},text);};
     // 目录也要能只用键盘打开：记下结果，放到最后一起断言，不挡住后面的段

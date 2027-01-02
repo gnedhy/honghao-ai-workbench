@@ -1,3 +1,4 @@
+import {flushSync} from 'react-dom';
 import {Blank} from '../components/Blank';
 import type {ProjectPageProps} from '../chat/ProjectPage';
 import type {ProjectAsk} from '../workbenches/projectAsk';
@@ -450,7 +451,7 @@ export function ConversationScreen({projectPage,picks,onNewChat,onPlugins,onNoti
         {companion&&<Buddy who={companion} nickname={user.nickname??''} owner={ownerId} draft={draft.value} arranges={arranges} away={away} show={!handCard&&!looking&&!draft.outgoing} onSay={setBuddySays}/>}</div>
       <div className="new-conversation-empty__input">{handCard||composer}<div className="new-conversation-empty__below">{submitIssue}{!handCard&&!phone&&onNotice&&<Bell place="home" onGo={onNotice}/>}{!handCard&&!project&&<HomePrompts owner={ownerId} onJust={onJust} scopes={inspector?.scopes??[]} mcp={access.mcp} disabled={draftLocked||!!draft.outgoing} onSelect={insertPrompt}/>}</div></div></section>:
       <>
-        {!card&&<ConversationMap key={conversationId} inputs={inputs} current={visibleInput} onJump={id=>{follow.current=false;document.getElementById(`message-${id}`)?.scrollIntoView({block:'start',behavior:scrollBehavior()});}}/>}
+        {!card&&<ConversationMap key={conversationId} inputs={inputs} current={visibleInput} onJump={id=>{follow.current=false;if(unseen)flushSync(()=>setTail({id:conversationId,count:Infinity}));document.getElementById(`message-${id}`)?.scrollIntoView({block:'start',behavior:scrollBehavior()});}}/>}
       <section className="work-thread">
         <div className="page-answer__card">
         {card&&<header>你问：{said??(latestInput?messageText(latestInput):asked.current?.text)}</header>}
