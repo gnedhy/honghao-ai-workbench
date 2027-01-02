@@ -139,7 +139,7 @@
 .library-wait i.is-hero { height: 270px; border-radius: var(--ds-radius-float); }
 @keyframes library-breathe { to { opacity: .55; } }
 @media (max-width: 767px) {
-  .library-body { padding: 8px 20px calc(var(--phone-nav, 0px) + 128px); }
+  .library-body { padding: 8px 20px calc(var(--nav-gap) + 128px); }
   .library-body.library-files, .library-move { gap: 20px; } /* ds-allow: 照定稿 */
   .library-chips { margin: 2px -20px -4px; padding: 0 20px; }
   .library-chips > button::after { content: ""; position: absolute; inset: -4px 0; }

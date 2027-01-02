@@ -26,7 +26,7 @@ details.page-find__menu[open] > summary > span { rotate: 45deg; }
 @media (min-width: 768px) { .page-dock:has(> .page-find-slot)::before { content: ""; position: absolute; z-index: -1; inset: auto -100vw -15px; height: 112px; background: linear-gradient(transparent, var(--ds-page) 62px); pointer-events: none; } }
 @media (max-width: 767px) {
   details.page-find__menu { left: 2px; }
-  .page-dock:has(> .page-find-slot) { position: fixed; right: 15px; bottom: calc(var(--phone-nav, 0px) + 10px); left: 15px; width: auto; max-width: none; translate: none; }
+  .page-dock:has(> .page-find-slot) { position: fixed; right: 15px; bottom: calc(var(--nav-gap) + 10px); left: 15px; width: auto; max-width: none; translate: none; }
   .page-dock:has(.page-find input:focus) { bottom: 15px; } /* ds-allow: 照定稿 */
   html[data-keyboard] .page-dock:has(> .page-find-slot) { bottom: calc(var(--keyboard-inset, 0px) + 8px); }
   .page-dock:has(> .page-find-slot)::before { content: ""; position: absolute; z-index: -1; inset: -32px -15px -10px; background: linear-gradient(transparent, var(--ds-page) 32px); pointer-events: none; }

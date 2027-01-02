@@ -185,7 +185,7 @@
   .sidebar .sidebar-feedback.sidebar-feedback { width: var(--ds-touch); height: var(--ds-touch); margin-right: -4px; }
   .sidebar-search { color: var(--ds-ink); }
   /* 打开时页面跟着往右让一点、变淡，不再压一层黑 */
-  .app-shell :is(.app-main, .phone-nav, .page-dock) { transition: translate var(--ds-motion-drawer), opacity .3s ease; } /* ds-allow: 节奏照定稿 */
+  .app-shell :is(.app-main, .phone-nav, .page-dock) { transition: translate var(--ds-motion-drawer), opacity .3s ease, --nav-gap var(--nav-slide, 0s); } /* ds-allow: 节奏照定稿 */
   .app-shell:has(.sidebar.is-mobile-open) :is(.app-main, .phone-nav, .page-dock) { translate: 84px 0; opacity: .45; }
   .sidebar-search { width: 40px; height: 40px; margin-right: -2px; padding-inline: 10px; border-radius: var(--ds-radius-pill); }
   /* 点外面或往左滑就收起，不摆叉；用键盘和读屏时还能找到它 */

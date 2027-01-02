@@ -51,7 +51,7 @@
 }
 @keyframes page-answer-side { from { transform: translateX(100%); } }
 @media (max-width: 767px) {
-  .page-answer:is(.is-card, .is-closed) > .conversation-screen { position: fixed; right: 15px; bottom: calc(var(--phone-nav, 0px) + 10px); left: 15px; width: auto; max-width: none; min-height: 0; }
+  .page-answer:is(.is-card, .is-closed) > .conversation-screen { position: fixed; right: 15px; bottom: calc(var(--nav-gap) + 10px); left: 15px; width: auto; max-width: none; min-height: 0; }
   :root .page-answer:is(.is-card, .is-closed) > .conversation-screen:not(#_) { padding: 0; }
   .page-answer.is-card { z-index: calc(var(--ds-layer-bar) + 1); }
   .page-answer.is-card .conversation-composer { margin-top: 10px; } /* ds-allow: 间距照定稿 */

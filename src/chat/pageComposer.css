@@ -16,7 +16,7 @@
   .page-composer .hand-off { width: 440px; max-width: 100%; }
 }
 @media (max-width: 767px) {
-  .page-dock[data-at=foot] { position: fixed; right: 15px; bottom: calc(var(--phone-nav, 0px) + 10px); left: 15px; width: auto; max-width: none; translate: none; }
+  .page-dock[data-at=foot] { position: fixed; right: 15px; bottom: calc(var(--nav-gap) + 10px); left: 15px; width: auto; max-width: none; translate: none; }
   html:not([data-keyboard]) .page-dock[data-at=foot]:has(.composer[data-live]) { bottom: 15px; }
   html[data-keyboard] .page-dock[data-at=foot] { bottom: calc(var(--keyboard-inset, 0px) + 8px); }
   .page-composer .hand-off__card { max-height: calc(100dvh - 300px); }

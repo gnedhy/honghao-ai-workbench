@@ -11,11 +11,12 @@
   .phone-nav svg { width: var(--ds-icon-phone); height: var(--ds-icon-phone); transition: scale var(--ds-motion-knob); }
   .phone-nav button:active svg { scale: .86; }
   .phone-nav__thumb { position: absolute; inset: 0 auto auto 0; width: 64px; height: var(--control-lg); border-radius: var(--ds-radius-pill); background: var(--ds-pill); transition: translate var(--ds-motion-move); }
-  .app-shell.has-phone-nav { --phone-nav: calc(var(--control-lg) + 5px + max(25px, var(--safe-bottom))); transition: --phone-nav var(--ds-motion-drawer); }
-  .app-shell.has-phone-nav .app-main { padding-bottom: var(--phone-nav); }
+  .app-shell.has-phone-nav :is(.app-main, .page-dock, .library-body) { --nav-gap: calc(var(--control-lg) + 5px + max(25px, var(--safe-bottom))); --nav-slide: var(--ds-motion-drawer); } /* ds-allow: 高度照定稿 */
+  .library-body { transition: --nav-gap var(--nav-slide, 0s); }
+  .app-shell.has-phone-nav .app-main { padding-bottom: var(--nav-gap); }
   html[data-keyboard] .phone-nav, .app-shell:has(.composer[data-live], .page-find input:focus) .phone-nav { visibility: hidden; }
-  html[data-keyboard] .app-shell.has-phone-nav, .app-shell.has-phone-nav:has(.composer[data-live], .page-find input:focus) { --phone-nav: 0px; }
+  :is(html[data-keyboard] .app-shell.has-phone-nav, .app-shell.has-phone-nav:has(.composer[data-live], .page-find input:focus)) :is(.app-main, .page-dock, .library-body) { --nav-gap: 0px; }
 }
-@media (prefers-reduced-motion: reduce) { .app-shell.has-phone-nav, .phone-nav__thumb, .phone-nav svg { transition: none; } }
-/* 登记成长度，导航收起、出来时输入框才能跟着滑，而不是跳 */
-@property --phone-nav { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@media (prefers-reduced-motion: reduce) { .app-shell.has-phone-nav :is(.app-main, .page-dock, .library-body) { --nav-slide: 0s; } .phone-nav__thumb, .phone-nav svg { transition: none; } }
+/* 登记成长度，导航收起、出来时输入框才能跟着滑，而不是跳。不往下继承：挂在整页上动，每一帧都要把整页重算一遍 */
+@property --nav-gap { syntax: "<length>"; inherits: false; initial-value: 0px; }
