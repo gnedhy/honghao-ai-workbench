@@ -156,13 +156,13 @@ p.run-activity__found { margin: 2px 0 0 24px; } /* ds-allow: 间距照定稿 */
 .answer-sources > p { margin: 8px 0 2px; color: var(--ds-ink-3); font: var(--ds-text-13); }
 .answer-sources > p button { padding: 0 4px; border: 0; background: none; color: var(--ds-ink); font: inherit; font-weight: 500; cursor: pointer; }
 /* 接着问 */
-.reply-visual .openui-follow-up-block { display: flex; flex-flow: column; align-items: flex-start; gap: 8px; margin-top: 14px; }
-.reply-visual .openui-follow-up-block__header { display: none; }
+.reply-visual .openui-follow-up-block { display: flex; flex-flow: wrap; gap: 8px; margin-top: 14px; }
+.reply-visual .openui-follow-up-block__header { flex-basis: 100%; margin: 0; padding: 0; border: 0; font-size: 0; /* ds-allow: 隐藏组件库的英文标题 */ }
+.reply-visual .openui-follow-up-block__header::after { color: var(--ds-ink-3); font: var(--ds-text-13); content: '接着问'; }
 .reply-visual .openui-follow-up-item:not(#_) { width: auto; min-height: 38px; padding: 8px 16px; border: 0; border-radius: var(--ds-radius-tile); background: light-dark(#f3f3f5, #242428); box-shadow: none; letter-spacing: normal; text-align: left; } /* ds-allow: 两行时也是胶囊 */
 .reply-visual .openui-follow-up-item:not(#_):hover { background: var(--ds-hover); }
 .reply-visual .openui-follow-up-item-text { color: var(--ds-ink); font: var(--ds-text-15); }
-.reply-visual .openui-follow-up-item svg { display: none; }
-.reply-visual[data-locked] .openui-follow-up-block { display: none; }
+.reply-visual .openui-follow-up-item svg, .reply-visual[data-locked] .openui-follow-up-block { display: none; }
 
 /* 停下、没做完、记住了、翻看了以前的对话：一行话，后面跟一个能点的词 */
 .thread-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 20px; color: var(--ds-ink-2); font: var(--ds-text-14); line-height: var(--ds-read-14); } /* ds-allow: 间距照定稿 */

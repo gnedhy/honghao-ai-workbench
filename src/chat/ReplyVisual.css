@@ -326,7 +326,6 @@
 .reply-visual :is(.openui-text-callout-content-title,.openui-text-callout-content-title *) { color: var(--ds-ink); font: var(--ds-text-14); font-weight: 500; font-variation-settings: normal; }
 .reply-visual :is(.openui-text-callout-content-description,.openui-text-callout-content-description *) { color: var(--ds-ink); font: var(--ds-text-14); text-wrap: wrap; }
 
-/* 接着问：和首页推荐问题同一种胶囊 */
 /* 只有最新一条回复能继续操作；旧回复收起追问，按钮停用 */
 .reply-visual[data-locked]:not([data-live]) .openui-button-base { opacity: .55; pointer-events: none; }
 
