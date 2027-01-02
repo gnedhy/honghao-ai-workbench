@@ -113,6 +113,7 @@ const extra=[
   part('Checklist',z.object({items:list}),({props})=><Checklist items={props.items}/>),
   part('Gauges',z.object({items:list}),({props})=><Gauges items={props.items}/>),
   part('Cards',z.object({look:any,items:list}),({props,renderNode})=><Cards look={readLook(props.look)} items={props.items} icon={iconOf(renderNode)}/>),
+  part('ShortCell',z.object({value:any}),({props})=><span style={{whiteSpace:'nowrap'}}>{text(props.value)}</span>),
   part('BarCell',z.object({value:any,max:any}),({props})=><BarCell value={props.value} max={number(props.max)??1}/>),
 ];
 const AskedForm=({props,draw}:{props:Props;draw:Node})=><ReplyForm props={props} draw={draw} live={useIsStreaming()}/>;
@@ -140,7 +141,7 @@ const library=createLibrary({root:base.root,componentGroups:base.componentGroups
       if(column?.props?.type==='bar'){const max=barMax(cells);return {...column,props:{...column.props,data:cells.map(value=>({type:'element',typeName:'BarCell',props:{value,max}}))}};}
       if(cells.some(value=>isElement(value)&&value.typeName==='Trend'))return {...column,props:{...column.props,label:<span className="vz-trend-head">{text(label)}</span>}};
       // 日期和两三个字的状态不从中间断开
-      return cells.some(short)?{...column,props:{...column.props,data:cells.map((value,index)=>short(value)?<span key={index} style={{whiteSpace:'nowrap'}}>{value}</span>:value)}}:column;
+      return column?.props?.type!=='number'&&cells.some(short)?{...column,props:{...column.props,data:cells.map(value=>short(value)?{type:'element',typeName:'ShortCell',props:{value}}:value)}}:column;
     });
     // 步骤可以带时长和标签：时长写在步骤名后面，标签写在说明下面
     if(entry.name==='Steps')props.items=(array(props.items) as Item[]).filter(item=>item?.props).map(item=>{
