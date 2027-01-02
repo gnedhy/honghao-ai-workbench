@@ -42,4 +42,4 @@ ModuleBoundary 按用户 ID／工作台 ID 隔离错误。chunk 加载失败使�
 
 反馈独立维护于 [useAppFeedback](../../src/appFeedback.ts)与[FeedbackDialog](../../src/components/FeedbackDialog.tsx)：草稿保留在本次登录，30 秒／聚焦／可见性单飞读未读，窗口卸载取消请求；普通关闭保留新建草稿，身份变化清空会话。反馈不成为工作台业务状态仓库。
 
-聊天和任务不是工作台，在契约文件的 `modules` 条目里登记，运行接入见 [H04](../business/项目AI工作区-H04运行接入.md)，界面规则见 [H05](../business/项目AI工作区-H05项目与任务界面.md)。工作台需要 AI 时复用现有的[问答浮窗](../../src/chat/WorkbenchChat.tsx)和只读查询，不自己接模型。
+聊天和任务不是工作台，在契约文件的 `modules` 条目里登记，运行接入见 [H04](../business/项目AI工作区-H04运行接入.md)，界面规则见 [H05](../business/项目AI工作区-H05项目与任务界面.md)。工作台需要 AI 时复用现有的[问答浮窗](../../src/chat/PageComposer.tsx)和只读查询，不自己接模型。

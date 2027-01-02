@@ -9,7 +9,7 @@
 | 现在有什么在用 | [当前交接](当前交接.md) |
 | 本机安装、启动和跑检查 | [本地开发](本地开发.md) |
 | 启动、发布、备份与恢复 | [运行与维护](运行与维护.md) |
-| 公共组件、控件与动效 | [组件索引](components.md)、[设计约定](../DESIGN.md)、[设计系统](../design-system/README.md) |
+| 公共组件、控件与动效 | [组件索引](components.md)、[设计系统](../design-system/README.md)、[设计判断](../design-system/DESIGN_JUDGEMENT.md) |
 | 产品范围与术语 | [产品范围](../PRODUCT.md)、[领域模型](../CONTEXT.md) |
 | 开发方法与任务跟踪 | [协作指引](agents/skill-workflow.md)、[任务跟踪](agents/issue-tracker.md)、[领域约定](agents/domain.md) |
 | 接入新工作台 | [工作台接入](agents/workbench-integration.md) |

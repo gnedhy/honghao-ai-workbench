@@ -27,7 +27,7 @@ export function ThreadTitle({title,pinned,projects,projectId,locked,onChange,onN
     else if(value==='out'){if(projectId)void change({project_id:null},'已移出项目',{project_id:projectId});}
     else void change({project_id:value},`已归到「${projects.find(row=>row.id===value)?.title}」`,{project_id:projectId});
   };
-  return <span ref={root}><WorkbenchOptionMenu className="thread-title" align={innerWidth>767?'r':undefined} label={`${title}，点开改名、归到项目或归档`} value={projectId??'out'} disabled={busy} onSelect={pick} display={<>{title}</>}
+  return <span ref={root}><WorkbenchOptionMenu className="thread-title" align={matchMedia('(min-width: 768px)').matches?'r':undefined} label={`${title}，点开改名、归到项目或归档`} value={projectId??'out'} disabled={busy} onSelect={pick} display={<>{title}</>}
     options={[{value:'pin',label:pinned?'取消置顶':'置顶',icon:<Pin size={20}/>},{value:'name',label:'改名',icon:<Pencil size={20}/>},
       {value:'project',label:'归到项目',icon:<FolderPlain size={20}/>,swap:true,disabled:locked,title:locked?'AI 做完以后可以归到项目':undefined,children:projectChoices(projects)},
       {value:'facts',label:'资料和用量',icon:<Info size={20}/>},{value:'archive',label:'归档',icon:<Archive size={20}/>,disabled:locked,title:locked?'AI 做完以后可以归档':undefined}]}/>

@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util';
 import { scopeFiles } from '../check-workbench-contracts.mjs';
 
 const UNKNOWN_FILE_SECONDS = 30; // New test files without recorded timings still get a fair share.
-const ignored = file => /^docs\//.test(file) || /\.md$/i.test(file) || /^\.impeccable\//.test(file);
+const ignored = file => /^docs\//.test(file) || /\.md$/i.test(file);
 
 /** Which workbench owns a changed file; null when it is shared code (or outside any workbench). */
 export function ownerOf(file, owners) {

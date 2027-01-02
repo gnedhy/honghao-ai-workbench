@@ -12,7 +12,7 @@ import type {Scope} from '../chat/ChatFacts';
 import {useAnswerSourceCache} from '../chat/useAnswerSourceCache';
 import {ModuleAccess} from '../moduleAccess';
 import {loadingText,messageText} from '../chat/messagePresentation';
-import {Fragment,lazy,Suspense,useCallback,useContext,useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState,type DragEvent} from 'react';
+import {startTransition,Fragment,lazy,Suspense,useCallback,useContext,useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState,type DragEvent} from 'react';
 import {useSheetMode} from '../components/sheet';
 import {ChevronDown,ChevronUp,ChevronLeft,Maximize,Pencil,List,MessageCircle,Target,X} from '../icons';
 import {createClientId} from '../clientId';
@@ -232,6 +232,20 @@ export function ConversationScreen({projectPage,picks,onNewChat,onPlugins,onNoti
   const follow=useRef(true);const scrolledTo=useRef(0);
   const [visibleInput,setVisibleInput]=useState<string|null>(null);
   const [missed,setMissed]=useState('');
+  // 长聊天刚打开时先画最后几条，前面的分小份补上，不让手机停住
+  const [tail,setTail]=useState<{id:string|null;count:number}>({id:null,count:6}),shownCount=tail.id===conversationId?tail.count:6,unseen=Math.max(0,messages.length-shownCount),any=messages.length>0;
+  useEffect(()=>{
+    if(!any||shownCount===Infinity)return;
+    const frame=requestAnimationFrame(()=>startTransition(()=>setTail({id:conversationId,count:unseen>6?shownCount+6:Infinity})));
+    return()=>cancelAnimationFrame(frame);
+  },[any,conversationId,shownCount,unseen]);
+  // 苹果的浏览器在上面补内容时不会自己稳住位置：已经往上翻的人，眼前那段不能跳
+  const tall=useRef(0);
+  useLayoutEffect(()=>{
+    const node=scroller.current;if(!node||CSS.supports('overflow-anchor','auto'))return;
+    if(!follow.current&&tall.current)node.scrollTop+=node.scrollHeight-tall.current;
+    tall.current=shownCount===Infinity?0:node.scrollHeight;
+  },[shownCount]);
   function updateScroll(node: HTMLDivElement, scrolled=false) {
     const remaining = Math.max(0, node.scrollHeight - node.clientHeight - node.scrollTop);
     // 只有往上滚才停止跟随：内容长得快时，自动滚动后也会暂时离底部较远
@@ -452,7 +466,7 @@ export function ConversationScreen({projectPage,picks,onNewChat,onPlugins,onNoti
         {workRows(-1)}
         {messages.map((message,index)=>{
           // 卡片里只放最后问的这一句，前面的在聊天里看
-          if(card&&latestInput&&index<messages.indexOf(latestInput))return null;
+          if(index<unseen||card&&latestInput&&index<messages.indexOf(latestInput))return null;
           const currentInput=message.id===input?.id,live=currentInput||message.id===liveAnchor;
           // 计划的调整意见和按钮状态只影响待确认的那一版
           const confirming=planRun!==null&&(message.run_id===planRun||live);
