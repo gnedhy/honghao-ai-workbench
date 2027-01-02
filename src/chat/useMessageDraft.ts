@@ -34,7 +34,7 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
     window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
   },[unsent]);
   const leave=useUnsavedChanges(unknown,busy||Boolean(files?.busy),'离开以后，这句话不会保留。已经发出去的还在。','workbench-before-leave',{title:'这句还没发出去，要离开吗？',confirm:'不要了',cancel:'留在这里'});
-  // direct：直接发送这段文字（例如点“接着问”），输入框里的草稿保持不动
+  // direct：直接发送这段文字（例如点“猜你想问”），输入框里的草稿保持不动
   const submit=async(onStored:(sent:Submission,unchanged:boolean)=>void,direct?:string,mode=request.executionMode,withFiles=false)=>{
     if(running.current||files?.busy||files?.pending||(!pending.current&&!(direct??value).trim())||(direct&&pending.current))return;
     running.current=true;setBusy(true);setError('');

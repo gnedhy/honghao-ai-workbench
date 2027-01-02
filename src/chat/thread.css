@@ -155,11 +155,11 @@ p.run-activity__found { margin: 2px 0 0 24px; } /* ds-allow: 间距照定稿 */
 .answer-sources small { color: var(--ds-ink-3); font: var(--ds-text-13); }
 .answer-sources > p { margin: 8px 0 2px; color: var(--ds-ink-3); font: var(--ds-text-13); }
 .answer-sources > p button { padding: 0 4px; border: 0; background: none; color: var(--ds-ink); font: inherit; font-weight: 500; cursor: pointer; }
-/* 接着问 */
-.reply-visual .openui-follow-up-block { display: flex; flex-flow: wrap; gap: 8px; margin-top: 14px; }
+/* 猜你想问 */
+.reply-visual .openui-follow-up-block { flex-flow: wrap; gap: 8px; }
 .reply-visual .openui-follow-up-block__header { flex-basis: 100%; margin: 0; padding: 0; border: 0; font-size: 0; /* ds-allow: 隐藏组件库的英文标题 */ }
-.reply-visual .openui-follow-up-block__header::after { color: var(--ds-ink-3); font: var(--ds-text-13); content: '接着问'; }
-.reply-visual .openui-follow-up-item:not(#_) { width: auto; min-height: 38px; padding: 8px 16px; border: 0; border-radius: var(--ds-radius-tile); background: light-dark(#f3f3f5, #242428); box-shadow: none; letter-spacing: normal; text-align: left; } /* ds-allow: 两行时也是胶囊 */
+.reply-visual .openui-follow-up-block__header::after { color: var(--ds-ink-3); font: var(--ds-text-13); content: '猜你想问'; }
+.reply-visual .openui-follow-up-item:not(#_) { width: auto; min-height: 38px; padding: 8px 16px; border: 0; border-radius: var(--ds-radius-tile); background: light-dark(#f3f3f5, #242428); letter-spacing: normal; text-align: left; } /* ds-allow: 两行时也是胶囊 */
 .reply-visual .openui-follow-up-item:not(#_):hover { background: var(--ds-hover); }
 .reply-visual .openui-follow-up-item-text { color: var(--ds-ink); font: var(--ds-text-15); }
 .reply-visual .openui-follow-up-item svg, .reply-visual[data-locked] .openui-follow-up-block { display: none; }
@@ -247,8 +247,8 @@ p.run-activity__found { margin: 2px 0 0 24px; } /* ds-allow: 间距照定稿 */
   .screen-header:has(.thread-title) .screen-header__title > span { display: none; }
 }
 
-/* 接着问跟在按钮下面 */
-.message-body ~ .reply-visual, .message-body__actions ~ .reply-visual { margin: 14px 0 0; }
+/* 猜你想问跟在按钮下面 */
+.message-body__actions ~ .reply-visual { margin: 14px 0 0; }
 :root :is(.message-body__copy, .answer-more > summary, .answer-evidence):not(#_) { border-radius: var(--ds-radius-tag); }
 
 /* 回答里的图片：几张连着就排成一格一格，点开能放大 */

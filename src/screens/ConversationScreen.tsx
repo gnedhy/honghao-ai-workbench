@@ -329,7 +329,7 @@ export function ConversationScreen({projectPage,picks,onNewChat,onPlugins,onNoti
     setHanding(null);follow.current=true;refreshWorks();
     if(!chat)setTimeout(()=>latest.current.onOpenConversation(saved.conversation.id));
   };
-  // 点“接着问”直接发送这一句，输入框里的草稿和附件保持不动
+  // 点“猜你想问”直接发送这一句，输入框里的草稿和附件保持不动
   const canFollowUp=!readonly&&!changing&&inputAllowed&&!draft.unknown&&messagesState==='ready';
   const askFollowUp=(value:string)=>{follow.current=true;void draft.submit(accepted=>{if(!accepted.steerRun)setSelectedInput(null);},value);};
   const ended=tasksEnabled&&inputAllowed&&eligible&&execution.confirmed&&execution.run?.phase==='ended'&&input?.id===latestInput?.id?execution.run:null;
