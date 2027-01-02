@@ -2,7 +2,9 @@
 .work-thread { display: flex; width: min(720px, calc(100% - 72px)); min-height: 0; flex: 1; flex-direction: column; margin: 0 auto; padding: 0 0 24px; } /* ds-allow: 间距照定稿 */
 .work-thread__messages { position: relative; min-height: 0; flex: 1; margin-inline: -20px; padding: 0 20px 24px; overflow: auto; outline: 0; scrollbar-width: none; }
 .work-thread__messages::-webkit-scrollbar { display: none; }
-@media (forced-colors: none) { .work-thread__messages { mask-image: linear-gradient(transparent, black var(--fade-top, 0px), black calc(100% - var(--fade-bottom, 0px)), transparent); } }
+@property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@media (forced-colors: none) { .work-thread__messages { mask-image: linear-gradient(transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent); } }
 .thread-project { margin: 0 0 20px; } /* ds-allow: 照定稿 */
 .conversation-entry { display: grid; grid-template-columns: minmax(0, 1fr); margin-bottom: 24px; } /* ds-allow: 间距照定稿 */
 .conversation-entry--user { margin-bottom: 0; }

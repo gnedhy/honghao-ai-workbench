@@ -2,7 +2,7 @@
 import type {TaskRun} from '../api';
 import {EXECUTE_PLAN} from '../chat/plans';
 import {momentText} from '../chat/fileFacts';
-import {taskTitle} from '../taskPresentation';
+import {shortReason,taskTitle} from '../taskPresentation';
 import type {ConversationMessage,TaskItem} from '../types';
 import type {Stage} from './workManagementShared';
 
@@ -37,10 +37,6 @@ export function refusal({state,mine}:Pick<AiRow,'state'|'mine'>,to?:Stage):strin
   return ({queue:'正在排队，轮到就会自己开始',review:to==='处理中'?'要改就点开它，再点「退回」':'AI 已经做完了',ask:'AI 在等你回答，点开就能回',plan:'先点开看计划，再开始',fail:'先点开看看哪里没做成',new:'还没开始，不用停止'} as Partial<Record<AiState,string>>)[state]??'聊天现在用不了，稍后再试';
 }
 
-const REASON:Record<string,[string,string]>={queue_expired:['排队太久','排队等得太久，没有轮到。点「继续做」再排一次。'],budget_exhausted:['超过了当时的用量','超过了当时的用量限制，中途停下了。'],configuration_changed:['选的模型停用了','选的模型已经不能用了，接着做会换成现在能用的。'],user_stop:['你停下的','你停下的，随时能接着做。'],
-  controller_restart:['系统更新时断开了','系统更新时断开了，做到一半的内容还在。'],permission_changed:['权限有变化','你的权限有变化，这件事没有做下去。'],time_budget:['做得太久','一次能做的时间用完了，可以接着做。'],model_budget:['内容太多','一次能处理的内容用完了，可以接着做。'],model_failed:['AI 没有答上来','AI 没有答上来，可以接着做。'],runtime_recovery:['还没收拾好','上一次还没有收拾干净，请告诉管理员。']};
-export const shortReason=(task:TaskItem)=>REASON[task.stop_reason??'']?.[0]??(task.status==='stopped'?'中途停下了':'中途断开了');
-export const longReason=(reason:string|null|undefined)=>REASON[reason??'']?.[1]??'中途断开了，已经做好的内容还在。可以接着做。';
 
 const kindOf=(path:string)=>path.split('.').pop()?.toLowerCase()??'';
 export function filesText(files:string[]|null|undefined) {

@@ -123,14 +123,21 @@ export function Sidebar({
   const navigationFocus=useRef<HTMLElement|null>(null);
   useEffect(()=>{
     const node=navigation.current;if(!node)return;
-    let later=0;
-    const media=window.matchMedia('(max-width: 767px)');
+    let later=0,resting=0;
+    const media=window.matchMedia('(max-width: 767px)'),list=node.querySelector<HTMLElement>('.sidebar__scroll')!;
+    // 手机上收起后，整列聊天不再参与计算；高度留着，再打开还在原来的位置。等滑完再换，滑的时候不停顿
+    const rest=(away:boolean)=>{
+      clearTimeout(resting);
+      if(!away){list.style.contentVisibility=list.style.containIntrinsicHeight='';node.inert=false;return;}
+      if(node.inert)return;
+      resting=window.setTimeout(()=>{list.style.containIntrinsicHeight=list.offsetHeight+'px';list.style.contentVisibility='hidden';node.inert=true;},380);
+    };
     if(mobileOpen&&media.matches)navigationFocus.current=document.activeElement as HTMLElement;
     const update=()=>{
       if(!media.matches&&mobileOpen)onMobileClose();
       const focused=node.contains(document.activeElement);
-      node.inert=media.matches&&!mobileOpen;
-      if(node.inert&&focused){
+      const away=media.matches&&!mobileOpen;rest(away);
+      if(away&&focused){
         later=requestAnimationFrame(()=>{
           // 这一帧里别处已经拿到焦点就不抢
           if(document.activeElement&&document.activeElement!==document.body&&!node.contains(document.activeElement))return;
@@ -143,7 +150,7 @@ export function Sidebar({
     update();
     if(mobileOpen&&media.matches)node.focus({preventScroll:true});
     media.addEventListener('change',update);
-    return()=>{cancelAnimationFrame(later);media.removeEventListener('change',update);};
+    return()=>{cancelAnimationFrame(later);clearTimeout(resting);media.removeEventListener('change',update);};
   },[mobileOpen,onMobileClose]);
   useSidebarRows(navigation,conversations,allProjects,dataState==='ready');
   // 撤销回来的那一行，出现的同一刻就从原位撑开
@@ -176,7 +183,8 @@ export function Sidebar({
 
   const openConversation = (conversationId: string, fromProject: boolean) => {
     onConversationOpen(conversationId,fromProject);
-    onMobileClose();
+    // 换页和收侧栏放在一次里画，底部导航不用先出来再收走
+    setTimeout(onMobileClose);
   };
 
   // 聊天里交给 AI 的事不单独列，状态记在那段聊天上
