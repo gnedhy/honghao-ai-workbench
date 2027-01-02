@@ -13,9 +13,10 @@ import asyncio
 import hashlib
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -32,7 +33,7 @@ STAGES = ("待执行", "处理中", "待跟进", "待验收", "已完成")
 PRIORITIES = ("重要且紧急", "重要不紧急", "紧急不重要", "不重要不紧急")
 DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 MAX_TASKS = 500
-FIELDS = {"title": "名称", "stage": "状态", "start": "开始日期", "due": "截止日期", "priority": "优先级", "tags": "标签", "note": "任务要求", "follow_up": "待跟进原因", "project_id": "所属项目", "files": "文件"}
+FIELDS = {"title": "名称", "stage": "状态", "start": "开始日期", "due": "截止日期", "priority": "优先级", "tags": "标签", "note": "任务要求", "follow_up": "待跟进原因", "project_id": "所属项目", "files": "文件", "repeat": "每周重复"}
 
 
 class ConflictError(Exception):
@@ -102,6 +103,8 @@ class TaskBody(BaseModel):
     project_id: str | None = Field(default=None, max_length=64)
     # 任务自己的文件；旧页面不带，保持原样。
     files: list[str] | None = Field(default=None, max_length=FILES_PER_ROLE)
+    # 每周重复；旧页面不带，保持原样。
+    repeat: Literal["", "weekly"] | None = None
     # 高层改别人的任务时必填。
     edit_reason: str = Field(default="", max_length=200)
     # 提交验收时带上，可以不写；退回时原因必填。
@@ -236,7 +239,7 @@ class WorkManagementStore:
         tasks = db.execute(
             "SELECT t.id,t.title,t.stage,t.start_date,t.due_date,t.priority,t.tags,t.note,"
             "t.owner_user_id,t.owner_name,t.board_order,t.unscheduled_order,t.revision,t.follow_up,"
-            "t.project_id,t.completed_at,t.department_id,t.created_by,t.files "
+            "t.project_id,t.completed_at,t.department_id,t.created_by,t.files,t.repeat "
             "FROM work_management_tasks t ORDER BY t.board_order, t._order"
         ).fetchall()
         subs: dict[str, list[dict[str, Any]]] = {str(row[0]): [] for row in tasks}
@@ -253,7 +256,7 @@ class WorkManagementStore:
                 "owner_user_id": row[8], "owner_name": str(row[9]),
                 "board_order": int(row[10]), "unscheduled_order": row[11], "revision": int(row[12]),
                 "follow_up": str(row[13]), "project_id": row[14], "completed_at": row[15],
-                "department_id": row[16], "created_by": row[17], "files": list(row[18]),
+                "department_id": row[16], "created_by": row[17], "files": list(row[18]), "repeat": str(row[19]),
                 "subs": subs.get(str(row[0]), []),
             }
             for row in tasks
@@ -371,7 +374,7 @@ class WorkManagementStore:
                 "follow_up": body.follow_up.strip() if body.stage == "待跟进" else "", "owner_id": body.owner_id or None,
                 "subs": subs, "board_order": body.board_order, "unscheduled_order": body.unscheduled_order,
                 "project_id": body.project_id or None, "keep_project": "project_id" not in body.model_fields_set, "edit_reason": body.edit_reason.strip(),
-                "files": None if body.files is None else list(dict.fromkeys(body.files)), "submission": body.submission, "return_reason": body.return_reason.strip()}
+                "files": None if body.files is None else list(dict.fromkeys(body.files)), "repeat": body.repeat, "submission": body.submission, "return_reason": body.return_reason.strip()}
 
     @staticmethod
     def _target(access: Access, person: Person, owner_id: str | None) -> Person:
@@ -428,6 +431,11 @@ class WorkManagementStore:
         item["subs"] = [{**sub, **{key: kept.get(sub["id"], {}).get(key, empty) for key, empty in (("files", []), ("step", False)) if sub[key] is None}} for sub in item["subs"]]
         if item["files"] is None:
             item["files"] = stored["files"] if stored else []
+        # 交上去时下一次已经排好，撤回和撤销都不再重复排；没有截止日期就没法重复
+        if item["repeat"] is None or stored and stored["stage"] in CLOSED:
+            item["repeat"] = stored["repeat"] if stored else ""
+        if not item["due"]:
+            item["repeat"] = ""
         if stored is None:
             owner = self._target(access, person, item["owner_id"])
             created = {**item, "owner_user_id": owner.id, "owner_name": owner.name, "department_id": owner.department, "created_by": person.id,
@@ -442,7 +450,7 @@ class WorkManagementStore:
         subs = [{**sub, "id": sub["id"] or ""} for sub in item["subs"]] == stored["subs"]
         moved = not same("stage")
         # 状态变了，「待跟进」的原因跟着清掉，不算改内容。
-        content = not (subs and same("title", "start", "due", "priority", "tags", "note", "project_id", "files") and (moved and not item["follow_up"] or same("follow_up")))
+        content = not (subs and same("title", "start", "due", "priority", "tags", "note", "project_id", "files", "repeat") and (moved and not item["follow_up"] or same("follow_up")))
         ordered = same("board_order", "unscheduled_order")
         assigned = item["owner_id"] is not None and item["owner_id"] != stored["owner_user_id"]
         if not (content or moved or assigned or not ordered):
@@ -487,10 +495,13 @@ class WorkManagementStore:
             "title": item["title"], "stage": item["stage"], "start_date": item["start"], "due_date": item["due"], "priority": item["priority"],
             "tags": item["tags"], "note": item["note"], "owner_user_id": item["owner_user_id"], "owner_name": item["owner_name"], "department_id": item["department_id"],
             "board_order": item["board_order"], "unscheduled_order": item["unscheduled_order"], "updated_by": person.id, "updated_at": now,
-            "follow_up": item["follow_up"], "project_id": item["project_id"], "completed_at": completed_at, "files": item["files"],
+            "follow_up": item["follow_up"], "project_id": item["project_id"], "completed_at": completed_at, "files": item["files"], "repeat": item["repeat"],
         }
+        again = item["repeat"] and item["stage"] in CLOSED
+        if again:
+            values["repeat"] = ""
         if stored is None:
-            values.update(id=item["id"], created_by=person.id, created_at=now)
+            values.update(id=item["id"], created_by=item["created_by"], created_at=now)
             db.execute(f"INSERT INTO work_management_tasks ({','.join(values)}) VALUES ({','.join(['%s'] * len(values))})", tuple(values.values()))
         else:
             db.execute(f"UPDATE work_management_tasks SET {','.join(f'{key}=%s' for key in values)},revision=revision+1 WHERE id=%s", (*values.values(), item["id"]))
@@ -518,6 +529,18 @@ class WorkManagementStore:
             [(sub["id"] or str(uuid.uuid4()), item["id"], sub["title"], sub["done"], sub["due"], sub["files"], sub["step"])
              for sub in item["subs"]],
         )
+        if again:
+            self._write_task(db, self._next(item), None, person, now)
+
+    @staticmethod
+    def _next(item: dict[str, Any]) -> dict[str, Any]:
+        """每周重复的下一次：日期往后推到今天以后，步骤重新来，进展和附件留在这一次。"""
+        due, today = date.fromisoformat(item["due"]), _now().astimezone(ZoneInfo("Asia/Shanghai")).date()
+        days = 7 * max(1, (today - due).days // 7 + 1)
+        later = lambda value: (date.fromisoformat(value) + timedelta(days=days)).isoformat() if value else None
+        steps = [{"id": None, "title": sub["title"], "done": False, "due": later(sub["due"]) if not sub["done"] else None, "files": [], "step": True} for sub in item["subs"] if sub["step"]]
+        return {**item, "id": str(uuid.uuid4()), "stage": STAGES[0], "start": later(item["start"]), "due": later(item["due"]), "follow_up": "", "files": [], "subs": steps, "unscheduled_order": None,
+                "assigned": False, "changes": None, "unexplained": False, "submission": None, "return_reason": ""}
 
     def save(self, user: dict[str, Any], body: SaveBody) -> dict[str, Any]:
         now = _text(_now())

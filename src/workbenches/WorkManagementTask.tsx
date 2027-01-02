@@ -159,9 +159,9 @@ export function TaskDialog(props:Props) {
  const give=(person:WorkPerson)=>void change({owner:person.name,ownerUserId:person.id},'已交给'+(person.id===me.id?'自己':person.name));
  const choices=isNew?[]:stages.filter(stage=>mayMove(base,stage,true));
  const priority=priorities[priorityIndex(work.priority)],pickPriority=(value:string)=>void change({priority:value});
- const moreItems=[...(editable?[{value:'priority',label:'优先级',children:priorities.map(one=>({value:'p:'+one,label:one}))},{value:'start',label:'开始日期'}]:[]),...(canLog?[{value:'step',label:'加一个步骤'}]:[]),...(editable&&!closed?[{value:'file',label:'加文件'}]:[]),...(!isNew&&editable&&base.canDelete!==false&&(base.stage!=='待验收'||base.canReview!==false)?[{value:'delete',label:'删除任务'}]:[])];
+ const moreItems=[...(editable?[{value:'priority',label:'优先级',children:priorities.map(one=>({value:'p:'+one,label:one}))},{value:'start',label:'开始日期'},...(work.due&&!closed?[{value:'repeat',label:work.repeat?'不再每周重复':'每周重复'}]:[])]:[]),...(canLog?[{value:'step',label:'加一个步骤'}]:[]),...(editable&&!closed?[{value:'file',label:'加文件'}]:[]),...(!isNew&&editable&&base.canDelete!==false&&(base.stage!=='待验收'||base.canReview!==false)?[{value:'delete',label:'删除任务'}]:[])];
  const pickMore=(value:string)=>{const at=more.current!;
-  if(value.startsWith('p:'))pickPriority(value.slice(2));else if(value==='start')window.setTimeout(()=>setPicking({label:'开始日期',value:work.start??'',anchor:at,none:'不定开始日期',onPick:pickStart}),60);
+  if(value.startsWith('p:'))pickPriority(value.slice(2));else if(value==='repeat')void change({repeat:work.repeat?'':'weekly'});else if(value==='start')window.setTimeout(()=>setPicking({label:'开始日期',value:work.start??'',anchor:at,none:'不定开始日期',onPick:pickStart}),60);
   else if(value==='step')setAdding(count=>count+1);else if(value==='file')picker.current?.click();else if(value==='delete')setDeleting(at);};
  const head=<header className="wd-head" {...(phone?drag:{})}>{mode?<b>{mode==='submit'?'提交验收':'退回'}</b>:isNew?<b>新任务</b>
    :choices.length>1?<WorkbenchOptionMenu label="状态" className="wd-stage" value="" display={<><StageMark stage={work.stage} dot/>{work.stage}<ChevronDown size={16}/></>} options={choices.map(stage=>({value:stage,label:stage==='待验收'&&!closed?'提交验收':stage,icon:<StageMark stage={stage} dot/>}))} onSelect={stage=>pickStage(stage as Stage)}/>:<span className="wd-stage"><StageMark stage={work.stage} dot/>{work.stage}</span>}
@@ -203,6 +203,7 @@ export function TaskDialog(props:Props) {
    <div className="wd-chips">{assignable?<PersonMenu people={people} value={work.ownerUserId} name={name} display={face} onSelect={give}/>:<span className="wd-chip is-face">{face}</span>}
     {chip('due',dueText,editable?ask('截止日期',work.due,pickDue,'不定日期'):null)}
     {editable?<WorkbenchOptionMenu label="项目" className="wd-chip" value="-" display={<span data-none={!project||undefined}>{project?.name??'归到项目'}</span>} options={[...projects.filter(one=>!one.ended||one.id===work.projectId).map(one=>({value:one.id,label:one.name,icon:look(one)})),...(project?[{value:'',label:'不归项目',apart:true}]:[])]} onSelect={id=>void change({projectId:id||undefined})}/>:project&&chip('project',project.name,null)}
+    {work.repeat&&chip('repeat','每周重复',null)}
     {work.start&&chip('start',shortDay(work.start)+' 开始',editable?ask('开始日期',work.start,pickStart,'不定开始日期'):null)}
     {priority!=='重要不紧急'&&(editable?<WorkbenchOptionMenu label="优先级" className="wd-chip" value="" display={priority} options={priorities.map(one=>({value:one,label:one}))} onSelect={pickPriority}/>:chip('priority',priority,null))}</div>
    <p className="wd-by" data-warn={!isNew&&base.stage!=='已完成'&&!nobody&&!reviewers.length&&base.canReview!==true||undefined}>{base.canReview===true&&!isNew?'由你验收':reviewers.length?'由'+reviewers.join('、')+'验收':isNew||nobody?'':'还没有人能验收，让管理员在「用户和权限」里设置'}</p>

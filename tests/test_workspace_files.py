@@ -363,7 +363,7 @@ def test_zip_is_read_in_memory_and_named_in_chinese():
 def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(second_pg,tmp_path,monkeypatch):
     from api import postgres
     files=postgres._migration_files();url=second_pg['migration_url'];canonical=postgres.MIGRATIONS
-    assert len(files) == 99
+    assert len(files) == 100
     # Protect the names, order and bytes recorded in the deployed 22-entry ledger.
     import hashlib
     history_bytes = ''.join(f'{v}:{name}:{digest}\n' for v, name, digest, _ in files[:22]).encode()
@@ -403,6 +403,7 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
         '0097_update_notices.sql',
         '0098_wecom_made.sql',
         '0099_card_signals.sql',
+        '0100_repeat_tasks.sql',
     ]
     formal = tmp_path / 'formal-twenty-two'
     formal.mkdir()

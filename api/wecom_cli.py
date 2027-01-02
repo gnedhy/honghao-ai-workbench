@@ -45,6 +45,7 @@ TOOL = {'type': 'function', 'name': NAME,
         'required': ['action', 'command'], 'additionalProperties': False}}
 INSTRUCTIONS = '''# 用户自己的企业微信
 用户问自己的日程、会议、待办、企业微信文档、邮件，或要在企业微信里建、改、发东西时，用 wecom。公司业绩、客户和生产数据不在这里查。
+- 用户只是感叹或吐槽（例如“上次那个会也太长了”），没有要查、也没有要办，直接接话，不去翻会议和日程。
 - 第一次用某条命令前先 help 看参数，不要猜字段。时间写成 YYYY-MM-DD HH:mm:ss，按北京时间。
 - 问“有哪些会”时，calendar schedules list 和 meeting list 都查，同一场只说一次。只说时间用 list，说了名称才用 search。
 - 提到同事，先用 contact users search 找到本人；有重名就问用户是哪一位。

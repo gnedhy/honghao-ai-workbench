@@ -1,10 +1,12 @@
 import json
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from api import wecom
+from api import team_progress, wecom
 from api.main import create_app
 from api.postgres import transaction
 from api.settings import Settings
@@ -910,3 +912,43 @@ def test_submission_and_return_reason_reach_both_sides(wecom_messages, company):
     assert view(worker)["returned"] is None
     with transaction(config.database_url) as db:
         assert [row[0] for row in db.execute("SELECT kind FROM work_management_reviews ORDER BY _order")] == ["submitted", "returned", "submitted", "submitted"]
+
+
+def test_weekly_tasks_line_up_the_next_one_once(tmp_path):
+    with authenticated_client(settings(tmp_path)) as client:
+        steps = [{"title": "拍照", "done": True, "due": "2026-12-24", "step": True}, {"title": "已巡一楼", "done": True, "due": "2026-12-24", "step": False}]
+        first = save(client, [task(repeat="weekly", subs=steps)]).json()["tasks"][0]
+        assert first["repeat"] == "weekly"
+        # 旧页面不带这个字段，保持原样；没有截止日期就不再重复
+        kept = save(client, [task(title="交巡检表", subs=steps)], [{"id": "wm-1", "revision": 1}]).json()["tasks"][0]
+        assert kept["repeat"] == "weekly"
+        done = {item["id"]: item for item in save(client, [task(stage="待验收", repeat="weekly", subs=steps)], [{"id": "wm-1", "revision": 2}]).json()["tasks"]}
+        after = next(item for key, item in done.items() if key != "wm-1")
+        assert done["wm-1"]["repeat"] == "" and after["repeat"] == "weekly" and after["stage"] == "待执行"
+        gap = (date.fromisoformat(after["due"]) - date(2026, 12, 25)).days
+        assert gap > 0 and gap % 7 == 0 and date.fromisoformat(after["due"]) > datetime.now(ZoneInfo("Asia/Shanghai")).date() and (date.fromisoformat(after["start"]) - date(2026, 12, 21)).days == gap
+        assert [(sub["title"], sub["done"]) for sub in after["subs"]] == [("拍照", False)]
+        # 撤回来再交，不会又排一次
+        save(client, [task(stage="处理中", repeat="weekly", subs=steps)], [{"id": "wm-1", "revision": 3}])
+        again = save(client, [task(stage="待验收", subs=steps)], [{"id": "wm-1", "revision": 4}]).json()["tasks"]
+        assert len(again) == 2
+        assert save(client, [task(id="wm-9", due=None, start=None, repeat="weekly")]).json()["tasks"][-1]["repeat"] == ""
+
+
+def test_ai_reads_only_the_tasks_this_person_can_see(company):
+    config, _, people = company
+    for name in ("worker", "peer", "leader", "other"):
+        assert save(people[name], [task(id="t-" + name, title="事-" + name)]).status_code == 200
+    ranges = {}
+    for name, client in people.items():
+        seen = {item["title"] for item in client.get(f"{BASE}/state").json()["tasks"]}
+        ok, text = team_progress.execute(config.database_url, user_id(client), {})
+        ranges[name] = {line[2:].split("；")[0] for line in text.splitlines() if line.startswith("- ")}
+        assert ok and ranges[name] == seen, name
+    assert ranges["worker"] == {"事-worker"} and ranges["chief"] == {"事-worker", "事-peer", "事-leader", "事-other"}
+    # 看不到的人，点名查也查不出来
+    assert "没有符合的" in team_progress.execute(config.database_url, user_id(people["worker"]), {"person": "peer"})[1]
+    assert "共 1 件" in team_progress.execute(config.database_url, user_id(people["leader"]), {"person": "我"})[1]
+    with transaction(config.database_url) as db:
+        assert team_progress.available(config, db, user_id(people["worker"])) and not team_progress.available(config, db, "nobody")
+    assert team_progress.execute(config.database_url, "nobody", {})[0] is False

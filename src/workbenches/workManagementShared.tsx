@@ -10,7 +10,7 @@ export const stages = ['待执行','处理中','待跟进','待验收','已完�
 export type Stage = typeof stages[number];
 /** 节点：done 是已经做了的，due 是做的那天；没做的 due 是计划哪天做，可以不定。 */
 export type Sub = {id?:string; title:string; done:boolean; due:string; files?:WorkFile[]; /** 计划要做的一步；不是的就是进展 */step?:boolean};
-export type Work = {id:string; title:string; stage:Stage; owner:string; ownerUserId?:string; start?:string; due:string; priority:string; tags:string; note:string; followUp?:string; subs:Sub[]; files?:WorkFile[]; boardOrder?:number; unscheduledOrder?:number; revision?:number; projectId?:string; completedAt?:string;
+export type Work = {id:string; title:string; stage:Stage; owner:string; ownerUserId?:string; start?:string; due:string; priority:string; tags:string; note:string; followUp?:string; subs:Sub[]; files?:WorkFile[]; boardOrder?:number; unscheduledOrder?:number; revision?:number; projectId?:string; completedAt?:string; /** 每周重复 */repeat?:''|'weekly';
  departmentId?:string; department?:string; canEdit?:boolean; canDelete?:boolean; needsReason?:boolean; editReason?:string; edited?:{by:string; changes:string[]; reason:string; at:string}; canAssign?:boolean; canReview?:boolean; canWithdraw?:boolean; canLog?:boolean; submission?:WorkReview; returned?:WorkReview; submit?:{note:string; files:string[]}; returnReason?:string; reviewers?:string[]; unreachable?:string[]; ownerLeft?:boolean; needsOwner?:boolean; canRemind?:boolean; reminded?:{by:string; mine:boolean; at:string}; ownerUnbound?:boolean; assigned?:{from:string; by:string; at:string}};
 export const priorities=['重要且紧急','重要不紧急','紧急不重要','不重要不紧急'];
 export function priorityIndex(p:string){return p==='高'?0:p==='中'?1:p==='低'?3:Math.max(0,priorities.indexOf(p));}
@@ -19,14 +19,14 @@ export function fromApi(task:WorkManagementApiTask):Work {
  return {id:task.id,title:task.title,stage:(stages as readonly string[]).includes(task.stage)?task.stage as Stage:'待执行',owner:task.owner_name,ownerUserId:task.owner_user_id??undefined,
   start:task.start??undefined,due:task.due??'',priority:task.priority,tags:task.tags.join('、'),note:task.note,followUp:task.follow_up,
   subs:task.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due??'',files:sub.files??[],step:sub.step})),files:task.files??[],
-  boardOrder:task.board_order,unscheduledOrder:task.unscheduled_order??undefined,revision:task.revision,projectId:task.project_id??undefined,completedAt:task.completed_at??undefined,
+  boardOrder:task.board_order,unscheduledOrder:task.unscheduled_order??undefined,revision:task.revision,projectId:task.project_id??undefined,completedAt:task.completed_at??undefined,repeat:task.repeat,
   departmentId:task.department_id??undefined,department:task.department,canEdit:task.can_edit,canDelete:task.can_delete,needsReason:task.needs_reason,edited:task.edited??undefined,canAssign:task.can_assign,canReview:task.can_review,canWithdraw:task.can_withdraw,canLog:task.can_log,submission:task.submission??undefined,returned:task.returned??undefined,reviewers:task.reviewers,unreachable:task.unreachable,ownerLeft:task.owner_left,needsOwner:task.needs_owner,canRemind:task.can_remind,reminded:task.reminded??undefined,ownerUnbound:task.owner_unbound,assigned:task.assigned??undefined};
 }
 export function blank(due=''):Work {return {id:createClientId(),title:'',stage:'待执行',owner:'',due,priority:'重要不紧急',tags:'',note:'',subs:[]};}
 export function toApi(work:Work) {
  return {id:work.id,title:work.title,stage:work.stage,start:work.start||null,due:work.due||null,
   priority:work.priority,tags:work.tags?work.tags.split('、'):[],note:work.note,follow_up:work.followUp??'',edit_reason:work.editReason??'',owner_id:work.ownerUserId??null,
-  project_id:work.projectId??null,
+  project_id:work.projectId??null,repeat:work.repeat,
   subs:work.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due||null,files:sub.files?.map(file=>file.id)??[],step:sub.step??false})),files:work.files?.map(file=>file.id)??[],submission:work.submit??null,return_reason:work.returnReason??'',
   board_order:work.boardOrder??0,unscheduled_order:work.unscheduledOrder??null};
 }

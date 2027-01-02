@@ -14,6 +14,7 @@ import {ExecutionQuestion} from './ExecutionQuestion';
 import MessageBody from './LazyMessageBody';
 import {PlanCard} from './PlanCard';
 import type {WorkFrom} from '../workbenches/aiArrival';
+import {shortReason} from '../workbenches/aiState';
 import {ReplySource} from './ReplySource';
 import {FileVersions} from './WorkspaceFiles';
 import {useReplyContext} from './useHandoff';
@@ -75,7 +76,7 @@ export function WorkCard({work,line,owner,selection,library,onChange,onOpen,onLo
   const moving=state==='queued'||state==='running',plan=state==='review'&&task.plan_ready;
   const dot=line||state==='completed'?<i className="chat-work__check"><Check size={14}/></i>:state==='running'?<i className="chat-work__ring"/>:<i className="chat-work__dot"/>;
   const word=line?'做好了，成果放在下面':state==='created'?'还没开始':state==='queued'?'排队中，轮到就开始':state==='running'?task.progress_label&&task.progress_label!=='正在处理请求'?task.progress_label:'AI 正在做，可以接着聊'
-    :state==='waiting'?'等你回答':plan?'计划写好了，看过再开始':state==='review'?changing?'要改哪里':'做好了，等你验收':state==='completed'?'你通过了':state==='stopped'?'你停下的':'没做成';
+    :state==='waiting'?'等你回答':plan?'计划写好了，看过再开始':state==='review'?changing?'要改哪里':'做好了，等你验收':state==='completed'?'你通过了':state==='stopped'?'你停下的':`没做成，${shortReason(task)}`;
   const field=(label:string)=><input className="chat-work__field" type="text" aria-label={label} placeholder={label} maxLength={4000} value={text} disabled={busy} onChange={event=>setText(event.target.value)}/>;
   return <section ref={box} className="chat-work" data-task={task.id} data-state={line?'line':plan||state==='waiting'?'wait':state} aria-label={`交给 AI 的事：${taskTitle(task)}`}>
     <header>{dot}<button type="button" onClick={()=>onOpen(work)}><strong>{taskTitle(task)}</strong><small role="status">{word}</small></button>
@@ -101,6 +102,10 @@ export function WorkCard({work,line,owner,selection,library,onChange,onOpen,onLo
 
 /** 卡片上起了名字、还没建的项目 */
 const NEW='new:';
+/** 话里说的项目：先找同名的，再找唯一一个名字对得上的 */
+const named=(projects:Project[],said='')=>{if(!said)return null;const open=projects.filter(item=>!item.removed),same=open.filter(item=>item.title===said),like=same.length?same:open.filter(item=>item.title.includes(said)||said.includes(item.title));return like.length===1?like[0].id:null;};
+/** 明说换话题时，不默认带上前面聊的 */
+const NEW_TOPIC=/换(?:一?个)?话题|(?:聊|说)(?:点|个|件)?别的/;
 export type HandOffDraft={text:string;sorted:Sorted|null;/** 从哪条回复接着交代；没有就取最近一条 */answer?:string;messages:number;notes:string[];/** 接着一件做好的事往下做：上次的成果一起带上 */from?:WorkFrom;/** 和上次有什么不一样 */differs?:string};
 /** 输入先出卡片：看一眼就能开始；没说清的在卡上问，不答就按建议来。 */
 export function HandOff({draft,chat,owner,projects,projectId,onStart,onAsk,onProject,onCancel,onLost}:{draft:HandOffDraft;chat:string|null;owner:string;projects:Project[];projectId:string|null;
@@ -108,8 +113,8 @@ export function HandOff({draft,chat,owner,projects,projectId,onStart,onAsk,onPro
   const questions=draft.sorted?.questions??[];
   const [title,setTitle]=useCardState(draft,'title',()=>draft.sorted?.title||shortTitle(draft.text)),[content,setContent]=useCardState(draft,'content',()=>draft.text);
   const [picked,setPicked]=useCardState<number[]>(draft,'picked',()=>questions.map(item=>item.suggest)),[own,setOwn]=useCardState<string[]>(draft,'own',()=>questions.map(()=>''));
-  const [project,setProject]=useCardState(draft,'project',()=>projectId),[writing,setWriting]=useState(-1);
-  const [more,setMore]=useState(''),[context,setContext]=useState(Boolean(chat&&draft.messages)),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [project,setProject]=useCardState(draft,'project',()=>named(projects,draft.sorted?.project)??projectId),[writing,setWriting]=useState(-1);
+  const [more,setMore]=useState(''),[context,setContext]=useState(Boolean(chat&&draft.messages&&!NEW_TOPIC.test(draft.text))),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const key=useRef(createClientId()),sending=useRef(false),box=useRef<HTMLElement>(null),fly=useCardShape(box);
   const source=context&&chat&&draft.answer?`/api/conversations/${chat}/messages/${draft.answer}/work-context`:null;
   const ready=useReplyContext<{summary:string}>(source&&source+'/prepare',owner,onLost,true);

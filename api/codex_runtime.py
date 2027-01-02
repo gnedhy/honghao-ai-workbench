@@ -39,7 +39,7 @@ from api.file_delivery import requested_files, fulfilled
 from api.ai_control import AIControlStore, MODEL_OUTPUT_WINDOW
 from api.authorization import AuthorizationStore
 from api.modules import effective_module_mode
-from api import chat_work, past_chats, run_notes, second_brain_chat, wecom_cli
+from api import chat_work, past_chats, run_notes, second_brain_chat, team_progress, wecom_cli
 from api.reply_visuals import CHAT_ASK_INSTRUCTIONS, VISUAL_INSTRUCTIONS, WORK_ASK_INSTRUCTIONS, WORK_VISUAL_INSTRUCTIONS
 
 VERSION = '0.179.0'
@@ -581,7 +581,7 @@ class CodexRuntime:
         _require(hashlib.sha256(json.dumps(catalog, sort_keys=True, separators=(',', ':')).encode()).hexdigest() == CATALOG_HASH, 'runtime_version')
         config["mcp_tools"] = business_tools.mcp_business.enabled(self.settings)
         config['business_tools']=config["mcp_tools"] or self.settings.module_modes['workbench']=='active' and self.settings.workbench_modes.get(business_tools.AIRESULTS)=='active'
-        config['fingerprint'] = hashlib.sha256(json.dumps({k: str(v) for k, v in config.items() if k != 'key_file'} | {'web_tool_names':web_tools.NAMES,'business_tools':business_tools.definitions(config['mcp_tools']),'chat_tools':_mode_tools({**config,'file_work':False}),'memory_tool':REMEMBER_TOOL,'brain_tool':[second_brain_chat.TOOL,second_brain_chat.INSTRUCTIONS],'history_tool':past_chats.TOOL,'wecom_tool':wecom_cli.TOOL}, sort_keys=True).encode()).hexdigest()
+        config['fingerprint'] = hashlib.sha256(json.dumps({k: str(v) for k, v in config.items() if k != 'key_file'} | {'web_tool_names':web_tools.NAMES,'business_tools':business_tools.definitions(config['mcp_tools']),'chat_tools':_mode_tools({**config,'file_work':False}),'memory_tool':REMEMBER_TOOL,'brain_tool':[second_brain_chat.TOOL,second_brain_chat.INSTRUCTIONS],'team_tool':[team_progress.TOOL,team_progress.INSTRUCTIONS],'history_tool':past_chats.TOOL,'wecom_tool':wecom_cli.TOOL}, sort_keys=True).encode()).hexdigest()
         return config
 
     def inspect_configuration(self):
@@ -1370,7 +1370,7 @@ class CodexRuntime:
             config['remember'] = bool(snapshot.get('memory_enabled') and config['execution_mode']!='plan' and not config['text_agents'])
             config['history'] = bool(snapshot.get('history_search') and not config['text_agents'])
             config['wecom'] = self._wecom_ready(run) and not config['text_agents'] and config['execution_mode'] != 'plan'
-            with transaction(self.url) as db: config['second_brain'] = not config['text_agents'] and second_brain_chat.available(self.settings,db,run['owner_id'])
+            with transaction(self.url) as db: config['second_brain'] = not config['text_agents'] and second_brain_chat.available(self.settings,db,run['owner_id']); config['team'] = not config['text_agents'] and team_progress.available(self.settings,db,run['owner_id'])
             key = self.control.read_key(choice.get('key_version'), fallback=choice.get('legacy_key_file',config['key_file']))
             # 每次运行用随发布包带的 DeepSeek 官方模型目录（api/codex_models.json，原样保存）。
             # 交给 AI 做事时按官方设置用 Code Mode：模型写一段脚本，在里面组合调用命令、改文件等工具。
@@ -1413,9 +1413,9 @@ class CodexRuntime:
             rpc.allow_web_tools=bool(config.get('web_tools') and not config.get('public_search'))
             rpc.allow_business_tools=bool(config.get('business_tools'))
             rpc.web_closed=False
-            dynamic_tools=([tool for tool in web_tools.TOOLS if file_work or tool['name'] in CHAT_WEB_TOOLS] if rpc.allow_web_tools else [])+(business_tools.definitions(config.get('mcp_tools'),config['business_scopes']) if rpc.allow_business_tools else [])+([REMEMBER_TOOL] if config['remember'] else [])+([past_chats.TOOL] if config['history'] else [])+([wecom_cli.TOOL] if config['wecom'] else [])+([second_brain_chat.TOOL] if config['second_brain'] else [])
+            dynamic_tools=([tool for tool in web_tools.TOOLS if file_work or tool['name'] in CHAT_WEB_TOOLS] if rpc.allow_web_tools else [])+(business_tools.definitions(config.get('mcp_tools'),config['business_scopes']) if rpc.allow_business_tools else [])+([REMEMBER_TOOL] if config['remember'] else [])+([past_chats.TOOL] if config['history'] else [])+([wecom_cli.TOOL] if config['wecom'] else [])+([second_brain_chat.TOOL] if config['second_brain'] else [])+([team_progress.TOOL] if config['team'] else [])
             rpc.allow_questions=file_work
-            rpc.allow_memory=config['remember'] or config['history'] or config['wecom'] or config['second_brain']
+            rpc.allow_memory=config['remember'] or config['history'] or config['wecom'] or config['second_brain'] or config['team']
             rpc.coalesce_output=not file_work or bool(config.get('public_search'))
             rpc.call('initialize', {'clientInfo': {'name': 'honghao_workbench', 'version': '1'}, 'capabilities': {'experimentalApi': True}}, deadline)
             rpc.send({'method': 'initialized', 'params': {}})
@@ -1700,6 +1700,20 @@ class CodexRuntime:
                             _event(db,run['id'],'state',{'progress':{'kind':'tool','id':params['callId'],'text':step,'label':step,'detail':'' if ok else result}})
                     rpc.send({'id':event['id'],'result':{'success':ok,'contentItems':[{'type':'inputText','text':result}]}})
                     continue
+                if method=='item/tool/call' and 'id' in event and params.get('tool')==team_progress.NAME and not params.get('namespace'):
+                    _require(config['team'],'tool_unavailable')
+                    flush_preamble()
+                    progress=lambda text: {'progress':{'kind':'status','id':'team-'+params['callId'],'text':text}}
+                    with transaction(self.url,write=True) as db: _event(db,run['id'],'state',progress('正在看团队的任务'))
+                    ok,result=team_progress.execute(self.url,run['owner_id'],params.get('arguments'))
+                    # 同事的任务是内部资料：和查业务数据一样，本轮不再联网，也不拿去整理个人记忆
+                    if config['memory_enabled']:
+                        rpc.call('thread/memoryMode/set',{'threadId':thread,'mode':'disabled'},deadline)
+                    config['memory_enabled']=False
+                    rpc.web_closed=True
+                    with transaction(self.url,write=True) as db: _event(db,run['id'],'state',progress('已看团队的任务' if ok else '团队的任务没有读成'))
+                    rpc.send({'id':event['id'],'result':{'success':ok,'contentItems':[{'type':'inputText','text':result}]}})
+                    continue
                 if method=='item/tool/call' and 'id' in event and params.get('tool')==second_brain_chat.NAME and not params.get('namespace'):
                     _require(config['second_brain'],'tool_unavailable')
                     flush_preamble()
@@ -1856,7 +1870,7 @@ class CodexRuntime:
                     append_answer(writing_item, delta)
                 elif method in ('item/started', 'item/completed'):
                     item_type=params.get('item',{}).get('type')
-                    _require(item_type not in ('mcpToolCall','webSearch') and (item_type!='dynamicToolCall' or (config['remember'] and params.get('item',{}).get('tool')==REMEMBER_TOOL['name']) or (config['history'] and params.get('item',{}).get('tool')==past_chats.NAME) or (config['wecom'] and params.get('item',{}).get('tool')==wecom_cli.NAME) or (config.get('second_brain') and params.get('item',{}).get('tool')==second_brain_chat.NAME) or (rpc.allow_web_tools and params.get('item',{}).get('tool') in web_tools.NAMES) or (rpc.allow_business_tools and params.get('item',{}).get('tool') in business_tools.NAMES)) and (config.get('file_work') or item_type not in ('commandExecution','fileChange')), 'tool_unavailable')
+                    _require(item_type not in ('mcpToolCall','webSearch') and (item_type!='dynamicToolCall' or (config['remember'] and params.get('item',{}).get('tool')==REMEMBER_TOOL['name']) or (config['history'] and params.get('item',{}).get('tool')==past_chats.NAME) or (config['wecom'] and params.get('item',{}).get('tool')==wecom_cli.NAME) or (config.get('second_brain') and params.get('item',{}).get('tool')==second_brain_chat.NAME) or (config.get('team') and params.get('item',{}).get('tool')==team_progress.NAME) or (rpc.allow_web_tools and params.get('item',{}).get('tool') in web_tools.NAMES) or (rpc.allow_business_tools and params.get('item',{}).get('tool') in business_tools.NAMES)) and (config.get('file_work') or item_type not in ('commandExecution','fileChange')), 'tool_unavailable')
                     item=params.get('item',{})
                     if item_type in ('commandExecution','fileChange'):
                         flush_preamble()
@@ -2394,6 +2408,7 @@ if sys.argv[4]=="plan":
                         if config.get('history') and root_response: body['instructions'] += '\n' + past_chats.INSTRUCTIONS
                         if config.get('wecom') and root_response: body['instructions'] += '\n' + wecom_cli.INSTRUCTIONS
                         if config.get('second_brain') and root_response: body['instructions'] += '\n' + second_brain_chat.INSTRUCTIONS
+                        if config.get('team') and root_response: body['instructions'] += '\n' + team_progress.INSTRUCTIONS
                     if not memory_request and not config.get('public_search') and config.get('business_tools'):
                         guide = GUIDE_NOTICE + BUSINESS_LOOKUP + ' ' + BUSINESS_INSTRUCTIONS
                         if 'business_scopes' in config:
@@ -2721,6 +2736,7 @@ def _mode_tools(config):
     web+=(past_chats.NAME,) if config.get('history') else ()
     web+=(wecom_cli.NAME,) if config.get('wecom') else ()
     web+=(second_brain_chat.NAME,) if config.get('second_brain') else ()
+    web+=(team_progress.NAME,) if config.get('team') else ()
     if not config.get('file_work'):return web
     # Code Mode 下模型只看到 exec（运行脚本）和 wait，其余工具在脚本里调用，权限仍由 Harness 的沙箱和动态工具检查把关
     if config.get('code_mode'):

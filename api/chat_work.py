@@ -22,25 +22,27 @@ SORT_PROMPT = '''你看用户在公司内部 AI 工作台输入框里写的一�
 - kind 填 "work"：要写、做、整理、汇总、改、画出一份能拿走的东西，例如文档、表格、PPT、方案、清单、通知、海报、网页。
 - kind 填 "ask"：提问、查数据、看看情况、解释、比较、总结一下某件事给自己看、闲聊、对刚才的回答或表格提修改（“短一点”“再正式一点”“刚才的表加一列”）；说的是已经办完的事，或者只是讲情况、抱怨，没说接下来要办什么，也是 "ask"。拿不准填 "ask"。
 kind 是 "work" 时再填下面几项，否则留空：
-- title：这件事叫什么，4 到 10 个字，去掉“帮我”“一份”这类字，例如“新人培训方案”。
+- title：这件事叫什么，4 到 10 个字，去掉“帮我”“一份”这类字，例如“新人培训方案”。明显打错的字按意思改对；人名、客户、项目和产品的名字照原话。
+- project：说了属于哪个项目才写项目名，没说就留空。
 - questions：做之前最值得先问的事，最多 2 个；用户已经说过的、从话里看得出来的（例如说了“上次”，就是最近那一次）、能自己定的都不问，没有就给空数组。每个问题一句话，15 字以内；options 给 2 到 4 个常见答案，每个 8 字以内；suggest 是你建议的那个答案从 0 数的位置。
 '''
 TEAM_PROMPT = '''- kind 还可以填 "arrange"：安排人去做事，或者记下用户自己要做的事。要人到现场动手、跑腿、和别人沟通、拍板才能办成的，AI 在电脑里做不出来，都是 "arrange"；没说谁做的，owner 写“我”。例如“让小林周五前把尺寸问清楚”“我周三下午写周报”“提醒小陈明天交表”。说了哪天做或最晚哪天、没说谁做也没说要 AI 帮忙的，是用户自己的事，也填 "arrange"，owner 写“我”，例如“明天下午三点前交报价单”。没有提到人和日期、只是要一份成果的，或者说了“帮我写”这类话的，仍然是 "work"。
 kind 是 "arrange" 时填 items，一件事一项，按说的顺序，否则给空数组：
-- title：做什么，20 字以内，不带负责人的名字和时间，客户、供应商这类对方的称呼要留着，例如“把包装尺寸问清楚”。
+- title：做什么，20 字以内，不带负责人的名字和时间，客户、供应商这类对方的称呼要留着，例如“把包装尺寸问清楚”。明显打错的字按意思改对（“把发飘寄出去”写成“把发票寄出去”）；人名、客户、项目和产品的名字照原话。
 - owner：谁做，照原话写称呼，例如“小林”；用户自己做就写“我”；听得出要别人做、但没说是谁（例如“谁有空收拾一下”“初稿明早发我”），写“?”；去问别人、催别人，做的人是用户自己，写“我”；明确说交给 AI 做就写“AI”。
 - due：最晚哪天，写成 YYYY-MM-DD；没说就留空，不要猜。今天是 {today}，{weekday}。“周五前”是还没过去的最近一个周五。
 - note：要求和补充，包括具体几点；说到的日子不是这件事的期限时（例如“约客户下周来看”），也写在这里；没有就留空，不要自己编。
 - project：说了属于哪个项目才写项目名；priority：说了急不急、重不重要才填。
+- repeat：说了每周都要做（“每周五交巡检表”“每个礼拜一开例会”）填 "weekly"，due 写接下来最近的那一天；其他都留空。
 '''
 PAGES = {'team': '用户正在「团队工作」页：说了要办的事、没有说清要 AI 做的，当作 "arrange"；问进度、问情况仍然是 "ask"。', 'task': '用户正在「AI工作」页：说了要做的事、没有提到人的，当作 "work"。', 'award': '用户正在「AI成果共享」页：讲自己或同事用 AI 做成了什么、想把它报成成果、找别人的做法，都是 "ask"；明确要 AI 现在写一份新东西的才是 "work"。', '': ''}
 _TEXT = {'type': 'string'}
-NOTHING = {'kind': 'ask', 'title': '', 'questions': [], 'items': []}
+NOTHING = {'kind': 'ask', 'title': '', 'project': '', 'questions': [], 'items': []}
 
 
 def _schema(team, wecom=False):
     kinds = {'type': 'string', 'enum': ['ask', 'work', *(['arrange'] if team else []), *(['wecom'] if wecom else [])]}
-    return _object(kind=kinds, title=_TEXT, questions={'type': 'array', 'items': _object(question=_TEXT, options={'type': 'array', 'items': _TEXT}, suggest={'type': 'integer'})},
+    return _object(kind=kinds, title=_TEXT, project=_TEXT, questions={'type': 'array', 'items': _object(question=_TEXT, options={'type': 'array', 'items': _TEXT}, suggest={'type': 'integer'})},
                    **({'items': {'type': 'array', 'items': arrange.ITEM_SCHEMA}} if team else {}), **({'wecom': _object(**wecom_cards.SCHEMA)} if wecom else {}))
 
 
@@ -91,7 +93,8 @@ def sort(model, actor, text, page='', *, team=False, ai=True, wecom=False):
             pick = item.get('suggest')
             questions.append({'question': item['question'].strip()[:40], 'options': options, 'suggest': pick if isinstance(pick, int) and 0 <= pick < len(options) else 0})
     title = answer.get('title') if isinstance(answer.get('title'), str) else ''
-    return {**NOTHING, 'kind': 'work', 'title': title.strip()[:30], 'questions': questions[:2]}
+    project = answer.get('project') if isinstance(answer.get('project'), str) else ''
+    return {**NOTHING, 'kind': 'work', 'title': title.strip()[:30], 'project': project.strip()[:60], 'questions': questions[:2]}
 
 
 class WorkRequest(BaseModel):

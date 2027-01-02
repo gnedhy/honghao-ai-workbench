@@ -111,11 +111,11 @@ def test_a_sentence_is_sorted_and_failures_fall_back_to_asking(controlled, monke
     monkeypatch.setattr(ModelClient, 'ask', answer)
     send = lambda text: client.post('/api/conversation-work/sort', json={'text': text})
     said['reply'] = {'kind': 'work', 'title': ' 新人培训方案 ', 'questions': [{'question': '给谁看？', 'options': ['新同事', '主管'], 'suggest': 9}, {'question': '坏的', 'options': ['一个']}, 'x']}
-    assert send('写一份新人培训方案').json() == {'kind': 'work', 'title': '新人培训方案', 'questions': [{'question': '给谁看？', 'options': ['新同事', '主管'], 'suggest': 0}], 'items': []}
+    assert send('写一份新人培训方案').json() == {'kind': 'work', 'title': '新人培训方案', 'project': '', 'questions': [{'question': '给谁看？', 'options': ['新同事', '主管'], 'suggest': 0}], 'items': []}
     assert said['text'] == '写一份新人培训方案' and said['effort'] == 'low' and 'arrange' not in said['prompt']  # 没有团队工作权限的不认安排
     for reply in ({'kind': 'ask', 'title': 'x', 'questions': []}, {}, ReviewFailed('忙')):
         said['reply'] = reply
-        assert send('这份方案怎么写').json() == {'kind': 'ask', 'title': '', 'questions': [], 'items': []}
+        assert send('这份方案怎么写').json() == {'kind': 'ask', 'title': '', 'project': '', 'questions': [], 'items': []}
     assert send(' ').status_code == 422
 
 

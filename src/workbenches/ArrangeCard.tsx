@@ -25,7 +25,7 @@ import './arrangeCard.css';
 type Step={id:string;title:string;due:string};
 type Row=ArrangeItem&{/** AI 最初猜的，用来看改了什么 */was?:ArrangeItem;key:string;state:'open'|'done'|'off';/** 清单里点过确认，最后一起安排 */yes?:boolean;/** 第几个看完的，看完的按先后排 */seen?:number;/** 企业微信里也建一条待办 */also?:boolean;start:string;steps:Step[];/** 一开始就没认准人，卡片上给几位直接选 */ask?:string[];asWhom?:'same'|'none'};
 const rowsOf=(items:ArrangeItem[]):Row[]=>items.map(item=>({...item,was:item,key:createClientId(),state:'open',start:'',steps:[]}));
-const ASKED=[['负责人','owner_id'],['截止','due'],['项目','project_id'],['优先级','priority'],['做什么','title'],['要求','note']] as const;
+const ASKED=[['负责人','owner_id'],['截止','due'],['项目','project_id'],['优先级','priority'],['重复','repeat'],['做什么','title'],['要求','note']] as const;
 const changed=(row:Row)=>ASKED.flatMap(([what,key])=>{const was=row.was?.[key]??'',now=row[key]??'';return row.was&&was!==now?[{what,was,now}]:[];});
 /** 今天、明天直接说，再远写几月几日；差得很远才带年份 */
 const near=(day:string)=>{const far=Math.round((Date.parse(day)-Date.parse(beijingDay(new Date())))/86400000);return {soon:far===0?'今天':far===1?'明天':'',text:Math.abs(far)<300?dayText(day).replace(/^\d+年/,''):dayText(day)};};
@@ -121,7 +121,7 @@ export default function ArrangeCard({items,text,me,ai,selection,onDone,onAsk,onC
     try{
       const chosen=await settle(picks),own=chosen.filter(row=>row.owner_id!=='ai');
       if(own.length){
-        const saved=await saveWorkManagementState(own.map(row=>toApi({...blank(row.due??''),id:row.key,title:row.title.trim(),note:row.note.trim(),ownerUserId:row.owner_id!,projectId:row.project_id??undefined,priority:row.priority||'重要不紧急',start:row.start||undefined,
+        const saved=await saveWorkManagementState(own.map(row=>toApi({...blank(row.due??''),id:row.key,title:row.title.trim(),note:row.note.trim(),ownerUserId:row.owner_id!,projectId:row.project_id??undefined,priority:row.priority||'重要不紧急',repeat:row.due?row.repeat:'',start:row.start||undefined,
           subs:row.steps.map(step=>({id:step.id,title:step.title,done:false,due:step.due,files:[],step:true}))})),[]);
         own.forEach(row=>done.add(row.key));window.dispatchEvent(new Event(WORK_SAVED));
         // 任务已经存好，企业微信那边没建成只提醒一句
@@ -147,7 +147,7 @@ export default function ArrangeCard({items,text,me,ai,selection,onDone,onAsk,onC
     const steps=extra.match(/^步骤[：:](.+)/s);
     if(steps&&current){change(current.key,{steps:[...current.steps,...steps[1].split(/[、，,；;\n]/).map(title=>title.trim()).filter(Boolean).map(title=>({id:createClientId(),title:title.slice(0,200),due:''}))]});setMore('');return;}
     setAdding(true);setError('');
-    const told=open.map(row=>`${nameOf(row)||row.said||'我'}：${row.title}${row.due?`，${row.due} 前`:''}${row.note?`，要求：${row.note}`:''}${row.project_id?`，项目：${projects.find(item=>item.id===row.project_id)?.title??''}`:''}。`).join('\n');
+    const told=open.map(row=>`${nameOf(row)||row.said||'我'}：${row.title}${row.due?`，${row.due} 前`:''}${row.repeat?'，每周重复':''}${row.note?`，要求：${row.note}`:''}${row.project_id?`，项目：${projects.find(item=>item.id===row.project_id)?.title??''}`:''}。`).join('\n');
     const sorted=await sortSentence(`${told}\n补充：${extra}`,me.id,'team').catch(()=>null);
     setAdding(false);
     if(sorted?.kind==='arrange'&&sorted.items.length){
@@ -273,10 +273,11 @@ export default function ArrangeCard({items,text,me,ai,selection,onDone,onAsk,onC
       :<WorkbenchOptionMenu label="更多选项" className="arrange__more" align="r" value="" disabled={busy} display={<MoreDots size={18} aria-hidden="true"/>}
         options={[...(row.priority?[]:[{value:'priority',label:'优先级',children:priorities.map(name=>({value:name,label:name}))}]),...(row.start?[]:[{value:'start',label:'开始日期'}]),{value:'steps',label:'步骤'},{value:'all',label:'文件和更多'}]}
         onSelect={value=>{if(value==='start')change(row.key,{start:beijingDay(new Date())});else if(value==='steps'){setMore('步骤：');requestAnimationFrame(()=>line.current?.focus());}
-          else if(value==='all')onMore({title:row.title,note:row.note,due:row.due??'',start:row.start||undefined,projectId:row.project_id?.startsWith(NEW)?undefined:row.project_id??undefined,priority:row.priority||'重要不紧急',subs:row.steps.map(step=>({id:step.id,title:step.title,done:false,due:step.due,files:[],step:true})),...(row.owner_id&&row.owner_id!=='ai'?{ownerUserId:row.owner_id,owner:nameOf(row)}:{})});
+          else if(value==='all')onMore({title:row.title,note:row.note,due:row.due??'',start:row.start||undefined,projectId:row.project_id?.startsWith(NEW)?undefined:row.project_id??undefined,priority:row.priority||'重要不紧急',repeat:row.repeat,subs:row.steps.map(step=>({id:step.id,title:step.title,done:false,due:step.due,files:[],step:true})),...(row.owner_id&&row.owner_id!=='ai'?{ownerUserId:row.owner_id,owner:nameOf(row)}:{})});
           else change(row.key,{priority:value});}}/>}</div>
     {words(row)}
     <dl><div><dt>{choosing(row)?whoAsk(row):'负责人'}</dt><dd>{choosing(row)?who(row,false):owner(row)}</dd></div><div><dt>验收人</dt><dd>{reviewers(row)}</dd></div><div><dt>截止</dt><dd data-menu-end>{day(row)}</dd></div>
+      {row.was?.repeat&&<div><dt>重复</dt><dd data-menu-end>{row.owner_id==='ai'?'交给 AI 的只做这一次':!row.due?'选了截止日期才能重复':<WorkbenchOptionMenu label="重复" value={row.repeat??''} disabled={busy} className="arrange__pick" display={<><span>{row.repeat?'每周':'不重复'}</span><ChevronDown size={16} aria-hidden="true"/></>} options={[{value:'weekly',label:'每周',description:'做完这次，自动排下周的'},{value:'',label:'不重复'}]} onSelect={value=>change(row.key,{repeat:value as Row['repeat']})}/>}</dd></div>}
       {row.start&&<div><dt>开始</dt><dd data-menu-end><QuickDay label="开始日期" none="不写开始" value={row.start} onChange={date=>change(row.key,{start:date})} display={<><span>{dayLabel(row.start)}</span><ChevronDown size={16} aria-hidden="true"/></>}/></dd></div>}
       {row.priority&&<div><dt>优先级</dt><dd data-menu-end>{priority(row)}</dd></div>}
       {row.owner_id===me.id&&(wecom==='connected'||wants&&wecom==='off')&&<div><dt className="arrange__also"><PluginIcon name="企业微信" kind="link" size={24}/>企业微信也建一条</dt><dd>{wecom==='connected'?<button type="button" className="arrange__on" role="switch" aria-checked={row.also??wants} aria-label="企业微信也建一条" disabled={busy} onClick={()=>change(row.key,{also:!(row.also??wants)})}><i className="plugin-track"/></button>:'还没连'}</dd></div>}</dl>

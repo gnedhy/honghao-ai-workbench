@@ -13,7 +13,7 @@ from api.work_management_access import Access, Person
 MAX_ITEMS = 12
 AI_OWNER = "ai"
 _TEXT = {"type": "string"}
-ITEM_SCHEMA = _object(title=_TEXT, owner=_TEXT, due=_TEXT, note=_TEXT, project=_TEXT, priority={"type": "string", "enum": ["", "重要且紧急", "重要不紧急", "紧急不重要", "不重要不紧急"]})
+ITEM_SCHEMA = _object(title=_TEXT, owner=_TEXT, due=_TEXT, note=_TEXT, project=_TEXT, priority={"type": "string", "enum": ["", "重要且紧急", "重要不紧急", "紧急不重要", "不重要不紧急"]}, repeat={"type": "string", "enum": ["", "weekly"]})
 SELF = ("", "我", "自己", "本人", "我自己")
 TITLES = ("经理", "主管", "总监", "组长", "老师", "哥", "姐", "总", "工")
 
@@ -76,5 +76,7 @@ def items(db, user: dict[str, Any], store, found: Any, ai: bool) -> list[dict[st
             "title": title[:200], "note": text["note"][:2000], "due": _day(item.get("due")), "said": text["owner"][:40],
             "owner_id": AI_OWNER if to_ai and ai else likely[0].id if len(likely) == 1 else None, "likely": [person.id for person in likely] if len(likely) > 1 else [], "missed": missed,
             "project_id": named[0]["id"] if len(named) == 1 else None, "priority": text["priority"],
+            # 没写哪天就排不出下一次
+            "repeat": "weekly" if item.get("repeat") == "weekly" and _day(item.get("due")) else "",
         })
     return result

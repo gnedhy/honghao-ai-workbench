@@ -94,7 +94,9 @@ export function ReplyForm({props,draw,live}:{props:Props;draw:(value:unknown)=>R
   const one=(field:Field)=>{
     const value=values[field.name],set=(next:Value)=>setTouched(current=>({...current,[field.name]:next})),said=typeof value==='string'?value:'',{props:own}=field;
     const more=field.many&&field.options.length>1?'可多选':'',alone=field.kind==='switches'&&field.options.length===1;
-    return <div key={field.name} role="group" aria-label={field.label} data-kind={field.kind}>{!alone&&<p>{field.label}{(more||field.hint)&&<small>{[more,field.hint].filter(Boolean).join('，')}</small>}{field.kind==='slider'&&<output>{each(value).join(' 到 ')}</output>}</p>}
+    const hint=field.kind==='line'?text(own.placeholder).length:0;
+    // 提示较长时要够宽才并排，不够就各占一行
+    return <div key={field.name} style={hint>7?{flexBasis:hint*16+32}:undefined} role="group" aria-label={field.label} data-kind={field.kind}>{!alone&&<p>{field.label}{(more||field.hint)&&<small>{[more,field.hint].filter(Boolean).join('，')}</small>}{field.kind==='slider'&&<output>{each(value).join(' 到 ')}</output>}</p>}
       {field.kind==='options'?<Options field={field} value={value} disabled={locked} onChange={set}/>:field.kind==='tiles'?<Tiles field={field} value={value} disabled={locked} onChange={set} draw={draw}/>
       :field.kind==='menu'?<div className="ask-form__pick"><WorkbenchOptionMenu label={field.label} value={said} options={field.options.map(({value:item,label:name})=>({value:item,label:name}))} disabled={locked} matchAnchorWidth onSelect={set} display={<><span data-empty={!said||undefined}>{field.options.find(option=>option.value===said)?.label??(said||text(own.placeholder)||'选一个')}</span><Down/></>}/></div>
       :field.kind==='day'?<div className="ask-form__pick"><Day label={field.label} value={said} disabled={locked} onChange={set}/></div>
