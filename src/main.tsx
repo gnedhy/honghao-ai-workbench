@@ -36,6 +36,8 @@ function Root() {
       if (!target || event.button !== 0 || target.closest("[inert]")) return;
       // 可拖卡片的正文按钮要保留默认行为，拦了就拖不起来。
       if (target.matches('[draggable="true"] > button')) return;
+      // 搜索条上的「+」要让光标留在搜索框里，见 PageFind。
+      if (target.matches('.page-find__lead')) return;
       event.preventDefault();
       if (target !== document.activeElement) target.focus({ preventScroll: true });
     };

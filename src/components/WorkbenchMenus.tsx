@@ -35,7 +35,7 @@ export function moveMenuFocus(event: KeyboardEvent<HTMLElement>, selector: strin
   items[next].focus({preventScroll:scope===event.currentTarget});
 }
 
-export function WorkbenchOptionMenu({ label, value, options, onSelect, onOpen, disabled = false, display, header, footer, children, className = "", anchorSelector, align, matchAnchorWidth=false, keepOpenOnContentChange=false }: {
+export function WorkbenchOptionMenu({ label, value, options, onSelect, onOpen, disabled = false, display, header, footer, children, className = "", anchorSelector, align, matchAnchorWidth=false, keepOpenOnContentChange=false, lazy=false }: {
   label: string;
   value: string;
   options: MenuOption[];
@@ -53,7 +53,10 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onOpen, d
   /** 多选筛选实时改变内容时，忽略焦点暂时丢失与布局引起的滚动，仍由点击外部或 Escape 关闭。 */
   keepOpenOnContentChange?:boolean;
   onOpen?:()=>void;
+  /** 一列里有很多个这种菜单时用：点开那一刻才生成里面的选项，平时页面轻很多 */
+  lazy?:boolean;
 }) {
+  const [drawn,setDrawn]=useState(!lazy);
   const [branch,setBranch]=useState<string|null>(null);
   const trigger=useRef<HTMLButtonElement|null>(null);
   const flyout=useRef(false),beside=useRef<HTMLDivElement|null>(null);
@@ -157,13 +160,13 @@ export function WorkbenchOptionMenu({ label, value, options, onSelect, onOpen, d
     }}>
     <summary aria-label={label} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={event => {
       if (disabled) event.preventDefault();
-      else if (!menu.current?.open) onOpen?.();
+      else if (!menu.current?.open) { setDrawn(true); onOpen?.(); }
     }}><span>{display ?? options.find(option => option.value === value)?.label ?? "请选择"}</span><ChevronRight size={14} /></summary>
-    <div popover="auto" data-inline={inline||undefined} data-swap={inline&&parent.swap||undefined} onToggle={event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}}>{header}{children ?? (options.length ? (inline?[...(parent.swap?[]:[parent]),...parent.children!]:options).map(option => {
+    <div popover="auto" data-inline={inline||undefined} data-swap={inline&&parent.swap||undefined} onToggle={event=>{event.stopPropagation();if(!event.currentTarget.matches(':popover-open')&&menu.current)menu.current.open=false;}}>{drawn&&<>{header}{children ?? (options.length ? (inline?[...(parent.swap?[]:[parent]),...parent.children!]:options).map(option => {
       const choose=option.head?<Fragment key={option.value}><p className={styles.optionHead}>{option.head}</p>{optionButton(option)}</Fragment>:optionButton(option);
       return choose;
     })
-      : <EmptyState inline icon={List} title="没有可选的"/>)}{!inline&&footer}</div>
+      : <EmptyState inline icon={List} title="没有可选的"/>)}{!inline&&footer}</>}</div>
     {parent&&!inline&&<div popover="manual" ref={panel=>{
       if(!panel||!trigger.current)return;
       beside.current=panel;panel.showPopover();

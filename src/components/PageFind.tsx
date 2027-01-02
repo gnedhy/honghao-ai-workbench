@@ -17,7 +17,8 @@ export function PageFind({placeholder,value,onChange,onAdd,addLabel,add,above}:{
   },[]);
   if(!slot)return null;
   return createPortal(<>{above}<div className="page-find" data-filled={value?'':undefined}>
-    {add??(onAdd?<button type="button" className="page-find__lead" aria-label={addLabel} title={addLabel} onClick={onAdd}><Plus size={22}/></button>
+    {/* 手机上搜索框一失去光标，整条就往上让出底部导航：按下时先留住光标，按钮不会从手底下跑掉 */}
+    {add??(onAdd?<button type="button" className="page-find__lead" aria-label={addLabel} title={addLabel} onMouseDown={event=>event.preventDefault()} onClick={onAdd}><Plus size={22}/></button>
       :<button type="button" className="page-find__lead" tabIndex={-1} aria-hidden="true" onClick={()=>field.current?.focus()}><Search size={22}/></button>)}
     <input ref={field} type="search" enterKeyHint="search" maxLength={200} aria-label={placeholder} value={value} onChange={event=>onChange(event.target.value)}
       onKeyDown={event=>{

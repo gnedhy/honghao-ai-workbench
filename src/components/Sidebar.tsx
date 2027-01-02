@@ -229,7 +229,7 @@ export function Sidebar({
       <ScrollingTitle>{branch?row.title.replace(BRANCH_SUFFIX,''):row.title||'新聊天'}</ScrollingTitle>{branch&&<GitBranch className="sidebar-branch" size={14} role="img" aria-label="分支"/>}{row.needs_input||handedWaits.has(row.id) ? <span className="sidebar-needs-input">等你回答</span> : (row.is_running||handedRuns.has(row.id)) && <i className="sidebar-running" role="img" aria-label="正在做"/>}{unread.has(row.id)&&!active&&!row.needs_input&&!row.is_running&&<i className="nav-new" role="img" aria-label="有新回复"/>}
     </button>
     {/* 置顶等操作都在「…」菜单里。当前会话常显「…」；电脑上其它行悬停才出现，触屏上其它行不显示 */}
-    {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu label={`${row.title}会话操作`} value={row.project_id??'out'} display={<MoreHorizontal size={18}/>} className="ai-project-menu sidebar-conversation-menu"
+    {row.owner_id===currentUser.id&&<div className="sidebar-conversation-actions"><WorkbenchOptionMenu lazy label={`${row.title}会话操作`} value={row.project_id??'out'} display={<MoreHorizontal size={18}/>} className="ai-project-menu sidebar-conversation-menu"
       disabled={busy!==null} options={[{value:'pin',label:pinLabel,icon:pinIcon},{value:'name',label:'改名',icon:<Pencil size={20}/>},
         {value:'project',label:'归到项目',icon:<FolderPlain size={20}/>,swap:true,children:projectChoices(picks),disabled:locked,title:locked?'AI 做完以后可以移动':undefined},
         {value:'archive',label:'归档',icon:<Archive size={20}/>},{value:'delete',label:'删除',icon:<X size={20}/>,disabled:locked,title:locked?'AI 做完以后可以删除':undefined}]}
@@ -256,7 +256,7 @@ export function Sidebar({
           <ProjectMark {...(team?projectLook(project.id,project):project)}/><ScrollingTitle>{project.title}</ScrollingTitle><ChevronDown className="project-row__chevron" size={18} aria-hidden="true"/>
         </button>
         <div className="ai-project-nav-actions">
-          <WorkbenchOptionMenu label={`${project.title}项目操作`} value="" display={<MoreHorizontal size={18}/>} className="ai-project-menu"
+          <WorkbenchOptionMenu lazy label={`${project.title}项目操作`} value="" display={<MoreHorizontal size={18}/>} className="ai-project-menu"
             options={[{value:'details',label:'打开项目',icon:<FolderKanban size={20}/>},...(phone&&(team||mine)?[{value:'chat',label:'新建聊天',icon:<Pencil size={20}/>}]:[]),...(team||mine?[{value:'look',label:'图标和颜色',icon:<Palette size={20}/>}]:[]),...(!team&&mine?[{value:'remove',label:'移除项目',icon:<X size={20}/>}]:[])]}
             onSelect={value=>{
               if(value==='look'||value==='remove'){setPanel({kind:value,project:{revision:0,...project,...(team?projectLook(project.id,project):{})},key:project.id,team});return;}

@@ -57,6 +57,8 @@ const ArrangeCard=lazy(()=>import('../workbenches/ArrangeCard'));
 const WecomAskCard=lazy(()=>import('../workbenches/workManagementWecom'));
 const ProjectCard=lazy(()=>import('../workbenches/ProjectCard'));
 const SkillPick=lazy(()=>import('../chat/SkillPick'));
+/** 刚打开时先画最后几条：字数够铺满一屏就停，最多 6 条 */
+const firstShown=(rows:{content:string}[])=>{let words=0,count=0;while(count<6&&count<rows.length&&(count<2||words<1500))words+=rows[rows.length-++count].content.length;return Math.max(2,count);};
 const scrollBehavior=()=>lessMotion()?'instant':'smooth';
 /** 聊天里还等着他办的：提问、计划、验收。 */
 const waiting=(node:HTMLElement)=>[...node.querySelectorAll<HTMLElement>('.ask-form,.chat-work[data-state=wait]:not(:has(.ask-form)),.chat-work[data-state=review]')];
@@ -234,7 +236,7 @@ export function ConversationScreen({projectPage,picks,onNewChat,onPlugins,onNoti
   const [visibleInput,setVisibleInput]=useState<string|null>(null);
   const [missed,setMissed]=useState('');
   // 长聊天刚打开时先画最后几条，前面的分小份补上，不让手机停住
-  const [tail,setTail]=useState<{id:string|null;count:number}>({id:null,count:6}),shownCount=tail.id===conversationId?tail.count:6,unseen=Math.max(0,messages.length-shownCount),any=messages.length>0;
+  const [tail,setTail]=useState<{id:string|null;count:number}>({id:null,count:0}),shownCount=tail.id===conversationId?tail.count:firstShown(messages),unseen=Math.max(0,messages.length-shownCount),any=messages.length>0;
   useEffect(()=>{
     if(!any||shownCount===Infinity)return;
     const frame=requestAnimationFrame(()=>startTransition(()=>setTail({id:conversationId,count:unseen>6?shownCount+6:Infinity})));
