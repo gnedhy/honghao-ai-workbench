@@ -1,0 +1,11 @@
+/* 项目的图标和颜色 */
+.pop-panel.project-look { padding: 12px; }
+.project-look button { display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.project-look__icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+.project-look__icons button { height: 42px; border-radius: 13px; } /* ds-allow: 尺寸照定稿 */
+.project-look button:hover { background: rgb(128 128 128 / .12); } /* ds-allow: 菜单里通用的悬停灰 */
+.project-look__icons button[aria-pressed=true] { background: var(--ds-pill); }
+.project-look__colors { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ds-line); }
+.project-look__colors button { height: var(--ds-tool); border-radius: var(--ds-radius-field); }
+.project-look__colors i { width: 18px; height: 18px; border-radius: var(--ds-radius-pill); background: currentColor; }
+.project-look__colors [aria-pressed=true] i { box-shadow: 0 0 0 2px var(--ds-panel), 0 0 0 4px currentColor; } /* ds-allow: 描边画法照定稿 */

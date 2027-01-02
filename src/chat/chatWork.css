@@ -1,0 +1,171 @@
+/* 聊天里交给 AI 的事：聊天中的卡片，和开始之前的确认卡 */
+.chat-work { width: min(480px, 100%); margin: 0 0 24px; padding: 14px 16px; border-radius: var(--ds-radius-card); background: var(--ds-card); box-shadow: var(--ds-shadow-card); color: var(--ds-ink); font: var(--ds-text-15); }
+.chat-work[data-state=line] { padding: 10px 14px; background: var(--ds-fill); box-shadow: none; }
+.chat-work > header { display: flex; align-items: center; gap: 12px; }
+.chat-work > header > button:first-of-type { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.chat-work > header :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-work > header > strong { flex: 1; min-width: 0; }
+.chat-work > header strong { font: var(--ds-text-15); font-weight: 500; }
+.chat-work > header > button > small:not(#_) { color: var(--ds-ink-3); font: var(--ds-text-13); }
+.chat-work__dot { flex: none; width: 9px; height: 9px; margin: 0 3px; border-radius: 50%; background: var(--ds-idle); } /* ds-allow: 间距照定稿 */
+.chat-work[data-state=wait] .chat-work__dot { background: #e8590c; } /* ds-allow: 颜色照定稿 */
+.chat-work[data-state=review] .chat-work__dot { background: var(--ds-review); }
+.chat-work:is([data-state=failed], [data-state=blocked]) .chat-work__dot { background: var(--ds-bad); }
+.chat-work__check { display: grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ds-ink); color: var(--ds-on-ink); }
+.chat-work__ring { flex: none; width: 16px; height: 16px; margin: 0 1px; border: 1.8px solid var(--ds-line); border-top-color: var(--ds-ink-2); border-radius: 50%; animation: sidebar-spin 1s linear infinite; }
+.chat-work__answer { margin-top: 12px; }
+.chat-work__answer[data-clipped] { max-height: 180px; overflow: hidden; mask-image: linear-gradient(var(--ds-ink) calc(100% - 48px), transparent); }
+.chat-work__more { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--ds-ink-3); font: var(--ds-text-14); cursor: pointer; }
+.chat-work__more[aria-expanded=true] svg { rotate: 180deg; }
+.chat-work footer { display: flex; gap: 8px; margin-top: 14px; }
+.chat-work form footer > button, .chat-work > footer > button, .chat-work > div > footer > button { flex: 1; height: 40px; border-radius: var(--ds-radius-pill); font: var(--ds-text-15); }
+.chat-work__field { flex: 2; min-width: 0; height: 40px; padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-fill); color: inherit; font: var(--ds-text-15); }
+.chat-work textarea { display: block; width: 100%; height: 84px; margin-top: 12px; padding: 12px 16px; border: 0; border-radius: var(--ds-radius-tile); background: var(--ds-fill); color: inherit; font: var(--ds-text-15); resize: none; }
+.chat-work :is(footer, header) > button:not(:first-of-type:is(header > *), .chat-work__more), .plan-pane__foot footer > button { padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); cursor: pointer; }
+:root :is(.chat-work, .plan-pane__foot) button[data-main]:not(#_#_) { font-weight: 500; }
+:is(.chat-work, .plan-pane__foot) button[data-main]:not(:disabled) { background: var(--ds-accent); color: var(--ds-on-accent); font-weight: 500; }
+:is(.chat-work, .plan-pane__foot) footer > button:disabled { color: var(--ds-ink-3); cursor: default; }
+/* AI 要问的几件事 */
+.ask-form p { margin: 10px 0 0; font: var(--ds-text-15); font-weight: 500; line-height: var(--ds-read-15); }
+.ask-form__options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ask-form__options > button { display: flex; min-height: 38px; flex-direction: column; justify-content: center; padding: 6px 16px; border: 0; border-radius: 19px; background: light-dark(#f3f3f5, #26262a); color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; transition: background var(--ds-motion-hide), color var(--ds-motion-hide); } /* ds-allow: 照定稿 */
+.ask-form__options > button:hover { background: var(--ds-hover); }
+.ask-form__options > button[aria-pressed=true] { background: var(--ds-ink); color: var(--ds-on-ink); }
+.ask-form__options small { color: inherit; font: var(--ds-text-13); opacity: .64; }
+:root .ask-form__options > input:not(#_) { width: 92px; height: auto; min-height: 38px; padding: 0 16px; border: 0; border-radius: 19px; outline: 0; background: light-dark(#f3f3f5, #26262a); box-shadow: none; color: inherit; font: var(--ds-text-15); transition: width var(--ds-motion-show); } /* ds-allow: 照定稿 */
+:root .ask-form__options > input:not(#_):is(:focus, :not(:placeholder-shown)) { width: 170px; box-shadow: inset 0 0 0 1.5px var(--ds-ink-3); } /* ds-allow: 描边画法照定稿 */
+.ask-form__keep { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--ds-ink-2); font: var(--ds-text-14); line-height: 22.4px; cursor: pointer; } /* ds-allow: 间距照定稿 */
+.ask-form__keep > input { position: absolute; width: 18px; height: 18px; margin: 0; opacity: 0; }
+.ask-form__keep > i { display: grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: var(--ds-radius-tag); box-shadow: inset 0 0 0 1.5px light-dark(#c4c4ca, #5c5c64); color: transparent; } /* ds-allow: 照定稿 */
+.ask-form__keep > input:checked + i { background: var(--ds-ink); box-shadow: none; color: var(--ds-on-ink); }
+.ask-form__keep > input:focus-visible + i { outline: 2px solid var(--ds-ink); outline-offset: 2px; }
+/* AI 在回复里请人补信息的表：题目、选项同上，其余控件都是同一种浅灰底 */
+.reply-visual .chat-work { margin: 0; }
+.reply-visual .ask-form__options { align-items: stretch; }
+.reply-visual .chat-work[data-wide] { width: 100%; }
+.ask-form > :first-child > p { margin-top: 0; }
+.ask-form p > small { margin-left: 8px; color: var(--ds-ink-3); font: var(--ds-text-13); }
+.ask-form p > output { float: right; font-variant-numeric: tabular-nums; }
+.ask-form > * + :is([role=group], .ask-form__pair), .ask-form > * + .ask-form__pair > * { margin-top: 16px; }
+.ask-form > * + .ask-form__pair { margin-top: 0; }
+.ask-form [role=group] > p { margin-top: 0; }
+.ask-form__pair { display: flex; flex-wrap: wrap; column-gap: 8px; }
+.ask-form__pair > * { flex: 1 1 150px; min-width: 0; }
+.ask-form__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 10px; }
+.ask-form__tiles > button { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border: 0; border-radius: var(--ds-radius-tile); background: light-dark(#f3f3f5, #26262a); color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; transition: background var(--ds-motion-hide), color var(--ds-motion-hide); } /* ds-allow: 同上面的选项 */
+.ask-form__tiles > button:hover { background: var(--ds-hover); }
+.ask-form__tiles > button[aria-pressed=true] { background: var(--ds-ink); color: var(--ds-on-ink); }
+.ask-form__tiles > button > i { display: grid; flex: none; width: 20px; height: 20px; place-items: center; overflow: hidden; }
+.ask-form__tiles small, .ask-form__switch small { display: block; font: var(--ds-text-13); opacity: .64; }
+.ask-form__pick { display: flex; gap: 8px; margin-top: 10px; }
+.ask-form__pick > details { flex: 1; min-width: 0; }
+:root .ask-form details > summary:not(#_) { display: flex; width: 100%; height: 40px; min-height: 0; align-items: center; padding: 0 14px 0 16px; border: 0; border-radius: var(--ds-radius-pill); background: light-dark(#f3f3f5, #26262a); box-shadow: none; color: var(--ds-ink); font: var(--ds-text-15); } /* ds-allow: 同上面的选项 */
+:root .ask-form details > summary:not(#_):hover, :root .ask-form details[open] > summary:not(#_) { background: var(--ds-hover); }
+.ask-form details > summary > svg { display: none; }
+.ask-form details > summary > span { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; color: inherit; font: inherit; }
+.ask-form details > summary > span > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-form details > summary > span > svg { flex: none; }
+.ask-form [data-empty] { color: var(--ds-ink-3); }
+:root .ask-form__line:not(#_) { width: 100%; height: 40px; min-height: 0; margin-top: 10px; padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); outline: 0; background: light-dark(#f3f3f5, #26262a); box-shadow: none; color: inherit; font: var(--ds-text-15); } /* ds-allow: 同上面的选项 */
+:root .ask-form textarea:not(#_) { height: 84px; margin-top: 10px; background: light-dark(#f3f3f5, #26262a); box-shadow: none; outline: 0; } /* ds-allow: 同上面的选项 */
+:root .ask-form :is(.ask-form__line, textarea):not(#_):focus { box-shadow: inset 0 0 0 1.5px var(--ds-ink-3); } /* ds-allow: 描边画法照定稿 */
+.ask-form__switch { display: flex; width: 100%; min-height: var(--ds-touch); align-items: center; justify-content: space-between; gap: 16px; padding: 0; border: 0; background: none; color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; }
+.ask-form__switch > i { position: relative; flex: none; width: 42px; height: 26px; border-radius: var(--ds-radius-pill); background: light-dark(#dcdce0, #44444b); transition: background var(--ds-motion-tint); } /* ds-allow: 照定稿的开关 */
+.ask-form__switch > i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: translate var(--ds-motion-knob); } /* ds-allow: 照定稿的开关 */
+.ask-form__switch[aria-checked=true] > i { background: var(--ds-ink); }
+.ask-form__switch[aria-checked=true] > i::after { background: var(--ds-on-ink); translate: 16px 0; }
+:root .ask-form__range:not(#_) { display: block; width: 100%; height: 32px; margin: 4px 0 0; padding: 0; border: 0; appearance: none; background: none; box-shadow: none; cursor: pointer; }
+.ask-form__range::-webkit-slider-runnable-track { height: 8px; border-radius: var(--ds-radius-pill); background: linear-gradient(90deg, var(--ds-ink) var(--at), light-dark(#ececef, #33333a) 0); } /* ds-allow: 照定稿的滑块 */
+.ask-form__range::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -7px; border: 0; border-radius: 50%; appearance: none; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 1px 4px rgb(0 0 0 / .2); } /* ds-allow: 照定稿的滑块 */
+.ask-form__sheet { margin-top: 4px; overflow-x: auto; }
+.ask-form__sheet table { width: 100%; border-collapse: collapse; font: var(--ds-text-15); }
+.ask-form__sheet th { padding: 8px 12px 8px 0; color: var(--ds-ink-3); font: var(--ds-text-13); font-weight: 400; text-align: left; white-space: nowrap; }
+.ask-form__sheet td { height: 48px; padding: 0 12px 0 0; border-top: 1px solid var(--ds-line); }
+.ask-form__sheet :is(th, td):last-child { padding-right: 0; }
+.ask-form__sheet [data-number] { text-align: right; }
+.ask-form__sheet th[data-number] { padding-right: 24px; }
+:root .ask-form__sheet input:not(#_) { width: 100%; min-width: 64px; height: 34px; min-height: 0; padding: 0; border: 0; border-radius: var(--ds-radius-pill); outline: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: inherit; font-variant-numeric: tabular-nums; transition: background var(--ds-motion-tint); } /* ds-allow: 表格里的格子比行矮一圈 */
+:root .ask-form__sheet input:not(#_)[data-fill] { min-width: 84px; padding: 0 12px; background: light-dark(#f3f3f5, #26262a); } /* ds-allow: 同上面的选项 */
+:root .ask-form__sheet input:not(#_):focus { padding: 0 12px; box-shadow: inset 0 0 0 1.5px var(--ds-ink); } /* ds-allow: 描边画法照定稿 */
+:root .ask-form__sheet details > summary:not(#_) { height: 34px; } /* ds-allow: 同上 */
+.reply-visual .ask-form footer > button[data-main] { flex: 1 0 auto; }
+.ask-form :is(button, input, textarea):disabled { cursor: default; opacity: 1; }
+:root .ask-past [aria-pressed=true]:not(#_):disabled { color: var(--ds-on-ink); }
+:root .ask-past .ask-form__switch:not(#_):disabled { color: var(--ds-ink); }
+.ask-past > button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ask-past > button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-past > button > svg { flex: none; }
+.ask-past > button[aria-expanded=true] > svg:last-child { rotate: 180deg; }
+.ask-past > .ask-form { margin-top: 14px; }
+/* 计划 */
+.plan-block__text { max-height: 240px; margin-top: 10px; overflow: hidden; font: var(--ds-text-15); line-height: var(--ds-line-15); }
+/* 计划里的步骤：序号不带点，行距 8，照定稿 */
+:root .plan-block__text ol > li:not(#_)::before { content: counter(point); }
+:root .plan-block__text :is(ol, ul):not(#_) { display: grid; gap: 8px; margin: 0; }
+:root .plan-block__text :is(li, p):not(#_) { margin-block: 0; font: var(--ds-text-15); line-height: var(--ds-line-15); }
+.plan-block__text[data-clipped] { mask-image: linear-gradient(black calc(100% - 48px), transparent); }
+.plan-pane > .pane__body { padding: 24px max(24px, calc(50% - 340px)); }
+.plan-pane__foot { flex: none; width: min(480px, 100%); box-sizing: border-box; margin: 0 auto; padding: 0 20px calc(16px + var(--safe-bottom, 0px)); }
+.plan-pane__foot textarea { display: block; box-sizing: border-box; width: 100%; height: 84px; margin-top: 12px; padding: 12px 16px; border: 0; border-radius: var(--ds-radius-tile); background: var(--ds-fill); color: inherit; font: var(--ds-text-15); resize: none; }
+.plan-pane__foot footer { display: flex; gap: 8px; margin-top: 12px; }
+.plan-pane__foot footer > button { flex: 1; height: var(--ds-touch); font: var(--ds-text-15); }
+
+.hand-off { display: grid; justify-items: center; gap: 10px; width: 100%; outline: 0; animation: hand-off-in var(--ds-motion-show); }
+.hand-off > * { width: min(440px, 100%); }
+.hand-off__lead { margin: 0 0 12px; color: var(--ds-ink); font: var(--ds-text-20); line-height: var(--ds-line-20); text-align: center; text-wrap: balance; }
+.hand-off__card { display: flex; flex-direction: column; box-sizing: border-box; max-height: var(--card-room, calc(100dvh - 158px)); padding: 16px 20px 0; border-radius: var(--ds-radius-float); background: var(--ds-card); box-shadow: var(--ds-shadow-sheet); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.hand-off__card > * { flex-shrink: 0; }
+.hand-off__top { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--ds-ink-3); font: var(--ds-text-14); white-space: nowrap; } /* ds-allow: 照定稿 */
+:root .hand-off .hand-off__top:not(#_) > :last-child:not(.project-pill, .arrange__acts + small) { margin-left: auto; }
+.hand-off__top > small { font: inherit; }
+/* 名字和要求：看着是字，点一下就能改 */
+:root .hand-off :is(.hand-off__title, .hand-off__want):not(#_) { display: block; box-sizing: border-box; width: calc(100% + 20px); min-height: 0; margin: 12px -10px 0; padding: 2px 10px; border: 0; border-radius: var(--ds-radius-field); outline: 0; background: none; box-shadow: none; color: var(--ds-ink); font: var(--ds-text-20); font-weight: 500; resize: none; field-sizing: content; overflow-wrap: anywhere; transition: background .2s; } /* ds-allow: 照定稿 */
+:root .hand-off .hand-off__want:not(#_) { max-height: 200px; margin: 4px -10px 8px; padding: 6px 10px; color: var(--ds-ink-2); font: var(--ds-text-15); line-height: var(--ds-read-15); } /* ds-allow: 照定稿 */
+:root .hand-off :is(.hand-off__title, .hand-off__want):not(#_, :disabled):is(:hover, :focus) { background: var(--ds-well); }
+:root .hand-off .hand-off__want:not(#_):focus { color: var(--ds-ink); }
+.hand-off :is(.hand-off__title, .hand-off__want)::placeholder { color: var(--ds-ink-3); opacity: 1; }
+.hand-off__card > p { margin: 0 0 8px; color: var(--ds-ink-3); font: var(--ds-text-14); }
+.hand-off__card > p[role=alert] { color: var(--ds-ink); }
+.hand-off__card > .hand-off__tip { margin: 0; padding: 2px 0 4px; font: var(--ds-text-13); line-height: var(--ds-read-13); }
+/* 带上前面聊的 */
+.hand-off__card > .hand-off__context { display: flex; box-sizing: border-box; width: 100%; max-width: none; min-height: 40px; align-items: center; gap: 8px; margin: 0 0 12px; padding: 0 0 0 12px; border: 0; border-radius: var(--ds-radius-field); background: var(--ds-bubble); color: var(--ds-ink); font: var(--ds-text-14); }
+.hand-off__context .hand-off__look { display: flex; width: auto; min-width: 0; flex: 1; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; padding: 0; color: inherit; font: inherit; text-align: left; }
+.hand-off__context > button:not(.hand-off__look) { display: grid; place-items: center; width: 40px; height: 40px; margin-left: auto; border: 0; background: none; color: var(--ds-ink-3); cursor: pointer; }
+/* 没说清的，卡片上问 */
+.hand-off fieldset { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0; padding: 12px 0 12px; border: 0; border-top: 1px solid var(--ds-line); } /* ds-allow: 照定稿 */
+.hand-off fieldset > p { width: 100%; margin: 0 0 1px; font: var(--ds-text-15); }
+.hand-off fieldset > button { height: 34px; padding: 0 14px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); white-space: nowrap; cursor: pointer; transition: background .18s, color .18s; } /* ds-allow: 照定稿 */
+.hand-off fieldset > button[data-own] { background: none; box-shadow: inset 0 0 0 1px var(--ds-line); color: var(--ds-ink-3); } /* ds-allow: 描边画法照定稿 */
+.hand-off fieldset > button[aria-pressed=true] { background: var(--ds-ink); box-shadow: none; color: var(--ds-on-ink); }
+:root .hand-off fieldset > input:not(#_) { width: auto; min-width: 92px; max-width: 100%; height: 34px; padding: 0 14px; border: 0; border-radius: var(--ds-radius-pill); outline: 0; background: var(--ds-card); box-shadow: inset 0 0 0 1.5px var(--ds-ink); color: var(--ds-ink); caret-color: var(--ds-accent); font: var(--ds-text-14); field-sizing: content; } /* ds-allow: 照定稿 */
+/* 两个按钮一直在卡片最下面，内容长了从下面滑过去 */
+.hand-off footer { position: sticky; z-index: 3; bottom: 0; display: grid; grid-template-columns: 1fr 1.5fr; gap: 10px; margin: auto -20px 0; padding: 14px 20px 16px; background: linear-gradient(transparent, var(--ds-card) 13px); } /* ds-allow: 间距照定稿 */
+:root .hand-off footer > button:not(#_), :root .hand-off .arrange__go:not(#_) { height: 46px; min-height: 0; padding: 0; border: 0; border-radius: var(--ds-radius-pill); font: var(--ds-text-16); } /* ds-allow: 照定稿 */
+:root .hand-off footer > .secondary-button:not(#_) { background: var(--ds-well); color: var(--ds-ink); }
+:root .hand-off .primary-button:not(#_) { background: var(--ds-accent); color: var(--ds-on-accent); font-weight: 500; }
+:root .hand-off .primary-button:not(#_):is(:disabled, [aria-disabled=true]) { background: var(--ds-well); color: var(--ds-ink-3); opacity: 1; }
+:root .hand-off footer > .primary-button:not(#_):disabled { opacity: .4; }
+.hand-off__row { display: flex; gap: 8px; }
+.hand-off__row > * { display: flex; align-items: center; height: var(--ds-touch); border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-card); box-shadow: var(--ds-shadow-float); color: var(--ds-ink); }
+.hand-off__row > label { position: relative; flex: 1; min-width: 0; }
+:root .hand-off__row > label input:not(#_) { width: 100%; height: 44px; padding: 0 44px 0 16px; border: 0; outline: 0; background: none; box-shadow: none; color: inherit; font: var(--ds-text-16); } /* ds-allow: 照定稿 */
+:root .hand-off :is(input, textarea):not(#_):focus-visible { outline: 0 !important; }
+.hand-off__row > label input::placeholder { color: var(--ds-ink-3); opacity: 1; }
+:root .hand-off__row > label button:not(#_) { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--ds-ink); color: var(--ds-on-ink); scale: .6; opacity: 0; pointer-events: none; transition: scale var(--ds-motion-knob), opacity .16s; } /* ds-allow: 照定稿 */
+:root .hand-off__row > label[data-on] button:not(#_) { scale: 1; opacity: 1; pointer-events: auto; cursor: pointer; }
+.hand-off__row > button { flex: none; gap: 6px; padding: 0 14px 0 12px; font: var(--ds-text-15); font-weight: 500; white-space: nowrap; cursor: pointer; }
+@keyframes hand-off-in { from { opacity: 0; transform: translateY(12px); } }
+@media (max-width: 767px) {
+  .hand-off { --card-room: calc(100dvh - 262px); }
+  .hand-off fieldset > button, :root .hand-off fieldset > input:not(#_) { height: var(--ds-tool); }
+}
+@media (prefers-reduced-motion: reduce) { .hand-off { animation: none; } }
+.chat-work > header > button + button { flex: none; min-height: 32px; padding: 0 16px; border-radius: var(--ds-radius-pill); font: var(--ds-text-14); }
+@media (max-width: 767px) { :root .ask-form :is(details > summary, .ask-form__line):not(#_) { height: var(--ds-touch); font: var(--ds-text-16); } :root .ask-form__pair details > summary:not(#_) { padding: 0 12px 0 14px; } .ask-form__pair details > summary > span { gap: 4px; } :root .ask-form__sheet :is(input, details > summary):not(#_) { height: 38px; } } /* ds-allow: 同上 */
+@media (max-width: 767px) { .chat-work { width: auto; } :root .chat-work footer > button:not(#_), .chat-work__field { height: var(--ds-touch); font: var(--ds-text-16); } :root .ask-form__options > :is(button, input):not(#_) { min-height: var(--ds-touch); border-radius: var(--ds-radius-card); font: var(--ds-text-16); } }
+:root .hand-off .hand-off__title:not(#_) { font-size: 20px !important; } /* ds-allow: 照定稿，要压过触屏输入框的统一字号 */
+.hand-off__card > p.hand-off__from { margin: 10px 0 -4px; }
+@media (pointer: coarse) {
+  .chat-work__more { position: relative; }
+  .chat-work__more::before { content: ""; position: absolute; inset: -8px -12px; } /* ds-allow: 点按范围 */
+}

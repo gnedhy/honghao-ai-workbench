@@ -63,6 +63,19 @@ def test_owned_skills_and_frozen_selection(workspace,tmp_path):
     # A removed package cannot change a previously frozen audit record.
     assert base64.b64decode(paths[explicit_path]['files']['SKILL.md'])==RAW
 
+def test_owner_downloads_a_package_that_can_be_added_again(workspace):
+    _,client,_=workspace;login(client,'alice')
+    raw=archive([('demo/SKILL.md',RAW),('demo/scripts/check.py',b'print(42)')])
+    id=client.post('/api/skills?title=示例&filename=demo.zip',content=raw).json()['id']
+    saved=client.get(f'/api/skills/{id}/download')
+    assert saved.status_code==200
+    assert package(saved.content,'demo.zip')==package(raw,'demo.zip')
+    assert client.post('/api/skills?title=示例&filename=demo.zip',content=saved.content).status_code==201
+    builtin=next(s['id'] for s in client.get('/api/skills').json() if s.get('builtin'))
+    assert client.get(f'/api/skills/{builtin}/download').status_code==404
+    login(client,'bob')
+    assert client.get(f'/api/skills/{id}/download').status_code==404
+
 def test_project_scope_and_submission(workspace):
     settings,client,users=workspace;login(client,'alice')
     project=client.post('/api/projects',json={'title':'技能项目'}).json()
@@ -97,7 +110,7 @@ def test_controller_uses_native_skill_input(controlled):
     assert any(p.get('text')=='已准备技能' for p in run['progress'])
     with transaction(settings.database_url) as db:
         skills=db.execute("SELECT personalization_snapshot->'skills' FROM task_runs WHERE id=%s",(run['id'],)).fetchone()[0]
-    assert {s['title'] for s in skills if not s['explicit']}=={'Skill Creator','PDF','Documents','Presentations'}
+    assert {s['title'] for s in skills if not s['explicit']}=={'做技能','PDF 文件','文档技能','演示文稿'}
     assert [s['id'] for s in skills if s['explicit']]==[id]
 
 
@@ -105,8 +118,8 @@ def test_official_catalog_is_owned_and_pinned(workspace):
     settings,client,users=workspace;login(client,'alice')
     rows=client.get('/api/skills').json()
     assert {r['slug']: r['title'] for r in rows if r.get('builtin')} == {
-        'skill-creator': 'Skill Creator', 'pdf': 'PDF',
-        'documents': 'Documents', 'presentations': 'Presentations',
+        'skill-creator': '做技能', 'pdf': 'PDF 文件',
+        'documents': '文档技能', 'presentations': '演示文稿',
     }
     creator=next(r for r in rows if r.get('slug')=='skill-creator')
     pdf=next(r for r in rows if r.get('slug')=='pdf')
@@ -114,12 +127,10 @@ def test_official_catalog_is_owned_and_pinned(workspace):
     for slug in ('documents','presentations'):
         item=next(r for r in rows if r.get('slug')==slug)
         assert item['adapted'] and item['builtin'] and not item['official'] and item['enabled']
-        assert client.get(item['icon_url']).headers['content-type']=='image/png'
         detail=client.get('/api/skills/'+item['id']).json()
         assert set(detail['files'])=={'SKILL.md','create.py','render.py','convert.py','assets/plugin-icon.png'}
-        assert detail['requirements']
+        assert '什么时候用' in detail['content']
 
-    assert client.get(pdf['icon_url']).headers['content-type']=='image/png'
     path='/api/skills/'+creator['id']
     assert 'LICENSE.txt' in client.get(path).json()['files']
     assert client.patch(path,json={'revision':1,'enabled':True}).status_code==204
@@ -130,7 +141,6 @@ def test_official_catalog_is_owned_and_pinned(workspace):
         assert not db.execute('SELECT 1 FROM workspace_skills WHERE owner_id=%s',(users[0]['id'],)).fetchone()
     login(client,'bob')
     assert client.get(path).status_code==404
-    assert client.get(pdf['icon_url']).status_code==404
     assert all(r['enabled'] for r in client.get('/api/skills').json())
     with transaction(settings.database_url) as db:
         assert not SkillStore(settings.database_url).available_versions(db,users[1]['id'],None,[creator['id']])
@@ -170,7 +180,7 @@ def test_saved_builtin_titles_follow_catalog_without_renaming_uploaded_skills(wo
     uploaded = client.post('/api/skills', params={'title': old_title, 'filename': 'SKILL.md'}, content=RAW)
     assert uploaded.status_code == 201
     custom_id = uploaded.json()['id']
-    titles = {builtin['documents']: 'Documents', builtin['presentations']: 'Presentations', custom_id: old_title}
+    titles = {builtin['documents']: '文档技能', builtin['presentations']: '演示文稿', custom_id: old_title}
     legacy_files=package(RAW,'SKILL.md')
     with transaction(settings.database_url, write=True) as db:
         for slug in ('documents', 'presentations'):

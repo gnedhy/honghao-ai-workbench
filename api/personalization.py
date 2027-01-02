@@ -53,6 +53,7 @@ class PersonalizationStore:
     def __init__(self, url, data_dir):
         self.url = url
         self.data_dir = Path(data_dir)
+        self.team_instructions = None  # 团队项目的说明从团队工作取，启动时接上
 
     def native_directory(self, actor_id, *, create=False):
         directory = self.data_dir.resolve()
@@ -146,10 +147,19 @@ class PersonalizationStore:
             return {'revision':row['revision'],'updated_at':row['updated_at'],'content':content,'source':'project' if content is not None else 'personal',
                 'effective_content':content if content is not None else self._personal(settings,actor_id)[0]}
 
+    def sync_team(self, db, actor_id, project):
+        """团队项目的说明是大家共用的一份，运行前换成最新的；内容没变就不动，接着聊不会断开。"""
+        text=self.team_instructions(db,actor_id,project['team_id'],project['title'])
+        digest=sha256(text.encode('utf-8')).hexdigest()
+        row=_one(db,'SELECT content_sha256 FROM project_instructions WHERE project_id=%s',(project['id'],))
+        if row and row['content_sha256']==digest: return
+        relative,digest=self._write(actor_id,project['id'],text)
+        db.execute('INSERT INTO project_instructions(project_id,content_path,content_sha256) VALUES(%s,%s,%s) ON CONFLICT(project_id) DO UPDATE SET content_path=EXCLUDED.content_path,content_sha256=EXCLUDED.content_sha256,revision=project_instructions.revision+1,updated_at=now()', (project['id'],relative,digest))
+
     def save_project(self, actor_id, project_id, revision, content):
         with transaction(self.url, write=True) as db:
             self._settings(db,actor_id)
-            self._project(db,actor_id,project_id,write=True)
+            if self._project(db,actor_id,project_id,write=True)['team_id']: raise WorkspaceAccessError('Team project instructions are shared')
             row = _one(db,'SELECT revision FROM project_instructions WHERE project_id=%s',(project_id,)) or {'revision':0}
             _revision(row,revision)
             if content is not None and not content.strip(): raise WorkspaceConflictError('Project instructions must not be empty')
@@ -272,7 +282,8 @@ class PersonalizationStore:
                 own,relative,digest=self._personal(row,actor_id)
                 instructions,revision,source=own,row['revision'],'personal'
                 if project_id:
-                    self._project(db,actor_id,project_id)
+                    place=self._project(db,actor_id,project_id)
+                    if place['team_id'] and self.team_instructions: self.sync_team(db,actor_id,place)
                     project=_one(db,'SELECT * FROM project_instructions WHERE project_id=%s',(project_id,))
                     if project and project['content_path'] is not None:
                         relative,digest,revision,source,scope=project['content_path'],project['content_sha256'],project['revision'],'project',project_id

@@ -1,5 +1,5 @@
 import {useId,useLayoutEffect,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode} from 'react';
-import {TrendingDown,TrendingUp} from 'lucide-react';
+import {TrendingDown,TrendingUp} from '../icons';
 
 // 回复里自己画的图形：模型只给数据，这里负责画法。模型少写或写错某一项时只跳过那一项，不影响其余内容
 export type Row={category:string}&Record<string,string|number|null>;
@@ -26,7 +26,7 @@ export const Chip=({tone,children}:{tone?:Tone;children:ReactNode})=><span class
 // 涨跌标签：箭头只表示方向；是好是坏由模型注明，没注明就保持灰色
 export function Change({value,tone}:{value:number;tone?:Tone}) {
   const Icon=value<0?TrendingDown:TrendingUp;
-  return <Chip tone={tone}>{value===0?'持平':<><Icon size={14} strokeWidth={1.75} aria-hidden="true"/><span className="sr-only">{value<0?'下降':'上升'}</span>{format(Math.abs(value),1)}%</>}</Chip>;
+  return <Chip tone={tone}>{value===0?'持平':<><Icon size={14} aria-hidden="true"/><span className="sr-only">{value<0?'下降':'上升'}</span>{format(Math.abs(value),1)}%</>}</Chip>;
 }
 export const Track=({value,mark}:{value:number;mark?:number|null})=><div className="vz-track"><i style={{width:`${clamp(value)}%`}}/>{mark!==null&&mark!==undefined&&<u style={{left:`${clamp(mark)}%`}}/>}</div>;
 
@@ -80,7 +80,7 @@ export function Compare({items}:{items:Fields[]}) {
     const more=records([item.more])[0]??{},tag=text(more.tag),parts=text(item.value).match(/^([¥￥]?\s*\d[\d.,]*)\s*(.*)$/);
     return <section className="vz-panel" key={index} data-pick={more.pick===true||undefined}><header><span>{text(item.name)}</span>{tag&&<Chip tone={more.pick===true?'lead':undefined}>{tag}</Chip>}</header>
       {text(item.value)&&<b className="vz-compare__value" data-text={!parts||undefined}>{parts?parts[1]:text(item.value)}{parts?.[2]&&<small>{parts[2]}</small>}</b>}
-      <dl>{records(item.rows).map((row,at)=><div key={at}><dt>{text(row.left)}</dt><dd data-best={row.best===true||undefined}>{text(row.right)}</dd></div>)}</dl></section>;
+      <dl data-long={records(item.rows).some(row=>text(row.right).length>7)||undefined}>{records(item.rows).map((row,at)=><div key={at}><dt>{text(row.left)}</dt><dd data-best={row.best===true||undefined}>{text(row.right)}</dd></div>)}</dl></section>;
   })}</div>;
 }
 

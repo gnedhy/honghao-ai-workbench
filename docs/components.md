@@ -1,6 +1,6 @@
 # 公共组件与交互约定
 
-管理员 AI 配置使用 `src/components/AIConfigSettings.tsx`，三个页签的内容在 `src/screens/` 的 `AIModelPages.tsx`、`AIUsagePages.tsx`、`AIRunPages.tsx`，页签样式 `SettingsTabs.css` 与「功能模块」共用；模型接入和预算分别保存，运行监控只读。用户模型选择的请求与权限保留在 `src/chat/ModelSelection.tsx`，通过 Composer 的 `modelControl` 插槽呈现（模型与推理强度合并，工作模式的上下文占用紧邻模型，聊天模式在右侧会话状态的「最近一轮」查看；新建工作在输入框下方提供项目、文件和插件，已有会话通过侧栏「… → 项目」调整归属），不把业务请求放入公共输入组件。规则见 [管理员 AI 配置](business/管理员AI配置.md)。
+设置整体在 `src/settings/`：`SettingsWindow.tsx` 是外框和分类，每一类一个文件，共用的行、卡片、开关、保存条在 `ui.tsx`，逐级返回在 `stack.tsx`，样式只有 `settings.css`。AI 配置是 `AIConfig.tsx`，下面接 `AIModels.tsx`、`AIUsage.tsx`、`AIRuns.tsx`；模型接入和预算分别保存，运行监控只读。用户模型选择的请求与权限保留在 `src/chat/ModelSelection.tsx`，通过 Composer 的 `modelControl` 插槽呈现（模型与推理强度合并，工作模式的上下文占用紧邻模型，聊天模式在右侧会话状态的「最近一轮」查看；新建工作在输入框下方提供项目、文件和插件，已有会话通过侧栏「… → 项目」调整归属），不把业务请求放入公共输入组件。规则见 [管理员 AI 配置](business/管理员AI配置.md)。
 
 视觉（颜色、字号、间距、圆角、阴影、图标尺寸）以 [设计系统](../design-system/README.md) 为准；本文件管实现入口、行为与动效。
 
@@ -16,40 +16,40 @@
 | 未保存保护 | 同文件 → `useUnsavedChanges`；`interactionNavigation.ts` | 业务提供 dirty、busy；取消保留输入，确认后继续原导航 |
 | 会话输入与项目导航 | `Composer.tsx`／`Sidebar.tsx` | 业务提供正文、busy／只读、项目列表、实际概要及动作；公共组件不创建请求或保存草稿，底部输入与项目上下文复用既有图标及菜单；侧栏内部仅维护页面收起／筛选／五条展开显示；会话菜单由业务onConversationUpdate保存，组件不修改资源归属；业务提供onStop／stopDisabled，执行时右侧动作替换为停止，组件不读取或取消运行，真实消费者为 `ConversationScreen.tsx`／`App.tsx` |
 | 回答依据与评测标准 | `src/chat/AnswerEvidence.tsx`、`src/components/FeedbackDialog.tsx` | 聊天与管理员反馈共用依据展示；按需读取、前文继承、失权清除及旧记录降级；使用既有原生折叠与反馈布局，手机单列。管理员在原反馈保存验收标准，再用授权执行记录的运行编号关联复测。详情显示复测回答、结束时间、规则明细与当时依据。标准更新后重新关联，失权后清除详情。 |
-| 工作台首页卡片 | `src/screens/WorkbenchScreen.tsx`；`src/workbenches/airesultsOverview.tsx`、`WorkManagementHome.tsx` | 卡片设计规范（非固定模板，格子内容按业务设计）：页头结构、白底与单一上色格、容器查询排布、底部对齐与尺寸不跳动；规则见 [AI成果共享](business/AI成果共享.md#工作台首页卡片2026-12-11-定稿作为通用标准) |
-| 工作台二级导航与切换 | `Sidebar.tsx`（`workbenchNav.css`）；页面清单在 `src/workbenchRegistry.ts` → `workbenchPages` | 各工作台共用。新工作台接入：在 `types.ts` 的 `WorkbenchPages` 登记页面名和中文名，在 `workbenchPages` 列出图标，可选 `minLevel`（最低授权等级）和 `ready:false`（没做好，不显示入口），再把页面 id 写进 `scripts/workbench-contracts.json`。侧栏、顶栏的当前页名和首页卡片不用另写；工作台组件按 `page` 渲染，并提供首页卡片。视觉见设计系统 COMPONENTS.md 的 WorkbenchSubNav／WorkbenchSwitcher。消费者：AI成果共享、团队工作 |
+| 应用页卡片 | `src/screens/AppGrid.tsx`、`appFlight.ts`；`src/pinnedApp.ts` | 三档大小、右键或长按菜单、拖动改大小、放到导航、进出时卡片和页面互相变形；内容由各应用提供，规则见 [AI成果共享](business/AI成果共享.md#应用页卡片) |
+| 工作台二级导航与切换 | `Sidebar.tsx`（`workbenchNav.css`）；页面清单在 `src/workbenchRegistry.ts` → `workbenchPages` | 各工作台共用。新工作台接入：在 `types.ts` 的 `WorkbenchPages` 登记页面名和中文名，在 `workbenchPages` 列出图标，可选 `minLevel`（最低授权等级）和 `ready:false`（没做好，不显示入口），再把页面 id 写进 `scripts/workbench-contracts.json`。侧栏、顶栏的当前页名不用另写；工作台组件按 `page` 渲染。视觉见设计系统 COMPONENTS.md 的 WorkbenchSubNav／WorkbenchSwitcher。消费者：AI成果共享、团队工作 |
 | 执行过程 | `src/chat/RunActivity.tsx` | 复用MessageBody展示原生commentary；按item ID合并并用completed对账，命令／文件／等待事件使用简短动作记录。连续的同类动作由 `src/chat/runSteps.ts` 合成一行：显示「共 X 次，Y 次未完成」，文字不动，只有变化的数字原位滚动，来得比动画快时跳过中间数、直接滚到最新值，点开看每一次；进行中超过 8 行才把最早的收成「已完成前 N 步」，点开看全部；步数按合并后的行计，`api/database.py` 的 RUN_STEPS 用同一分类。useConversationExecution同步SSE与历史读取，不另建日志或显示原始推理。 |
 | 计划卡片与预览 | `src/chat/PlanCard.tsx`、`src/chat/plans.ts` | 计划回复显示为卡片：标题、开头几行（超出渐隐）、版本与去向（待确认／已调整／已执行），整张可点。点开复用文件预览窗口看全文、全屏、下载 `.md`；待确认的那版底部固定计划确认，与会话底部共用同一份调整意见，执行或调整后窗口关闭，旧版只能看。预览打开时会话底部那张隐藏；正文靠近确认区时渐隐，与会话正文共用同一规则。全屏先平滑铺满页面，再尝试系统全屏（`Drawer` 的 `expandable`，文件预览同用）。计划不自动存入资料库。 |
 | 计划确认 | `src/chat/PlanConfirm.tsx` | 计划写好后替换 composer，样式同执行问答：直接执行，或写调整意见再出一版（留在计划模式）；「继续完善计划」收起回到输入框，入口留在输入框上方。计划写好时正在打字则默认收起。目标暂停后的「继续目标」也在输入框上方同一位置。 |
 | 执行问答 | `src/chat/ExecutionQuestion.tsx` | ConversationScreen在待回答时替换composer；工作、目标、计划共用。只有一问时点选项即提交；多问时排成一张表单，每问默认选中第一项，可改填文字，一次提交，选择和问题记入过程；跳过传空数组；收起保留草稿，调用方负责重开提醒。选中样式与聊天回复表单、成果评审选定评审稿一致（主色描边、浅黄底）；回答在过程里排成「问的什么｜答案」两列。目标模式的回答并入目标正文，状态显示在输入框的「目标」标签，不在对话里另起一行。权限、幂等与状态由执行接口负责。 |
 | 文件附件与成果 | `src/chat/WorkspaceFiles.tsx` | 用户消息附带的文件位于该消息气泡上方并靠右对齐，与模型交付物区分；生成成果按 run_id 关联到助手最终回复，在正文之后、复制操作之前展示；流式最终输出同序，无正文的结束运行保留成果入口。Composer的fileControl／fileChips槽；加号复用WorkbenchOptionMenu，单项上传菜单进入居中确认弹窗，支持文件／目录拖入及选择；资料库复用FileVersions查看、选用及下载。批次／重试／版本与权限在业务Hook维护。 加号菜单12px外框（2026-12-08 随设计系统由14px调整）／8px选项，进退场随菜单统一（220ms 弹出、120ms 收起，见「动效」），避免与上传窗口交叠；上传说明区始终预留两行，异步首读不重新居中；上传窗口CSS复用现有短动效与Drawer关闭生命周期（退出计时统一兼容CSS秒／毫秒）；手机仅淡入、键盘及减少动态效果有保护，拖入覆盖层和首次选用状态轻过渡，不为移除增加等待。 |
-| 确认权限 | `src/components/AccessConfirmDialog.tsx`、`src/components/AccessList.tsx` | 用户管理保存授权前的预览弹窗：按「我的账号」的功能权限列表标出新增、调整、取消，可选发企业微信通知（编辑、试发给自己、AI 修改）。`AccessList`／`accessItems`／`accessMarks` 与「我的账号」共用；保存授权和发送由 `SettingsDialog` 负责，发送失败不影响已保存的授权 |
+| 用户和权限 | `src/settings/People.tsx`、`Person.tsx`、`PersonAccess.tsx`、`access.ts` | 仅管理员。左边按部门找人（分组规则在 `peopleTree.ts`），右边改这个人能用什么，手机先看名单再点进去；保存前先列出新增、调整、取消，可选发企业微信通知（编辑、先发给自己、让 AI 改）。保存和发送由 `Person` 负责，发送失败不影响已保存的权限 |
 | 插件与技能详情 | `src/chat/Skills.tsx` | 插件包含技能与连接器页签，默认显示技能。已获技能权限的员工在工作中可使用四个默认启用的内置技能。创建技能会选中 Skill Creator 并进入工作模式。工作输入框和大编辑器复用 `src/components/SkillTextField.tsx`，在光标位置插入带图标的技能引用，发送时携带对应的技能 ID。员工上传或从成果保存的个人及项目技能首次默认启用，之后可在详情中自行开关，重复保存保留原选择。详情复用 Drawer、Switch 和 MessageBody。连接器页签（`src/chat/McpConnections.tsx`）分 MCP、CLI 两组，「重新检测」只管 MCP，放在该组标题右边；CLI 还没有接入。管理员通过 `/api/admin/mcp-connections` 检测 CRM、MES 并展示实际工具清单。 |
 | 分段选择 | `SegmentedControl.tsx` | 值、选项、可访问名称及整体 disabled 由业务提供；按选项数量等宽排版，指示底跟随当前项；聊天意图、任务面板、资料库、设置、AI成果共享、团队工作 |
 | 抽屉 | `src/components/Drawer.tsx` | 标题、宽度、正文、关闭前检查；`backLabel` 显示标题左侧返回箭头，可用 `onBack` 注入上层配方导航，未提供时关闭子层。返回与关闭共用 busy／关闭前检查和完整退出动效；下层原生抽屉打开时隐藏上层抽屉及遮罩，退出后恢复，上层保持挂载以保留状态，退出下层后按现有抽屉节奏滑入；`panel` 配合 `dock={false}` 使用覆盖式侧栏，工作管理详情与当天事项列表使用该模式，主内容布局保持稳定。AI成果共享、团队工作、资料库、技能、项目 |
-| 个性化与指令 | `src/personalization/Personalization.tsx` | 常规设置第二张卡（开关、编辑按钮和两行预览，预览文字由 `previewText.ts` 去掉 Markdown 标记）、ProjectDrawer 项目入口；复用 Drawer、Switch、DiscardChangesDialog 和安全 MessageBody。指令 Markdown 默认阅读、显式编辑；原生记忆只读查看两个汇总文件、在个人记忆抽屉底部确认后整体清除；用户要求记住的内容逐条列出，可撤销。回复里的「已更新记忆」用 `src/chat/MemoryUpdates.tsx`，固定跟在过程后面。用户消息用 `src/chat/UserMessage.tsx`：浅灰背景，悬停（触屏点一下）才出现发送时间、从这里新开会话、修改和复制；修改只对聊天的最后一条提问开放，发送后替换原回复。共用 settings-dialog 居中外框、内部滚动和固定操作区，外框 clip 防止聚焦卷走标题；版本冲突保留指令草稿。 |
-| 已归档会话 | `src/chat/ConversationManagement.tsx`、`ConversationManagement.css` → `SettingsDialog.tsx` | 左边标题、右边默认只露大概（第一个问题和回复开头一张灰卡片，后面最多列 4 个问题），卡片高度跟着内容走，点「显示内容」看全部，底部固定的同一个按钮变成「收起内容」，回到大概；高度平滑伸缩、内容淡入，关了界面动画就直接切换，换一条会话也会收起；默认选中第一条；恢复或删除后自动打开相邻一条，迟到的旧请求不覆盖新内容。恢复、单删、全部删除（可中途停止）和两种删除确认沿用；手机为列表、内容两步。复用安全 Markdown 预览、workspace owner／revision 更新和 busy 出口；Sidebar 归档入口指向同页 |
-| 关于系统与更新日志 | `src/components/SettingsDialog.tsx` → `Changelog.tsx` | 关于页挂载后按需加载日志，保留全部日期和正文；固定列表外框、内部滚动，退出忽略迟到结果，加载失败可重新加载页面。桌面可把日志放大到整个窗口（`data-roomy`），再点或按 Esc 先收回，保留滚动位置，焦点回到放大按钮。 |
-| 外观设置 | `src/colorMode.ts`、`index.html` → `SettingsDialog.tsx` | 常规设置第一张卡最上面的「外观」：浅色、深色、跟随系统三张小画面卡，默认浅色，只存当前设备；标题右侧是「界面动画」两格切换器（不写字：兔子是开、乌龟是关，点哪一格都切到另一边，悬停和点击后由提示框说明；`data-tooltip-tap="brief"` 点完自己收起），存取在 `src/motion.ts`；切换 `html.dark`，`index.html` 里有同规则脚本防止打开时闪白，两处一起改。固定黑底的画面（登录页、获奖封面、海报、共享会）和提示气泡在 `.dark` 下单独指定反色 token；弹窗遮罩用 `--scrim-*`，不用文字色调透明。获奖揭晓页固定浅色。 |
-| 功能模块 | `src/components/FeatureSettings.tsx`、`FeatureSettings.css` → `SettingsDialog.tsx` | 仅管理员，按需加载；「功能」「工作台」两个页签，工作台从 `workbenchSettings` 读取，没有画面的用自己的图标。画面是 `aria-hidden` 的静态装饰。关闭前用 DiscardChangesDialog 说明会一起停用哪些；正式环境打开功能仍先进待启用确认 |
+| 个性化与指令 | `src/settings/General.tsx`、`Instructions.tsx`；`src/personalization/Personalization.tsx` | 常规设置里的记忆开关、记住的内容和给 AI 的说明；项目侧栏的「项目说明」入口用同一个窗口。说明默认阅读、点了才编辑；用户要求记住的内容逐条列出，可撤销，自动记下的整体清除。回复里的「已更新记忆」用 `src/chat/MemoryUpdates.tsx`，固定跟在过程后面；用户消息用 `src/chat/UserMessage.tsx` |
+| 归档的聊天 | `src/settings/Archive.tsx` | 按标题搜，点开只露大概（第一个问题、回复开头和后来还问了什么），「看全部」再读完整内容；恢复、永久删除、全部删除（可中途停下）。侧栏归档入口指向同一页 |
+| 关于系统与更新日志 | `src/settings/About.tsx` | 点开才下载更新日志，读不到可以重试；排序规则在 `src/components/changelogOrder.ts` |
+| 外观设置 | `src/colorMode.ts`、`index.html` → `src/settings/General.tsx` | 常规设置第一张卡最上面的「外观」：浅色、深色、跟随系统三张小画面卡，默认浅色，只存当前设备；下面一行「界面动画」是开关，存取在 `src/motion.ts`；切换 `html.dark`，`index.html` 里有同规则脚本防止打开时闪白，两处一起改。固定黑底的画面（获奖封面、海报、共享会）和提示气泡在 `.dark` 下单独指定反色 token；弹窗遮罩用 `--scrim-*`，不用文字色调透明。获奖揭晓页固定浅色。 |
+| 功能开关 | `src/settings/Features.tsx` | 仅管理员，按需加载；工作台从 `workbenchSettings` 读取。关闭前说明会一起停用哪些；正式环境打开功能仍先进待启用确认 |
 | 任务详情侧栏 | `ContextSidebar.tsx` → `src/tasks/TaskDetails.tsx` | 保留原 320px 侧栏与窄屏规则；任务面板用 React portal 将已有详情放入同一侧栏；运行记录共用 `useTaskRuns`，开始／停止复用执行 Hook，阶段卡片展开进度／结果或进入同任务会话；真实消费者为分组卡片、列表任务与运行记录 |
 | 任务列表与运行记录展示 | `src/tasks/TaskPanelRows.tsx` | 复用任务面板的字号、状态图标、灰色表头及渐隐滚动；窄容器重排字段。请求、选择与详情出口仍在TaskBoardScreen |
 | 折叠与滚动 | `Interaction.tsx` → `useMeasuredContent`、`useFadingScrollbars` | 异步高度、默认展开、收起 inert；设置、资料、帮助、授权记录；任务面板／右侧栏复用useFadingScrollbars，包含自身滚动容器 |
-| 单选、多选与操作菜单 | `src/components/WorkbenchMenus.tsx` → `WorkbenchOptionMenu` | 单选、多选、禁用、可选删除和图标；聊天、设置、任务、AI成果共享和团队工作共用。日期选择在 `src/workbenches/workManagementDates.tsx`，部门树在 `OrganizationControls.tsx` |
-| 通讯录状态与成员绑定 | `src/components/DirectoryControls.tsx` | `DirectoryBar` 显示通讯录来源、同步结果和「立即同步」，含大批停用前的确认；同步中、同步完成显示在同一个按钮上。`WecomBinding` 只在未绑定账号上显示同名建议和成员搜索；`PersonHeading` 是详情顶部的头像、姓名、职位和部门。`PeopleDirectory` 是可搜索、按分组平铺的人员列表，`MemberPreview` 是未开通成员的说明与「现在开通」。请求由 SettingsDialog 通过 `sync`／`bind`／`open` 注入。通讯录接管后 `OrganizationDirectory` 以 `readOnly` 隐藏部门编辑并只显示有账号的部门 |
-| 团队工作授权 | `src/components/WorkAccessRow.tsx` | `WorkLevelMenu` 选一线／中层／高层，`WorkDutyRow` 选管理范围，放进 `.plugin-children` 缩进；一线不渲染。只用于用户管理。 |
+| 单选、多选与操作菜单 | `src/components/WorkbenchMenus.tsx` → `WorkbenchOptionMenu` | 单选、多选、禁用、可选删除和图标；聊天、设置、任务、AI成果共享和团队工作共用。日期选择在 `src/workbenches/workManagementDates.tsx` |
+| 窗口与小窗 | `src/components/Window.tsx`、`Pop.tsx` | `Window` 是设置、我的账号、意见反馈共用的外框：电脑居中，手机从底部升起，左上角返回，关之前先问有没有没保存的。`Pop`／`Panel` 从刚点的按钮旁边长出来，用来确认一件事或填一两格；手机上 `Panel` 从底部升起 |
+| 通讯录与绑定 | `src/settings/People.tsx`、`Person.tsx` | 最上面一张卡显示名单来源、同步结果和「马上同步」，会停用账号时先确认。没绑定的账号才出现同名建议和找人绑定；没开通的成员点开可以「现在开通」。通讯录接管后不能改部门，只列有人的部门 |
+| 团队工作授权 | `src/settings/PersonAccess.tsx` | 在一个人的「能用什么」里选一线、中层、高层和管哪些部门；一线不出现范围 |
 | 图片预览 | `src/chat/ImagePreview.tsx`、`imageLens.ts`、`ImagePreview.css`；小图条 `src/components/ImageStrip.tsx` | 聊天回复图片和 AI成果共享各处截图共用。传 `images` 就能在同一处的图片之间切换，`onMove` 回告正在看哪张。宽度 768px 起中间一张正对、两侧倾斜排开，窄屏只显示一张、左右滑动；下方是小图条。滚轮、双指或点一下图片放大，小图条换成比例控制，「恢复」、Esc 或缩回 100% 还原；点图片以外、× 或没放大时按 Esc 退出。100% 指打开时的大小。`ImageStrip` 也用在成果评审的佐证截图下方，不传 `onStep` 时两端按钮只翻页 |
 | 回复里的看板与图片卡片 | `src/chat/visualBoard.tsx`、`salesBoard.tsx`、`boardData.ts`、`visualCards.tsx`、`ReplyPanels.css` → `ReplyVisual.tsx`；接口 `api/reply_panels.py` | 模型写 `SalesBoard`、`Board`、`Cards`，页面绘制。`SalesBoard` 的数字由服务器按时段查询，模型不写数字；换时段原地更新，其余时段后台先查好，没查好的在菜单里转圈。看板用「全屏」代替「生成图片」：16:9 画布，内容多就翻页，手机竖屏自动横转。图片由服务器代取，只找回答里写着的名称；读过内部业务数据的回答不联网找图；找不到图放图标 |
 | 账号头像 | `src/components/UserAvatar.tsx` | `UserAvatar` 有企业微信头像时显示图片，没有或加载失败时显示姓名首字；尺寸和圆角沿用传入的 className。侧栏、我的账号、用户管理账号详情共用。 |
 | 开关 | `src/components/Switch.tsx` | 受控选中、禁用、忙碌；设置、授权、通知、技能。确认及提交由业务提供 |
 | 分页 | `LedgerPagination.tsx` | 总数、页数与翻页；AI 运行监控、AI成果共享 |
 | 表单操作栏 | `WorkbenchLayout.tsx` → `FormFooter` | 左侧状态，右侧操作，主操作最后；AI成果共享、团队工作 |
-| AI成果共享 | 入口 `src/workbenches/AiresultsWorkbench.tsx`；数据 `airesultsData.ts`；页面 `airesultsOverview.tsx`（概览、工作台首页卡片）、`airesultsCases.tsx`（案例库、成果详情）、`airesultsSubmit.tsx`（我的提报、申报表）、`airesultsManage.tsx`（提报管理）；共用件 `airesultsCommon.tsx`，样式 `airesults.css` | 四个页面各自按需加载，提报链接 `/?go=ai-results-submit` 只下载申报表一页。页面只从 `airesultsData` 读写，写入后重读整份数据；权限、期次阶段和附件检查都在 `api/airesults.py`。复用 Drawer、WorkbenchOptionMenu、SegmentedControl、LedgerPagination、FormFooter、DiscardChangesDialog、EmptyState 和聊天的图片预览。业务说明见 [AI成果共享](business/AI成果共享.md)；浏览器回归 `scripts/check-airesults.mjs` |
+| AI成果共享 | 入口 `src/workbenches/AiresultsWorkbench.tsx`；数据 `airesultsData.ts`；页面 `airesultsOverview.tsx`（概览）、`airesultsCases.tsx`（案例库、成果详情）、`airesultsSubmit.tsx`（我的提报、申报表）、`airesultsManage.tsx`（提报管理）；共用件 `airesultsCommon.tsx`，样式 `airesults.css` | 四个页面各自按需加载，提报链接 `/?go=ai-results-submit` 只下载申报表一页。页面只从 `airesultsData` 读写，写入后重读整份数据；权限、期次阶段和附件检查都在 `api/airesults.py`。复用 Drawer、WorkbenchOptionMenu、SegmentedControl、LedgerPagination、FormFooter、DiscardChangesDialog、EmptyState 和聊天的图片预览。业务说明见 [AI成果共享](business/AI成果共享.md)；浏览器回归 `scripts/check-airesults.mjs` |
 | 看板容器 | `WorkbenchLayout.tsx` → `DashboardPanel` | 标题、内容及尺寸由业务组合；共用 `dashboardPanel` 样式，不统一业务布局 |
 | 页面状态 | `WorkbenchLayout.tsx` → `PageState`、`WorkbenchLoading` | 错误与重试分开，不把失败当空数据 |
 | 空集合／筛选无结果 | `WorkbenchLayout.tsx` → `EmptyState`；`WorkbenchSurface.module.css` | 三种：默认大号（页面主区、卡片主体，40px 线条图标、标题 label-md 深色、说明 body-sm、最多一个操作，最小高 `--empty-min-h` 180）；`compact` 小号（表格空数据、次要卡片，24px 图标、一句话，最小高 `--empty-min-h-sm` 120），两者都在区块里居中；`inline` 行内（下拉、搜索结果的「无结果」，靠左、无图标）。筛选导致的空结果配「清除筛选」次按钮。 |
-| 审计日志 | `src/screens/AuditLog.tsx` | 分类、人员、时间、需留意和翻页都由 `/api/admin/audit-events` 处理；文案在 `auditLabels.json`，日志只存编号，成果、期次、任务和项目名读取时现查 |
-| 悬停说明 | `HelpHint.tsx` | 悬停显示完整说明，键盘焦点提供可访问描述；AI成果共享 |
+| 审计日志 | `src/settings/Audit.tsx` | 分类、人员、时间、需留意和翻页都由 `/api/admin/audit-events` 处理；文案在 `auditLabels.json`，日志只存编号，成果、期次、任务和项目名读取时现查 |
 
 ## 操作与展示
 
@@ -71,7 +71,7 @@
 
 ## 验证与依赖边界
 
-自动依赖约定与精确兼容清单见 [frontend-boundaries.json](../scripts/frontend-boundaries.json)，原因、维护角色和移除条件统一在清单维护。`SettingsDialog`、`ProfileDialog`、`FeedbackDialog`、`OrganizationControls`、`AIConfigSettings` 是业务组合界面，目录位置不代表纯控件；其他公共控件不能直接或经本地模块引用业务内部实现（含类型），请求由业务层提供。
+自动依赖约定与精确兼容清单见 [frontend-boundaries.json](../scripts/frontend-boundaries.json)，原因、维护角色和移除条件统一在清单维护。`SettingsDialog`、`FeedbackDialog` 是业务组合界面，目录位置不代表纯控件；其他公共控件不能直接或经本地模块引用业务内部实现（含类型），请求由业务层提供。
 
 局部修改检查受影响的实际消费者；共享组件或全局样式修改覆盖所有受影响页面，按引用定位使用点，测试范围见[关键回归地图](agents/workbench-regression.md)。新增工作台见[工作台接入](agents/workbench-integration.md)。
 
@@ -99,9 +99,9 @@ ConversationUpdate公共类型由src/types.ts提供，src/api.ts兼容再导出�
 
 ProjectDrawer 底部移除操作复用 admin-form-actions、DiscardChangesDialog 和项目 PATCH 保存／未知回执核对；日常项目消费者过滤 removed，历史来源消费者保留完整项目索引。
 
-个人账号的 AIUsageView 是只读展示组件，不发请求；ProfileDialog 持有本人统计读取／范围／取消与重试，权限范围和密码继续复用原组件。AI使用情况常显在我的权限范围上方，四项轻字号统计条、月份活动日历、窄屏两列及局部横滚；该区域不折叠。统计范围复用WorkbenchOptionMenu，账号页局部640px宽；运行情况单列、说明分行，窄屏日历默认显示最近日期。同账号范围切换保留上一份结果并局部提示更新，数据绑定actor，账号变化隐藏；错误明确保留结果并可重试，不卸载统计造成弹窗收缩。权限行统一字号，防止项目AI工作区继承16px。
+「我的账号」在 `src/settings/MyAccount.tsx`：资料、换头像、用量、能用什么、修改密码和退出，用同一套窗口逐级打开。用量由它读取，换时间时先留着上一份结果，读不到时说明并可重试。
 
-TaskBoardScreen在原选择区提示读取，计数在页头、清除在固定工具栏；ConversationScreen／ConversationManagement同步过滤当前来源，预览重读保留正文并继续逐次鉴权。WorkbenchMenus选择关闭归还焦点使用preventScroll；设置／反馈内容切换不重复淡入，弹窗开启关闭动效不变。
+TaskBoardScreen在原选择区提示读取，计数在页头、清除在固定工具栏；ConversationScreen 同步过滤当前来源，预览重读保留正文并继续逐次鉴权。WorkbenchMenus选择关闭归还焦点使用preventScroll。
 
 运行任务选择复用 WorkbenchOptionMenu 的 side/right 原生顶层弹层和视口避让，公共表面样式支持固定定位，避免 app-main 裁切。工作台目录未首次确认前保持 loading，不将尚未读取视为空集合。
 
@@ -121,13 +121,13 @@ TaskBoardScreen在原选择区提示读取，计数在页头、清除在固定�
 
 AboutSystem按需读取Changelog，保留完整日期／正文、固定列表外框与失败刷新恢复。
 
-工作台返回入口：TopBar 的 leading 槽复用 icon-button，进入工作台后显示标题左侧的返回箭头（返回工作台首页）；调用 App 既有退出确认，侧栏一级工作台入口保持名称和图标。
+工作台返回入口：TopBar 的 leading 槽复用 icon-button，进入工作台后显示标题左侧的返回箭头（返回应用页）；调用 App 既有退出确认，侧栏一级工作台入口保持名称和图标。
 
 ### 全局搜索
 
 `src/App.tsx` 的 GlobalSearchDialog 负责弹窗及结果列表，`src/chat/searchRecords.ts` 远程只查资料库文件，工作台数据不进入搜索；按当前可见范围请求、取消过时查询，失败可重新搜索，文件结果带精确版本用于新聊天。摘要允许窄屏换行；每类结果最多 5 项。结果区高度用 Interaction 的 useMeasuredContent 测量后平滑调整，顶部固定，超出视口后区内滚动。
 
-知识原型 `src/screens/KnowledgeScreen.tsx` 的静态示例正文位于同目录 `knowledgeContent.json`，按需加载并复用 WorkbenchLoading／PageState错误重试；模块保持原启用状态。
+第二大脑 `src/screens/KnowledgeScreen.tsx` 读 `/api/second-brain`：列表、详情和图谱在 `src/brain/`；接口没启用时显示「还没启用」，不放示例。
 
 工作台问答入口使用 `src/chat/WorkbenchChat.tsx`，仅负责浮窗头部、模式选择、欢迎内容与外观；App 将同一个 `ConversationScreen` 在浮窗、收起和完整会话间切换，复用 Composer、useMessageDraft、useChatWorkspace 与执行、权限检查。默认聊天，任务模块可用时提供工作模式；提交后沿用原会话模式锁定。页面上下文在提交时随草稿快照固定，正文长度为服务端上限预留上下文长度。收起不清空草稿和消息；完整会话沿用原聊天布局。
 
@@ -143,4 +143,4 @@ AboutSystem按需读取Changelog，保留完整日期／正文、固定列表外
 
 会话内验收：工作模式下，本人「待验收」任务的最新一次运行回复（计划写好还没执行时不显示），在操作行「新建工作」位置显示「验收此结果」（同 `reply-new-work` 样式），调用与任务面板相同的 `acceptTask`；验收后显示成功色「已验收」，失败时重读任务并以 toast 提示。「查看来源」胶囊改为 AnswerEvidence 默认样式，计数胶囊用 `surface-container-high`。
 
-「问 AI」与首页：工作台「问 AI」弹窗保持底部居中；标题固定「问 AI」，欢迎语下用 `ui-meta-tag` 列出 AI 可读数据，推荐问题竖排，最近会话直接列最新 3 条，输入框提示按工作台（`workbenchPlaceholder`），浮窗模型选择只显示推理强度，「打开完整会话」只在最大化后出现。推荐问题与可读数据集中在 `WorkbenchChat.tsx` 的 `WELCOME`。首页输入框下 `HomePrompts` 预设问题固定两行：按题目实际宽度分批，上行尽量多放，下行最多 3 个、末尾「换一批」，都不超出输入框宽度；题按顺序循环取，每批都装满。换批时当前题依次缩小、模糊淡出，新题依次带模糊从下方浮现，「换一批」图标每次转半圈；按可用数据源与 MCP 出题。首页标题 `HomeGreeting` 每次进入空白会话随机一句（聊天 8 句、工作 6 句，选了项目时固定）。点选后以提示词胶囊（`InlineSkillRef.prompt`）放进输入框，正文只占短标题，悬停出「展开编辑」「删除」，发送时换成完整提示词。附件也是正文里的内嵌胶囊（`InlineSkillRef.file`）：在输入框用「上传文件」选好，或把文件拖到聊天界面松开（提示「松开即可添加到对话」），文件插在光标处并立即上传，胶囊上显示等待上传、上传中、上传失败或版本号；悬停出「预览」「重新上传」（仅失败时）「移除」，退格删掉胶囊等于移除文件，发送时正文去掉文件名，文件随 file_ids 发送。上传窗口只留在资料库。AI 可读 AI成果共享公开数据（`api/airesults_reads.py`：已公布案例、概况排行、本人提报，统一按提报人视角，不含分数、名次、评语）。
+「问 AI」与首页：工作台「问 AI」弹窗保持底部居中；标题固定「问 AI」，欢迎语下用 `ui-meta-tag` 列出 AI 可读数据，推荐问题竖排，最近会话直接列最新 3 条，输入框提示按工作台（`workbenchPlaceholder`），浮窗模型选择只显示推理强度，「打开完整会话」只在最大化后出现。推荐问题与可读数据集中在 `WorkbenchChat.tsx` 的 `WELCOME`。主页输入框下 `HomePrompts` 固定三条建议，一条一行：左边 `SuggestIcon` 彩色小图标（颜色只区分事情种类），电脑悬停时右边出现「换一条」，手机右边一直有换一条的图标；换的只是这一条，按顺序取没露面的，不重复。按可用数据源与 MCP 出题。建议单独下载（`HomeStart.tsx` 里先占好位置），不占首屏体积。标题 `HomeGreeting` 按时间打招呼（早上好、中午好、下午好、晚上好），电脑一行、手机两行；工作模式选了项目时说出项目名。点选后以提示词胶囊（`InlineSkillRef.prompt`）放进输入框，正文只占短标题，悬停出「展开编辑」「删除」，发送时换成完整提示词。附件也是正文里的内嵌胶囊（`InlineSkillRef.file`）：在输入框用「上传文件」选好，或把文件拖到聊天界面松开（提示「松开即可添加到对话」），文件插在光标处并立即上传，胶囊上显示等待上传、上传中、上传失败或版本号；悬停出「预览」「重新上传」（仅失败时）「移除」，退格删掉胶囊等于移除文件，发送时正文去掉文件名，文件随 file_ids 发送。上传窗口只留在资料库。AI 可读 AI成果共享公开数据（`api/airesults_reads.py`：已公布案例、概况排行、本人提报，统一按提报人视角，不含分数、名次、评语）。

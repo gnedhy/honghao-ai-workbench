@@ -128,7 +128,7 @@ def test_employee_directories_respect_each_service_and_recheck_after_the_call(mo
         def read(**params):
             return client.get("/api/mcp-connections", params=params)
 
-        assert read().json() == [{"name": "CRM", "description": "客户业务信息"}] and calls == []
+        assert read().json() == [{"name": "CRM", "description": "查客户、业绩和跟进"}] and calls == []
         # 会话右栏只要状态；插件页要和管理员一样的详情，两者共用同一次检测。
         status, = read(status=True).json()
         assert set(status) == {"name", "description", "state", "checked_at"}

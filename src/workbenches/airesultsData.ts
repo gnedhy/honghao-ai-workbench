@@ -12,16 +12,22 @@ export type AirPeriod={id:string;label:string;year:number;stage:AirStage;opens_a
 export type AirAttachment={id:string;role:'file'|'proof'|'deck';filename:string;content_type:string;size:number;image:boolean;created_at:string};
 export type AirResult={/** 没获奖的原因类别，只有本人的提报里有。 */outcome?:string;main_kind:string;sub_kinds:string[];tier:number|null;recommended:boolean;share_order:number|null};
 export type AirSubmission={id:string;period_id:string;code:string|null;owner_user_id:string|null;owner_name:string;owner_avatar_id?:number|null;owner_department:string;owner_department_path:string;
- name:string;kinds:string[];problem:string;usage:string;effect:string;reuse_scope:string;status:'draft'|'submitted';submitted_at:string|null;created_at:string;updated_at:string;
+ name:string;kinds:string[];problem:string;usage:string;effect:string;reuse_scope:string;/** 谁在用的补充 */scope_note:string;/** 一起做的人 */partners:{id:string;name:string}[];/** 我的提报里才有：是不是我提报的，不是就是一起做的 */lead?:boolean;status:'draft'|'submitted';submitted_at:string|null;created_at:string;updated_at:string;
  attachments:AirAttachment[];missing:string[];result?:(AirResult&Record<string,unknown>)|null};
-export type AirFields=Partial<Pick<AirSubmission,'name'|'kinds'|'problem'|'usage'|'effect'|'reuse_scope'>>;
+export type AirFields=Partial<Pick<AirSubmission,'name'|'kinds'|'problem'|'usage'|'effect'|'reuse_scope'|'scope_note'>>&{partners?:string[]};
 export type AirState={level:number;period:AirPeriod|null;kinds:Record<string,string>;effects:string[];reuse_scopes:Record<string,string>;
  limits:{file_bytes:number;files_per_role:number;extensions:string[];deck_extensions:string[]};submit_link?:string};
-export type AirOverview={period:AirPeriod|null;level:number;current:{submitted:number;submitters:number;departments:number;daily:number[]};
+/** 一个范围里的提报数，从多到少；公布以后数的是获奖。id 是空的就是全公司。 */
+export type AirScope={id:string;by:'center'|'department'|'person';/** 部门归在哪个中心下面 */center?:string;total:number;rows:{name:string;n:number;mine:boolean}[]};
+/** 应用页那张卡片要的：要补材料的项数、我还要审几项、等我确认名单的那一期、我获奖的那一项；数的是哪一期、能看的范围。 */
+export type AirCardData={lacking:number;review:{total:number;done:number}|null;final:string|null;won:{id:string;name:string;tier:number}|null;counted:{id:string;published:boolean}|null;scopes:AirScope[]};
+export type AirEntry={owner_name:string;department:string;department_path:string;submitted:number;awarded:number};
+export type AirHistory={id:string;published:boolean;submitted:number;awarded:number|null;submitters:number;/** 从开放日起每天累计 */daily:number[];leaderboard:AirEntry[]};
+export type AirOverview={period:AirPeriod|null;level:number;card:AirCardData;current:{submitted:number;submitters:number;departments:number;daily:number[]};
  previous:{period:AirPeriod;daily:number[]}|null;mine:{submitted:number;drafts:number};
- latest:{id:string;name:string;owner_name:string;department:string;kinds:string[];submitted_at:string}[];
+ latest:{id:string;name:string;owner_name:string;department:string;kinds:string[];submitted_at:string;period_id:string;mine:boolean}[];
  library:{total:number;awarded:number;recommended:number;latest_period:string|null;latest_added:number};
- leaderboard:{owner_name:string;department:string;department_path:string;submitted:number;awarded:number}[];center_sizes?:Record<string,number>};
+ leaderboard:AirEntry[];/** 每一期的数，早的在前；没公布的期次 awarded 是空 */history:AirHistory[];center_sizes?:Record<string,number>};
 export type AirMine={period:AirPeriod|null;current:AirSubmission[];past:{period:AirPeriod;items:AirSubmission[]}[]};
 export type ApiCase={id:string;code:string;period_id:string;name:string;owner_name:string;owner_avatar_id?:number|null;department:string;department_path:string;reuse_scope:string;main_kind:string;sub_kinds:string[];
  tier:number|null;recommended:boolean;share_order:number|null;before_text:string;after_text:string;effect_text:string;pictures:{id:string;label:string}[];
@@ -43,8 +49,6 @@ export const TIER_NAMES=['','一档','二档','三档'];
 export const KIND_ORDER=['skill','automation','app','knowledge','agent'];
 export const attachmentUrl=(id:string,download=false)=>`${BASE}/attachments/${id}${download?'?download=true':''}`;
 export const monthOf=(period:string)=>`${Number(period.slice(5))}月`;
-/** 带年份的期次名，如「2026 年 12 月期」。 */
-export const fullLabel=(period:AirPeriod)=>`${period.year} 年 ${period.label}`;
 export const periodLabel=(period:string)=>`${Number(period.slice(5))} 月期`;
 
 export function toCase(row:ApiCase,index:number,state:AirState):Case{
@@ -61,8 +65,8 @@ export function toCase(row:ApiCase,index:number,state:AirState):Case{
 /** 整个工作台共用的一份数据；loadAir 之后各页面用 useAir 读取。 */
 export type Air={ready:boolean;error:string;level:number;state:AirState;periods:AirPeriod[];overview:AirOverview;cases:Case[];casePeriods:AirPeriod[];mine:AirMine};
 let air:Air={ready:false,error:'',level:0,state:{level:0,period:null,kinds:{},effects:[],reuse_scopes:{},limits:{file_bytes:0,files_per_role:0,extensions:[],deck_extensions:[]}},
- periods:[],overview:{period:null,level:0,current:{submitted:0,submitters:0,departments:0,daily:[]},previous:null,mine:{submitted:0,drafts:0},latest:[],
-  library:{total:0,awarded:0,recommended:0,latest_period:null,latest_added:0},leaderboard:[]},cases:[],casePeriods:[],mine:{period:null,current:[],past:[]}};
+ periods:[],overview:{period:null,level:0,current:{submitted:0,submitters:0,departments:0,daily:[]},previous:null,mine:{submitted:0,drafts:0},latest:[],card:{lacking:0,review:null,final:null,won:null,counted:null,scopes:[]},
+  library:{total:0,awarded:0,recommended:0,latest_period:null,latest_added:0},leaderboard:[],history:[]},cases:[],casePeriods:[],mine:{period:null,current:[],past:[]}};
 const listeners=new Set<()=>void>();
 const publish=(next:Partial<Air>)=>{air={...air,...next};listeners.forEach(listener=>listener());};
 export const useAir=()=>useSyncExternalStore(listener=>{listeners.add(listener);return ()=>{listeners.delete(listener);};},()=>air);
@@ -77,7 +81,7 @@ export function loadAir():Promise<void>{
    const [state,periods,overview,library,mine]=await Promise.all([fetchJson<AirState>(`${BASE}/state`),fetchJson<AirPeriod[]>(`${BASE}/periods`),
     fetchJson<AirOverview>(`${BASE}/overview`),fetchJson<{periods:AirPeriod[];items:ApiCase[]}>(`${BASE}/cases?detail=true`),fetchJson<AirMine>(`${BASE}/submissions/mine`)]);
    publish({ready:true,error:'',level:state.level,state,periods,overview,cases:library.items.map((row,index)=>toCase(row,index,state)),casePeriods:library.periods,mine});
-  }catch(error){publish({error:error instanceof Error?error.message:'读取失败'});}
+  }catch(error){publish({error:error instanceof Error?error.message:'没有读出来'});}
   finally{loading=null;}
  })();
 }
@@ -105,7 +109,7 @@ export type SentFile={id:string;filename:string;image:boolean;size:number;/** �
 export const checkFileUrl=(submission:string,file:string,download=false)=>`${BASE}/checks/${submission}/files/${file}${download?'?download=true':''}`;
 /** 收到核实消息的人点开看的提报：只读，附件只有截图。 */
 export type AskedDetail=Pick<AirState,'kinds'|'reuse_scopes'>&{submission:PreviewSubmission};
-export type PreviewSubmission=Pick<AirSubmission,'id'|'code'|'owner_name'|'owner_department'|'name'|'kinds'|'problem'|'usage'|'effect'|'reuse_scope'|'status'|'submitted_at'|'updated_at'|'missing'|'attachments'>;
+export type PreviewSubmission=Pick<AirSubmission,'id'|'code'|'owner_name'|'owner_department'|'name'|'kinds'|'problem'|'usage'|'effect'|'reuse_scope'|'scope_note'|'status'|'submitted_at'|'updated_at'|'missing'|'attachments'>;
 export const checkPictureUrl=(submission:string,attachment:string)=>`${BASE}/checks/${submission}/attachments/${attachment}`;
 export const uploadCheckFile=(submission:string,file:File)=>
  fetchJson<SentFile>(`${BASE}/checks/${submission}/files?filename=${encodeURIComponent(file.name)}`,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:file});
@@ -115,18 +119,20 @@ export const updatePeriod=(id:string,changes:Record<string,unknown>)=>write<AirP
 export const startReview=(id:string)=>write<AirPeriod>(`/periods/${id}/review`,json('POST'));
 export const publishPeriod=(id:string)=>write<AirPeriod>(`/periods/${id}/publish`,json('POST'));
 export const setShare=(id:string,share:{at:string|null;place:string;order:string[]})=>write<AirPeriod>(`/periods/${id}/share`,json('PUT',share));
-export const fetchPeriodSubmissions=(id:string,signal?:AbortSignal)=>airGet<{period:AirPeriod;items:AirSubmission[]}>(`/periods/${id}/submissions`,signal);
 export const exportUrl=(id:string,kind:'export.xlsx'|'attachments.zip')=>`${BASE}/periods/${id}/${kind}`;
 
-/** 界面上的五个阶段（设计预览的叫法）。 */
-export type Stage='提报中'|'即将截止'|'评审中'|'已公布'|'共享会';
-export const stageOf=(period:AirPeriod|null):Stage=>!period?'评审中':period.stage==='published'?(period.share.done?'共享会':'已公布')
- :period.stage==='collecting'?(period.closing_soon?'即将截止':'提报中'):period.stage==='upcoming'?'提报中':'评审中';
 export const isOpen=(period:AirPeriod|null)=>period?.stage==='collecting';
+/** 新一期开始了，上一期还没收尾：没公布，或者共享会还没开。 */
+export function unfinished(periods:AirPeriod[],current:AirPeriod|null):AirPeriod|null{
+ if(!current)return null;
+ const last=periods.filter(p=>p.id<current.id).sort((a,b)=>b.id.localeCompare(a.id))[0];
+ return last&&(last.stage!=='published'||!last.share.done)?last:null;
+}
+const timeParts=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
 /** 东八区的「12-20 23:59」写法。 */
 export function shortTime(value:string|null,withTime=true){
  if(!value)return '';
- const parts=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(value));
+ const parts=timeParts.formatToParts(new Date(value));
  const get=(type:string)=>parts.find(part=>part.type===type)?.value??'';
  return `${get('month')}-${get('day')}`+(withTime?` ${get('hour')}:${get('minute')}`:'');
 }

@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "预览 Excel 时，公式格子显示算好的结果。文件里已有结果的直接读出；程序写出、没有结果的，在现有隔离环境里用 LibreOffice 算一次。",
+  "modules": [
+    "chat",
+    "airesults"
+  ],
+  "files": [
+    "api/adapted_skills/convert.py",
+    "api/file_preview.py",
+    "api/main.py",
+    "api/workbook_values.py"
+  ],
+  "consumers": [
+    "src/chat/WorkspaceFiles.tsx",
+    "src/workbenches/airesultsHome.tsx"
+  ],
+  "permissions": "不变，仍先核对查看权限再打开文件。",
+  "data": "不改数据库，不改原文件，没有迁移。",
+  "lifecycle": "不变。",
+  "exits": "入口不变。",
+  "compatibility": "算不出结果时照旧显示公式，并写明原因。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_workbook_preview.py::test_saved_results_show_without_recalculation",
+      "tests/test_workbook_preview.py::test_missing_results_are_calculated",
+      "tests/test_workbook_preview.py::test_failed_calculation_keeps_formulas_and_says_so"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

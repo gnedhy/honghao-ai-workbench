@@ -1,62 +1,47 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowRight,Pencil,X} from 'lucide-react';
+import {Check} from '../icons';
 import {fetchJson,workspaceJson,type ConversationExecution} from '../api';
+import './chatWork.css';
 
-export function ExecutionQuestion({run,owner,hidden,onClose,onAnswered,onAccessLost}:{run:ConversationExecution;owner:string;hidden:boolean;onClose:()=>void;onAnswered:()=>void;onAccessLost:(error:unknown)=>boolean}) {
-  const question=run.question!,items=question.questions,several=items.length>1;
-  const [chosen,setChosen]=useState<Record<string,string>>(()=>several?Object.fromEntries(items.map(item=>[item.id,item.options?.[0]?.label??''])):{});
-  const [custom,setCustom]=useState<Record<string,string>>({});
-  const heading=useRef<HTMLHeadingElement>(null);
-  useEffect(()=>{if(!hidden)heading.current?.focus({preventScroll:true});},[hidden]);
-  const [remember,setRemember]=useState(false);
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
-  const sending=useRef(false);
-  const pending=useRef<Record<string,string[]>|null>(null);
-  const locked=busy||Boolean(pending.current);
-  const submit=async(answers:Record<string,string[]>)=>{
-    if(sending.current)return;
+// 填了一半的回答，切走再回来还在；送到的也记着，AI 接上之前不会又变回空白。只在这次打开期间有
+const half=new Map<string,{answers:Record<string,string>;remember:boolean;sent:boolean}>();
+
+/** AI 做到一半要问的：选项直接点，也能自己写，或者让它定。bare 时外面那张卡已经有标题。 */
+export function ExecutionQuestion({run,owner,bare,onAnswered,onAccessLost}:{run:ConversationExecution;owner:string;bare?:boolean;onAnswered:()=>void;onAccessLost:(error:unknown)=>boolean}) {
+  const question=run.question!,items=question.questions;
+  const [answers,setAnswers]=useState<Record<string,string>>(()=>half.get(question.id)?.answers??{});
+  const [remember,setRemember]=useState(()=>half.get(question.id)?.remember??false),[sent,setSent]=useState(()=>half.get(question.id)?.sent??false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  useEffect(()=>{half.set(question.id,{answers,remember,sent});},[question.id,answers,remember,sent]);
+  // 发出去还没确认的回答：重试时原样再发，不会答成两份
+  const sending=useRef(false),pending=useRef<Record<string,string[]>|null>(null);
+  const submit=async(values:Record<string,string[]>)=>{
+    if(sending.current||sent)return;
     sending.current=true;setBusy(true);setError('');
-    const snapshot=pending.current??answers;
-    pending.current=snapshot;
+    const snapshot=pending.current??=values;
     try{
       await fetchJson(`/api/conversations/${run.conversation_id}/executions/${run.id}/answer`,workspaceJson('POST', {question_id:question.id,answers:snapshot,remember}, owner));
-      onAnswered();
+      half.set(question.id,{answers,remember,sent:true});setSent(true);onAnswered();
     }catch(failure){
       if(!onAccessLost(failure)){
         const status=(failure as {status?:number}).status;
         if(status&&status<500){pending.current=null;onAnswered();}
-        setError('回答尚未确认，请重试。');
+        setError('回答还没送到');
       }
     }finally{sending.current=false;setBusy(false);}
   };
-  const skip=()=>void submit(Object.fromEntries(items.map(item=>[item.id,[]])));
-  const written=(id:string)=>custom[id]?.trim()??'';
-  const filled=()=>Object.fromEntries(items.map(({id})=>[id,[written(id)||chosen[id]].filter(Boolean)]));
-  const retry=error&&<p role="alert">{error}<button type="button" className="secondary-button" disabled={busy} onClick={()=>void submit(filled())}>重试回答</button></p>;
-  const close=<button type="button" className="execution-questions__close" aria-label="收起问题" onClick={onClose}><X size={16}/></button>;
-  const always=question.can_remember&&<label className="execution-questions__remember"><input type="checkbox" checked={remember} disabled={locked} onChange={event=>setRemember(event.target.checked)}/><span>以后都按这个<small>下次预先选好，仍由你确认</small></span></label>;
-  if(several)return <form hidden={hidden} className="execution-questions" data-several aria-label="补充信息" onSubmit={event=>{event.preventDefault();void submit(filled());}}>
-    <header><h3 ref={heading} tabIndex={-1}>补充这几项，我接着做</h3>{close}</header>
-    <div className="execution-questions__body fading-scrollbar">
-      {items.map(item=><div className="execution-questions__item" key={item.id} role="group" aria-label={item.question}>
-        <strong>{item.question}</strong>
-        {!!item.options?.length&&<div className="execution-questions__choices">{item.options.map(option=><button type="button" key={option.label} aria-pressed={!written(item.id)&&chosen[item.id]===option.label} disabled={locked} onClick={()=>{setChosen(current=>({...current,[item.id]:option.label}));setCustom(current=>({...current,[item.id]:''}));}}><span>{option.label}</span>{option.description&&<small>{option.description}</small>}</button>)}</div>}
-        <input type="text" aria-label={`${item.header}：补充回答`} placeholder={item.options?.length?'都不合适，直接填写':'直接填写'} maxLength={4000} disabled={locked} value={custom[item.id]??''} onChange={event=>setCustom(current=>({...current,[item.id]:event.target.value}))}/>
-      </div>)}
-    </div>
-    {retry}
-    <footer>{always}<button type="button" className="secondary-button" disabled={locked} onClick={skip}>跳过，由 AI 判断</button><button type="submit" className="primary-button" disabled={locked}>{busy?'提交中…':'确认并继续'}</button></footer>
+  const said=(id:string)=>answers[id]?.trim()??'',filled=()=>Object.fromEntries(items.map(({id})=>[id,said(id)?[said(id)]:[]]));
+  const locked=busy||sent||Boolean(error),lead=items.length>1?`先问 ${items.length} 件事，我接着做`:'先问一件事，我接着做';
+  const form=<form className="ask-form" aria-label={lead} onSubmit={event=>{event.preventDefault();if(items.some(({id})=>said(id)))void submit(filled());}}>
+    {items.map(item=>{
+      const options=item.options??[],own=answers[item.id]!==undefined&&!options.some(option=>option.label===answers[item.id])?answers[item.id]:'';
+      const set=(value:string)=>setAnswers(current=>({...current,[item.id]:value}));
+      return <div key={item.id} role="group" aria-label={item.question}><p>{item.question}</p>
+        <div className="ask-form__options">{options.map(option=><button type="button" key={option.label} aria-pressed={answers[item.id]===option.label} disabled={locked} onClick={()=>set(answers[item.id]===option.label?'':option.label)}>{option.label}{option.description&&<small>{option.description}</small>}</button>)}
+          <input type="text" placeholder="自己写" aria-label={`${item.question}自己写`} maxLength={4000} disabled={locked} value={own} onChange={event=>set(event.target.value)}/></div></div>;
+    })}
+    {question.can_remember&&<label className="ask-form__keep"><input type="checkbox" checked={remember} disabled={locked} onChange={event=>setRemember(event.target.checked)}/><i aria-hidden="true"><Check size={12/* ds-allow: 尺寸照定稿 */}/></i><span>以后都按这个，下次先替我选好</span></label>}
+    {error?<p className="thread-note" role="alert"><span>{error}</span><button type="button" disabled={busy} onClick={()=>void submit(filled())}>重试</button></p>
+      :<footer><button type="button" disabled={locked} onClick={()=>void submit(Object.fromEntries(items.map(({id})=>[id,[]])))}>你来定</button><button type="submit" data-main disabled={locked||!items.some(({id})=>said(id))}>{busy?'正在发…':sent?'收到了，正在接着做':'接着做'}</button></footer>}
   </form>;
-  const [item]=items,own=written(item.id);
-  const pick=(value:string)=>{setChosen({[item.id]:value});void submit({[item.id]:[value]});};
-  return <form hidden={hidden} className="execution-questions" aria-label="补充信息" onSubmit={event=>{event.preventDefault();if(own)void submit(filled());}}>
-    <header><h3 ref={heading} tabIndex={-1}>{item.question}</h3>{close}</header>
-    <div className="execution-questions__body fading-scrollbar" role="group" aria-label={item.question}>
-      {item.options?.map((option,index)=><button type="button" className="execution-questions__option" key={option.label} disabled={locked} onClick={()=>pick(option.label)}><span className="execution-questions__number">{index+1}</span><span>{option.label}{option.description&&<small>{option.description}</small>}</span><ArrowRight size={16} className="execution-questions__arrow"/></button>)}
-    </div>
-    {retry}
-    {always}
-    <footer><Pencil size={16} aria-hidden="true"/><input type="text" aria-label={`${item.header}：补充回答`} placeholder="其他想法，直接告诉我…" maxLength={4000} disabled={locked} value={custom[item.id]??''} onChange={event=>setCustom({[item.id]:event.target.value})}/><button type="button" className="execution-questions__send" disabled={locked} onClick={()=>own?void submit(filled()):skip()}>{busy?'提交中…':own?'发送':'跳过'}</button></footer>
-  </form>;
+  return bare?form:<section className="chat-work" data-state="wait" aria-label={lead}><header><i className="chat-work__dot"/><strong>{lead}</strong></header>{form}</section>;
 }

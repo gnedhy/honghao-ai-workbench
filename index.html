@@ -3,9 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#eef3f7" data-dark="#19191c" />
-    <link rel="icon" type="image/svg+xml" href="/design-system/assets/ai-xiaozu-mark.svg?no-inline" />
-    <title>AI小组</title>
+    <meta name="theme-color" content="#fdfdfd" data-dark="#111113" />
+    <link rel="icon" type="image/png" href="/design-system/assets/brand/icon-rounded-64.png?no-inline" />
+    <link rel="apple-touch-icon" href="/design-system/assets/brand/icon-square-180.png?no-inline" />
+    <title>搭子</title>
     <!-- 外观（浅色／深色）要在画面出来前切好；规则与 src/colorMode.ts 一致，只认这台设备上的选择，默认浅色 -->
     <script>
       try {
@@ -16,34 +17,38 @@
     <!-- 样式和脚本下载完之前先显示这一段，所以写在页面里，不引用样式文件。颜色与 tokens.css 一致 -->
     <style>
       body { margin: 0; }
-      .boot { position: fixed; z-index: 2147483647; inset: 0; display: flex; box-sizing: border-box; padding: 24px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; background: #fff; color: #4e4e57; font: 400 15px/22px "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif; }
-      .boot > span { box-sizing: border-box; flex: none; width: 20px; height: 20px; border: 2px solid #d4d4d8; border-top-color: #09090b; border-radius: 50%; animation: boot-spin 650ms linear infinite; }
-      .boot p { margin: 0; }
-      .boot button { min-height: 44px; margin-top: 16px; padding: 0 20px; border: 1px solid #cfd0d6; border-radius: 8px; background: #fff; color: #09090b; font: inherit; font-weight: 500; cursor: pointer; }
+      .boot { position: fixed; z-index: 2147483647; inset: 0; display: flex; overflow: auto; background: #fdfdfd; color: #0d0d0d; font: 400 15px/23px Inter, "PingFang SC", MiSans, "Microsoft YaHei UI", system-ui, sans-serif; text-align: center; text-autospace: normal; }
+      .boot > div { box-sizing: border-box; width: min(380px, calc(100% - 48px)); margin: auto; padding: 32px 0; }
+      .boot img { display: block; width: auto; height: 88px; margin: 0 auto 4px; }
+      .boot h1 { margin: 0 0 20px; font-size: 24px; line-height: 32px; font-weight: 600; }
+      .boot p { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 20px; color: #5d5d63; font-weight: 500; }
+      .boot p i { box-sizing: border-box; flex: none; width: 14px; height: 14px; border: 1.8px solid rgb(0 0 0 / .07); border-top-color: #5d5d63; border-radius: 50%; animation: boot-spin 1s linear infinite; }
+      .boot button { display: block; width: 100%; height: 48px; margin-top: 8px; border: 0; border-radius: 22px; background: none; color: #5d5d63; font: inherit; font-size: 16px; cursor: pointer; }
+      .boot button.main { background: #facc15; color: #18181b; font-weight: 500; }
       .boot [hidden] { display: none; }
       .dark { color-scheme: dark; }
-      .dark .boot { background: #0b0b0c; color: #adadb6; }
-      .dark .boot > span { border-color: #4a4a52; border-top-color: #f4f4f5; }
-      .dark .boot button { border-color: #4c4c55; background: #2f2f34; color: #f4f4f5; }
-      .boot[data-failed] > span { display: none; }
+      .dark .boot { background: #111113; color: #f4f4f5; }
+      .dark .boot :is(p, button:not(.main)) { color: #b4b4bb; }
+      .dark .boot p i { border-color: rgb(255 255 255 / .08); border-top-color: #b4b4bb; }
+      .boot[data-failed] p i { display: none; }
       @keyframes boot-spin { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { .boot > span { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .boot p i { animation: none; } }
     </style>
   </head>
   <body>
-    <div id="boot" class="boot"><span></span><div><p role="status">正在加载…</p><button type="button" hidden>重新加载</button></div></div>
+    <div id="boot" class="boot"><div><img src="/design-system/assets/brand/dazi-mark.webp" alt="" /><p role="status"><i></i><span>正在打开</span></p><button type="button" hidden>重新打开</button></div></div>
     <div id="root"></div>
     <script>
       (function () {
-        var boot = document.getElementById("boot"), text = boot.querySelector("p"), button = boot.querySelector("button");
+        var boot = document.getElementById("boot"), text = boot.querySelector("p span"), button = boot.querySelector("button");
         function say(message, retry) { if (boot.isConnected && !boot.dataset.failed) { text.textContent = message; button.hidden = !retry; } }
         button.onclick = function () { location.reload(); };
         // 重新打开会从头下载，所以先请用户等一等，很久没好才给按钮
-        setTimeout(function () { say("网络较慢，还在下载，请先不要关闭", false); }, 8000);
-        setTimeout(function () { say("下载时间较长，可以继续等，或换个网络后重新加载", true); }, 45000);
+        setTimeout(function () { say("网络有点慢，还在下载，先别关", false); }, 8000);
+        setTimeout(function () { say("下载时间比较长，可以接着等，或者换个网络", true); }, 45000);
         window.addEventListener("error", function (event) {
           if (event.target.tagName !== "SCRIPT" && event.target.tagName !== "LINK" || /icon/.test(event.target.rel)) return;
-          say("没有加载成功，请检查网络后重新加载", true); boot.dataset.failed = "true";
+          say("没有下载成功，看看网络，再重新打开", true); button.className = "main"; boot.dataset.failed = "true";
         }, true);
       })();
     </script>

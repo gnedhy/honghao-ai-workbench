@@ -383,7 +383,7 @@
     "tests.test_workspace_files::test_batches_reconcile_retry_versions_and_account_isolation": 1.3,
     "tests.test_workspace_files::test_chat_rereads_old_word_extraction_without_rewriting_records": 0.6,
     "tests.test_workspace_files::test_combined_upgrade_keeps_main_history_generated_columns_and_core_version": 2.5,
-    "tests.test_workspace_files::test_deleting_source_conversation_preserves_explicit_other_references_and_ledger": 2.0,
+    "tests.test_workspace_files::test_deleting_source_conversation_keeps_artifacts_other_references_and_ledger": 2.0,
     "tests.test_workspace_files::test_execution_rechecks_file_and_skill_grants_after_submission": 1.8,
     "tests.test_workspace_files::test_file_backup_restores_versions_workcopies_and_cost_ledger": 4.1,
     "tests.test_workspace_files::test_library_cursor_search_versions_and_isolation": 1.3,

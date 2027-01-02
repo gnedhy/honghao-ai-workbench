@@ -1,0 +1,34 @@
+/* 模型和思考深度 */
+.conversation-reasoning-menu > div:first-of-type { width: 276px; }
+.conversation-reasoning-menu .workbench-option-label > .model-brand-icon { width: 20px; height: 20px; }
+/* 模型菜单比别的菜单密一点：行高 44、左右 12、图标离字 10，照定稿 */
+:root .conversation-reasoning-menu > div > button[data-option]:not(#_) { min-height: var(--ds-touch); gap: 10px; padding: 0 12px; font: var(--ds-text-15); } /* ds-allow */
+.conversation-reasoning-menu .workbench-option-label { gap: 10px; } /* ds-allow */
+:root .conversation-reasoning-menu > div > button[data-option]:not(#_) > svg { width: 18px; height: 18px; }
+:root .conversation-reasoning-menu > div > button[data-back]:not(#_) { color: var(--ds-ink-2); }
+:root .conversation-reasoning-menu > div[popover=manual]:not(#_) { width: 232px; }
+:root .conversation-reasoning-menu > div > button[aria-pressed=true]:not(#_) > svg { width: 20px; height: 20px; }
+.effort__head { display: flex; height: 41px; box-sizing: border-box; align-items: center; justify-content: space-between; margin: 6px 12px 0; padding-top: 8px; border-top: 1px solid var(--ds-line); color: var(--ds-ink-3); font: var(--ds-text-14); } /* ds-allow: 尺寸照定稿 */
+.effort__head button { height: 32px; margin-right: -10px; padding: 0 10px; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); font: var(--ds-text-14); cursor: pointer; }
+.effort__head button:hover { background: var(--ds-hover); }
+.effort__track { --x: calc((100% - 34px) * var(--at)); position: relative; height: 34px; margin: 4px 8px 0; border-radius: 17px; background: var(--ds-pill); overflow: hidden; } /* ds-allow: 滑杆高 34，照定稿 */
+.effort__track > i { position: absolute; inset: 0 auto 0 0; width: calc(var(--x) + 34px); border-radius: 17px; background: var(--ds-ink); transition: width .32s var(--ds-spring-soft); } /* ds-allow: 圆角、节奏照定稿 */
+.effort__track > u { position: absolute; top: 3px; left: calc(var(--x) + 3px); width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .25); transition: left .32s var(--ds-spring-soft), scale var(--ds-motion-press); } /* ds-allow: 滑块深浅色都是白的 */
+.effort__track > s { position: absolute; top: 15px; left: calc(17px + (100% - 34px) * var(--step)); width: 4px; height: 4px; border-radius: 50%; background: var(--ds-ink-3); opacity: .6; translate: -50% 0; } /* ds-allow */
+.effort__track > s[data-in] { background: var(--ds-page); opacity: .45; }
+.effort__track > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; touch-action: none; }
+.effort__track > input:active ~ u, .effort__track:active > u { scale: 1.06; }
+.effort__track:has(input:focus-visible):where(html:not([data-input-modality="pointer"]) *) { outline: 2px solid var(--ds-ink); outline-offset: 2px; }
+.effort__names { display: flex; justify-content: space-between; margin: 2px 3px; } /* ds-allow: 间距照定稿 */
+.effort__names button { width: 44px; height: var(--ds-tool); padding: 0; border: 0; border-radius: var(--ds-radius-field); background: none; color: var(--ds-ink-3); font: var(--ds-text-14); white-space: nowrap; cursor: pointer; }
+.effort__names button[aria-pressed=true] { color: var(--ds-ink); font-weight: 500; }
+.effort > small { display: block; padding: 0 12px 8px; color: var(--ds-ink-3); font: var(--ds-text-13); }
+/* 「+」里的下一层：名字下面一行说明，最后一行去管理 */
+.plus-menu .workbench-option-label { min-width: 0; gap: 12px; } /* ds-allow: 间距照定稿 */
+.plus-menu .workbench-option-label > span:last-child { display: grid; min-width: 0; }
+.plus-menu .workbench-option-label > span:last-child > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plus-menu .workbench-option-description { color: var(--ds-ink-3); font: var(--ds-text-13); }
+.plus-menu > div:not([popover=manual]):has(.workbench-option-description) { width: 288px; }
+.plus-menu > div > button:has(.workbench-option-description) { min-height: 56px; } /* ds-allow: 两行的行高 56，照定稿 */
+.plus-menu__state { flex: none; margin-left: auto; color: var(--ds-ink-3); font: var(--ds-text-13); }
+.plus-menu__state[data-bad] { color: var(--ds-bad-text); }

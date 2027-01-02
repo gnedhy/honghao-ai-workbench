@@ -324,7 +324,7 @@ class IdentityStore:
     def get_user(self, user_id: str) -> dict[str, Any] | None:
         with transaction(self.url) as connection:
             row = connection.execute(
-                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at, avatar_id, is_ai, is_owner FROM identity_users WHERE id = %s",
+                "SELECT id, username, display_name, department, is_active, access_level, ai_enabled, admin_ai_customized, disabled_workbenches, source, wecom_userid, wecom_disabled_at, avatar_id, is_ai, is_owner, companion, nickname, welcomed FROM identity_users WHERE id = %s",
                 (user_id,),
             ).fetchone()
             if row is None:
@@ -357,6 +357,9 @@ class IdentityStore:
             "avatar_id": row[12],
             "is_ai": row[13],
             "is_owner": row[14],
+            "companion": row[15],
+            "nickname": row[16],
+            "welcomed": row[17],
         }
 
     def set_avatar(self, user_id: str, avatar_id: int | None = None) -> dict[str, Any] | None:
@@ -370,6 +373,13 @@ class IdentityStore:
                 connection.execute("UPDATE identity_users SET avatar_id = %s WHERE id = %s AND avatar_id IS NULL", (avatar, user_id))
             else:
                 connection.execute("UPDATE identity_users SET avatar_id = %s WHERE id = %s", (avatar_id, user_id))
+        return self.get_user(user_id)
+
+    def set_companion(self, user_id: str, changes: dict[str, Any]) -> dict[str, Any] | None:
+        """本人选的伙伴、称呼，和看没看过介绍，只改传进来的那一项。"""
+        with transaction(self.url, write=True) as connection:
+            connection.execute("UPDATE identity_users SET companion = COALESCE(%s, companion), nickname = COALESCE(%s, nickname), welcomed = welcomed OR %s WHERE id = %s",
+                               (changes.get("companion"), changes.get("nickname"), "welcomed" in changes, user_id))
         return self.get_user(user_id)
 
     def list_users(self) -> list[dict[str, Any]]:

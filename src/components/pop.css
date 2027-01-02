@@ -1,0 +1,43 @@
+/* 挨着按钮的小窗口：确认、填一两格、选一个 */
+.pop { position: fixed; inset: auto; box-sizing: border-box; width: var(--pop-w, 300px); max-width: calc(100vw - 24px); margin: 0; padding: 16px 20px 16px; overflow: hidden auto; border: 0; border-radius: var(--ds-radius-float); outline: 0; background: var(--ds-panel); box-shadow: var(--ds-shadow-pop); color: var(--ds-ink); font: var(--ds-text-15); scrollbar-width: none; } /* ds-allow: 小窗口的内边距照定稿 */
+.pop[open] { animation: pop-in var(--ds-motion-tap); }
+/* 确认的两个按钮从靠近来处的一边依次冒出来 */
+.pop[data-up=true] { --pop-rise: 10px; }
+.pop--sure[open] .pop__acts button { animation: pop-item var(--ds-motion-item) backwards; }
+.pop--sure[open] .pop__acts button:nth-child(2) { animation-delay: 24ms; }
+.pop--sure[open][data-up=true] .pop__acts button { animation-delay: 24ms; }
+.pop--sure[open][data-up=true] .pop__acts button:nth-child(2) { animation-delay: 0s; }
+.pop::backdrop { background: none; }
+.pop[data-leaving]::backdrop { display: none; }
+@keyframes pop-in { from { opacity: 0; transform: scale(.5); } }
+@keyframes pop-item { from { opacity: 0; transform: translateY(var(--pop-rise, -10px)); } }
+@keyframes pop-rise { from { transform: translateY(100%); } }
+@keyframes pop-fade { from { opacity: 0; } }
+:root .pop h2:not(#_) { margin: 0 0 16px; font: var(--ds-text-16); font-weight: 500; overflow-wrap: anywhere; }
+:root .pop--sure h2:not(#_) { margin-bottom: 14px; }
+.pop--sure .pop__acts button { background: light-dark(#eaeaea, #45454c); } /* ds-allow: 深色里浮在小窗上，要亮一档 */
+:root .pop--sure p:not(#_) { margin: -10px 0 16px; padding: 0; color: var(--ds-ink-2); font: var(--ds-text-14); font-weight: 500; line-height: var(--ds-read-14); overflow-wrap: anywhere; } /* ds-allow: 说明紧跟标题 */
+.pop__acts { display: flex; justify-content: flex-end; gap: 8px; }
+.pop__acts button, .pop__pair button { height: var(--ds-button); padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); white-space: nowrap; cursor: pointer; }
+.pop :is(.pop__acts, .pop__pair) .is-main { background: var(--ds-accent); color: var(--ds-on-accent); }
+.pop .pop__acts .is-danger { background: #C93434; color: #FFF; } /* ds-allow: 删除按钮，深浅一样 */
+:root .pop :is(.pop__acts, .pop__pair) button:disabled:not(#_) { background: var(--ds-pill); color: var(--ds-ink-3); cursor: default; }
+.pop__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.pop__pair button { height: 38px; border-radius: var(--ds-radius-tile); } /* ds-allow: 尺寸照定稿 */
+.pop--panel { padding: 16px; }
+:root .pop--panel h2:not(#_) { margin: 0 0 12px; font: var(--ds-text-15); font-weight: 500; }
+:root .pop--panel p:not(#_) { margin: 0 0 12px; color: var(--ds-ink-3); font: var(--ds-text-14); }
+.pop__grip { position: relative; height: 24px; margin: -16px -16px 0; touch-action: none; }
+.pop__grip::after { position: absolute; top: 10px; left: 50%; width: 36px; height: 4px; margin-left: -16px; border-radius: var(--ds-radius-pill); background: var(--ds-pill); content: ""; } /* ds-allow: 尺寸照定稿 */
+@media (max-width: 767px) {
+  .pop__acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pop__acts button { height: var(--ds-touch); font: var(--ds-text-16); }
+  .pop[data-bottom] { inset: auto 0 0; width: 100%; max-width: none; max-height: 86dvh; padding-bottom: calc(28px + var(--safe-bottom, 0px)); border-radius: var(--ds-radius-sheet) var(--ds-radius-sheet) 0 0; transition: translate var(--ds-motion-show); }
+  .pop[data-bottom][open] { animation: pop-rise var(--ds-motion-item); }
+  .pop[data-bottom]::backdrop { background: var(--ds-scrim); animation: pop-fade var(--ds-motion-show); }
+  .pop--panel[data-bottom] { padding-right: 20px; padding-left: 20px; }
+  .pop--panel[data-bottom] .pop__grip { height: 20px; margin: -16px -20px 0; }
+  :root .pop--panel[data-bottom] h2:not(#_) { margin-bottom: 14px; }
+  .pop[data-bottom] .pop__pair button { height: 46px; border-radius: var(--ds-radius-pill); font: var(--ds-text-16); }
+}
+@media (prefers-reduced-motion: reduce) { .pop[open], .pop[data-bottom][open], .pop::backdrop, .pop--sure[open] .pop__acts button { animation: none; } }

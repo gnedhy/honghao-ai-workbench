@@ -176,5 +176,9 @@ def test_audit_log_pages_filters_and_resolves_names(tmp_path: Path) -> None:
         assert read(actor=me)["total"] == 235
         assert [row["action"] for row in read(attention_only=True)["items"]] == ["login.failed"]
         assert read(since="2021-01-01T08:00:00+08:00")["total"] == 235
+        # 近 30 天每天多少条；选了某一天，图不变，列表和需留意只算那天
+        assert len(whole["daily"]) == 30 and whole["daily"][-1]["total"] == 235 and sum(day["attention"] for day in whole["daily"]) == 0
+        old = read(since="2020-01-01T00:00:00+08:00", until="2020-01-02T00:00:00+08:00")
+        assert (old["total"], old["attention"], old["daily"]) == (1, 1, whole["daily"])
         for wrong in ({"category": "x"}, {"page": 0}, {"limit": 101}, {"since": "yesterday"}):
             assert admin.get("/api/admin/audit-events", params=wrong).status_code == 422

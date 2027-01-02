@@ -19,7 +19,7 @@ test('search skips files when the library is off and reports only real failures'
   t.mock.method(globalThis,'fetch',async()=>new Response('{}',{status:403}));
   assert.deepEqual(await searchRecords('a',true,'reader',new AbortController().signal),{rows:[],error:''});
   t.mock.method(globalThis,'fetch',async()=>new Response('{}',{status:503}));
-  assert.equal((await searchRecords('a',true,'reader',new AbortController().signal)).error,'资料库读取失败，请重新搜索。');
+  assert.equal((await searchRecords('a',true,'reader',new AbortController().signal)).error,'资料库没有读出来，再搜一次');
 });
 
 test('aborted searches do not report errors as failed reads',async t=>{

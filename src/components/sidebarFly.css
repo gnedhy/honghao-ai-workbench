@@ -1,0 +1,15 @@
+.sidebar-fly { position: fixed; z-index: var(--ds-layer-float); left: 76px; width: 256px; padding: 8px; border-radius: var(--ds-radius-card); background: var(--ds-card); box-shadow: var(--ds-shadow-pop); animation: sidebar-fly-in .16s cubic-bezier(.2, .8, .2, 1); } /* ds-allow: 出现的快慢照定稿 */
+.sidebar-fly__old { position: absolute; inset: 0 auto auto 0; padding: 8px; pointer-events: none; }
+.sidebar-fly[data-wide] { width: 288px; }
+.sidebar-fly::before { content: ""; position: absolute; inset: 0 100% 0 -16px; }
+.sidebar-fly section + section::before { content: ""; display: block; height: 1px; margin: 7px 12px 5px; background: var(--ds-line); } /* ds-allow: 间距照定稿 */
+.sidebar-fly b { display: block; padding: 8px 12px 6px; color: var(--ds-ink-3); font: var(--ds-text-13); font-weight: 400; line-height: var(--ds-read-13); } /* ds-allow: 间距照定稿 */
+.sidebar-fly button { position: relative; display: flex; width: 100%; height: 40px; align-items: center; gap: 10px; padding: 0 12px; border-radius: var(--ds-radius-tile); background: none; color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; }
+.sidebar-fly button:is(:hover, :focus-visible) { background: var(--ds-hover); }
+.sidebar-fly button > svg { width: 20px; height: 20px; flex: none; color: var(--ds-ink-2); stroke-width: 1.8; }
+.sidebar-fly button > span:not(.project-mark) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-fly small { flex: none; color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-read-13); }
+.sidebar-fly small[data-late] { color: var(--ds-bad-text); }
+.sidebar-fly p { margin: 0; padding: 8px 12px 12px; color: var(--ds-ink-3); font: var(--ds-text-14); }
+@keyframes sidebar-fly-in { from { opacity: 0; transform: translateX(-8px); } }
+@media (prefers-reduced-motion: reduce) { .sidebar-fly { animation: none; } }

@@ -1,0 +1,6 @@
+.app-home__note { max-width: var(--ds-wide); margin: 32px auto; }
+.app-home__wait { display: block; width: min(531px, calc(100% - 40px)); height: 281px; margin-inline: auto auto; border-radius: var(--ds-radius-float); background: var(--ds-fill); animation: app-home-wait 1.6s linear .25s infinite alternate backwards; } /* ds-allow: 和卡片一样大 */
+@keyframes app-home-wait { from { opacity: 0; } }
+.app-home__done { height: var(--ds-touch); padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); background: light-dark(rgb(253 253 253 / .82), rgb(29 29 35 / .78)); box-shadow: var(--ds-shadow-card); backdrop-filter: blur(20px) saturate(1.8); color: var(--ds-ink); font: var(--ds-text-16); font-weight: 500; cursor: pointer; transition: scale var(--ds-motion-press); } /* ds-allow: 照定稿 */
+.app-home__done:active { scale: .95; transition-duration: .1s; } /* ds-allow: 照定稿，按下很快 */
+@media (prefers-reduced-motion: reduce) { .app-home__wait { animation: none; } }

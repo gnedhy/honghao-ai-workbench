@@ -1,0 +1,82 @@
+/* 应用页：一个应用一张卡片 */
+.app-grid { padding: 0 36px 52px; color: var(--ds-ink); } /* ds-allow: 照定稿 */
+.app-grid__tip { height: 18px; max-width: var(--ds-wide); margin: 4px auto 20px; color: var(--ds-ink-3); font: var(--ds-text-13); font-weight: 500; line-height: var(--ds-line-13); text-align: center; } /* ds-allow: 照定稿 */
+.app-cards { position: relative; display: grid; max-width: var(--ds-wide); grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 132px; grid-auto-flow: dense; gap: 16px; margin-inline: auto; } /* ds-allow: 照定稿 */
+.app-card { position: relative; display: flex; min-width: 0; flex-direction: column; justify-content: space-between; padding: 20px 24px 24px; border-radius: var(--ds-radius-float); background: var(--ds-card); box-shadow: var(--ds-shadow-card); touch-action: pan-y; user-select: none; -webkit-touch-callout: none; transition: scale var(--ds-motion-open), box-shadow var(--ds-motion-tone); } /* ds-allow: 照定稿 */
+.app-card[data-size=m] { grid-column: span 2; }
+.app-card[data-size=l] { grid-column: span 2; grid-row: span 2; }
+.app-card:is([data-size=x], [data-size=w]) { grid-column: 1 / -1; }
+.app-card[data-size=w] { grid-row: span 2; }
+@media (hover: hover) { .app-card:hover { box-shadow: var(--ds-shadow-float); } }
+.app-card:has(> .app-card__open:focus-visible) { box-shadow: var(--ds-shadow-float); }
+.app-card__open { position: absolute; inset: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; -webkit-touch-callout: none; }
+.app-card__open[aria-disabled] { cursor: default; }
+.app-card > b { font: var(--ds-text-17); font-weight: 500; line-height: var(--ds-line-16); }
+.app-card > :is(b, span) { pointer-events: none; }
+.app-card__icon { display: grid; width: fit-content; }
+.app-card__icon svg { width: 30px; height: 30px; margin-left: -2px; } /* ds-allow: 照定稿 */
+.app-card[data-size=l] > .app-card__icon { position: absolute; top: 16px; right: 19px; } /* ds-allow: 照定稿 */
+.app-card__lines { position: absolute; top: 18px; right: 24px; bottom: 18px; left: 41%; } /* ds-allow: 照定稿 */
+.app-card[data-size=l] > .app-card__lines { top: 64px; bottom: 14px; left: 23px; } /* ds-allow: 照定稿 */
+.app-card__lines > span { display: flex; height: var(--ds-touch); align-items: center; gap: 12px; border-top: 1px solid var(--ds-line); font: var(--ds-text-15); white-space: nowrap; }
+.app-card[data-size=l] > .app-card__lines > span { font: var(--ds-text-16); }
+.app-card[data-size=m] > .app-card__lines > span:first-child { border: 0; }
+.app-card__lines > span > span { overflow: hidden; text-overflow: ellipsis; }
+.app-card__lines em { flex: none; margin-left: auto; color: var(--ds-ink-3); font: var(--ds-text-14); font-style: normal; font-variant-numeric: tabular-nums; line-height: var(--ds-line-14); }
+.app-card__size { position: absolute; right: 0; bottom: 0; width: 27px; height: 27px; padding: 0; border: 0; background: none; color: light-dark(#C4C4CA, #5C5C64); opacity: 0; cursor: nwse-resize; touch-action: none; transition: opacity var(--ds-motion-show), color var(--ds-motion-tint); } /* ds-allow: 照定稿 */
+.app-card__size::before { content: ""; position: absolute; inset: -18px -8px -8px -18px; }
+.app-card__size svg { position: absolute; inset: 0; width: 27px; height: 27px; overflow: visible; transition: translate var(--ds-motion-open); } /* ds-allow: 照定稿 */
+.app-card__size:hover { color: var(--ds-ink-3); }
+@media (hover: hover) { .app-card:not([data-lifted]):hover > .app-card__size { opacity: 1; } }
+.app-card__size:focus-visible, [data-edit] .app-card__size { opacity: 1; }
+[data-edit] .app-card, [data-edit] .app-card__open { touch-action: none; cursor: default; }
+.app-card:has(> .app-card__open:active) { scale: .95; transition-duration: .1s; } /* ds-allow: 照定稿，按下很快 */
+/* 按住先沉下去，菜单出来时抬起来 */
+.app-card.is-held { scale: .96; transition: scale var(--ds-motion-open); }
+.app-card[data-lifted] { z-index: 2; scale: 1.045; box-shadow: var(--ds-shadow-card); transition: scale var(--ds-motion-press); }
+.app-card.is-slot { background: light-dark(#F4F4F5, #28282C); box-shadow: none; } /* ds-allow: 照定稿 */
+.app-card.is-slot > * { opacity: 0 !important; }
+.app-card.is-free { position: absolute; z-index: 3; box-shadow: var(--ds-shadow-dialog); transition: none; }
+.app-card.is-free > .app-card__size { color: var(--ds-ink); opacity: 1; }
+.app-card.is-free > .app-card__size svg { translate: 1.5px 1.5px; }
+.app-card-menu { position: absolute; pointer-events: none; }
+.app-card-menu details { position: static; width: 100%; height: 100%; }
+.app-card-menu summary { width: 100%; height: 100%; min-height: 0; padding: 0; overflow: hidden; border: 0; background: none; box-shadow: none; opacity: 0; }
+:root .app-card-menu [popover]:not(#_) { width: 212px; min-width: 0; pointer-events: auto; } /* ds-allow: 照定稿 */
+.app-card[data-lifted] > .app-card__size { opacity: 0; }
+:root .app-card-menu [popover] > button:not(#_) { padding-inline: 14px; }
+.app-card-menu [popover] > button { font: var(--ds-text-16); line-height: var(--ds-line-15); }
+.app-card-menu [popover] .workbench-option-label { gap: 12px; } /* ds-allow: 照定稿 */
+.app-grid__none { max-width: var(--ds-wide); margin-inline: auto; }
+/* 搜到的会话和资料 */
+.app-found { max-width: var(--ds-wide); margin: 24px auto 0; }
+.app-found > h2 { margin: 0 0 12px; font: var(--ds-text-15); font-weight: 500; }
+.app-found > div { padding: 6px 0; overflow: hidden; border-radius: var(--ds-radius-float); background: var(--ds-card); box-shadow: var(--ds-shadow-card); }
+.app-found button { display: flex; width: 100%; height: 56px; align-items: center; gap: 14px; padding: 0 20px; border: 0; background: none; color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; }
+.app-found button:hover, .app-found button:focus-visible { background: var(--ds-hover); }
+.app-found button > svg { flex: none; color: var(--ds-ink-2); }
+.app-found button > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-found small { flex: none; color: var(--ds-ink-3); font: var(--ds-text-13); }
+.app-cards:empty + .app-found { margin-top: 0; }
+.app-grid__error { max-width: var(--ds-wide); margin: 24px auto; color: var(--ds-ink-3); font: var(--ds-text-15); text-align: center; }
+/* 飞行时垫着的那一份，不出入场动画 */
+.app-flight, .app-flight * { animation: none !important; }
+.app-grid.is-arriving { animation: page-in var(--ds-motion-show); }
+@media (max-width: 859px) { .app-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } } /* ds-allow: 三列放得下的最小宽度 */
+@media (max-width: 767px) {
+  .app-grid { padding: 0 20px 24px; }
+  .app-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 114px; }
+  .app-card { padding: 16px 20px 20px; } /* ds-allow: 照定稿 */
+  .app-card[data-lifted] { scale: 1.003; } /* ds-allow: 照定稿，手机上从按下弹回原来大小 */
+  .app-card__icon svg { width: 28px; height: 28px; }
+  .app-card__lines { right: 20px; }
+  .app-card[data-size=l] > .app-card__lines { top: 58px; left: 19px; } /* ds-allow: 照定稿 */
+}
+@media (prefers-reduced-motion: reduce) { .app-grid.is-arriving { animation: none; } .app-card, .app-card.is-held, .app-card[data-lifted], .app-card__size svg { transition: none; } }
+/* 卡片上的筛选 */
+.app-scope p { margin: 0 0 6px; color: var(--ds-ink-3); font: var(--ds-text-14); }
+:root .app-scope [role=group] + p:not(#_) { margin-top: 16px; } /* ds-allow: 照定稿 */
+.app-scope [role=group] { display: flex; flex-wrap: wrap; gap: 8px; }
+:root .app-scope [role=group] > button:not(#_) { min-height: var(--ds-tool); padding: 0 14px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-fill); color: var(--ds-ink); font: var(--ds-text-14); cursor: pointer; } /* ds-allow: 照定稿 */
+:root .app-scope [role=group] > button:hover:not(#_) { background: var(--ds-hover); }
+:root .app-scope [role=group] > button[aria-pressed=true]:not(#_) { background: var(--ds-ink); color: var(--ds-page); }

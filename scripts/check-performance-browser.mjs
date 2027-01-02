@@ -14,19 +14,23 @@ mkdirSync(source, { recursive: true });
 writeFileSync(path.join(source, 'index.html'), '<!doctype html><html><head><title>Workbench performance fixture</title></head><body><div id="root"></div><script type="module" src="/entry.tsx"></script></body></html>');
 writeFileSync(path.join(source, 'entry.tsx'), `import {createElement as h} from 'react';
 import {createRoot} from 'react-dom/client';
+import {PageFindSlot} from '../../../src/components/pageFindSlot';
 import '../../../src/styles.css';
 const kind=new URLSearchParams(location.search).get('kind');
 const noop=()=>{};
+// 主样式先按 print 下载，真页面由 main.tsx 切成生效，这里也要切
+document.querySelector('#app-styles')?.setAttribute('media','all');
 const root=createRoot(document.getElementById('root'));
+const actionSlot=document.body.appendChild(document.createElement('div'));
 // Workbench screens load after the shell, just as they do in the application.
 async function mount(){
   if(kind==='airesults'){
     const {AiresultsWorkbench}=await import('../../../src/workbenches/AiresultsWorkbench');
-    root.render(h(AiresultsWorkbench,{accessLevel:2,currentUser:{id:'performance-fixture'},view:'full',page:'cases',onPageChange:noop,onEnter:noop}));
+    root.render(h('div',null,h('div',{className:'page-dock','data-at':'foot'},h(PageFindSlot)),h(AiresultsWorkbench,{accessLevel:2,currentUser:{id:'performance-fixture',display_name:'合成用户'},page:'cases',onPageChange:noop,actionSlot})));
   }
   if(kind==='workmanagement'){
     const {WorkManagementWorkbench}=await import('../../../src/workbenches/WorkManagementWorkbench');
-    root.render(h(WorkManagementWorkbench,{currentUser:{id:'performance-fixture',display_name:'合成用户'},currentName:'合成用户'}));
+    root.render(h(WorkManagementWorkbench,{currentUser:{id:'performance-fixture',display_name:'合成用户'},currentName:'合成用户',page:'arrange',onPageChange:noop,actionSlot}));
   }
 }
 void mount();`);
@@ -58,7 +62,7 @@ const airReplies = {
   '/api/workbenches/airesults/cases': { periods: [{ ...airPeriod, cases: airCases.length }], items: airCases, kinds: airKinds, tiers: { 1: '一档', 2: '二档', 3: '三档' } },
   '/api/workbenches/airesults/submissions/mine': { period: airPeriod, current: [], past: [] },
 };
-const readyTarget = kind => ({ airesults: { selector: '.air-case', count: policy.fixture.airesultsCases }, workmanagement: { selector: '.wm-card', count: policy.fixture.workmanagementTasks } })[kind];
+const readyTarget = kind => ({ airesults: { selector: '.aw-type', count: Object.keys(airKinds).length }, workmanagement: { selector: '.wm-card', count: policy.fixture.workmanagementTasks } })[kind];
 
 let server, browser;
 const metrics = {}, samples = {};
@@ -132,14 +136,14 @@ try {
   }
   await scenario('airesults-case-library', 'airesults', async (page, ready, filtered) => {
     const total = policy.fixture.airesultsCases;
-    await page.waitForFunction(count => document.querySelectorAll('.air-case').length === count, total);
+    // 首屏每种类型一张卡，搜索后才逐项列出；总数写在「全部」上
     await page.waitForFunction(() => Number.isFinite(window.perfReadyMs));
     ready.push(await page.evaluate(() => window.perfReadyMs));
-    assert.ok((await page.locator('.air-case').first().innerText()).includes('C00000'));
+    assert.equal(await page.locator('.aw-tabs button').first().innerText(), '全部' + total);
     const code = 'C' + String(total - 1).padStart(5, '0');
-    await measureFilter(page, page.getByRole('textbox', { name: '搜索成果', exact: true }), code, '.air-case', 1);
+    await measureFilter(page, page.getByRole('searchbox', { name: '搜成果、提报人、做法', exact: true }), code, '.aw-mini', 1);
     filtered.push(await page.evaluate(() => window.perfFilterMs));
-    assert.equal(await page.locator('.air-case').count(), 1); assert.ok((await page.locator('.air-case').innerText()).includes(code));
+    assert.equal(await page.locator('.aw-mini').count(), 1); assert.ok((await page.locator('.aw-mini').innerText()).includes(code));
   });
   await scenario('workmanagement-board', 'workmanagement', async (page, ready, filtered) => {
     const total = policy.fixture.workmanagementTasks;
@@ -148,7 +152,8 @@ try {
     ready.push(await page.evaluate(() => window.perfReadyMs));
     assert.ok((await page.locator('.wm-card').first().innerText()).includes('W00000'));
     const code = 'W' + String(total - 1).padStart(5, '0');
-    await measureFilter(page, page.getByPlaceholder('搜索名称、负责人、项目'), code, '.wm-card', 1);
+    await page.getByRole('button', { name: '筛选', exact: true }).click();
+    await measureFilter(page, page.getByPlaceholder('按名称、项目筛'), code, '.wm-card', 1);
     filtered.push(await page.evaluate(() => window.perfFilterMs));
     assert.equal(await page.locator('.wm-card').count(), 1); assert.ok((await page.locator('.wm-card').innerText()).includes(code));
   });

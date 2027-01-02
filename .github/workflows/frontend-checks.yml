@@ -100,6 +100,9 @@ jobs:
         run: |
           git diff --check "$QUALITY_BASE_REF" HEAD
           npm run check:frontend
+          npm run check:ui
+          npm run check:old-ui
+          npm run check:comments
           npm run build -- --outDir .scratch/copy-check/dist
       - name: Prepare targeted validation
         if: needs.scope.outputs.scope == 'ui' || needs.scope.outputs.scope == 'checks'
@@ -115,6 +118,9 @@ jobs:
         if: needs.scope.outputs.scope == 'ui'
         run: |
           npm run check:frontend
+          npm run check:ui
+          npm run check:old-ui
+          npm run check:comments
           npm run build -- --outDir .scratch/ui-check/dist
           npm run test:frontend
           npm exec -- playwright install --with-deps chromium

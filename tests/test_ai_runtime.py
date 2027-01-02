@@ -1448,3 +1448,10 @@ def test_refused_start_keeps_the_question_and_reply(controlled, monkeypatch, act
     after = _messages(client, conversation)
     assert len(after) == 2 and after[1]['id'] != before[1]['id']
     assert after[0]['content'] == body.get('content', '第一问')
+
+
+def test_title_starts_from_the_question_not_the_quote():
+    asked = runtime._asked
+    assert asked('> 第二大脑《先查排产》\n> 先看排在哪天\n\n说给新同事听') == '说给新同事听'
+    assert asked('整理成表\n\n接着「报价」做。上次的结果：\n一二三') == '整理成表'
+    assert asked('> 只有引用') == '> 只有引用'

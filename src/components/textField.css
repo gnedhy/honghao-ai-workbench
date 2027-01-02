@@ -1,0 +1,14 @@
+/* 输入框：登录、改密码、设置里都用这一份 */
+.text-field { display: block; margin-bottom: 16px; text-align: left; }
+.text-field > span:first-child { display: block; margin-bottom: 6px; color: var(--ds-ink-2); font: var(--ds-text-14); }
+.text-field__secret { position: relative; display: block; }
+:root :is(.text-field input, .text-input):not(#_) { display: block; width: 100%; min-width: 0; height: 40px; margin: 0; padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); outline: 0; background: var(--field-fill, light-dark(#F3F3F5, #26262A)); color: var(--ds-ink); font: var(--ds-text-15); } /* ds-allow: 输入框的底色照定稿 */
+:root :is(.text-field input, .text-input, .text-area):not(#_)::placeholder { color: var(--ds-ink-3); opacity: 1; }
+:root :is(.text-field input, .text-input, .text-area):not(#_) :focus { box-shadow: inset 0 0 0 1.5px var(--ds-ink-off); } /* ds-allow: 选中时描一圈边，不是阴影 */
+:root .text-field input:not(#_) { color: var(--ds-ink-2); }
+:root :is(.text-field input, .text-input):not(#_):disabled { color: var(--ds-ink-off); }
+:root .text-field__secret input:not(#_) { padding-right: 64px; }
+.text-field__secret button { position: absolute; top: 50%; right: 6px; height: var(--ds-tool); padding: 0 12px; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); font: var(--ds-text-14); translate: 0 -50%; cursor: pointer; }
+.text-field__secret button::after { position: absolute; inset: -6px -4px; content: ""; }
+:root .text-area:not(#_) { display: block; width: 100%; height: 84px; margin: 0; padding: 10px 14px; border: 0; border-radius: var(--ds-radius-tile); outline: 0; background: var(--field-fill, light-dark(#F3F3F5, #26262A)); color: var(--ds-ink); font: var(--ds-text-15); line-height: var(--ds-read-15); resize: none; } /* ds-allow: 输入框的底色照定稿 */
+@media (max-width: 767px) { :root :is(.text-field input, .text-input, .text-area):not(#_) { font: var(--ds-text-16); } }

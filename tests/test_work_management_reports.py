@@ -146,9 +146,9 @@ def test_answers_that_do_not_match_the_tasks_are_rejected(team, model):
     model.queue = [WorkspaceConflictError("API密钥未配置")]
     assert write(editor, current(editor)["revision"]).status_code == 202
     assert current(editor)["job"]["error"] == "AI 现在不能用：API密钥未配置"
-    model.queue = [ReviewFailed("没有连上模型或等待超时，请重试")]
+    model.queue = [ReviewFailed("没有连上模型或等待超时，再试一次")]
     write(editor, current(editor)["revision"])
-    assert current(editor)["job"]["error"] == "没有连上模型或等待超时，请重试"
+    assert current(editor)["job"]["error"] == "没有连上模型或等待超时，再试一次"
 
 
 def test_people_edit_and_conflicts_keep_text(team, model):
@@ -312,9 +312,9 @@ def test_schedule_failures_are_shown_and_restarts_retry(team, model, monkeypatch
     assert current(editor)["job"]["state"] == "running"
     store.recover()
     monkeypatch.setattr(reports.ReportStore, "launch", run)
-    model.queue = [ReviewFailed("没有连上模型或等待超时，请重试")]
+    model.queue = [ReviewFailed("没有连上模型或等待超时，再试一次")]
     store.write_due()
-    assert len(launched) == 1 and current(editor)["job"]["error"] == "没有连上模型或等待超时，请重试"
+    assert len(launched) == 1 and current(editor)["job"]["error"] == "没有连上模型或等待超时，再试一次"
     # 打开定时的人没了编辑权限：写明原因，不用别人的账号。
     with transaction(config.database_url, write=True) as db:
         db.execute("UPDATE work_management_report_schedule SET last_week=NULL")

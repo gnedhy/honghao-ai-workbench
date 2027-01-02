@@ -26,6 +26,8 @@ export function setColorMode(value:ColorMode){
 }
 const subscribe=(listener:()=>void)=>{listeners.add(listener);return ()=>{listeners.delete(listener);};};
 export const useColorMode=()=>useSyncExternalStore(subscribe,()=>mode);
+/** 现在实际显示的是不是深色，跟随系统时也算好了 */
+export const useDark=()=>useSyncExternalStore(subscribe,()=>root.classList.contains('dark'));
 
 apply();
 systemDark.addEventListener('change',apply);

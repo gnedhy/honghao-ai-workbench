@@ -333,10 +333,37 @@ def test_file_backup_restores_versions_workcopies_and_cost_ledger(controlled,tmp
     assert AIControlStore(second_pg['url'],target.data_dir).read_key()==control.read_key()
 
 
+def test_interactive_html_is_accepted_and_previewed_in_isolation(tmp_path):
+    from api.file_preview import render_preview
+    page = tmp_path / 'page.html'
+    page.write_text('<html><body><form><input></form><a href="https://example.com">外链</a><script>const rows=["订单口径"],logo="data:image/png;base64,AAAA"</script></body></html>', encoding='utf-8')
+    text, details = inspect_content('page.html', page.read_bytes())
+    assert details == {'format': 'html'} and '订单口径' in text and 'AAAA' not in text
+    policy = render_preview({'path': 'page.html'}, page).headers['content-security-policy']
+    assert 'sandbox allow-scripts' in policy and "default-src 'none'" in policy
+    assert 'allow-same-origin' not in policy and 'allow-top-navigation' not in policy and 'connect-src' not in policy
+
+
+def test_zip_is_read_in_memory_and_named_in_chinese():
+    import io as memory
+    from zipfile import ZipFile
+    box = memory.BytesIO()
+    with ZipFile(box, 'w') as archive:
+        archive.writestr('打卡表/说明.txt', '每天填一行')
+        archive.writestr('图.bin', b'x')
+    text, details = inspect_content('资料.zip', box.getvalue())
+    assert details == {'format': 'zip', 'files': 2} and '打卡表/说明.txt' in text and '每天填一行' in text and '图.bin' in text
+    locked = bytearray(box.getvalue())
+    for mark, at in ((b'PK\x03\x04', 6), (b'PK\x01\x02', 8)):
+        locked[locked.index(mark) + at] |= 1
+    with pytest.raises(FileValidationError, match='密码'):
+        inspect_content('资料.zip', bytes(locked))
+
+
 def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(second_pg,tmp_path,monkeypatch):
     from api import postgres
     files=postgres._migration_files();url=second_pg['migration_url'];canonical=postgres.MIGRATIONS
-    assert len(files) == 83
+    assert len(files) == 99
     # Protect the names, order and bytes recorded in the deployed 22-entry ledger.
     import hashlib
     history_bytes = ''.join(f'{v}:{name}:{digest}\n' for v, name, digest, _ in files[:22]).encode()
@@ -363,6 +390,19 @@ def test_combined_upgrade_keeps_main_history_generated_columns_and_core_version(
         '0081_ai_accounts.sql',
         '0082_owner_admin.sql',
         '0083_work_management_reminders.sql',
+        '0084_chat_work.sql', '0085_notices.sql', '0086_project_colors.sql',
+        '0087_team_project_look.sql', '0088_work_task_steps.sql',
+        '0089_workspace_file_removal.sql',
+        '0090_companion.sql',
+        '0091_airesults_partners.sql',
+        '0092_team_project_chats.sql',
+        '0093_airesults_award.sql',
+        '0094_team_project_page.sql',
+        '0095_wecom_actions.sql',
+        '0096_second_brain.sql',
+        '0097_update_notices.sql',
+        '0098_wecom_made.sql',
+        '0099_card_signals.sql',
     ]
     formal = tmp_path / 'formal-twenty-two'
     formal.mkdir()
@@ -473,7 +513,7 @@ def test_limits_tampering_revocation_and_output_links_fail_closed(workspace,tmp_
     with pytest.raises(FileValidationError): store.validate_outputs(directory)
 
 
-def test_deleting_source_conversation_preserves_explicit_other_references_and_ledger(controlled):
+def test_deleting_source_conversation_keeps_artifacts_other_references_and_ledger(controlled):
     from api.ai_control import AIControlStore
     settings,client,users,_=controlled
     file=upload(client)[0].json()['manifest']['files'][0]['file']
@@ -487,7 +527,9 @@ def test_deleting_source_conversation_preserves_explicit_other_references_and_le
     cid=first['conversation']['id'];row=client.patch('/api/conversations/'+cid,json={'revision':1,'archived':True}).json()
     assert client.request('DELETE','/api/conversations/'+cid,json={'revision':row['revision']}).status_code==204
     assert client.get('/api/ai-files/'+artifacts[0]['id']+'/download').status_code==200
-    assert client.get('/api/ai-files/'+artifacts[1]['id']+'/download').status_code==404
+    assert client.get('/api/ai-files/'+artifacts[1]['id']+'/download').status_code==200
+    listed={row['id']:row for row in client.get('/api/ai-files').json()}
+    assert all(listed[item['id']]['kind']=='artifact' and not listed[item['id']].get('work') for item in artifacts)
     assert client.get('/api/ai-files/'+file['id']+'/download').status_code==200
     assert client.get('/api/conversations/'+other['conversation']['id']+'/messages').json()[0]['file_ids']==[artifacts[0]['id']]
     assert control.usage(users[0]['id'])['totals']==before
@@ -719,3 +761,52 @@ def test_version_changes_compare_extracted_text_with_the_previous_version(worksp
     upload(client,'数据.csv',b'a,b\n1,2')
     sheet=upload(client,'数据.csv',b'a,b\n1,3',append=True)[0].json()['manifest']['files'][0]['file']
     assert client.get(f"/api/ai-files/{sheet['id']}/changes").status_code==404
+
+
+def test_library_rename_move_remove_and_undo(workspace):
+    settings,client,_=workspace;login(client,'alice')
+    first=upload(client,name='报价.md')[0].json()['manifest']['files'][0]['file']['id']
+    other=upload(client,name='说明.md')[0].json()['manifest']['files'][0]['file']['id']
+    edit=lambda **body:client.patch('/api/ai-files',json=body).status_code
+    names=lambda:sorted(row['path'] for row in client.get('/api/ai-files?kind=original').json())
+    assert edit(ids=[first],name='新报价')==204 and names()==['新报价.md','说明.md']
+    assert edit(ids=[first],name='说明')==409 and edit(ids=[first],name='a/b')==422 and edit(ids=[first,other],name='x')==422
+    project=client.post('/api/projects',json={'title':'展厅'}).json()['id']
+    assert edit(ids=[first,other],project_id=project)==204
+    assert {row['project_id'] for row in client.get('/api/ai-files?kind=original').json()}=={project}
+    # 换了项目以后再传同名的，才算新版本；原来的地方是新文件
+    assert edit(ids=[first],removed=True)==204 and names()==['说明.md']
+    for url in (f'/api/ai-files?file_id={first}',f'/api/ai-files/{first}/download',f'/api/ai-files?history_of={first}&kind=original'): assert client.get(url).status_code==404
+    assert edit(ids=[first],removed=True)==404
+    assert edit(ids=[first],removed=False)==204 and names()==['新报价.md','说明.md']
+    login(client,'bob');assert edit(ids=[first],removed=True)==404;login(client,'alice')
+    assert edit(ids=[first],project_id=None)==204 and edit(ids=[first],removed=True)==204
+    again=upload(client,name='新报价.md')[0].json()['manifest']['files'][0]['file']
+    assert again['version']==1 and again['id']!=first
+    assert edit(ids=[first],removed=False)==409
+    # 过了一天，内容真的清掉，撤销不了
+    with transaction(settings.database_url,write=True) as db:
+        path=db.execute("UPDATE workspace_files SET removed_at='2026-01-01T00:00:00+00:00' WHERE id=%s RETURNING storage_path",(first,)).fetchone()[0]
+    assert (settings.data_dir/path).is_file()
+    assert edit(ids=[other],removed=True)==204 and not (settings.data_dir/path).exists()
+    assert edit(ids=[first],removed=False)==404
+
+
+def test_removed_files_leave_later_turns_and_artifacts_tell_their_work(controlled):
+    settings,client,users,_=controlled
+    store=WorkspaceFiles(settings.database_url,settings.data_dir)
+    accepted=submit(client);run_path=endpoint(accepted);client.post(run_path,json={});run=ended(client,run_path)
+    rows=client.get('/api/ai-files?kind=artifact').json()
+    if not rows:
+        directory=next((settings.data_dir/'controlled-work/native').rglob('outputs'));(directory/'方案.docx').write_bytes(word())
+        with transaction(settings.database_url,write=True) as db: db.execute("UPDATE task_runs SET status='running',phase='generating',ended_at=NULL WHERE id=%s",(run['id'],))
+        store.publish({**run,'owner_id':users[0]['id']},directory.parent)
+        with transaction(settings.database_url,write=True) as db: db.execute("UPDATE task_runs SET status='completed',phase='ended',ended_at=started_at WHERE id=%s",(run['id'],))
+        rows=client.get('/api/ai-files?kind=artifact').json()
+    work=rows[0]['work'];assert work['conversation_id']==run['conversation_id'] and work['id']==run['task_id'] and work['ask']
+    with transaction(settings.database_url) as db:
+        assert store.kept(db,users[0]['id'],[rows[0]['id']])==([rows[0]['id']],[])
+    assert client.patch('/api/ai-files',json={'ids':[r['id'] for r in rows],'removed':True}).status_code==204
+    assert client.get('/api/ai-files?kind=artifact').json()==[]
+    with transaction(settings.database_url) as db:
+        assert store.kept(db,users[0]['id'],[rows[0]['id']])==([],[rows[0]['path']])

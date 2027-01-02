@@ -1,0 +1,14 @@
+/* 聊天里等本人确认的企业微信改动 */
+@import './plugins.css';
+.wecom-card { width: min(480px, 100%); margin: 14px 0 24px; padding: 16px 16px; border-radius: var(--ds-radius-card); background: var(--ds-card); box-shadow: var(--ds-shadow-card); color: var(--ds-ink); font: var(--ds-text-15); } /* ds-allow: 和聊天里的工作卡一样宽 */
+.wecom-card header { display: flex; align-items: center; gap: 12px; }
+.wecom-card header b { flex: 1; min-width: 0; font-weight: 500; }
+.wecom-card p { margin: 12px 0 0; overflow-wrap: anywhere; }
+.wecom-card .wecom-card__why { margin-top: 4px; color: var(--ds-ink-2); font: var(--ds-text-14); }
+.wecom-card dl { display: grid; gap: 6px; margin: 4px 0; font: var(--ds-text-14); }
+.wecom-card dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; }
+.wecom-card dt { overflow: hidden; color: var(--ds-ink-3); text-overflow: ellipsis; }
+.wecom-card dd { max-height: 120px; margin: 0; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+.wecom-card footer { display: flex; gap: 8px; margin-top: 14px; }
+.wecom-card footer > button { height: 40px; flex: 1; font: var(--ds-text-15); }
+@media (max-width: 767px) { .wecom-card footer > button { height: var(--ds-touch); } }

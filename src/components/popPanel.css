@@ -1,0 +1,33 @@
+/* 挨着按钮打开的小面板 */
+.pop-panel { position: fixed; inset: auto; box-sizing: border-box; max-width: calc(100vw - 24px); margin: 0; padding: 16px; border: 0; border-radius: var(--ds-radius-float); background: var(--ds-panel); box-shadow: var(--ds-shadow-pop); color: var(--ds-ink); font: var(--ds-text-14); scrollbar-width: none; transition: opacity var(--ds-motion-tap), transform var(--ds-motion-tap); }
+@starting-style { .pop-panel:popover-open { opacity: 0; transform: scale(.5); } }
+.pop-panel h5 { margin: 0 0 10px; font: var(--ds-text-15); font-weight: 500; }
+:root .pop-panel p:not(#_) { margin: 10px 0 0; color: var(--ds-ink-3); font: var(--ds-text-13); }
+:root .pop-panel :is(input:not([type]), textarea):not(#_) { display: block; box-sizing: border-box; width: 100%; height: 40px; padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); outline: 0; background: light-dark(#f3f3f5, #26262a); box-shadow: none; color: var(--ds-ink); font: var(--ds-text-15); resize: none; } /* ds-allow: 颜色照定稿 */
+:root .pop-panel :is(input:not([type]), textarea):not(#_):focus { box-shadow: inset 0 0 0 1.5px light-dark(#b9b9c0, #5c5c64); } /* ds-allow: 照定稿 */
+:root .pop-panel :is(input:not([type]), textarea):not(#_):not(input) { height: 112px; padding: 12px 16px; font: var(--ds-text-16); border-radius: var(--ds-radius-field); background: none; box-shadow: inset 0 0 0 1px light-dark(#d3d3d8, #4a4a50); } /* ds-allow: 照定稿 */
+:root .pop-panel :is(input:not([type]), textarea):not(#_):not(input):focus { box-shadow: inset 0 0 0 1.5px var(--ds-ink-2); } /* ds-allow: 描边画法照定稿 */
+.pop-panel__picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.pop-panel__picks button { height: 38px; padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); background: light-dark(#f3f3f5, #26262a); color: var(--ds-ink); font: var(--ds-text-15); cursor: pointer; } /* ds-allow: 照定稿 */
+.pop-panel__picks button:hover { background: var(--ds-pill); }
+.pop-panel__picks button[aria-pressed=true] { background: var(--ds-ink); color: var(--ds-on-ink); }
+.pop-panel footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.pop-panel footer button { height: 38px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); cursor: pointer; } /* ds-allow: 尺寸照定稿 */
+.pop-panel footer button + button { background: var(--ds-accent); color: var(--ds-on-accent); }
+:root .pop-panel footer button:disabled:not(#_) { background: var(--ds-pill); color: var(--ds-ink-3); cursor: default; }
+.pop-panel dl { display: grid; gap: 10px; margin: 0; }
+.pop-panel dl > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
+.pop-panel dt { color: var(--ds-ink-3); }
+.pop-panel dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pop-panel__meter { display: block; height: 6px; margin-top: 12px; border-radius: 3px; background: var(--ds-pill); overflow: hidden; } /* ds-allow: 进度条的一半高 */
+.pop-panel__meter > i { display: block; height: 100%; border-radius: inherit; background: var(--ds-ink); }
+@media (max-width: 767px) { :root .pop-panel :is(input:not([type]), textarea):not(#_) { font: var(--ds-text-16); } .pop-panel :is(footer button, .pop-panel__picks button) { height: var(--ds-touch); font: var(--ds-text-16); } }
+@media (prefers-reduced-motion: reduce) { .pop-panel { transition: none; } }
+.pop-panel[data-sheet] { inset: auto 0 0; width: 100%; max-width: none; max-height: calc(100dvh - 90px); overflow-y: auto; padding: 20px 20px calc(28px + var(--safe-bottom, 0px)); border-radius: var(--ds-radius-sheet) var(--ds-radius-sheet) 0 0; transition: transform var(--ds-motion-item); }
+.pop-panel[data-sheet]::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -16px; border-radius: var(--ds-radius-pill); background: light-dark(#dcdce1, #55555b); } /* ds-allow: 照定稿 */
+.pop-panel[data-sheet]::backdrop { background: var(--ds-scrim); animation: pop-shade .2s linear; } /* ds-allow: 照定稿 */
+@keyframes pop-shade { from { opacity: 0; } }
+.pop-panel[data-sheet]:not(:popover-open) { transform: translateY(100%); }
+@starting-style { .pop-panel[data-sheet]:popover-open { opacity: 1; transform: translateY(100%); } }
+.pop-panel[data-sheet] footer button { height: 46px; } /* ds-allow: 照定稿 */
+html[data-keyboard] .pop-panel[data-sheet] { bottom: var(--keyboard-inset, 0px); max-height: calc(100dvh - var(--keyboard-inset, 0px) - 60px); }

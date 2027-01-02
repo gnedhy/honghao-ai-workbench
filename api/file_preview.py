@@ -1,7 +1,9 @@
 """Read-only local previews of the exact file version selected by the employee."""
 from html import escape
+from io import BytesIO
 from pathlib import Path, PurePosixPath
 from secrets import token_urlsafe
+import subprocess
 import sys
 
 from openpyxl import load_workbook
@@ -9,7 +11,7 @@ from openpyxl import load_workbook
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 
 from api.raster_images import FORMATS as IMAGE_FORMATS
-from api.workspace_files import EXTENSIONS, FileValidationError, inspect_content
+from api.workspace_files import UPLOADS, FileValidationError, inspect_content
 
 HEADERS = {
     'Cache-Control': 'private, no-store',
@@ -56,18 +58,40 @@ def sheet_row(values):
     return table_row(values)
 
 
+def cell_text(value):
+    if value is None:
+        return ''
+    # 算出来的小数会带一长串误差（0.1+0.2），按 15 位有效数字显示，和 Excel 一致。
+    return format(value, '.15g') if isinstance(value, float) else str(value)
+
+
+def open_workbook(path):
+    """打开算好结果的表格；算不出来时退回显示公式。返回 (表格, 是否有结果)。"""
+    from api.presentation_preview import PreviewBusy
+    from api.workbook_values import calculated, missing_results
+    source, ready = path, True
+    if missing_results(path):
+        try:
+            source = BytesIO(calculated(path))
+        except (OSError, KeyError, ValueError, PreviewBusy, subprocess.SubprocessError):
+            ready = False
+    return load_workbook(source, read_only=True, data_only=ready, keep_links=False), ready
+
+
 def workbook_chunks(path, prefix):
     # Uploaded and generated workbooks are validated on ingestion. download() verified
     # these exact immutable bytes before opening the preview.
-    workbook = load_workbook(path, read_only=True, data_only=False, keep_links=False)
+    workbook, ready = open_workbook(path)
     try:
         parts = [prefix]
+        if not ready:
+            parts.append('<p>公式暂时没有算出结果，下面显示的是公式。下载后用 Excel 打开可以看到结果。</p>')
         chunk_size = 40
         for sheet in workbook:
             parts.append(f'<h2>{escape(sheet.title)}</h2><div class="scroll sheet"><table>')
             count = 0
             for row in sheet.values:
-                values = ['' if value is None else str(value) for value in row]
+                values = [cell_text(value) for value in row]
                 if any(values):
                     parts.append(sheet_row(values))
                     count += 1
@@ -85,13 +109,14 @@ def workbook_chunks(path, prefix):
 def render_preview(row, path, *, embedded=False, reader=None, store=None):
     name = PurePosixPath(row['path']).name
     suffix = PurePosixPath(name).suffix.lower()
-    if suffix not in EXTENSIONS:
+    if suffix not in UPLOADS:
         raise FileValidationError('此文件类型暂不支持预览')
     if suffix in IMAGE_FORMATS:
         return FileResponse(path, media_type='image/'+IMAGE_FORMATS[suffix].lower(), filename=name,
                             content_disposition_type='inline', headers={**HEADERS, 'Content-Security-Policy': HEADERS['Content-Security-Policy'] + "; img-src 'self'"})
     if suffix == '.html':
-        policy = HEADERS['Content-Security-Policy'] + "; sandbox; img-src data:; font-src data:"
+        # 当成别的网站来跑：拿不到搭子的登录和数据（没有 allow-same-origin），也连不了外网。
+        policy = HEADERS['Content-Security-Policy'] + "; sandbox allow-scripts allow-downloads allow-modals; script-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:"
         return FileResponse(path, media_type='text/html; charset=utf-8',
                             headers={**HEADERS, 'Content-Security-Policy': policy})
     if suffix == '.pdf':

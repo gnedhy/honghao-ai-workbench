@@ -1,0 +1,30 @@
+/* 怎么打分：五根柱子连着下面的说明。尺寸照定稿 */
+.pane.aw-score { width: min(620px, calc(100% - 48px)); }
+.aw-score__bars { --tall: 1; display: flex; align-items: flex-end; justify-content: center; gap: 12px; height: 212px; padding: 0 24px; border-radius: var(--ds-radius-float) var(--ds-radius-float) 0 0; background: linear-gradient(light-dark(#fdfdfc, #2a2a2f), light-dark(#f5f5f3, #232327)); overflow: hidden; } /* ds-allow: 瓷白的渐变照定稿 */
+.aw-score__bars > button { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: flex-end; max-width: 96px; height: 100%; }
+.aw-score__bars small { margin-bottom: 8px; color: var(--ds-ink-2); font-size: var(--aw-14); line-height: var(--ds-line-14); white-space: nowrap; }
+.aw-score__bars span { display: block; flex: none; width: 100%; border-radius: 16px 16px 0 0; background: linear-gradient(light-dark(#e7e7e5, #4b4b52), light-dark(#f2f2f1, #35353b)); } /* ds-allow: 瓷白的渐变照定稿 */
+.aw-score__bars strong { display: block; padding-top: 10px; color: light-dark(#5d5d63, #d6d6da); font-size: var(--ds-num-30); font-weight: 300; line-height: var(--ds-num-30-line); text-align: center; font-variant-numeric: tabular-nums; } /* ds-allow: 大号数字用细字 */
+.aw-score__bars button:hover span { filter: brightness(.97); }
+.aw-score__bars [aria-pressed=true] span { background: #ffd23f; } /* ds-allow: 品牌手册的搭子黄 */
+.aw-score__bars [aria-pressed=true] strong { color: #16191d; } /* ds-allow: 黄底上用石墨黑 */
+.aw-score__bars [aria-pressed=true] small { color: var(--ds-ink); }
+.aw-score__what { overflow: hidden; border: 1px solid light-dark(#eeeeec, #34343a); border-top: 0; border-radius: 0 0 var(--ds-radius-float) var(--ds-radius-float); } /* ds-allow: 照定稿 */
+.aw-score__what > div { padding: 20px 24px 20px; } /* ds-allow: 照定稿 */
+.aw-score__what h3 { display: flex; align-items: baseline; gap: 8px; font-size: var(--aw-17); font-weight: 500; line-height: var(--ds-line-17); }
+.aw-score__what h3 em { color: var(--ds-ink-3); font-size: var(--aw-14); font-weight: 400; }
+.aw-score__what p { margin-top: 4px; color: var(--ds-ink-2); font-size: var(--aw-15); line-height: var(--ds-read-15); }
+.aw-score__what dl { margin: 14px 0 0; }
+.aw-score__what dl > div { display: flex; gap: 16px; padding: 10px 0; border-top: 1px solid var(--ds-line); font-size: var(--aw-15); line-height: var(--ds-line-15); } /* ds-allow: 照定稿 */
+.aw-score__what dt { flex: none; width: 122px; }
+.aw-score__what dd { margin: 0; color: var(--ds-ink-3); font-size: var(--aw-14); }
+.aw-score__notes { display: grid; gap: 4px; margin: 16px 4px 0; color: var(--ds-ink-3); font-size: var(--aw-13); line-height: var(--ds-read-13); }
+@media (max-width: 767px) {
+  .pane.aw-score { width: 100%; }
+  .aw-score__bars { --tall: .84; gap: 8px; height: 176px; padding: 0 12px; } /* ds-allow: 照定稿 */
+  .aw-score__bars small { font-size: var(--aw-12); }
+  .aw-score__bars span { border-radius: 10px 10px 0 0; } /* ds-allow: 照定稿 */
+  .aw-score__bars strong { padding-top: 8px; font-size: var(--aw-20); line-height: var(--ds-line-20); } /* ds-allow: 照定稿 */
+  .aw-score__what > div { padding: 16px 16px 16px; } /* ds-allow: 照定稿 */
+  .aw-score__what dl > div { display: block; padding: 8px 0; }
+}

@@ -8,8 +8,8 @@ const entries: ChangelogEntry[] = JSON.parse(readFileSync(new URL('../src/compon
 test('changelog days hold PR groups with a title and at least one change', () => {
   const dates = entries.map(entry => entry.date);
   assert.deepEqual(dates, [...dates].sort().reverse(), 'days run newest first');
-  const prs = entries.flatMap(entry => entry.groups.flatMap(group => group.pr ?? []));
-  assert.equal(new Set(prs).size, prs.length, 'each PR has one group');
+  const prs = entries.flatMap(entry => [...new Set(entry.groups.flatMap(group => group.pr ?? []))]);
+  assert.equal(new Set(prs).size, prs.length, 'each PR belongs to one day');
   for (const entry of entries) {
     assert.ok(entry.groups.length, entry.date);
     for (const group of entry.groups) {

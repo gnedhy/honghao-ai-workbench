@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "第二大脑的后台：四层知识、夜里自动整理、聊天里查知识和负责人放进部门。还没有页面，总开关（知识模块）默认关闭，关着时现有功能不变。",
+  "modules": [
+    "chat",
+    "tasks"
+  ],
+  "files": [
+    "api/codex_runtime.py",
+    "api/main.py",
+    "api/migrations/postgresql/0096_second_brain.sql",
+    "api/second_brain.py",
+    "api/second_brain_chat.py",
+    "api/second_brain_checks.py",
+    "api/second_brain_files.py",
+    "api/second_brain_links.py",
+    "api/second_brain_meaning.py",
+    "api/second_brain_tidy.py"
+  ],
+  "consumers": [
+    "src/screens/ConversationScreen.tsx"
+  ],
+  "permissions": "沿用 knowledge 范围，含义改为 2 一线、3 中层、4 高层。迁移把原来高于 2 的一律归到 2，原级别存在 second_brain_old_levels。这样一来，原来有 3 级以上的账号不能再用旧的 /api/knowledge 写入接口；前端没有任何页面调用这组接口。会改同事的权限，上线前要用户同意。",
+  "data": "新增 second_brain_* 表，不动旧的 knowledge_* 表。整理时把本人的聊天文字和文件里取出的文字发给系统现在用的模型，密码和证件号先去掉；取不出文字的页和图片，把那几页的图发给同一个模型看，图里的证件号去不掉。看过的结果存在 second_brain_readings，文件删掉时跟着删。聊天里的公开链接用现有的读网页工具再读一次。本人说了不要上传、不要联网的不读。用量记在 memory 和 web_fetch 两类。按意思查找用服务器上的小模型算，文字不外发；算出的数字存在 second_brain_vectors，可以重算，知识删掉时跟着删。连线存在 second_brain_links，只连同一个人或同一个地方的；挑出的几条标题和正文（每条最多 600 字）发给同一个模型，由它说明哪两条有关；同样的内容问三遍，至少两遍都连上才写。查看连线和图谱时，两头都看得到才给。负责人可以把正式口径设成重点知识，一处最多 3 条，只记设的时间，不改内容和版本。",
+  "lifecycle": "开启后每分钟检查一次谁到点，后台最多同时整理两处；重启时没跑完的算失败，下次从原来的位置重来。只整理开启以后的聊天。同一趟检查给新写和改过的知识补上按意思查找要的数字，每次最多 320 条。22 点到 7 点给新写和改过的知识连线，没连成的过一小时再试，不影响整理和查找。",
+  "exits": "关掉知识模块就停止整理、聊天工具和接口；某一次整理可以整次撤回。",
+  "compatibility": "聊天运行时多一个工具，只在模块开启而且本人开通时提供。查到「我的」以外的知识后，本轮不再联网，也不整理个人记忆，和查业务数据一致。新增依赖 onnxruntime 和 numpy；模型文件要单独放进数据目录（见运行与维护），没放时只按字词找。",
+  "recovery": "迁移文件开头写了回滚：先还原权限，再删表。",
+  "verification": {
+    "api": [
+      "tests/test_second_brain.py::test_who_sees_and_edits_what",
+      "tests/test_second_brain.py::test_pinned_knowledge",
+      "tests/test_second_brain_files.py::test_scan_reaches_the_tidy_once_and_unclear_parts_are_not_written",
+      "tests/test_second_brain_files.py::test_bad_file_dead_link_and_keep_local",
+      "tests/test_second_brain_links.py::test_graph_shows_only_what_the_person_may_see",
+      "tests/test_second_brain_links.py::test_night_links_rest_after_failure_and_respect_memory_switch",
+      "tests/test_second_brain_meaning.py::test_finds_by_meaning_only_within_what_the_person_may_see",
+      "tests/test_second_brain_meaning.py::test_broken_or_missing_model_falls_back_to_words",
+      "tests/test_second_brain_chat.py::test_lookup_only_uses_what_the_person_may_see",
+      "tests/test_second_brain_chat.py::test_leader_puts_a_rule_in_by_saying_so",
+      "tests/test_second_brain_chat.py::test_chat_run_offers_the_tool_only_when_open",
+      "tests/test_second_brain_chat.py::test_night_round_goes_from_the_bottom_up",
+      "tests/test_second_brain_chat.py::test_rollback_gives_old_levels_back"
+    ],
+    "node": [],
+    "browser": []
+  }
+}

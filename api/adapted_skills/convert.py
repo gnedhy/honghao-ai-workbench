@@ -46,8 +46,8 @@ def convert(source,target,profile):
         document=C.cast(handle,C.POINTER(Document)).contents.api.contents
         if document.size<C.sizeof(DocumentAPI): raise RuntimeError('Unsupported document ABI')
         try:
-            if not document.save(handle,target.as_uri().encode(),b'pdf',None):
-                raise ValueError('LibreOfficeKit PDF export failed')
+            if not document.save(handle,target.as_uri().encode(),target.suffix[1:].encode(),None):
+                raise ValueError('LibreOfficeKit export failed')
         finally: document.destroy(handle)
     finally: api.destroy(office)
 

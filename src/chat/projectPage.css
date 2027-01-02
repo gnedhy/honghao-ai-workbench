@@ -1,0 +1,117 @@
+/* 项目页，尺寸照定稿 */
+.project-page { width: 100%; max-width: 720px; margin-inline: auto; padding-top: 56px; color: var(--ds-ink); }
+.project-page > header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; } /* ds-allow: 间距照定稿 */
+.project-page > header > .project-mark { width: 40px; height: 40px; flex: none; }
+.project-page > header > div { min-width: 0; flex: 1; }
+.project-page h1 { margin: 0; overflow-wrap: anywhere; font: var(--ds-text-20); font-weight: 600; line-height: var(--ds-line-20); } /* ds-allow: 照定稿 */
+.project-page > header p { margin: 0; color: var(--ds-ink-2); font: var(--ds-text-15); }
+:root .project-page__more:not(#_) { width: auto; min-width: 0; flex: none; }
+:root .project-page__more:not(#_) > summary { display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; border-radius: var(--ds-radius-pill); background: none; box-shadow: none; color: var(--ds-ink); }
+.project-page__more > summary > span { display: grid; place-items: center; }
+.project-page__more > summary > svg { display: none; }
+:root .project-page__more:not(#_) > summary:hover, :root .project-page__more[open]:not(#_) > summary { background: var(--ds-hover); }
+.project-page > section, .project-page__files > section { margin-bottom: 24px; } /* ds-allow: 间距照定稿 */
+.project-page h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font: var(--ds-text-15); font-weight: 500; }
+.project-page h2 > span { color: var(--ds-ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+.project-page h2 > small { min-width: 0; overflow: hidden; color: var(--ds-ink-3); font: var(--ds-text-14); text-overflow: ellipsis; white-space: nowrap; }
+.project-page__tools { display: flex; align-self: center; gap: 2px; margin: -5px -7px -5px auto; } /* ds-allow: 图标和右边的日期对齐 */
+.project-page__tool { position: relative; display: grid; width: 32px; height: 32px; flex: none; place-items: center; padding: 0; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); cursor: pointer; }
+.project-page__tool::after { content: ""; position: absolute; inset: -6px 0; }
+.project-page__tool:hover { background: var(--ds-hover); color: var(--ds-ink); }
+.project-page > section > p, .project-page__files > section > p { margin: 0; color: var(--ds-ink-3); font: var(--ds-text-14); line-height: var(--ds-read-14); }
+.project-page > .project-page__notes { padding: 14px 16px; border-radius: var(--ds-radius-card); background: light-dark(#f7f7f8, #1c1c1f); } /* ds-allow: 照定稿 */
+.project-page > .project-page__notes > p { color: var(--ds-ink-2); font: var(--ds-text-15); line-height: var(--ds-read-15); white-space: pre-wrap; overflow-wrap: anywhere; }
+.project-page > .project-page__notes > p[data-empty] { color: var(--ds-ink-3); }
+.project-page__notes > p > button { padding: 0; border: 0; background: none; color: var(--ds-ink); font: inherit; text-decoration: underline; cursor: pointer; }
+:root .project-page__notes textarea:not(#_) { display: block; box-sizing: border-box; width: 100%; height: 120px; padding: 10px 14px; border: 0; border-radius: var(--ds-radius-tile); outline: 0; background: var(--ds-card); color: var(--ds-ink); font: var(--ds-text-15); resize: vertical; }
+.project-page__notes footer { scroll-margin-bottom: 120px; display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.project-page__notes footer button { height: 38px; padding: 0 20px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-15); cursor: pointer; } /* ds-allow: 照定稿 */
+.project-page__notes footer button + button:enabled { background: var(--ds-accent); color: var(--ds-on-accent); font-weight: 500; }
+.project-page__notes footer button:disabled { color: var(--ds-ink-3); cursor: default; }
+.project-page__list button { display: flex; width: calc(100% + 20px); height: 46px; align-items: center; gap: 12px; margin: 0 -10px; padding: 0 10px; border: 0; border-radius: var(--ds-radius-field); background: none; color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; } /* ds-allow: 照定稿 */
+.project-page__list button:hover { background: var(--ds-hover); }
+.project-page__list b { min-width: 0; flex: 1; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.project-page__list svg { width: 20px; height: 20px; flex: none; color: var(--ds-ink-2); }
+.project-page__list :is(em, time) { color: var(--ds-ink-3); font: var(--ds-text-14); font-style: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.project-page__list time { min-width: 46px; text-align: right; }
+.project-page__list i { width: 8px; height: 8px; flex: none; margin: 0 6px; border-radius: var(--ds-radius-pill); background: var(--ds-ink-3); }
+.project-page__list i[data-tone=review] { background: var(--ds-review); }
+.project-page__list i[data-tone=wait] { background: var(--ds-wait); }
+.project-page__list i[data-tone=bad] { background: var(--ds-bad); }
+.project-page__list i[data-tone=run] { background: var(--ds-doing); } /* ds-allow: 照定稿 */
+.project-page__all { position: relative; min-height: var(--ds-tool); padding: 0; border: 0; background: none; color: var(--ds-ink-2); font: var(--ds-text-14); cursor: pointer; }
+/* 时间条：一张浅底卡，上面是头像或聊天，下面是日期 */
+.project-page > .project-page__go { --pp-go: light-dark(#f7f7f8, #1c1c1f); position: relative; padding: 16px 16px 12px; border-radius: var(--ds-radius-card); background: var(--pp-go); } /* ds-allow: 照定稿 */
+.project-page__sum { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 0; border: 0; background: none; color: var(--ds-ink); font: var(--ds-text-15); text-align: left; }
+button.project-page__sum { cursor: pointer; }
+button.project-page__sum::after { content: ""; position: absolute; inset: 0; border-radius: var(--ds-radius-card); }
+.project-page__sum b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.project-page__sum small { display: inline-flex; align-items: center; gap: 2px; margin-right: -4px; color: var(--ds-ink-3); font: var(--ds-text-14); font-variant-numeric: tabular-nums; }
+button.project-page__sum:hover small { color: var(--ds-ink); }
+.project-marks { position: relative; height: 28px; margin-top: 32px; } /* ds-allow: 名字那一行正好放得下，不盖住上面的字 */
+.project-marks__spot { position: absolute; bottom: 0; z-index: 1; transform: translateX(-50%); }
+.project-marks__spot[data-open] { z-index: 3; }
+.project-marks__spot > button { position: relative; display: flex; padding: 0; border: 0; border-radius: var(--ds-radius-pill); background: none; cursor: pointer; }
+.project-marks__spot > button::after { content: ""; position: absolute; inset: -8px -4px -12px; }
+.project-marks__face { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: var(--ds-radius-pill); background: var(--ds-card); box-shadow: 0 0 0 2px var(--pp-go); color: var(--ds-ink-2); font: var(--ds-text-12); transition: transform var(--ds-motion-tap); } /* ds-allow: 照定稿 */
+.project-marks__face.user-avatar:not([data-picture]) { background: var(--ds-pill); }
+.project-marks__face svg { width: 16px; height: 16px; }
+span.project-marks__face:not(.user-avatar) { box-shadow: 0 0 0 1px var(--ds-line), 0 0 0 3px var(--pp-go); } /* ds-allow: 照定稿 */
+.project-marks__spot[data-open] .project-marks__face { transform: translateY(-2px); }
+.project-marks__spot i { z-index: 1; display: grid; min-width: 24px; height: 24px; align-self: center; place-items: center; margin-left: -8px; padding: 0 4px; border-radius: var(--ds-radius-pill); background: var(--ds-ink); box-shadow: 0 0 0 2px var(--pp-go); color: var(--ds-page); font: var(--ds-text-12); font-style: normal; font-variant-numeric: tabular-nums; } /* ds-allow: 照定稿 */
+.project-marks__tip { position: absolute; bottom: calc(100% + 5px); left: 50%; display: grid; grid-template-columns: minmax(0, 1fr); width: max-content; max-width: min(460px, 82vw); padding: 2px; border-radius: var(--ds-radius-field); background: light-dark(#1d1d20, #37373c); box-shadow: var(--ds-shadow-pop); color: #fff; } /* ds-allow: 和提示框一样的深底 */
+.project-marks__tip::after { content: ""; position: absolute; inset: 100% 0 auto; height: 10px; }
+.project-marks__tip > :is(span, button) { display: flex; align-items: baseline; gap: 10px; padding: 2px 8px; border: 0; border-radius: var(--ds-radius-tile); background: none; color: inherit; text-align: left; }
+.project-marks__tip > button { cursor: pointer; }
+.project-marks__tip > button:hover { background: rgb(255 255 255 / .12); } /* ds-allow: 照定稿 */
+.project-marks__tip b { min-width: 0; flex: 1; overflow: hidden; font: var(--ds-text-14); text-overflow: ellipsis; white-space: nowrap; }
+.project-marks__tip small { flex: none; color: #c9c9d0; font: var(--ds-text-12); } /* ds-allow: 深底上的次要字 */
+.project-marks__tip small[data-late] { color: #ffb4aa; } /* ds-allow: 照定稿 */
+.project-marks__tip > small { padding: 2px 8px 4px; }
+.project-page__bar { position: relative; height: 8px; margin: 10px 0 6px; }
+.project-page__go[data-bare] .project-page__bar { margin-top: 16px; }
+.project-page__bar > span { position: absolute; inset: 0; border-radius: var(--ds-radius-pill); background: light-dark(#e4e4e8, #45454b); overflow: hidden; } /* ds-allow: 和待办的项目条同色 */
+.project-page__bar :is(u, s) { position: absolute; inset: 0 auto 0 0; }
+.project-page__bar u { background: light-dark(#e88d80, #a5564b); } /* ds-allow: 照定稿 */
+.project-page__bar s { background: var(--ds-ink); box-shadow: 2px 0 0 var(--pp-go); } /* ds-allow: 照定稿 */
+.project-page__bar q { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ds-ink-3); quotes: none; } /* ds-allow: 照定稿 */
+.project-page__ends { position: relative; display: flex; justify-content: space-between; color: var(--ds-ink-3); font: var(--ds-text-12); line-height: var(--ds-read-12); font-variant-numeric: tabular-nums; }
+.project-page__ends b { position: absolute; color: var(--ds-ink-2); font-weight: 400; transform: translateX(-50%); }
+.project-page__line { height: 2px; margin: 10px 0 4px; border-radius: 1px; background: var(--ds-line); } /* ds-allow: 照定稿 */
+.project-page__topics { display: flex; flex-wrap: wrap; gap: 8px; }
+.project-page__topics button { max-width: 100%; min-height: 38px; padding: 8px 16px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; } /* ds-allow: 照定稿 */
+.project-page__topics button[data-quote] { text-indent: -.42em; } /* ds-allow: 「 左半边是空的，收掉才和别的按钮一样齐 */
+.project-page__topics button:hover { background: var(--ds-hover); }
+/* 资料一行：右边多一个「更多」，平时让出位置给日期 */
+.project-page__file { position: relative; }
+:root .project-page__file-more:not(#_) { position: absolute; top: 50%; right: -7px; width: auto; min-width: 0; transform: translateY(-50%); }
+:root .project-page__file-more:not(#_) > summary { display: grid; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: var(--ds-radius-pill); background: none; box-shadow: none; color: var(--ds-ink-2); }
+:root .project-page__file-more:not(#_) > summary:hover { background: var(--ds-hover); color: var(--ds-ink); }
+.project-page__file-more > summary > span { display: grid; place-items: center; }
+.project-page__file-more > summary > svg { display: none; }
+@media (hover: hover) {
+  :root .project-page__file-more:not(#_, [open]) > summary:not(:focus-visible) { opacity: 0; }
+  :root .project-page__file:hover .project-page__file-more:not(#_) > summary { opacity: 1; }
+  .project-page__file:is(:hover, :has([open], summary:focus-visible)) time { visibility: hidden; }
+}
+.project-page__edit { padding-bottom: 20px; }
+.project-writers > p { margin: 0 0 8px; color: var(--ds-ink-2); font: var(--ds-text-14); line-height: var(--ds-read-14); }
+.project-writers > div { display: grid; max-height: 320px; margin: 0 -10px; overflow-y: auto; }
+.project-writers > div > button { display: flex; height: 46px; align-items: center; gap: 12px; padding: 0 10px; border: 0; border-radius: var(--ds-radius-field); background: none; color: var(--ds-ink); font: var(--ds-text-15); text-align: left; cursor: pointer; } /* ds-allow: 照项目页的行 */
+.project-writers > div > button:hover { background: var(--ds-hover); }
+.project-writers > div span:not(.user-avatar) { flex: 1; }
+.project-writers__face { display: grid; width: 28px; height: 28px; place-items: center; border-radius: var(--ds-radius-pill); background: var(--ds-pill); font: var(--ds-text-12); }
+.project-writers i { display: grid; width: 20px; height: 20px; place-items: center; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--ds-field-line-strong); } /* ds-allow: 照定稿 */
+.project-writers [aria-checked=true] i { background: var(--ds-ink); box-shadow: none; color: var(--ds-page); }
+@media (max-width: 767px) {
+  .project-page { padding: 8px 0 0; }
+  :root .project-page__more:not(#_) > summary { width: var(--ds-touch); height: var(--ds-touch); }
+  .project-page__list button { height: 50px; font: var(--ds-text-16); } /* ds-allow: 照定稿 */
+  .project-page__notes footer button { height: var(--ds-touch); flex: 1; }
+  .project-page__tools { margin: -11px -12px -11px auto; } /* ds-allow: 照定稿 */
+  .project-page__tool { width: var(--ds-touch); height: var(--ds-touch); }
+  .project-page__topics button { min-height: var(--ds-touch); }
+  .project-page__file > button { padding-right: 46px; }
+  :root .project-page__file-more:not(#_) { right: -13px; }
+  :root .project-page__file-more:not(#_) > summary { width: var(--ds-touch); height: var(--ds-touch); }
+}

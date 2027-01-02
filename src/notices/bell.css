@@ -1,0 +1,148 @@
+/* 铃铛：主页是输入框下面的长条，别的页面是圆。新消息来时变黄、摇一下，展开写几秒 */
+:root { --bell-bar-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06)), 0 1px 2px light-dark(rgb(0 0 0 / .03), rgb(0 0 0 / .3)), 0 4px 14px light-dark(rgb(0 0 0 / .045), rgb(0 0 0 / .28)); } /* ds-allow: 主页长条和它展开的列表，照定稿 */
+.bell { position: relative; flex: none; width: var(--ds-touch); height: var(--ds-touch); color: var(--ds-ink); }
+.bell button { border: 0; background: none; color: inherit; cursor: pointer; }
+.bell__open { position: absolute; z-index: 1; inset: 0 0 0 auto; display: grid; place-items: center; width: var(--ds-touch); height: var(--ds-touch); padding: 0; border-radius: var(--ds-radius-pill); }
+.bell:not(.bell--home) > .bell__open { background: var(--ds-card); box-shadow: var(--ds-shadow-card); transition: background-color var(--ds-motion-tint); }
+.bell--dock { width: var(--ds-composer); height: var(--ds-composer); }
+.bell--dock > .bell__open { width: var(--ds-composer); height: var(--ds-composer); box-shadow: var(--ds-shadow-float); }
+.bell__open:hover { background: var(--ds-fill); }
+.bell__open > i { position: absolute; top: -3px; right: -3px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--ds-radius-pill); background: var(--ds-accent); color: var(--ds-on-accent); box-shadow: 0 0 0 2px var(--ds-page); font: var(--ds-text-12); font-weight: 600; line-height: 1; animation: bell-pop var(--ds-motion-back); } /* ds-allow: 数字外留一圈底色 */
+.bell__mark { transform-origin: 50% 12%; }
+.bell svg { width: 22px; height: 22px; }
+.bell__text { min-width: 0; padding: 0; text-align: left; }
+.bell__roll { position: relative; display: block; height: 100%; min-width: 0; flex: 1; overflow: hidden; border-radius: 24px; } /* ds-allow: 和长条同一个圆角 */
+.bell__roll > span { display: block; height: 100%; }
+.bell__roll > .bell__was { position: absolute; inset: 0; animation: bell-off .48s cubic-bezier(.22, 1, .36, 1) both; } /* ds-allow: 换字和问候语用同一条曲线 */
+.bell__roll > [data-in] { animation: bell-roll .48s cubic-bezier(.22, 1, .36, 1); } /* ds-allow: 换字和问候语用同一条曲线 */
+.bell__line { display: flex; align-items: center; gap: 14px; height: 100%; min-width: 0; padding: 0 14px 0 20px; }
+.bell__line > :is(svg, .bell__duo) { width: 22px; height: 22px; flex: none; }
+.bell__line :is(b, small) { overflow: hidden; font: var(--ds-text-15); text-overflow: ellipsis; white-space: nowrap; }
+.bell__line small { flex: none; color: inherit; opacity: .66; font: var(--ds-text-13); }
+.bell__line b { min-width: 0; }
+.bell__line > .bell__from { margin-right: -4px; font: var(--ds-text-14); }
+.bell__line > .bell__kinds { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-right: 6px; }
+.bell__pop .bell__line > b { font-weight: 500; }
+.bell__pop .bell__line > .bell__kinds { padding: 0; }
+.bell-quote { margin-left: -.5em; }
+.bell__duo { position: relative; display: block; }
+.bell__duo > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bell__duo > svg:first-child { opacity: 0; }
+:is(.bell__cover, .bell__pop) .bell__duo > svg:first-child { opacity: 1; }
+:is(.bell__cover, .bell__pop) .bell__duo > svg:last-child { opacity: 0; }
+:is(.bell__cover, .bell__pop) svg { stroke-width: 2.1; }
+/* 别的页面：圆变黄摇一下，再展开写两行；左边是输入框时盖住它，正在打字就往右让开 */
+.bell[data-loud] > .bell__open { background: var(--ds-accent); color: var(--ds-on-accent); }
+.bell[data-side] > .bell__open { visibility: hidden; }
+.bell__pop { position: absolute; z-index: 2; right: 0; bottom: 0; height: 100%; border-radius: 24px; background: var(--ds-accent); box-shadow: 0 0 0 1px rgb(120 85 0 / .1), 0 4px 14px rgb(0 0 0 / .07); color: var(--ds-on-accent); overflow: hidden; } /* ds-allow: 高 48 的一条，两头是半圆 */
+.bell:is([data-side=right], [data-side=card]) > .bell__pop { right: auto; left: 0; }
+.bell__pop > button { display: block; width: 100%; height: 100%; padding: 0; text-align: left; }
+.bell__pop .bell__line { gap: 12px; padding: 0 20px 0 14px; } /* ds-allow: 间距照定稿 */
+.bell__pop .bell__line > span { min-width: 0; }
+.bell__pop .bell__line > span > :is(b, small) { display: block; }
+.bell__pop .bell__line > span > small { font: var(--ds-text-12); line-height: var(--ds-line-12); }
+.bell__pop .bell__line > span > b { font: var(--ds-text-14); font-weight: 500; line-height: var(--ds-line-14); }
+.bell[data-side=card] .bell__line { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 10px 14px; }
+.bell[data-side=card] .bell__line b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+.page-dock:has(.bell[data-side=left]) .page-composer { opacity: 0; pointer-events: none; transition: opacity var(--ds-motion-hide); }
+
+/* 铃铛和底部输入框所在的一条：叠在正文上面，空白处不挡点击 */
+.app-shell { position: relative; }
+.page-dock { position: absolute; z-index: var(--ds-layer-bar); grid-area: 1 / 2; right: var(--space-6); bottom: 15px; pointer-events: none; }
+.page-dock > * { pointer-events: auto; }
+.page-dock[data-at=top] { top: 10px; bottom: auto; }
+@media (min-width: 768px) { .app-shell:has(> .page-dock[data-at=top], * > .page-dock[data-at=top]) .screen-header__actions { padding-right: 52px; } }
+
+.bell--home { display: flex; width: 100%; height: var(--ds-composer); margin-top: var(--space-4); border-radius: 24px; background: color-mix(in srgb, var(--ds-card) 85%, transparent); box-shadow: var(--bell-bar-shadow); transition: background-color var(--ds-motion-tint); } /* ds-allow: 高 48 的长条，两头是半圆 */
+.bell--home:is(:hover, :where([data-input-modality=keyboard]) :focus-within) { background: var(--ds-card); }
+.bell--home > .bell__text { flex: 1; height: 100%; border-radius: inherit; overflow: hidden; }
+:root .bell--home > .bell__text:disabled:not(#_) { cursor: default; opacity: 1; color: var(--ds-ink); }
+.bell--home > .bell__text:disabled + .bell__open { display: none; }
+.bell--home[data-bare] { background: none; box-shadow: none; }
+.bell--home[data-bare] > button { opacity: 0; }
+.bell__cover { position: absolute; z-index: 2; inset: 0; display: flex; align-items: center; justify-content: flex-end; border-radius: inherit; background: var(--ds-accent); color: var(--ds-on-accent); clip-path: inset(24px 28px 24px calc(100% - 28px) round 18px); pointer-events: none; } /* ds-allow: 从铃铛的位置长出来 */
+.bell__cover > .bell__mark { flex: none; margin: 0 16px 0 7px; } /* ds-allow: 和下面的铃铛对齐 */
+.bell--home > .bell__open { position: relative; width: var(--ds-tool); height: var(--ds-tool); margin: 6px 10px 6px 0; }
+.bell--home > .bell__open > i { top: -2px; right: -4px; box-shadow: 0 0 0 2px var(--ds-card); } /* ds-allow: 数字外留一圈底色 */
+.bell__line > .bell__thumb { width: 28px; height: 28px; margin: -4px -3px 0 -4px; overflow: visible; } /* ds-allow: 间距照定稿 */
+.bell__thumb > .zhd { transform-box: view-box; transform-origin: 8px 20px; animation: bell-thumb 1.25s .16s both; } /* ds-allow: 竖大拇指是一串来回 */
+.bell__thumb > .zsp path { stroke-dasharray: 3; animation: bell-spark .6s .5s both; } /* ds-allow: 节奏照定稿 */
+.bell__thumb > .zsp path:nth-child(2) { animation-delay: .56s; }
+.bell__thumb > .zsp path:nth-child(3) { animation-delay: .62s; }
+.bell--home ~ .home-prompts { transition: opacity .16s; } /* ds-allow: 照定稿 */
+.bell--home[data-open] ~ .home-prompts { opacity: 0; pointer-events: none; }
+.bell--home[data-open] { visibility: hidden; }
+.bell-list { visibility: visible; }
+
+.bell-list { position: fixed; inset: auto; box-sizing: border-box; max-height: var(--room, 72vh); margin: 0; padding: 0; border: 0; border-radius: var(--ds-radius-card); outline: 0; background: var(--ds-card); box-shadow: var(--ds-shadow-pop); color: var(--ds-ink); overflow: hidden; } /* ds-allow: 和主页长条同一个圆角，展开时不变形 */
+.bell-list:popover-open { display: flex; flex-direction: column; }
+.bell-list > header { display: flex; flex: none; align-items: center; gap: 4px; height: 52px; padding: 0 10px 0 20px; }
+.bell-list:not([data-place=home]) { padding: 6px 0 10px; background: var(--ds-panel); }
+:is(.bell-list:not([data-place=home]), .bell-sheet) .suggest-icon .o { stroke: var(--ds-panel); }
+.bell-list:not([data-place=home]) .bell-list__undo:not(#_) { margin-right: 6px; }
+.bell-list:not([data-place=home]) .bell-list__all { margin-right: -2px; }
+.bell-list[data-place=home] { box-shadow: var(--bell-bar-shadow); }
+.bell-list[data-place=home] > header { height: 48px; gap: 12px; padding-right: 8px; }
+.bell-list__rows:not([data-more]) { padding-bottom: 8px; }
+.bell-list:not([data-place=home]) > header > h2 { color: var(--ds-ink); font: var(--ds-text-17); font-weight: 500; }
+.bell-list > header > h2 { flex: 1; margin: 0; color: var(--ds-ink-3); font: var(--ds-text-14); }
+.bell-list > header > button, .bell-sheet > header > button { position: relative; height: var(--ds-button); padding: 0 12px; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); font: var(--ds-text-14); cursor: pointer; overflow: hidden; }
+.bell-list > header > button:hover { background: var(--ds-fill); color: var(--ds-ink); }
+.bell-list > header > .bell-list__close svg { width: 18px; height: 18px; }
+.bell-list > header > .bell-list__close { display: grid; place-items: center; width: var(--ds-tool); padding: 0; }
+.bell-list__undo:not(#_) { min-width: 72px; background: light-dark(#fdf3cd, #4a4122); color: var(--ds-ink); } /* ds-allow: 撤销胶囊的底色，照定稿 */
+.bell-list[data-place=home] .bell-list__undo:not(#_) { min-width: 80px; }
+.bell-list__undo > i { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ds-accent); color: var(--ds-on-accent); font-style: normal; animation: bell-undo linear forwards; }
+.bell-list__rows { min-height: 0; padding: 0 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.bell-list > .bell-list__rows { max-height: 338px; scroll-snap-type: y proximity; }
+.bell-list__rows[data-more] { mask-image: linear-gradient(#000 calc(100% - 34px), transparent); } /* ds-allow: 蒙版，不是颜色 */
+.bell-list__rows li { scroll-snap-align: start; }
+.bell-list__rows li > button[data-plain] { background: none; box-shadow: inset 0 0 0 1px var(--ds-line); color: var(--ds-ink-2); } /* ds-allow: 不用处理的只给描边按钮 */
+.bell-list__rows ul { margin: 0; padding: 0; list-style: none; }
+.bell-list__rows h3 { margin: 0; padding: 12px 12px 4px; color: var(--ds-ink-3); font: var(--ds-text-13); }
+.bell-list__rows li { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 8px 0 12px; border-radius: var(--ds-radius-field); cursor: pointer; }
+.bell-list__rows li > svg { width: 22px; height: 22px; flex: none; }
+.bell-list__rows li > span { flex: 1; min-width: 0; }
+.bell-list__rows li :is(b, small) { display: block; overflow: hidden; font: var(--ds-text-15); text-overflow: ellipsis; white-space: nowrap; }
+.bell-list__rows li small { color: var(--ds-ink-3); font: var(--ds-text-13); }
+.bell-list__rows li > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ds-accent); transition: opacity .34s cubic-bezier(.2, 1.3, .4, 1), scale .34s cubic-bezier(.2, 1.3, .4, 1); transition-delay: calc(var(--at, 0) * 40ms); } /* ds-allow: 节奏照定稿，撤销时挨个弹回来 */
+.bell-list__rows li > i[data-seen] { opacity: 0; scale: .2; transition: opacity .26s cubic-bezier(.4, 0, .6, 1), scale .26s cubic-bezier(.4, 0, .6, 1); transition-delay: calc(var(--at, 0) * 40ms); } /* ds-allow: 节奏照定稿 */
+.bell-list__rows li > button { flex: none; min-width: 72px; height: var(--ds-button); padding: 0 14px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); cursor: pointer; }
+.bell-list__rows li > button:active { scale: .94; background: var(--ds-accent); color: var(--ds-on-accent); }
+@media (hover: hover) { .bell-list__rows li:hover { background: var(--ds-hover); } .bell-list__rows li > button:hover { background: var(--ds-accent); color: var(--ds-on-accent); } }
+.nav-new { flex: none; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--ds-accent); animation: nav-new .34s cubic-bezier(.2, 1.3, .4, 1) backwards; } /* ds-allow: 照定稿 */
+@keyframes nav-new { from { opacity: 0; scale: .2; } }
+@media (prefers-reduced-motion: reduce) { .nav-new { animation: none; } }
+@media (max-width: 767px) {
+  .page-dock[data-at=top] { position: fixed; top: calc(12px + var(--safe-top)); right: max(15px, var(--safe-right)); } /* ds-allow: 照定稿 */
+  .app-shell:not(.has-phone-nav):has(.page-dock) .screen-header { grid-template-columns: var(--ds-touch) minmax(0, 1fr) auto; column-gap: var(--space-2); }
+  .app-shell:not(.has-phone-nav):has(.page-dock) .screen-header__title { max-width: none; justify-self: start; }
+  .app-shell:has(.page-dock[data-at=top]) .screen-header__actions { margin-right: 52px; }
+
+  .bell-sheet > header { display: flex; height: 52px; align-items: center; justify-content: space-between; padding: 0 16px 0 20px; } /* ds-allow: 间距照定稿 */
+  :root .bell-sheet > header > h2:not(#_) { margin: 0; font: var(--ds-text-17); font-weight: 500; line-height: var(--ds-line-17); }
+  .bell-sheet .pop__grip { height: 19px; margin: 0; }
+  .bell-sheet .pop__grip::after { top: 12px; height: 5px; background: light-dark(#e8e8ea, #48484d); } /* ds-allow: 抓手，照定稿 */ /* ds-allow: 照定稿 */
+  .bell-sheet > header > .bell-list__all { height: var(--ds-touch); margin-right: -10px; }
+  :root .bell-sheet:not(#_) { padding: 0 0 32px; border-radius: var(--ds-radius-float) var(--ds-radius-float) 0 0; }
+  .bell-sheet .bell-list__rows { max-height: min(429px, 78dvh - 100px); padding: 0; scroll-snap-type: y proximity; }
+  .bell-sheet .bell-list__rows li { min-height: 66px; padding: 0 16px 0 20px; border-radius: 0; } /* ds-allow: 间距照定稿 */
+  .bell-sheet .bell-list__rows li > i { margin: 0 -5px 0 -9px; } /* ds-allow: 间距照定稿 */
+  .bell-sheet .bell-list__rows li b { font: var(--ds-text-16); line-height: var(--ds-line-16); }
+  .bell-sheet .bell-list__rows li > button { height: var(--ds-button-phone); }
+  .bell-sheet .bell-list__rows h3 { padding-left: 20px; }
+}
+@keyframes bell-pop { from { scale: .4; } }
+@keyframes bell-roll { from { opacity: 0; translate: 0 100%; } }
+@keyframes bell-off { to { opacity: 0; translate: 0 -100%; } }
+@keyframes bell-thumb {
+  0% { transform: scale(0) rotate(40deg); animation-timing-function: cubic-bezier(.2, .8, .3, 1); } /* ds-allow: 节奏照定稿 */
+  26% { transform: scale(1.18) rotate(-16deg); animation-timing-function: ease-in-out; }
+  42% { transform: scale(.97) rotate(7deg); animation-timing-function: ease-in-out; }
+  60% { transform: scale(1.06) rotate(-9deg); animation-timing-function: ease-in-out; }
+  80% { transform: scale(1) rotate(2deg); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes bell-spark { 0% { stroke-dashoffset: 3; opacity: 0; } 30% { opacity: 1; } 55% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -3; opacity: 0; } }
+@keyframes bell-undo { from { clip-path: inset(0); } to { clip-path: inset(0 100% 0 0); } }
+@media (prefers-reduced-motion: reduce) { .bell, .bell *, .bell-list { animation-duration: 1ms !important; } }

@@ -13,6 +13,8 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [unknown,setUnknown]=useState(false);
+  /** 没发出去、输入框里也没有的那句话（直接发的，或发出后又接着写了别的） */
+  const [stuck,setStuck]=useState('');
   const pending=useRef<{request:Submission;original:string|null}|null>(null);
   const running=useRef(false);
   const live=useRef(true);
@@ -21,22 +23,29 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
   useEffect(()=>{if(previous.current!==binding){
     previous.current=binding;
     if(!request.conversationId||acceptedConversation.current!==request.conversationId)write(initialValue);
-    acceptedConversation.current=null;setSending(null);setError('');setUnknown(false);pending.current=null;
+    acceptedConversation.current=null;setSending(null);setError('');setUnknown(false);setStuck('');pending.current=null;
   }},[binding,request.conversationId,initialValue]);
   useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
-  const leave=useUnsavedChanges(Boolean(value.trim())&&value!==initialValue||unknown||Boolean(files?.dirty),busy||Boolean(files?.busy),'放弃当前草稿？已接收的消息会保留。','workbench-before-leave');
+  // 去别的页不用问，写了一半的会留着（见 keptDraft.ts）；刷新或关掉页面才会丢，那时提醒
+  const unsent=Boolean(value.trim())||Boolean(files?.dirty);
+  useEffect(()=>{
+    if(!unsent)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
+  },[unsent]);
+  const leave=useUnsavedChanges(unknown,busy||Boolean(files?.busy),'离开以后，这句话不会保留。已经发出去的还在。','workbench-before-leave',{title:'这句还没发出去，要离开吗？',confirm:'不要了',cancel:'留在这里'});
   // direct：直接发送这段文字（例如点“接着问”），输入框里的草稿保持不动
-  const submit=async(onStored:(sent:Submission,unchanged:boolean)=>void,direct?:string,mode=request.executionMode)=>{
+  const submit=async(onStored:(sent:Submission,unchanged:boolean)=>void,direct?:string,mode=request.executionMode,withFiles=false)=>{
     if(running.current||files?.busy||files?.pending||(!pending.current&&!(direct??value).trim())||(direct&&pending.current))return;
     running.current=true;setBusy(true);setError('');
     const target=binding;
     if(!pending.current){
-      pending.current={request:{...request,executionMode:mode,...(direct?{content:direct.trim(),fileIds:[],skillIds:[]}:{content:(expand?expand(value):value).trim()}),key:createClientId()},original:direct?null:value};
+      pending.current={request:{...request,executionMode:mode,...(direct?{content:direct.trim(),fileIds:withFiles?request.fileIds:[],skillIds:[]}:{content:(expand?expand(value):value).trim()}),key:createClientId()},original:direct?null:value};
       edited.current=Boolean(direct);
     }
     const {request:snapshot,original}=pending.current;
     if(!edited.current)write('');
-    setSending({binding,content:snapshot.content});
+    setStuck('');setSending({binding,content:snapshot.content});
     try{
       await accept(snapshot,id=>{
         if(!live.current||current.current!==target)return;
@@ -49,9 +58,9 @@ export function useMessageDraft(binding:string,request:Omit<Submission,'content'
       if(onAccessLost(failure)){write('');pending.current=null;setUnknown(false);return;}
       if(!edited.current&&original!==null)write(original);
       const status=(failure as {status?:number}).status;
-      if(status&&status<500){pending.current=null;setUnknown(false);setError('提交未被接受。'+(edited.current?'待重发原文：'+snapshot.content:'原文已恢复，请核对后重试。'));}
-      else{setUnknown(true);setError('提交结果尚未确认，请重试原请求。');}
+      if(status&&status<500){pending.current=null;setUnknown(false);setError(edited.current?`没有发出去，刚才那句是：${snapshot.content}`:'没有发出去，写的字还在，再发一次就行');}
+      else{setUnknown(true);setStuck(edited.current?snapshot.content:'');setError(status?'系统这会儿没有收下，这句还没发出去，不会重复发':'网不好，这句还没发出去，不会重复发');}
     }finally{running.current=false;if(live.current){setSending(null);setBusy(false);}}
   };
-  return {value,outgoing,setValue,busy,error,unknown,submit,confirmation:leave.confirmation};
+  return {value,outgoing,stuck,setValue,busy,error,unknown,submit,confirmation:leave.confirmation};
 }

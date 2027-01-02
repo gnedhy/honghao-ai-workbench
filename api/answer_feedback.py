@@ -137,10 +137,12 @@ def register_answer_feedback(router, store, current_user, writer, model=None):
         with transaction(store.database_url) as connection, connection.cursor(row_factory=dict_row) as db:
             rows = db.execute('''SELECT f.message_id,f.owner_id,f.vote,f.reason,f.note,f.updated_at,f.evaluation,
                 u.display_name AS owner_name,c.title,
-                m.conversation_id,left(m.content,120) AS answer_excerpt FROM answer_feedback f
+                m.conversation_id,left(m.content,120) AS answer_excerpt,left(i.content,120) AS question FROM answer_feedback f
                 JOIN identity_users u ON u.id=f.owner_id
                 JOIN conversation_messages m ON m.id=f.message_id
                 JOIN conversations c ON c.id=m.conversation_id
+                LEFT JOIN task_runs r ON r.id=m.run_id
+                LEFT JOIN conversation_messages i ON i.id=r.input_message_id
                 WHERE (%s='all' OR f.vote=%s) ORDER BY f.updated_at DESC,f.message_id LIMIT %s OFFSET %s''',
                 (vote,vote,limit,offset)).fetchall()
             visible=[]
@@ -148,7 +150,7 @@ def register_answer_feedback(router, store, current_user, writer, model=None):
                 conversation=r['conversation_id']
                 try: answer_evidence.require_access(connection,r['owner_id'],conversation,user['id'])
                 except WorkspaceAccessError:
-                    r.update(title='相关业务来源权限已失效',reason='',note='',answer_excerpt='',evaluation=None)
+                    r.update(title='相关业务来源权限已失效',reason='',note='',answer_excerpt='',question='',evaluation=None)
                 visible.append(r)
             return [{**r,'id':r['message_id'],'kind':'有帮助' if r['vote']=='up' else '需改进',
                 'text':r['reason']+(' · ' if r['reason'] and r['note'] else '')+r['note'] or r['title'],
@@ -173,7 +175,7 @@ def register_answer_feedback(router, store, current_user, writer, model=None):
             row['retest'] = retest_report(db,row,run_id,user,store.database_url) if row['evaluation'] and run_id else None
             row['evidence']=answer_evidence.for_run(connection,row['run_id'])
             # File metadata only: feedback does not grant access to another user's downloads.
-            row['files'] = db.execute("SELECT id,path FROM workspace_files WHERE run_id=%s AND owner_id=%s",(row['run_id'],row['owner_id'])).fetchall() if row['run_id'] else []
+            row['files'] = db.execute("SELECT id,path FROM workspace_files WHERE run_id=%s AND owner_id=%s AND removed_at IS NULL",(row['run_id'],row['owner_id'])).fetchall() if row['run_id'] else []
             return row
 
     @router.post('/answers/{message_id}/check')

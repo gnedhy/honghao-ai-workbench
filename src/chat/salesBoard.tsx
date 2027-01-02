@@ -1,5 +1,5 @@
 import {useContext,useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore,type CSSProperties,type KeyboardEvent,type ReactNode} from 'react';
-import {Calendar,Check,ChevronDown,CircleDollarSign,Package,ShoppingBag,User} from 'lucide-react';
+import {CalendarDays,Check,ChevronDown,CircleDollarSign,Package,ShoppingBag,User} from '../icons';
 import {bars,boardOf,falling,figures,groups,moment,percent,PERIODS,rate,remark,wan,type Board,type Department,type Figure,type Period,type Point,type Slots,type Summary} from './boardData';
 import {fetchJson} from '../api';
 import {Change} from './visualParts';
@@ -30,7 +30,7 @@ function Count({value}:{value:string}) {
   return <span ref={node}>{value}</span>;
 }
 function Figures({items,against}:{items:Figure[];against:string}) {
-  return <dl className="vz-figures" style={{'--vz-count':items.length} as CSSProperties}>{items.map(item=>{const Icon=ICONS[item.key];return <div key={item.key}><dt><i><Icon size={14} strokeWidth={1.75} aria-hidden="true"/></i>{item.name}</dt><dd><b><Count value={item.value}/><small>{item.unit}</small></b></dd>
+  return <dl className="vz-figures" style={{'--vz-count':items.length} as CSSProperties}>{items.map(item=>{const Icon=ICONS[item.key];return <div key={item.key}><dt><i><Icon size={14} aria-hidden="true"/></i>{item.name}</dt><dd><b><Count value={item.value}/><small>{item.unit}</small></b></dd>
     <dd>{item.change===null?<span>{against}没有可比的数</span>:<><Change value={item.change} tone={Math.abs(item.change)<.05?undefined:item.change>0?'good':'bad'}/><span>较{against}</span></>}</dd></div>;})}</dl>;
 }
 const Bar=({value,top}:{value:number;top:number})=><div className="vz-track"><i style={{width:`${top>0?Math.max(0,value)/top*100:0}%`}}/></div>;
@@ -95,8 +95,8 @@ function Periods({value,slots,onPick,onRetry}:{value:Period;slots:Slots;onPick:(
     if(slot?.state==='failed')onRetry(period);
     setWant(period);
   };
-  return <div ref={root} className="vz-periods" onKeyDown={keys}><button type="button" className="vz-board__button" aria-haspopup="menu" aria-expanded={open} onClick={()=>open?shut():setOpen(true)}><Calendar size={14} strokeWidth={1.75} aria-hidden="true"/>{PERIODS.find(item=>item.id===value)!.name}<ChevronDown size={14} strokeWidth={1.75} aria-hidden="true"/></button>
-    {open&&<div role="menu" aria-label="换时段">{PERIODS.map(({id,name})=>{const slot=slots[id],state=id===value?'now':slot?.state??'loading';return <button key={id} type="button" role="menuitemradio" aria-checked={id===value} data-state={state} data-want={want===id||undefined} onClick={()=>pick(id)}>{name}{state==='now'?<Check size={14} strokeWidth={1.75} aria-hidden="true"/>:state==='loading'?<small><i aria-hidden="true"/>加载中</small>:state==='failed'&&<small>没查到，点此重试</small>}</button>;})}</div>}</div>;
+  return <div ref={root} className="vz-periods" onKeyDown={keys}><button type="button" className="vz-board__button" aria-haspopup="menu" aria-expanded={open} onClick={()=>open?shut():setOpen(true)}><CalendarDays size={14} aria-hidden="true"/>{PERIODS.find(item=>item.id===value)!.name}<ChevronDown size={14} aria-hidden="true"/></button>
+    {open&&<div role="menu" aria-label="换时段">{PERIODS.map(({id,name})=>{const slot=slots[id],state=id===value?'now':slot?.state??'loading';return <button key={id} type="button" role="menuitemradio" aria-checked={id===value} data-state={state} data-want={want===id||undefined} onClick={()=>pick(id)}>{name}{state==='now'?<Check size={14} aria-hidden="true"/>:state==='loading'?<small><i aria-hidden="true"/>加载中</small>:state==='failed'&&<small>没查到，点此重试</small>}</button>;})}</div>}</div>;
 }
 
 const none=()=>()=>{},empty:Slots={};
@@ -104,12 +104,15 @@ export function SalesBoard({period:first,department}:{period:Period;department:s
   const {id,pending}=useContext(ReplyMessage),board:Board|null=id?boardOf(id,department,fetchJson):null;
   const slots=useSyncExternalStore(board?.watch??none,board?.read??(()=>empty)),[period,setPeriod]=useState(first),[grow,setGrow]=useState(false);
   useEffect(()=>{board?.start(first);},[board,first]);
-  const slot=slots[period],summary=slot?.summary,retry=()=>{if(period===first)board?.start(first);else void board?.load(period);};
+  // 重试马上又失败时，先让人看到正在查
+  const [asking,setAsking]=useState(false);
+  useEffect(()=>{if(asking){const timer=window.setTimeout(()=>setAsking(false),600);return ()=>window.clearTimeout(timer);}},[asking]);
+  const slot=slots[period],summary=slot?.summary,retry=()=>{setAsking(true);if(period===first)board?.start(first);else void board?.load(period);};
   if(!summary){
-    const state=pending||board&&slot?.state!=='failed'?'正在准备销售看板…':board?null:'销售看板请到原会话里查看。';
+    const state=pending||board&&(asking||slot?.state!=='failed')?'正在准备销售看板…':board?null:'销售看板要回到原来的聊天里看';
     return <Frame title="销售看板" pages={1} page={()=>null} busy>{()=><div className="vz-board__wait" role="status">{state??<>{slot?.error}<button type="button" className="vz-board__button" onClick={retry}>没查到，点此重试</button></>}</div>}</Frame>;
   }
-  const now=PERIODS.find(item=>item.id===period)!.name,view:View={summary,items:slot.items,error:slot.state==='failed'?slot.error:undefined,retry,grow,now};
+  const now=PERIODS.find(item=>item.id===period)!.name,view:View={summary,items:slot.items,error:slot.state==='failed'&&!asking?slot.error:undefined,retry,grow,now};
   const lists=Math.max(1,Math.ceil(summary.departments.length/PER_PAGE)),charts=Math.max(1,Math.ceil((slot.items?.length??0)/PER_CHART));
   const page=(index:number)=>index===0?<InPage {...view}/>:index<=lists?<Departments summary={summary} from={(index-1)*PER_PAGE} now={now}/>:<Days {...view}/>;
   return <Frame title={`${summary.title}销售看板`} scope={summary.scope} asOf={moment(summary.as_of)} note={remark(summary,slot.items)} pages={1+lists+charts} page={page}

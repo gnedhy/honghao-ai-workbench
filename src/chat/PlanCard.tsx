@@ -1,46 +1,32 @@
-import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
-import {Download,ListChecks,Maximize2} from 'lucide-react';
-import {Drawer} from '../components/Drawer';
+import {useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import {Check,ChevronDown,Download} from '../icons';
+import {DialogPane,PaneClose} from '../components/DialogPane';
+import {PlanConfirm,type PlanActions} from './PlanConfirm';
 import {planParts} from './plans';
+import './chatWork.css';
 
-export type PlanView={text:string;version:number;state:string|null;download:string;/** 预览窗口打开或关闭时通知会话，收起后面重复的确认卡片 */onReading:(open:boolean)=>void;confirm?:(close:()=>void)=>ReactNode};
+export type PlanView={text:string;version:number;state:string|null;download:string;/** 等确认的那一版才有 */confirm?:PlanActions};
 
-/** 计划全文；下方还有内容时，靠近底部渐隐，与会话正文靠近输入框的效果一致。 */
-function PlanBody({children}:{children:ReactNode}) {
-  const body=useRef<HTMLDivElement>(null);
+/** 聊天里的计划：标题和开头几条，点开看全文；等确认的那一版直接在卡上改或者开始。bare 时外面那张卡已经有标题。 */
+export function PlanCard({plan,bare,render}:{plan:PlanView;bare?:boolean;render:(text:string)=>ReactNode}) {
+  const [open,setOpen]=useState(false),[clipped,setClipped]=useState(false);
+  const excerpt=useRef<HTMLDivElement>(null),{confirm}=plan,{title,body}=planParts(plan.text);
+  const label=confirm?`${plan.version>1?`第 ${plan.version} 版`:'计划'}写好了，看过再开始`:[`第 ${plan.version} 版`,plan.state].filter(Boolean).join('，');
   useLayoutEffect(()=>{
-    const node=body.current!;
-    const sync=()=>node.style.setProperty('--fade-bottom',Math.max(0,Math.min(40,node.scrollHeight-node.clientHeight-node.scrollTop))+'px');
-    const observer=new ResizeObserver(sync);observer.observe(node);
-    node.addEventListener('scroll',sync,{passive:true});
-    return()=>{observer.disconnect();node.removeEventListener('scroll',sync);};
-  },[]);
-  return <div ref={body} className="plan-reader__body fading-scrollbar message-body__text" tabIndex={0} role="region" aria-label="计划正文">{children}</div>;
-}
-
-/** 会话里的计划卡片：标题加开头几行，点开在预览窗口看全文；待确认的那版可以在窗口里调整或执行。 */
-export function PlanCard({plan,render}:{plan:PlanView;render:(text:string)=>ReactNode}) {
-  const [open,setOpen]=useState(false);const [clipped,setClipped]=useState(false);
-  const excerpt=useRef<HTMLDivElement>(null);
-  const {onReading}=plan;
-  useEffect(()=>{if(!open)return;onReading(true);return()=>onReading(false);},[open,onReading]);
-  const {title,body}=planParts(plan.text);
-  const label=[`第 ${plan.version} 版`,plan.state].filter(Boolean).join(' · ');
-  useLayoutEffect(()=>{
-    const node=excerpt.current!;
-    const observer=new ResizeObserver(()=>setClipped(node.scrollHeight>node.clientHeight+1));
-    observer.observe(node);
-    return()=>observer.disconnect();
+    const node=excerpt.current!,watch=new ResizeObserver(()=>setClipped(node.scrollHeight>node.clientHeight+1));
+    watch.observe(node);return()=>watch.disconnect();
   },[body]);
-  return <>
-    <section className="plan-card" aria-label={`计划：${title}`}>
-      <header><ListChecks size={16} strokeWidth={1.75} aria-hidden="true"/><h3>{title}</h3><small>{label}</small>
-        <button type="button" className="icon-button" aria-haspopup="dialog" aria-label={`查看完整计划：${title}`} data-tooltip="查看完整计划" onClick={()=>setOpen(true)}><Maximize2 size={14}/></button></header>
-      <div className="plan-card__excerpt message-body__text" ref={excerpt} data-clipped={clipped||undefined} inert>{render(body)}</div>
-    </section>
-    {open&&<Drawer expandable title={title} label={label} className="file-reader plan-reader" closeLabel="关闭预览" onClose={()=>setOpen(false)}
-      titleAction={<a className="icon-button" href={plan.download} download aria-label="下载计划" data-tooltip="下载 .md"><Download size={16}/></a>}>
-      {close=><><PlanBody>{render(body)}</PlanBody>{plan.confirm?.(close)}</>}
-    </Drawer>}
+  const inside=<>
+    <div className="plan-block__text message-body__text" ref={excerpt} data-clipped={clipped||undefined}>{render(body)}</div>
+    {clipped&&<button type="button" className="chat-work__more" aria-haspopup="dialog" onClick={()=>setOpen(true)}>看全文<ChevronDown size={14} aria-hidden="true"/></button>}
+    {confirm&&<PlanConfirm {...confirm}/>}
+    {open&&<DialogPane label={title} className="plan-pane" onClose={()=>setOpen(false)} header={close=><><b>{title}</b><em>{label}</em><span className="pane__gap"/>
+      <a className="pane-tool" href={plan.download} download aria-label="下载计划" title="下载"><Download size={20}/></a><PaneClose onClick={close}/></>}>
+      <div className="pane__body message-body__text" tabIndex={0} role="region" aria-label="计划正文">{render(body)}</div>
+      {confirm&&<div className="plan-pane__foot"><PlanConfirm {...confirm} onExecute={()=>{setOpen(false);confirm.onExecute();}} onRevise={value=>{setOpen(false);confirm.onRevise(value);}}/></div>}
+    </DialogPane>}
   </>;
+  return bare?inside:<section className="chat-work plan-block" data-state={confirm?'wait':'line'} aria-label={`计划：${title}`}>
+    <header>{confirm?<i className="chat-work__dot"/>:<i className="chat-work__check"><Check size={14}/></i>}<button type="button" aria-haspopup="dialog" onClick={()=>setOpen(true)}><strong>{title}</strong><small>{label}</small></button></header>{inside}
+  </section>;
 }

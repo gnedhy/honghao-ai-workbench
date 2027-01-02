@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "presentation",
+  "summary": "联名成果的奖励改为：一项成果一份奖金，联名的平分；PBC 只加给主要负责人（排在第一位的提报人）。获奖名单的合计、分档说明和详情按这条规则显示。",
+  "modules": [
+    "airesults"
+  ],
+  "files": [
+    "api/main.py",
+    "src/workbenches/airesultsFinal.tsx"
+  ],
+  "permissions": "不变。",
+  "data": "不改数据库，奖金只在页面上计算，没有存过。",
+  "lifecycle": "不变。",
+  "exits": "不变。",
+  "compatibility": "接口不变，旧页面仍能打开，刷新后按新规则显示。",
+  "recovery": "切回上一版发布目录即可。",
+  "verification": {
+    "api": [
+      "tests/test_airesults_review.py::test_award_suggestion_and_sending_for_final_review"
+    ],
+    "node": [],
+    "browser": []
+  },
+  "consumers": [
+    "src/App.tsx"
+  ]
+}

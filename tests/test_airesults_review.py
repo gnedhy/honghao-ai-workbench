@@ -71,7 +71,7 @@ def model(monkeypatch):
 
 def rules(settings):
     with postgres.transaction(settings.database_url, write=True) as db:
-        db.execute("INSERT INTO airesults_review_rules (version,prompt,items) VALUES ('测试版','按下面的小项打分。',%s)", (json.dumps(ITEMS),))
+        db.execute("INSERT INTO airesults_review_rules (version,prompt,items,lines) VALUES ('测试版','按下面的小项打分。',%s,%s)", (json.dumps(ITEMS), json.dumps({"1": 18, "2": 12, "3": 8, "fix": 6})))
 
 
 def submit(client, name):
@@ -356,28 +356,28 @@ def test_each_reviewer_keeps_a_record(settings, clock, model):
         assert admin.put(f"{item}/outcome", json={"outcome": "2"}).status_code == 409
         assert "还有 1 项没审完（评审乙 1 项）" in admin.put(lock, json={"locked": True}).text
 
-        # 都审完后由管理员选定一份作为评审稿，选了才能定奖；用谁的就按谁的分数和核实结果。
+        # 都审完后先用看得最细的那份，管理员可以换；用谁的就按谁的分数和核实结果。
         assert admin.put(f"{item}/pick", json={"pick": "ai"}).status_code == 409
         done = second.patch(item, json={"verify": "unused", "done": True}).json()["items"][0]["review"]
-        assert done["final"] is None
+        assert done["final"]["name"] == "评审甲"
         keys = {record["name"]: record["key"] for record in done["records"]}
-        assert "还有 1 项没选定评审稿" in admin.put(lock, json={"locked": True}).text and admin.put(f"{item}/outcome", json={"outcome": "2"}).status_code == 409
+        assert admin.put(lock, json={"locked": True}).status_code == 409  # 还没定结果
         assert first.put(f"{item}/pick", json={"pick": "ai"}).status_code == 403 and admin.put(f"{item}/pick", json={"pick": "0"}).status_code == 422
 
         def pick(key):
             final = admin.put(f"{item}/pick", json={"pick": key}).json()["items"][0]["review"]["final"]
             return final and (final["name"], final["total"], final["used"])
 
-        assert [pick(key) for key in ("ai", keys["评审甲"], "", keys["评审乙"])] == [("AI 初审", 13, True), ("评审甲", 10, True), None, ("评审乙", 13, False)]
+        assert [pick(key) for key in ("ai", keys["评审甲"], "", keys["评审乙"])] == [("AI 初审", 13, True), ("评审甲", 10, True), ("评审甲", 10, True), ("评审乙", 13, False)]
         assert done["records"][0]["edits"]["reason"] == "甲的判断" and done["scores"]["result"] == 6
         assert admin.put(f"{item}/outcome", json={"outcome": "2"}).status_code == 422
-        # 选定的那份又改了内容要重新选；别人改自己的不影响。
-        assert second.patch(item, json={"verify": "used"}).json()["items"][0]["review"]["final"] is None
+        # 选定的那份又改了内容，跟着变；别人改自己的不影响。
+        assert second.patch(item, json={"verify": "used"}).json()["items"][0]["review"]["final"]["used"] is True
         assert pick(keys["评审甲"]) and second.patch(item, json={"verify": "unused"}).json()["items"][0]["review"]["final"]["name"] == "评审甲"
 
-        # 选定的人移出名单后不算，要重新选；加回来原来写的和选定的都还在。
+        # 选定的人移出名单后不算，用剩下的；加回来原来写的和选定的都还在。
         alone = admin.put(people, json={"reviewers": [ids["评审乙"]]}).json()["items"][0]["review"]
-        assert alone["final"] is None and len(alone["records"]) == 1 and pick("") == ("评审乙", 13, False)  # 只有一位评审人时不用选
+        assert alone["final"]["name"] == "评审乙" and len(alone["records"]) == 1 and pick("") == ("评审乙", 13, False)  # 只有一位评审人时不用选
         assert pick(keys["评审乙"])
         admin.put(people, json={"reviewers": list(ids.values())})
         assert pick(keys["评审甲"])
@@ -425,6 +425,18 @@ def test_award_answers_are_held_to_the_rules():
     rows = [row(1, "陈一", outcome="1"), row(2, "陈一", outcome="no"), row(3, "周三", outcome="2")]
     made = review.award_of(rows, award(("c1", "1"), ("c2", "2", "更值得")), False)
     assert {item["id"]: item["outcome"] for item in made["items"]} == {"s1": "no", "s2": "2"}
+
+    # 本人已经有一项的，模型写「名额已满」也改成未入选，免得看着像名额不够。
+    made = review.award_of([row(1, "陈一"), row(2, "陈一"), row(3, "周三")], award(("c1", "1"), ("c2", "full"), ("c3", "full")), True)
+    assert [item["outcome"] for item in made["items"]] == ["1", "no", "full"]
+
+
+def test_one_person_with_two_awards_cannot_be_locked():
+    held = {"records": [], "story_confirmed_at": "2026-12-01"}
+    one = review.checks([row(1, "陈一", outcome="1", **held), row(2, "陈一", outcome="no", **held), row(3, "周三", outcome="2", **held)])
+    assert "person" not in {item["key"] for item in one}
+    both = review.checks([row(1, "陈一", outcome="1", **held), row(2, "王六、陈一", outcome="3", **held)])
+    assert [item["text"] for item in both if item["key"] == "person" and not item["ok"]] == ["有人获奖了两项，留一项"]
 
 
 def test_award_suggestion_and_sending_for_final_review(settings, clock, model, monkeypatch):
@@ -564,19 +576,12 @@ def test_award_suggestion_and_sending_for_final_review(settings, clock, model, m
         admin.put(f"{period}/lock", json={"locked": False})
         li.close(), deng.close()
 
-        # 换了评审稿，只有这一项退回未定，AI 按原来那份写的建议也不再显示；重复选同一份不影响。
+        # 换了用谁的分，只有这一项按新的分重新定，AI 按原来那份写的理由不再显示；重复选同一份不影响。
         assert admin.put(f"{item}/{one}/pick", json={"pick": "ai"}).status_code == 200
         after = {row["id"]: row["review"] for row in admin.get(f"{period}/reviews").json()["items"]}
-        assert (after[one]["outcome"], after[one]["suggest"]) == ("", "") and after[two]["outcome"] == "full"
+        assert (after[one]["outcome"], after[one]["suggest"], after[one]["suggest_why"]) == ("2", "2", "") and after[two]["outcome"] == "full"
         assert admin.put(f"{item}/{one}/outcome", json={"outcome": "2"}).status_code == 200
         assert admin.put(f"{item}/{one}/pick", json={"pick": "ai"}).json()["items"][0]["review"]["outcome"] == "2"
-
-
-def test_icons_match_the_page():
-    """AI 选的图标页面要认得，两边名称和叫法一致。"""
-    source = (Path(__file__).resolve().parents[1] / "src/workbenches/airesultsPlaybook.ts").read_text(encoding="utf-8")
-    groups = source[source.index("export const ICON_GROUPS"):source.index("export const ICON_BY_NAME")]
-    assert dict(re.findall(r"\['(\w+)','([^']+)',\1\]", groups)) == review.ICONS
 
 
 def test_interrupted_review_continues_after_restart(settings, clock, model):
@@ -617,3 +622,86 @@ def test_rules_are_not_in_the_repository():
     root = Path(__file__).resolve().parents[1]
     source = (root / "api/migrations/postgresql/0067_airesults_reviews.sql").read_text(encoding="utf-8")
     assert "INSERT INTO airesults_review_rules" not in source
+
+
+def test_review_starts_by_itself_when_reviewers_were_chosen(settings, clock, model):
+    """截止前选好评审人，到点自动开始初审；没选人的停在截止，等管理员来选。"""
+    with authenticated_client(settings) as admin:
+        reviewer, staff = member(admin, settings, "auto-reviewer", 3), member(admin, settings, "auto-staff", 2)
+        rules(settings)
+        assert admin.post(f"{BASE}/periods").status_code == 201
+        submit(staff, "来料登记")
+        people, desk = f"{BASE}/periods/2026-12/reviewers", admin.app.state.review_desk
+        chosen = reviewer.get("/api/me").json()["id"]
+        assert reviewer.put(people, json={"reviewers": [chosen]}).status_code == 403
+        find = admin.app.state.identities.get_user
+        stage = lambda: admin.get(f"{BASE}/periods/2026-12/reviews").json()  # noqa: E731
+        desk.start_due(find)
+        assert stage()["period"]["stage"] == "collecting"
+        clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
+        desk.start_due(find)
+        assert stage()["period"]["stage"] == "closed" and not model.calls
+        clock["now"] = datetime(2026, 12, 10, 2, 0, tzinfo=UTC)
+        assert [row["id"] for row in admin.put(people, json={"reviewers": [chosen]}).json()["reviewers"]] == [chosen]
+        clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
+        desk.start_due(find)
+        after = stage()
+        assert after["period"]["stage"] == "reviewing" and [row["review"]["ai_status"] for row in after["items"]] == ["done"]
+        assert [row["id"] for row in after["reviewers"]] == [chosen]
+        calls = len(model.calls)
+        desk.start_due(find)
+        assert len(model.calls) == calls
+
+
+def test_list_is_arranged_by_itself_once_everyone_is_done(settings, clock, model, monkeypatch):
+    fake = FakeMessages()
+    monkeypatch.setattr(wecom, "TRANSPORT", httpx.MockTransport(fake))
+    for name, value in {"HONGHAO_WECOM_CORP_ID": "corp", "HONGHAO_WECOM_AGENT_ID": "1000002", "HONGHAO_WECOM_SECRET": "app-secret", "HONGHAO_PUBLIC_URL": "http://testserver"}.items():
+        monkeypatch.setenv(name, value)
+    with authenticated_client(settings) as admin:
+        assert admin.post("/api/admin/directory/sync", json={}).status_code == 200
+        staff, other = member(admin, settings, "chen", 2, "陈一"), member(admin, settings, "lin", 2, "林二")
+        first, second = member(admin, settings, "judge", 3, "评审甲"), member(admin, settings, "judge2", 3, "评审乙")
+        with postgres.transaction(settings.database_url, write=True) as db:
+            db.execute("UPDATE identity_users SET wecom_userid='li' WHERE display_name='评审乙'")
+        admin.post(f"{BASE}/periods")
+        one, two = submit(staff, "来料登记"), submit(other, "周报整理")
+        rules(settings)
+        clock["now"] = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
+        period, item = f"{BASE}/periods/2026-12", f"{BASE}/reviews"
+        codes = {row["id"]: row["code"] for row in first.post(f"{period}/reviews", json={}).json()["items"]}
+        for key in (one, two):
+            assert first.patch(f"{item}/{key}", json={"verify": "used", "verify_note": "问过同事", "done": True}).status_code == 200
+
+        # 提醒只发给没审完的人，刚提醒过不再发；自己没审完不算。
+        fake.sent.clear()
+        assert staff.post(f"{period}/reviewers/remind").status_code == 403
+        told = first.post(f"{period}/reviewers/remind")
+        assert told.status_code == 200 and told.json()["undelivered"] == [] and [userid for userid, _ in fake.sent] == ["li"] and "还有 2 项等你审" in json.dumps(fake.cards, ensure_ascii=False)
+        assert first.post(f"{period}/reviewers/remind").status_code == 409
+        assert not any(name == "award" for name, *_ in model.calls)
+
+        # 最后一项审完，名单自己排好；分不一样的那项由 AI 说明用谁的分，换一位的分会怎样也算好。
+        entry = {"code": codes[one], "outcome": "2", "why": "有同事用过", "reason": "", "note": "", "use": "评审甲", "use_why": "他问过在用的同事"}
+        model.award = {"items": [entry, {**entry, "code": codes[two], "outcome": "3", "use": "", "use_why": ""}], "missing": ""}
+        second.patch(f"{item}/{two}", json={"verify": "used", "done": True})
+        second.patch(f"{item}/{one}", json={"scores": {"result": 0}, "verify": "used", "done": True})
+        desk = admin.get(f"{period}/reviews").json()
+        keys = {record["name"]: record["key"] for record in desk["items"][0]["review"]["records"]}
+        review_of = {row["id"]: row["review"] for row in desk["items"]}
+        assert desk["award_status"] == "done" and [review_of[key]["outcome"] for key in (one, two)] == ["2", "3"]
+        asked = next(content for name, _, content, _ in model.calls if name == "award")[0]["text"]
+        assert asked.count("几位评审人") == 1
+        assert (review_of[one]["pick_ai"], review_of[one]["pick_why"]) == (keys["评审甲"], "他问过在用的同事")
+        assert review_of[one]["routes"] == {keys["评审甲"]: "2", keys["评审乙"]: "no"}
+
+        # 管理员换成另一位的分，按那份重新定；自己定过的，AI 重排时不动。
+        assert admin.put(f"{item}/{one}/pick", json={"pick": keys["评审乙"]}).json()["items"][0]["review"]["outcome"] == "no"
+        assert admin.put(f"{item}/{one}/pick", json={"pick": ""}).json()["items"][0]["review"]["outcome"] == "2"
+        assert admin.put(f"{item}/{two}/outcome", json={"outcome": "full"}).status_code == 200
+        assert first.post(f"{period}/award/start").status_code == 403
+        again = admin.post(f"{period}/award/start")
+        assert again.status_code == 200, again.text
+        assert [row["review"]["outcome"] for row in admin.get(f"{period}/reviews").json()["items"]] == ["2", "full"]
+        for client in (staff, other, first, second):
+            client.close()

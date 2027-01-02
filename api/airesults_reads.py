@@ -196,10 +196,11 @@ def _overview(store, user, query, _directory=None):
     previous = found['previous']
     data = {'period': _period(found['period']), 'current': found['current'],
             'previous': {'period': _period(previous['period']), 'daily': previous['daily']} if previous else None,
-            'mine': found['mine'], 'latest': [{k: v for k, v in row.items() if k != 'id'} for row in found['latest']],
+            'mine': found['mine'], 'latest': [{k: v for k, v in row.items() if k not in ('id', 'period_id', 'mine')} for row in found['latest']
+                                                if found['period'] and row['period_id'] == found['period']['id']],
             'library': found['library'],
             'department_basis': '排行按提报时的部门统计，与 AI成果共享 页面一致',
-            'leaderboard_scope': '已公布期次与当前期的已提交成果；awarded 只计已公布期次的获奖',
+            'leaderboard_scope': '所有已开放期次的已提交成果，含还在评审的；awarded 只计已公布期次的获奖',
             'leaderboard': {'center': centers,
                             'department': _rank(grouped, lambda entry: entry['department'] or '未填部门', query.limit),
                             'person': {'total': len(people), 'items': [{k: entry[k] for k in ('owner_name', 'department', 'submitted', 'awarded')}

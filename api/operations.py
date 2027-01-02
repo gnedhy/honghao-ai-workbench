@@ -165,7 +165,7 @@ def _references(db, data_dir: Path) -> tuple[list[str], list[dict]]:
     referenced |= {f"knowledge/items/{row[0]}" for row in db.execute('SELECT stored_name FROM knowledge_versions')}
     source_paths = []
     from api.workspace_files import stored_file
-    for owner,relative,digest,size in db.execute('SELECT owner_id,storage_path,sha256,size_bytes FROM workspace_files'):
+    for owner,relative,digest,size in db.execute('SELECT owner_id,storage_path,sha256,size_bytes FROM workspace_files WHERE removed_at IS NULL'):
         path=stored_file(data_dir,relative,owner,digest)
         if path.stat().st_size!=size: raise ValueError('项目文件大小与引用不一致')
         referenced.add(relative)

@@ -1,0 +1,65 @@
+/* 在页面上问的：回答是输入框上面的一张卡片；「去提问」以后聊天开在页面右边 */
+.page-slot, .page-answer { position: relative; grid-area: 1 / 2; min-width: 0; min-height: 0; }
+.page-slot { height: 100%; overflow: hidden; }
+.page-answer { z-index: var(--ds-layer-bar); pointer-events: none; }
+.page-answer > .conversation-screen { pointer-events: auto; }
+.page-answer.is-closed > .conversation-screen { visibility: hidden; }
+.page-answer__card { display: contents; }
+.page-answer__back { display: inline-flex; flex: none; align-items: center; gap: 2px; height: var(--ds-tool); padding: 0 12px 0 6px; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); font: var(--ds-text-15); cursor: pointer; }
+.page-answer__back:hover { background: var(--ds-fill); }
+
+.page-answer:is(.is-card, .is-closed) > .conversation-screen { position: absolute; bottom: 15px; left: calc(50% - 249px); width: 440px; height: auto; overflow: visible; background: none; }
+:root .page-answer.is-card .work-thread:not(#_) { width: 100%; height: auto; margin: 0; padding: 0; }
+.page-answer.is-card .page-answer__card { display: flex; flex-direction: column; max-height: min(520px, calc(100dvh - 220px)); padding: 16px 20px 16px; border-radius: var(--ds-radius-float); background: var(--ds-card); box-shadow: var(--ds-shadow-sheet); animation: hand-off-in var(--ds-motion-show); } /* ds-allow: 间距照定稿 */
+.page-answer__card > header { flex: none; height: 32px; margin-bottom: 8px; line-height: 32px; overflow: hidden; color: var(--ds-ink-3); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; } /* ds-allow: 跟随字号设置 */
+.page-answer__card > footer { display: flex; flex: none; gap: 10px; margin-top: 14px; }
+.page-answer__card > footer > button { flex: 1; height: 46px; min-height: 0; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-well); color: var(--ds-ink); font: var(--ds-text-16); cursor: pointer; } /* ds-allow: 照定稿 */
+.page-answer__card > footer > button + button { flex: 1.5; background: var(--ds-accent); color: var(--ds-on-accent); font-weight: 500; }
+.page-answer__card > footer > button:disabled { opacity: .5; cursor: default; }
+.page-answer.is-card .thread-content > :first-child { margin-top: 0; padding-top: 0; }
+/* 「再问一句」只有一行字，写了才出现发送；要加文件、换模型就去提问 */
+.page-answer.is-card .composer:not([data-live]) :is(.composer__left, kbd) { display: none; }
+:root .page-answer.is-card .composer:not([data-live]) .draft-field:not(#_) { position: absolute; inset: 0 18px; width: auto; }
+:root .page-answer.is-card .composer:not([data-live]) .composer__hint:not(#_) { left: 18px; translate: 0 -50%; font: var(--ds-text-16); }
+.page-answer.is-card .work-thread__messages { padding-bottom: 0; }
+.page-answer.is-card .conversation-entry:last-of-type { margin-bottom: 0; }
+.page-answer.is-card .run-activity:not([data-busy]) { display: none; }
+/* 复制、评价这些在聊天里，卡片只放答案 */
+.page-answer.is-card :is(.message-body__actions, .thread-jump) { display: none; }
+:root .page-answer.is-card :is(.message-body__text, .message-body__text > p):not(#_) { font-size: calc(15px + var(--type-delta)); line-height: var(--ds-read-15); } /* ds-allow: 照定稿 */
+.page-answer.is-card .conversation-composer { width: 100%; margin: 6px 0 0; padding: 0; }
+/* 再说的是一件要安排的事：确认卡片出来时，上一个回答先让开 */
+.page-answer.is-card .work-thread:has(.hand-off) > .page-answer__card { display: none; }
+
+@media (min-width: 768px) {
+  .page-slot, .app-shell > .app-main { transition: margin .46s var(--ds-spring-soft); } /* ds-allow: 照定稿 */
+  .has-side-chat { --side-chat: 400px; }
+  .has-side-chat .page-slot { margin-right: var(--side-chat); }
+  .app-shell.has-side-chat > .page-dock { right: calc(var(--side-chat) + var(--space-5)); bottom: 22px; } /* ds-allow: 照定稿 */
+  .page-answer.is-side > .conversation-screen { position: absolute; inset: 0 0 0 auto; width: var(--side-chat); height: 100%; border-left: 1px solid var(--ds-line); background: var(--ds-page); animation: page-answer-side .46s var(--ds-spring-soft); } /* ds-allow: 照定稿 */
+  :root .page-answer.is-side .work-thread:not(#_) { width: 100%; padding: 0 0 20px; } /* ds-allow: 间距照定稿 */
+  :root .page-answer.is-side .work-thread__messages:not(#_) { margin: 0; padding: 8px 20px 32px; } /* ds-allow: 间距照定稿 */
+  :root .page-answer.is-side :is(.chat-turn--user p, .message-body__text, .message-body__text > p):not(#_) { font-size: calc(15px + var(--type-delta)); line-height: 1.75; } /* ds-allow: 跟随字号设置 */
+  :root .page-answer.is-side .chat-turn--user p:not(#_) { line-height: 1.5; }
+  :root .page-answer.is-side .conversation-composer:not(#_) { width: 328px; margin: 0 auto; padding: 0; }
+  :root .page-answer.is-side .screen-header:not(#_) { min-height: 64px; height: 64px; padding: 0 12px 0 20px; } /* ds-allow: 间距照定稿 */
+  .page-answer.is-side .screen-header__headline > strong { font: var(--ds-text-16); font-weight: 500; }
+  :root .page-answer.is-side .screen-header__actions:not(#_) { gap: 0; }
+  :root .page-answer.is-side .screen-header__actions > .icon-button:not(#_) { width: 40px; height: 40px; border-radius: 50%; }
+  :root .page-answer.is-side .screen-header__actions svg:not(#_) { width: 22px; height: 22px; } /* ds-allow: 旁边的聊天，照定稿 */
+  .page-answer.is-side .conversation-map { display: none; }
+}
+@keyframes page-answer-side { from { transform: translateX(100%); } }
+@media (max-width: 767px) {
+  .page-answer:is(.is-card, .is-closed) > .conversation-screen { position: fixed; right: 15px; bottom: calc(var(--phone-nav, 0px) + 10px); left: 15px; width: auto; max-width: none; min-height: 0; }
+  :root .page-answer:is(.is-card, .is-closed) > .conversation-screen:not(#_) { padding: 0; }
+  .page-answer.is-card { z-index: calc(var(--ds-layer-bar) + 1); }
+  .page-answer.is-card .conversation-composer { margin-top: 10px; } /* ds-allow: 间距照定稿 */
+  html[data-keyboard] .page-answer.is-card > .conversation-screen { bottom: calc(var(--keyboard-inset, 0px) + 8px); }
+  .page-answer.is-card .page-answer__card { max-height: calc(100dvh - 300px); }
+  .screen-header:has(.page-answer__back) .mobile-nav-trigger.icon-button { display: none; }
+  .page-answer__back { width: 48px; height: 48px; justify-content: center; margin: -2px 0 0; padding: 0; border-radius: 50%; background: var(--ds-card); box-shadow: var(--ds-shadow-card); color: var(--ds-ink); } /* ds-allow: 照定稿 */
+  .page-answer__back svg { width: 22px; height: 22px; }
+  .page-answer__back span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .page-answer *, .page-answer > .conversation-screen { animation: none; } }

@@ -81,10 +81,10 @@ def test_revise_returns_the_new_text_without_sending():
 def test_revise_keeps_the_title_unless_asked_to_change_it():
     # 没写要求时，模型就算要改标题也不采用
     model = FakeModel({"change_title": True, "title": "模型改的标题", "text": "新正文"})
-    assert AccessNotice(None, model).revise(ADMIN, "欢迎使用 AI小组", "新增：聊天", "  ") == {"title": "欢迎使用 AI小组", "text": "新正文"}
-    assert "欢迎使用 AI小组" in model.asked[0]["text"]
+    assert AccessNotice(None, model).revise(ADMIN, "欢迎使用搭子", "新增：聊天", "  ") == {"title": "欢迎使用搭子", "text": "新正文"}
+    assert "欢迎使用搭子" in model.asked[0]["text"]
     model = FakeModel({"change_title": False, "title": "模型改的标题", "text": "新正文"})
-    assert AccessNotice(None, model).revise(ADMIN, "欢迎使用 AI小组", "新增：聊天", "短一点")["title"] == "欢迎使用 AI小组"
+    assert AccessNotice(None, model).revise(ADMIN, "欢迎使用搭子", "新增：聊天", "短一点")["title"] == "欢迎使用搭子"
 
 
 class MessagingWeCom(FakeWeCom):

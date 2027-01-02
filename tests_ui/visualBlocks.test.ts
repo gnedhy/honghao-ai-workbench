@@ -56,3 +56,11 @@ test('only a real board swaps the image button for full screen',()=>{
   assert.equal(hasBoard(block('TextContent("Board( 是看板")')),false);
   assert.equal(hasBoard(block('Dashboard("x")')),false);
 });
+
+test('图表写了却没放进 root，按先后补到标题后面',async()=>{
+  const {placed}=await import('../src/chat/visualBlocks.ts');
+  const source=['root = Card([head, trend, table, next])','head = CardHeader("销量, [对比]")','trend = InlineHeader("走势")','line = LineChart(["Q1"], [Series("line", [1])])','table = InlineHeader("同比")','tbl = Table([Col("季度", ["Q1"])])','next = FollowUpBlock([ask])','ask = FollowUpItem("为什么")'].join('\n');
+  assert.equal(placed(source).split('\n')[0],'root = Card([head, trend, line, table, tbl, next])');
+  const whole=source.replace('trend, table, next','trend, line, table, tbl, next');
+  assert.equal(placed(whole),whole);
+});

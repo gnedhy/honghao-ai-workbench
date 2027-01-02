@@ -34,7 +34,7 @@
 - 圆角：控件 `--radius-default`（8px），卡片与菜单面板 `--radius-md`（12px），浮层 `--radius-lg`（16px），登录卡 `--radius-xl`。阴影只用 `--shadow-*`。
 - 控件高度只有 28/32/40px（40px 仅登录等独立表单）；lucide 图标只用 14/16/18/20，`strokeWidth={1.75}`；间距按 `--space-*` 的 4px 步进。
 - 不引入 Tailwind 和 Material Symbols；深色主题已开放（常规设置「外观」，默认浅色），改界面时两种颜色都要看。
-- 产品名统一为「AI小组」，标志用 `design-system/assets/ai-xiaozu-mark.svg`（积木标志）；公司、部门等业务名称不变。
+- 产品名统一为「搭子」，英文 DAZI；标志用 `design-system/assets/brand/`，用法见 `design-system/assets/README.md`。公司、部门等业务名称不变，「AI小组」只指部门。
 - 只改表现层，不改业务逻辑、接口、路由、数据结构和文案含义（产品名除外）；不修改 `design-system/` 内的规范文件，缺口在汇报中列出。
 - 改完运行 `node design-system/check-ui.mjs <改动文件>`（应为 0 处，例外按 IMPLEMENTATION.md 第 7 节标注），并照常完成本仓库的构建、前端检查与受影响消费者验证；汇报列出改动文件、自查输出和无法套用规范之处。
 

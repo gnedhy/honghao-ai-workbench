@@ -1,9 +1,8 @@
-/* 选中回复文字后的两个按钮：外观同提示框和菜单 */
-.selection-bar { position: fixed; inset: auto; margin: 0; padding: 3px; align-items: center; border: 1px solid rgb(var(--c-outline-variant)); border-radius: var(--radius-full); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card); color: rgb(var(--c-on-surface)); user-select: none; -webkit-user-select: none; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-surface) var(--ease-spring-snappy); }
+/* 选中回答里的字后出现的两个按钮 */
+.selection-bar { position: fixed; inset: auto; margin: 0; padding: 4px; align-items: center; border: 0; border-radius: var(--ds-radius-tile); background: var(--ds-card); box-shadow: var(--ds-shadow-dialog); color: var(--ds-ink); transition: opacity var(--ds-motion-tap), transform var(--ds-motion-tap); } /* ds-allow: 照定稿 */
 .selection-bar:popover-open { display: flex; }
-.selection-bar button { height: 30px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-full); background: none; color: inherit; font: var(--type-label-sm); font-weight: 500; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.selection-bar button:is(:hover, :focus-visible, :active) { background: rgb(var(--c-surface-container)); }
-.selection-bar i { width: 1px; height: 14px; margin: 0 2px; background: rgb(var(--c-outline-variant)); }
-@starting-style { .selection-bar:popover-open { opacity: 0; transform: translateY(4px) scale(.96); } }
-@media (pointer: coarse) { .selection-bar button { height: 38px; padding: 0 var(--space-4); font: var(--type-body-sm); } }
-@media (prefers-reduced-motion: reduce) { .selection-bar { transform: none !important; } }
+.selection-bar button { height: var(--ds-tool); display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: var(--ds-radius-field); background: none; color: inherit; font: var(--ds-text-14); white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; } /* ds-allow: 间距照定稿 */
+.selection-bar button:is(:hover, :focus-visible, :active) { background: var(--ds-hover); }
+@starting-style { .selection-bar:popover-open { opacity: 0; transform: translateY(4px); } }
+@media (pointer: coarse) { .selection-bar button { height: var(--ds-touch); } }
+@media (prefers-reduced-motion: reduce) { .selection-bar { transition: none; } }

@@ -1,22 +1,18 @@
-/* 看板拖动：手里的卡片靠阴影浮起；能放的列不变色，卡片平滑让开，露出凹槽；松手会发生什么写在手里卡片多出的一行里，淡彩底跟目标列列头的圆点同色；放不进去的列变淡。其余只用黑白灰。 */
-body > .drag-card { position: fixed; inset: 0 auto auto 0; z-index: 1000; margin: 0; border-color: rgb(var(--c-outline-field)); background: rgb(var(--c-surface-container-lowest)); box-shadow: var(--shadow-card), var(--shadow-overlay); height: var(--drag-height); opacity: 1; pointer-events: none; translate: 0 -3px; transition: height var(--motion-surface) var(--ease-out); animation: drag-lift var(--motion-surface) var(--ease-out); }
-@keyframes drag-lift { from { translate: 0; box-shadow: var(--shadow-card), 0 0 0 0 transparent; } }
-body > .drag-card.is-aimed:not(.is-landing) { height: calc(var(--drag-height) + var(--control-sm)); }
-body > .drag-card.is-landing { translate: 0; border-color: rgb(var(--c-outline-variant)); box-shadow: var(--shadow-card); transition: transform var(--motion-surface) var(--ease-out), translate var(--motion-surface) var(--ease-out), height var(--motion-surface) var(--ease-out), border-color var(--motion-surface) var(--ease-out), box-shadow var(--motion-surface) var(--ease-out); }
-.drag-card__label { position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: var(--space-1); height: var(--control-sm); padding-inline: var(--space-3); border-radius: 0 0 var(--radius-md) var(--radius-md); color: rgb(var(--c-on-stage-idle-container)); background: rgb(var(--c-stage-idle-container)); font: var(--type-label-sm); font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out); }
-.drag-card__label[data-tone="active"] { color: rgb(var(--c-on-stage-active-container)); background: rgb(var(--c-stage-active-container)); }
-.drag-card__label[data-tone="attention"] { color: rgb(var(--c-on-stage-attention-container)); background: rgb(var(--c-stage-attention-container)); }
-.drag-card__label[data-tone="review"] { color: rgb(var(--c-on-stage-review-container)); background: rgb(var(--c-stage-review-container)); }
-.drag-card__label[data-tone="done"] { color: rgb(var(--c-on-stage-done-container)); background: rgb(var(--c-stage-done-container)); }
-.drag-card.is-aimed:not(.is-landing) > .drag-card__label { opacity: 1; }
+/* 看板拖动：手里的卡片靠阴影浮起；对准能放的列，最上面让出一张卡片高的空位；放不进去的列变淡 */
+body > .drag-card { position: fixed; inset: 0 auto auto 0; z-index: 1000; box-sizing: border-box; margin: 0; box-shadow: var(--ds-shadow-dialog); pointer-events: none; cursor: grabbing; } /* ds-allow: 拖着的卡片要盖过所有层 */
+body > .drag-card.wm-card { height: var(--drag-height); transform-origin: 50% 30%; box-shadow: 0 0 0 .5px rgb(0 0 0 / .08), 0 18px 36px -10px rgb(0 0 0 / .24); } /* ds-allow: 照定稿，拿在手里浮得最高 */
+body > .drag-card.is-landing { transition: box-shadow var(--ds-motion-move); box-shadow: var(--ds-shadow-card); }
 .drag-card > canvas { position: absolute; }
-.drop-column { transition: opacity var(--motion-surface) var(--ease-out); }
-.drop-column.is-closed { opacity: .5; }
-.drag-slot { position: relative; min-width: 0; border-radius: var(--radius-md); }
-.drag-slot.is-active { background: rgb(var(--c-surface-container)); }
-.drag-slot.is-active > * { opacity: 0; transition: none; animation: none; }
-.drop-hint { display: flex; flex: none; align-items: center; justify-content: center; gap: var(--space-1_5); box-sizing: border-box; height: var(--control-sm); overflow: hidden; border-radius: var(--radius-md); color: rgb(var(--c-on-surface-variant)); font: var(--type-label-md); white-space: nowrap; transition: height var(--motion-surface) var(--ease-out), color var(--motion-fast) var(--ease-out), background-color var(--motion-surface) var(--ease-out); animation: drop-hint var(--motion-surface) var(--ease-out); }
-@keyframes drop-hint { from { height: 0; margin-bottom: calc(-1 * var(--space-2)); opacity: 0; } }
-.drop-hint.is-active { color: transparent; }
-.drop-hint.is-active, .drag-slot.is-target { background: rgb(var(--c-surface-container)); box-shadow: inset 0 0 0 1px rgb(var(--c-outline-variant)), var(--shadow-field-trough); }
-@media (prefers-reduced-motion: reduce) { body > .drag-card, body > .drag-card.is-landing, .drag-card__label, .drop-column, .drop-hint { transition: none; animation: none; } }
+.drop-column { transition: opacity .2s; } /* ds-allow: 照定稿 */
+.drop-column.is-closed { opacity: .4; }
+.drag-slot { position: relative; min-width: 0; border-radius: var(--ds-radius-card); }
+.drag-slot.is-active > * { background: var(--ds-pill); box-shadow: none; opacity: .35; scale: .95; transition: none; animation: none; }
+.drag-slot.is-target { background: var(--ds-pill); }
+.drag-slot.is-target > * { opacity: 0; }
+.drop-hint { --drop: var(--ds-idle); display: grid; flex: none; place-items: center; box-sizing: border-box; overflow: hidden; border-radius: var(--ds-radius-card); background: light-dark(color-mix(in srgb, var(--drop) 12%, #fff), color-mix(in srgb, var(--drop) 24%, #202024)); color: light-dark(color-mix(in srgb, var(--drop) 72%, #000), color-mix(in srgb, var(--drop) 50%, #fff)); font: var(--ds-text-13); animation: drop-hint .18s ease-out; } /* ds-allow: 照定稿 */
+.drop-hint[data-tone=active] { --drop: var(--ds-doing); }
+.drop-hint[data-tone=attention] { --drop: var(--ds-wait); }
+.drop-hint[data-tone=review] { --drop: var(--ds-review); }
+.drop-hint[data-tone=done] { --drop: var(--ds-done); }
+@keyframes drop-hint { from { height: 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { body > .drag-card.is-landing, .drop-column, .drop-hint { transition: none; animation: none; } }

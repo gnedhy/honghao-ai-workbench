@@ -1,0 +1,18 @@
+/* 窗口里两种灰：直接放在白底上的浅一点，放在灰卡片里的深一点 */
+.pane.window, .pop { --w-soft: light-dark(#F3F3F5, #26262A); --w-pill: light-dark(#EAEAED, #38383D); } /* ds-allow: 照定稿 */
+.pane.window { inset: 0; width: min(560px, calc(100% - 48px)); height: fit-content; max-height: min(720px, calc(100% - 64px)); margin: auto; }
+.pane.window.window--mid { inset: 32px 0 auto; width: min(640px, calc(100% - 48px)); max-height: calc(100% - 64px); margin: 0 auto; }
+.pane.window.window--wide { width: min(960px, calc(100% - 48px)); height: min(720px, calc(100% - 64px)); }
+.window__back { margin-left: -6px; } /* ds-allow: 箭头和标题左边对齐 */
+.window .pane__head > b:first-child { margin-left: 4px; }
+.window .pane__head > .window__back + b { margin-left: 4px; }
+.window .pane-tool { color: var(--ds-ink); }
+.window .pane-tool > svg { color: var(--ds-ink-2); }
+.window .pane-tool:disabled { opacity: .4; cursor: default; }
+.window__body { min-height: 0; flex: 1; overflow: auto; padding: 20px 24px 20px; outline: 0; overscroll-behavior: contain; font: var(--ds-text-15); } /* ds-allow: 照定稿 */
+@media (max-width: 767px) {
+  .pane.window, .pane.window.window--mid { inset: auto 0 0; width: 100%; height: auto; max-height: calc(100% - 44px); margin: 0; }
+  .pane.window.window--wide { inset: 44px 0 0; width: 100%; height: auto; max-height: none; margin: 0; }
+  .window__body { padding: 20px 24px calc(22px + var(--safe-bottom, 0px)); } /* ds-allow: 照定稿 */
+}
+

@@ -1,0 +1,10 @@
+/* 扫码连接企业微信的弹窗 */
+.wecom-scan.pane { bottom: auto; width: min(380px, calc(100% - 48px)); } /* ds-allow: 弹窗宽照定稿 */
+.wecom-scan .pane__body { display: grid; flex: 0 1 auto; justify-items: center; gap: 8px; padding: 12px 20px 24px; text-align: center; } /* ds-allow: 照定稿 */
+.wecom-scan__code { display: grid; width: 208px; height: 208px; margin: 6px 0 8px; place-items: center; border-radius: var(--ds-radius-tile); background: #FFF; } /* ds-allow: 二维码要白底才扫得出 */
+.wecom-scan__code img { width: 200px; height: 200px; animation: library-fade var(--ds-motion-show); }
+.wecom-scan__code:not(:has(img)) { background: var(--ds-fill); }
+.wecom-scan p { margin: 0; color: var(--ds-ink); font: var(--ds-text-16); }
+.wecom-scan small { color: var(--ds-ink-2); font: var(--ds-text-14); }
+.wecom-scan .pane-act { height: 44px; margin: 8px 0; padding: 0 24px; text-decoration: none; } /* ds-allow: 照定稿 */
+@media (max-width: 767px) { .wecom-scan.pane { inset: auto 0 0; width: 100%; } .wecom-scan .pane-act { width: 100%; } }

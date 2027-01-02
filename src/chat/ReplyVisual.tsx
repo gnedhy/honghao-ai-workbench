@@ -1,11 +1,11 @@
-import {isValidElement,cloneElement,memo,useContext,useMemo,useState,useSyncExternalStore,type CSSProperties,type ReactElement,type ReactNode} from 'react';
-import {createLibrary,createParser,defineComponent,Renderer,type ActionEvent} from '@openuidev/react-lang';
-import {CircleCheck,CircleX,Info,TriangleAlert} from 'lucide-react';
+import {isValidElement,cloneElement,memo,useContext,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties,type ReactElement,type ReactNode} from 'react';
+import {createLibrary,createParser,defineComponent,Renderer,useIsStreaming,type ActionEvent} from '@openuidev/react-lang';
+import {CircleCheck,CircleX,Info,TriangleAlert} from '../icons';
 import {z} from 'zod/v4';
 import {openuiChatLibrary} from '@openuidev/react-ui/genui-lib';
 import {ThemeProvider} from '@openuidev/react-ui/ThemeProvider';
 import './openuiStyles.css';
-import {actionMessage,cleanProps,safeLink,type Theme} from './visualBlocks';
+import {actionMessage,cleanProps,placed,safeLink,type Theme} from './visualBlocks';
 import {array,BarCell,barMax,Bridge,color as tone,Compare,describe,format,keysOf,Legend,Lines,Metrics,number,Plan,planState,Rank,readBridge,readMetric,readPlan,readRank,records,Status,text,Trend,type Row} from './visualParts';
 import {Causes,Control,Funnel,Gantt,Heat,Moments,readCauses,readControl,readDays,readFunnel,readGantt,readHeat,readMoments,readShift,readStep,Shift,Tags} from './visualPlots';
 import {boardRead,readPeriod,summaryText} from './boardData';
@@ -13,6 +13,7 @@ import {Board,Checklist,Gauges,Hero,Lanes,Panel,readChecks,readGauges,readLanes,
 import {SalesBoard} from './salesBoard';
 import {Cards,readItems,readLook} from './visualCards';
 import {InPicture,ReplyMessage} from './replyFiles';
+import {fieldKinds,Filled,ReplyForm} from './ReplyForm';
 import './ReplyVisual.css';
 import './ReplyPanels.css';
 
@@ -114,27 +115,19 @@ const extra=[
   part('Cards',z.object({look:any,items:list}),({props,renderNode})=><Cards look={readLook(props.look)} items={props.items} icon={iconOf(renderNode)}/>),
   part('BarCell',z.object({value:any,max:any}),({props})=><BarCell value={props.value} max={number(props.max)??1}/>),
 ];
+const AskedForm=({props,draw}:{props:Props;draw:Node})=><ReplyForm props={props} draw={draw} live={useIsStreaming()}/>;
 // 组件库只允许容器里放它认识的组件，这里放开，新组件才能放进卡片、标签页和分节
-const widened:Record<string,z.ZodRawShape>={Card:{children:list},Carousel:{children:z.array(list)},TabItem:{content:list},AccordionItem:{content:list},SectionItem:{content:list},Col:{type:any.optional()},Table:{columns:list},Tabs:{items:list},Accordion:{items:list},SectionBlock:{sections:list},Steps:{items:list},StepsItem:{more:any.optional()},Form:{buttons:any}};
+const widened:Record<string,z.ZodRawShape>={Card:{children:list},Carousel:{children:z.array(list)},TabItem:{content:list},AccordionItem:{content:list},SectionItem:{content:list},Col:{type:any.optional()},Table:{columns:list},Tabs:{items:list},Accordion:{items:list},SectionBlock:{sections:list},Steps:{items:list},StepsItem:{more:any.optional()}};
 const marks={info:Info,neutral:Info,success:CircleCheck,warning:TriangleAlert,danger:CircleX};
 const library=createLibrary({root:base.root,componentGroups:base.componentGroups,components:[...extra,...Object.values(base.components).map(entry=>{
+  // 表单整张自己画；收进来的内容在 ReplyForm 里读，写错一项只少那一项
+  if(entry.name==='Form')return defineComponent({name:'Form',description:'',props:z.object({name:any,buttons:any,fields:any.optional()}),component:(({props,renderNode}:{props:Props;renderNode:Node})=><AskedForm props={props} draw={renderNode}/>) as never}) as unknown as typeof entry;
+  // 没放进表单、单独写的输入项也按一张小表单画
+  if(entry.name==='FormControl'||entry.name in fieldKinds)return {...entry,component:(({props,renderNode}:{props:Props;renderNode:Node})=><AskedForm props={{name:props.name??props.label,fields:[{type:'element',typeName:entry.name,props}]}} draw={renderNode}/>) as unknown as typeof entry.component} as typeof entry;
   const draw=entry.component as unknown as Draw,change=redraw[entry.name];
   const component:Draw=input=>{
     // 来源由回复下方的“依据”统一展示；组件库自带的来源条会向外部站点取图标
     const props:Props={...cleanProps(input.props)};if(entry.name==='Card')props.sources=undefined;
-    // 模型有时把按钮写成列表 [btn] 或单个 Button，不因此丢掉整张表单
-    if(entry.name==='Form'){
-      const buttons=(Array.isArray(props.buttons)?props.buttons:[props.buttons]).flatMap(item=>isElement(item)&&item.typeName==='Buttons'?array(item.props.buttons):[item]);
-      if(!isElement(props.buttons)||props.buttons.typeName!=='Buttons')props.buttons={type:'element',typeName:'Buttons',props:{buttons},partial:false};
-    }
-    // 生成到一半时列和行还不完整，先只给写完的部分
-    if(entry.name==='EditableTable'){
-      const columns=array(props.columns),rows=array(props.data),ready=(column:unknown)=>typeof (column as Props|null)?.key==='string';
-      const full=(row:unknown)=>array((row as Props|null)?.values).length>=columns.length;
-      // 内容完整时保留原数组：换新数组会清掉用户正在改的单元格
-      props.columns=columns.every(ready)?props.columns??columns:columns.filter(ready);
-      props.data=rows.every(full)?props.data??rows:rows.filter(full);
-    }
     // 表格里的条形列和走势列：条形按本列最大值算长短，走势列在手机上收起
     if(entry.name==='Table')props.columns=(array(props.columns) as Item[]).map(column=>{
       const cells=array(column?.props?.data),label=column?.props?.label;
@@ -149,7 +142,7 @@ const library=createLibrary({root:base.root,componentGroups:base.componentGroups
     const items=entry.name==='OverviewCardBlock'&&!props.action&&Array.isArray(props.items)?(props.items as Item[]).filter(item=>item?.props):[];
     const element=draw({...input,props});
     if(items.length&&items.every(item=>(item.props.bottom as Item|undefined)?.props))return <Metrics items={items.map(overview)}/>;
-    if(entry.name==='TextCallout'&&(props.title||props.description)){const kind=text(props.variant) as keyof typeof marks,Mark=marks[kind]??Info;return <div className="vz-note" data-kind={kind}><Mark size={18} strokeWidth={1.75} aria-hidden="true"/>{element}</div>;}
+    if(entry.name==='TextCallout'&&(props.title||props.description)){const kind=text(props.variant) as keyof typeof marks,Mark=marks[kind]??Info;return <div className="vz-note" data-kind={kind}><Mark size={18} aria-hidden="true"/>{element}</div>;}
     return entry.name in redraw&&isValidElement<Props>(element)&&Array.isArray(element.props.data)&&element.props.data.length?change(element,props):element;
   };
   return {...entry,...(widened[entry.name]&&{props:(entry.props as z.ZodObject).extend(widened[entry.name])}),component:component as unknown as typeof entry.component} as typeof entry;
@@ -222,7 +215,7 @@ function markdown(value:unknown):string {
 let copied:string|undefined;
 export function toMarkdown(source:string,message?:string):string {
   copied=message;
-  try{return markdown(parser.parse(fixNames(source)).root)||strings(source).join('\n');}catch{return strings(source).join('\n');}
+  try{return markdown(parser.parse(fixNames(placed(source))).root)||strings(source).join('\n');}catch{return strings(source).join('\n');}
 }
 
 const color=(name:string)=>`rgb(var(--c-${name}))`,series=(...order:number[])=>order.map(index=>`var(--vz-series-${index})`);
@@ -232,25 +225,26 @@ const look={
   background:'transparent',foreground:color('surface-container-lowest'),popoverBackground:color('surface-container-lowest'),
   textNeutralPrimary:color('on-surface'),textNeutralSecondary:color('on-surface-variant'),textNeutralTertiary:color('on-surface-faint'),
   borderDefault:color('outline-variant'),borderInteractive:color('outline-field'),interactiveAccentDefault:color('on-surface'),
-  radiusM:'var(--radius-sm)',radiusL:'var(--radius-sm)',radiusXl:'var(--radius-md)',radius2xl:'var(--radius-md)',radius3xl:'var(--radius-md)',
-  fontBody:'var(--font-body)',fontHeading:'var(--font-display)',fontLabel:'var(--font-body)',fontNumbers:'var(--font-body)',
-  textBodyDefault:'var(--type-body-md)',textBodySm:'var(--type-body-sm)',textLabelDefault:'var(--type-label-lg)',textLabelSm:'var(--type-label-sm)',textHeadingSm:'var(--type-headline-sm)',textHeadingMd:'var(--type-headline-md)',
+  radiusM:'var(--ds-radius-tag)',radiusL:'var(--ds-radius-tag)',radiusXl:'var(--ds-radius-field)',radius2xl:'var(--ds-radius-field)',radius3xl:'var(--ds-radius-field)',
+  fontBody:'var(--ds-font)',fontHeading:'var(--ds-font)',fontLabel:'var(--ds-font)',fontNumbers:'var(--ds-font)',
+  textBodyDefault:'var(--ds-text-15)',textBodySm:'var(--ds-text-14)',textLabelDefault:'500 calc(14px + var(--type-delta))/calc(20px + var(--type-delta)) var(--ds-font)',textLabelSm:'var(--ds-text-13)',textHeadingSm:'500 calc(20px + var(--type-delta))/calc(28px + var(--type-delta)) var(--ds-font)',textHeadingMd:'500 calc(17px + var(--type-delta))/calc(26px + var(--type-delta)) var(--ds-font)',
   defaultChartPalette:palette,barChartPalette:palette,lineChartPalette:palette,pieChartPalette:depth,radialChartPalette:depth,
 };
 const root=document.documentElement;
 const watchDark=(changed:()=>void)=>{const observer=new MutationObserver(changed);observer.observe(root,{attributeFilter:['class']});return ()=>observer.disconnect();};
 
 export default memo(function ReplyVisual({theme,source,live=false,onFollowUp}:{theme:Theme;source:string;live?:boolean;onFollowUp?:(value:string)=>void}) {
-  const {id,pending}=useContext(ReplyMessage),message=useMemo(()=>({id,pending,ask:onFollowUp}),[id,pending,onFollowUp]);
+  const {id,pending,answer}=useContext(ReplyMessage),message=useMemo(()=>({id,pending,answer,ask:onFollowUp}),[id,pending,answer,onFollowUp]);
+  const filled=useRef<Props|undefined>(undefined);
   const picture=useContext(InPicture),dark=useSyncExternalStore(watchDark,()=>root.classList.contains('dark'))&&!picture;
   const [broken,setBroken]=useState(false);
   const act=({type,params,humanFriendlyMessage,formName,formState}:ActionEvent)=>{
     if(type==='open_url'){const link=safeLink(params.url);if(link)window.open(link,'_blank','noopener,noreferrer');return;}
-    const message=actionMessage(humanFriendlyMessage,formName,formState);
+    const message=actionMessage(humanFriendlyMessage,formName,formName?filled.current:formState);
     if(message)onFollowUp?.(message);
   };
   return <ThemeProvider mode={dark?'dark':'light'} lightTheme={look} cssSelector={picture?'.reply-image-card .reply-visual':'.reply-visual'}><div className="reply-visual" data-theme={/\b(?:Sales)?Board\(/i.test(source)?'ocean':theme} data-dark={dark||undefined} data-live={live||undefined} data-locked={!onFollowUp||undefined}>
-    <ReplyMessage value={message}><Renderer library={library} response={fixNames(source)} isStreaming={live} onAction={act} onParseResult={result=>setBroken(!result?.root)}/></ReplyMessage>
+    <ReplyMessage value={message}><Filled value={filled}><Renderer library={library} response={fixNames(live?source:placed(source))} isStreaming={live} onAction={act} onParseResult={result=>setBroken(!result?.root)}/></Filled></ReplyMessage>
     {broken&&!live&&strings(source).map((line,index)=><p key={index}>{line}</p>)}
   </div></ThemeProvider>;
 });

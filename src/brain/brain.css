@@ -1,0 +1,181 @@
+/* 第二大脑：和文件、成果用同一套分组和列表，这里只写自己的 */
+.is-old.is-old { flex: none; color: light-dark(#9A4B00, #F0A860); font: var(--ds-text-13); font-style: normal; } /* ds-allow: 「可能过期」的颜色照定稿 */
+.library-chips > i { width: 1px; height: 18px; flex: none; margin: 0 6px; background: var(--ds-line); }
+.library-group > h3 > .brain-seal { display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--ds-ink-3); font: var(--ds-text-13); align-self: center; } /* ds-allow: 照定稿 */
+.library-group > h3 > .brain-seal svg { width: 16px; height: 16px; }
+/* 重点知识 */
+.brain-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.brain-card { display: block; min-width: 0; padding: 0; overflow: hidden; border: 0; border-radius: var(--ds-radius-card); background: var(--ds-card); box-shadow: var(--ds-shadow-card); color: var(--ds-ink); text-align: left; cursor: pointer; transition: box-shadow var(--ds-motion-tone); }
+button.brain-card:hover { box-shadow: var(--ds-shadow-float); }
+.library-wait i.brain-card { height: 228px; background: var(--ds-fill); box-shadow: none; }
+.brain-cover { position: relative; display: block; height: 158px; overflow: hidden; background: light-dark(#F3F3F5, #26262A); font: var(--ds-text-14); line-height: var(--ds-read-14); } /* ds-allow: 封面的底色和高照定稿 */
+.brain-cover__page { position: absolute; inset: 20px 20px -20px; padding: 16px 16px; border-radius: var(--ds-radius-field); background: light-dark(#FFF, #1C1C1F); box-shadow: 0 1px 12px rgb(0 0 0 / .07); } /* ds-allow: 照定稿 */
+.brain-cover__page > span { position: relative; display: block; margin-bottom: 8px; padding-left: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brain-cover__page i { position: absolute; left: 0; color: var(--ds-ink-3); font-style: normal; font-variant-numeric: tabular-nums; }
+.brain-cover:is(.is-text, .is-qa) { display: flex; flex-direction: column; justify-content: center; }
+.brain-cover.is-text { padding: 0 24px; }
+.brain-cover.is-text b { display: -webkit-box; overflow: hidden; font: var(--ds-text-20); font-weight: 500; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.brain-cover.is-qa { gap: 8px; padding: 0 20px; } /* ds-allow: 照定稿 */
+.brain-cover.is-qa > span { display: -webkit-box; padding: 10px 14px; overflow: hidden; border-radius: var(--ds-radius-tile); background: light-dark(#FFF, #1C1C1F); -webkit-box-orient: vertical; -webkit-line-clamp: 2; align-self: flex-start; } /* ds-allow: 照定稿，两行时露出下边 */
+.brain-cover.is-qa > span:first-child { background: light-dark(#E4E4E8, #3A3A40); align-self: flex-end; -webkit-line-clamp: 1; } /* ds-allow: 照定稿 */
+.brain-card__name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; padding: 12px 16px 14px; border-top: 1px solid var(--ds-line); } /* ds-allow: 照定稿 */
+.brain-card__name b { overflow: hidden; font: var(--ds-text-16); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.brain-card__name > svg, .brain-row b > svg { flex: none; color: var(--ds-ink-2); }
+.brain-card__name small { overflow: hidden; grid-column: 1 / -1; color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-read-13); text-overflow: ellipsis; white-space: nowrap; }
+/* 列表的一行 */
+.library-row.brain-row > :first-child { display: flex; width: 100%; height: 62px; min-width: 0; align-items: center; gap: 14px; padding: 0 20px; box-sizing: border-box; } /* ds-allow: 照定稿 */
+.library-row.brain-row > :first-child > span { min-width: 0; flex: 1; }
+.library-row.brain-row + .brain-row::before { right: 22px; left: 22px; } /* ds-allow: 照定稿 */
+.library-page .library-row.brain-row b { display: flex; align-items: center; gap: 8px; font: var(--ds-text-15); font-weight: 500; line-height: var(--ds-line-15); } /* ds-allow: 照定稿 */
+.brain-row b > i { min-width: 0; overflow: hidden; font-style: normal; text-overflow: ellipsis; }
+.library-page .library-row.brain-row small { display: block; overflow: hidden; color: var(--ds-ink-2); font: var(--ds-text-13); text-overflow: ellipsis; white-space: nowrap; }
+.library-page .library-row.brain-row small.is-from { display: none; }
+.brain-row .is-where { width: 136px; } /* ds-allow: 照定稿 */
+.brain-row.brain-row > .library-quick { top: 15px; right: 284px; } /* ds-allow: 照定稿 */
+.brain-row[data-old].brain-row > .library-quick { right: 356px; } /* ds-allow: 照定稿 */
+.brain-row:not(:has(.is-where)).brain-row > .library-quick { right: 114px; } /* ds-allow: 「我的」没有出处那一列 */
+.brain-row.is-off b > i { color: var(--ds-ink-3); }
+.brain-row.is-off.is-off > .library-quick { right: 22px; } /* ds-allow: 照定稿 */
+.brain-more { position: relative; display: flex; height: var(--ds-tool); align-items: center; gap: 4px; margin: 0 auto; padding: 0 14px 0 16px; border: 0; background: none; color: var(--ds-ink-2); font: var(--ds-text-14); cursor: pointer; } /* ds-allow: 照定稿 */
+.brain-more.is-left { margin: 0 0 6px; padding: 0 4px; }
+.brain-more:hover { color: var(--ds-ink); }
+.brain-more svg { transition: rotate var(--ds-motion-show); }
+.brain-more[aria-expanded=true] svg { rotate: 180deg; }
+/* 点开一条 */
+.brain-pane.pane { bottom: auto; width: min(560px, calc(100% - 48px)); max-height: min(720px, calc(100% - 64px)); }
+.brain-pane .pane__body { flex: 0 1 auto; padding: 20px 28px 16px; font: var(--ds-text-15); line-height: var(--ds-read-15); } /* ds-allow: 照定稿 */
+.brain-from { display: flex; min-width: 0; align-items: center; gap: 10px; margin-left: 8px; overflow: hidden; color: var(--ds-ink-3); font: var(--ds-text-14); white-space: nowrap; }
+.brain-from i { display: flex; align-items: center; gap: 4px; color: var(--ds-ink); font-style: normal; }
+.brain-from em, .brain-from .is-old { font: inherit; font-style: normal; }
+.brain-text h2 { margin: 0; font: var(--ds-text-24); font-weight: 500; overflow-wrap: anywhere; }
+.brain-text .brain-lead { margin: 6px 0 0; color: var(--ds-ink-2); font: var(--ds-text-16); line-height: var(--ds-read-16); overflow-wrap: anywhere; white-space: pre-line; }
+.brain-text ol { margin: 16px 0 0; padding: 12px 20px; border-radius: var(--ds-radius-tile); background: light-dark(#F7F7F8, #242428); list-style: none; counter-reset: step; } /* ds-allow: 照定稿 */
+.brain-text li { display: flex; gap: 12px; padding: 6px 0; line-height: var(--ds-line-16); counter-increment: step; overflow-wrap: anywhere; } /* ds-allow: 照定稿 */
+.brain-text li::before { content: counter(step); min-width: 12px; flex: none; color: var(--ds-ink-3); font-variant-numeric: tabular-nums; }
+.brain-qa { display: grid; gap: 8px; margin-top: 16px; padding: 16px; border-radius: var(--ds-radius-tile); background: light-dark(#F7F7F8, #242428); } /* ds-allow: 照定稿 */
+.brain-qa p { justify-self: start; margin: 0; padding: 10px 14px; border-radius: 16px; background: light-dark(#FFF, #1C1C1F); overflow-wrap: anywhere; white-space: pre-line; } /* ds-allow: 照定稿 */
+.brain-qa p:first-child { justify-self: end; background: light-dark(#E9E9EC, #3A3A40); } /* ds-allow: 照定稿 */
+.brain-text h4 { margin: 20px 0 4px; color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-line-16); }
+.brain-said { padding: 12px 16px; border-radius: var(--ds-radius-tile); background: var(--ds-pill); overflow-wrap: anywhere; white-space: pre-line; } /* ds-allow: 照定稿 */
+.brain-go { display: flex; height: var(--ds-tool); align-items: center; gap: 2px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--ds-ink-2); font: var(--ds-text-14); cursor: pointer; }
+.brain-go:hover { color: var(--ds-ink); }
+.brain-rows { margin: 0 -10px; }
+.brain-rows > * { position: relative; display: flex; width: 100%; min-height: var(--ds-touch); align-items: center; gap: 12px; padding: 6px 10px; border: 0; border-radius: var(--ds-radius-field); box-sizing: border-box; background: none; color: inherit; font: inherit; text-align: left; }
+.brain-rows > button { cursor: pointer; }
+.brain-rows > button:hover { background: var(--ds-hover); }
+.brain-rows > * + *::before { content: ""; position: absolute; top: 0; right: 10px; left: 10px; height: 1px; background: var(--ds-line); }
+.brain-rows :is(span, s) { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.brain-rows s { color: var(--ds-ink-3); }
+.brain-rows small { max-width: 42%; flex: none; color: var(--ds-ink-3); font: var(--ds-text-13); font-variant-numeric: tabular-nums; }
+.brain-pin { display: flex; width: 100%; min-height: 64px; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 16px; border: 0; border-radius: var(--ds-radius-tile); background: var(--ds-fill); color: var(--ds-ink); text-align: left; cursor: pointer; } /* ds-allow: 照定稿 */
+.brain-pin > span { min-width: 0; flex: 1; }
+.brain-pin :is(b, small) { display: block; }
+.brain-pin b { font: var(--ds-text-15); font-weight: 500; line-height: var(--ds-read-15); }
+.brain-pin small { color: var(--ds-ink-3); font: var(--ds-text-13); }
+.brain-pane .pane__foot { gap: 8px; padding: 14px 28px 16px; } /* ds-allow: 照定稿 */
+.brain-pane .pane__foot .pane-act { height: 40px; flex: none; padding: 0 20px; border-radius: var(--ds-radius-pill); font: var(--ds-text-15); } /* ds-allow: 照定稿 */
+.brain-pane .pane__foot .is-main { margin-left: auto; font-weight: 500; }
+.brain-field { display: block; }
+.brain-field + .brain-field { margin-top: 16px; }
+.brain-field > span { display: block; margin-bottom: 6px; color: var(--ds-ink-3); font: var(--ds-text-13); }
+:root .brain-field > .text-area:not(#_) { height: 150px; resize: none; } /* ds-allow: 照定稿 */
+.brain-wrong { margin: 8px 0 0; color: light-dark(#C62F35, #FF7D7D); font: var(--ds-text-13); } /* ds-allow: 红字照定稿 */
+/* 图谱 */
+.brain-graph { position: relative; height: max(520px, calc(100dvh - 206px)); overflow: hidden; border-radius: var(--ds-radius-float); background: light-dark(#FBFBFA, #161618); box-shadow: var(--ds-shadow-card); } /* ds-allow: 照定稿 */
+.brain-graph > svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+.brain-graph[data-dragging] > svg { cursor: grabbing; }
+.brain-graph line { stroke: light-dark(#E2E2E0, #323237); stroke-width: 1.2; transition: stroke var(--ds-motion-tone), opacity var(--ds-motion-tone); } /* ds-allow: 照定稿 */
+.brain-graph line[data-lit] { stroke: light-dark(#8E8E96, #85858E); stroke-width: 1.8; } /* ds-allow: 照定稿 */
+.brain-dot { cursor: pointer; outline: 0; transition: opacity var(--ds-motion-tone); }
+.brain-graph [data-off] { opacity: 0; pointer-events: none; }
+.brain-graph[data-focus] :is(.brain-dot, line):not([data-lit], [data-on], [data-off]) { opacity: .28; }
+.brain-dot circle { transition: fill var(--ds-motion-tone), stroke var(--ds-motion-tone), opacity var(--ds-motion-tone); }
+.brain-dot .is-hit { fill: transparent; }
+.brain-dot .is-ring { fill: none; stroke: var(--ds-ink); stroke-width: 2; opacity: 0; }
+.brain-dot .is-dot { scale: var(--size, 1); fill: light-dark(#C4C4CB, #5E5E67); stroke: light-dark(#B4B4BC, #6E6E78); stroke-width: 1.3; vector-effect: non-scaling-stroke; } /* ds-allow: 照定稿 */
+.brain-dot[data-kind=official] .is-dot { fill: light-dark(#3A3A40, #D8D8DE); stroke: light-dark(#3A3A40, #D8D8DE); } /* ds-allow: 照定稿 */
+.brain-dot[data-kind=mine] .is-dot { fill: light-dark(#FFF, #161618); stroke: light-dark(#A0A0A8, #8C8C95); } /* ds-allow: 照定稿 */
+.brain-dot[data-on] .is-dot { fill: var(--ds-accent); stroke: var(--ds-accent); }
+.brain-dot .is-seal { scale: var(--size, 1); color: light-dark(#FBFBFA, #161618); pointer-events: none; } /* ds-allow: 和图谱的底色一样 */
+.brain-dot[data-on] .is-seal { color: var(--ds-on-accent); }
+.brain-dot:focus-visible .is-ring { opacity: .5; }
+.brain-dot:hover:not([data-on]) .is-dot { stroke: var(--ds-ink); }
+/* 你在看这条：贴身一圈浅黄，外面一条细圈慢慢扩开、淡掉，停在名字上沿 */
+.brain-dot .is-halo { fill: var(--ds-accent-soft); animation: brain-card var(--ds-motion-show); }
+.brain-dot .is-pulse { fill: none; stroke: var(--ds-accent); stroke-width: 2; vector-effect: non-scaling-stroke; opacity: 0; animation: brain-pulse var(--ds-motion-beat) .4s infinite; }
+@keyframes brain-pulse { from { scale: 1; opacity: 1; } to { scale: 1.6; opacity: 0; } }
+.brain-tag { cursor: pointer; transition: opacity var(--ds-motion-tone); }
+.brain-tag rect { fill: var(--ds-accent-soft); }
+.brain-tag text { fill: var(--ds-ink); font: var(--ds-text-14); font-weight: 500; text-anchor: middle; }
+.brain-spark { fill: var(--ds-accent); stroke: light-dark(#FBFBFA, #161618); stroke-width: 2; pointer-events: none; } /* ds-allow: 和图谱的底色一样 */
+.brain-dot text { opacity: var(--seen, 1); fill: light-dark(#77777D, #9A9AA2); font: var(--ds-text-13); text-anchor: middle; paint-order: stroke; stroke: light-dark(#FBFBFA, #161618); stroke-width: 4px; stroke-linejoin: round; transition: fill var(--ds-motion-tone); } /* ds-allow: 照定稿 */
+.brain-dot:is([data-lit], :hover) text { fill: var(--ds-ink); }
+.brain-dot[data-on] text { opacity: 0; }
+.brain-graph :is(.brain-graph__places, .brain-graph__zoom) { position: absolute; top: 18px; display: flex; padding: 4px; border-radius: var(--ds-radius-card); background: var(--ds-card); box-shadow: var(--ds-shadow-card); } /* ds-allow: 照定稿 */
+.brain-graph__places { left: 18px; max-width: calc(100% - 190px); gap: 2px; overflow-x: auto; scrollbar-width: none; } /* ds-allow: 照定稿 */
+.brain-graph :is(.brain-graph__places, .brain-graph__zoom) button { height: var(--ds-tool); flex: none; padding: 0 14px; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); font: var(--ds-text-14); white-space: nowrap; cursor: pointer; }
+.brain-graph :is(.brain-graph__places, .brain-graph__zoom) button:hover { background: var(--ds-hover); }
+.brain-graph .brain-graph__places button[aria-pressed=true] { background: var(--ds-pill); color: var(--ds-ink); font-weight: 500; }
+.brain-graph__zoom { right: 18px; } /* ds-allow: 照定稿 */
+.brain-graph .brain-graph__zoom button { display: grid; width: var(--ds-tool); padding: 0; place-items: center; }
+.brain-graph__key { position: absolute; bottom: 18px; left: 24px; display: flex; align-items: center; gap: 16px; color: var(--ds-ink-3); font: var(--ds-text-13); pointer-events: none; } /* ds-allow: 照定稿 */
+.brain-graph__key span { display: flex; align-items: center; gap: 8px; } /* ds-allow: 照定稿 */
+.brain-graph__key i { display: grid; width: 15px; height: 15px; place-items: center; border-radius: var(--ds-radius-pill); background: light-dark(#C4C4CB, #5E5E67); } /* ds-allow: 和图上的点一样大、一样的颜色 */
+.brain-graph__key .is-official i { width: 22px; height: 22px; background: light-dark(#3A3A40, #D8D8DE); color: light-dark(#FBFBFA, #161618); } /* ds-allow: 同上 */
+.brain-graph__key .is-mine i { background: none; box-shadow: inset 0 0 0 1.5px light-dark(#A0A0A8, #8C8C95); } /* ds-allow: 同上 */
+.brain-graph__key .is-now i { width: 16px; height: 16px; margin: 3px; background: var(--ds-accent); outline: 3px solid var(--ds-accent-soft); } /* ds-allow: 让出外圈的 3 像素 */
+.brain-graph__card { position: absolute; right: 18px; bottom: 18px; width: 312px; padding: 16px 20px 16px; border-radius: var(--ds-radius-card); box-sizing: border-box; background: var(--ds-card); box-shadow: var(--ds-shadow-pop); } /* ds-allow: 照定稿 */
+@keyframes brain-card { from { opacity: 0; } }
+@keyframes brain-words { from { opacity: 0; translate: 0 6px; } }
+.brain-graph__card > :first-child { animation: brain-words var(--ds-motion-show); }
+.brain-graph__home { position: absolute; display: grid; width: var(--ds-touch); height: var(--ds-touch); padding: 0; place-items: center; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-accent); box-shadow: var(--ds-shadow-pop); color: var(--ds-on-accent); translate: -50% -50%; opacity: 0; visibility: hidden; cursor: pointer; transition: opacity var(--ds-motion-tone), visibility var(--ds-motion-tone); }
+.brain-graph__home[data-away] { opacity: 1; visibility: visible; }
+.brain-graph__home svg { rotate: var(--turn, 0deg); }
+.brain-graph__card p { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-read-13); }
+.brain-graph__card p > svg { color: var(--ds-ink-2); }
+.brain-graph__card h2 { display: -webkit-box; margin: 7px 0 4px; overflow: hidden; font: var(--ds-text-17); font-size: calc(17px + var(--type-delta)); font-weight: 500; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* ds-allow: 照定稿 */
+.brain-graph__card .is-lead { display: -webkit-box; overflow: hidden; color: var(--ds-ink-2); font: var(--ds-text-14); line-height: var(--ds-read-14); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.brain-graph__acts { display: flex; gap: 8px; margin-top: 14px; }
+.brain-graph__card .pane-act { padding: 0 16px; } /* ds-allow: 照定稿 */
+@media (min-width: 768px) {
+  @container (max-width: 1100px) {
+    .library-page .brain-row .is-where { display: none; }
+    .brain-row.brain-row > .library-quick.library-quick { right: 132px; } /* ds-allow: 照定稿 */
+    .brain-row[data-old].brain-row > .library-quick.library-quick { right: 206px; } /* ds-allow: 照定稿 */
+  }
+}
+@media (max-width: 767px) {
+  .brain-cards { display: flex; gap: 12px; margin: 0 -20px; padding: 2px 20px 12px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 20px; }
+  .brain-card { flex: 0 0 272px; scroll-snap-align: start; } /* ds-allow: 照定稿 */
+  .brain-cover { height: 148px; } /* ds-allow: 照定稿 */
+  .library-row.brain-row > :first-child { height: 66px; padding: 0 16px; } /* ds-allow: 照定稿 */
+  .library-row.brain-row + .brain-row::before { right: 18px; left: 18px; } /* ds-allow: 照定稿 */
+  .library-page .library-row.brain-row b { font: var(--ds-text-16); font-weight: 500; line-height: var(--ds-line-16); }
+  .library-page .library-row.brain-row:not(.is-off) small.is-lead { display: none; }
+  .library-page .library-row.brain-row small.is-from { display: block; color: var(--ds-ink-3); font-variant-numeric: tabular-nums; }
+  .brain-row .is-old { display: block; }
+  .brain-row.is-off.is-off > .library-quick { top: 15px; right: 12px; display: block; height: var(--ds-tool); opacity: 1; pointer-events: auto; } /* ds-allow: 照定稿 */
+  .brain-row.is-off > .library-quick::after { content: ""; position: absolute; inset: -4px; }
+  .brain-row.is-off.brain-row > div { padding-right: 90px; }
+  .brain-more { height: var(--ds-touch); }
+  .brain-pane.pane { inset: auto 0 0; width: 100%; max-height: calc(100% - 44px); }
+  .brain-pane .pane__body { padding: 16px 20px; } /* ds-allow: 照定稿 */
+  .brain-from { margin-left: 2px; }
+  .brain-text h2 { font: var(--ds-text-20); font-weight: 500; }
+  .brain-go { height: var(--ds-touch); }
+  .brain-pane .pane__foot { flex-wrap: wrap; padding: 12px 20px calc(14px + var(--safe-bottom, 0px)); }
+  .brain-pane .pane__foot .pane-act { height: var(--ds-touch); flex: 1; padding: 0 14px; font: var(--ds-text-16); }
+  .brain-pane .pane__foot .is-main { margin-left: 0; font-weight: 500; }
+  .brain-pane .pane__foot:has(> :nth-child(4)) .pane-act { flex: 1 0 auto; }
+  .brain-pane .pane__foot:has(> :nth-child(4)) .is-main { flex-basis: 100%; }
+  .brain-graph { height: max(540px, calc(100dvh - 300px)); margin: 0 -8px; }
+  .brain-graph > svg { cursor: default; touch-action: pan-y; }
+  .brain-graph .brain-graph__places { top: 12px; right: 12px; left: 12px; max-width: none; justify-content: space-between; }
+  .brain-graph .brain-graph__places button { height: 38px; padding: 0 12px; } /* ds-allow: 照定稿 */
+  .brain-graph__card { right: 12px; bottom: 12px; left: 12px; width: auto; }
+  .brain-graph__card .pane-act { height: var(--ds-touch); flex: 1 1 auto; font: var(--ds-text-16); }
+  .brain-graph__card .is-main { font-weight: 500; }
+  .brain-graph__key { bottom: 202px; left: 18px; gap: 12px; } /* ds-allow: 照定稿 */
+}
+@media (max-width: 374px) { .brain-graph .brain-graph__places button { padding: 0 8px; } .brain-graph .brain-graph__key { gap: 8px; } } /* ds-allow: 窄手机上五个都放得下 */
+@media (prefers-reduced-motion: reduce) { .brain-graph__card > :first-child, .brain-dot :is(.is-halo, .is-pulse) { animation: none; } }

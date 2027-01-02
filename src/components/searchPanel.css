@@ -1,0 +1,25 @@
+/* 搜索：贴着侧栏右边打开，侧栏和面板亮着，右边的页面压暗 */
+.search-dim { position: fixed; z-index: var(--ds-layer-scrim); inset: 0; background: linear-gradient(to right, transparent 288px, var(--ds-scrim) 0); animation: search-fade var(--ds-motion-tint); }
+.app-shell:has(.sidebar.is-folded) > .search-dim { background: linear-gradient(to right, transparent 68px, var(--ds-scrim) 0); }
+.search-dim[data-peek] { pointer-events: none; }
+.search-panel { position: fixed; z-index: var(--ds-layer-float); top: var(--top); left: calc(var(--side) + 8px); display: flex; width: min(480px, calc(100vw - var(--side) - 24px)); max-height: min(560px, calc(100dvh - var(--top) - 16px)); flex-direction: column; overflow: hidden; border-radius: var(--ds-radius-float); background: var(--ds-card); box-shadow: var(--ds-shadow-panel); color: var(--ds-ink); font: var(--ds-text-15); transform-origin: 0 28px; animation: search-in .2s cubic-bezier(.2, .8, .2, 1); } /* ds-allow: 节奏照定稿 */
+.search-panel__field { display: flex; height: 58px; flex: none; align-items: center; gap: 12px; padding: 0 10px 0 20px; border-bottom: 1px solid var(--ds-line); color: var(--ds-ink-2); } /* ds-allow: 间距照定稿 */
+:root .search-panel__field input:not(#_):not(#_) { min-width: 0; height: 100%; flex: 1; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; color: var(--ds-ink); font: var(--ds-text-16); }
+.search-panel__field input::placeholder { color: var(--ds-ink-3); }
+.search-panel__list { overflow: auto; padding: 4px 8px 8px; overscroll-behavior: contain; scrollbar-width: none; }
+.search-panel__list b { display: block; padding: 10px 14px 6px; color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-read-13); } /* ds-allow: 间距照定稿 */
+.search-panel__list [role=option] { display: flex; height: var(--ds-touch); align-items: center; gap: 12px; padding: 0 14px; border-radius: var(--ds-radius-tile); cursor: pointer; }
+.search-panel__list [role=option][aria-selected=true] { background: var(--ds-hover); }
+.search-panel__list [role=option] > svg { width: 20px; height: 20px; flex: none; color: var(--ds-ink-2); stroke-width: 1.8; }
+.search-panel__list span:not(.project-mark) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-panel__list small { flex: none; color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-read-13); }
+.search-panel__list i { width: 8px; height: 8px; flex: none; border-radius: var(--ds-radius-pill); background: var(--ds-accent); }
+.search-panel__list mark { background: none; color: inherit; font-weight: 600; } /* ds-allow: 命中的字照定稿加粗，别处不用 600 */
+.search-panel__list p { margin: 0; padding: 28px 14px; color: var(--ds-ink-3); text-align: center; overflow-wrap: anywhere; }
+@keyframes search-fade { from { opacity: 0; } }
+@keyframes search-in { from { opacity: 0; transform: translateX(-10px) scale(.985); } }
+@media (max-width: 767px) {
+  .app-shell > .search-dim.search-dim { background: var(--ds-scrim); }
+  .search-panel { top: calc(10px + var(--safe-top)); right: 12px; left: 12px; width: auto; max-height: min(560px, calc(100dvh - var(--keyboard-inset, 0px) - var(--safe-top) - 24px)); }
+}
+@media (prefers-reduced-motion: reduce) { .search-dim, .search-panel { animation: none; } }

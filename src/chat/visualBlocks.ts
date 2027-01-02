@@ -8,7 +8,9 @@ const fence=/^```visual(?:[ \t]+([a-z]*))?[^\n]*(?:\n([\s\S]*?)(?:^```[ \t]*$\n?
 // Harness 会收走完整的记忆引用；模型漏写外层标签时会原样留在正文里，边生成边去掉，已有的回复也一样
 const citation=/^[ \t]*<(oai-mem-citation|citation_entries|rollout_ids)>[\s\S]*?(?:<\/\1>[ \t]*|(?![\s\S]))|^[ \t]*<\/(?:oai-mem-citation|citation_entries|rollout_ids)>[ \t]*$/gm;
 const unfinished=/^[ \t]*<\/?([a-z][a-z_-]*)$(?![\s\S])/m;
-const withoutCitation=(content:string)=>content.replace(citation,'').replace(unfinished,(tag,name:string)=>['oai-mem-citation','citation_entries','rollout_ids'].some(mark=>mark.startsWith(name))?'':tag);
+// 模型偶尔在末尾多写的工具收尾标记，只有收尾、没有开头；边写边显示时也不露出来
+const strayClosing=/\s*<\/(?:｜｜DSML｜｜[^>\n]*(?:>|$)|｜[^>\n]*$)/g;
+const withoutCitation=(content:string)=>content.replace(strayClosing,'').replace(citation,'').replace(unfinished,(tag,name:string)=>['oai-mem-citation','citation_entries','rollout_ids'].some(mark=>mark.startsWith(name))?'':tag);
 
 export function segments(raw:string):Segment[] {
   const content=withoutCitation(raw);
@@ -31,6 +33,33 @@ export function segments(raw:string):Segment[] {
 export function onlyFollowUps(source:string){
   const names=[...source.replace(/"(?:\\.|[^"\\])*(?:"|$)/g,'').matchAll(/\b([A-Za-z]+)\s*\(/g)].map(match=>match[1]);
   return names.length?names.every(name=>/^(card|followupblock|followupitem)$/i.test(name)):!source.includes('"');
+}
+
+// 模型有时写好了图表，却忘了放进 root，画出来只剩标题。写完以后按它写的先后补进去，排在前一样的后面
+export function placed(source:string){
+  const lines=source.split('\n'),root=lines.findIndex(line=>/^\s*root\s*=\s*Card\(\[.*\]/.test(line));if(root<0)return source;
+  const bare=source.replace(/"(?:\\.|[^"\\])*"/g,'""'),names=[...bare.matchAll(/^[ \t]*(\w+)[ \t]*=[ \t]*[A-Za-z]+\(/gm)].map(match=>match[1]).filter(name=>name!=='root');
+  const list=lines[root].replace(/^.*?\(\[/,'').replace(/\].*$/,'').split(',').map(name=>name.trim()).filter(Boolean),before=list.length;
+  names.forEach((name,index)=>{
+    if((bare.match(new RegExp(`\\b${name}\\b`,'g'))??[]).length>1)return;
+    const ahead=names.slice(0,index).reverse().find(other=>list.includes(other));
+    list.splice(ahead?list.indexOf(ahead)+1:0,0,name);
+  });
+  if(list.length===before)return source;
+  lines[root]=lines[root].replace(/\(\[.*?\]/,()=>`([${list.join(', ')}]`);return lines.join('\n');
+}
+
+// 追问按钮常和图表写在同一块里。拆成单独一块，统一排在回答的操作按钮下面
+export function apart(parts:Segment[]):Segment[]{
+  return parts.flatMap<Segment>(part=>{
+    if(part.kind==='text'||onlyFollowUps(part.source))return [part];
+    const lines=part.source.split('\n'),block=lines.map(line=>line.match(/^\s*(\w+)\s*=\s*FollowUpBlock\s*\(/)?.[1]).find(Boolean),root=lines.findIndex(line=>/^\s*root\s*=/.test(line));
+    if(!block||root<0)return [part];
+    const without=lines[root].replace(new RegExp(`,\\s*${block}\\b|\\b${block}\\s*,\\s*`),'');
+    if(without===lines[root])return [part];
+    const asks=lines.filter(line=>/^\s*\w+\s*=\s*FollowUp(?:Block|Item)\s*\(/.test(line));
+    return [{...part,source:lines.map((line,index)=>index===root?without:line).filter(line=>!asks.includes(line)).join('\n')},{...part,source:[`root = Card([${block}])`,...asks].join('\n')}];
+  });
 }
 
 // 有图表、表格这类内容才值得转成图片；要用户填的表单和只有追问按钮的不算

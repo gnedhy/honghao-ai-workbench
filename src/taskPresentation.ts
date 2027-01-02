@@ -11,7 +11,3 @@ export function taskStatusLabel(status: TaskItem["status"]) {
 /** 任务当前状态；计划写好但还没执行时不算「待验收」。运行记录用 taskStatusLabel。 */
 export const taskLabel=(task:TaskItem)=>task.plan_ready?'计划待确认':taskStatusLabel(task.status);
 
-export function taskDate(value:string|null) {
-  if(!value)return '—';
-  return new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(value));
-}

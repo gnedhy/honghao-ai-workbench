@@ -23,6 +23,21 @@ function stepType(step:RunStep){
   return TOOL_TYPES[step.text]??null;
 }
 
+/** 一段话分几次写完的接起来；正在查换成已查时留在原位。 */
+export function joinSteps(steps:RunStep[]):RunStep[]{
+  const progress:RunStep[]=[];
+  for(const entry of steps){
+    const last=entry.kind==='message'?progress.find(row=>row.kind==='message'&&row.id===entry.id):undefined;
+    const looked=entry.id?.startsWith('memory-')?progress.findIndex(row=>row.id===entry.id):-1;
+    const query=entry.kind==='tool'&&entry.id?progress.findIndex(row=>row.id==='query-'+entry.id):-1;
+    if(last)last.text=entry.replace?entry.text:last.text+entry.text;
+    else if(looked>=0)progress[looked]={...entry,seq:progress[looked].seq}; // 正在查阅记忆 → 已查阅记忆
+    else if(query>=0)progress[query]={...entry}; // 正在查询 → 已查询，留在原位
+    else progress.push({...entry});
+  }
+  return progress;
+}
+
 /** 连续的同类步骤合成一组；中间有 AI 自己写的说明或别的动作就另起一组。 */
 export function groupSteps(steps:RunStep[]):StepGroup[]{
   const groups:StepGroup[]=[];let waiting:RunStep[]=[];

@@ -1,25 +1,17 @@
-import {createContext,useContext} from 'react';
-import {SegmentedControl} from './SegmentedControl';
+import {Brain,FileText,MadeFile} from '../icons';
+import {PageTabs} from './PageTabs';
+import {useLibraryNav,type LibraryView} from './libraryNav';
 
-/** 资料库的三个页签：文件和成果来自 library 模块，知识来自 knowledge 模块（排在最后）。 */
-export type LibraryView='knowledge'|'original'|'artifact';
-export type LibraryNavigation={
-  view:LibraryView;
-  knowledge:boolean;
-  files:boolean;
-  query:string;
-  setQuery:(query:string)=>void;
-  go:(view:LibraryView)=>void;
-};
-export const LibraryNav=createContext<LibraryNavigation|null>(null);
-export const useLibraryNav=()=>useContext(LibraryNav);
+const labels:Record<LibraryView,string>={knowledge:'第二大脑',original:'文件',artifact:'成果'};
 
-const labels:Record<LibraryView,string>={knowledge:'知识',original:'文件',artifact:'成果'};
-
-export function LibraryTabs({idPrefix}:{idPrefix?:string}){
+export function LibraryTabs(){
   const nav=useLibraryNav();
   if(!nav)return null;
-  const options=[...(nav.files?['original' as const,'artifact' as const]:[]),...(nav.knowledge?['knowledge' as const]:[])];
-  if(options.length<2)return null;
-  return <div className="module-tabs"><SegmentedControl value={nav.view} options={options} label="资料库分类" idPrefix={idPrefix} onChange={nav.go} renderOption={view=>labels[view]}/></div>;
+  const items=([...(nav.files?['original','artifact']:[]),...(nav.knowledge?['knowledge']:[])] as LibraryView[]).map(id=>({id,label:labels[id]}));
+  return items.length<2?null:<PageTabs label="资料库分类" value={nav.view} items={items} onChange={nav.go}/>;
+}
+
+/** 侧栏悬停时，资料库里每一块前面的图标 */
+export function LibraryPartIcon({view}:{view:LibraryView}) {
+  return view==='original'?<FileText size={20}/>:view==='artifact'?<MadeFile size={20}/>:<Brain size={20}/>;
 }

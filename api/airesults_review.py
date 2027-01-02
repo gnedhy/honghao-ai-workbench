@@ -13,6 +13,7 @@ import re
 import ssl
 import threading
 import zipfile
+from collections.abc import Callable
 from concurrent.futures import Future
 from contextlib import closing
 from datetime import UTC, datetime
@@ -20,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Request
 from PIL import Image
 from psycopg.types.json import Jsonb
@@ -48,13 +50,13 @@ AWARDS = tuple(QUOTAS)
 VERIFY = ("todo", "used", "unused")
 REASONS = ("管理方式的改变", "有潜力，可以推广", "部门负责人带头", "新手做出成果", "契合公司重点", "适合当培训案例")
 STORY_TEXTS = ("before_text", "after_text", "effect_text", "method_text")
-COLUMNS = ("submission_id", "ai_status", "ai_error", "items", "ai", "picked", "outcome", "exception_reason", "exception_note", "suggest", "suggest_why", "story", "story_confirmed_at", "check_state", "check_result")
+COLUMNS = ("submission_id", "ai_status", "ai_error", "items", "ai", "picked", "pick_ai", "pick_why", "outcome", "exception_reason", "exception_note", "suggest", "suggest_why", "story", "story_confirmed_at", "check_state", "check_result")
 RECORD = ("scores", "edits", "verify", "verify_note", "reviewed_at")  # 一位评审人对一项的评审
 CHECK = ("text", "own", "recipients", "sent_at", "sent_name")  # 一次发给同事的核实
 REPLY = ("userid", "name", "department", "department_ids", "own", "answer", "note", "replied_at")  # 同事的回复
 FILE = ("id", "filename", "size", "place", "about", "opened")  # 同事附的材料
 
-# 步骤和封面能用的图标：lucide 图标名和中文名，要和 src/workbenches/airesultsPlaybook.ts 的 ICON_GROUPS 一致。
+# 步骤和封面能用的图标：lucide 图标名和中文名。页面现在不显示，先照旧存着，以前的记录才读得回来。
 ICONS = {
     "FileText": "文档", "FileSpreadsheet": "表格", "Database": "数据", "FolderOpen": "文件夹", "BookOpen": "资料", "Archive": "归档", "Image": "图片", "Mic": "录音",
     "ReceiptText": "票据", "Package": "物料", "Droplets": "液体",
@@ -145,7 +147,8 @@ AWARD_FORMAT = """
 - why 是一句话理由，40 字以内，说看重什么或差在哪，不提分值和规则。
 - reason 和 note 只在破例时写，平时写空字符串。
 """
-AWARD_FIRST = """- 这是第一次排，不破例。missing 写需要管理员自己拿主意的一件事，没有写空字符串。
+AWARD_FIRST = """- 有「几位评审人」的，说明他们的分不一样：先选证据看得最细、核实过的那一份，在 use 写他的姓名，use_why 用一句话说他看到了什么，25 字以内；这一项按选的那份定。没有的写空字符串。
+- 这是第一次排，不破例。missing 写需要管理员自己拿主意的一件事，没有写空字符串。
 """
 AWARD_REVISE = """- 按管理员的要求改。没有提到、也不受影响的，照抄现在的结果和理由。
 - 管理员要把某一项定得比「证据最高支持」高，就是破例：reason 从给出的原因里选，note 写他说的理由；他没说理由的不改，在 missing 里说明要补一句为什么破例。
@@ -261,7 +264,7 @@ def statement(submission: dict[str, Any]) -> str:
     return "【提报说明】\n" + "\n".join((
         f"成果名称：{submission['name']}", "成果类型：" + "、".join(airesults.KINDS.get(kind, kind) for kind in submission["kinds"]),
         f"解决了什么工作问题：{submission['problem']}", f"如何使用：{submission['usage']}", f"取得的效果（申报）：{submission['effect']}",
-        f"复用范围（申报）：{airesults.REUSE_SCOPES.get(submission['reuse_scope'], '未填')}"))
+        f"复用范围（申报）：{airesults.REUSE_SCOPES.get(submission['reuse_scope'], '未填')}" + (f"，{submission['scope_note']}" if submission["scope_note"] else "")))
 
 
 def added(review: dict[str, Any], start: int) -> list[dict[str, Any]]:
@@ -318,7 +321,7 @@ def gather(submission: dict[str, Any], folder: Path) -> tuple[list[dict[str, Any
 # ---- 模型 ----
 
 class ModelClient:
-    """用 AI小组 已配置的模型和密钥发一次请求，费用记在发起初审的人名下。"""
+    """用平台已配置的模型和密钥发一次请求，费用记在发起初审的人名下。"""
 
     def __init__(self, runtime) -> None:
         self.runtime = runtime
@@ -327,20 +330,21 @@ class ModelClient:
         """这个人能不能用 AI、模型有没有停用；不能时由 control 说明原因。"""
         return self.runtime.control.selection(actor, model=MODEL, effort="high")
 
-    def ask(self, actor: str, instructions: str, content: list[dict[str, Any]], name: str, schema: dict[str, Any]) -> dict[str, Any]:
+    def ask(self, actor: str, instructions: str, content: list[dict[str, Any]], name: str, schema: dict[str, Any], *,
+            effort: str = "", output: int = OUTPUT_TOKENS, seconds: int = REQUEST_SECONDS) -> dict[str, Any]:
         control = self.runtime.control
         choice = self.check(actor)
         key = control.read_key(choice["key_version"], fallback=self.runtime.inspect_configuration()[1])
         images = sum(1 for part in content if part["type"] == "input_image")
         text = instructions + "".join(part.get("text", "") for part in content)
         payload = json.dumps({"model": MODEL, "instructions": instructions, "input": [{"role": "user", "content": content}],
-                              "reasoning": {"effort": choice["effort"]}, "max_output_tokens": OUTPUT_TOKENS, "stream": False,
+                              "reasoning": {"effort": effort or choice["effort"]}, "max_output_tokens": output, "stream": False,
                               "text": {"format": {"type": "json_schema", "name": name, "schema": schema}}}, ensure_ascii=False).encode()
-        usage = control.begin_request(actor, None, MODEL, "review", choice["prices"], len(text.encode()) + images * 1024, OUTPUT_TOKENS,
+        usage = control.begin_request(actor, None, MODEL, "review", choice["prices"], len(text.encode()) + images * 1024, output,
                                       price_revision=choice["price_revision"])
         sent = False
         try:
-            with closing(http.client.HTTPSConnection("api.deepseek.com", timeout=REQUEST_SECONDS, context=ssl.create_default_context())) as connection:
+            with closing(http.client.HTTPSConnection("api.deepseek.com", timeout=seconds, context=ssl.create_default_context())) as connection:
                 connection.connect()
                 sent = True
                 connection.request("POST", "/responses", payload, {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
@@ -351,7 +355,7 @@ class ModelClient:
                 answer = json.loads(response.read())
             control.settle_request(usage, answer.get("usage"))
         except (OSError, http.client.HTTPException, ValueError) as error:
-            raise ReviewFailed("没有连上模型或等待超时，请重试") from error
+            raise ReviewFailed("没有连上模型或等待超时，再试一次") from error
         finally:
             # 已经结清的不受影响。
             (control.mark_unknown if sent else control.void_request)(usage)
@@ -363,9 +367,9 @@ def parse(text: str) -> dict[str, Any]:
     try:
         value = json.loads(text[text.find("{"):text.rfind("}") + 1])
     except ValueError as error:
-        raise ReviewFailed("模型没有写完结果，请重试") from error
+        raise ReviewFailed("模型没有写完结果，再试一次") from error
     if not isinstance(value, dict):
-        raise ReviewFailed("模型没有写完结果，请重试")
+        raise ReviewFailed("模型没有写完结果，再试一次")
     return value
 
 
@@ -393,7 +397,7 @@ def score_schema(items: list[dict[str, Any]], labels: list[str], codes: list[str
 def normalize(answer: dict[str, Any], items: list[dict[str, Any]], materials: list[dict[str, Any]], codes: list[str]) -> dict[str, Any]:
     scores = answer.get("scores")
     if not isinstance(scores, dict) or any(not isinstance(scores.get(item["key"]), dict) for item in items):
-        raise ReviewFailed("模型给的分数不完整，请重试")
+        raise ReviewFailed("模型给的分数不完整，再试一次")
     labels = [material["label"] for material in materials]
     result: dict[str, Any] = {"scores": {}, "materials": materials}
     for item in items:
@@ -630,12 +634,18 @@ def total(review: dict[str, Any]) -> int:
 UNDECIDED = {"outcome": "", "exception_reason": "", "exception_note": "", "suggest": "", "suggest_why": ""}
 
 
+def _closest(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """看得最细的一份：核实过的先于没核实的，再看写了多少自己的依据；一样细时用先加进来的评审人。"""
+    return max(records, key=lambda record: (record["verify"] != "todo", bool(record["verify_note"]), len((record["edits"] or {}).get("why") or {}) + bool((record["edits"] or {}).get("reason"))))
+
+
 def draft_of(row: dict[str, Any]) -> dict[str, Any] | None:
-    """这一项的 AI小组评审稿，定奖和发布用它：都审完以后，从 AI 初审和各位评审人的结果里选定一份。只有一位评审人时不用选，就用他的。"""
+    """这一项的 AI小组评审稿，定奖和发布用它：都审完以后，管理员选过的用他选的，没选过的用 AI 选的，AI 也没选就用看得最细的那份。"""
     records = row["records"]
     if not records or any(not record["reviewed_at"] for record in records):
         return None
-    pick = row["picked"] or (records[0]["key"] if len(records) == 1 else "")
+    keys = {"ai", *(record["key"] for record in records)}
+    pick = next((key for key in (row["picked"], row.get("pick_ai")) if key and key in keys), None) or _closest(records)["key"]
     if pick == "ai":
         chosen = {"name": "AI 初审", "scores": {key: score["value"] for key, score in row["ai"]["scores"].items()}, "edits": {}, "verify": "todo", "verify_note": ""}
     else:
@@ -652,6 +662,41 @@ def needs_exception(final: dict[str, Any], outcome: str) -> bool:
     return outcome in AWARDS and (not limit or int(outcome) < limit)
 
 
+def lines(db) -> dict[str, int]:
+    """几分到哪一档，跟评分规则放在一起；没填是空的。"""
+    found = db.execute("SELECT lines FROM airesults_review_rules ORDER BY _order DESC LIMIT 1").fetchone()
+    return found[0] if found else {}
+
+
+def place(row: dict[str, Any], final: dict[str, Any], rows: list[dict[str, Any]], marks: dict[str, int]) -> str:
+    """别的成果都不动时，这一项按这份评审稿该得什么结果：看分数、证据、本人有没有别的获奖，再看名额。没有分数线时留空，由人来定。"""
+    if not marks:
+        return ""
+    others = [other for other in rows if other["submission_id"] != row["submission_id"] and other["outcome"] in AWARDS]
+    if not final["cap"]:
+        return "evidence"
+    tier = next((int(tier) for tier in AWARDS if final["total"] >= marks.get(tier, 101)), 0)
+    if not tier or any(_names(other["owner_name"]) & _names(row["owner_name"]) for other in others):
+        return "no"
+    for level in range(max(tier, final["cap"]), 4):
+        if sum(1 for other in others if other["outcome"] == str(level)) < QUOTAS[str(level)]:
+            return str(level)
+    return "full"
+
+
+def routes(row: dict[str, Any], rows: list[dict[str, Any]], marks: dict[str, int]) -> dict[str, str]:
+    """用每位评审人的分各会是什么结果；正在用的那份就是现在的结果。没排过名单的不算。"""
+    final = draft_of(row)
+    if not final or not row["outcome"] or len(row["records"]) < 2:
+        return {}
+    return {record["key"]: row["outcome"] if record["key"] == final["key"] else place(row, draft_of({**row, "picked": record["key"]}), rows, marks) for record in row["records"]}
+
+
+def by_hand(row: dict[str, Any]) -> bool:
+    """管理员自己定过的结果，AI 重排时不动。"""
+    return bool(row["outcome"]) and row["outcome"] != row["suggest"]
+
+
 def split_names(owner: str) -> list[str]:
     """联名的提报人拆成一个个姓名。"""
     return [name for name in re.split(r"[、,，/／\s]+", owner.strip()) if name]
@@ -661,12 +706,18 @@ def _names(owner: str) -> set[str]:
     return set(split_names(owner))
 
 
+def differing(row: dict[str, Any]) -> bool:
+    """几位评审人的分不一样，要先选用谁的。"""
+    return len(row["records"]) > 1 and len({(total(record), record["verify"]) for record in row["records"]}) > 1
+
+
 def award_schema(codes: list[str]) -> dict[str, Any]:
     return _object(items={"type": "array", "items": _object(code={"type": "string", "enum": codes}, outcome={"type": "string", "enum": ["", *OUTCOMES]}, why=_TEXT,
-                                                           reason={"type": "string", "enum": ["", *REASONS]}, note=_TEXT)}, missing=_TEXT)
+                                                           reason={"type": "string", "enum": ["", *REASONS]}, note=_TEXT,
+                                                           use=_TEXT, use_why=_TEXT)}, missing=_TEXT)
 
 
-def _award_text(rows: list[dict[str, Any]]) -> str:
+def _award_text(rows: list[dict[str, Any]], first: bool = False) -> str:
     lines = []
     for row in rows:
         final, ai = row["final"], row["ai"]
@@ -675,8 +726,21 @@ def _award_text(rows: list[dict[str, Any]]) -> str:
             "各项": {item["name"]: f"{final['scores'][item['key']]}/{max(item['options'])}" for item in row["items"]}, "关键证据": final["reason"],
             "有没有人用": "有" if final["used"] else "没有或没核实", "核实记录": final["verify_note"], "证据最高支持": OUTCOMES[str(final["cap"])] if final["cap"] else "不能定档",
             "提示": ai.get("signals") or [], "疑似重复": ai.get("duplicate") or "", "疑点": ai.get("risk") or "",
-            "现在的结果": {"outcome": row["outcome"], "why": row["suggest_why"], "reason": row["exception_reason"], "note": row["exception_note"]}}, ensure_ascii=False))
+            "现在的结果": {"outcome": row["outcome"], "why": row["suggest_why"], "reason": row["exception_reason"], "note": row["exception_note"]},
+            **({"几位评审人": [{"姓名": record["name"], "总分": total(record), "各项": {item["name"]: record["scores"][item["key"]] for item in row["items"]}, "关键证据": written({**row, **record})[1],
+                            "核实": {"todo": "没核实", "used": "确实有人用", "unused": "没有人用"}[record["verify"]], "核实记录": record["verify_note"]} for record in row["records"]]}
+               if first and not row["picked"] and differing(row) else {})}, ensure_ascii=False))
     return "【本期成果】\n" + "\n".join(lines)
+
+
+def chosen_of(rows: list[dict[str, Any]], answer: dict[str, Any]) -> None:
+    """第一次排时，AI 选了用谁的分；管理员已经选过的不动。姓名对不上的用看得最细的那份。"""
+    given = {item.get("code"): item for item in _list(answer.get("items")) if isinstance(item, dict)}
+    for row in rows:
+        item = given.get(row["code"]) or {}
+        found = next((record for record in row["records"] if record["name"] == _line(item.get("use"), 100)), None) if differing(row) else None
+        row.update(pick_ai=found["key"] if found else "", pick_why=_line(item.get("use_why"), 120) if found else "")
+        row["final"] = draft_of(row)
 
 
 def award_of(rows: list[dict[str, Any]], answer: dict[str, Any], first: bool) -> dict[str, Any]:
@@ -687,7 +751,7 @@ def award_of(rows: list[dict[str, Any]], answer: dict[str, Any], first: bool) ->
     for row in rows:
         item, old = given.get(row["code"]) or {}, {"outcome": row["outcome"], "why": row["suggest_why"], "reason": row["exception_reason"], "note": row["exception_note"]}
         outcome = item.get("outcome")
-        if outcome not in ("", *OUTCOMES):
+        if outcome not in ("", *OUTCOMES) or first and by_hand(row):
             made[row["submission_id"]] = old
             continue
         new = {"outcome": outcome, "why": _line(item.get("why"), 200) or old["why"], "reason": "", "note": ""}
@@ -711,9 +775,13 @@ def award_of(rows: list[dict[str, Any]], answer: dict[str, Any], first: bool) ->
             made[row["submission_id"]] = {"outcome": "no", "why": "同一位提报人已有一项获奖", "reason": "", "note": ""}
         else:
             seen |= names
+    # 本人已经有一项获奖的，没获奖不是因为名额
+    for row in rows:
+        if row["submission_id"] in changed and made[row["submission_id"]]["outcome"] == "full" and _names(row["owner_name"]) & seen:
+            made[row["submission_id"]].update(outcome="no", why="同一位提报人已有一项获奖")
     if first:
         for tier, quota in QUOTAS.items():
-            for row in sorted((row for row in rows if made[row["submission_id"]]["outcome"] == tier), key=lambda row: -row["final"]["total"])[quota:]:
+            for row in sorted((row for row in rows if made[row["submission_id"]]["outcome"] == tier), key=lambda row: (not by_hand(row), -row["final"]["total"]))[quota:]:
                 made[row["submission_id"]]["outcome"] = "full"
     missing = _line(answer.get("missing"), 300)
     if held and not missing:
@@ -730,7 +798,6 @@ def checks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """锁定前要过的几项；界面照着显示，锁定时再查一遍。"""
     finals = {row["submission_id"]: draft_of(row) for row in rows}
     left = sum(1 for row in rows if not row["records"] or any(not record["reviewed_at"] for record in row["records"]))
-    unpicked = sum(1 for final in finals.values() if not final) - left
     waiting: dict[str, int] = {}
     for row in rows:
         for record in row["records"]:
@@ -743,13 +810,16 @@ def checks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     unconfirmed = sum(1 for row in won if not row["story_confirmed_at"])
     over = [OUTCOMES[tier] for tier, quota in QUOTAS.items() if sum(1 for row in won if row["outcome"] == tier) > quota]
     found = [("reviewed", bool(rows) and not left, f"还有 {left} 项没审完{who}" if left else "评审人都审完了" if rows else "本期没有提报"),
-             ("picked", bool(rows) and not left and not unpicked, f"还有 {unpicked} 项没选定评审稿" if unpicked else "审完后选定评审稿" if left or not rows else "每项都选定了评审稿"),
              ("decided", bool(rows) and not undecided, f"还有 {undecided} 项没定结果" if undecided else "每项都有结果"),
              ("story", not unconfirmed, f"还有 {unconfirmed} 项获奖成果的案例介绍没确认" if unconfirmed else "获奖成果的案例介绍已确认")]
     if unexplained:
         found.append(("exception", False, f"有 {unexplained} 项获奖成果的证据不够，要写破例原因"))
     if over:
         found.append(("quota", False, "、".join(over) + "超出名额"))
+    # 存的时候已经拦过；提报人的名字后来改了也可能撞上，锁定前再看一遍
+    people = [name for row in won for name in _names(row["owner_name"])]
+    if len(people) != len(set(people)):
+        found.append(("person", False, "有人获奖了两项，留一项"))
     return [{"key": key, "ok": ok, "text": text} for key, ok, text in found]
 
 
@@ -768,7 +838,7 @@ def _reviews(db, where: str, params: tuple, *, lock: bool = False) -> list[dict[
         gone = [record for record in kept.get(row["submission_id"], []) if not record[0] and record[-1]]
         given = {key: score["value"] for key, score in row["ai"]["scores"].items()} if row["ai"] else None
         fresh = dict(zip(("key", *RECORD), ("", given, {}, "todo", "", None)))
-        row["records"] = [{**person, **(dict(zip(("key", *RECORD), saved[person["id"]][2:])) if person["id"] in saved else fresh)} for person in people[period_id]]
+        row["records"] = [{"id": person["id"], "name": person["name"], **(dict(zip(("key", *RECORD), saved[person["id"]][2:])) if person["id"] in saved else fresh)} for person in people[period_id]]
         row["records"] += [{"id": None, "name": record[1], **dict(zip(("key", *RECORD), record[2:]))} for record in gone]
         row["checks"], row["replies"] = [], []
     listed = {row["submission_id"]: row["checks"] for row in rows}
@@ -790,8 +860,8 @@ def _reviews(db, where: str, params: tuple, *, lock: bool = False) -> list[dict[
 
 
 def reviewers(db, period_id: str) -> list[dict[str, str]]:
-    return [{"id": key, "name": name} for key, name in db.execute(
-        "SELECT u.id,u.display_name FROM airesults_period_reviewers p JOIN identity_users u ON u.id=p.user_id WHERE p.period_id=%s ORDER BY p._order", (period_id,))]
+    return [{"id": key, "name": name, "reminded_at": at} for key, name, at in db.execute(
+        "SELECT u.id,u.display_name,p.reminded_at FROM airesults_period_reviewers p JOIN identity_users u ON u.id=p.user_id WHERE p.period_id=%s ORDER BY p._order", (period_id,))]
 
 
 def candidates(db) -> list[dict[str, Any]]:
@@ -810,7 +880,8 @@ def shown(row: dict[str, Any], user_id: str) -> dict[str, Any]:
                    "edits": {}, "verify": "todo", "verify_note": "", "reviewed_at": None}
     records = [{"id": record["id"], "key": record["key"], "name": record["name"], "reviewed_at": record["reviewed_at"],
                 **({} if hidden and record is not mine else {key: record[key] for key in RECORD} | {"total": total(record)})} for record in row["records"]]
-    return {**{key: row[key] for key in COLUMNS}, **{key: own[key] for key in RECORD}, "total": total(own), "used": used({**own, "ai": row["ai"]}),
+    return {**{key: row[key] for key in COLUMNS}, **{key: own[key] for key in RECORD}, "pick_ai": "" if hidden or not final else (draft_of({**row, "picked": ""}) or final)["key"], "pick_why": "" if hidden else row["pick_why"],
+            "routes": {} if hidden else row.get("routes", {}), "total": total(own), "used": used({**own, "ai": row["ai"]}),
             "records": records, "checks": row["checks"], "replies": [{key: reply[key] for key in ("name", "department", "own", "answer", "note", "replied_at", "files")} for reply in row["replies"]], "final": None if hidden else final}
 
 
@@ -867,6 +938,15 @@ def sent_to(db, period: dict[str, Any]) -> list[dict[str, Any]]:
             for row in final_rows(db, period["id"]) if period["locked_at"] or row["confirmed_at"]]
 
 
+def _recent(at: str | None) -> bool:
+    return bool(at) and (datetime.now(UTC) - datetime.fromisoformat(at.replace("Z", "+00:00"))).total_seconds() < 3600
+
+
+def _fingerprint(rows: list[dict[str, Any]]) -> str:
+    """每一项现在的分、核实和结果；排名单的时候有人改了就对不上。"""
+    return json.dumps([[row["submission_id"], row["outcome"], row["picked"], [[record["key"], record["scores"], record["verify"]] for record in row["records"]]] for row in rows], sort_keys=True)
+
+
 class ReviewDesk:
     """成果评审页用的读写，以及在后台跑的 AI 初审。"""
 
@@ -902,12 +982,17 @@ class ReviewDesk:
         period = self.store._period(db, period_id)
         submissions = self.store._submissions(db, "s.period_id=%s AND s.status='submitted'", (period_id,), order="s.code")
         reviews = {row["submission_id"]: row for row in _reviews(db, "s.period_id=%s AND s.status='submitted'", (period_id,))}
-        locker = db.execute("SELECT u.display_name,p.final_rule,p.final_sent_at FROM airesults_periods p LEFT JOIN identity_users u ON u.id=p.locked_by WHERE p.id=%s", (period_id,)).fetchone()
+        locker = db.execute("SELECT u.display_name,p.final_rule,p.final_sent_at,p.final_reminded_at,p.award_status,p.award_error FROM airesults_periods p LEFT JOIN identity_users u ON u.id=p.locked_by WHERE p.id=%s", (period_id,)).fetchone()
         people = reviewers(db, period_id)
         rows = [reviews.get(submission["id"], {"submission_id": submission["id"], "records": [], "ai": None, "items": [], "picked": "", "outcome": ""}) for submission in submissions]
+        for submission, row in zip(submissions, rows):
+            row["owner_name"] = submission["owner_name"]
+        marks = lines(db)
+        for row in rows:
+            row["routes"] = routes(row, rows, marks) if row["ai"] else {}
         items = [{**submission, "review": shown(reviews[submission["id"]], user["id"]) if submission["id"] in reviews else None} for submission in submissions]
         done = {person["id"]: sum(1 for row in rows for record in row["records"] if record["id"] == person["id"] and record["reviewed_at"]) for person in people}
-        return {"period": period, "locked_by": locker[0] or "", "final_to": sent_to(db, period), "final_rule": locker[1], "final_sent_at": locker[2], "items": items, "quotas": QUOTAS, "outcomes": OUTCOMES, "reasons": REASONS,
+        return {"period": period, "locked_by": locker[0] or "", "final_to": sent_to(db, period), "final_rule": locker[1], "final_sent_at": locker[2], "final_reminded_at": locker[3], "award_status": locker[4], "award_error": locker[5], "lines": marks, "items": items, "quotas": QUOTAS, "outcomes": OUTCOMES, "reasons": REASONS,
                 "ready": self._ready(db), "checks": checks(rows), "me": user["id"], "reviewers": [{**person, "done": done[person["id"]]} for person in people],
                 "candidates": candidates(db) if self.store.level(user) >= 4 else []}
 
@@ -966,10 +1051,18 @@ class ReviewDesk:
         """调整本期评审人。移出的人已经写的留着但不计入，加回来还在。"""
         self.store.require(user, 4)
         with transaction(self.url, write=True) as db:
-            self._unlocked(db, period_id)
+            if self.store._period(db, period_id, lock=True)["stage"] not in ("upcoming", "collecting", "closed"):  # 截止前就能先选好
+                self._unlocked(db, period_id)
+            before = {person["id"] for person in reviewers(db, period_id)}
             self._assign(db, period_id, chosen)
+            if set(chosen) != before:  # 换了人，都审完以后重新排一次；管理员自己定过的不动
+                db.execute("UPDATE airesults_periods SET award_status='' WHERE id=%s AND locked_at IS NULL", (period_id,))
             self.store._audit(db, "airesults.period.reviewers_changed", user, "period", period_id)
-            return self._desk(db, period_id, user)
+            ready = self._award_due(db, period_id, user["id"])
+            desk = self._desk(db, period_id, user)
+        if ready:
+            self.kick()
+        return desk
 
     @staticmethod
     def _save(db, submission_id: str, values: dict[str, Any]) -> None:
@@ -1003,9 +1096,147 @@ class ReviewDesk:
             self._record(db, user, review, values)
             if changes.get("done"):
                 self._merge(db, user, row)
-            if row["picked"] and row["picked"] == review["key"] and changes.keys() - {"done"}:  # 选定的那份又改了内容，要重新选
-                self._save(db, submission_id, {"picked": "", "picked_at": None, "picked_by": None, **UNDECIDED})
-            return self._desk(db, period_id, user)
+            if changes.keys() - {"done"}:
+                self._again(db, period_id, submission_id, draft_of(row), hand=True)
+            ready = bool(changes.get("done")) and self._award_due(db, period_id)
+            desk = self._desk(db, period_id, user)
+        if ready:
+            self.kick()
+        return desk
+
+    def _again(self, db, period_id: str, submission_id: str, before: dict[str, Any] | None, *, hand: bool = False) -> None:
+        """用的分变了，这一项按新的分重新定；别的成果不动，还没排过名单的不管。
+
+        hand 为真时，管理员自己定过的也不动；证据不够的，锁定前会提醒。
+        """
+        rows = _reviews(db, "s.period_id=%s AND s.status='submitted'", (period_id,))
+        owners = {key: name for key, name in db.execute("SELECT id,owner_name FROM airesults_submissions WHERE period_id=%s", (period_id,))}
+        for row in rows:
+            row["owner_name"] = owners[row["submission_id"]]
+        row = next(row for row in rows if row["submission_id"] == submission_id)
+        after = draft_of(row)
+        if not row["outcome"] or not after or hand and by_hand(row) or before and all(before[key] == after[key] for key in ("key", "scores", "verify")):
+            return
+        outcome = place(row, after, rows, lines(db))
+        self._save(db, submission_id, {**UNDECIDED, "outcome": outcome, "suggest": outcome, "suggest_why": ""})
+
+    def _award_due(self, db, period_id: str, actor: str | None = None) -> bool:
+        """都审完、还没排过，就排进队列等 AI 排名单；算在开始评审的人名下。"""
+        rows = _reviews(db, "s.period_id=%s AND s.status='submitted'", (period_id,))
+        count = db.execute("SELECT count(*) FROM airesults_submissions WHERE period_id=%s AND status='submitted'", (period_id,)).fetchone()[0]
+        if not rows or len(rows) < count or any(not draft_of(row) for row in rows):
+            return False
+        return bool(db.execute("UPDATE airesults_periods SET award_status='queued',award_error='',award_by=COALESCE(%s,(SELECT v.requested_by FROM airesults_reviews v JOIN airesults_submissions s ON s.id=v.submission_id "
+                               "WHERE s.period_id=%s AND v.requested_by IS NOT NULL ORDER BY v._order LIMIT 1)) WHERE id=%s AND review_started_at IS NOT NULL AND published_at IS NULL AND locked_at IS NULL "
+                               "AND award_status IN ('','failed')", (actor, period_id, period_id)).rowcount)
+
+    def arrange(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
+        """管理员让 AI 排一遍；自己定过的不动。"""
+        self.store.require(user, 4)
+        self.client.check(user["id"])
+        with transaction(self.url, write=True) as db:
+            self._unlocked(db, period_id)
+            self._award_rows(db, period_id)
+            db.execute("UPDATE airesults_periods SET award_status='' WHERE id=%s AND award_status='done'", (period_id,))
+            ready = self._award_due(db, period_id, user["id"])
+            desk = self._desk(db, period_id, user)
+        if ready:
+            self.kick()
+        return desk
+
+    def award_next(self) -> bool:
+        with transaction(self.url, write=True) as db:
+            row = db.execute("UPDATE airesults_periods SET award_status='running' WHERE id=(SELECT id FROM airesults_periods WHERE award_status='queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) "
+                             "RETURNING id,award_by").fetchone()
+        if row is None:
+            return False
+        period_id, actor = row
+        error = ""
+        try:
+            self._arrange(period_id, actor)
+        except (ReviewFailed, airesults.Closed) as failure:
+            error = str(failure)
+        except Exception as failure:
+            log.exception("AI award failed: %s", period_id)
+            error = "开始评审的账号现在不能用 AI，点一下重新排" if type(failure).__name__ == "WorkspaceAccessError" else "没有排成，再试一次"
+        if error:
+            with transaction(self.url, write=True) as db:
+                db.execute("UPDATE airesults_periods SET award_status='failed',award_error=%s WHERE id=%s AND award_status='running'", (error, period_id))
+        return True
+
+    def _arrange(self, period_id: str, actor: str | None) -> None:
+        if not actor:
+            raise airesults.Closed("没有能用的账号，点一下重新排")
+        with transaction(self.url) as db:
+            rows = self._award_rows(db, period_id)
+        seen = _fingerprint(rows)
+        answer = self._ask_award(actor, rows, "")
+        chosen_of(rows, answer)
+        made = award_of(rows, answer, True)["items"]
+        with transaction(self.url, write=True) as db:
+            self._unlocked(db, period_id)
+            if _fingerprint(self._award_rows(db, period_id)) != seen:  # 排的时候有人改了分：按新的再排
+                db.execute("UPDATE airesults_periods SET award_status='queued' WHERE id=%s", (period_id,))
+                return
+            listed = {row["submission_id"]: row for row in rows}
+            for item in made:
+                row, values = listed[item["id"]], {"outcome": item["outcome"], "exception_reason": item["reason"], "exception_note": item["note"], "suggest": item["outcome"], "suggest_why": item["why"]}
+                self._save(db, item["id"], {"pick_ai": row["pick_ai"], "pick_why": row["pick_why"], **({} if by_hand(row) else values)})
+            db.execute("UPDATE airesults_periods SET award_status='done',award_error='',award_at=%s WHERE id=%s", (_stamp(), period_id))
+            period = self.store._period(db, period_id)
+            to = db.execute("SELECT wecom_userid FROM identity_users WHERE id=%s AND is_active=1 AND wecom_userid IS NOT NULL", (actor,)).fetchone()
+        if to and self.store.wecom:
+            won = sum(1 for item in made if item["outcome"] in AWARDS)
+            try:
+                self.store._send(self.store._card(period, "judge", f"{period['label']}的获奖名单排好了", f"参评 {len(rows)} 项，AI 排了 {won} 项获奖，你看一遍再定。"), userids=[to[0]])
+            except (WeComError, ValueError, OSError):
+                log.warning("award notice was not delivered")
+
+    def remind_reviewers(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
+        """提醒还没审完的评审人（不含自己），发到企业微信；一小时内不重复发。"""
+        self.store.require(user, 3)
+        with transaction(self.url, write=True) as db:
+            self._unlocked(db, period_id)
+            desk = self._desk(db, period_id, user)
+            people = {person["id"]: person for person in desk["reviewers"] if person["id"] != user["id"] and person["done"] < len(desk["items"]) and not _recent(person["reminded_at"])}
+            if not people:
+                raise airesults.Closed("刚提醒过，等一等再提醒" if any(person["id"] != user["id"] and person["done"] < len(desk["items"]) for person in desk["reviewers"]) else "都审完了，不用提醒")
+            found = {key: userid for key, userid in db.execute("SELECT id,wecom_userid FROM identity_users WHERE id = ANY(%s) AND wecom_userid IS NOT NULL", (list(people),))}
+            period = desk["period"]
+        if self.store.wecom is None:
+            raise airesults.Closed("还没有接企业微信，发不了提醒")
+        lost = [person["name"] for key, person in people.items() if key not in found]
+        reached = []
+        for key, userid in found.items():
+            left = len(desk["items"]) - people[key]["done"]
+            failed = self.store._deliver(self.store._card(period, "judge", f"{period['label']}还有 {left} 项等你审", "审完以后，AI 会排好获奖名单。"), {"userids": [userid]}, {userid: people[key]["name"]})
+            lost += failed
+            reached += [] if failed else [key]
+        with transaction(self.url, write=True) as db:
+            db.execute("UPDATE airesults_period_reviewers SET reminded_at=%s WHERE period_id=%s AND user_id = ANY(%s)", (_stamp(), period_id, reached))
+            self.store._audit(db, "airesults.review.reminded", user, "period", period_id)
+            return {"desk": self._desk(db, period_id, user), "undelivered": lost}
+
+    def remind_final(self, user: dict[str, Any], period_id: str) -> dict[str, Any]:
+        """再提醒一次还没确定的终审人；一小时内不重复发。"""
+        self.store.require(user, 4)
+        with transaction(self.url) as db:
+            period = self.store._period(db, period_id)
+            at = db.execute("SELECT final_reminded_at FROM airesults_periods WHERE id=%s", (period_id,)).fetchone()[0]
+            waiting = {row["userid"]: row["name"] for row in final_rows(db, period_id) if not row["confirmed_at"]}
+            if not period["locked_at"] or not period["final_waiting"] or not waiting:
+                raise airesults.Closed("现在不用提醒")
+            if _recent(at):
+                raise airesults.Closed("刚提醒过，等一等再提醒")
+            notice = self.final_notice(db, period)
+        if self.store.wecom is None:
+            raise airesults.Closed("还没有接企业微信，发不了提醒")
+        lost = self.store._deliver(self.store._card(period, "final", notice["title"], notice["text"]), {"userids": list(waiting)}, waiting)
+        with transaction(self.url, write=True) as db:
+            if len(lost) < len(waiting):
+                db.execute("UPDATE airesults_periods SET final_reminded_at=%s WHERE id=%s", (_stamp(), period_id))
+            self.store._audit(db, "airesults.period.final_reminded", user, "period", period_id)
+            return {"desk": self._desk(db, period_id, user), "undelivered": lost}
 
     def _merge(self, db, user: dict[str, Any], row: dict[str, Any]) -> None:
         """审核完成：同事补充的材料正式并入这项成果，以后和提报的附件一样。文件本来就在同一个目录，不用搬。"""
@@ -1022,19 +1253,17 @@ class ReviewDesk:
         self.store._audit(db, "airesults.check.merged", user, "submission", submission_id)
 
     def pick(self, user: dict[str, Any], submission_id: str, key: str) -> dict[str, Any]:
-        """从 AI 初审和各位评审人的结果里选定一份，作为 AI小组评审稿；key 为空是取消选定。"""
+        """从 AI 初审和各位评审人的结果里选定一份，作为 AI小组评审稿；key 为空是用回 AI 选的。"""
         self.store.require(user, 4)
         with transaction(self.url, write=True) as db:
             row, period_id = self._open(db, submission_id)
             if any(not record["reviewed_at"] for other in _reviews(db, "s.period_id=%s AND s.status='submitted'", (period_id,)) for record in other["records"]):
-                raise airesults.Closed("所有评审人都审完本期成果后，才能选定评审稿")
+                raise airesults.Closed("所有评审人都审完本期成果后，才能选用谁的分")
             if key and key not in ("ai", *(record["key"] for record in row["records"])):
                 raise ValueError("没有这份评审结果")
             values: dict[str, Any] = {"picked": key, "picked_at": _stamp() if key else None, "picked_by": user["id"] if key else None}
-            before, after = draft_of(row), draft_of({**row, "picked": key})
-            if (before or {}).get("key") != (after or {}).get("key"):  # 换了评审稿，按原来那份定的结果和 AI 建议都不作数
-                values.update(UNDECIDED)
             self._save(db, submission_id, values)
+            self._again(db, period_id, submission_id, draft_of(row))  # 换了用谁的分，这一项按新的分重新定
             self.store._audit(db, "airesults.review.picked", user, "submission", submission_id)
             return self._desk(db, period_id, user)
 
@@ -1045,7 +1274,7 @@ class ReviewDesk:
             review, period_id = self._open(db, submission_id)
             final = draft_of(review)
             if outcome and not final:
-                raise airesults.Closed("先选定这一项的评审稿，再定奖")
+                raise airesults.Closed("都审完以后才能定名单")
             exception = bool(final) and needs_exception(final, outcome)
             if exception and (reason not in REASONS or not note.strip()):
                 raise ValueError("证据还不够定这一档，要选破例原因并写明理由")
@@ -1065,7 +1294,7 @@ class ReviewDesk:
         rows = [{**row, **{key: listed[row["submission_id"]][key] for key in ("code", "name", "owner_name", "owner_department")}, "final": draft_of(row)}
                 for row in _reviews(db, "s.period_id=%s AND s.status='submitted'", (period_id,))]
         if not rows or len(rows) < len(listed) or any(not row["final"] for row in rows):
-            raise airesults.Closed("比稿全部完成后，才能定奖")
+            raise airesults.Closed("都审完以后才能定名单")
         return rows
 
     def suggest(self, user: dict[str, Any], period_id: str, ask: str) -> dict[str, Any]:
@@ -1076,18 +1305,22 @@ class ReviewDesk:
             if period["stage"] != "reviewing" or period["locked_at"]:
                 raise airesults.Closed("结果已锁定，先解锁再改" if period["locked_at"] else "本期不在评审中")
             rows = self._award_rows(db, period_id)
+        try:
+            answer = self._ask_award(user["id"], rows, ask)
+        except ReviewFailed as error:
+            raise airesults.Closed(str(error)) from error
+        return award_of(rows, answer, not ask)
+
+    def _ask_award(self, actor: str, rows: list[dict[str, Any]], ask: str) -> dict[str, Any]:
+        with transaction(self.url) as db:
             rule = db.execute("SELECT r.prompt FROM airesults_review_rules r LEFT JOIN airesults_reviews v ON v.submission_id=%s "
                               "ORDER BY r.version IS NOT DISTINCT FROM v.rules_version DESC, r._order DESC LIMIT 1", (rows[0]["submission_id"],)).fetchone()
         if not rule:
             raise airesults.Closed("还没有放入评分规则，请联系管理员")
         instructions = rule[0] + AWARD_FORMAT.format(outcomes="、".join(f"{key} {name}" for key, name in OUTCOMES.items()),
                                                     quotas="、".join(f"{OUTCOMES[key]}最多 {quota} 项" for key, quota in QUOTAS.items())) + (AWARD_REVISE if ask else AWARD_FIRST) + AWARD_END
-        text = _award_text(rows) + (f"\n\n【管理员的要求】\n{ask}" if ask else "")
-        try:
-            answer = self.client.ask(user["id"], instructions, [{"type": "input_text", "text": text}], "award", award_schema([row["code"] for row in rows]))
-        except ReviewFailed as error:
-            raise airesults.Closed(str(error)) from error
-        return award_of(rows, answer, not ask)
+        text = _award_text(rows, not ask) + (f"\n\n【管理员的要求】\n{ask}" if ask else "")
+        return self.client.ask(actor, instructions, [{"type": "input_text", "text": text}], "award", award_schema([row["code"] for row in rows]))
 
     def decide_all(self, user: dict[str, Any], period_id: str, items: list[dict[str, Any]]) -> dict[str, Any]:
         """一次存好几项的结果：用 AI 排的，或撤销它。任何一项不合规则就都不存。"""
@@ -1271,7 +1504,7 @@ class ReviewDesk:
 
     @staticmethod
     def _set_lock(db, period_id: str, actor: str | None, rule: str | None = None) -> None:
-        db.execute("UPDATE airesults_periods SET locked_at=%s,locked_by=%s,final_rule=%s,final_sent_at=%s,final_notified_at=NULL,updated_at=%s WHERE id=%s",
+        db.execute("UPDATE airesults_periods SET locked_at=%s,locked_by=%s,final_rule=%s,final_sent_at=%s,final_notified_at=NULL,final_reminded_at=NULL,updated_at=%s WHERE id=%s",
                    (_stamp() if actor else None, actor, rule or "any", _stamp() if rule else None, _stamp(), period_id))
 
     # ---- AI 初审 ----
@@ -1299,10 +1532,29 @@ class ReviewDesk:
         self.kick()
         return result
 
+    def start_due(self, find: Callable[[str], dict[str, Any] | None]) -> None:
+        """选好了评审人的期次，截止后自动开始初审；没选评审人的等管理员来选。可以反复调用，不向外抛错，没开始成的下一轮再试。"""
+        try:
+            with transaction(self.url) as db:
+                due = [(period["id"], [person["id"] for person in reviewers(db, period["id"])]) for period in self.store._periods(db)
+                       if period["stage"] == "closed" and db.execute("SELECT 1 FROM airesults_submissions WHERE period_id=%s AND status='submitted' LIMIT 1", (period["id"],)).fetchone()]
+        except (psycopg.Error, OSError):
+            return
+        for period_id, people in due:
+            for person in people:  # 算在第一个还能评审的人名下
+                try:
+                    user = find(person)
+                    if user and user["is_active"] and self.store.level(user) >= 3:
+                        self.start(user, period_id)
+                        break
+                except (airesults.Closed, PermissionError, ValueError, RuntimeError, OSError, psycopg.Error, KeyError):
+                    log.warning("AI review did not start automatically")
+
     def recover(self) -> None:
         """服务重启时，跑到一半的重新排队接着跑。"""
         with transaction(self.url, write=True) as db:
             waiting = db.execute("UPDATE airesults_reviews SET ai_status='queued' WHERE ai_status IN ('running','queued')").rowcount
+            waiting += db.execute("UPDATE airesults_periods SET award_status='queued' WHERE award_status IN ('running','queued')").rowcount
         if waiting:
             self.kick()
         self.recover_checks()
@@ -1315,7 +1567,7 @@ class ReviewDesk:
     def _drain(self) -> None:
         with self._slots:
             try:
-                while self.review_next():
+                while self.review_next() or self.award_next():
                     pass
             except Exception:
                 log.exception("AI review worker stopped")
@@ -1333,7 +1585,7 @@ class ReviewDesk:
             error = str(failure)
         except Exception as failure:
             log.exception("AI review failed: %s", row[0])
-            error = "发起初审的账号现在不能用 AI，换个账号重试" if type(failure).__name__ == "WorkspaceAccessError" else "初审出错，请重试"
+            error = "发起初审的账号现在不能用 AI，换个账号再试" if type(failure).__name__ == "WorkspaceAccessError" else "初审出错，再试一次"
         if error:
             with transaction(self.url, write=True) as db:
                 self._save(db, row[0], {"ai_status": "failed", "ai_error": error})
@@ -1504,6 +1756,18 @@ def add_review_routes(router: APIRouter, desk: ReviewDesk, actor, run) -> None:
     @router.post("/periods/{period_id}/award")
     def suggest_award(request: Request, period_id: str, body: AwardAskBody):
         return run(desk.suggest, actor(request), period_id, body.ask.strip())
+
+    @router.post("/periods/{period_id}/award/start")
+    def start_award(request: Request, period_id: str):
+        return run(desk.arrange, actor(request), period_id)
+
+    @router.post("/periods/{period_id}/reviewers/remind")
+    def remind_reviewers(request: Request, period_id: str):
+        return run(desk.remind_reviewers, actor(request), period_id)
+
+    @router.post("/periods/{period_id}/final/remind")
+    def remind_final(request: Request, period_id: str):
+        return run(desk.remind_final, actor(request), period_id)
 
     @router.put("/periods/{period_id}/award")
     def save_award(request: Request, period_id: str, body: AwardBody):

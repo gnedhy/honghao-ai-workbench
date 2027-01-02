@@ -1,0 +1,6 @@
+.suggest-icon{--white:#fff;display:block;flex:none;width:22px;height:22px;stroke:none} /* ds-allow: 图标自带的白色，两种主题都一样 */
+.suggest-icon :is(.d,.k){fill:currentColor}
+.suggest-icon .l{fill:color-mix(in srgb,currentColor 50%,var(--white))}
+.suggest-icon .f{fill:var(--white)}
+.suggest-icon .w{fill:none;stroke:var(--white);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.suggest-icon .o{stroke:var(--ds-page);stroke-width:1.6}

@@ -1,0 +1,121 @@
+/* 克老师（owl）和克同学（cat）。数字多半是画里的坐标，不是界面间距；--sx 到 --wing 是各个部位现在的姿势。 */
+.pal { --ex: 0; --ey: 0; --eo: 1; --tilt: 0deg; --hx: 0; --hy: 0; --fx: 0; --fy: 0; --sx: 1; --sy: 1; --bl: 0; --bla: 0deg; --br: 0; --bra: 0deg; --ear: 0deg; --ear-r: 0deg; --tail: 0deg; --wing: 0deg; --u: 1px; --ink: #3b3d41; --wing-c: #47494d; --fur: #2c2d31; --rim: light-dark(transparent, #74767c); --spring: cubic-bezier(.34, 1.5, .5, 1); position: relative; display: block; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; } /* ds-allow: 角色自己的颜色和动作 */
+.pal svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pal[data-who=cat] { --u: .78px; }
+.pal g, .pal path { transform-box: view-box; }
+.p-all { transform-origin: 600px 918px; transform: scale(var(--sx), var(--sy)); transition: transform .42s var(--spring); } /* ds-allow: 角色自己的颜色和动作 */
+.p-breathe { transform-origin: 600px 918px; animation: p-breathe 3.8s ease-in-out infinite; } /* ds-allow: 角色自己的颜色和动作 */
+[data-who=cat] :is(.p-all, .p-breathe) { transform-origin: 310px 752px; }
+.p-head { transform-origin: 567px 800px; transform: translate(calc(var(--hx)*var(--u) + var(--ex)*10*var(--u)), calc(var(--hy)*var(--u))) rotate(calc(var(--tilt) + var(--ex)*3deg)); transition: transform .46s var(--spring); } /* ds-allow: 角色自己的颜色和动作 */
+[data-who=cat] .p-head { transform-origin: 310px 660px; }
+.p-face { transform: translate(calc((var(--fx) + var(--ex)*22)*var(--u)), calc((var(--fy) + var(--ey)*16)*var(--u))); transition: transform .34s cubic-bezier(.2, .8, .2, 1); } /* ds-allow: 角色自己的颜色和动作 */
+.p-eye { transform: translate(calc(var(--ex)*34*var(--u)), calc(var(--ey)*26*var(--u))); transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .12s; } /* ds-allow: 角色自己的颜色和动作 */
+[data-who=cat] .p-eye { transform: translate(calc(var(--ex)*14px), calc(var(--ey)*12px)); }
+.p-blink { transform: scaleY(var(--eo)); transition: transform .12s, opacity .12s; } /* ds-allow: 角色自己的颜色和动作 */
+[data-blink] .p-blink { transform: scaleY(.06); transition-duration: .07s; } /* ds-allow: 角色自己的颜色和动作 */
+.p-shut, .p-glad { fill: none; stroke: var(--ink); stroke-width: 26; stroke-linecap: round; opacity: 0; transition: opacity .12s; } /* ds-allow: 角色自己的颜色和动作 */
+.is-cat :is(.p-shut, .p-glad) { stroke: #fdeacb; stroke-width: 22; } /* ds-allow: 角色自己的颜色和动作 */
+.p-bl, .p-br { transform-origin: 350px 420px; transition: transform .36s var(--spring); } /* ds-allow: 角色自己的颜色和动作 */
+.p-bl { transform: translateY(calc(var(--bl)*1px)) rotate(var(--bla)); }
+.p-br { transform: translateY(calc(var(--br)*1px)) rotate(var(--bra)); }
+.p-wing { transform-origin: 560px 905px; transform: rotate(var(--wing)); transition: transform .36s var(--spring); } /* ds-allow: 角色自己的颜色和动作 */
+.p-el, .p-er { transition: transform .36s var(--spring); } /* ds-allow: 角色自己的颜色和动作 */
+.p-el { transform-origin: 236px 222px; transform: rotate(calc(max(var(--ear), -3deg)*-1)); }
+.p-er { transform-origin: 384px 222px; transform: rotate(max(var(--ear) + var(--ear-r), -5deg)); }
+.p-tail { transform-origin: 560px 720px; transform: rotate(var(--tail)); transition: transform .5s var(--spring); } /* ds-allow: 角色自己的颜色和动作 */
+.p-foot { transition: transform .2s; } /* ds-allow: 角色自己的颜色和动作 */
+.o-ink { fill: var(--ink); }
+.o-edge { fill: var(--ink); stroke: var(--rim); stroke-width: 16; paint-order: stroke; }
+.o-wing { fill: var(--wing-c); }
+.o-cream, .c-cream { fill: #fdeacb; } /* ds-allow: 角色自己的颜色和动作 */
+.o-beak { fill: #dea741; transition: transform .2s; } /* ds-allow: 角色自己的颜色和动作 */
+.o-open { fill: #b9772a; opacity: 0; transition: opacity .12s; } /* ds-allow: 角色自己的颜色和动作 */
+.o-toe { fill: #dea741; } /* ds-allow: 角色自己的颜色和动作 */
+.c-fur { fill: var(--fur); }
+.c-ink { fill: var(--fur); }
+.c-rim { fill: none; stroke: var(--rim); stroke-width: 20; stroke-linejoin: round; }
+.c-tail { fill: none; stroke: var(--fur); stroke-width: 42; stroke-linecap: round; }
+.c-tail.is-rim { stroke: var(--rim); stroke-width: 60; }
+.c-claw { fill: none; stroke: var(--fur); stroke-width: 8; stroke-linecap: round; }
+.c-mouth { fill: none; stroke: var(--fur); stroke-width: 19; stroke-linecap: round; opacity: 0; transition: opacity .1s; } /* ds-allow: 角色自己的颜色和动作 */
+.c-mouth.is-fill { fill: var(--fur); stroke: none; }
+.c-tongue { fill: #e8776b; } /* ds-allow: 角色自己的颜色和动作 */
+/* 平时 */
+.pal[data-who=cat] { --tilt: -4deg; }
+.pal[data-mood=""] .p-tail { animation: p-sway 3.4s ease-in-out infinite; } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-twitch] { --ear-r: 14deg; }
+.pal[data-who=owl][data-curious] { --tilt: 13deg; }
+.pal[data-who=cat][data-curious] { --tilt: 9deg; --ear: -5deg; }
+.pal[data-near] { --bl: -10; --br: -10; --ear: -4deg; }
+/* 看你打字：低头，眼睛跟着字走 */
+.pal[data-mood=type] { --ex: -.8; --ey: .9; --hy: 16; --fy: 12; --ear: -6deg; --bl: -4; --br: -4; }
+.pal[data-mood=type] .p-tail { animation: p-sway .9s ease-in-out infinite; } /* ds-allow: 角色自己的颜色和动作 */
+/* 还缺一样：歪头，挑一边眉毛 */
+.pal[data-mood=miss] { --ex: -.35; --ey: .4; --tilt: 14deg; --bl: 12; --bla: 7deg; --br: -24; --bra: -8deg; --ear-r: -12deg; }
+/* AI 在做：盯着看，脚一下一下点着 */
+.pal[data-mood=run] { --ey: .5; --eo: .62; --bl: 20; --bla: 3deg; --br: 20; --bra: 3deg; --hy: 6; }
+.pal[data-mood=run] .p-eye { animation: p-read 2.4s linear infinite; } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-mood=run] .p-foot.is-l { animation: p-tap .8s ease-in-out infinite; } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-mood=run] .p-foot.is-r { animation: p-tap .8s .4s ease-in-out infinite; } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-mood=run] .p-tail { animation: p-sway 1.6s ease-in-out infinite; } /* ds-allow: 角色自己的颜色和动作 */
+/* 做好了：蹲一下，蹦两下，翅膀或尾巴翘起来 */
+.pal[data-mood=done] { --bl: -16; --bla: -4deg; --br: -16; --bra: -4deg; --ear: -8deg; --tail: -16deg; }
+.pal[data-mood=done] svg { animation: p-jump 1.15s .05s cubic-bezier(.3, 0, .3, 1); } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-mood=done] .p-wing { animation: p-flap .19s 6 alternate ease-in-out; } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-mood=done] .p-tail { animation: p-wag .22s 7 alternate ease-in-out; } /* ds-allow: 角色自己的颜色和动作 */
+/* 有人等你验收：转头看铃铛那边 */
+.pal[data-mood=bell] { --ex: .95; --ey: .75; --tilt: 5deg; --hx: 14; --bl: -12; --br: -12; --ear: -6deg; }
+.pal[data-mood=bell] .p-head { animation: p-nudge 1.5s .3s 2 ease-in-out; } /* ds-allow: 角色自己的颜色和动作 */
+/* 断网：耷拉下来 */
+.pal[data-mood=off] { --ey: .9; --hy: 30; --fy: 14; --sy: .95; --sx: 1.03; --bl: 16; --bla: -20deg; --br: 16; --bra: -20deg; --ear: 26deg; --tail: 0deg; --eo: .8; }
+.pal[data-mood=off] .p-breathe { animation-duration: 5.4s; } /* ds-allow: 角色自己的颜色和动作 */
+/* 打盹：身子慢慢塌下去，呼吸变深，头一点一点的 */
+.pal[data-mood=nap] { --sy: .9; --sx: 1.06; --hy: 26; --tilt: 8deg; --bl: 16; --br: 16; --ear: 12deg; --tail: 0deg; }
+.pal[data-mood=nap] :is(.p-all, .p-head) { transition-duration: 1.4s; transition-timing-function: ease-in-out; } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-mood=nap] .p-breathe { animation: p-sleep 4.2s ease-in-out infinite; } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-mood=nap] .p-head { animation: p-nod 8.4s ease-in-out infinite; } /* ds-allow: 角色自己的颜色和动作 */
+/* 盯着旁边那个 */
+.pal[data-mood=stare] { --ex: -.9; --ey: .5; --eo: .6; --tilt: -6deg; --bl: 30; --bla: 8deg; --br: 30; --bra: 8deg; }
+/* 被叫醒：一激灵 */
+.pal[data-mood=woke] { --eo: 1.12; --bl: -26; --br: -26; --ear: -12deg; --tail: -20deg; }
+.pal[data-mood=woke] svg { animation: p-jolt .42s; } /* ds-allow: 角色自己的颜色和动作 */
+/* 眼睛闭上、笑弯 */
+:is([data-mood=nap], [data-mood=done]:not([data-near]), [data-act=poke]) :is(.p-blink) { opacity: 0; }
+.pal[data-mood=nap]:not([data-act]) .p-shut, .pal[data-mood=done]:not([data-near]) .p-glad, .pal[data-act=poke] .p-glad { opacity: 1; }
+.pal[data-act=poke] .p-shut { opacity: 0; }
+/* 嘴 */
+.pal:is([data-mood=""], [data-mood=type], [data-mood=nap]):not([data-act]) [data-m=smile], .pal[data-mood=miss]:not([data-act]) [data-m=oh], .pal[data-mood=run]:not([data-act]) [data-m=flat], .pal[data-mood=bell]:not([data-act]) [data-m=side], .pal[data-mood=off]:not([data-act]) [data-m=sad], .pal[data-mood=woke]:not([data-act]) [data-m=wave], .pal[data-mood=done]:not([data-act]) [data-m=grin], .pal[data-act=poke] [data-m=grin], .pal[data-act=huff] [data-m=flat] { opacity: 1; }
+:is([data-mood=done], [data-act=poke]) .o-open { opacity: 1; }
+:is([data-mood=done], [data-act=poke]) .o-beak { transform: translateY(-8px); }
+/* 点它一下：压扁、弹起来、笑。连着点：扭过头去不理你 */
+.pal[data-act=poke] { --bl: -20; --br: -20; --ear: -10deg; }
+.pal[data-act=poke] svg { animation: p-squash .7s cubic-bezier(.3, 0, .3, 1); } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-act=huff] { --eo: .5; --tilt: -7deg; --bl: 24; --bla: 8deg; --br: 24; --bra: 8deg; --ear: 22deg; --ex: -1.5; --ey: -.5; --fx: -34; }
+.pal[data-act=huff] .p-tail { animation: p-wag .3s 7 alternate ease-in-out; } /* ds-allow: 角色自己的颜色和动作 */
+/* 出来：从上面落下，轻轻一顿 */
+.pal:not([data-on]) { opacity: 0; pointer-events: none; }
+.pal:not([data-on]) svg { translate: 0 -22px; }
+.pal { transition: opacity .18s; } /* ds-allow: 角色自己的颜色和动作 */
+.pal[data-on] svg { translate: 0 0; transition: translate .34s cubic-bezier(.5, 0, .8, .6); } /* ds-allow: 角色自己的颜色和动作 */
+.pal svg { transform-origin: 50% 100%; }
+@keyframes p-breathe { 50% { transform: scale(1.008, 1.022); } }
+@keyframes p-sleep { 0%, 100% { transform: scale(1, 1); } 45%, 55% { transform: scale(1.02, 1.05); } }
+@keyframes p-nod { 0%, 62%, 100% { transform: translate(0, calc(26*var(--u))) rotate(8deg); } 56% { transform: translate(0, calc(52*var(--u))) rotate(12deg); } }
+@keyframes p-sway { 0%, 100% { transform: rotate(-1deg); } 50% { transform: rotate(-14deg); } }
+@keyframes p-wag { from { transform: rotate(-30deg); } to { transform: rotate(-2deg); } }
+@keyframes p-flap { from { transform: rotate(0); } to { transform: rotate(-13deg); } }
+@keyframes p-tap { 0%, 55%, 100% { transform: none; } 28% { transform: translateY(calc(-14*var(--tap, 1px))); } }
+@keyframes p-read { 0%, 100% { transform: translate(calc(-26*var(--u)*var(--k, 1)), 4px); } 44% { transform: translate(calc(26*var(--u)*var(--k, 1)), 4px); } 50% { transform: translate(calc(-26*var(--u)*var(--k, 1)), 16px); } 94% { transform: translate(calc(26*var(--u)*var(--k, 1)), 16px); } }
+[data-who=cat] { --k: .5; --tap: 1.8px; }
+@keyframes p-nudge { 0%, 100% { transform: translate(14px, 0) rotate(5deg); } 35% { transform: translate(34px, 6px) rotate(9deg); } }
+@keyframes p-jump { 0% { transform: none; } 13% { transform: scale(1.09, .86); } 32% { transform: translateY(-26%) scale(.95, 1.06); } 50% { transform: scale(1.07, .9); } 66% { transform: translateY(-13%) scale(.98, 1.03); } 82% { transform: scale(1.04, .95); } 100% { transform: none; } }
+@keyframes p-squash { 0% { transform: none; } 22% { transform: scale(1.13, .8); } 48% { transform: translateY(-9%) scale(.95, 1.07); } 72% { transform: scale(1.04, .96); } 100% { transform: none; } }
+@keyframes p-jolt { 25% { transform: translateY(-16%) scale(.95, 1.08); } 60% { transform: scale(1.06, .93); } }
+.pal[data-still] { cursor: inherit; pointer-events: none; }
+.pal[data-still] * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .pal *, .pal { animation: none !important; transition-duration: .01s !important; } /* ds-allow: 角色自己的颜色和动作 */ }
+
+/* 主页以外露一下头：踩在外面那一块的上沿 */
+.perch { position: absolute; right: 20px; bottom: 100%; }
+.perch[data-who=owl] .pal { width: 46px; height: 38px; } /* ds-allow: 照定稿 */
+.perch[data-who=cat] .pal { width: 54px; height: 45px; }

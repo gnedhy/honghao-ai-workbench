@@ -9,28 +9,28 @@
       "maintainer": "设置维护者",
       "removeWhen": "对应业务容器接手状态与请求且设置消费者回归通过"
     },
-    "src/components/ProfileDialog.tsx": {
-      "reason": "现有账号资料及口令业务界面",
-      "maintainer": "账号维护者",
-      "removeWhen": "账号业务容器接手等效流程并完成资料页回归"
-    },
     "src/components/FeedbackDialog.tsx": {
       "reason": "现有反馈业务表单及附件请求",
       "maintainer": "反馈维护者",
       "removeWhen": "反馈业务层接手请求和状态并完成原消费者回归"
     },
-    "src/components/OrganizationControls.tsx": {
-      "reason": "现有DepartmentEditor含部门保存，不是纯选择控件",
-      "maintainer": "组织管理维护者",
-      "removeWhen": "父业务层传入部门保存操作且设置页回归通过"
+    "src/components/AccountPanel.tsx": {
+      "reason": "账号面板：读写本人资料、外观和退出登录",
+      "maintainer": "账号维护者",
+      "removeWhen": "请求移到对应业务容器并通过侧栏回归"
     },
-    "src/components/AIConfigSettings.tsx": {
-      "reason": "设置中的AI模型、预算与队列业务页面，自身负责草稿、鉴权接口及版本冲突，不是通用控件",
-      "maintainer": "设置与AI运行维护者",
-      "removeWhen": "独立设置业务容器接手等效请求和状态且管理员配置页面回归通过"
+    "src/components/SearchPanel.tsx": {
+      "reason": "全局搜索：同时查聊天、待办、资料和技能",
+      "maintainer": "工作台外壳维护者",
+      "removeWhen": "请求移到对应业务容器并通过侧栏回归"
+    },
+    "src/components/Sidebar.tsx": {
+      "reason": "侧栏：放着账号面板",
+      "maintainer": "工作台外壳维护者",
+      "removeWhen": "请求移到对应业务容器并通过侧栏回归"
     }
   },
-  "compatibility": [
+  "compatibility": [
     {
       "from": "src/App.tsx",
       "to": "src/workbenches/airesultsFinal.tsx",
@@ -50,6 +50,726 @@
       "reason": "核实消息打开的回复页是独立整页：收到的人只看这一个问题，不加载工作台外壳和其他页面",
       "maintainer": "AI成果共享维护者",
       "removeWhen": "外壳提供不带侧栏的整页入口后，由工作台入口接手并通过核实回归"
+    },
+    {
+      "from": "src/chat/ReplyForm.tsx",
+      "to": "src/workbenches/workManagementDates.tsx",
+      "symbols": [
+        "QuickDay"
+      ],
+      "reason": "聊天表单里选日期，和待办用同一个日历、同一种写法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/ReplyForm.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "dayLabel"
+      ],
+      "reason": "聊天表单里选日期，和待办用同一个日历、同一种写法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/PageComposer.tsx",
+      "to": "src/workbenches/ArrangeCard.tsx",
+      "symbols": [
+        "*"
+      ],
+      "reason": "底部输入框和聊天里说一句就能安排人做事，卡片和「团队工作」存同一份任务，不加载工作台外壳",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "团队工作给出单独的安排入口模块后，由入口统一导出并通过安排回归"
+    },
+    {
+      "from": "src/chat/PageComposer.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "Work"
+      ],
+      "reason": "底部输入框和聊天里说一句就能安排人做事，卡片和「团队工作」存同一份任务，不加载工作台外壳",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "团队工作给出单独的安排入口模块后，由入口统一导出并通过安排回归"
+    },
+    {
+      "from": "src/screens/ConversationScreen.tsx",
+      "to": "src/workbenches/ArrangeCard.tsx",
+      "symbols": [
+        "*"
+      ],
+      "reason": "底部输入框和聊天里说一句就能安排人做事，卡片和「团队工作」存同一份任务，不加载工作台外壳",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "团队工作给出单独的安排入口模块后，由入口统一导出并通过安排回归"
+    },
+    {
+      "from": "src/screens/ConversationScreen.tsx",
+      "to": "src/workbenches/workManagementWecom.tsx",
+      "symbols": [
+        "*"
+      ],
+      "reason": "主页上问企业微信的日程、纪要和约会议，就地出卡片，和安排卡片用同一套日期和样式，不加载工作台外壳",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "团队工作给出单独的安排入口模块后，由入口统一导出并通过安排回归"
+    },
+    {
+      "from": "src/screens/ConversationScreen.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "Work"
+      ],
+      "reason": "底部输入框和聊天里说一句就能安排人做事，卡片和「团队工作」存同一份任务，不加载工作台外壳",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "团队工作给出单独的安排入口模块后，由入口统一导出并通过安排回归"
+    },
+    {
+      "from": "src/App.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "*",
+        "arrival"
+      ],
+      "reason": "铃铛和卡片要告诉工作台打开哪件任务、带进哪份草稿，点到时才读取",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "团队工作给出单独的安排入口模块后，由入口统一导出并通过安排回归"
+    },
+    {
+      "from": "src/workbenches/workManagementWecom.tsx",
+      "to": "src/workbenches/projectSay.ts",
+      "symbols": [
+        "dayIn"
+      ],
+      "reason": "约会议时自己写的时间，和项目卡片用同一套认日期的办法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "文件并入 workManagement 前缀后删除本条"
+    },
+    {
+      "from": "src/workbenches/ArrangeCard.tsx",
+      "to": "src/workbenches/workManagementDates.tsx",
+      "symbols": [
+        "DayMenu",
+        "QuickDay"
+      ],
+      "reason": "安排卡片是团队工作的一部分，用同一套日期和任务格式",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "文件并入 workManagement 前缀后删除本条"
+    },
+    {
+      "from": "src/workbenches/ArrangeCard.tsx",
+      "to": "src/workbenches/workManagementProgress.ts",
+      "symbols": [
+        "beijingDay"
+      ],
+      "reason": "安排卡片是团队工作的一部分，用同一套日期和任务格式",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "文件并入 workManagement 前缀后删除本条"
+    },
+    {
+      "from": "src/workbenches/ArrangeCard.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "WORK_SAVED",
+        "Work",
+        "blank",
+        "dayText",
+        "priorities",
+        "toApi"
+      ],
+      "reason": "安排卡片是团队工作的一部分，用同一套日期和任务格式",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "文件并入 workManagement 前缀后删除本条"
+    },
+    {
+      "from": "src/screens/AppGrid.tsx",
+      "to": "src/workbenches/airesultsCard.tsx",
+      "symbols": [
+        "AirCard",
+        "scopeName",
+        "useAirFace",
+        "CardGo",
+        "CardSize"
+      ],
+      "reason": "应用页的卡片直接显示这个应用的近况，只读概览同一份数据，不加载应用自己的页面",
+      "maintainer": "AI成果共享维护者",
+      "removeWhen": "有第二个应用上卡片时，改由各应用在 workbenchRegistry 登记自己的卡片内容"
+    },
+    {
+      "from": "src/App.tsx",
+      "to": "src/workbenches/workManagementProgress.ts",
+      "symbols": [
+        "beijingDay"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/App.tsx",
+      "to": "src/workbenches/workSaved.ts",
+      "symbols": [
+        "WORK_SAVED"
+      ],
+      "reason": "任务保存后，别的页面跟着更新",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/ChatWork.tsx",
+      "to": "src/workbenches/aiArrival.ts",
+      "symbols": [
+        "WorkFrom"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/PageComposer.tsx",
+      "to": "src/workbenches/ProjectCard.tsx",
+      "symbols": [
+        "*"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/PageComposer.tsx",
+      "to": "src/workbenches/aiArrival.ts",
+      "symbols": [
+        "CONTINUE_WORK",
+        "difference",
+        "withLast",
+        "WorkFrom"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/PageComposer.tsx",
+      "to": "src/workbenches/airesultsTalk.ts",
+      "symbols": [
+        "isMyResult",
+        "useAwardTalk"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/newProject.ts",
+      "to": "src/workbenches/projectAsk.ts",
+      "symbols": [
+        "MAKE_PROJECT"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/PageComposer.tsx",
+      "to": "src/workbenches/projectAsk.ts",
+      "symbols": [
+        "PLAN_DAY",
+        "PROJECT_CARD",
+        "ProjectAsk"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/PageComposer.tsx",
+      "to": "src/workbenches/reportTalk.ts",
+      "symbols": [
+        "useReportTalk"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/screens/TaskBoardScreen.tsx",
+      "to": "src/workbenches/AiWork.tsx",
+      "symbols": [
+        "AiWork"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/teamState.ts",
+      "to": "src/workbenches/workSaved.ts",
+      "symbols": [
+        "WORK_SAVED"
+      ],
+      "reason": "任务保存后，别的页面跟着更新",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWork.tsx",
+      "to": "src/workbenches/AiWorkTask.tsx",
+      "symbols": [
+        "AiTask",
+        "AiTaskActions"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWork.tsx",
+      "to": "src/workbenches/StageBoard.tsx",
+      "symbols": [
+        "StageBoard",
+        "BoardGroup"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWork.tsx",
+      "to": "src/workbenches/WorkManagementTools.tsx",
+      "symbols": [
+        "AiTools",
+        "ALWAYS",
+        "countOf",
+        "NOTHING",
+        "spanOf",
+        "Find",
+        "Span"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWork.tsx",
+      "to": "src/workbenches/aiArrival.ts",
+      "symbols": [
+        "continueWork"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWork.tsx",
+      "to": "src/workbenches/aiMoves.ts",
+      "symbols": [
+        "performMove",
+        "tell"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWork.tsx",
+      "to": "src/workbenches/aiState.ts",
+      "symbols": [
+        "lineOf",
+        "MOVE_TEXT",
+        "moveOf",
+        "ONLY",
+        "pressing",
+        "refusal",
+        "rowOf",
+        "STAGE",
+        "TAG",
+        "timeOf",
+        "AiMove",
+        "AiRow",
+        "AiState"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWork.tsx",
+      "to": "src/workbenches/workManagementProgress.ts",
+      "symbols": [
+        "beijingDay"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWork.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "stages",
+        "Stage"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWorkTask.tsx",
+      "to": "src/workbenches/aiState.ts",
+      "symbols": [
+        "historyOf",
+        "lineOf",
+        "longReason",
+        "planSteps",
+        "AiMove",
+        "AiRow",
+        "whenText"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWorkTask.tsx",
+      "to": "src/workbenches/cardDialog.ts",
+      "symbols": [
+        "useCardDialog"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/AiWorkTask.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "StageMark"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/ProgressCurve.tsx",
+      "to": "src/workbenches/workManagementProgress.ts",
+      "symbols": [
+        "addDays",
+        "mondayOf",
+        "TeamTrend"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/ProgressCurve.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "shortDay"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/ProjectCard.tsx",
+      "to": "src/workbenches/projectAsk.ts",
+      "symbols": [
+        "ProjectAsk"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/ProjectCard.tsx",
+      "to": "src/workbenches/projectSay.ts",
+      "symbols": [
+        "sayProject",
+        "startProject"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/ProjectCard.tsx",
+      "to": "src/workbenches/workManagementDates.tsx",
+      "symbols": [
+        "DayMenu"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/ProjectCard.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "arrival",
+        "dayLabel",
+        "WORK_SAVED"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/StageBoard.tsx",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "StageMark",
+        "stages",
+        "Stage"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WorkManagementBoard.tsx",
+      "to": "src/workbenches/StageBoard.tsx",
+      "symbols": [
+        "StageBoard",
+        "BoardGroup",
+        "Drop"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WorkManagementTask.tsx",
+      "to": "src/workbenches/cardDialog.ts",
+      "symbols": [
+        "useCardDialog"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WorkManagementWeekly.tsx",
+      "to": "src/workbenches/ProgressCurve.tsx",
+      "symbols": [
+        "ProgressCurve"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WorkManagementWeekly.tsx",
+      "to": "src/workbenches/reportTalk.ts",
+      "symbols": [
+        "setReportTalk"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WorkManagementWorkbench.tsx",
+      "to": "src/workbenches/ProjectCard.tsx",
+      "symbols": [
+        "*"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WorkManagementWorkbench.tsx",
+      "to": "src/workbenches/projectAsk.ts",
+      "symbols": [
+        "MAKE_PROJECT",
+        "openProjectCard",
+        "planDay",
+        "ProjectAsk"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/aiMoves.ts",
+      "to": "src/workbenches/aiState.ts",
+      "symbols": [
+        "RESUME",
+        "AiMove"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/aiState.ts",
+      "to": "src/workbenches/workManagementShared.tsx",
+      "symbols": [
+        "Stage"
+      ],
+      "reason": "待办和 AI工作共用同一块看板、任务窗口和状态说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/projectSay.ts",
+      "to": "src/workbenches/workManagementProgress.ts",
+      "symbols": [
+        "addDays",
+        "beijingDay",
+        "mondayOf"
+      ],
+      "reason": "底部输入框要认出页面上的事，直接出对应的卡片",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/workManagementShared.tsx",
+      "to": "src/workbenches/workSaved.ts",
+      "symbols": [
+        "WORK_SAVED"
+      ],
+      "reason": "任务保存后，别的页面跟着更新",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WorkManagementCalendar.tsx",
+      "to": "src/workbenches/calendarSize.ts",
+      "symbols": [
+        "useCalendarSize"
+      ],
+      "reason": "日历放大和恢复的尺寸计算，单独成文件才能写测试",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/calendarSize.ts",
+      "to": "src/workbenches/calendarFit.ts",
+      "symbols": [
+        "calendarFit"
+      ],
+      "reason": "日历放大和恢复的尺寸计算，单独成文件才能写测试",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WorkManagementTools.tsx",
+      "to": "src/workbenches/workWho.tsx",
+      "symbols": [
+        "EVERYONE",
+        "Head",
+        "Face",
+        "Who"
+      ],
+      "reason": "「看谁的」面板点开才下载，和按钮共用头像和说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WorkManagementTools.tsx",
+      "to": "src/workbenches/WhoPanel.tsx",
+      "symbols": [
+        "default",
+        "*"
+      ],
+      "reason": "「看谁的」面板点开才下载，和按钮共用头像和说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/workbenches/WhoPanel.tsx",
+      "to": "src/workbenches/workWho.tsx",
+      "symbols": [
+        "EVERYONE",
+        "Head",
+        "Face",
+        "Who"
+      ],
+      "reason": "「看谁的」面板点开才下载，和按钮共用头像和说法",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用部分移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/screens/ConversationScreen.tsx",
+      "to": "src/workbenches/ProjectCard.tsx",
+      "symbols": [
+        "*"
+      ],
+      "reason": "团队项目页里改项目用和团队工作同一张卡片，不加载工作台外壳",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "团队工作给出单独的项目入口模块后，由入口统一导出并通过项目页回归"
+    },
+    {
+      "from": "src/screens/ConversationScreen.tsx",
+      "to": "src/workbenches/projectAsk.ts",
+      "symbols": [
+        "ProjectAsk"
+      ],
+      "reason": "项目卡片要填的内容，只用类型",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "同 ProjectCard"
+    },
+    {
+      "from": "src/chat/TeamProjectPage.tsx",
+      "to": "src/workbenches/workSaved.ts",
+      "symbols": [
+        "WORK_SAVED"
+      ],
+      "reason": "团队工作存好后，项目页听到就重读进度",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "共用事件移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/ProjectPage.tsx",
+      "to": "src/workbenches/workManagementProgress.ts",
+      "symbols": [
+        "beijingDay",
+        "daysBetween"
+      ],
+      "reason": "两种项目页和团队工作按同一套北京时间算天数",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "日期算法移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/TeamProjectPage.tsx",
+      "to": "src/workbenches/workManagementProgress.ts",
+      "symbols": [
+        "addDays",
+        "beijingDay",
+        "daysBetween"
+      ],
+      "reason": "两种项目页和团队工作按同一套北京时间算天数",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "日期算法移到 src/workbenches 以外的公共目录"
+    },
+    {
+      "from": "src/chat/TeamProjectPage.tsx",
+      "to": "src/workbenches/projectAsk.ts",
+      "symbols": [
+        "ProjectAsk"
+      ],
+      "reason": "项目卡片要填的内容，只用类型",
+      "maintainer": "团队工作维护者",
+      "removeWhen": "同 ProjectCard"
+    },
+    {
+      "from": "src/buddy/WelcomeScenes.tsx",
+      "to": "src/workbenches/airesultsData.ts",
+      "symbols": [
+        "useAir"
+      ],
+      "reason": "引导页最后一页写这一期的提报截止日期",
+      "maintainer": "工作台外壳维护者",
+      "removeWhen": "期次信息移到公共数据后"
+    },
+    {
+      "from": "src/buddy/WelcomeScenes.tsx",
+      "to": "src/workbenches/airesultsArt.tsx",
+      "symbols": [
+        "Art"
+      ],
+      "reason": "引导页画案例库的封面，和案例库用同一套图",
+      "maintainer": "工作台外壳维护者",
+      "removeWhen": "封面图移到公共组件后"
     }
   ]
 }

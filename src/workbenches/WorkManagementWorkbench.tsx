@@ -1,180 +1,84 @@
+import {arrive,outline,refresh} from '../components/settle';
+import {lessMotion} from '../motion';
 import {createPortal} from 'react-dom';
-import {useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent} from 'react';
-import {CalendarClock, CalendarDays, Columns3, Plus, ChevronLeft, ChevronRight, X, ListFilter, UserRound, Folder, Clock, CircleDot, Check, CircleCheck, Inbox, SearchX, CalendarOff, Undo2, Play, RotateCcw, Pause, ClipboardCheck, type LucideIcon} from 'lucide-react';
-import {Drawer} from '../components/Drawer';
+import {useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {Search} from '../icons';
 import {onDemand} from '../components/onDemand';
-import {type DropTone,DragCardLabel,DragSlot,DropHint,dropColumnClass,glide,useDragCard} from '../components/BoardDrag';
-import {SegmentedControl} from '../components/SegmentedControl';
-import {SearchField} from '../components/SearchField';
-import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
-import {EmptyState, PageState, WorkbenchLoading} from '../components/WorkbenchLayout';
+import {Blank} from '../components/Blank';
+import {WorkbenchLoading} from '../components/WorkbenchLayout';
 import {useFadingScrollbars} from '../components/Interaction';
 import {HeaderCreate} from '../components/TopBar';
-import {createClientId} from '../clientId';
+import {ModuleAccess} from '../moduleAccess';
 import {dismissToast, toast} from '../components/Toaster';
 import {fetchWorkManagementState, remindWorkTask, saveWorkManagementState, type WorkManagementState, type WorkNotices, type WorkPerson} from '../api';
 import type {CurrentUser,WorkManagementPage} from '../types';
-import {arrival,fromApi,mayDrag,mayMove,newestFirst,OwnerAvatar,ownedByMe,priorities,priorityIndex,PriorityMark,projectFromApi,reviewAsk,reviewNote,StageMark,stages,type Stage,type Work} from './workManagementShared';
-import {beijingDay,isTaskOverdue,latestDueLabel,matchesDueFilter,type Project} from './workManagementProgress';
+import {arrival,blank,toApi,WORK_SAVED,fromApi,mayMove,priorityIndex,projectFromApi,reviewAsk,type Stage,type Work} from './workManagementShared';
+import {beijingDay,weekdayOf,type Project} from './workManagementProgress';
+import {ALWAYS,EVERYONE,facesOf,inSpan,isWho,matches,nobody,NOTHING,ProjectTools,TaskTools,useNotes,WhoPanel,WhoPicker,type Find,type ProjectView,type Span,type View,type Who} from './WorkManagementTools';
+import {MAKE_PROJECT,openProjectCard,planDay,type ProjectAsk} from './projectAsk';
+import {WorkManagementBoard,type Drop} from './WorkManagementBoard';
+import type {Insertion} from './WorkManagementCalendar';
+import type {TaskMode} from './WorkManagementTask';
 import './workbenchNav.css';
 // 各页的样式放在一起下载，比每页一个小文件总体积小。
 import './workManagement.css';
-import './workManagementTrend.css';
 import './workManagementOverview.css';
 import './workManagementProjects.css';
 import './workManagementWeekly.css';
-import './workManagementEmpty.css';
 
-function stageClass(s:Stage) {return ({'待执行':'wm-neutral','处理中':'wm-neutral','待跟进':'wm-warning','待验收':'wm-warning','已完成':'wm-success'})[s];}
-type Insertion = {anchorId:string|null; placement:'before'|'after'};
-type BoardDrop = Insertion & {stage:Stage};
-type FilterKey='owner'|'project'|'due'|'stage';
-type Filters=Record<FilterKey,string[]>;
-const emptyFilters=():Filters=>({owner:[],project:[],due:[],stage:[]});
-const filterDims=[{key:'owner',label:'负责人',icon:UserRound},{key:'project',label:'项目',icon:Folder},{key:'due',label:'截止时间',icon:Clock},{key:'stage',label:'状态',icon:CircleDot}] as const;
 function compareWorkPriority(a:Work,b:Work) {
  return priorityIndex(a.priority)-priorityIndex(b.priority)||(a.due||'9999').localeCompare(b.due||'9999');
 }
 function compareBoardWork(a:Work,b:Work) {
  return (a.boardOrder??Number.MAX_SAFE_INTEGER)-(b.boardOrder??Number.MAX_SAFE_INTEGER)||compareWorkPriority(a,b);
 }
-// 未定日期列表按指针位置让出空位。
-function insertionAt(column:HTMLElement,dragId:string,pointerY:number):Insertion {
- const list=column.querySelector<HTMLElement>('.wm-unscheduled-list');
- const origin=list?list.getBoundingClientRect().top-list.scrollTop:0;
- const cards=Array.from(column.querySelectorAll<HTMLElement>('[data-work-id]')).filter(card=>card.dataset.workId!==dragId);
- let gap=0;
- const next=cards.find(card=>{
-  const shell=card.parentElement!;
-  gap+=parseFloat(getComputedStyle(shell).marginTop);
-  return pointerY<origin+shell.offsetTop-gap+shell.offsetHeight/2;
- });
- return next?{anchorId:next.dataset.workId!,placement:'before'}:{anchorId:cards.at(-1)?.dataset.workId??null,placement:'after'};
-}
-// 看板列内换顺序：灰块跟着落点走，按「灰块不占位」时其他卡片的位置和手里卡片的上沿比较，避免来回跳。
-function reorderAt(column:HTMLElement,dragId:string,cardTop:number):Insertion {
- const list=column.querySelector<HTMLElement>('.wm-column-list');
- const slots=Array.from(list?.children??[]).map(slot=>({slot:slot as HTMLElement,id:slot.querySelector<HTMLElement>('[data-work-id]')!.dataset.workId!})).sort((a,b)=>a.slot.offsetTop-b.slot.offsetTop);
- const own=slots.find(item=>item.id===dragId)?.slot;
- const others=slots.filter(item=>item.id!==dragId);
- if(!list||!own||!others.length)return {anchorId:null,placement:'after'};
- const space=own.offsetHeight+parseFloat(getComputedStyle(list).rowGap);
- const origin=list.getBoundingClientRect().top-list.scrollTop;
- const next=others.find(({slot})=>cardTop<origin+slot.offsetTop-(own.offsetTop<slot.offsetTop?space:0)+slot.offsetHeight/2);
- return next?{anchorId:next.id,placement:'before'}:{anchorId:others.at(-1)!.id,placement:'after'};
-}
-type DropAction={hint:string;release:string;icon:LucideIcon;tone:DropTone};
-// hint 是拿起后写在能放的列里的，release 是对准后写在手里卡片底部的。
-function dropAction(work:Work,to:Stage):DropAction {
- const from=work.stage;
- if(from==='待验收'&&to!=='已完成')return work.canReview===false?{hint:'放过来撤回',release:'松开撤回验收',icon:Undo2,tone:'idle'}:{hint:'放过来退回',release:'松开退回',icon:Undo2,tone:'idle'};
- if(to==='待执行')return {hint:'放回待执行',release:'松开放回',icon:Undo2,tone:'idle'};
- if(to==='待跟进')return {hint:'放过来跟进',release:'松开标为待跟进',icon:Pause,tone:'attention'};
- if(to==='待验收')return {hint:'放过来提交',release:'松开提交验收',icon:ClipboardCheck,tone:'review'};
- if(to==='已完成')return from==='待验收'?{hint:'放过来通过',release:'松开验收通过',icon:CircleCheck,tone:'done'}:{hint:'放过来完成',release:'松开标为完成',icon:CircleCheck,tone:'done'};
- if(from==='待跟进')return {hint:'放回来继续',release:'松开继续处理',icon:Play,tone:'active'};
- if(from==='已完成')return {hint:'放回来重做',release:'松开重新打开',icon:RotateCcw,tone:'active'};
- return {hint:'放过来开始',release:'松开就开始',icon:Play,tone:'active'};
-}
 const viewKey='honghao-team-work-view';
-type View='看板'|'日历';
 function savedView():View {try {return localStorage.getItem(viewKey)==='日历'?'日历':'看板';} catch {return '看板';}}
-function FilterMenu({filters,setFilters,options,currentName}:{filters:Filters;setFilters:(f:Filters)=>void;options:Record<FilterKey,string[]>;currentName:string}) {
- const [dim,setDim]=useState<FilterKey|null>(null);
- const [projectSearch,setProjectSearch]=useState('');
- const count=Object.values(filters).flat().length;
- function toggle(k:FilterKey,v:string){setFilters({...filters,[k]:filters[k].includes(v)?filters[k].filter(x=>x!==v):[...filters[k],v]});}
- const selected=filterDims.find(d=>d.key===dim);
- const values=dim?[...new Set([...filters[dim],...options[dim]])].filter(v=>dim!=='project'||v.toLowerCase().includes(projectSearch.trim().toLowerCase())):[];
- const preset=(label:string,k:FilterKey,v:string)=><button type="button" data-option={'preset-'+v} key={label} className="wm-filter-preset" aria-pressed={filters[k].includes(v)} onClick={()=>toggle(k,v)}>{label}{filters[k].includes(v)&&<Check size={14}/>}</button>;
- return <WorkbenchOptionMenu label="筛选" value="" options={[]} onSelect={()=>{}} onOpen={()=>{setDim(null);setProjectSearch('');}} side="right" keepOpenOnContentChange className="wm-filter"
-  display={<><ListFilter size={16} strokeWidth={1.75}/> 筛选 {count>0&&<span className="wm-filter-count">{count}</span>}</>}>
-  {selected&&dim?<>
-   <button type="button" data-option="back" className="wm-filter-back" onClick={()=>{setDim(null);setProjectSearch('');}}><span className="workbench-option-label"><ChevronLeft size={14}/><span>{selected.label}</span></span></button>
-   {dim==='project'&&<SearchField label="搜索项目" value={projectSearch} onValue={setProjectSearch} className="search-field--compact wm-filter-search"/>}
-   {values.length?values.map(v=><button type="button" data-option={v} className="wm-filter-check" key={v} aria-pressed={filters[dim].includes(v)} onClick={()=>toggle(dim,v)}>{v}{filters[dim].includes(v)&&<Check size={14}/>}</button>):<EmptyState inline icon={SearchX} title="暂无可选项"/>}
-  </>:<>
-   {preset('我的任务','owner',currentName)}{preset('本周到期','due','本周到期')}{preset('逾期','due','逾期')}
-   <hr className="wm-filter-divider"/>
-   {filterDims.map(({key,label,icon:Icon})=><button type="button" data-option={key} className="wm-filter-row" key={key} onClick={()=>setDim(key)}>
-    <span className="workbench-option-label"><Icon size={16} strokeWidth={1.75}/><span>{label}{filters[key].length>0&&<small className="workbench-option-description">{filters[key].join('、')}</small>}</span></span><ChevronRight size={14}/></button>)}
-  </>}
-  {count>0&&<><hr className="wm-filter-divider"/><button type="button" data-option="clear" className="wm-filter-clear" onClick={()=>{setFilters(emptyFilters());setDim(null);}}>清除全部筛选</button></>}
- </WorkbenchOptionMenu>;
+/** 挪一张卡会给整列重新编号，别人刚动过的任务也算在内。撞上时把自己真正改的几件接到最新的上面；同一件被别人改过就接不上，返回 null。 */
+const said=(row:Work)=>JSON.stringify({...toApi(row),board_order:0});
+function rebase(next:Work[],before:Work[],fresh:Work[]):Work[]|null {
+ const old=new Map(before.map(row=>[row.id,row])),now=new Map(fresh.map(row=>[row.id,row])),kept=new Set(next.map(row=>row.id));
+ const mine=new Set(next.filter(row=>{const was=old.get(row.id);return !was||said(was)!==said(row);}).map(row=>row.id));
+ if(before.some(row=>(mine.has(row.id)||!kept.has(row.id))&&now.get(row.id)?.revision!==row.revision))return null;
+ return [...next.flatMap(row=>{if(mine.has(row.id))return [row];const last=now.get(row.id);return last?[{...last,boardOrder:row.boardOrder}]:[];}),...fresh.filter(row=>!old.has(row.id))];
 }
-// 业务日统一按北京时间日历日；日历格子按本地月初构造，格子日期另用 gridDay 取。
-function day(d:Date) { return beijingDay(d); }
-function gridDay(d:Date) { return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
-function blank(due=''):Work {return {id:createClientId(),title:'',stage:'待执行',owner:'',due,priority:'重要不紧急',tags:'',note:'',subs:[]};}
-function toApi(work:Work) {
- return {id:work.id,title:work.title,stage:work.stage,start:work.start||null,due:work.due||null,
-  priority:work.priority,tags:work.tags?work.tags.split('、'):[],note:work.note,follow_up:work.followUp??'',edit_reason:work.editReason??'',owner_id:work.ownerUserId??null,
-  project_id:work.projectId??null,
-  subs:work.subs.map(sub=>({id:sub.id,title:sub.title,done:sub.done,due:sub.due||null,files:sub.files?.map(file=>file.id)??[]})),submission:work.submit??null,return_reason:work.returnReason??'',
-  board_order:work.boardOrder??0,unscheduled_order:work.unscheduledOrder??null};
-}
-type Props={currentName?:string; embedded?:boolean; currentUser:CurrentUser; actionSlot?:HTMLElement|null; view?:'preview'|'full'; page?:WorkManagementPage; onPageChange?:(page:WorkManagementPage)=>void; onEnter?:()=>void};
-const Overview=onDemand(()=>import('./WorkManagementOverview').then(module=>module.WorkManagementOverview),<WorkbenchLoading local title="正在加载概览"/>);
-const Projects=onDemand(()=>import('./WorkManagementProjects').then(module=>module.WorkManagementProjects),<WorkbenchLoading local skeleton="list" title="正在加载项目进度"/>);
-const Weekly=onDemand(()=>import('./WorkManagementWeekly').then(module=>module.WorkManagementWeekly),<WorkbenchLoading local skeleton="text" title="正在加载每周总结"/>);
+type Props={currentName?:string; currentUser:CurrentUser; actionSlot?:HTMLElement|null; page?:WorkManagementPage; onPageChange?:(page:WorkManagementPage)=>void};
+const Overview=onDemand(()=>import('./WorkManagementOverview').then(module=>module.WorkManagementOverview),<WorkbenchLoading title="正在加载概览"/>);
+const Projects=onDemand(()=>import('./WorkManagementProjects').then(module=>module.WorkManagementProjects),<WorkbenchLoading skeleton="list" title="正在加载项目进度"/>);
+const WorkManagementCalendar=onDemand(()=>import('./WorkManagementCalendar').then(module=>module.WorkManagementCalendar),<WorkbenchLoading skeleton="text" title="正在加载日历"/>);
+const ProjectCard=onDemand(()=>import('./ProjectCard').then(module=>module.default));
+const Weekly=onDemand(()=>import('./WorkManagementWeekly').then(module=>module.WorkManagementWeekly),<WorkbenchLoading skeleton="text" title="正在加载每周总结"/>);
 // 新建、详情和验收的弹窗在一个文件里，进入工作安排后先悄悄下载好。
 const taskModule=()=>import('./WorkManagementTask');
 const TaskDialog=onDemand(()=>taskModule().then(module=>module.TaskDialog));
-const ActionDialog=onDemand(()=>taskModule().then(module=>module.ActionDialog));
-const RemindDialog=onDemand(()=>taskModule().then(module=>module.RemindDialog));
-const Notices=onDemand(()=>import('./WorkManagementNotices').then(module=>module.WorkManagementNotices));
-const Home=onDemand(()=>import('./WorkManagementHome').then(module=>module.WorkManagementHome),<WorkbenchLoading local title="正在加载团队工作"/>);
+const RemindPanel=onDemand(()=>taskModule().then(module=>module.RemindPanel));
 // 四页共用这个入口。任务的读取、详情和保存只有一份，各页只换中间的内容。
-export function WorkManagementWorkbench({view='full',page='arrange',onEnter,...props}:Props) {
- if(view==='preview')return <Home currentUser={props.currentUser} onOpen={target=>{props.onPageChange?.(target);onEnter?.();}}/>;
- return <WorkPages page={page} {...props}/>;
-}
-function WorkPages({currentName='自己', embedded=false, currentUser, actionSlot, page, onPageChange}:Omit<Props,'view'|'onEnter'>&{page:WorkManagementPage}) {
+export function WorkManagementWorkbench({currentName='自己',currentUser,actionSlot,page='arrange',onPageChange}:Props) {
  const [rows,setRows]=useState<Work[]>([]);
  const [projects,setProjects]=useState<Project[]>([]);
  const [projectFocus,setProjectFocus]=useState<string>();
  const [people,setPeople]=useState<WorkPerson[]>([]);
  const [notices,setNotices]=useState<WorkNotices>({submitted:false,withdrawn:false,result:false,assigned:false,reminded:false});
- // 提交验收、退回和撤回前先填写或确认，之后才真正保存。
- const [asking,setAsking]=useState<{work:Work;to:Stage;done?:()=>void}|null>(null);
- const [reminding,setReminding]=useState<Work|null>(null),[atNodes,setAtNodes]=useState(false);
+ // 从卡片上点提交、退回，打开详情就是写那一句
+ const [asking,setAsking]=useState<{mode:TaskMode;to:Stage}|null>(null);
+ const [reminding,setReminding]=useState<{work:Work;at:Element|null}|null>(null),[atNodes,setAtNodes]=useState(false);
  const told=useRef<WorkManagementState['notice']>(null);
  const [remoteError,setRemoteError]=useState('');
  const [loaded,setLoaded]=useState(false);
  const [view,setViewState]=useState<View>(savedView);
- function setView(next:View) {setViewState(next);try {localStorage.setItem(viewKey,next);} catch {/* 存储不可用时只在本次有效 */}}
- const [month,setMonth]=useState(()=>{const [y,m]=day(new Date()).split('-').map(Number);return new Date(y,m-1,1);});
- const first=new Date(month.getFullYear(),month.getMonth(),1);
- const daysInMonth=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
- // 日历从周一开始：月初前补齐到周一。
- const leading=(first.getDay()+6)%7;
- const weekCount=Math.ceil((leading+daysInMonth)/7);
+ function setView(next:View) {setViewState(next);if(next==='日历')setSpan(ALWAYS);else setFind(old=>({...old,stage:''}));try {localStorage.setItem(viewKey,next);} catch {/* 存储不可用时只在本次有效 */}}
+ const [month,setMonth]=useState(()=>beijingDay(new Date()).slice(0,7));
  const [calendarFocus,setCalendarFocus]=useState('');
- const [query,setQuery]=useState('');
- const [filters,setFilters]=useState<Filters>(emptyFilters);
+ const [find,setFind]=useState<Find>(NOTHING),[span,setSpan]=useState<Span>(ALWAYS),[who,setWho]=useState<Who>(EVERYONE),[projectView,setProjectView]=useState<ProjectView>('open'),[notes,setNotes]=useNotes(),[projectAsk,setProjectAsk]=useState<ProjectAsk|null>(null);
  const [edit,setEdit]=useState<Work|null>(null);
- const [dayDetails,setDayDetails]=useState<string|null>(null);
  const [unscheduledOpen,setUnscheduledOpen]=useState(false);
- const [error,setError]=useState('');
- const [dragId,setDragId]=useState<string|null>(null);
- const [boardDrop,setBoardDrop]=useState<BoardDrop|null>(null);
- const [dragHeight,setDragHeight]=useState(0);
- const dragging=useRef<{id:string;offsetY:number}|null>(null);
- const dragFrame=useRef(0);
- const justDragged=useRef(false);
- const [heldCard,setHeldCard]=useState<HTMLElement|null>(null);
- const {start:startCard,stop:stopCard,land:landCard,landing}=useDragCard();
  const [saving,setSaving]=useState(false);
- const [dropDate,setDropDate]=useState<string|null>(null);
- const [boardMonth,setBoardMonth]=useState('');
+ // 有底部输入框时，新建任务从那里写一句
+ const composed=useContext(ModuleAccess).chat;
  const rootRef=useRef<HTMLElement>(null);
  useFadingScrollbars(rootRef);
- const [landedId,setLandedId]=useState<string|null>(null);
- const [unscheduledTarget,setUnscheduledTarget]=useState<Insertion|null>(null);
- const [calendarPreview,setCalendarPreview]=useState<HTMLElement|null>(null);
  const undoToast=useRef<number|null>(null);
  const revision=useRef(0);
- const flashTimer=useRef<number|undefined>(undefined);
  const movable=!saving;
  const rowsRef=useRef(rows);
  useLayoutEffect(()=>{rowsRef.current=rows;},[rows]);
@@ -183,31 +87,37 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   setRemoteError('');
   const readAt=revision.current;
   // 读取途中有过保存时，以保存返回的为准。
-  fetchWorkManagementState().then(state=>{if(revision.current===readAt)applyState(state);setLoaded(true);}).catch((error:Error)=>setRemoteError('团队工作读取失败：'+error.message));
+  fetchWorkManagementState().then(state=>{if(revision.current===readAt)applyState(state);setLoaded(true);}).catch((error:Error)=>setRemoteError('团队工作没有读出来：'+error.message));
  },[applyState]);
  // 换页时在后台刷新一次，旧内容先留着。
  useEffect(()=>{reload();},[reload,page]);
  useEffect(()=>{if(page!=='projects')setProjectFocus(undefined);},[page]);
  // 各页共用外层滚动区，换页从头看起。
  useEffect(()=>{rootRef.current?.parentElement?.scrollTo(0,0);},[page]);
- useEffect(()=>{const timer=window.setTimeout(()=>void Promise.all([TaskDialog.preload(),ActionDialog.preload(),RemindDialog.preload()]),1500);return()=>window.clearTimeout(timer);},[]);
- useEffect(()=>()=>{if(undoToast.current!==null)dismissToast(undoToast.current);window.clearTimeout(flashTimer.current);},[]);
+ useEffect(()=>{const timer=window.setTimeout(()=>void Promise.all([WhoPanel.preload(),WorkManagementCalendar.preload(),TaskDialog.preload(),RemindPanel.preload()]),1500);return()=>window.clearTimeout(timer);},[]);
+ useEffect(()=>()=>{if(undoToast.current!==null)dismissToast(undoToast.current);},[]);
  // before：保存失败时恢复到的列表；先显示结果再保存的操作会传入改动前的列表。
- function persist(next:Work[],before=rowsRef.current) {
-  // 服务端整批保存：known 带上本端读到的版本号；冲突（409）时刷新界面并提示重试。
-  const known=before.map(row=>({id:row.id,revision:row.revision??0}));
-  return saveWorkManagementState(next.map(toApi),known).then(state=>{
+ function persist(next:Work[],before=rowsRef.current,again=2):Promise<boolean> {
+  // 只发改过的那几件，别人同时在改别的任务就不会撞上；known 里有、这次没发的，服务端当作删掉。
+  const old=new Map(before.map(row=>[row.id,JSON.stringify(toApi(row))])),kept=new Set(next.map(row=>row.id)),changed=next.filter(row=>JSON.stringify(toApi(row))!==old.get(row.id)),touched=new Set(changed.map(row=>row.id));
+  const known=before.filter(row=>touched.has(row.id)||!kept.has(row.id)).map(row=>({id:row.id,revision:row.revision??0}));
+  return saveWorkManagementState(changed.map(toApi),known).then(state=>{
    revision.current++;
    if(undoToast.current!==null){dismissToast(undoToast.current);undoToast.current=null;}
-   applyState(state);told.current=state.notice;setRemoteError('');setError('');
+   applyState(state);told.current=state.notice;setRemoteError('');
    return true;
   }).catch(async (error:{status?:number;message:string})=>{
    if(error.status===409) {
-    try {applyState(await fetchWorkManagementState());} catch {setRows(before);}
-    toast('任务已被其他人更新，界面已刷新，请重试。',{tone:'error'});setError('任务已被其他人更新，请重试。');
+    try {
+     const state=await fetchWorkManagementState(),fresh=state.tasks.map(fromApi),rebased=again?rebase(next,before,fresh):null;
+     if(rebased)return persist(rebased,fresh,again-1);
+     applyState(state);
+    } catch {setRows(before);}
+    toast('刚有人改过这件，已经换成最新的，再改一次',{tone:'error'});
    } else {
     setRows(before);
-    toast('保存失败：'+error.message,{tone:'error'});setError('保存失败：'+error.message);
+    const staged=next.some(row=>before.some(old=>old.id===row.id&&old.stage!==row.stage)),offline=error instanceof TypeError;
+    toast((staged?'没提交成功，':'没存上，')+error.message,offline?{tone:'error',action:{label:'再试一次',onClick:()=>void persist(next,before).then(done=>{if(done)announce('存好了');})}}:{tone:'error'});
    }
    return false;
   });
@@ -215,10 +125,10 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
  /** 保存后的提示，带上企业微信发给了谁、没送达谁。 */
  function announce(message:string,options:Parameters<typeof toast>[1]={}) {
   const {sent=[],failed=[]}=told.current??{};told.current=null;
-  return toast(message+(sent.length?'已用企业微信通知'+sent.join('、')+'。':'')+(failed.length?'企业微信没有送达'+failed.join('、')+'，请自己说一声。':''),failed.length?{...options,tone:'info'}:options);
+  return toast(message+(sent.length?'已用企业微信通知'+sent.join('、')+'。':'')+(failed.length?'企业微信没有送达'+failed.join('、')+'，自己说一声。':''),failed.length?{...options,tone:'info'}:options);
  }
- async function commitChange(next:Work[],message:string,id:string) {
-  if(saving)return false;
+ async function commitChange(next:Work[],message:string,wait=false) {
+  if(saving&&!wait)return false;
   const previous=rows;
   setSaving(true);
   // 松手后立刻显示新位置，服务端拒绝时再恢复。
@@ -227,87 +137,59 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   setSaving(false);
   if(!saved)return false;
   const savedRevision=revision.current;
-  setLandedId(id);window.clearTimeout(flashTimer.current);flashTimer.current=window.setTimeout(()=>setLandedId(null),600);
   // 撤销后的状态自己没权限改回去的，不给撤销。
-  const undoable=next.every(row=>{const old=previous.find(item=>item.id===row.id);return !old||!reviewAsk(old,row.stage,notices)&&mayMove({...old,stage:row.stage},old.stage);});
+  const undoable=next.every(row=>{const old=previous.find(item=>item.id===row.id);return !old||old.stage==='待验收'&&row.stage==='已完成'&&old.canReview!==false||!reviewAsk(old,row.stage,notices)&&mayMove({...old,stage:row.stage},old.stage);});
   if(message)undoToast.current=announce(message,!undoable?{}:{action:{label:'撤销',onClick:async()=>{
    if(revision.current!==savedRevision)return;
-   if(await persist(previous)){setLandedId(null);toast('已撤销操作。');}
+   if(await persist(previous))toast('撤销了');
   }}});
   return true;
  }
  function open(w:Work,toNodes=false) {
-  if(justDragged.current)return;
   // 新任务的负责人先是自己，要由上一级验收。
   const item={...structuredClone(w),owner:w.owner||currentName,...(!w.revision?{ownerUserId:currentUser.id,owner:currentUser.display_name,canReview:false}:{})};
-  setEdit(item);setAtNodes(toNodes);setError('');
+  setEdit(item);setAtNodes(toNodes);setAsking(null);
  }
  /** 打开日历并翻到某天所在的周；不改用户记住的看板或日历。 */
- const showCalendar=useCallback((date:string)=>{setViewState('日历');setMonth(new Date(Number(date.slice(0,4)),Number(date.slice(5,7))-1,1));setCalendarFocus(date);},[]);
+ const showCalendar=useCallback((date:string)=>{setViewState('日历');setMonth(date.slice(0,7));setCalendarFocus(date);},[]);
  useEffect(()=>{if(arrival.calendarDate){const date=arrival.calendarDate;arrival.calendarDate=undefined;showCalendar(date);}},[showCalendar]);
+ useEffect(()=>{window.addEventListener(WORK_SAVED,reload);return()=>window.removeEventListener(WORK_SAVED,reload);},[reload]);
+ // 从别处带着要看的人、项目或草稿过来：读完一次就清掉
+ const toPerson=()=>{if(!loaded||!arrival.person)return;const name=arrival.person;arrival.person=undefined;clearAll();const face=faces.find(item=>item.name===name);if(face)setWho({kind:'person',id:face.id,name});};
+ const toProject=()=>{if(!loaded||!arrival.project||!projects.some(project=>project.id===arrival.project))return;setProjectFocus(arrival.project);arrival.project=undefined;setProjectView('open');setWho(EVERYONE);};
+ const toDraft=()=>{if(!loaded||!arrival.draft)return;const draft=arrival.draft;arrival.draft=undefined;open({...blank(),...draft});};
+ const land=useRef(()=>{});land.current=()=>{toPerson();toProject();toDraft();};
+ useEffect(()=>land.current());
  useEffect(()=>{
   if(!loaded||!arrival.taskId)return;
-  const task=rows.find(row=>row.id===arrival.taskId);arrival.taskId=undefined;
-  if(task)open(task,arrival.atNodes);else toast('这件任务已经删除，或者不在你能看到的范围里。',{tone:'info'});
+  const {taskId,atNodes:toNodes}=arrival;arrival.taskId=undefined;
+  const show=(list:Work[])=>{const task=list.find(row=>row.id===taskId);if(task)open(task,toNodes);return Boolean(task);};
+  if(show(rows))return;
+  // 刚分来的任务可能还没到本页，先刷新一次
+  const readAt=revision.current;
+  void fetchWorkManagementState().then(state=>{if(revision.current===readAt)applyState(state);if(!show(state.tasks.map(fromApi)))toast('这件任务已经删除，或者不在你能看到的范围里。',{tone:'info'});}).catch((error:Error)=>toast('任务没有读到：'+error.message,{tone:'error'}));
  });
  useEffect(()=>{
-  if(!calendarFocus||page!=='arrange'||!loaded)return;
-  rootRef.current?.querySelector('[data-date="'+calendarFocus+'"]')?.scrollIntoView({block:'center'});setCalendarFocus('');
- },[calendarFocus,page,loaded]);
+  if(!loaded||page!=='arrange'||!arrival.pulse)return;
+  const card=rootRef.current?.querySelector<HTMLElement>('[data-work-id="'+CSS.escape(arrival.pulse)+'"]');if(!card)return;
+  arrival.pulse=undefined;
+  card.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(!lessMotion())card.animate([{transform:'none'},{transform:'scale(1.045)',boxShadow:'var(--ds-shadow-float)'},{transform:'none'}],{duration:520,delay:260,easing:'ease-in-out'});
+ });
+ const focused=useCallback(()=>setCalendarFocus(''),[]);
  const projectName=(work:Work)=>projects.find(project=>project.id===work.projectId)?.name??'';
- const scopeRows=rows.filter(r=>view!=='看板'||!boardMonth||(!r.due&&!r.start)||((r.start||r.due).slice(0,7)<=boardMonth&&(r.due||r.start||'').slice(0,7)>=boardMonth));
- const options:Record<FilterKey,string[]>={owner:[...new Set(scopeRows.map(r=>r.owner||currentName))].sort(),project:[...new Set(scopeRows.map(projectName).filter(Boolean))].sort(),due:['逾期','今天到期','明天到期','本周到期','未来 7 天','未来 30 天','更晚','无日期'],stage:[...stages]};
- const months=[...new Set([gridDay(month).slice(0,7),...rows.flatMap(r=>[r.start?.slice(0,7),r.due?.slice(0,7)].filter((v):v is string=>Boolean(v)))])].sort().reverse();
- const filtered=rows.filter(r=>(view!=='看板'||!boardMonth||(!r.due&&!r.start)||((r.start||r.due).slice(0,7)<=boardMonth&&(r.due||r.start||'').slice(0,7)>=boardMonth))&&(!filters.project.length||filters.project.includes(projectName(r)))&&(!filters.stage.length||filters.stage.includes(r.stage))&&(!filters.owner.length||filters.owner.includes(r.owner||currentName))&&matchesDueFilter(r.due,filters.due)&&[r.title,r.owner,projectName(r),r.note].join(' ').toLowerCase().includes(query.toLowerCase())).sort(view==='看板'?compareBoardWork:compareWorkPriority);
+ const today=beijingDay(new Date()),faces=useMemo(()=>facesOf(people,rows,currentUser),[people,rows,currentUser]);
+ const departmentOf=useCallback((id:string|undefined)=>faces.find(face=>face.id===id)?.department??'',[faces]);
+ // 看谁的：四页一起变
+ const seen=useMemo(()=>rows.filter(work=>isWho(work,who,currentUser)),[rows,who,currentUser]);
+ const filtered=seen.filter(work=>(view!=='看板'||inSpan(work,span,today))&&matches(work,find,projectName(work),today,view==='日历'));
  const compareUnscheduled=(a:Work,b:Work)=>
   (a.unscheduledOrder??Infinity)-(b.unscheduledOrder??Infinity)||compareWorkPriority(a,b);
  const unscheduled=filtered.filter(r=>!r.due).sort(compareUnscheduled);
- // 搜索、筛选或看板时间范围把全部工作都排除时，整块显示筛选无结果；没有任何任务时仍显示看板和日历，便于新建。
- const narrowing=Boolean(query.trim())||Object.values(filters).some(values=>values.length>0)||(view==='看板'&&Boolean(boardMonth));
- const noMatch=narrowing&&rows.length>0&&filtered.length===0;
- function clearAll(){setQuery('');setFilters(emptyFilters());setBoardMonth('');}
- const previewWork=calendarPreview?rows.find(r=>r.id===dragId):undefined;
- function boardCard(work:Work) {
-  const project=projectName(work),latest=newestFirst(work.subs).find(({sub})=>sub.done)?.sub;
-  const waiting=work.stage==='待跟进'&&work.followUp,urgent=priorityIndex(work.priority)===0&&work.stage!=='已完成';
-  const reviewable=movable&&work.canReview!==false&&work.stage==='待验收',withdrawable=movable&&work.canWithdraw===true&&!work.canReview,draggable=movable&&(mayDrag(work)||work.canReview===true);
-  return <article data-work-id={work.id} role="button" tabIndex={0} aria-label={work.title} className={'wm-card'+(landedId===work.id?' is-landed':'')+(reviewable||withdrawable?' has-review':'')} draggable={draggable}
-   onDragStart={event=>startDrag(event,work)} onDragEnd={endBoardDrag} onClick={()=>open(work)}
-   onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();open(work);}}}>
-   {(project||waiting||work.returned||urgent)&&<span className="wm-card-top">
-    {project&&<span className="wm-card-tags"><span className="ui-meta-tag" title={project}><span>{project}</span></span></span>}
-    {waiting?<span className="ui-status-badge wm-pill wm-warning wm-reason" title={work.followUp}><span>{work.followUp}</span></span>
-     :work.returned?<span className="ui-status-badge wm-pill wm-warning" title={'退回原因：'+work.returned.note}>已退回</span>
-     :urgent&&<span className="ui-status-badge wm-pill wm-error" title={priorities[0]}>紧急</span>}
-   </span>}
-   <strong className="wm-card-name" title={work.title}>{work.title}</strong>
-   <span className="wm-card-bottom">
-    <span className={'wm-due'+(isTaskOverdue(work)?' is-overdue':work.due?'':' is-unset')}>{isTaskOverdue(work)?<CalendarClock size={14} strokeWidth={1.75} aria-hidden="true"/>:<CalendarDays size={14} strokeWidth={1.75} aria-hidden="true"/>}{work.due?work.due.slice(5).replace('-','/'):'未定日期'}</span>
-    {!ownedByMe(work,currentName,currentUser)&&<OwnerAvatar work={work} currentName={currentName} currentUser={currentUser}/>}
-    {(reviewable||withdrawable)&&<span className="wm-review">{(withdrawable?[['撤回','处理中']] as const:[['退回','处理中'],['通过','已完成']] as const).map(([label,stage])=><button key={label} type="button" className="secondary-button" aria-label={label+'：'+work.title} onClick={event=>{event.stopPropagation();askToStage(work,stage);}}>{label}</button>)}</span>}
-   </span>
-   {latest&&<span className="wm-latest" title={latest.title}><span>{latest.title}</span>{latest.due&&<time>{latestDueLabel(latest.due)}</time>}</span>}
-  </article>;
- }
- function calendarCard(work:Work) {
-  return <>
-   <span className="wm-card-title"><strong>{work.title}</strong><PriorityMark priority={work.priority}/></span>
-   <span className="wm-card-foot">
-    <OwnerAvatar work={work} currentName={currentName} currentUser={currentUser}/>
-    <span className={'ui-status-badge wm-pill '+stageClass(work.stage)}>{work.stage}</span>
-    {projectName(work)&&<span className="wm-tag">{projectName(work)}</span>}
-   </span>
-  </>;
- }
- const timelines=filters.project.map(name=>{
-  const group=filtered.filter(r=>projectName(r)===name);
-  const starts=group.map(r=>r.start||r.due).filter(Boolean).sort();
-  const ends=group.map(r=>r.due||r.start).filter(Boolean).sort();
-  return {name,start:starts[0]||'',end:ends.at(-1)||''};
- }).filter(t=>t.start&&t.end);
- const start=new Date(first);start.setDate(1-leading);
- const dates=Array.from({length:weekCount*7},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return d;});
- async function move(id:string,target:BoardDrop,extra:Partial<Work>={}) {
+ const narrowing=find!==NOTHING&&Object.values(find).some(Boolean)||view==='看板'&&span.kind!=='all';
+ const noMatch=narrowing&&seen.length>0&&filtered.length===0;
+ function clearAll(){setFind(NOTHING);setSpan(ALWAYS);}
+ async function move(id:string,target:Drop,extra:Partial<Work>={},message='') {
   const item=rows.find(row=>row.id===id);
   if(!item)return;
   const ordered=rows.filter(row=>row.id!==id).sort(compareBoardWork);
@@ -315,37 +197,37 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   const lastInStage=ordered.reduce((last,row,index)=>row.stage===target.stage?index:last,-1);
   const position=anchor>=0?anchor+Number(target.placement==='after'):lastInStage>=0?lastInStage+1:ordered.length;
   ordered.splice(position,0,{...item,...extra,stage:target.stage,followUp:target.stage==='待跟进'?item.followUp:''});
-  const oldOrder=[...rows].sort(compareBoardWork).map(row=>row.id);
-  if(item.stage===target.stage&&ordered.every((row,index)=>row.id===oldOrder[index]))return false;
-  const crossed=item.stage!==target.stage;
-  const saved=commitChange(ordered.map((row,boardOrder)=>({...row,boardOrder})),crossed?'已移至'+target.stage+'。':'任务顺序已调整。',id);
+  const oldOrder=[...rows].sort(compareBoardWork).map(row=>row.id),crossed=item.stage!==target.stage;
+  if(!crossed&&ordered.every((row,index)=>row.id===oldOrder[index]))return false;
+  if(!crossed&&item.needsReason){toast('别人任务的先后改不了',{tone:'info'});return false;}
+  const saved=commitChange(ordered.map((row,boardOrder)=>({...row,boardOrder})),message||(crossed?item.stage==='待验收'&&target.stage==='已完成'?'已通过，放进「已完成」':'已移到「'+target.stage+'」':'顺序换好了'),Boolean(message));
   if(crossed)rootRef.current?.querySelector('[data-stage="'+target.stage+'"] .wm-column-list')?.scrollTo({top:0});
   return saved;
  }
  // 换列时放到目标列最上面，和提示框的位置一致。
- function moveToStage(id:string,stage:Stage,extra?:Partial<Work>) {
+ function moveToStage(id:string,stage:Stage,extra?:Partial<Work>,message?:string) {
   const first=rows.filter(row=>row.stage===stage&&row.id!==id).sort(compareBoardWork)[0];
-  return move(id,{stage,anchorId:first?.id??null,placement:'before'},extra);
+  return move(id,{stage,anchorId:first?.id??null,placement:'before'},extra,message);
  }
- /** work 可以带着详情里还没保存的改动。 */
- function askToStage(work:Work,stage:Stage,done?:()=>void) {
-  if(reviewAsk(work,stage,notices))setAsking({work,to:stage,done});else void goStage(work,stage,{},done);
+ function askToStage(work:Work,stage:Stage) {
+  const ask=reviewAsk(work,stage,notices);
+  if(ask&&ask.kind!=='withdraw'){open(work);setAsking({mode:ask.kind,to:stage});}else void moveToStage(work.id,stage,{},ask?'已撤回，回到「'+stage+'」':'');
  }
  /** 发送提醒：送达了才算提醒过。没发成时写的内容还在。 */
  async function remind(work:Work,note:string) {
   try {
    const state=await remindWorkTask(work.id,note,work.revision??0),failed=state.notice?.failed.length;
-   revision.current++;applyState(state);setReminding(null);
-   toast(failed?'企业微信没有送达'+work.owner+'，请自己说一声。':'已提醒'+work.owner+'。',failed?{tone:'info'}:{});
+   revision.current++;applyState(state);
+   toast(failed?'企业微信没有送达'+work.owner+'，自己说一声':'已提醒'+work.owner,failed?{tone:'info'}:{});return true;
   } catch(reason) {
-   toast('没有发送：'+(reason as Error).message,{tone:'error'});
-   if((reason as {status?:number}).status===409){setReminding(null);reload();}
+   toast('没有发出去：'+(reason as Error).message,{tone:'error'});
+   if((reason as {status?:number}).status===409){reload();return true;}
+   return false;
   }
  }
- async function goStage(work:Work,stage:Stage,extra:Partial<Work>,done?:()=>void) {
-  const saved=await moveToStage(work.id,stage,{...work,...extra});if(saved)done?.();
-  return saved;
- }
+ /** 没人负责的，在概览里直接交给一个人；要写原因的去详情里改 */
+ const assign=(work:Work,person:WorkPerson)=>{if(work.needsReason)open(work);else void commitChange(rows.map(row=>row.id===work.id?{...work,owner:person.name,ownerUserId:person.id}:row),'已交给'+(person.id===currentUser.id?'自己':person.name));};
+ const remindFrom=(work:Work)=>setReminding({work,at:document.activeElement});
  async function unscheduleAt(id:string,target:Insertion) {
   const item=rows.find(row=>row.id===id);
   if(!item)return;
@@ -355,7 +237,7 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   ordered.splice(position,0,item);
   const ranks=new Map(ordered.map((row,index)=>[row.id,index]));
   const next=rows.map(row=>ranks.has(row.id)?{...row,due:'',unscheduledOrder:ranks.get(row.id)}:row);
-  await commitChange(next,item.due?'已移到未定日期。':'任务顺序已调整。',id);
+  await commitChange(next,item.due?'已去掉日期':'顺序换好了');
  }
  async function schedule(id:string,date:string) {
   const work=rows.find(r=>r.id===id);
@@ -365,208 +247,48 @@ function WorkPages({currentName='自己', embedded=false, currentUser, actionSlo
   const shift=(value:string)=>value&&delta?new Date(Date.parse(value)+delta).toISOString().slice(0,10):value;
   const fit=(value:string)=>date&&value&&value>date?date:value;
   const updated={...work,unscheduledOrder:undefined,due:date,start:work.start?fit(shift(work.start)):undefined,subs:work.subs.map(sub=>sub.done||work.canLog===false?sub:{...sub,due:fit(shift(sub.due))})};
-  await commitChange(rows.map(r=>r.id===id?updated:r),date?'已安排至 '+date+'。':'已移到未定日期。',id);
+  await commitChange(rows.map(r=>r.id===id?updated:r),date?'已改到 '+date.slice(5)+' 周'+'一二三四五六日'[weekdayOf(date)]+(delta&&work.subs.some(sub=>!sub.done&&sub.due)?'，步骤一起挪了':''):'已去掉日期');
  }
- function startDrag(event:DragEvent<HTMLElement>,work:Work) {
-  if(!movable){event.preventDefault();return;}
-  event.dataTransfer.setData('text/plain',work.id);event.dataTransfer.effectAllowed='move';
-  const card=event.currentTarget;
-  // 日历里的短条拖起来换成完整卡片，内容用 portal 填入。
-  const fromDate=card.classList.contains('wm-event');
-  const layout=card.closest<HTMLElement>('.wm-calendar-layout');
-  const started=startCard(event,{
-   blank:fromDate?{className:'wm-card',width:280}:undefined,
-   onHeight:layout?height=>layout.style.setProperty('--wm-insert-gap',height*.75+'px'):undefined,
-  });
-  if(fromDate)setCalendarPreview(started.preview);
-  dragging.current={id:work.id,offsetY:started.offsetY};justDragged.current=true;
-  // 起拖这一帧不能改原卡片的布局，否则浏览器会取消拖动。
-  dragFrame.current=requestAnimationFrame(()=>{setDragHeight(started.height);setHeldCard(started.preview);setDragId(work.id);});
- }
- const finishDrag=useCallback(()=>{
-  cancelAnimationFrame(dragFrame.current);stopCard();dragging.current=null;
-  window.setTimeout(()=>{justDragged.current=false;},0);
-  setDragId(null);setHeldCard(null);setBoardDrop(null);setDropDate(null);setUnscheduledTarget(null);setCalendarPreview(null);
- },[stopCard]);
- // 拖动途中列表刷新或卡片消失时，原卡片可能收不到结束事件，这里统一清掉；正滑向落点的让它滑完。
- useEffect(()=>{if(dragging.current&&!landing())finishDrag();},[rows,finishDrag,landing]);
- // 没放成时，看板卡片滑回原位再收起。
- function endBoardDrag() {
-  window.setTimeout(()=>{justDragged.current=false;},0);
-  if(!landing())landCard(homeSlot(),finishDrag);
- }
- useEffect(()=>()=>cancelAnimationFrame(dragFrame.current),[]);
- function boardTarget(stage:Stage,column:HTMLElement,pointerY:number):BoardDrop|null {
-  const current=dragging.current,item=current&&rows.find(row=>row.id===current.id);
-  if(!current||!item||!mayMove(item,stage))return null;
-  return item.stage===stage?{stage,...reorderAt(column,current.id,pointerY-current.offsetY)}:{stage,anchorId:null,placement:'before'};
- }
- const homeSlot=()=>rootRef.current?.querySelector('.drag-slot.is-active');
- function dropOnBoard(stage:Stage,column:HTMLElement,pointerY:number) {
-  const id=dragging.current?.id,target=boardTarget(stage,column,pointerY);
-  const item=rows.find(row=>row.id===id),crossed=Boolean(item&&item.stage!==stage);
-  if(item&&!mayMove(item,stage))toast(item.stage==='待验收'||stage==='已完成'||item.ownerLeft?reviewNote(item):'这不是你的任务，打开后填写修改原因才能改。',{tone:'info'});
-  // 要先确认的，卡片滑回原位等着。
-  landCard(id&&target&&crossed&&!(item&&reviewAsk(item,stage,notices))?column.querySelector('.drop-hint'):homeSlot(),()=>{
-   finishDrag();
-   if(id&&target){if(crossed)askToStage(item!,stage);else void move(id,target);}
-  });
- }
- function changeMonth(direction:-1|0|1) {
-  if(direction===0){const [y,m]=day(new Date()).split('-').map(Number);setMonth(new Date(y,m-1,1));return;}
-  setMonth(new Date(month.getFullYear(),month.getMonth()+direction,1));
- }
- const boardDrag=view==='看板'?rows.find(row=>row.id===dragId):undefined;
- function calendarWeek(week:Date[]) {
-  const dailyProjects=week.map(date=>timelines.filter(t=>t.start<=gridDay(date)&&gridDay(date)<=t.end).map(t=>t.name));
-  const raisedGroups:{first:number;last:number}[]=[];
-  dailyProjects.forEach((projects,index)=>{
-   if(!projects.length)return;
-   const previous=raisedGroups.at(-1);
-   if(previous&&previous.last===index-1)previous.last=index;
-   else raisedGroups.push({first:index,last:index});
-  });
-  return <div className="wm-week" key={gridDay(week[0])}>
-   {week.map((d,i)=>{
-    const date=gridDay(d);
-    const daily=filtered.filter(r=>r.due===date);
-    const projects=dailyProjects[i];
-    const isToday=date===day(new Date());
-    // 一天最多显示两项，多出的收进「还有 N 项」。
-    const visible=daily.length>2?daily.slice(0,2):daily;
-    return <section key={date} data-date={date} style={{gridColumn:i+1}} className={[d.getMonth()!==month.getMonth()?'outside':'',dropDate===date?'is-drop-target':'',projects.length?'is-project-day':''].filter(Boolean).join(' ')}
-     aria-label={projects.length?date+' · '+projects.join('、'):date}
-     onDragOver={e=>{if(dragging.current){e.preventDefault();e.dataTransfer.dropEffect='move';setDropDate(date);}}}
-     onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDropDate(null);}}
-     onDrop={e=>{e.preventDefault();const id=dragging.current?.id;finishDrag();if(id)void schedule(id,date);}}>
-     <div className="wm-day-head"><button type="button" className={'wm-day-number'+(isToday?' wm-today':'')} aria-current={isToday?'date':undefined} aria-label={'查看 '+date+' 事项'} onClick={()=>setDayDetails(date)}>{d.getDate()}</button><button type="button" className="wm-day-add" aria-label={'在 '+date+' 新建'} onClick={()=>open(blank(date))}><Plus size={14} strokeWidth={1.75}/>新建</button></div>
-     {visible.map(r=><article data-work-id={r.id} role="button" tabIndex={0} key={r.id} title={r.title} className={'wm-event'+(daily.length>2?' is-single':'')+(r.stage==='已完成'?' is-done':isTaskOverdue(r)?' is-overdue':'')+(dragId===r.id?' is-dragging':'')+(landedId===r.id?' is-landed':'')} draggable={movable&&mayDrag(r)}
-      onDragStart={e=>startDrag(e,r)} onDragEnd={finishDrag} onClick={()=>open(r)}
-      onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(r);}}}><StageMark stage={r.stage} size={14}/><span>{r.title}</span></article>)}
-     {daily.length>2&&<button type="button" className="wm-day-more" aria-label={date+' 查看当天全部事项'} onClick={()=>setDayDetails(date)}>还有 {daily.length-2} 项</button>}
-    </section>;
-   })}
-   {raisedGroups.map(group=><span key={group.first} className="wm-project-halo" style={{gridColumn:(group.first+1)+' / '+(group.last+2)}} aria-hidden="true"/>)}
-  </div>;
- }
- // 从当天事项点进来时叠在上面，返回箭头回到当天事项。
- const taskDialog=edit&&<TaskDialog key={edit.id} item={edit} stored={rows.find(row=>row.id===edit.id)} people={people} projects={projects} me={currentUser.id} error={error} atNodes={atNodes} onRemind={notices.reminded?setReminding:undefined}
-  backLabel={dayDetails?'返回当天事项':undefined} onBack={()=>setEdit(null)} onClose={()=>{setEdit(null);setDayDetails(null);}}
-  onSave={async(work,isNew)=>{const done=await persist([...rows.filter(row=>row.id!==work.id),work]);if(done)announce(isNew?'任务已创建。':'任务已保存。');return done;}}
-  onNodes={(work,subs,message)=>commitChange(rows.map(row=>row.id===work.id?{...row,subs}:row),message,work.id)} onStage={askToStage}
-  onDelete={async work=>{const done=await persist(rows.filter(row=>row.id!==work.id));if(done)toast('任务已删除。');return done;}}/>;
- const ask=asking&&reviewAsk(asking.work,asking.to,notices);
- return <section ref={rootRef} className={'wm'+(embedded&&page==='arrange'&&view==='看板'?' is-board':'')} aria-label="团队工作">
- {calendarPreview&&previewWork&&createPortal(calendarCard(previewWork),calendarPreview)}
- {actionSlot&&loaded&&(page==='overview'||page==='arrange')&&createPortal(<div className="wmr-head-end">{page==='arrange'&&currentUser.is_system_admin&&<Notices onSaved={reload}/>}<HeaderCreate label="新建任务" onClick={()=>open(blank())}/></div>,actionSlot)}
- {!embedded&&<header className="wm-head"><div><h1>团队工作</h1><p className="wm-notice">预览数据保存在当前浏览器，仅供本机验证。</p></div><HeaderCreate label="新建任务" onClick={()=>open(blank())}/></header>}
- {page==='overview'&&<Overview rows={rows} projects={projects} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} onRetry={reload}
-  onOpenTask={open} onRemind={notices.reminded?setReminding:undefined} onArrange={()=>onPageChange?.('arrange')} onCalendar={date=>{showCalendar(date);onPageChange?.('arrange');}} onProjects={id=>{setProjectFocus(id);onPageChange?.('projects');}}/>}
- {page==='projects'&&<Projects rows={rows} projects={projects} people={people} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} focusId={projectFocus} actionSlot={actionSlot} onRetry={reload} onOpenTask={open}
-  onState={state=>{revision.current++;applyState(state);}}/>}
- {page==='weekly'&&<Weekly rows={rows} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} actionSlot={actionSlot} onRetry={reload} onOpenTask={open} onArrange={()=>onPageChange?.('arrange')}/>}
- {page==='arrange'&&<><div className="wm-tools">
- <SearchField className="search-field--compact wm-search" label="搜索任务" placeholder="搜索名称、负责人、项目" value={query} onValue={setQuery}/>
- {view==='看板'?<WorkbenchOptionMenu label="看板月份" display={'月份：'+(boardMonth||'全部')} value={boardMonth} options={[{value:'',label:'全部'},...months.map(m=>({value:m,label:m}))]} onSelect={setBoardMonth} side="right" className="wm-range"/>
- :<div className="wm-month" role="group" aria-label="日历月份"><div className="wm-month-box">
-  <button type="button" className="icon-button" aria-label="上月" onClick={()=>changeMonth(-1)}><ChevronLeft size={16} strokeWidth={1.75}/></button>
-  <strong>{month.getFullYear()}年{month.getMonth()+1}月</strong>
-  <button type="button" className="icon-button" aria-label="下月" onClick={()=>changeMonth(1)}><ChevronRight size={16} strokeWidth={1.75}/></button></div>
-  <button type="button" className="secondary-button" onClick={()=>changeMonth(0)}>今天</button>
- </div>}
- <FilterMenu filters={filters} setFilters={setFilters} options={options} currentName={currentName}/>
- <div className="wm-tools-end">
-  {view==='日历'&&<button type="button" className="secondary-button wm-unscheduled-toggle" aria-expanded={unscheduledOpen} aria-controls="wm-unscheduled" onClick={()=>setUnscheduledOpen(open=>!open)}><CalendarOff size={16} strokeWidth={1.75}/>未定日期<span>{unscheduled.length}</span></button>}
-  <SegmentedControl value={view} options={['看板','日历'] as const} onChange={setView} label="工作安排视图" renderOption={v=><span className="wm-view-option">{v==='看板'?<Columns3 size={16} strokeWidth={1.75}/>:<CalendarDays size={16} strokeWidth={1.75}/>}<span>{v}</span></span>}/>
- </div>
- </div>
- {!loaded?(remoteError?<PageState error className="wm-state" onRetry={reload}><p>{remoteError}</p></PageState>:<WorkbenchLoading local title="正在读取团队工作"/>):
-  noMatch?<EmptyState icon={SearchX} title="没有符合条件的任务">当前条件下没有任务，调整搜索或筛选后再看。<div className="wm-empty-actions"><button type="button" className="secondary-button" onClick={clearAll}>清除筛选</button></div></EmptyState>:
-  view==='看板'?<div className="wm-board" data-drag-board="">{heldCard&&boardDrag&&<DragCardLabel card={heldCard} action={boardDrop&&boardDrop.stage!==boardDrag.stage?dropAction(boardDrag,boardDrop.stage):null}/>}{stages.map(s=>{
-   const cards=filtered.filter(r=>r.stage===s);
-   const over=boardDrop?.stage===s;
-   const receiving=Boolean(boardDrag&&boardDrag.stage!==s&&mayMove(boardDrag,s));
-   const action=boardDrag&&receiving?dropAction(boardDrag,s):null;
-   let reordering=false;
-   // 列内换顺序时只改显示次序，不挪动正在拖的卡片节点。
-   let shown=cards.map(r=>r.id);
-   if(boardDrag&&!receiving&&over&&boardDrop.anchorId){
-    shown=shown.filter(id=>id!==boardDrag.id);
-    shown.splice(shown.indexOf(boardDrop.anchorId)+Number(boardDrop.placement==='after'),0,boardDrag.id);
-    reordering=shown.some((id,index)=>id!==cards[index].id);
-   }
-   return <section key={s} data-stage={s} className={'wm-column'+dropColumnClass(receiving?over?'target':'open':boardDrag&&boardDrag.stage!==s?'closed':null)}
-    onDragEnter={e=>{if(dragging.current){e.preventDefault();e.dataTransfer.dropEffect='move';}}}
-    onDragOver={e=>{
-     const target=boardTarget(s,e.currentTarget,e.clientY);
-     // 不能放的列也接住，松手后说明原因。
-     if(dragging.current)e.preventDefault();
-     if(!target)return;
-     e.dataTransfer.dropEffect='move';
-     if(landing()||boardDrop?.stage===target.stage&&boardDrop.anchorId===target.anchorId&&boardDrop.placement===target.placement)return;
-     // 同列换顺序时其他卡片滑开；换列由凹槽撑开。
-     if(target.anchorId)glide(e.currentTarget,()=>setBoardDrop(target));else setBoardDrop(target);
-    }}
-    onDragLeave={e=>{if(!landing()&&!e.currentTarget.contains(e.relatedTarget as Node))setBoardDrop(previous=>previous?.stage===s?null:previous);}}
-    onDrop={e=>{e.preventDefault();dropOnBoard(s,e.currentTarget,e.clientY);}}>
-    <header><span className="wm-column-title"><StageMark stage={s}/><strong>{s}</strong></span><span className="wm-column-count">{cards.length}</span></header>
-    {action&&<DropHint icon={action.icon} hint={action.hint} active={over} height={dragHeight}/>}
-    {cards.length===0&&!receiving&&<EmptyState compact icon={Inbox} className="wm-column-empty" title={'暂无'+s+'任务'}/>}
-    {cards.length>0&&<div className="wm-column-list fading-scrollbar" role="region" aria-label={s+'任务列表'} tabIndex={0}>
-     {cards.map(r=><DragSlot key={r.id} active={dragId===r.id} target={reordering} style={{order:shown.indexOf(r.id)}}>{boardCard(r)}</DragSlot>)}
-    </div>}
-    {s==='待执行'&&<button type="button" className="wm-add" onClick={()=>open({...blank(),stage:s})}><Plus size={14} strokeWidth={1.75}/>新建{s}任务</button>}
-   </section>;
-  })}</div>:<div className={'wm-calendar-layout'+(unscheduledOpen?' has-unscheduled':'')}>
- <div className="wm-calendar-main">
-  <div className="wm-calendar fading-scrollbar"><div className="wm-weekdays">{['周一','周二','周三','周四','周五','周六','周日'].map(d=><strong key={d}>{d}</strong>)}</div>
-  <div className="wm-calendar-month-body">{Array.from({length:weekCount},(_,i)=>calendarWeek(dates.slice(i*7,i*7+7)))}</div></div>
-  <div className="wm-legend" aria-label="状态图例"><span><StageMark stage="待执行"/>待执行</span><span><StageMark stage="处理中"/>处理中</span><span><StageMark stage="待跟进"/>待跟进、待验收</span><span><StageMark stage="已完成" size={14}/>已完成</span></div>
- </div>
- {unscheduledOpen&&<aside id="wm-unscheduled" className={'wm-unscheduled'+(unscheduledTarget?' is-drop-target':'')} aria-labelledby="wm-unscheduled-title"
-  onDragEnter={event=>{if(dragging.current)event.preventDefault();}}
-  onDragOver={event=>{
-   const current=dragging.current;
-   if(!current)return;
-   event.preventDefault();
-   event.dataTransfer.dropEffect='move';
-   const target=insertionAt(event.currentTarget,current.id,event.clientY);
-   setUnscheduledTarget(previous=>previous?.anchorId===target.anchorId&&previous.placement===target.placement?previous:target);
-  }}
-  onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))setUnscheduledTarget(null);}}
-  onDrop={event=>{
-   event.preventDefault();
-   const id=dragging.current?.id;
-   const target=id?insertionAt(event.currentTarget,id,event.clientY):null;
-   finishDrag();
-   if(id&&target)void unscheduleAt(id,target);
-  }}>
-  <header><h2 id="wm-unscheduled-title">未定日期</h2><button type="button" className="icon-button" aria-label="收起未定日期" onClick={()=>setUnscheduledOpen(false)}><X size={16} strokeWidth={1.75}/></button></header>
-  {unscheduled.length===0?<EmptyState compact icon={CalendarDays} title="没有未定日期的任务"/>:
-    <div className="wm-unscheduled-list fading-scrollbar">{unscheduled.map(r=>
-     <div className="wm-card-shell" key={r.id}>
-      <article data-work-id={r.id} role="button" tabIndex={0}
-       className={'wm-card'+(dragId===r.id?' is-dragging':'')+(landedId===r.id?' is-landed':'')+(unscheduledTarget?.anchorId===r.id?' is-insert-'+unscheduledTarget.placement:'')}
-       draggable={movable&&mayDrag(r)} onDragStart={e=>startDrag(e,r)} onDragEnd={finishDrag} onClick={()=>open(r)}
-       onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(r);}}}>
-       {calendarCard(r)}
-      </article>
-     </div>
-    )}</div>}
- </aside>}
- </div>}</>}
- {dayDetails?<Drawer dock={false} title="当天事项" label={dayDetails} className="wm-modal is-day" onClose={()=>setDayDetails(null)}>
-  <div className="wm-day-list">
-   {rows.filter(r=>r.due===dayDetails).sort((a,b)=>priorityIndex(a.priority)-priorityIndex(b.priority)).map(r=><button type="button" className="wm-day-task" key={r.id} onClick={()=>open(r)}>
-    <span className="wm-card-title"><strong>{r.title}</strong><PriorityMark priority={r.priority}/></span>
-    <span className="wm-day-task-meta"><span className={'ui-status-badge wm-pill '+stageClass(r.stage)}>{r.stage}</span><span>{r.owner||currentName}</span>{projectName(r)&&<span>{projectName(r)}</span>}</span>
-   </button>)}
-   {!rows.some(r=>r.due===dayDetails)&&<EmptyState compact icon={CalendarDays} title="当天暂无事项"/>}
-   <button type="button" className="secondary-button" onClick={()=>open(blank(dayDetails))}><Plus size={16} strokeWidth={1.75}/> 新建任务</button>
-  </div>
-  {taskDialog}
- </Drawer>:taskDialog}
- {asking&&ask&&<ActionDialog ask={ask} work={asking.work} onCancel={()=>setAsking(null)} onGo={async extra=>{if(await goStage(asking.work,asking.to,extra,asking.done))setAsking(null);}}/>}
- {reminding&&<RemindDialog work={reminding} onCancel={()=>setReminding(null)} onSend={note=>remind(reminding,note)}/>}
+ const projectForm=(project?:Project|null):ProjectAsk=>({form:project?{...project}:{name:'',owner:currentUser.display_name,ownerUserId:currentUser.id,start:today,end:'',ended:false},people,names:projects.filter(item=>item.id!==project?.id).map(item=>item.name)});
+ // 底部输入框里说「新建一个项目」
+ useEffect(()=>{
+  const make=(event:Event)=>{if(!people.length)return;event.preventDefault();openProjectCard({...projectForm(),said:(event as CustomEvent<string>).detail});};
+  window.addEventListener(MAKE_PROJECT,make);return()=>window.removeEventListener(MAKE_PROJECT,make);
+ });
+ const seenAs=who.kind==='all'?'':who.kind+(who.kind==='person'?who.id:who.name),scene=[seenAs,month,projectView].join('|'),drawn=useRef(scene);
+ useLayoutEffect(()=>{if(drawn.current!==scene){drawn.current=scene;refresh(rootRef.current);}},[scene]);
+ /* 看板读到以后，灰块换成真卡片 */
+ const waiting=useRef<Element|null>(null);
+ useLayoutEffect(()=>{if(loaded){if(waiting.current)arrive(waiting.current);waiting.current=null;}else waiting.current=page==='arrange'?outline(rootRef.current?.querySelector('.waiting.is-board')):null;},[loaded,page]);
+ const taskDialog=edit&&<TaskDialog key={edit.id+(asking?.mode??'')} item={edit} stored={rows.find(row=>row.id===edit.id)} people={people} projects={projects} me={currentUser} mode={asking?.mode} back={asking?.mode==='return'?asking.to:undefined} atNodes={atNodes} onRemind={notices.reminded?remind:undefined}
+  onClose={()=>{setEdit(null);setAsking(null);}} onSave={(work,message)=>commitChange(rowsRef.current.map(row=>row.id===work.id?work:row),message,true)}
+  onCreate={async work=>{const done=await persist([...rowsRef.current,work]);if(done)announce('已安排');return done;}} onStage={(work,stage,extra,message)=>Promise.resolve(moveToStage(work.id,stage,{...work,...extra},message)).then(Boolean)}
+  onDelete={async work=>{const done=await persist(rowsRef.current.filter(row=>row.id!==work.id));if(done)toast('已删除');return done;}}/>;
+ const none=noMatch?<Blank icon={<Search size={24}/>} title="没有符合条件的任务" action={<button type="button" onClick={clearAll}>清除筛选</button>}>换个条件，或者看全部</Blank>:undefined;
+ return <section ref={rootRef} className={'wm is-'+page+(page==='arrange'&&view==='看板'?' is-board':page==='arrange'&&view==='日历'?' is-calendar':'')} aria-label="团队工作">
+  {actionSlot&&loaded&&createPortal(<div className="wt">
+  {page==='projects'&&<ProjectTools value={projectView} onChange={next=>{setProjectView(next);setProjectFocus(undefined);}}/>}
+  {page==='arrange'&&<TaskTools {...{view,span,find,today,notes}} onView={setView} onSpan={setSpan} onFind={setFind} onNotes={setNotes} projects={[...new Set(seen.map(projectName).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'))}
+   month={month} onMonth={setMonth} undated={unscheduled.filter(work=>work.stage!=='已完成').length} undatedOpen={unscheduledOpen} onUndated={()=>setUnscheduledOpen(open=>!open)}
+   canReview={rows.some(work=>work.canReview)} canGive={rows.some(work=>work.canAssign||nobody(work))}/>}
+  {!composed&&<HeaderCreate label="新建任务" onClick={()=>open(blank())}/>}
+  <WhoPicker who={who} faces={faces} onWho={next=>{setWho(next);setProjectFocus(undefined);}}/>{who.kind!=='all'&&<span className="wt-name" aria-hidden="true">{who.name}</span>}
+ </div>,actionSlot)}
+ {page==='overview'&&<Overview {...{rows:seen,projects,people,who,faces,currentName,currentUser,departmentOf,loaded}} error={remoteError} onRetry={reload}
+  onOpenTask={open} onStage={askToStage} onSchedule={(id,date)=>void schedule(id,date)} onAssign={assign} onRemind={notices.reminded?remindFrom:undefined} onWho={next=>{setWho(next);rootRef.current?.parentElement?.scrollTo(0,0);}} onWeekly={()=>onPageChange?.('weekly')}
+  onFind={next=>{setSpan(ALWAYS);setFind({...NOTHING,due:next.due??'',stage:next.stage??''});setViewState('看板');onPageChange?.('arrange');}}
+  onCalendar={date=>{showCalendar(date);onPageChange?.('arrange');}} onProjects={id=>{setProjectView('open');setProjectFocus(id);onPageChange?.('projects');}}/>}
+ {page==='projects'&&<Projects rows={rows} projects={projects} currentName={currentName} currentUser={currentUser} wide={new Set(faces.map(face=>face.department)).size>1} who={who} view={projectView} loaded={loaded} error={remoteError} focusId={projectFocus} mayCreate={people.length>0} departmentOf={departmentOf} onRetry={reload} onOpenTask={open}
+  onEdit={project=>{const ask=projectForm(project);if(composed)openProjectCard(ask);else setProjectAsk(ask);}}/>}
+ {projectAsk&&createPortal(<div className="page-dock" data-at="foot"><div className="page-composer" data-card=""><ProjectCard ask={projectAsk} me={currentUser} onClose={()=>setProjectAsk(null)}/></div></div>,document.querySelector('.app-shell')??document.body)}
+ {page==='weekly'&&<Weekly rows={rows} projects={projects} who={who} currentName={currentName} currentUser={currentUser} loaded={loaded} error={remoteError} onRetry={reload} onOpenTask={open} onArrange={()=>onPageChange?.('arrange')}/>}
+ {page==='arrange'&&<>
+ {!loaded?(remoteError?<Blank icon={<Search size={24}/>} title="没有读出来" action={<button type="button" onClick={()=>void reload()}>再试</button>}>网络可能断了一下</Blank>:<WorkbenchLoading skeleton={view==='看板'?'board':'text'} title="正在读取团队工作"/>):
+  none&&view!=='看板'?none:
+  view==='看板'?<WorkManagementBoard scene={seenAs} none={none} {...{rows:filtered,projectName,today,notes,movable,notices,currentName,currentUser}} narrowed={narrowing} onOpen={open} onStage={askToStage} onOrder={(id,target)=>void move(id,target)}/>
+  :<WorkManagementCalendar {...{rows:filtered,projectName,today,notes,movable,currentName,currentUser,month}} project={projects.find(item=>item.name===find.project)} onMonth={setMonth} focus={calendarFocus} onFocused={focused} undatedOpen={unscheduledOpen} onUndatedClose={()=>setUnscheduledOpen(false)}
+   onOpen={open} onStage={askToStage} onNew={date=>{if(composed)planDay(date);else open(blank(date));}} onSchedule={(id,date)=>void schedule(id,date)} onUnschedule={(id,target)=>void unscheduleAt(id,target)}/>}</>}
+ {taskDialog}
+ {reminding&&<RemindPanel work={reminding.work} anchor={()=>reminding.at} onClose={()=>setReminding(null)} onSend={note=>remind(reminding.work,note)}/>}
  </section>;
 }

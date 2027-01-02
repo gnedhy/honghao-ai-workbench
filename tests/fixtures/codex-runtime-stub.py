@@ -48,8 +48,14 @@ def turn(thread, prompt):
     if prompt.startswith('H07_REMEMBER '):
         emit({'id':997,'method':'item/tool/call','params':{'threadId':thread,'turnId':'turn-1','callId':'memory-1','tool':'remember','arguments':json.loads(prompt[13:])}})
         assert business_ready.wait(10)
+    if prompt.startswith('H07_WECOM '):
+        emit({'id':997,'method':'item/tool/call','params':{'threadId':thread,'turnId':'turn-1','callId':'wecom-1','tool':'wecom','arguments':json.loads(prompt[10:])}})
+        assert business_ready.wait(10)
     if prompt.startswith('H07_PAST '):
         emit({'id':997,'method':'item/tool/call','params':{'threadId':thread,'turnId':'turn-1','callId':'past-1','tool':'past_chats','arguments':json.loads(prompt[9:])}})
+        assert business_ready.wait(10)
+    if prompt.startswith('H07_BRAIN '):
+        emit({'id':997,'method':'item/tool/call','params':{'threadId':thread,'turnId':'turn-1','callId':'brain-1','tool':'second_brain','arguments':json.loads(prompt[10:])}})
         assert business_ready.wait(10)
     if prompt.startswith('H07_LOOKUP'):
         command='cat '+os.path.join(os.environ['CODEX_HOME'],'memories_v2','MEMORY.md')

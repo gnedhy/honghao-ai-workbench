@@ -207,7 +207,9 @@ def test_unscheduled_order_and_empty_clear(tmp_path):
         assert editor.get(f"{BASE}/state").json()["tasks"] == []
 
 
-def test_completion_time_is_kept_by_the_server(tmp_path):
+def test_completion_time_is_kept_by_the_server(tmp_path, monkeypatch):
+    passed = []  # 顺带建在企业微信里的待办靠它一起完成
+    monkeypatch.setattr('api.wecom_cards.finisher', lambda *_: passed.append)
     config = settings(tmp_path)
     with authenticated_client(config) as admin:
         editor, boss = staff(admin, config, "editor", 2, "市场部"), staff(admin, config, "boss", 4, "市场部", "市场部")
@@ -221,8 +223,10 @@ def test_completion_time_is_kept_by_the_server(tmp_path):
         # 前端传来的完成时间不采用。
         done = move(boss, "已完成", 1, completed_at="2020-01-01T00:00:00+00:00")
         assert done and not done.startswith("2020")
+        assert len(passed) == 1 and len(passed[0]) == 1
         # 已完成的任务再保存，时间不变；退回即清空；再次完成记新的时间。
         assert move(editor, "已完成", 2, title="改个名字") == done
+        assert len(passed) == 1
         assert move(editor, "处理中", 3) is None
         assert move(boss, "已完成", 4) > done
 
@@ -267,6 +271,36 @@ def test_projects_are_created_edited_and_ended(tmp_path):
         assert editor.put(url, json={**body, "revision": 1}).status_code == 409
         assert editor.put(url, json={**body, "ended": False, "revision": 2}).json()["projects"][0]["ended"] is False
 
+
+
+def test_team_project_look_and_own_chats(tmp_path):
+    config = settings(tmp_path)
+    config.module_modes["chat"] = "active"
+    with authenticated_client(config) as admin:
+        boss, worker = staff(admin, config, "boss", 3, "一组", "一组"), staff(admin, config, "worker", 2, "一组")
+        outsider = staff(admin, config, "outsider", 2, "售后部")
+        with transaction(config.database_url, write=True) as db:
+            db.execute("UPDATE identity_users SET ai_enabled=1")
+        for client in (boss, worker, outsider):
+            client.app.state.database = admin.app.state.database
+        made = boss.post(f"{BASE}/projects", json={"name": "仓储改造", "start": "2026-12-07", "end": "2026-12-31"}).json()["projects"][0]
+        url, place = f"{BASE}/projects/{made['id']}", f"/api/projects/team/{made['id']}"
+        # 看得到的人能换图标和颜色，不影响别人正在改的内容；看不到的人换不了，也进不去。
+        look = {"icon": "factory", "color": "teal"}
+        changed = worker.put(f"{url}/look", json=look)
+        assert changed.status_code == 200, changed.text
+        assert {**look, "revision": 1}.items() <= changed.json()["projects"][0].items()
+        assert outsider.put(f"{url}/look", json=look).status_code == 422 and outsider.post(place, json={}).status_code == 404
+        # 每人各有一份自己的聊天归处，再开还是同一份；团队项目改名后跟着改。
+        mine, theirs = worker.post(place, json={}).json(), boss.post(place, json={}).json()
+        assert mine["team_id"] == theirs["team_id"] == made["id"] and mine["id"] != theirs["id"]
+        assert worker.post("/api/conversations", json={"title": "问进度", "project_id": mine["id"]}).status_code == 201
+        assert boss.post("/api/conversations", json={"title": "看别人的", "project_id": mine["id"]}).status_code == 404
+        assert "仓储改造" in worker.get(f"/api/projects/{mine['id']}/instructions").json()["content"]
+        assert boss.put(url, json={"name": "新仓改造", "start": "2026-12-07", "end": "2026-12-31", "revision": 1}).status_code == 200
+        again = worker.post(place, json={}).json()
+        assert (again["id"], again["title"]) == (mine["id"], "新仓改造")
+        assert "新仓改造" in worker.get(f"/api/projects/{mine['id']}/instructions").json()["content"]
 
 @pytest.fixture
 def company(tmp_path):
@@ -315,6 +349,25 @@ def test_each_level_sees_its_own_range(company):
     assert change(people["assistant"], people["chief"], "worker", note="补充").status_code == 403
     assert change(people["chief"], people["chief"], "worker", board_order=5).status_code == 200
     assert view(people["worker"], "worker")["board_order"] == 0
+
+
+def test_top_level_places_own_task_anywhere_without_reordering_others(company):
+    _, _, people = company
+    chief, worker = people["chief"], people["worker"]
+    assert save(worker, [task(id="w1", board_order=0), task(id="w2", board_order=1)]).status_code == 200
+    assert save(chief, [task(id="c1", board_order=2)]).status_code == 200
+
+    def put(*keys):
+        now = {key: view(chief, key) for key in keys}
+        return save(chief, [task(id=key, board_order=index) for index, key in enumerate(keys)], [{"id": key, "revision": row["revision"]} for key, row in now.items()])
+
+    def order():
+        return [item["id"] for item in sorted(worker.get(f"{BASE}/state").json()["tasks"] + [view(chief, "c1")], key=lambda item: item["board_order"])]
+
+    assert put("c1", "w1", "w2").status_code == 200 and order() == ["c1", "w1", "w2"]
+    assert put("w1", "c1", "w2").status_code == 200 and order() == ["w1", "c1", "w2"]
+    # 自己的没动，或者别人任务彼此换了先后，都不存。
+    assert put("w2", "c1", "w1").status_code == 200 and order() == ["w1", "c1", "w2"]
 
 
 def test_top_level_writes_a_reason_to_change_others_tasks(company):

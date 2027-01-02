@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {GitBranch,Quote} from '../icons';
 import './selectionBar.css';
 
 type Picked={id:string;text:string;top:number;bottom:number;x:number;touch:boolean};
@@ -18,8 +19,8 @@ function pick(touch:boolean):Picked|null{
   const view=scope.closest('.work-thread__messages')?.getBoundingClientRect();
   const first=rows[0],last=rows.at(-1);
   if(!first||!last||view&&(last.bottom<view.top||first.top>view.bottom))return null;
-  const from=touch?last:first;
-  return {id:entry.id.slice(8),text,top:Math.max(first.top,view?.top??0),bottom:Math.min(last.bottom,view?.bottom??innerHeight),x:from.left+from.width/2,touch};
+  const whole=range.getBoundingClientRect();
+  return {id:entry.id.slice(8),text,top:Math.max(first.top,view?.top??0),bottom:Math.min(last.bottom,view?.bottom??innerHeight),x:whole.left+whole.width/2,touch};
 }
 
 /** 选中回复里的文字后出现的两个按钮。电脑上在选区上方；手机上系统自己的复制菜单在上方，这里放在下方。 */
@@ -51,16 +52,16 @@ export function SelectionBar({canAsk,onAsk,onQuote}:{canAsk:(id:string)=>boolean
     if(!node||!picked)return;
     if(!node.matches(':popover-open'))node.showPopover();
     const width=node.offsetWidth,height=node.offsetHeight;
-    const above=picked.top-height-8,below=picked.bottom+(picked.touch?28:8);// 手机上让开选区末尾的拖动手柄
+    const above=picked.top-50,below=picked.bottom+(picked.touch?14:8);// 手机上让开选区末尾的拖动手柄
     const top=picked.touch?below+height+8<=innerHeight?below:above:above>=8?above:below;
-    node.style.left=`${Math.max(8,Math.min(picked.x-width/2,innerWidth-width-8))}px`;
+    node.style.left=`${Math.max(10,Math.min(picked.x-width/2,innerWidth-width-10))}px`;
     node.style.top=`${Math.max(8,Math.min(top,innerHeight-height-8))}px`;
   },[picked]);
   if(!picked)return null;
   const act=(run:()=>void)=>{pressing.current=false;setPicked(null);getSelection()?.removeAllRanges();run();};
   // 按下时不让选区消失；苹果手机会先取消选区再触发点击，所以按住期间保留这一条
   return <div ref={bar} popover="manual" className="selection-bar" role="toolbar" aria-label="对选中的文字" onPointerDown={()=>{pressing.current=true;}} onMouseDown={event=>event.preventDefault()}>
-    {canAsk(picked.id)&&<><button type="button" onClick={()=>act(()=>onAsk(picked.id,picked.text))}>在支线对话中提问</button><i aria-hidden="true"/></>}
-    <button type="button" onClick={()=>act(()=>onQuote(picked.text))}>引用</button>
+    <button type="button" onClick={()=>act(()=>onQuote(picked.text))}><Quote size={18} aria-hidden="true"/>引用</button>
+    {canAsk(picked.id)&&<button type="button" onClick={()=>act(()=>onAsk(picked.id,picked.text))}><GitBranch size={18} aria-hidden="true"/>另开一段问</button>}
   </div>;
 }

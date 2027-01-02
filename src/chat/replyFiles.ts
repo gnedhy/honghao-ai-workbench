@@ -15,5 +15,5 @@ export function outputPath(href:string):string|null {
 /** 正在排成图片：图片一律用浅色，不跟界面走 */
 export const InPicture=createContext(false);
 /** 正文属于哪条回复：看板和配图要按它去取；还在生成时没有编号 */
-export type ReplySource={id?:string;pending?:boolean;ask?:(value:string)=>void};
+export type ReplySource={id?:string;pending?:boolean;/** 这条回复之后用户说的那句话 */answer?:string;ask?:(value:string)=>void};
 export const ReplyMessage=createContext<ReplySource>({});

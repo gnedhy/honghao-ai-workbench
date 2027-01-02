@@ -38,7 +38,7 @@
 | with-icon | primary + 16px 前置图标 | 新建类操作 |
 | secondary | `surface-container-lowest` 底、`outline-field` 边、`label-sm` 字；hover `surface-container-low` 底 | 筛选、下拉、次要操作 |
 | icon | 32×32 透明，图标 `on-surface-variant`；hover 墨色 6% 叠加 | 工具栏：搜索、通知、帮助。必须带 `aria-label` |
-| ai-orb | 白色胶囊 `radius-full`、20px 虹彩球、`shadow-ai-orb` | 胶囊只用于「问 AI」入口；让 AI 修改内容的输入框、AI 说明卡放 20px 虹彩球，「AI 修改」按钮放 16px，都不用胶囊 |
+| ai-orb | 20px 虹彩球 | 页面底部已经有输入框，不再放「问 AI」入口；让 AI 修改内容的输入框、AI 说明卡放 20px 虹彩球，「AI 修改」按钮放 16px，都不用胶囊 |
 | danger（文字） | 透明底、`error` 字；hover `error-container` | 菜单内的退出、删除 |
 
 - 圆角一律 `radius-default`（8px）。现有 `.primary-button` 9px、`.round-action` 圆形（保留圆形，属 `radius-full`）。

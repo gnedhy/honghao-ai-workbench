@@ -1,0 +1,16 @@
+/* 轻提示：顶部居中的胶囊，尺寸照定稿 */
+.ui-toaster { position: fixed; inset: calc(14px + var(--safe-top, 0px)) 0 auto; display: none; width: auto; max-width: none; height: auto; margin: 0; padding: 0; overflow: visible; border: 0; background: none; pointer-events: none; }
+.ui-toaster:popover-open { display: grid; justify-items: center; }
+.ui-toaster > * { grid-area: 1 / 1; }
+.ui-toast { position: relative; display: flex; box-sizing: border-box; width: max-content; max-width: min(640px, calc(100vw - 24px)); min-height: 44px; align-items: center; gap: 8px; padding: 0 16px; border-radius: var(--ds-radius-card); background: light-dark(#fff, #2b2b30); box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .12)), 0 10px 24px -6px light-dark(rgb(0 0 0 / .16), rgb(0 0 0 / .55)); color: var(--ds-ink); font: var(--ds-text-14); pointer-events: auto; touch-action: none; user-select: none; } /* ds-allow: 照定稿 */
+.ui-toast svg { width: 20px; height: 20px; flex: none; margin-left: -2px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ui-toast[data-tone=error] svg { color: var(--ds-bad-text); }
+.ui-toast > span { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
+.ui-toast[data-action=undo] { gap: 12px; padding-right: 6px; }
+.ui-toast[data-action=link] { padding-right: 12px; }
+.ui-toast button { position: relative; flex: none; height: 32px; padding: 0 6px; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink); font: var(--ds-text-14); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ui-toast .ui-toast__undo { overflow: hidden; padding: 0 16px; background: light-dark(#fdf3cd, #4a4122); text-decoration: none; } /* ds-allow: 黄色退掉以后的底 */
+.ui-toast__undo > i { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ds-accent); color: var(--ds-on-accent); font-style: normal; }
+.ui-toast > .ui-toast__old { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 16px; white-space: nowrap; pointer-events: none; } /* ds-allow: 间距照定稿 */
+@media (min-width: 768px) { body:not(:has(.conversation-screen)):not(:has(dialog[open])) .ui-toaster { top: 62px; } } /* ds-allow: 让开页面标题那一行 */
+@media (max-width: 767px) { .ui-toast { min-height: var(--ds-touch); } .ui-toast button::after { position: absolute; inset: -6px; content: ""; } }

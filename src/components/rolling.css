@@ -1,0 +1,11 @@
+/* 数字滚动、分段的白底滑动、提交按钮的转圈打勾。数值照定稿 */
+.roll { position: relative; display: inline-flex; height: 1.4em; margin: -.3em 0; overflow: hidden; line-height: 1.4em; vertical-align: top; mask: linear-gradient(transparent, #000 22%, #000 78%, transparent); } /* ds-allow: 遮罩用黑白 */
+.roll > span, .roll > span > span { display: block; white-space: pre; }
+.roll > span > span { height: 1.4em; }
+[data-gliding] { position: relative; }
+[data-gliding] button { position: relative; z-index: 1; }
+[data-gliding] :is([aria-pressed=true], [aria-current]):not(#_#_) { background: none; box-shadow: none; }
+.done-button { position: relative; }
+.done-button > span { display: inline-block; }
+.done-button > i { position: absolute; inset: 0; display: grid; place-items: center; }
+.done-button > i svg { width: 20px; height: 20px; }

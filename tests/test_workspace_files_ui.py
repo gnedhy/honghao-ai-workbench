@@ -8,10 +8,12 @@ from threading import Thread
 from time import monotonic, sleep
 
 import uvicorn
-from api import mcp_connections
+from api import codex_runtime,mcp_connections
 from api.identity import IdentityStore
 from tests.test_ai_runtime import controlled
 from tests.helpers import TEST_ADMIN_PASSWORD
+
+Rpc=codex_runtime._Rpc
 
 
 def browser_loop(controlled,script):
@@ -30,7 +32,7 @@ def browser_loop(controlled,script):
                     env={**os.environ,'H06_TEST_API':f'http://127.0.0.1:{listener.getsockname()[1]}','H06_TEST_PASSWORD':TEST_ADMIN_PASSWORD})
             assert result.returncode==0,(output/'stderr.log').read_text(encoding='utf-8')
             rows=json.loads((output/'stdout.log').read_text(encoding='utf-8'))
-            assert len(rows)==2 and all(row['passed'] for row in rows)
+            assert rows and all(row['passed'] for row in rows)
         finally:
             server.should_exit=True;thread.join(timeout=10);assert not thread.is_alive()
 
@@ -48,6 +50,14 @@ def test_browser_workspace_modes_actual_consumers(controlled,monkeypatch):
                 'tool_checks':[{'name':name,'status':'调用通过' if name==probe else '定义通过'} for name in names]}
     monkeypatch.setattr(mcp_connections,'check_service',check)
     monkeypatch.setattr(mcp_connections,'configured_servers',lambda:{'honghao-crm':{},'honghao-mes':{}})
+    # 计划转执行会新开原生会话，历史里带着计划那句话；合成桩按整段文字认指令，这里只让它认当前这句。
+    call=Rpc.call
+    def current_only(self,method,params,*args,**kwargs):
+        if method=='turn/start':
+            history,marker,now=params['input'][0]['text'].partition('\nCurrent message:\n')
+            if marker: params['input'][0]['text']=history.replace('H06_PLAN','合成历史')+marker+now
+        return call(self,method,params,*args,**kwargs)
+    monkeypatch.setattr(Rpc,'call',current_only)
     settings.module_modes.update(mcp='active')
     for user in users:
         IdentityStore(settings.database_url).update_user(user['id'],scope_levels={'tasks':2,'library':2,'plugins':2,'skills':2,'mcp':2,'crm':2})

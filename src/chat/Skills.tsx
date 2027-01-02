@@ -1,100 +1,112 @@
-import {ModuleAccess} from '../moduleAccess';
-import {SearchField} from "../components/SearchField";
-import {confirmWorkbenchLeave} from '../components/interactionNavigation';
-import {Suspense,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
-import {BookOpen,CircleCheck,FileText,Upload,Plus,ChevronRight} from 'lucide-react';
-
-import McpConnections from './McpConnections';
-import {SegmentedControl} from '../components/SegmentedControl';
+import {useContext,useEffect,useRef,useState} from 'react';
 import {fetchJson,workspaceHeaders,workspaceJson} from '../api';
-import {Drawer} from '../components/Drawer';
-import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
+import {Blank} from '../components/Blank';
+import {PluginIcon} from '../components/PluginIcon';
+import {PageFind} from '../components/PageFind';
+import {PageTabs} from '../components/PageTabs';
+import {toast} from '../components/Toaster';
 import {TopBar,type ScreenChromeProps} from '../components/TopBar';
-import {Switch} from '../components/Switch';
-import {DiscardChangesDialog,useUnsavedChanges} from '../components/Interaction';
-import {PageState,WorkbenchLoading} from '../components/WorkbenchLayout';
+import {WorkbenchOptionMenu} from '../components/WorkbenchMenus';
+import {useUnsavedChanges} from '../components/Interaction';
+import {confirmWorkbenchLeave} from '../components/interactionNavigation';
+import {ChevronLeft,Plus,Search,Upload,Zap} from '../icons';
+import {ModuleAccess} from '../moduleAccess';
 import type {Project} from '../types';
-import MessageBody from './LazyMessageBody';
-import {PluginActions,PluginCount,PluginSlots,usePluginSlots} from './pluginSlots';
-import './skills.css';
-import './workspaceFiles.css';
+import {Marked} from './Marked';
+import {Ask} from './LinkParts';
+import McpConnections from './McpConnections';
+import {SkillPane,SkillUpload} from './SkillPane';
+import {downloadSkill,keepSkill,PLUGIN_TAB,takePluginTab,listAllSkills,type Skill,type SkillDetail} from './skillsData';
+import './fileLibrary.css';
+import './plugins.css';
 
-export type Skill={id:string;title:string;project_id:string|null;revision:number;enabled:boolean;official?:boolean;builtin?:boolean;adapted?:boolean;description?:string;requirements?:string;source?:string;icon_url?:string;slug?:string};
-type Detail=Skill&{content:string;files:string[]};
-// 启用的技能（内置或自己开的）一律绿色打勾加「已启用」，一眼能和「未启用」分开
-function SkillStatus({skill}:{skill:Skill}){
-  if(!skill.enabled)return <span className="skills-status">未启用</span>;
-  return <span className="skills-status skills-status--on" data-builtin={skill.builtin?'':undefined}><CircleCheck size={14} aria-hidden="true"/>已启用</span>;
-}
-function SkillIcon({skill}:{skill:Skill}){return <span className="skills-icon">{skill.icon_url?<img src={skill.icon_url} alt=""/>:<BookOpen size={20} aria-hidden="true"/>}</span>;}
-function SkillList({owner,projectId,onPick,onCreate,children}:{owner:string;projectId:string|null;onPick?:(skill:Skill)=>void;onCreate?:(skill:Skill)=>void;children?:ReactNode}){
-  const [rows,setRows]=useState<Skill[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[search,setSearch]=useState(''),[reload,setReload]=useState(0),[detail,setDetail]=useState<Detail|null>(null),[remove,setRemove]=useState(false),[busy,setBusy]=useState(false);
-  const input=useRef<HTMLInputElement>(null),working=useRef(false);
-  const searchInput=useRef<HTMLInputElement>(null),opener=useRef<HTMLButtonElement>(null);
-  useUnsavedChanges(false,busy,'正在保存技能，请稍候。','workbench-before-leave');
-  useEffect(()=>{const controller=new AbortController();setLoading(true);setError('');
-    void fetchJson<Skill[]>('/api/skills'+(projectId?'?project_id='+encodeURIComponent(projectId):''),{signal:controller.signal,headers:workspaceHeaders(owner)}).then(setRows).catch(reason=>{if(!controller.signal.aborted)setError(reason.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
-    return()=>controller.abort();
-  },[owner,projectId,reload]);
-  const perform=async(action:()=>Promise<void>)=>{if(working.current)return;working.current=true;setBusy(true);setError('');try{await action();}catch(reason){setError(reason instanceof Error?reason.message:'操作失败，请重试');}finally{working.current=false;setBusy(false);}};
-  const change=(enabled:boolean|null)=>perform(async()=>{if(!detail)return;await fetchJson<void>('/api/skills/'+detail.id,workspaceJson('PATCH', {revision:detail.revision,enabled}, owner));if(enabled===null)opener.current=null;setDetail(enabled===null?null:{...detail,enabled,revision:detail.revision+1});setRemove(false);setReload(v=>v+1);});
-  const instructions=detail?.content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,'')??'';
-  // 技能说明（SKILL.md）用文件预览弹窗阅读；换技能或关闭详情时收起。
-  const [reading,setReading]=useState<string|null>(null);
-  const creator=rows.find(row=>row.slug==='skill-creator'&&row.enabled);
-  const visible=rows.filter(row=>(!onPick||row.enabled)&&row.title.toLowerCase().includes(search.toLowerCase()));
-  const inPluginPage=Boolean(usePluginSlots());
-  const page=!onPick&&inPluginPage;
-  const upload=!onPick&&<button className="secondary-button header-action" aria-label="上传技能" title="上传技能" disabled={busy} onClick={()=>input.current?.click()}><Upload size={16} aria-hidden="true"/><span>上传技能</span></button>;
-  const create=onCreate&&<button className="primary-button header-action" aria-label="创建技能" title="创建技能" disabled={busy||!creator} onClick={async()=>{if(creator&&await confirmWorkbenchLeave())onCreate(creator);}}><Plus size={16} aria-hidden="true"/><span>创建技能</span></button>;
-  const search_=<SearchField className="catalog-search" ref={searchInput} label="搜索技能" value={search} onValue={setSearch}/>;
-  return <>{page?<><PluginActions>{upload}{create}</PluginActions>{!loading&&<PluginCount>{rows.length} 个技能</PluginCount>}
-    <header className="skills-header">{children}<div className="skills-toolbar">{search_}</div></header></>
-    :<><header className="skills-header">{!onPick&&<div className="skills-heading"><h2>我的技能</h2><p>把常用的工作方法交给 AI。</p></div>}<div className="skills-toolbar">{search_}{upload}{create}</div></header>{children}</>}
-    <input hidden ref={input} type="file" accept=".md,.zip" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void perform(async()=>{if(file.size>1048576)throw Error('技能包不能超过 1 MB');const query=new URLSearchParams({title:file.name.replace(/\.(md|zip)$/i,''),filename:file.name});if(projectId)query.set('project_id',projectId);await fetchJson('/api/skills?'+query,{method:'POST',headers:workspaceHeaders(owner),body:file});setReload(v=>v+1);});}}/>
-    {error&&<PageState error>{error}<button className="secondary-button" disabled={busy} onClick={()=>setReload(v=>v+1)}>重新读取</button></PageState>}
-    {loading&&rows.length>0&&<WorkbenchLoading compact title="正在更新技能…"/>}{loading&&!rows.length?<WorkbenchLoading local title="正在读取技能…"/>:!visible.length?<PageState>{search?'没有匹配的技能':onPick?'暂无已启用技能，请先到插件的技能页添加并启用。':'暂无技能。添加 SKILL.md 或包含脚本、模板的 ZIP 技能包。'}</PageState>:(
-      <div className="skills-list">{visible.map(row=>(
-        <button key={row.id} className="skills-row" disabled={busy} onClick={event=>{
-          if(onPick)return onPick(row);
-          opener.current=event.currentTarget;
-          void perform(async()=>setDetail(await fetchJson<Detail>('/api/skills/'+row.id,{headers:workspaceHeaders(owner)})));
-        }}>
-          <SkillIcon skill={row}/>
-          <span className="skills-row-text"><strong>{row.title}</strong><small title={row.description||undefined}>{row.description||(row.project_id?'项目专用技能':'个人技能')}</small></span>
-          {!onPick&&<><SkillStatus skill={row}/><ChevronRight size={16} aria-hidden="true"/></>}
-        </button>
-      ))}</div>
-    )}
-    {detail&&<Drawer panel title="技能详情" className="skill-detail" bodyClassName="skill-detail-body" restoreFocus={()=>opener.current?.isConnected&&!opener.current.disabled?opener.current:searchInput.current} busy={busy} onClose={()=>setDetail(null)}>
-      <section className="panel-card"><div className="skill-detail-heading"><SkillIcon skill={detail}/><div><h2>{detail.title}</h2><span>{detail.adapted?'内置技能':detail.official?'OpenAI 官方':detail.project_id?'项目专用技能':'个人技能'}</span></div></div>
-      {detail.description&&<p className="skill-description">{detail.description}</p>}</section>
-      <section className="panel-card"><div className="skills-detail-toggle"><div><strong>在工作中使用</strong><p>{detail.builtin?'系统内置，按需使用。':'在工作中按需使用或手动选择。'}</p></div>{detail.builtin?<SkillStatus skill={detail}/>:<Switch aria-label="启用技能" aria-checked={detail.enabled} disabled={busy} onClick={()=>void change(!detail.enabled)}/>}</div>
-      {detail.requirements&&<p className="skill-requirements">{detail.requirements}</p>}</section>
-      <section className="panel-card skill-readme"><button type="button" className="skill-readme__open" aria-haspopup="dialog" onClick={()=>setReading(detail.id)}><FileText size={16} strokeWidth={1.75} aria-hidden="true"/><span><strong>技能说明</strong><small>SKILL.md</small></span><ChevronRight size={16} strokeWidth={1.75} aria-hidden="true"/></button></section>
-      <details className="panel-card skill-package ui-fold"><summary>包内文件 · {detail.files.length}</summary><ul>{detail.files.map(name=><li key={name}><FileText size={14} aria-hidden="true"/>{name}</li>)}</ul></details>
-      {detail.source&&<a className="skill-source" href={detail.source} target="_blank" rel="noreferrer">查看官方来源</a>}
-      {error&&<PageState error>{error}</PageState>}
-      {!detail.builtin&&!detail.official&&<footer className="skill-detail-footer"><button className="secondary-button" disabled={busy} onClick={()=>setRemove(true)}>移除技能</button></footer>}
-    </Drawer>}
-    {detail&&reading===detail.id&&<Drawer expandable title="SKILL.md" label={detail.title} className="file-reader skill-reader" closeLabel="关闭预览" onClose={()=>setReading(null)}>
-      <div className="skill-reader__body"><Suspense fallback={<WorkbenchLoading local title="正在读取说明…"/>}><MessageBody content={detail.adapted?instructions.replace(/^\s*# [^\r\n]+(?:\r?\n|$)/,''):instructions} pending/></Suspense></div>
-    </Drawer>}
-    {remove&&detail&&<DiscardChangesDialog title="移除这个技能？" description="后续工作将无法使用它，正在使用它的运行会停止；已有运行记录保留。" confirmLabel="移除" cancelLabel="取消" disabled={busy} onCancel={()=>setRemove(false)} onDiscard={()=>void change(null)}/>}
+export type {Skill} from './skillsData';
+type Kind='skills'|'links';
+/** 自带的技能各给一句现成的话 */
+const SAY:Record<string,string>={documents:'把会议记录排成通知',presentations:'把周报做成 5 页 PPT',pdf:'把这几份合同合成一份','skill-creator':'把我写周报的做法存下来'};
+/** 还没有自己的技能时，给三件常见的事 */
+const STARTERS=[['写周报','说一遍你平时怎么写，AI 照着写','教你写我的周报，以后都照我的做法写'],['核对单据','说清要核哪几项，AI 逐行帮你对','教你核对单据，以后都按我说的几项逐行对'],['回客户邮件','给两封你写过的，AI 学你的称呼和语气','教你回客户邮件，以后都用我的称呼和语气']] as const;
+const said=(reason:unknown)=>reason instanceof Error?reason.message:'网络可能断了，再试一次';
+
+function SkillList({owner,projects,onCreate,move}:{owner:string;projects:readonly Project[];onCreate?:(skill:Skill,text?:string)=>void;move:number}) {
+  const [rows,setRows]=useState<Skill[]|null>(null),[missed,setMissed]=useState(0),[failure,setFailure]=useState(''),[turn,setTurn]=useState(0),[query,setQuery]=useState(''),find=query.trim();
+  const live=useRef(projects);useEffect(()=>{live.current=projects;});
+  const ids=projects.map(row=>row.id).join();
+  useEffect(()=>{
+    const stop=new AbortController();setFailure('');
+    void listAllSkills(owner,live.current,stop.signal).then(found=>{if(!stop.signal.aborted){setRows(found.rows);setMissed(found.missed);}},reason=>{if(!stop.signal.aborted)setFailure(said(reason));});
+    return()=>stop.abort();
+  },[owner,ids,turn]);
+  const patch=(id:string,change:Partial<Skill>)=>setRows(all=>all?.map(row=>row.id===id?{...row,...change}:row)??all);
+
+  // 开关点了就生效；没存上再拨回来
+  const [busy,setBusy]=useState<readonly string[]>([]);
+  useUnsavedChanges(false,busy.length>0,'正在保存技能','workbench-before-leave');
+  const save=async(skill:Skill,enabled:boolean|null)=>{
+    if(busy.includes(skill.id))return;
+    setBusy(all=>[...all,skill.id]);if(enabled!==null)patch(skill.id,{enabled});
+    try{
+      const back=enabled===null?await keepSkill(skill,owner):null;
+      await fetchJson<void>('/api/skills/'+skill.id,workspaceJson('PATCH',{revision:skill.revision,enabled},owner));
+      if(enabled===null){setReading(null);setRows(all=>all?.filter(row=>row.id!==skill.id)??all);toast(`已移除「${skill.title}」`,back?{action:{label:'撤销',onClick:()=>void back().then(()=>setTurn(n=>n+1),reason=>toast(said(reason),{tone:'error'}))}}:{});}
+      else patch(skill.id,{revision:skill.revision+1});
+    }catch(reason){if(enabled!==null)patch(skill.id,{enabled:skill.enabled});toast(said(reason),{tone:'error'});setTurn(n=>n+1);}
+    finally{setBusy(all=>all.filter(id=>id!==skill.id));}
+  };
+
+  const [reading,setReading]=useState<string|null>(null),[detail,setDetail]=useState<SkillDetail|null>(null),[broken,setBroken]=useState(''),[again,setAgain]=useState(0),shown=rows?.find(row=>row.id===reading);
+  useEffect(()=>{
+    if(!reading)return;
+    const stop=new AbortController();setDetail(null);setBroken('');
+    void fetchJson<SkillDetail>('/api/skills/'+reading,{signal:stop.signal,headers:workspaceHeaders(owner)}).then(setDetail,reason=>{if(!stop.signal.aborted)setBroken(said(reason));});
+    return()=>stop.abort();
+  },[reading,owner,again]);
+
+  const picker=useRef<HTMLInputElement>(null),[file,setFile]=useState<File|null>(null),[fresh,setFresh]=useState('');
+  useEffect(()=>{if(!fresh)return;const timer=setTimeout(()=>setFresh(''),2600);return()=>clearTimeout(timer);},[fresh]);
+  const maker=rows?.find(row=>row.slug==='skill-creator'&&row.enabled);
+  const start=async(skill:Skill,text?:string)=>{if(await confirmWorkbenchLeave())onCreate?.(skill,text);};
+  const make=onCreate&&maker?()=>void start(maker):undefined;
+
+  const name=(id:string|null)=>projects.find(row=>row.id===id)?.title,where=(skill:Skill)=>skill.official?'OpenAI 官方':skill.builtin?'自带的':skill.project_id?name(skill.project_id)??'项目里用':'只有我能用';
+  const found=(rows??[]).filter(row=>(row.title+' '+(row.description??'')).toLowerCase().includes(find.toLowerCase())),mine=found.filter(row=>!row.builtin),given=found.filter(row=>row.builtin);
+  const card=(skill:Skill)=>{const ready=SAY[skill.slug??''];return <article key={skill.id} className="skill-card" data-fresh={fresh===skill.id||undefined}>
+    <PluginIcon name={skill.title} size={44}/>{/* ds-allow: 卡片图标照定稿 */}
+    <button type="button" className="skill-card__open" onClick={()=>setReading(skill.id)}><Marked text={skill.title} find={find}/></button>
+    <p>{skill.description||'AI 需要时会用'}</p>
+    {skill.builtin?onCreate&&ready&&skill.enabled&&<Ask tile text={ready} onAsk={text=>void start(skill,text)}/>
+      :<><small>{!skill.enabled?'关着，AI 不会用':skill.project_id?`在「${name(skill.project_id)??'项目'}」里用`:'只有我能用'}</small>
+        <button type="button" className="plugin-switch" role="switch" aria-checked={skill.enabled} aria-busy={busy.includes(skill.id)||undefined} aria-label={`${skill.title}，AI 需要时会用`} onClick={()=>void save(skill,!skill.enabled)}><i className="plugin-track"/></button></>}
+  </article>;};
+  const ask=make&&<button type="button" onClick={make}>让 AI 做一个</button>;
+  return <>
+    <div className="library-body" data-by={move}>
+      {failure&&<div className="library-box"><Blank icon={<Search size={24}/>} title="技能没有读出来" action={<button type="button" onClick={()=>setTurn(n=>n+1)}>再试</button>}>{failure}</Blank></div>}
+      {!rows&&!failure&&<div className="library-wait" role="status" aria-label="正在读取技能"><i className="is-list"/></div>}
+      {missed>0&&<div className="library-waiting"><span>有 {missed} 个项目的技能没读出来</span><button type="button" className="is-dark" onClick={()=>setTurn(n=>n+1)}>再试</button></div>}
+      {rows&&(find&&!found.length?<div className="library-box"><Blank icon={<Search size={24}/>} title={`没有找到「${find}」`} action={ask}>{make?'可以让 AI 帮你做一个':'换个词试试'}</Blank></div>:<>
+        {mine.length>0?<section className="library-group"><h3>我加的<em>{mine.length}</em></h3><div className="skill-cards">{mine.map(card)}</div></section>
+          :!find&&maker&&onCreate&&<section className="library-group"><h3>把你常做的事教给 AI</h3><div className="skill-cards">{STARTERS.map(([title,about,text])=><article key={title} className="skill-card is-starter"><PluginIcon name={title} size={44}/>{/* ds-allow: 卡片图标照定稿 */}<b>{title}</b><p>{about}</p><button type="button" className="pane-act" aria-label={`教 AI ${title}`} onClick={()=>void start(maker,text)}>教 AI 做</button></article>)}</div></section>}
+        {given.length>0&&<section className="library-group"><h3>自带的</h3><div className="skill-cards">{given.map(card)}</div></section>}
+      </>)}
+    </div>
+    <PageFind placeholder="搜技能，点 + 添加" value={query} onChange={setQuery} add={<WorkbenchOptionMenu className="page-find__menu" label="添加技能" value="" align="l" anchorSelector=".page-find" display={<Plus size={22}/>}
+      options={[{value:'file',label:'上传技能文件',icon:<Upload size={22}/>},...(make?[{value:'make',label:'让 AI 帮我做一个',icon:<Zap size={22}/>}]:[])]} onSelect={value=>value==='file'?picker.current?.click():make?.()}/>}/>
+    <input ref={picker} type="file" hidden accept=".md,.zip" onChange={event=>{const next=event.target.files?.[0];event.target.value='';if(next)setFile(next);}}/>
+    {file&&<SkillUpload file={file} owner={owner} projects={projects} onPick={()=>picker.current?.click()} onClose={()=>setFile(null)} onAdded={id=>{setFile(null);setQuery('');setFresh(id);setTurn(n=>n+1);toast('加好了，AI 需要时就会用');}}/>}
+    {shown&&<SkillPane key={shown.id} skill={shown} detail={detail?.id===shown.id?detail:null} failure={broken} where={where(shown)} busy={busy.includes(shown.id)} onClose={()=>setReading(null)} onRetry={()=>setAgain(n=>n+1)}
+      onToggle={()=>void save(shown,!shown.enabled)} onDownload={()=>void downloadSkill(shown,owner).then(()=>toast('已下载'),reason=>toast(said(reason),{tone:'error'}))} onRemove={()=>void save(shown,null)} onUse={onCreate?()=>void start(shown):undefined}/>}
   </>;
 }
-export function SkillPicker({owner,projectId,onPick,onClose}:{owner:string;projectId:string|null;onPick:(skill:Skill)=>void;onClose:()=>void}){return <Drawer panel title="选择技能" onClose={onClose}><SkillList owner={owner} projectId={projectId} onPick={onPick}/></Drawer>;}
-export default function Skills({owner,projects,onCreate,admin=false,grantKey,...chrome}:ScreenChromeProps&{owner:string;projects:Project[];grantKey:string;onCreate?:(skill:Skill)=>void;admin?:boolean}){
-  const access=useContext(ModuleAccess);
-  const options:('技能'|'连接器')[]=[];
-  if(access.skills)options.push('技能');
-  if(access.mcp)options.push('连接器');
-  const [scope,setScope]=useState(''),[selected,setTab]=useState<'技能'|'连接器'>('技能');
-  const tab=options.includes(selected)?selected:options[0];
-  const [countSlot,setCountSlot]=useState<HTMLElement|null>(null),[actionSlot,setActionSlot]=useState<HTMLElement|null>(null);
-  return <main className="app-main"><PluginSlots.Provider value={{count:countSlot,action:actionSlot}}>
-    <TopBar {...chrome} title="插件" contextEnabled={false} titleBadge={<span className="plugin-count-slot" ref={setCountSlot}/>} action={<span className="plugin-actions" ref={setActionSlot}/>} tabs={options.length>1&&
-      <div className="module-tabs"><SegmentedControl label="插件类型" options={options} value={tab} onChange={async value=>{if(await confirmWorkbenchLeave())setTab(value);}}/></div>
-    }/>
-    <div className="plugins-page"><section role="tabpanel" aria-label={tab}>{tab==='技能'?<SkillList key={owner+'/'+scope} owner={owner} projectId={scope||null} onCreate={onCreate}><div className="skills-filter"><WorkbenchOptionMenu label="技能适用范围" value={scope} options={[{value:'',label:'我的技能'},...projects.filter(p=>!p.removed).map(p=>({value:p.id,label:p.title}))]} onSelect={async value=>{if(await confirmWorkbenchLeave())setScope(value);}}/></div></SkillList>:<McpConnections key={grantKey} owner={owner} admin={admin}/>}</section></div></PluginSlots.Provider></main>;
+
+export default function Skills({owner,projects,onCreate,onAsk,onBack,admin=false,grantKey,...chrome}:ScreenChromeProps&{owner:string;projects:Project[];grantKey:string;onCreate?:(skill:Skill,text?:string)=>void;onAsk?:(text:string)=>void;onBack:()=>void;admin?:boolean}) {
+  const access=useContext(ModuleAccess),[picked,setPicked]=useState<Kind>('skills'),[move,setMove]=useState(0);
+  useEffect(()=>{const take=()=>{const next=takePluginTab();if(next)setPicked(next);};take();window.addEventListener(PLUGIN_TAB,take);return()=>window.removeEventListener(PLUGIN_TAB,take);},[]);
+  const tabs=[...(access.skills?[{id:'skills' as Kind,label:'技能'}]:[]),...(access.mcp?[{id:'links' as Kind,label:'连接器'}]:[])];
+  const tab=tabs.some(row=>row.id===picked)?picked:tabs[0]?.id;
+  const go=async(next:Kind)=>{if(next!==tab&&await confirmWorkbenchLeave()){setMove(next==='links'?1:-1);setPicked(next);}};
+  return <main className="app-main library-page plugins-page">
+    <TopBar {...chrome} title="插件" leading={<button type="button" className="icon-button page-home" aria-label="返回主页" onClick={onBack}><ChevronLeft size={22}/></button>} tabs={tabs.length>1&&<PageTabs label="插件" value={tab} items={tabs} onChange={next=>void go(next as Kind)}/>}/>
+    {tab==='skills'?<SkillList key={owner} owner={owner} projects={projects.filter(row=>!row.removed)} onCreate={onCreate} move={move}/>:tab&&<McpConnections key={grantKey} owner={owner} admin={admin} move={move} onAsk={onAsk}/>}
+  </main>;
 }

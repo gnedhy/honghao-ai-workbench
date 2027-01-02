@@ -88,6 +88,15 @@ const touch = () => { touched = true; };
 window.addEventListener("pointerdown", touch, {capture: true, once: true});
 window.addEventListener("keydown", touch, {capture: true, once: true});
 
+// 连着按 Esc，浏览器会不问页面、直接关掉弹窗，页面还以为它开着。所以不让浏览器关，由这里告诉最上面那层。
+window.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || document.querySelector('[popover="auto"]:popover-open')) return;
+  const top = steps.map(step => step.key).filter((key): key is HTMLDialogElement => key instanceof HTMLDialogElement && key.open && key.isConnected).at(-1);
+  if (!top) return;
+  event.preventDefault();
+  top.dispatchEvent(new Event("cancel", {cancelable: true}));
+});
+
 /** 打开模态弹窗，代替 showModal：左滑时等同按 Esc；叠在另一层上、带「返回」的抽屉（data-step-back）等同点返回。 */
 export function openModal(element: HTMLDialogElement) {
   element.showModal();

@@ -1,7 +1,7 @@
 {
   "name": "honghao-ai-workbench",
   "private": true,
-  "version": "1.1.2",
+  "version": "1.2.0",
   "type": "module",
   "engines": {
     "node": ">=24.16.0 <25"
@@ -20,6 +20,9 @@
     "test:frontend": "node --test tests_ui/*.test.ts",
     "verify": "node scripts/verify.mjs",
     "check:frontend": "node scripts/check-frontend-quality.mjs",
+    "check:old-ui": "node scripts/check-old-ui.mjs",
+    "check:ui": "node design-system/check-ui.mjs",
+    "check:comments": "node scripts/check-comments.mjs",
     "check:regression": "node scripts/check-regression-assets.mjs",
     "check:extensions": "node scripts/check-workbench-contracts.mjs",
     "check:performance:bundle": "node scripts/check-performance-bundle.mjs",
@@ -53,6 +56,7 @@
     "@vitejs/plugin-react": "6.0.5",
     "concurrently": "^10.0.5",
     "oxlint": "1.86.0",
+    "postcss": "8.5.35",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",
     "terser": "5.51.4",

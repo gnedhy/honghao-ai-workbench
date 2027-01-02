@@ -1,0 +1,14 @@
+/* 从资料库选、选技能：小窗口里一个搜索框加一列两行的文字 */
+.library-pick__search { box-sizing: border-box; width: 100%; height: 40px; padding: 0 16px; border: 0; border-radius: var(--ds-radius-pill); outline: 0; background: var(--ds-well); color: var(--ds-ink); font: var(--ds-text-15); }
+.library-pick__search::placeholder { color: var(--ds-ink-3); }
+:root .library-pick__search.library-pick__search:not(#_):focus { box-shadow: none; }
+:root .library-pick__search.library-pick__search:not(#_):focus-visible { box-shadow: inset 0 0 0 1.5px light-dark(#b9b9c0, #5c5c64); } /* ds-allow: 照定稿 */
+:root .library-pick.pop--panel h2:not(#_) { margin-bottom: 10px; }
+.library-pick__list { max-height: 300px; margin: 8px -8px 0; overflow: auto; scrollbar-width: none; }
+.library-pick__list > button { display: flex; width: 100%; min-height: 52px; align-items: center; gap: 10px; padding: 6px 10px; border: 0; border-radius: var(--ds-radius-field); background: none; color: var(--ds-ink); text-align: left; cursor: pointer; } /* ds-allow: 两行文字的行高 52，照定稿 */
+.library-pick__list > button:hover { background: var(--ds-hover); }
+.library-pick__list span { flex: 1; min-width: 0; }
+.library-pick__list :is(b, small) { display: block; overflow: hidden; font: var(--ds-text-16); text-overflow: ellipsis; white-space: nowrap; }
+.library-pick__list small { color: var(--ds-ink-3); font: var(--ds-text-13); line-height: 1.5; }
+.library-pick__list > p { margin: 0; padding: 20px 10px; color: var(--ds-ink-3); font: var(--ds-text-14); }
+@media (max-width: 767px) { .library-pick__search { font: var(--ds-text-16); } }

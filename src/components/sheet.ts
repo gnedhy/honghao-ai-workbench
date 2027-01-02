@@ -26,6 +26,7 @@ export function useSheetDrag(panel: () => HTMLElement | null, onClose: () => voi
     const element = panel();
     if (!drag || drag.id !== event.pointerId || !element) return;
     state.current = null;
+    setTimeout(() => { if (!state.current) delete element.dataset.pulled; }, 800);
     const distance = Math.max(0, event.clientY - drag.start);
     element.style.transition = "";
     if (!cancelled && (distance > element.offsetHeight / 3 || (drag.speed > 0.6 && distance > 8))) {
@@ -37,7 +38,7 @@ export function useSheetDrag(panel: () => HTMLElement | null, onClose: () => voi
   return {
     onPointerDown(event: PointerEvent<HTMLElement>) {
       const element = panel();
-      if (event.button !== 0 || !element || (event.target as Element).closest("button,a,input,textarea,select,[role=button]")) return;
+      if (event.button !== 0 || !element || (event.target as Element).closest("button,a,summary,[popover],input,textarea,select,[role=button]")) return;
       state.current = { start: event.clientY, last: event.clientY, time: event.timeStamp, speed: 0, id: event.pointerId };
       event.currentTarget.setPointerCapture(event.pointerId);
       element.style.transition = "none";
@@ -52,6 +53,7 @@ export function useSheetDrag(panel: () => HTMLElement | null, onClose: () => voi
       drag.time = event.timeStamp;
       const distance = Math.max(0, event.clientY - drag.start);
       element.style.translate = distance ? `0 ${distance}px` : "";
+      if (distance) element.dataset.pulled = "";
     },
     onPointerUp: (event: PointerEvent<HTMLElement>) => release(event),
     onPointerCancel: (event: PointerEvent<HTMLElement>) => release(event, true),

@@ -1,4 +1,4 @@
-# AI小组
+# 搭子
 
 <!-- impeccable:product-schema 1 -->
 

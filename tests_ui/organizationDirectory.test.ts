@@ -1,42 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { createServer } from 'vite';
+import {branchesOf,NOWHERE,type Line} from '../src/settings/peopleTree.ts';
 
-test('directory lists each account only in its primary department and counts descendants', async () => {
-  const server = await createServer({
-    configFile: false,
-    appType: 'custom',
-    cacheDir: '.scratch/organization-directory-ssr',
-    optimizeDeps: { noDiscovery: true },
-    server: { middlewareMode: true, watch: null, hmr: false },
-  });
-  try {
-    const { OrganizationDirectory } = await server.ssrLoadModule('/src/components/OrganizationControls.tsx');
-    const departments = [
-      { id: 'parent', name: '主部门', parent_id: null },
-      { id: 'child', name: '子部门', parent_id: 'parent' },
-      { id: 'other', name: '兼属部门', parent_id: null },
-    ];
-    const users = [
-      { id: 'a', primary_department_id: 'parent', additional_department_ids: ['child', 'other'] },
-      { id: 'b', primary_department_id: 'child', additional_department_ids: ['parent', 'other'] },
-      { id: 'c', primary_department_id: null, additional_department_ids: [] },
-    ];
-    const before = JSON.stringify(users);
-    const html = renderToStaticMarkup(createElement(OrganizationDirectory, {
-      departments, users, selectedId: 'b', disabled: false,
-      onSelect() {}, onDepartment() {}, onDelete() {},
-      renderUser: (user: { id: string }) => createElement('span', { 'data-user': user.id }, user.id),
-    }));
-    for (const user of users) assert.equal(html.split(`data-user="${user.id}"`).length - 1, 1);
-    assert.match(html, /title="主部门">主部门<\/strong><small>2<\/small>/);
-    assert.match(html, /title="子部门">子部门<\/strong><small>1<\/small>/);
-    assert.match(html, /title="兼属部门">兼属部门<\/strong><small>0<\/small>/);
-    assert.match(html, /org-unassigned">未分配<\/h4>.*data-user="c"/);
-    assert.equal(JSON.stringify(users), before);
-  } finally {
-    await server.close();
-  }
+const line=(key:string,group:string):Line=>({key,name:key,job:'',group,words:key,tags:[],kind:'on'});
+
+test('每个人只在自己的主部门出现一次，上级部门的人数含下级',()=>{
+  const lines=[line('a','主部门'),line('b','主部门 / 子部门'),line('c',NOWHERE)];
+  const order=[{path:'主部门',id:'parent'},{path:'主部门 / 子部门',id:'child'},{path:'空部门',id:'other'},{path:NOWHERE}];
+  const roots=branchesOf(lines,order,true);
+  assert.deepEqual(roots.map(item=>[item.name,item.count,item.people.map(one=>one.key)]),[['主部门',2,['a']],['空部门',0,[]],[NOWHERE,1,['c']]]);
+  assert.deepEqual(roots[0].below.map(item=>[item.name,item.id,item.count,item.people.map(one=>one.key)]),[['子部门','child',1,['b']]]);
+});
+
+test('接了企业微信通讯录时不列没有人的部门',()=>{
+  assert.deepEqual(branchesOf([line('a','乙部门')],[{path:'甲部门',id:'x'},{path:'乙部门',id:'y'}],false).map(item=>item.name),['乙部门']);
 });

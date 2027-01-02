@@ -8,10 +8,10 @@ from time import monotonic, sleep
 
 import uvicorn
 from api.postgres import transaction
-from api.settings import Settings
 from api.airesults_review import ReviewFailed
 from api.workbenches import default_workbench_modes
 from tests.helpers import TEST_ADMIN_PASSWORD, authenticated_client
+from tests.test_tasks import chat_and_task_settings
 
 
 def test_work_management_default_mode():
@@ -53,7 +53,7 @@ class FakeModel:
         sleep(.4)  # 留出时间让页面显示「正在写周报」
         parts = [part["text"] for part in content]
         if "模拟断开" in parts[-1]:
-            raise ReviewFailed("没有连上模型或等待超时，请重试")
+            raise ReviewFailed("没有连上模型或等待超时，再试一次")
         for part in parts:
             if part.startswith("【要改的句子，JSON】"):
                 return {"sentences": [{**item, "text": "改过：" + item["text"].removeprefix("改过："), "from": [item["from"]]}
@@ -65,17 +65,19 @@ class FakeModel:
 
 def test_browser_work_management(tmp_path, monkeypatch):
     monkeypatch.setattr("api.main.ModelClient", lambda runtime: FakeModel())
-    settings = Settings.from_data_dir(tmp_path / "data")
+    # 团队工作的安排、改周报都从底部输入框进，聊天要开着
+    settings = chat_and_task_settings(tmp_path / "data")
     settings.workbench_modes.update(workmanagement="active")
     with authenticated_client(settings) as client, socket.socket() as listener:
         # 管理员在主流程里是示例部的中层，任务由成员负责；另有一位一线、一位高层。
         people = {}
         for username, name, level in (("wm-member", "成员示例", 2), ("wm-editor", "编辑示例", 2), ("wm-viewer", "高层示例", 4)):
-            created = client.post("/api/users", json={"username": username, "display_name": name, "password": "Member-Password-2026", "scope_levels": {"workmanagement": level}})
+            created = client.post("/api/users", json={"username": username, "display_name": name, "password": "Member-Password-2026", "ai_enabled": True,
+                                                    "scope_levels": {"workmanagement": level}})
             assert created.status_code == 201, created.text
             people[name] = created.json()["id"]
         me = client.get("/api/me").json()["id"]
-        assert client.patch(f"/api/users/{me}", json={"scope_levels": {"workmanagement": 3}}).status_code == 200
+        assert client.patch(f"/api/users/{me}", json={"ai_enabled": True, "scope_levels": {"workmanagement": 3}}).status_code == 200
         with transaction(settings.database_url, write=True) as db:
             db.execute("INSERT INTO organization_departments (id,name) VALUES ('示例部','示例部')")
             for person in (me, people["成员示例"], people["编辑示例"]):

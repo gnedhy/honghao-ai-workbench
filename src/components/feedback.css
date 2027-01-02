@@ -1,0 +1,45 @@
+/* 意见反馈 */
+.fk .st-chips + .fk-write { margin-top: 12px; }
+.fk-write, .fk-file { display: flex; width: 100%; align-items: center; gap: 14px; padding: 10px 16px; border: 0; border-radius: 20px; background: var(--w-pill); color: var(--ds-ink); text-align: left; cursor: pointer; } /* ds-allow: 照定稿 */
+.fk-write { border-radius: var(--ds-radius-card); min-height: 68px; margin-bottom: 12px; }
+.fk-write svg { flex: none; }
+:is(.fk-write, .fk-file) :is(b, small) { display: block; font: var(--ds-text-15); }
+:is(.fk-write, .fk-file) b { font-weight: 500; }
+:is(.fk-write, .fk-file) small { color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-line-16); }
+.fk-write small { color: light-dark(#5F5F66, #B0B0B8); } /* ds-allow: 照定稿 */
+.fk-count { margin-left: 8px; color: var(--ds-ink-3); font: var(--ds-text-15); font-style: normal; font-variant-numeric: tabular-nums; }
+:root .fk .text-area:not(#_) { height: 130px; margin: 12px 0; }
+.fk .st-row > em { display: flex; align-items: center; gap: 12px; }
+.fk-shot { display: flex; }
+.fk-shot > button, .fk-shot > span { display: flex; height: var(--ds-tool); align-items: center; gap: 6px; padding: 0 14px 0 10px; border: 0; border-radius: var(--ds-radius-pill); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); }
+.fk-shot > button { width: 100%; height: 38px; gap: 6px; padding: 0 16px 0 12px; background: var(--w-soft); color: var(--ds-ink-3); line-height: 24px; cursor: pointer; } /* ds-allow: 照定稿 */
+@media (max-width: 767px) { .fk-shot > button { height: var(--ds-touch); } }
+.fk-shot > span { padding: 0 4px; }
+.fk-shot img { width: 28px; height: 28px; border-radius: var(--ds-radius-pill); object-fit: cover; }
+.fk-shot b { font-weight: 400; }
+.fk-shot span > button { display: grid; width: 28px; height: 28px; place-items: center; padding: 0; border: 0; border-radius: var(--ds-radius-pill); background: none; color: var(--ds-ink-2); cursor: pointer; }
+.fk .st-tag { background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); font-weight: 500; line-height: var(--ds-read-14); }
+.fk .st-text { border-radius: var(--ds-radius-card); }
+.fk .st-md :is(p, li) { margin: 0 0 10px; font: var(--ds-text-15); line-height: var(--ds-read-15); }
+.fk .st-md .message-body__actions { display: none; }
+.fk-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.fk-meta small { color: var(--ds-ink-3); font: var(--ds-text-13); line-height: var(--ds-line-16); }
+.fk-body { margin: 10px 0 14px; font: var(--ds-text-15); font-weight: 500; line-height: var(--ds-read-15); white-space: pre-wrap; overflow-wrap: anywhere; } /* ds-allow: 照定稿 */
+.fk-file { width: fit-content; min-height: 60px; background: var(--ds-fill); }
+.fk-file img { width: 40px; height: 40px; border-radius: var(--ds-radius-tag); object-fit: cover; }
+.fk-talk > p:first-child { width: fit-content; max-width: 85%; margin: 0 0 0 auto; padding: 8px 14px; border-radius: var(--ds-radius-tile); background: var(--w-pill); font: var(--ds-text-15); font-weight: 500; line-height: var(--ds-read-15); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fk-check dl { margin: 0; }
+.fk-check dt { margin-top: 10px; color: var(--ds-ink-3); font: var(--ds-text-14); line-height: var(--ds-read-14); }
+.fk-check dt:first-child { margin-top: 0; }
+.fk-check dd { margin: 0; font: var(--ds-text-15); font-weight: 500; line-height: var(--ds-read-15); overflow-wrap: anywhere; }
+.fk-quiz .st-fold__head .st-row { min-height: 40px; padding: 0; background: none; }
+.fk-quiz .st-fold__head .st-row__text { flex: none; }
+.fk-quiz .st-fold__head b { color: var(--ds-ink-3); font: var(--ds-text-14); }
+.fk-quiz p { font: var(--ds-text-14); }
+:root .fk-quiz .text-area:not(#_) { height: 96px; margin: 8px 0; }
+.fk-quiz .fk-meta { margin-top: 20px; }
+.fk-rules { display: block; height: 32px; padding: 0; border: 0; background: none; color: var(--ds-ink-3); font: var(--ds-text-14); cursor: pointer; }
+.fk .st-title details.pill-menu > summary { padding: 0 10px 0 12px; }
+.fk .st-title details.pill-menu > summary > span { gap: 2px; }
+
+:root .fk :is(textarea, .text-input):not(#_):focus { box-shadow: inset 0 0 0 1.5px light-dark(#B9B9C0, #5C5C64); } /* ds-allow: 照定稿 */

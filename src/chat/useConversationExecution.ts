@@ -8,12 +8,15 @@ export function useConversationExecution(owner: string | undefined, conversation
   const [run, setRun] = useState<ConversationExecution | null>(null);
   const [readBinding,setReadBinding]=useState('');
   const [ready, setReady] = useState(false);
-  const [availability, setAvailability] = useState("正在检查 AI 执行配置…");
+  const [availability, setAvailability] = useState("正在准备");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [configError, setConfigError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [denied, setDenied] = useState(false);
+  // 网断了自己接着连：off 正在重连，back 刚连上，一会儿就收起
+  const [line,setLine]=useState<"on"|"off"|"back">("on");
+  useEffect(()=>{if(line!=="back")return;const timer=setTimeout(()=>setLine("on"),1800);return()=>clearTimeout(timer);},[line]);
   const [retry, setRetry] = useState(0);
   const binding = `${owner}/${conversation}/${message}/${revision}`;
   const bindingRef = useRef(binding); bindingRef.current = binding;
@@ -22,7 +25,7 @@ export function useConversationExecution(owner: string | undefined, conversation
   const operation = useRef(false);
   const settled = useRef(new Set<string>());
   const refreshing = useRef(new Set<string>());
-  useUnsavedChanges(false, busy, "正在确认执行操作，请稍后再离开。", "workbench-before-leave");
+  useUnsavedChanges(false, busy, "正在发出去，稍等一下再离开。", "workbench-before-leave");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -32,12 +35,12 @@ export function useConversationExecution(owner: string | undefined, conversation
     let live = true;
     // 同一条消息只是重新读取时，保留运行中的状态，停止按钮才不会闪一下
     setRun(current=>current&&current.phase!=="ended"&&current.conversation_id===conversation&&current.input_message_id===message?current:null);
-    setReady(false); setAvailability("正在检查 AI 执行配置…"); setError(""); setConfigError(""); setConfirmed(false); setDenied(false);
+    setReady(false); setAvailability("正在准备"); setError(""); setConfigError(""); setConfirmed(false); setDenied(false); setLine("on");
     if (!conversation || !message) return () => {controller.abort();};
     const publish = (value: ConversationExecution | null) => {
       if (!live) return;
       if(frame!==undefined){cancelAnimationFrame(frame);frame=undefined;}
-      setRun(value); setReadBinding(binding); setConfirmed(true); setError("");
+      setRun(value); setReadBinding(binding); setConfirmed(true); setError(""); setLine(now=>now==="off"?"back":now);
       const stateKey = value ? `${value.id}/${value.status}/${value.conversation?.revision??0}/${value.task_title??''}` : null;
       if (value && stateKey && !settled.current.has(stateKey) && !refreshing.current.has(stateKey)) {
         refreshing.current.add(stateKey);
@@ -46,7 +49,7 @@ export function useConversationExecution(owner: string | undefined, conversation
         }).catch(failure => {
           if (!live) return;
           if (accessLost(failure)) {if(frame!==undefined){cancelAnimationFrame(frame);frame=undefined;}setDenied(true); setRun(null); callbacks.current.onAccessLost?.(failure);}
-          else setError("执行状态已确认，正文与任务读取失败，请重新读取。");
+          else setError("写好了，但没有读出来");
         })
           .finally(() => refreshing.current.delete(stateKey));
       }
@@ -89,21 +92,22 @@ export function useConversationExecution(owner: string | undefined, conversation
         stream.addEventListener("delta", raw => event(raw as MessageEvent, "delta"));
         stream.onerror = () => {
           stream?.close();
-          if (live && current.phase !== "ended") {setConfirmed(false); setError("连接已中断，正在确认执行状态…"); timer = setTimeout(() => {void read();}, 1000);}
+          if (live && current.phase !== "ended") {setConfirmed(false); setLine("off"); timer = setTimeout(() => {void read();}, 1000);}
         };
       } catch (failure) {
         if (!live) return;
         if (accessLost(failure)) {
           if(frame!==undefined){cancelAnimationFrame(frame);frame=undefined;}
           setDenied(true); setRun(null); callbacks.current.onAccessLost?.(failure);
-        } else {setError("执行状态读取失败，请重新读取。"); setConfirmed(false);}
+        } else if(((failure as {status?:number}).status??0)>=500||!(failure as {status?:number}).status){setLine("off");setConfirmed(false);clearTimeout(timer);timer=setTimeout(()=>{void read();},3000);}
+        else {setError("没有读到写到哪了"); setConfirmed(false);}
       }
     };
     const readConfiguration=()=>fetchJson<{status: string; reason: string | null}>("/api/conversations/runtime-status", {signal: controller.signal,headers:workspaceHeaders(owner)})
-      .then(value => {if (live) {setReady(value.status === "configured"); setAvailability(value.reason === "runtime_not_configured" ? "AI 执行尚未配置" : "AI 执行暂时不可用");}})
+      .then(value => {if (live) {setReady(value.status === "configured"); setAvailability(value.reason === "runtime_not_configured" ? "AI 还没配置好" : "AI 暂时用不了");}})
       .catch(failure => {if (live) {
         if (accessLost(failure)) {setDenied(true); setRun(null); callbacks.current.onAccessLost?.(failure);}
-        else setConfigError("AI 执行配置读取失败，请重新读取。");
+        else setConfigError("AI 暂时用不了");
       }});
     void read();
     return () => {live = false; controller.abort(); stream?.close(); clearTimeout(timer);if(frame!==undefined)cancelAnimationFrame(frame);};
@@ -120,11 +124,11 @@ export function useConversationExecution(owner: string | undefined, conversation
     } catch (failure) {
       if (bindingRef.current === target) {
         if (accessLost(failure)) {setDenied(true); setRun(null); callbacks.current.onAccessLost?.(failure);}
-        else {setError("操作结果需要确认，请重新读取执行状态。"); setConfirmed(false);}
+        else {setError(stop?"没有停下来":"没有发出去"); setConfirmed(false);}
       }
     } finally {operation.current = false; if (bindingRef.current === target) setBusy(false);}
   };
   const currentRun=run&&run.conversation_id===conversation&&run.input_message_id===message?run:null;
-  return {run:currentRun, ready, availability, busy, error: error || configError, confirmed:confirmed&&readBinding===binding, denied, active: currentRun?.phase !== "ended" && currentRun !== null,
+  return {run:currentRun, ready, availability, busy, error: error || configError, confirmed:confirmed&&readBinding===binding, denied, line, active: currentRun?.phase !== "ended" && currentRun !== null,
     start: () => {void action(false);}, stop: () => {void action(true);}, reconcile: () => setRetry(value => value + 1)};
 }

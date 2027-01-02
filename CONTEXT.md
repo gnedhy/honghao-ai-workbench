@@ -1,4 +1,4 @@
-# AI小组
+# 搭子
 
 本文统一产品用语。产品范围见 [PRODUCT.md](PRODUCT.md)，现役状态见[当前交接](docs/当前交接.md)，架构决定见 [ADR 目录](docs/adr/)。
 

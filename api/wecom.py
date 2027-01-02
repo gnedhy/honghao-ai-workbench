@@ -439,7 +439,7 @@ class DirectoryStore:
                 return None
             # 换绑等于把这个管理员账号交给别人登录。
             if row[2] == 5 and account_id != actor_id and not db.execute("SELECT is_owner FROM identity_users WHERE id=%s", (actor_id,)).fetchone()[0]:
-                raise PermissionError("只有主管理员能调整其他管理员账号的企业微信绑定")
+                raise PermissionError("你的账号无法调整其他管理员的企业微信绑定")
             if userid is None:
                 if row[0] == "wecom":
                     raise ValueError("从企业微信开通的账号不能解除绑定，不再使用时请停用")
@@ -506,7 +506,7 @@ class DirectoryStore:
                     db.execute("INSERT INTO wecom_members (userid,name,department_ids,main_department_id,job_title,leader_department_ids,direct_leader_userids) VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (userid) DO NOTHING",
                                (userid, member["name"][:100], member["department_ids"], member["main_department_id"], member["job_title"], member["leader_department_ids"], member["direct_leader_userids"]))
                 self._place(db, account_id, member)
-                # 新成员默认只有 AI成果共享 的提报人权限，其余由管理员另外授予（2026-12-15 确认）。
+                # 新成员默认只有 AI成果共享 的提报人权限，其余由管理员另外授予。
                 db.execute("INSERT INTO identity_user_scopes (user_id, scope_id, access_level) VALUES (%s, 'airesults', 2)", (account_id,))
                 AuthorizationStore(self.url).audit("user.wecom.created", actor_user_id=account_id, target_type="account", target_id=account_id, connection=db)
         except psycopg.errors.UniqueViolation:
