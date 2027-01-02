@@ -603,7 +603,7 @@ function AppShell({ initialHealth, currentUser, onLogout, onUserChanged, onPassw
         onConversationUpdate={changeConversation} onConversationDelete={removeConversation} onProjectChange={changeProject}
         onProjectCreate={(mine,at,chat)=>setNewProject({mine,at,chat})}
         onProjectOpen={afterLeave((id:string)=>newConversation(id))}
-        onProjectNewConversation={afterLeave((id:string)=>newConversation(id,false))} onTeamChat={afterLeave((id:string)=>openTeamPlace(id,false))}
+        onProjectNewConversation={afterLeave((id:string|null)=>newConversation(id,false))} onTeamChat={afterLeave((id:string)=>openTeamPlace(id,false))}
         onTeamLook={lookTeam} picks={projectPicks}
         onDataRetry={()=>void workspace.reload().catch(()=>{})}
         onSearchOpen={openSearch} onSearchLeave={leaveSearch} searchOpen={search!==null} searchPeek={search==='peek'}

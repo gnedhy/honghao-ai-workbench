@@ -48,7 +48,7 @@ export const projectChip=(project:Project)=><ProjectMark icon={project.icon} col
 
 export function FileTile({family,owner,fresh,where,menu,onOpen}:Shared&{family:Family}){
   const file=family.latest;
-  return <article className="library-tile" data-family={familyKey(family)} data-fresh={fresh.includes(file.id)||undefined}>
+  return <article className="library-tile" data-family={familyKey(family)} data-new={fresh.includes(file.id)||undefined}>
     <button type="button" aria-label={`打开${fileName(file.path)}`} title={file.path} onClick={()=>onOpen(family)}><Face file={file} owner={owner}/>
       <span className="library-name"><LibraryIcon name={fileGlyph(formatOf(file))} size={24}/><span><b>{plainName(file.path)}</b><small>{dayText(file.created_at)} · {where(file)||amount(file)}</small></span></span></button>
     {menu([family])}</article>;
@@ -57,7 +57,7 @@ const amount=(file:FileVersion)=>amountOf(file)+(file.version>1?` · 第 ${file.
 
 export function FileRow({family,fresh,where,menu,onOpen,find='',action}:Shared&{family:Family;find?:string;/** 指上去才出来的按钮 */action:ReactNode}){
   const file=family.latest,day=dayText(file.created_at),project=where(file);
-  return <article className="library-row" data-family={familyKey(family)} data-fresh={fresh.includes(file.id)||undefined}>
+  return <article className="library-row" data-family={familyKey(family)} data-new={fresh.includes(file.id)||undefined}>
     <button type="button" aria-label={`打开${fileName(file.path)}`} title={file.path} onClick={()=>onOpen(family)}><LibraryIcon name={fileGlyph(formatOf(file))} size={24}/>
       <span><b><Marked text={plainName(file.path)} find={find}/></b><small>{[day,project,amount(file)].filter(Boolean).join(' · ')}</small></span>
       <em className="is-amount">{amount(file)}</em><em className="is-where">{project}</em><em className="is-day">{day}</em></button>
@@ -71,7 +71,7 @@ export function MadeHero({made,actions,...rest}:Shared&{made:Made;actions:ReactN
   const file=made[0].latest,{owner,fresh,where,menu,onOpen}=rest,two=made.length>1;
   // 两个以上时，幻灯片放在后面露出标题，另一个压在前面
   const slides=made.find(row=>formatOf(row.latest)==='pptx'),shown=two?[slides??made[1],...made.filter(row=>row!==(slides??made[1]))].slice(0,2):made;
-  return <article className="made-hero" data-family={familyKey(made[0])} data-fresh={fresh.includes(file.id)||undefined}>
+  return <article className="made-hero" data-family={familyKey(made[0])} data-new={fresh.includes(file.id)||undefined}>
     <button type="button" className="made-hero__face" data-two={two||undefined} aria-label={`打开${fileName(file.path)}`} onClick={()=>onOpen(made[0])}>{shown.map(row=><Face key={row.latest.id} file={row.latest} owner={owner}/>)}</button>
     <div className="made-hero__text"><h2>{titleOf(made)}</h2>{madeAsk(made)&&<p className="made-ask">{madeAsk(made)}</p>}
       <div className="made-hero__files">{made.map(row=><button key={row.latest.id} type="button" aria-label={`打开${fileName(row.latest.path)}`} title={fileName(row.latest.path)} onClick={()=>onOpen(row)}><LibraryIcon name={fileGlyph(formatOf(row.latest))} size={20}/>{kindOf(row.latest)}<small>{row.latest.version>1?`第 ${row.latest.version} 版`:amountOf(row.latest)}</small></button>)}</div>
@@ -81,7 +81,7 @@ export function MadeHero({made,actions,...rest}:Shared&{made:Made;actions:ReactN
 
 export function MadeCard({made,owner,fresh,where,menu,onOpen}:Shared&{made:Made}){
   const file=made[0].latest,ask=madeAsk(made);
-  return <article className="library-tile made-card" data-family={familyKey(made[0])} data-fresh={fresh.includes(file.id)||undefined}>
+  return <article className="library-tile made-card" data-family={familyKey(made[0])} data-new={fresh.includes(file.id)||undefined}>
     <button type="button" aria-label={`打开${fileName(file.path)}`} title={file.path} onClick={()=>onOpen(made[0])}><Face file={file} owner={owner}/>
       <span className="made-card__text"><b><LibraryIcon name={fileGlyph(formatOf(file))} size={20}/><i>{titleOf(made)}</i></b>{ask&&<span className="made-ask">{ask}</span>}
         <small>{[dayText(file.created_at),where(file),made.length>1&&`${made.length} 个文件`].filter(Boolean).join(' · ')}</small></span></button>

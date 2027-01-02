@@ -48,17 +48,16 @@
 .pe-tile small { display: block; }
 :is(.pe-tile, .pe-level) > svg { color: var(--ds-ink-2); }
 :is(.pe-body, .pe-rows, .pe-tell) .st-toggle { transform: scale(.91); transform-origin: right; }
-.pe-level { display: flex; min-height: 64px; align-items: center; gap: 10px; }
+.pe-level { display: flex; flex-wrap: wrap; min-height: 64px; align-items: center; gap: 10px; padding: 10px 0; }
 .pe-level + .pe-level { border-top: 1px solid var(--ds-line); }
 .pe-level > div:not(.sx-seg) { min-width: 0; flex: 1; }
 .pe-name { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.pe-level > div > small { display: flex; gap: 8px; white-space: nowrap; }
-.pe-level > div > small > span { white-space: normal; text-wrap: balance; }
+.pe-level > div > small { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .pe-level > em { margin-right: 4px; color: var(--ds-ink-3); font: var(--ds-text-14); }
 .pe-level small > button { flex: none; padding: 0; color: var(--ds-ink); text-decoration: underline; text-decoration-color: var(--ds-dot); text-underline-offset: 3px; }
 :root .pe-help:not(#_) { position: relative; cursor: pointer; }
 .pe-help::before { position: absolute; inset: -10px; content: ""; }
-:is(.pe-lines, .pe-rows) > div { display: flex; min-height: 60px; align-items: center; gap: 8px; }
+:is(.pe-lines, .pe-rows) > div { display: flex; min-height: 60px; align-items: center; gap: 8px; padding: 8px 0; }
 :is(.pe-lines, .pe-rows) > div + div { border-top: 1px solid var(--ds-line); }
 :is(.pe-lines, .pe-rows, .pe-tell, .pe-changes) p { min-width: 0; flex: 1; }
 :is(.pe-lines, .pe-rows, .pe-tell, .pe-picks) small { display: block; }
@@ -122,7 +121,6 @@
   .pe { grid-template-columns: 216px minmax(0, 1fr); }
   .pe-group-two { grid-template-columns: 1fr; }
   :root .pe-detail > header h3:not(#_) { flex-wrap: wrap; row-gap: 4px; white-space: nowrap; }
-  .pe-level { flex-wrap: wrap; padding-block: 12px; }
   .pe-level > .sx-seg { order: 1; flex: 1 1 100%; }
 }
 @media (max-width: 767px) {
@@ -141,9 +139,7 @@
   .pe-detail > header { padding: 0; border: 0; }
   .pe-detail > header > small { flex: 1; margin: 0; }
   .pe-body { overflow: visible; padding: 0 0 20px; }
-  .pe-tile { gap: 8px; padding: 0 10px; }
-  .pe-level { flex-wrap: wrap; padding: 12px 0; }
-  .pe-level > div > small { white-space: normal; }
+  .pe-tile { gap: 6px; padding: 0 8px; }
   .pe-level > .sx-seg { order: 1; width: 100%; }
   .pe-level > .sx-seg button { height: 32px; }
   .pe-detail > footer { position: sticky; z-index: 2; bottom: calc(-24px - var(--safe-bottom, 0px)); margin: auto -20px calc(-24px - var(--safe-bottom, 0px)); padding: 12px 20px calc(16px + var(--safe-bottom, 0px)); background: var(--ds-page); }

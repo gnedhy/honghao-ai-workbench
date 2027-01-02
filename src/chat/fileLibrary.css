@@ -124,8 +124,8 @@
 .library-row > .library-more { position: absolute; top: 10px; right: 14px; }
 .library-page mark { border-radius: 3px; background: light-dark(#FDEEB0, #5A4D1C); color: inherit; } /* ds-allow: 搜到的字，照定稿 */
 /* 刚传好的闪一下 */
-[data-fresh] { position: relative; }
-[data-fresh]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--ds-accent); opacity: 0; pointer-events: none; animation: library-fresh 2.4s ease-out; } /* ds-allow: 节奏照定稿 */
+[data-new] { position: relative; }
+[data-new]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--ds-accent); opacity: 0; pointer-events: none; animation: library-fresh 2.4s ease-out; } /* ds-allow: 节奏照定稿 */
 @keyframes library-fresh { 0%, 40% { opacity: .18; } }
 /* 还有没传的 */
 .library-waiting { display: flex; height: 48px; align-items: center; gap: 6px; padding: 0 6px 0 16px; border-radius: var(--ds-radius-tile); background: var(--ds-pill); color: var(--ds-ink); font: var(--ds-text-14); } /* ds-allow: 左边 18，照定稿 */

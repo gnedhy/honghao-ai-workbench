@@ -54,10 +54,12 @@ export function Pop({label,labelledBy,describedBy,role,width,sheet=false,busy=fa
 }) {
   const dialog=useRef<HTMLDialogElement>(null),before=useRef(document.activeElement as HTMLElement|null),phone=useSheetMode(),bottom=sheet&&phone,anchor=useRef<Anchor|null>(middle?null:at??lastPressed());
   useEffect(()=>{
-    const element=dialog.current!,from=before.current,at=performance.now();
+    const element=dialog.current!,from=before.current;
     openModal(element);
-    return()=>{if(performance.now()-at>60)leave(element,element.hasAttribute('data-bottom'));element.close();if(from?.isConnected)from.focus({preventScroll:true});};
+    return()=>{element.close();if(from?.isConnected)from.focus({preventScroll:true});};
   },[]);
+  // 退场画面要趁窗口还在页面上时量位置，等拿掉以后量出来都是 0
+  useLayoutEffect(()=>{const element=dialog.current!,at=performance.now();return()=>{if(performance.now()-at>60&&element.open)leave(element,element.hasAttribute('data-bottom'));};},[]);
   useLayoutEffect(()=>{
     const element=dialog.current!;
     if(anchor.current)anchor.current=settled(anchor.current);

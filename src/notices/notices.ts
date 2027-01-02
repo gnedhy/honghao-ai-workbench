@@ -1,13 +1,13 @@
 // 铃铛里的通知：主页长条、各页的铃铛、侧栏的小黄点都从这一份取。后台说明见 api/notices.py。
 import {useEffect,useSyncExternalStore} from 'react';
-import {fetchJson} from '../api';
+import {fetchJson,SAVED} from '../api';
 import {pollVisible} from '../pollVisible';
 
 export type Notice={id:string;kind:'team'|'task'|'award'|'chat'|'update';at:string;text:string;/** 按钮上的字 */action:string;/** 等本人处理的；看过也在，处理完才没 */todo:boolean;seen:boolean;/** 今天到期 */due?:boolean;
   target:{task?:string;nodes?:boolean;conversation?:string;page?:'review'|'manage';day?:string}};
 export type Notices={rows:Notice[]|null;/** 刚来的几条，铃铛展开说一下；同一阵来的放在一起 */fresh:Notice[];/** 最后一件刚处理完 */done:boolean};
 const EMPTY:Notices={rows:null,fresh:[],done:false},JSON_={'Content-Type':'application/json'};
-let state=EMPTY,turn=0,busy=0,watched:string|null=null,tasks:string[]=[];
+let state=EMPTY,turn=0,busy=0,late=false,watched:string|null=null,tasks:string[]=[];
 const known=new Set<string>(),/** 这次打开以后才来的 */arrived=new Set<string>(),listeners=new Set<()=>void>();
 const publish=(next:Notices)=>{state=next;listeners.forEach(listener=>listener());};
 const listen=(listener:()=>void)=>{listeners.add(listener);return()=>{listeners.delete(listener);};};
@@ -39,7 +39,8 @@ function take(all:Notice[]){
   if(read.length)void markNotices(read);
 }
 export async function loadNotices(){
-  if(busy)return;
+  if(busy){late=true;return;}
+  late=false;
   const mine=++turn;
   try{const rows=await fetchJson<Notice[]>('/api/notices');if(mine===turn)take(rows);}
   catch(error){if(mine===turn&&[401,403].includes((error as {status?:number}).status??0))publish(EMPTY);}
@@ -50,7 +51,7 @@ export async function markNotices(ids:string[],seen=true){
   const mine=++turn;busy++;
   if(state.rows)put(state.rows.map(row=>ids.includes(row.id)?{...row,seen}:row),state.fresh.filter(row=>!ids.includes(row.id)));
   try{const rows=await fetchJson<Notice[]>('/api/notices/seen',{method:'POST',headers:JSON_,body:JSON.stringify({ids,seen})});if(mine===turn)take(rows);}
-  catch{/* 下次读取会是真实的样子 */}finally{busy--;}
+  catch{/* 下次读取会是真实的样子 */}finally{busy--;if(!busy&&late)void loadNotices();}
 }
 /** 离开一段聊天时，已经写完的回复刚才就看到了，不用等下一次读取。 */
 async function leave(conversation:string){
@@ -80,6 +81,7 @@ export function useNoticesPolling(user:string|null,conversation:string|null){
     const stop=new AbortController(),refresh=()=>{if(!document.hidden)void loadNotices();};
     pollVisible(refresh,20000,stop.signal);
     window.addEventListener('focus',refresh,{signal:stop.signal});
+    let soon=0;window.addEventListener(SAVED,()=>{clearTimeout(soon);soon=window.setTimeout(refresh,80);},{signal:stop.signal});
     return()=>{stop.abort();turn++;known.clear();arrived.clear();publish(EMPTY);};
   },[user]);
 }

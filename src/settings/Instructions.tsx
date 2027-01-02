@@ -36,6 +36,6 @@ export function InstructionForm({name,note,initial,saved,onSave,onReload}:{
     {error&&<Warn action="读取最新内容" onAction={conflict&&!blocked?()=>void reread():undefined}>{conflict?'其他窗口刚保存过一版，请读取最新内容并核对后再保存。你填写的内容仍在。':error}</Warn>}
     {latest!==null&&<section className="sx-card sx-latest" aria-label="最新保存的内容"><h3>最新保存的内容<small>核对后再保存</small></h3><pre>{latest||'（空）'}</pre></section>}
     <div className="sx-card sx-edit"><textarea aria-label={`${name}内容`} value={draft} maxLength={LIMIT} disabled={busy||blocked} placeholder="填写沟通习惯、格式偏好和不要做的事" onChange={event=>setDraft(event.target.value)}/>
-      <footer><span>{note}{base.updated_at&&` 上次保存：${dateText(base.updated_at)}。`}</span><em>{draft.length.toLocaleString()} / {LIMIT.toLocaleString()}</em></footer></div>
+      <footer><span>{note}{base.updated_at&&<><br/>上次保存：{dateText(base.updated_at)}</>}</span><em>{draft.length.toLocaleString()} / {LIMIT.toLocaleString()}</em></footer></div>
   </div>;
 }

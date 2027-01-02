@@ -1,8 +1,8 @@
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
-import {fetchJson,workspaceJson} from '../api';
+import {fetchJson,saveWorkManagementState,workspaceJson} from '../api';
 import {useCardShape} from '../chat/cardMotion';
 import {useCardState} from '../chat/heldCard';
-import {keepSignal,sortSentence,type WecomAsk} from '../chat/useChatWork';
+import {keepSignal,sortSentence,type ArrangeItem,type WecomAsk} from '../chat/useChatWork';
 import {said,useWecomLink,WecomScan} from '../chat/wecomScan';
 import {createClientId} from '../clientId';
 import {PluginIcon} from '../components/PluginIcon';
@@ -14,7 +14,7 @@ import type {CurrentUser} from '../types';
 import {dayIn} from './projectSay';
 import {Calendar} from './workManagementDates';
 import {addDays,beijingDay,mondayOf} from './workManagementProgress';
-import {dayLabel,dayText} from './workManagementShared';
+import {blank,dayLabel,dayText,toApi,WORK_SAVED} from './workManagementShared';
 import '../chat/chatWork.css';
 import '../components/projectPill.css';
 import './arrangeCard.css';
@@ -49,11 +49,18 @@ function momentIn(text:string,day:string){
   return hour>23||minute>59||!at?'':`${at} ${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`;
 }
 
+/** 一个会记成待办是什么样：哪天的会就哪天截止，几点、有谁、在哪写进要求 */
+const todoOf=(title:string,day:string,time:string,minutes:number,people:string[],place:string)=>({title:title.trim()||'开会',due:day,
+  note:[time&&`${time} 开始，${howLong(minutes)}`,people.length&&`参加的人：${people.join('、')}`,place.trim()&&`地点：${place.trim()}`].filter(Boolean).join('。')});
+type Todo=ReturnType<typeof todoOf>;
+
 /** 主页上问企业微信的事：看日程、找纪要就地列出来，约会议看一眼再约；还没连的先连。 */
-export default function WecomAskCard({ask,text,me,onLead,onAsk,onChange,onCancel,onDone}:{ask:WecomAsk;text:string;me:CurrentUser;/** 卡片上面那句 */onLead:(text:string)=>void;onAsk:()=>void;/** 补了一句，重新认出来的 */onChange:(ask:WecomAsk)=>void;
+export default function WecomAskCard({ask,text,me,onLead,onAsk,onChange,onTodo,onCancel,onDone}:{/** 不约会议，只记成待办；没有待办权限的不给 */onTodo?:(item:ArrangeItem)=>void;ask:WecomAsk;text:string;me:CurrentUser;/** 卡片上面那句 */onLead:(text:string)=>void;onAsk:()=>void;/** 补了一句，重新认出来的 */onChange:(ask:WecomAsk)=>void;
   /** keep：原话放回输入框接着改 */onCancel:(keep:boolean)=>void;onDone:()=>void}) {
   const link=useWecomLink(me.id),on=link.state?.state==='connected',box=useRef<HTMLElement>(null),line=useRef<HTMLInputElement>(null),[more,setMore]=useState(''),[adding,setAdding]=useState(false),[error,setError]=useState('');
-  const told=useRef('');
+  const told=useRef(''),todo=useRef<Todo|null>(null);
+  const swap=ask.what==='meet'&&onTodo&&<button type="button" className="source-link" onClick={()=>{keepSignal(me.id,'wecom','cancel',ask.title,[{what:'改成待办',was:ask.what,now:'待办'}]);
+    onTodo({...(todo.current??todoOf(ask.title,ask.begin===ask.end?ask.begin:'',ask.time,ask.minutes,ask.people,ask.place)),said:'我',owner_id:me.id,likely:[],project_id:null,priority:''});}}>改成待办</button>;
   useCardShape(box);
   useEffect(()=>{const input=line.current;if(input&&matchMedia('(hover:hover)').matches)input.focus({preventScroll:true});else box.current?.focus({preventScroll:true});},[]);
   const tell=useRef(onLead);tell.current=onLead;
@@ -76,8 +83,8 @@ export default function WecomAskCard({ask,text,me,onLead,onAsk,onChange,onCancel
   const close=<button type="button" className="icon-button wecom-ask__close" aria-label="收起" data-tooltip="收起" onClick={()=>onCancel(false)}><X size={20}/></button>;
   return <><section ref={box} tabIndex={-1} className="hand-off arrange wecom-ask" role="dialog" aria-label="企业微信" onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();onCancel(true);}}}>
     <div className="hand-off__card">
-      {on?ask.what==='meet'?<Meet ask={ask} me={me} told={told} onLead={onLead} onLine={askLine} onCancel={()=>onCancel(true)} onDone={onDone}/>:<Look ask={ask} owner={me.id} close={close} onLead={onLead}/>
-        :off?<><Top name="企业微信"/><p className="wecom-ask__title">先{link.way==='scan'?'扫码':''}连一次</p>
+      {on?ask.what==='meet'?<Meet ask={ask} me={me} told={told} todo={todo} swap={swap} onLead={onLead} onLine={askLine} onCancel={()=>onCancel(true)} onDone={onDone}/>:<Look ask={ask} owner={me.id} close={close} onLead={onLead}/>
+        :off?<><Top name="企业微信">{swap||null}</Top><p className="wecom-ask__title">先{link.way==='scan'?'扫码':''}连一次</p>
           <p>{link.way==='none'?'手机上要在企业微信里打开搭子才能连，也可以到电脑上扫码。':<>连的是你自己的账号，连好后接着{ask.what==='meet'?'约':'查'}「{text}」。</>}</p>
           <footer>{link.way==='none'?<button type="button" className="secondary-button" onClick={()=>onCancel(true)}>知道了</button>:<><button type="button" className="secondary-button" onClick={()=>onCancel(true)}>取消</button><button type="button" className="primary-button" onClick={()=>void link.connect()}>{link.way==='tap'?'连接':'扫码连接'}</button></>}</footer></>
         :<><Top name="企业微信">{close}</Top>{link.lost?<p role="alert">网络可能断了。<button type="button" className="source-link" onClick={link.retry}>重试</button></p>:<Wait/>}</>}
@@ -130,9 +137,9 @@ function Look({ask,owner,close,onLead}:{ask:WecomAsk;owner:string;close:ReactNod
 }
 
 /** 约会议：先认人，再找大家都有空的时间，点了「约会议」才真的约。 */
-function Meet({ask,me,told,onLead,onLine,onCancel,onDone}:{ask:WecomAsk;me:CurrentUser;/** 补一句时带上卡片上现在的样子 */told:{current:string};onLead:(text:string)=>void;onLine:(words:string)=>void;onCancel:()=>void;onDone:()=>void}){
+function Meet({ask,me,told,todo,swap,onLead,onLine,onCancel,onDone}:{ask:WecomAsk;me:CurrentUser;/** 补一句时带上卡片上现在的样子 */told:{current:string};/** 记成待办的样子；没说几点的，不拿推荐的时间当真 */todo:{current:Todo|null};/** 「改成待办」，没有待办权限的不给 */swap:ReactNode;onLead:(text:string)=>void;onLine:(words:string)=>void;onCancel:()=>void;onDone:()=>void}){
   const [title,setTitle]=useCardState(ask,'title',()=>ask.title),[place,setPlace]=useCardState(ask,'place',()=>ask.place),[minutes,setMinutes]=useCardState(ask,'minutes',()=>ask.minutes);
-  const [guests,setGuests]=useCardState<Guest[]|null>(ask,'guests',()=>ask.people.length?null:[]),[self,setSelf]=useCardState(ask,'self',()=>''),[key]=useCardState(ask,'key',createClientId);
+  const [guests,setGuests]=useCardState<Guest[]|null>(ask,'guests',()=>ask.people.length?null:[]),[self,setSelf]=useCardState(ask,'self',()=>''),[key]=useCardState(ask,'key',createClientId),[also,setAlso]=useCardState(ask,'also',()=>false);
   const [free,setFree]=useCardState<{of:string;value:Free}|null>(ask,'free',()=>null),[slot,setSlot]=useCardState(ask,'slot',()=>''),[own,setOwn]=useCardState(ask,'own',()=>''),[clash,setClash]=useState<string[]|null>([]);
   const [writing,setWriting]=useState<string|null>(null),[wrong,setWrong]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[stuck,setStuck]=useState(false),[turn,setTurn]=useState(0),sending=useRef(false);
   const tell=useRef(onLead);tell.current=onLead;
@@ -174,6 +181,8 @@ function Meet({ask,me,told,onLead,onLine,onCancel,onDone}:{ask:WecomAsk;me:Curre
     :slots.length?`${others.length>2?`你和这 ${others.length} 位`:['你',...others].join('、').replace(/、(?=[^、]*$)/,'和')}${others.length?'都':''}有空的时间，挑一个`:'没找到都有空的时间，自己写一个';
   useEffect(()=>{if(lead)tell.current(lead);},[lead]);
   told.current=`约${names.join('、')||'人'}开会，名字是「${title||'还没起'}」，${chosen?`${chosen} 开始`:ask.begin?`${ask.begin} 到 ${ask.end}`:'时间没定'}，${minutes} 分钟${place?`，地点 ${place}`:''}。`;
+  const picked=own||(ask.time||slot!==slots[0]?slot:'');
+  todo.current=todoOf(title,picked.slice(0,10)||(ask.begin===ask.end?ask.begin:''),picked.slice(11),minutes,others,place);
   const change=(at:number,patch:Partial<Guest>)=>setGuests(rows=>rows?.map((row,index)=>index===at?{...row,...patch}:row)??null);
   const write=()=>{
     const words=(writing??'').trim();setWriting(null);if(!words)return;
@@ -186,13 +195,18 @@ function Meet({ask,me,told,onLead,onLine,onCancel,onDone}:{ask:WecomAsk;me:Curre
     if(sending.current||!chosen||!title.trim())return;sending.current=true;setBusy(true);setError('');
     try{
       const made=await post<{state:'done'|'failed'|'unknown';message:string}>('meetings',{key,title:title.trim(),begin:chosen,minutes,people:ids,place:place.trim()});
-      if(made.state==='done'){toast(`会约好了，${slotText(chosen)}。`,{tone:'success'});onDone();return;}
+      if(made.state==='done'){
+        // 会已经约好，待办没记上只提醒一句
+        const item=also&&todoOf(title,chosen.slice(0,10),chosen.slice(11),minutes,others,place);
+        const kept=item&&await saveWorkManagementState([toApi({...blank(item.due),title:item.title,note:item.note,ownerUserId:me.id})],[]).then(()=>{window.dispatchEvent(new Event(WORK_SAVED));return true;},()=>false);
+        toast(`会约好了，${slotText(chosen)}。${kept?'待办也记了一条。':item?'待办没有记上，自己补一条。':''}`,{tone:item&&!kept?'info':'success'});onDone();return;
+      }
       setError(made.state==='failed'?`没有约成：${made.message}`:made.message);setStuck(made.state==='unknown');
     }catch(reason){setError(said(reason));}
     finally{sending.current=false;setBusy(false);}
   };
   const again=<button type="button" className="source-link" onClick={()=>setTurn(count=>count+1)}>重试</button>;
-  return <><Top name="约会议"/>
+  return <><Top name="约会议">{swap||null}</Top>
     <textarea className="hand-off__title" rows={1} aria-label="会议名字" placeholder="这个会叫什么" maxLength={80} value={title} disabled={busy} onKeyDown={event=>{if(event.key==='Enter')event.preventDefault();}} onChange={event=>setTitle(event.target.value.replace(/\n/g,''))}/>
     {wrong?<p role="alert">{wrong} {again}</p>:!guests||!self||settled&&!ready?<Wait/>:settled&&<fieldset disabled={busy} aria-label="什么时候">
       {slots.map(time=><button key={time} type="button" aria-pressed={!own&&slot===time} onClick={()=>{setSlot(time);setOwn('');setError('');}}>{slotText(time)}</button>)}
@@ -206,6 +220,7 @@ function Meet({ask,me,told,onLead,onLine,onCancel,onDone}:{ask:WecomAsk;me:Curre
         footer={<button type="button" data-option="more" onClick={event=>{const menu=event.currentTarget.closest('details');if(menu)menu.open=false;onLine('再请上');}}>再请一位</button>} display={<><span>{names.length?names.slice(0,3).join('、')+(names.length>3?`等 ${names.length} 位`:''):'只有你'}</span><ChevronDown size={16} aria-hidden="true"/></>}/></dd></div>
       <div><dt>时长</dt><dd data-menu-end><WorkbenchOptionMenu label="开多久" value={String(minutes)} disabled={busy} options={[...new Set([30,45,60,90,120,minutes])].sort((a,b)=>a-b).map(value=>({value:String(value),label:howLong(value)}))} onSelect={value=>setMinutes(Number(value))} display={<><span>{howLong(minutes)}</span><ChevronDown size={16} aria-hidden="true"/></>}/></dd></div>
       <div><dt>地点</dt><dd><input type="text" className="wecom-ask__place" aria-label="地点" placeholder="没写" maxLength={40} value={place} disabled={busy} onChange={event=>setPlace(event.target.value)}/></dd></div>
+      {swap&&<div><dt>待办也记一条</dt><dd><button type="button" className="arrange__on" role="switch" aria-checked={also} aria-label="待办也记一条" disabled={busy} onClick={()=>setAlso(!also)}><i className="plugin-track"/></button></dd></div>}
     </dl>
     {open?.failed&&<p role="alert">{open.said}没有查到。{again}</p>}
     {error&&<p role="alert">{error}</p>}

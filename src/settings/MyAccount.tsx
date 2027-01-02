@@ -39,7 +39,7 @@ export function MyAccount({onUserChanged,onPasswordChanged,beforePasswordChange,
   const items=accessItems(access,id=>!!profile.running_modules?.includes(id),profile.scope_levels,profile.is_system_admin,benches);
   const acts=<>{profile.password_login!==false&&<Line name={profile.password_reset?'重设密码':'修改密码'} onClick={()=>setOpen('password')}/>}{inWecom?<Line off name="退出登录" note="企业微信登录，无需退出"/>:<Line name="退出登录" onClick={()=>setOpen('leave')}/>}</>;
   const role=[profile.is_system_admin&&'管理员',profile.is_ai&&'AI 账号'].filter(Boolean).join(' · ');
-  return <div className="sx-page sx-page--fill">
+  return <div className="sx-page">
     {failed&&<Warn action="重新加载" onAction={again}>最新账号信息无法读取，当前显示的是上次读取的内容。</Warn>}
     <div className="ac" data-short={!profile.is_system_admin||undefined}>
       <section className="sx-card ac-who"><Band/>

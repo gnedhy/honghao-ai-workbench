@@ -79,7 +79,7 @@ function Update({group,date,latest,authors}:{group:ChangelogGroup;date:string;la
   const one=group.items.length===1&&group.items[0][0]===group.title;
   const people:[string|undefined,Role[]][]=group.dev?[[group.dev,['开发']],[group.test,['测试']],[group.by,['审批+发布']]]:group.test?[[group.test,['测试']],[group.by,['开发','审批+发布']]]:[[group.by,['开发','审批+发布']]];
   return <section><h4><span>{group.title}{latest&&<i>最新</i>}</span>{group.merged_at&&<time dateTime={group.merged_at}>{mergedAt(group.merged_at,date)}</time>}</h4>
-    <div className="ab-people">{people.map(([id,roles])=>{const user=authors[id??''];return user&&<span key={user.id} title={roles.join('、')}>{user.display_name==='克老师'||user.display_name==='克同学'?<i className="ab-face companion-face" aria-hidden="true"><Pal still head who={user.display_name==='克老师'?'owl':'cat'}/></i>:<UserAvatar user={user} className="ab-face"/>}{user.display_name}{roles.map(role=><em key={role}>{ROLE_ICONS[role]}<small>{role}</small></em>)}</span>;})}</div>
+    <div className="ab-people">{people.map(([id,roles])=>{const user=authors[id??''];return user&&<span key={user.id} title={roles.join('、')}>{user.display_name==='克老师'||user.display_name==='克同学'?<i className="ab-face companion-face" aria-hidden="true"><Pal still head who={user.display_name==='克老师'?'owl':'cat'}/></i>:<UserAvatar user={user} className="ab-face"/>}{user.display_name}{roles.map(role=><em key={role}>{ROLE_ICONS[role]}</em>)}</span>;})}</div>
     <dl>{one?<div>{group.items[0].slice(1).map(text=><dd key={text}>{text}</dd>)}</div>:group.items.map(([title,...more],at)=><div key={at}><dt>{title}</dt>{more.map(text=><dd key={text}>{text}</dd>)}</div>)}</dl>
   </section>;
 }

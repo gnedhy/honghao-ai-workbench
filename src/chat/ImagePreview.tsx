@@ -85,7 +85,7 @@ export default function ImagePreview({src:first,alt:firstAlt,images=[],onMove,on
     if(letGo())return;
     if(event.type==='pointerup'&&Math.abs(x)>40&&Math.abs(x)>2*Math.abs(event.clientY-start.y))show(Math.max(0,Math.min(group.length-1,at-Math.sign(x))));
   };
-  return <dialog ref={dialog} aria-label="图片预览" className="reply-image-preview" data-closing={closing} data-zoomed={zoomed||undefined} data-fresh={fresh||undefined}
+  return <dialog ref={dialog} aria-label="图片预览" className="reply-image-preview" data-closing={closing} data-zoomed={zoomed||undefined}
     onCancel={event=>{event.preventDefault();if(zoomed)lens.aim(1);else close();}}
     onKeyDown={event=>{
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(zoomed)lens.aim(1);else close();return;}
